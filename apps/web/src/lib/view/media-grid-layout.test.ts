@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test';
 
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment } from '@/lib/api/types';
+import { MEDIA_GRID_MAX_WIDTH } from '@/lib/reading-mode/metrics';
+import { closeEnough, loadSharedVectors, sharedVectorTestName } from '@/test-support/shared-vectors';
 
 import {
-  MEDIA_GRID_SPACING,
-  mediaGridCellSizes,
-  mediaGridSlots,
+  mediaGridPlan,
+  mediaGridSlotBox,
   partitionAttachments,
+  pieceRatioOf,
   soloVideoSlot,
   videoDurationLabel,
   visibleCount,
@@ -15,140 +17,203 @@ import {
 import { formatMediaTime } from './seek-track';
 
 /**
- * T1 (#6221) — `mediaGridSlots`, miroir de `FocalMediaGridLayout.slots(for:)`.
- * Les cotes ne sont PAS arrondies, comme côté Swift.
+ * LA GRILLE SUIT LES RATIOS DE SES PIÈCES (#25144, décision porteur du
+ * 2026-12-20). L'ancienne loi posait des hauteurs FIXES (180 pour deux pièces,
+ * 240 pour trois et quatre) : un portrait 9:16 y était rogné en paysage. La loi
+ * est désormais `@meeshy/shared/utils/media-grid` — `mediaGridLayout` —, que le
+ * web CONSOMME (il ne la réécrit pas) et que les vecteurs communs gardent
+ * contre un oracle indépendant.
+ *
+ * Ces témoins gardent ce que le web AJOUTE à la loi : le rapport d'une pièce
+ * (lu sur ses dimensions, inconnu ⇒ 4/3), le « +N » de la quatrième case, et les
+ * positions en pourcentage qui font suivre la boîte quand elle rétrécit.
  */
-describe('mediaGridSlots — miroir de FocalMediaGridLayout.slots', () => {
-  test('0 pièce : aucune case', () => {
-    expect(mediaGridSlots(0)).toEqual([]);
+type GridVectorInput = { readonly width: number; readonly ratios: readonly (number | null)[]; readonly spacing?: number };
+type GridVectorExpected = {
+  readonly height: number;
+  readonly cells: readonly { readonly x: number; readonly y: number; readonly width: number; readonly height: number }[];
+} | null;
+
+/** La tolérance du rejeu — celle que se donnent les trois plateformes (les vecteurs sont arrondis à 6 décimales). */
+const GRID_VECTOR_TOLERANCE = 1e-3;
+
+const pieceOf = (id: string, dimensions?: { readonly width: number; readonly height: number }): Attachment => ({
+  ...attachmentDefaults,
+  id,
+  messageId: 'm1',
+  fileName: id,
+  originalName: id,
+  mimeType: 'image/png',
+  fileSize: 100,
+  fileUrl: 'data:image/png;base64,AA==',
+  uploadedBy: 'u1',
+  createdAt: new Date().toISOString(),
+  ...(dimensions === undefined ? {} : dimensions),
+});
+
+/**
+ * Le média d'une pièce, reconstruit depuis son RAPPORT : le vecteur dit « 4/3 »,
+ * le web lit des dimensions. Un rapport inconnu est une pièce sans dimensions ;
+ * un rapport nul ou négatif, des dimensions inutilisables (largeur nulle) — les
+ * deux cas que la loi repli sur 4/3.
+ */
+const pieceOfRatio = (ratio: number | null, index: number): Attachment => {
+  if (ratio === null) return pieceOf(`piece-${index}`);
+  if (!(ratio > 0)) return pieceOf(`piece-${index}`, { width: ratio, height: 1 });
+  return pieceOf(`piece-${index}`, { width: Math.round(ratio * 1_000_000), height: 1_000_000 });
+};
+
+const gridVectors = loadSharedVectors<GridVectorInput, GridVectorExpected>('media-grid');
+
+describe('mediaGridPlan — le rejeu des vecteurs communs, de bout en bout (#25144)', () => {
+  test('le fichier de vecteurs porte les dix-neuf cas que se partagent les trois plateformes', () => {
+    expect(gridVectors).toHaveLength(19);
   });
 
-  test('1 pièce : une case pleine 300 × 240', () => {
-    expect(mediaGridSlots(1)).toEqual([{ width: 300, height: 240, overflowCount: 0 }]);
+  gridVectors.forEach((vector, index) => {
+    test(sharedVectorTestName(index, vector), () => {
+      const { width, ratios, spacing } = vector.input;
+      const plan = mediaGridPlan({ pieces: ratios.map(pieceOfRatio), width, ...(spacing === undefined ? {} : { spacing }) });
+      if (vector.expected === null) {
+        expect(plan).toBeNull();
+        return;
+      }
+      expect(plan).not.toBeNull();
+      expect(plan!.width).toBe(width);
+      expect(closeEnough(plan!.height, vector.expected.height, GRID_VECTOR_TOLERANCE)).toBe(true);
+      expect(plan!.slots).toHaveLength(vector.expected.cells.length);
+      vector.expected.cells.forEach((cell, cellIndex) => {
+        const { x, y, width: cellWidth, height: cellHeight } = plan!.slots[cellIndex]!;
+        expect({ cellIndex, ok: closeEnough({ x, y, width: cellWidth, height: cellHeight }, cell, GRID_VECTOR_TOLERANCE) }).toEqual({ cellIndex, ok: true });
+      });
+    });
   });
 
-  test('2 pièces : deux cases 149 × 180', () => {
-    const slots = mediaGridSlots(2);
-    expect(slots).toHaveLength(2);
-    for (const slot of slots) {
-      expect(slot.width).toBeCloseTo(149, 5);
-      expect(slot.height).toBe(180);
-      expect(slot.overflowCount).toBe(0);
+  test('sans largeur donnée, la boîte garde la largeur de référence du fil (MEDIA_GRID_MAX_WIDTH)', () => {
+    const plan = mediaGridPlan({ pieces: [pieceOf('a'), pieceOf('b')] });
+    expect(plan?.width).toBe(MEDIA_GRID_MAX_WIDTH);
+  });
+});
+
+describe('pieceRatioOf — le rapport d’une pièce se lit sur ses dimensions, inconnu ⇒ null', () => {
+  test('largeur ÷ hauteur', () => {
+    expect(pieceRatioOf({ width: 640, height: 427 })).toBeCloseTo(640 / 427, 10);
+    expect(pieceRatioOf({ width: 1080, height: 1920 })).toBeCloseTo(0.5625, 10);
+  });
+
+  test('une dimension absente, nulle ou négative est un rapport INCONNU — la loi y met 4/3', () => {
+    expect(pieceRatioOf({})).toBeNull();
+    expect(pieceRatioOf({ width: 640 })).toBeNull();
+    expect(pieceRatioOf({ height: 427 })).toBeNull();
+    expect(pieceRatioOf({ width: 0, height: 427 })).toBeNull();
+    expect(pieceRatioOf({ width: 640, height: 0 })).toBeNull();
+    expect(pieceRatioOf({ width: -640, height: 427 })).toBeNull();
+  });
+});
+
+describe('mediaGridPlan — ce que le web ajoute à la loi', () => {
+  const landscape = (id: string) => pieceOf(id, { width: 4000, height: 3000 });
+  const portrait = (id: string) => pieceOf(id, { width: 3000, height: 4000 });
+
+  test('une pièce, ou aucune : pas de grille (le solo a ses propres lois)', () => {
+    expect(mediaGridPlan({ pieces: [] })).toBeNull();
+    expect(mediaGridPlan({ pieces: [landscape('a')] })).toBeNull();
+  });
+
+  test('deux portraits sont PLUS HAUTS que deux paysages : la boîte suit le rapport des pièces', () => {
+    const portraits = mediaGridPlan({ pieces: [portrait('a'), portrait('b')] });
+    const landscapes = mediaGridPlan({ pieces: [landscape('a'), landscape('b')] });
+    expect(portraits!.height).toBeGreaterThan(landscapes!.height);
+  });
+
+  test('deux paysages 4/3 : 149 × 111,75 chacun, côte à côte, sans rognage (le plancher de 0,3 n’y mord pas)', () => {
+    const plan = mediaGridPlan({ pieces: [landscape('a'), landscape('b')] });
+    expect(plan!.height).toBeCloseTo(111.75, 2);
+    expect(plan!.slots.map(({ width }) => width)).toEqual([149, 149]);
+  });
+
+  test('des pièces SANS dimensions : la grille de pièces 4/3, jamais une hauteur fixe', () => {
+    const unknown = mediaGridPlan({ pieces: [pieceOf('a'), pieceOf('b')] });
+    const landscapes = mediaGridPlan({ pieces: [landscape('a'), landscape('b')] });
+    expect(unknown!.height).toBeCloseTo(landscapes!.height, 6);
+  });
+
+  test('aucune hauteur de boîte ne vaut 180 ni 240 pour des pièces de rapports différents', () => {
+    const heights = [
+      mediaGridPlan({ pieces: [portrait('a'), portrait('b')] })!.height,
+      mediaGridPlan({ pieces: [landscape('a'), portrait('b'), portrait('c')] })!.height,
+      mediaGridPlan({ pieces: [landscape('a'), portrait('b'), landscape('c'), portrait('d')] })!.height,
+    ];
+    for (const height of heights) {
+      expect([180, 240]).not.toContain(height);
     }
   });
 
-  test('3 pièces : gauche 178,8 puis deux à 119,2, hauteur de boîte 240 sur les trois', () => {
-    const [left, right1, right2] = mediaGridSlots(3);
-    expect(left!.width).toBeCloseTo(178.8, 5);
-    expect(right1!.width).toBeCloseTo(119.2, 5);
-    expect(right2!.width).toBeCloseTo(119.2, 5);
-    expect(left!.height).toBe(240);
-    expect(right1!.height).toBe(240);
-    expect(right2!.height).toBe(240);
+  test('le « +N » ne tombe QUE sur la quatrième case : 4 pièces → 0, 6 → +2, 7 → +3', () => {
+    const overflowsOf = (count: number) =>
+      mediaGridPlan({ pieces: Array.from({ length: count }, (_, index) => landscape(`p${index}`)) })!.slots.map(({ overflowCount }) => overflowCount);
+    expect(overflowsOf(2)).toEqual([0, 0]);
+    expect(overflowsOf(3)).toEqual([0, 0, 0]);
+    expect(overflowsOf(4)).toEqual([0, 0, 0, 0]);
+    expect(overflowsOf(6)).toEqual([0, 0, 0, 2]);
+    expect(overflowsOf(7)).toEqual([0, 0, 0, 3]);
   });
 
-  test('4 pièces : quatre cases 149 × 240, overflowCount 0', () => {
-    const slots = mediaGridSlots(4);
-    expect(slots).toHaveLength(4);
-    for (const slot of slots) {
-      expect(slot.width).toBeCloseTo(149, 5);
-      expect(slot.height).toBe(240);
+  test('au-delà de quatre pièces, seules les QUATRE PREMIÈRES comptent dans la mise en page', () => {
+    const four = mediaGridPlan({ pieces: [landscape('a'), landscape('b'), landscape('c'), landscape('d')] });
+    const six = mediaGridPlan({ pieces: [landscape('a'), landscape('b'), landscape('c'), landscape('d'), portrait('e'), portrait('f')] });
+    expect(six!.slots).toHaveLength(4);
+    expect(six!.height).toBe(four!.height);
+  });
+
+  test('les cases remplissent la boîte : aucune ne la déborde', () => {
+    for (const pieces of [
+      [landscape('a'), portrait('b')],
+      [portrait('a'), landscape('b'), landscape('c')],
+      [landscape('a'), portrait('b'), landscape('c'), portrait('d')],
+    ]) {
+      const plan = mediaGridPlan({ pieces })!;
+      for (const slot of plan.slots) {
+        expect(slot.x).toBeGreaterThanOrEqual(0);
+        expect(slot.y).toBeGreaterThanOrEqual(0);
+        expect(slot.x + slot.width).toBeLessThanOrEqual(plan.width + 1e-9);
+        expect(slot.y + slot.height).toBeLessThanOrEqual(plan.height + 1e-9);
+      }
     }
-    expect(slots[3]!.overflowCount).toBe(0);
+  });
+});
+
+describe('mediaGridSlotBox — la case se pose en POURCENTAGE de la boîte, pour la suivre quand elle rétrécit', () => {
+  const plan = mediaGridPlan({
+    pieces: [pieceOf('a', { width: 3000, height: 4000 }), pieceOf('b', { width: 4000, height: 3000 }), pieceOf('c', { width: 4000, height: 3000 })],
+  })!;
+
+  test('la case de gauche du triplet démarre à l’origine et prend ses 60 % de largeur utile', () => {
+    const box = mediaGridSlotBox(plan, plan.slots[0]!);
+    expect(box.insetInlineStart).toBe('0%');
+    expect(box.insetBlockStart).toBe('0%');
+    expect(parseFloat(box.width)).toBeCloseTo((178.8 / 300) * 100, 4);
+    expect(box.height).toBe('100%');
   });
 
-  test('6 pièces : 4 cases rendues, +2 SEULEMENT sur la 4ᵉ', () => {
-    const slots = mediaGridSlots(6);
-    expect(slots).toHaveLength(4);
-    expect(slots[0]!.overflowCount).toBe(0);
-    expect(slots[1]!.overflowCount).toBe(0);
-    expect(slots[2]!.overflowCount).toBe(0);
-    expect(slots[3]!.overflowCount).toBe(2);
+  test('la seconde case de la colonne de droite part sous la première, écart compris', () => {
+    const [, upper, lower] = plan.slots;
+    const lowerBox = mediaGridSlotBox(plan, lower!);
+    expect(parseFloat(lowerBox.insetBlockStart)).toBeCloseTo(((upper!.height + 2) / plan.height) * 100, 6);
+    expect(parseFloat(lowerBox.insetInlineStart)).toBeCloseTo((180.8 / 300) * 100, 4);
   });
 
-  test('7 pièces : +3 sur la 4ᵉ', () => {
-    expect(mediaGridSlots(7)[3]!.overflowCount).toBe(3);
-  });
-
-  /**
-   * `mediaGridCellSizes` — LA FORME RENDUE D'UNE CASE, distincte de
-   * `mediaGridSlots` (#7030, relecture adversariale).
-   *
-   * `mediaGridSlots` porte, sur CHAQUE case, la hauteur de la BOÎTE entière —
-   * c'est sa documentation, et c'est le miroir exact de
-   * `FocalMediaGridLayout.slots(for:)`. Ce n'est donc PAS la forme que la case
-   * occupe à l'écran dès qu'elle est EMPILÉE : au triplet, les deux cases de
-   * droite se partagent la hauteur de la boîte ; au quadruple, les quatre s'en
-   * partagent deux rangées. Comparer une `boundingBox` rendue à `slot.height`
-   * y comparerait deux choses différentes — c'est pour CETTE raison que la
-   * première écriture du gate n'instrumentait que la paire et la case gauche
-   * du triplet, laissant le QUADRUPLE — gouverné par `1fr 1fr`, un mécanisme
-   * qu'aucune des deux cases couvertes n'exerce — sans aucun témoin de forme.
-   *
-   * La dérivation manquante vit ici, une fois, et non dans le composant ni
-   * dans le gate : `media-grid.tsx` la POSE sur chaque case
-   * (`data-slot-width`/`data-slot-height`) et le gate navigateur compare le
-   * ratio RENDU à celui-là.
-   */
-  describe('mediaGridCellSizes — la forme RENDUE de chaque case', () => {
-    test('0 pièce : aucune case', () => {
-      expect(mediaGridCellSizes(0)).toEqual([]);
-    });
-
-    test('2 pièces : les deux cases occupent la hauteur PLEINE de la boîte', () => {
-      const cells = mediaGridCellSizes(2);
-      expect(cells).toHaveLength(2);
-      for (const cell of cells) {
-        expect(cell.width).toBeCloseTo(149, 5);
-        expect(cell.height).toBe(180);
+  test('chaque cote est un pourcentage — aucune n’est un pixel figé', () => {
+    for (const slot of plan.slots) {
+      const box = mediaGridSlotBox(plan, slot);
+      for (const value of Object.values(box)) {
+        expect(value).toMatch(/^-?\d+(\.\d+)?%$/);
       }
-    });
-
-    test('3 pièces : la gauche prend 240, les deux EMPILÉES se partagent 240 moins l’écart', () => {
-      const [left, right1, right2] = mediaGridCellSizes(3);
-      expect(left!.width).toBeCloseTo(178.8, 5);
-      expect(left!.height).toBe(240);
-      expect(right1!.width).toBeCloseTo(119.2, 5);
-      expect(right1!.height).toBeCloseTo((240 - MEDIA_GRID_SPACING) / 2, 5);
-      expect(right2).toEqual(right1!);
-    });
-
-    test('4 pièces : deux rangées de `1fr`, chaque case (240 − écart) / 2 de haut', () => {
-      const cells = mediaGridCellSizes(4);
-      expect(cells).toHaveLength(4);
-      for (const cell of cells) {
-        expect(cell.width).toBeCloseTo(149, 5);
-        expect(cell.height).toBeCloseTo(119, 5);
-      }
-    });
-
-    test('6 pièces : 4 cases rendues, mêmes cotes que le quadruple', () => {
-      expect(mediaGridCellSizes(6)).toEqual(mediaGridCellSizes(4));
-    });
-
-    /**
-     * LE LIEN AVEC LA LOI, JAMAIS UN LITTÉRAL PARALLÈLE : la LARGEUR d'une
-     * case est celle de `mediaGridSlots`, et la somme des hauteurs d'une
-     * COLONNE (écarts compris) est la hauteur de la BOÎTE. Si la loi change,
-     * la dérivée suit — ou ce témoin rougit.
-     */
-    test('les largeurs viennent de mediaGridSlots, et les hauteurs remplissent la boîte', () => {
-      for (const count of [2, 3, 4, 6]) {
-        const slots = mediaGridSlots(count);
-        const cells = mediaGridCellSizes(count);
-        expect(cells).toHaveLength(slots.length);
-        cells.forEach((cell, index) => {
-          expect(cell.width).toBe(slots[index]!.width);
-        });
-      }
-      const boxHeight = mediaGridSlots(4)[0]!.height;
-      const quad = mediaGridCellSizes(4);
-      expect(quad[0]!.height * 2 + MEDIA_GRID_SPACING).toBeCloseTo(boxHeight, 5);
-      const triple = mediaGridCellSizes(3);
-      expect(triple[1]!.height * 2 + MEDIA_GRID_SPACING).toBeCloseTo(triple[0]!.height, 5);
-    });
+    }
   });
+});
 
+describe('visibleCount, soloVideoSlot — les lois qui ne changent pas', () => {
   test('visibleCount(n) = min(n, 4)', () => {
     expect(visibleCount(1)).toBe(1);
     expect(visibleCount(4)).toBe(4);

@@ -10,12 +10,11 @@ import { useOnline } from '@/lib/net/online';
 import { electDescription } from '@/lib/view/media';
 import { kindOf } from '@/lib/view/message';
 import {
-  MEDIA_GRID_SPACING,
-  MEDIA_GRID_VISIBLE_MAX,
+  MEDIA_GRID_SOLO_IMAGE_HEIGHT,
   OVERFLOW_LABEL_SIZE,
   OVERFLOW_VEIL_OPACITY,
-  mediaGridCellSizes,
-  mediaGridSlots,
+  mediaGridPlan,
+  mediaGridSlotBox,
   type MediaGridFrame,
 } from '@/lib/view/media-grid-layout';
 import { MEDIA_GRID_MAX_WIDTH } from '@/lib/reading-mode/metrics';
@@ -72,7 +71,7 @@ export function ImageTile({
 }) {
   const described = electDescription({ attachment, readerLanguages: languages, displayLanguage, fallbackLanguage });
   const hasDimensions = attachment.width !== undefined && attachment.height !== undefined;
-  const aspectRatio = hasDimensions ? `${attachment.width} / ${attachment.height}` : `${MEDIA_GRID_MAX_WIDTH} / 240`;
+  const aspectRatio = hasDimensions ? `${attachment.width} / ${attachment.height}` : `${MEDIA_GRID_MAX_WIDTH} / ${MEDIA_GRID_SOLO_IMAGE_HEIGHT}`;
   const lang = described.language !== READER_LOCALE ? described.language : undefined;
   const [failed, setFailed] = useState(false);
   const showsFallbackLabel = attachment.fileUrl === '' || failed;
@@ -194,14 +193,18 @@ function HeldPreview({ url, attachment }: { readonly url: string; readonly attac
 }
 
 /**
- * `MediaGrid` (#6221) — la grille 2/3/4+ d'un MESSAGE, miroir arithmétique de
- * `FocalMediaGridLayout.slots(for:)` / `BubbleStandardLayout+Media.swift`.
+ * `MediaGrid` (#6221) — la grille 2/3/4+ d'un MESSAGE.
  *
  * `items.length === 1` : AUCUNE boîte de grille — délègue directement à
  * `ImageTile`/`VideoTile` en mode SOLO, exactement le rendu d'avant ce lot.
- * `items.length >= 2` : la boîte `[data-media-grid]`, cotes DÉRIVÉES
- * (`mediaGridSlots`), FORME déclarée par l'hôte (`frame`, `MediaGridFrame`) :
- * boîte noire unique en bulle, cases arrondies séparées en rangée plate.
+ * `items.length >= 2` : la boîte `[data-media-grid]`, dont les cotes viennent de
+ * la loi PARTAGÉE (`mediaGridPlan` → `@meeshy/shared/utils/media-grid`, #25144 :
+ * « les grilles de médias suivent les ratios de leurs pièces »), FORME déclarée
+ * par l'hôte (`frame`, `MediaGridFrame`) : boîte noire unique en bulle, cases
+ * arrondies séparées en rangée plate. Chaque case est posée en POURCENTAGE de la
+ * boîte (`mediaGridSlotBox`), à la place que la loi lui donne — une seule
+ * mécanique pour la paire, le triplet et le quadruple, là où l'ancienne loi en
+ * avait trois (rangée flex, colonne flex, grille CSS).
  *
  * `memo` sur des PRIMITIVES (`languages`, jamais l'objet — leçon cycle 123) :
  * l'identité de `items` (les pièces) et des trois chaînes suffit à décider
@@ -277,20 +280,17 @@ export const MediaGrid = memo(function MediaGrid({
     );
   }
 
-  const slots = mediaGridSlots(items.length);
-  const cellSizes = mediaGridCellSizes(items.length);
-  const boxHeight = slots[0]!.height;
-  const visible = items.slice(0, MEDIA_GRID_VISIBLE_MAX);
+  const plan = mediaGridPlan({ pieces: items });
+  if (plan === null) return null;
+  const visible = items.slice(0, plan.slots.length);
 
   /* LA FORME QUE CETTE CASE DOIT GARDER, posée sur la case ELLE-MÊME (#7030,
-     seconde relecture). Les cotes restent en px et la boîte rétrécit avec son
-     porteur : c'est le RATIO qui est l'invariant, et le gate navigateur le
-     compare à ces deux nombres — la sortie RÉELLE de `mediaGridCellSizes` à
-     ce montage, jamais un littéral recopié dans le gate. Posée par `cell()`,
-     donc sur les TROIS agencements : la première écriture n'instrumentait que
-     la paire et la case gauche du triplet, et laissait le quadruple — deux
-     rangées `1fr 1fr`, le seul mécanisme dont la hauteur de rangée dépend
-     désormais de la largeur servie — sans aucun témoin de forme. */
+     seconde relecture). La boîte rétrécit avec son porteur et ses cases la
+     suivent (pourcentages) : c'est le RATIO qui est l'invariant, et le gate
+     navigateur le compare à ces deux nombres — la taille que la LOI donne à la
+     case à la largeur de référence, jamais un littéral recopié dans le gate.
+     Posée par `cell()`, donc sur TOUTES les cases : la première écriture
+     n'instrumentait que la paire et la case gauche du triplet. */
   /* LA CASE SE NOMME (#9907) — `data-piece` est ce que l'appui long lit pour
      viser la pièce, et la case qui porte la pièce citée s'éclaire au saut
      (#9911) ; une pièce au-delà de la quatrième s'éclaire sur la case « +N ». */
@@ -303,27 +303,27 @@ export const MediaGrid = memo(function MediaGrid({
       : {}),
   });
   const cellShape = (index: number) => ({
-    'data-slot-width': cellSizes[index]!.width,
-    'data-slot-height': cellSizes[index]!.height,
+    'data-slot-width': plan.slots[index]!.width,
+    'data-slot-height': plan.slots[index]!.height,
     [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(items[index]!),
     ...pieceMark(index),
   });
 
-  const cell = (attachment: Attachment, index: number, widthPx: number) => {
-    const overflowCount = slots[index]!.overflowCount;
+  const cell = (attachment: Attachment, index: number) => {
+    const { overflowCount, width: widthPx } = plan.slots[index]!;
     if (maskedAttachment(attachment)) {
       /* LA CASE MASQUÉE S'OUVRE (#8008) : son toucher ouvre la visionneuse
          sur ELLE, et la visionneuse reçoit la pièce en clair (`Attachments`,
          `revealedAttachment`). */
       return (
-        <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...{ [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(attachment) }} {...pieceMark(index)}>
+        <div className={CELL_CLASS[frame]} {...{ [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(attachment) }} {...pieceMark(index)}>
           <MaskedAttachment attachment={attachment} fill tap={tap} {...openable(attachment, index)} />
         </div>
       );
     }
     if (kindOf(attachment) === 'video') {
       return (
-        <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...cellShape(index)}>
+        <div className={CELL_CLASS[frame]} {...cellShape(index)}>
           <VideoTile attachment={attachment} solo={false} onExpand={() => onOpen(index)} />
           <PieceTransfer attachmentId={attachment.id} placement={transferPlace} />
           {overflowCount > 0 ? <OverflowVeil count={overflowCount} total={items.length} index={index} onOpen={onOpen} /> : null}
@@ -331,7 +331,7 @@ export const MediaGrid = memo(function MediaGrid({
       );
     }
     return (
-      <div key={cellKeys[index]} className={CELL_CLASS[frame]} {...cellShape(index)}>
+      <div className={CELL_CLASS[frame]} {...cellShape(index)}>
         <GridCellImage
           attachment={attachment}
           languages={languages}
@@ -365,44 +365,21 @@ export const MediaGrid = memo(function MediaGrid({
          régression que #7018 a introduite en se corrigeant à moitié) : le
          plafond `100 %` fait RÉTRÉCIR la largeur RENDUE dès que le porteur
          est plus étroit que 300 px (223,4 px en Bulles, mesuré), et une
-         `height` littérale ne suit pas — chaque case, shrinkée par
-         `flex-shrink` par défaut, se retrouvait sous une hauteur inchangée
-         (paire : 110,7 × 180 au lieu de 110,7 × 134,0). Même motif que la
-         vidéo SEULE (#7016, `soloVideoSlot`, ci-dessus dans ce fichier) :
-         `width` + `aspectRatio` fait DESCENDRE la hauteur avec la largeur
-         plafonnée, dans les trois agencements (paire, triplet, quadruple —
-         `1fr 1fr` y est déjà proportionnel en largeur, il ne l'était pas en
-         hauteur) sans toucher aux cotes des CASES, qui restent en px : le
-         partage `flex-shrink` par défaut (poids égaux à valeurs de départ
-         égales) les rétrécit déjà PROPORTIONNELLEMENT à la largeur de la
-         boîte — mesuré après correctif : écart ≤ 0,3 % avec le ratio de
-         `mediaGridSlots`, bien sous la tolérance de 2 % du gate. */
-      style={{ width: MEDIA_GRID_MAX_WIDTH, maxWidth: '100%', aspectRatio: `${MEDIA_GRID_MAX_WIDTH} / ${boxHeight}` }}
+         `height` littérale ne suit pas. Même motif que la vidéo SEULE (#7016,
+         `soloVideoSlot`) : `width` + `aspectRatio` fait DESCENDRE la hauteur
+         avec la largeur plafonnée.
+
+         Depuis #25144 la hauteur de la boîte est CELLE DE LA LOI — elle suit
+         les rapports des pièces — et les cases se posent en POURCENTAGE de la
+         boîte : elles la suivent quand elle rétrécit, sans que la mécanique
+         dépende du nombre de pièces. */
+      style={{ width: plan.width, maxWidth: '100%', aspectRatio: `${plan.width} / ${plan.height}` }}
     >
-      {items.length === 2 ? (
-        <div className="flex size-full" style={{ gap: MEDIA_GRID_SPACING }}>
-          {visible.map((a, i) => (
-            <div key={cellKeys[i]} style={{ width: slots[i]!.width }}>
-              {cell(a, i, slots[i]!.width)}
-            </div>
-          ))}
+      {visible.map((attachment, index) => (
+        <div key={cellKeys[index]} className="absolute" style={mediaGridSlotBox(plan, plan.slots[index]!)}>
+          {cell(attachment, index)}
         </div>
-      ) : items.length === 3 ? (
-        <div className="flex size-full" style={{ gap: MEDIA_GRID_SPACING }}>
-          <div style={{ width: slots[0]!.width }}>{cell(visible[0]!, 0, slots[0]!.width)}</div>
-          <div className="flex flex-col" style={{ width: slots[1]!.width, gap: MEDIA_GRID_SPACING }}>
-            <div style={{ flex: 1 }}>{cell(visible[1]!, 1, slots[1]!.width)}</div>
-            <div style={{ flex: 1 }}>{cell(visible[2]!, 2, slots[2]!.width)}</div>
-          </div>
-        </div>
-      ) : (
-        <div
-          className="grid size-full"
-          style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: MEDIA_GRID_SPACING }}
-        >
-          {visible.map((a, i) => cell(a, i, slots[i]!.width))}
-        </div>
-      )}
+      ))}
     </div>
   );
 });

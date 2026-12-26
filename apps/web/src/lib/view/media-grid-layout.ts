@@ -1,31 +1,46 @@
+import {
+  MEDIA_GRID_MAX_CELLS,
+  mediaGridLayout,
+  type MediaGridCell,
+} from '@meeshy/shared/utils/media-grid';
+
 import { MEDIA_GRID_MAX_WIDTH } from '@/lib/reading-mode/metrics';
 import { kindOf } from '@/lib/view/message';
 import { formatMediaTime } from '@/lib/view/seek-track';
 import type { Attachment } from '@/lib/api/types';
 
 /**
- * LA GRILLE 2/3/4+ D'UN MESSAGE (#6221) — miroir ARITHMÉTIQUE de
- * `FocalMediaGridLayout.slots(for:)` (`Focal/Row/FocalAttachmentBlock.swift:66-96`)
- * et de la disposition ÉQUIVALENTE de `BubbleStandardLayout+Media.swift:54-101`
- * (parité déclarée entre les deux sources Swift, gardée par
- * `scripts/check-curve.mjs` PARTIE 11).
+ * LA GRILLE 2/3/4+ D'UN MESSAGE (#6221) — depuis #25144 (décision porteur du
+ * 2026-12-20 : « les grilles de médias suivent les ratios de leurs pièces »), la
+ * géométrie n'est PLUS un miroir arithmétique de Swift : c'est la loi PARTAGÉE
+ * `mediaGridLayout` (`packages/shared/utils/media-grid.ts`, vecteurs communs
+ * `media-grid.vectors.json`), que ce fichier CONSOMME sans la réécrire.
+ *
+ * Ce que le web ajoute, ici et seulement ici : le rapport d'une pièce lu sur ses
+ * dimensions (`pieceRatioOf`), le « +N » de la quatrième case (`overflowCount`) et
+ * la pose en pourcentage (`mediaGridSlotBox`) qui fait suivre la boîte quand elle
+ * rétrécit sous `maxWidth: 100 %`. Les hauteurs FIXES d'avant (180 pour deux
+ * pièces, 240 pour trois et quatre) sont retirées avec leur garde de littéraux
+ * Swift (`scripts/lib/curve-media-grid.mjs` PARTIE 11).
  *
  * `MEDIA_GRID_MAX_WIDTH` reste dans `reading-mode/metrics.ts` — IMPORTÉ,
  * jamais recopié (§ 5 étape 2 de la spécification « grille de médias »).
  */
 
-/** `FocalMediaGridLayout.gridSpacing` — l'écart de 2 px entre chaque case. */
-export const MEDIA_GRID_SPACING = 2;
-/** Hauteur de la boîte pour 1 image / 3 pièces / 4+ pièces. */
+/**
+ * Hauteur d'une image SEULE dont on ne connaît pas les dimensions (la boîte du
+ * solo, `ImageTile`). Une image seule garde SA loi — ses dimensions, sinon cette
+ * hauteur — : elle n'est pas une grille, et la décision #25144 ne la touche pas.
+ */
 export const MEDIA_GRID_SOLO_IMAGE_HEIGHT = 240;
-/** Hauteur de la boîte pour 2 pièces. */
-export const MEDIA_GRID_PAIR_HEIGHT = 180;
-/** `FocalMediaGridLayout` — part de largeur de la colonne GAUCHE au cas 3 pièces. */
-export const MEDIA_GRID_TRIPLE_LEFT_RATIO = 0.6;
 /** `FocalMediaGridLayout.soloVideoMaxHeightRatio` — plafond de hauteur d'une vidéo SEULE, en multiple de la largeur. */
 export const MEDIA_GRID_SOLO_VIDEO_MAX_HEIGHT_RATIO = 1.6;
-/** Au-delà de quatre pièces visuelles, les suivantes se résument au badge `+N`. */
-export const MEDIA_GRID_VISIBLE_MAX = 4;
+/**
+ * Au-delà de quatre pièces visuelles, les suivantes se résument au badge `+N` :
+ * c'est le nombre de cases que la loi PARTAGÉE met en page (`MEDIA_GRID_MAX_CELLS`),
+ * jamais un second « 4 » écrit ici.
+ */
+export const MEDIA_GRID_VISIBLE_MAX = MEDIA_GRID_MAX_CELLS;
 /** `+Media.swift:533` — le voile de l'overflow. */
 export const OVERFLOW_VEIL_OPACITY = 0.5;
 /** `+Media.swift:535` — la taille du libellé `+N`. */
@@ -55,7 +70,7 @@ export const videoDurationLabel = (durationMs: number): string => formatMediaTim
 /**
  * LA FORME DE LA GRILLE — une DONNÉE que l'hôte déclare, jamais une branche
  * sur la peau recopiée dans le composant (revue #6169). Les deux sources
- * Swift partagent l'arithmétique mais PAS la forme :
+ * Swift partagent la loi de mise en page mais PAS la forme :
  * - `box` : UNE boîte noire arrondie, les écarts peints en noir — la bulle
  *   (`BubbleStandardLayout.swift:814-817`, `.background(Color.black)` puis
  *   `.clipShape` sur la grille entière) ;
@@ -65,91 +80,84 @@ export const videoDurationLabel = (durationMs: number): string => formatMediaTim
  */
 export type MediaGridFrame = 'box' | 'tiles';
 
-/** Une case de la grille : SA largeur, la hauteur de la BOÎTE qui la contient, et son débordement (0 sauf la dernière visible). */
-export type MediaSlot = {
+/** Une case de la grille, à la largeur de référence : sa place (`x`, `y`), sa taille, et son débordement (0 sauf la dernière visible). */
+export type MediaGridSlot = MediaGridCell & { readonly overflowCount: number };
+
+/** La grille d'un message : la boîte (`width` × `height`) et ses cases, en points CSS depuis son coin haut-gauche. */
+export type MediaGridPlan = {
   readonly width: number;
   readonly height: number;
-  readonly overflowCount: number;
+  readonly slots: readonly MediaGridSlot[];
 };
 
 /**
- * `mediaGridSlots` — le nombre de cases RENDUES (`min(count, 4)`) et leurs
- * cotes. Chaque case porte la hauteur de la BOÎTE entière (pas sa hauteur
- * rendue individuelle) : au cas 3 pièces, les deux cellules de droite sont
- * empilées PAR LE COMPOSANT (`media-grid.tsx`, `grid-template-rows: 1fr 1fr`)
- * à l'intérieur de cette même hauteur de 240 — exactement ce que
- * `FocalMediaGridLayoutTests` observe côté Swift (chaque `slot` y porte la
- * hauteur de la SCÈNE, pas de la sous-cellule).
+ * Le RAPPORT d'une pièce (largeur ÷ hauteur de son média), ou `null` quand il est
+ * inconnu — dimensions absentes, nulles ou négatives. La loi partagée répond
+ * « inconnu » par 4/3 : ce n'est pas à ce fichier de le décider.
  */
-export function mediaGridSlots(count: number): readonly MediaSlot[] {
-  if (count <= 0) return [];
-  if (count === 1) {
-    return [{ width: MEDIA_GRID_MAX_WIDTH, height: MEDIA_GRID_SOLO_IMAGE_HEIGHT, overflowCount: 0 }];
-  }
-  if (count === 2) {
-    const width = (MEDIA_GRID_MAX_WIDTH - MEDIA_GRID_SPACING) / 2;
-    return [
-      { width, height: MEDIA_GRID_PAIR_HEIGHT, overflowCount: 0 },
-      { width, height: MEDIA_GRID_PAIR_HEIGHT, overflowCount: 0 },
-    ];
-  }
-  if (count === 3) {
-    const totalWidth = MEDIA_GRID_MAX_WIDTH - MEDIA_GRID_SPACING;
-    const leftWidth = totalWidth * MEDIA_GRID_TRIPLE_LEFT_RATIO;
-    const rightWidth = totalWidth * (1 - MEDIA_GRID_TRIPLE_LEFT_RATIO);
-    return [
-      { width: leftWidth, height: MEDIA_GRID_SOLO_IMAGE_HEIGHT, overflowCount: 0 },
-      { width: rightWidth, height: MEDIA_GRID_SOLO_IMAGE_HEIGHT, overflowCount: 0 },
-      { width: rightWidth, height: MEDIA_GRID_SOLO_IMAGE_HEIGHT, overflowCount: 0 },
-    ];
-  }
-  const width = (MEDIA_GRID_MAX_WIDTH - MEDIA_GRID_SPACING) / 2;
-  const visible = visibleCount(count);
-  return Array.from({ length: visible }, (_, index) => ({
+export const pieceRatioOf = ({ width, height }: Pick<Attachment, 'width' | 'height'>): number | null =>
+  width !== undefined && height !== undefined && width > 0 && height > 0 ? width / height : null;
+
+/**
+ * `mediaGridPlan` — LA GRILLE d'un message de deux pièces visuelles ou plus
+ * (#25144) : la loi partagée, nourrie du rapport de chaque pièce. `null` pour une
+ * pièce seule ou aucune — le solo a ses propres lois (`ImageTile`, `soloVideoSlot`).
+ *
+ * Seules les QUATRE premières pièces se mettent en page ; le « +N » des suivantes
+ * tombe sur la quatrième case (`overflowCount`), le seul endroit où il se lit.
+ * `width` n'est donné que par les témoins : la boîte du fil a toujours la largeur
+ * de référence du fil.
+ */
+export function mediaGridPlan({
+  pieces,
+  width = MEDIA_GRID_MAX_WIDTH,
+  spacing,
+}: {
+  readonly pieces: readonly Pick<Attachment, 'width' | 'height'>[];
+  readonly width?: number;
+  readonly spacing?: number;
+}): MediaGridPlan | null {
+  const layout = mediaGridLayout({
     width,
-    height: MEDIA_GRID_SOLO_IMAGE_HEIGHT,
-    overflowCount: index === visible - 1 ? Math.max(0, count - MEDIA_GRID_VISIBLE_MAX) : 0,
-  }));
+    ratios: pieces.slice(0, MEDIA_GRID_VISIBLE_MAX).map(pieceRatioOf),
+    ...(spacing === undefined ? {} : { spacing }),
+  });
+  if (layout === null) return null;
+  const overflow = Math.max(0, pieces.length - MEDIA_GRID_VISIBLE_MAX);
+  const last = layout.cells.length - 1;
+  return {
+    width,
+    height: layout.height,
+    slots: layout.cells.map((cell, index) => ({ ...cell, overflowCount: index === last ? overflow : 0 })),
+  };
 }
 
 /** Le nombre de cases RENDUES pour `count` pièces — le reste devient le badge `+N` sur la dernière. */
 export const visibleCount = (count: number): number => Math.min(count, MEDIA_GRID_VISIBLE_MAX);
 
-/** La forme qu'une case OCCUPE à l'écran — distincte de `MediaSlot`, dont la hauteur est celle de la BOÎTE. */
-export type MediaCellSize = { readonly width: number; readonly height: number };
+/** La place d'une case dans sa boîte, en POURCENTAGES de celle-ci (`inset-inline-start` : la grille suit le sens de lecture). */
+export type MediaGridSlotBox = {
+  readonly insetInlineStart: string;
+  readonly insetBlockStart: string;
+  readonly width: string;
+  readonly height: string;
+};
+
+const percentOf = (value: number, whole: number): string => `${(value / whole) * 100}%`;
 
 /**
- * `mediaGridCellSizes` — LA FORME RENDUE de chaque case, dérivée de
- * `mediaGridSlots` et de `MEDIA_GRID_SPACING` (#7030).
- *
- * `MediaSlot.height` porte la hauteur de la BOÎTE sur CHAQUE case (miroir
- * exact de `FocalMediaGridLayout.slots(for:)`, dont les tests Swift
- * l'observent ainsi) : ce n'est donc pas la hauteur qu'une case EMPILÉE
- * occupe. Le composant empile — deux cases dans la colonne droite du
- * triplet, deux rangées `1fr 1fr` au quadruple — et cette dérivation dit ce
- * que cet empilement produit, UNE fois, pour que ni le composant ni le gate
- * ne la réécrivent.
- *
- * C'est ce que la boîte plafonnée doit préserver : sa LARGEUR rendue rétrécit
- * avec son porteur (`maxWidth: 100 %`, #7018) et sa hauteur suit par
- * `aspectRatio` (#7030) — chaque case garde alors ce RATIO, quelle que soit
- * la largeur servie.
+ * `mediaGridSlotBox` — la pose d'une case EN POURCENTAGE de sa boîte. La boîte
+ * garde ses proportions (`aspectRatio`) et rétrécit avec son porteur
+ * (`maxWidth: 100 %`, #7018) : des cotes en pixels figeraient les cases pendant
+ * que la boîte rétrécit, des pourcentages les font suivre — chaque case garde la
+ * FORME que la loi lui a donnée, quelle que soit la largeur servie.
  */
-export function mediaGridCellSizes(count: number): readonly MediaCellSize[] {
-  const slots = mediaGridSlots(count);
-  if (slots.length === 0) return [];
-  const stackedHeight = (boxHeight: number): number => (boxHeight - MEDIA_GRID_SPACING) / 2;
-  if (slots.length <= 2) return slots.map(({ width, height }) => ({ width, height }));
-  if (slots.length === 3) {
-    const [left, right] = slots;
-    return [
-      { width: left!.width, height: left!.height },
-      { width: right!.width, height: stackedHeight(right!.height) },
-      { width: right!.width, height: stackedHeight(right!.height) },
-    ];
-  }
-  return slots.map(({ width, height }) => ({ width, height: stackedHeight(height) }));
-}
+export const mediaGridSlotBox = (plan: MediaGridPlan, slot: MediaGridSlot): MediaGridSlotBox => ({
+  insetInlineStart: percentOf(slot.x, plan.width),
+  insetBlockStart: percentOf(slot.y, plan.height),
+  width: percentOf(slot.width, plan.width),
+  height: percentOf(slot.height, plan.height),
+});
 
 export type VideoSlotSize = { readonly width: number; readonly height: number };
 

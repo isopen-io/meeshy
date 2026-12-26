@@ -5,7 +5,7 @@
  * elles, `bun test` reste VERT et `tsc` rougit seul — les deux couvrent des
  * ensembles disjoints dans ce paquet.
  *
- * Seules les trois valeurs SONDÉES par `check-media-grid.test.ts` sont
+ * Seules les cinq valeurs SONDÉES par `check-media-grid.test.ts` sont
  * déclarées. `checkThreadMediaGrid` ne l'est pas : son hôte
  * (`check-thread-states.mjs`) est un `.mjs` que `tsc` ne lit pas, et déclarer
  * une signature que personne ne vérifie créerait une jumelle libre de diverger.
@@ -42,3 +42,21 @@ export declare function near(rgb: readonly number[] | string, target: readonly n
  * négative verdirait par ABSENCE DE SUJET. Les deux sens exigent une mesure.
  */
 export declare function loin(rgb: readonly number[] | string, target: readonly number[]): boolean;
+
+/**
+ * Le rapport qu'une case DÉCLARE (`data-piece-ratio`, « 640 / 427 »), en largeur
+ * ÷ hauteur — `null` quand le texte ne se lit pas (#25144).
+ */
+export declare function ratioOfDeclared(declared: unknown): number | null;
+
+/** Une case de la grille que la loi partagée rend, à la largeur de référence. */
+export type LawGridCell = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+
+/**
+ * La grille que la LOI PARTAGÉE (`@meeshy/shared/utils/media-grid`) rendra pour
+ * les pièces qu'une boîte déclare — `null` sous deux pièces. Les rapports se
+ * lisent sur la boîte (`evaluate`), la loi vient de son site unique (#25144).
+ */
+export declare function lawGridOf(gridEl: {
+  evaluate(fn: unknown, arg?: unknown): Promise<unknown>;
+}): Promise<{ readonly height: number; readonly cells: readonly LawGridCell[] } | null>;

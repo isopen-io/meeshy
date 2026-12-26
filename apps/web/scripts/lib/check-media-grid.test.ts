@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { loin, near, paintedAt } from './check-media-grid.mjs';
+import { lawGridOf, loin, near, paintedAt, ratioOfDeclared } from './check-media-grid.mjs';
 
 /**
  * UNE SONDE DE PIXELS QUI TOMBE HORS DE L'ÉCRAN FAIT ROUGIR SON TÉMOIN — elle
@@ -117,5 +117,55 @@ describe('une sonde de pixels hors du viewport', () => {
     // Sur de vraies mesures, `loin` reste bien la négation attendue.
     expect(loin([255, 255, 255], INDIGO)).toBe(true);
     expect(loin(INDIGO, INDIGO)).toBe(false);
+  });
+});
+
+/**
+ * LA HAUTEUR ATTENDUE D'UNE GRILLE SE LIT SUR LA LOI, PAS SUR UN LITTÉRAL
+ * (#25144).
+ *
+ * G1 exigeait `300 × 240 / 300` : une cote de l'ancienne loi, recopiée dans le
+ * gate. Depuis que les grilles suivent les rapports de leurs pièces, il demande
+ * la hauteur à la loi partagée, sur les rapports que la boîte DÉCLARE. Ces
+ * témoins gardent la chaîne — texte déclaré, rapport, grille de la loi — sans
+ * navigateur : une boîte factice qui ne sait dire que ses rapports.
+ */
+describe('la grille que la loi partagée rendra pour les pièces déclarées', () => {
+  const grilleDe = (declared: readonly (string | null)[]) => ({ evaluate: () => Promise.resolve(declared) });
+
+  test('un rapport déclaré se lit en largeur ÷ hauteur, un texte illisible en `null`', () => {
+    expect(ratioOfDeclared('640 / 427')).toBeCloseTo(640 / 427, 10);
+    expect(ratioOfDeclared('4000/3000')).toBeCloseTo(4 / 3, 10);
+    for (const illisible of [null, '', 'auto', '1 / 0', '0 / 1', '-4 / 3', '4 /']) {
+      expect(ratioOfDeclared(illisible)).toBeNull();
+    }
+  });
+
+  test('deux paysages 4/3 : la loi rend 111,75 de haut à 300 — pas les 180 de l’ancienne loi', async () => {
+    const loi = await lawGridOf(grilleDe(['4000 / 3000', '4000 / 3000']));
+
+    expect(loi?.height).toBeCloseTo(111.75, 6);
+    expect(loi?.height).not.toBe(180);
+    expect(loi?.cells).toHaveLength(2);
+  });
+
+  test('deux portraits sont PLUS hauts que deux paysages — la boîte suit les pièces', async () => {
+    const paysages = await lawGridOf(grilleDe(['4000 / 3000', '4000 / 3000']));
+    const portraits = await lawGridOf(grilleDe(['3000 / 4000', '3000 / 4000']));
+
+    expect(portraits!.height).toBeGreaterThan(paysages!.height);
+  });
+
+  test('une pièce seule, ou aucune, ne fait pas de grille : `null`, jamais une hauteur de repli', async () => {
+    expect(await lawGridOf(grilleDe(['4000 / 3000']))).toBeNull();
+    expect(await lawGridOf(grilleDe([]))).toBeNull();
+  });
+
+  test('au-delà de quatre pièces, seules les quatre premières comptent', async () => {
+    const quatre = await lawGridOf(grilleDe(['4 / 3', '4 / 3', '4 / 3', '4 / 3']));
+    const six = await lawGridOf(grilleDe(['4 / 3', '4 / 3', '4 / 3', '4 / 3', '3 / 4', '3 / 4']));
+
+    expect(six?.cells).toHaveLength(4);
+    expect(six?.height).toBe(quatre?.height);
   });
 });

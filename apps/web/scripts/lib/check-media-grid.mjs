@@ -24,6 +24,8 @@
  * littéral erroné, est celui que cette phrase promet : un retour matériel
  * ULTÉRIEUR ne consomme plus qu'UNE seule couche (jamais deux, jamais zéro).
  */
+import { MEDIA_GRID_MAX_CELLS, mediaGridLayout } from '@meeshy/shared/utils/media-grid';
+
 import { requireRowSettled, waitForRowSettled } from './check-media.mjs';
 import { confinementDe } from './chrome-confinement.mjs';
 import { rememberReadingMode } from './reading-mode-choice.mjs';
@@ -40,6 +42,43 @@ const MINE_GRID_ID = 'media-16';
 
 /** Le ratio de la vidéo témoin (`gridVideo`, 160 × 90) — `soloVideoSlot` s'y accroche, repli 16/9 identique. */
 const SOLO_VIDEO_RATIO = 160 / 90;
+
+/** La largeur à laquelle la boîte se dessine quand son porteur la laisse (`MEDIA_GRID_MAX_WIDTH`) — celle des cotes que la loi rend. */
+const GRID_REFERENCE_WIDTH = 300;
+
+/**
+ * LE RAPPORT QU'UNE CASE DÉCLARE (`data-piece-ratio`, « 640 / 427 ») — la donnée
+ * que la loi de la grille reçoit (#25144). Un texte illisible rend `null` : la
+ * loi y met son repli, jamais un NaN qui ferait passer une comparaison.
+ */
+export const ratioOfDeclared = (declared) => {
+  const [width, height] = String(declared).split('/').map((part) => Number(part.trim()));
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0 ? width / height : null;
+};
+
+/**
+ * LA GRILLE QUE LA LOI PARTAGÉE RENDRA pour les pièces qu'une boîte DÉCLARE
+ * (#25144, `@meeshy/shared/utils/media-grid`). Les rapports se lisent sur les
+ * cases elles-mêmes (`data-piece-ratio`, la case la plus EXTERNE de chaque
+ * pièce — la même élection que le dépliage de l'aperçu) : ce sont les DONNÉES
+ * de la loi, jamais ses sorties, et la loi vient de son site unique plutôt que
+ * d'un littéral recopié ici. Si le corpus change de format, ce témoin suit ; si
+ * le composant s'écarte de la loi, il rougit.
+ */
+export const lawGridOf = async (gridEl) => {
+  const declared = await gridEl.evaluate((el) =>
+    Array.from(el.querySelectorAll('[data-piece-ratio]'))
+      .filter((cell) => {
+        const holder = cell.parentElement?.closest('[data-piece-ratio]') ?? null;
+        return holder === null || !el.contains(holder);
+      })
+      .map((cell) => cell.getAttribute('data-piece-ratio')),
+  );
+  return mediaGridLayout({
+    width: GRID_REFERENCE_WIDTH,
+    ratios: declared.slice(0, MEDIA_GRID_MAX_CELLS).map(ratioOfDeclared),
+  });
+};
 
 async function scrollUntilMounted(page, scroller, id) {
   for (let attempt = 1; attempt <= 40; attempt += 1) {
@@ -227,7 +266,8 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
     `[${skin}/${scheme}] la boîte ne dépasse JAMAIS MEDIA_GRID_MAX_WIDTH (obtenu ${gridBox?.width})`,
   );
   /**
-   * `240` N'EST PLUS UNE COTE FIXE NON PLUS (#7030, relecture adversariale).
+   * LA HAUTEUR N'EST PLUS UNE COTE FIXE, NI 240, NI AUCUN AUTRE LITTÉRAL
+   * (#7030, relecture adversariale, puis #25144).
    *
    * Ce témoin exigeait `height === 240`, littéral — et restait VERT
    * précisément parce que le défaut qu'il aurait dû attraper le rendait vrai
@@ -235,14 +275,19 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
    * plafond de LARGEUR `maxWidth: 100 %` ci-dessus. La largeur RENDUE
    * rétrécit dès que le porteur est plus étroit que 300 px (223,4 px en
    * Bulles, mesuré) ; une hauteur qui ne suit pas DÉFORME chaque case — la
-   * régression que G8, plus bas, mesure au niveau de la CASE. La règle
-   * vérifiée est désormais celle que le style POSE — `aspectRatio: 300 /
-   * 240` — soit `expectedGridWidth * 240 / 300`, jamais un littéral.
+   * régression que G8, plus bas, mesure au niveau de la CASE.
+   *
+   * Depuis #25144 la boîte SUIT les rapports de ses pièces : la hauteur
+   * attendue est celle que LA LOI rend pour elles (`lawGridOf`, lue sur le site
+   * unique de la loi), ramenée à la largeur que le porteur laisse —
+   * `expectedGridWidth × hauteur-de-la-loi / 300`.
    */
-  const expectedGridHeight = (expectedGridWidth * 240) / 300;
+  const quadLaw = await lawGridOf(rowOf(QUAD_ID).locator('[data-media-grid]').first());
+  expect(quadLaw !== null, `[${skin}/${scheme}] media-13 déclare au moins deux pièces à la loi de la grille`);
+  const expectedGridHeight = quadLaw === null ? 0 : (expectedGridWidth * quadLaw.height) / GRID_REFERENCE_WIDTH;
   expect(
     gridBox !== null && Math.abs(gridBox.height - expectedGridHeight) <= 0.5,
-    `[${skin}/${scheme}] la boîte de la grille mesure ${expectedGridHeight.toFixed(1)}px de haut = min(300, porteur) × 240/300 (obtenu ${gridBox?.height})`,
+    `[${skin}/${scheme}] la boîte de la grille mesure ${expectedGridHeight.toFixed(1)}px de haut = min(300, porteur) × ${quadLaw?.height.toFixed(2)}/300, la hauteur de la loi (obtenu ${gridBox?.height})`,
   );
   expect(
     gridBox !== null && quadRowBox !== null && gridBox.x + gridBox.width <= quadRowBox.x + quadRowBox.width + 0.5,
@@ -257,11 +302,11 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
    * donc rien ne dépasse, rien ne déclenche le témoin de défilement, et
    * l'image manquante ressemble à un cadrage voulu. C'est le pire des deux.
    *
-   * Sur les QUATRE, jamais sur le seul quadruple : les trois agencements sont
-   * gouvernés par des mécanismes DIFFÉRENTS — `flex-shrink` par défaut sur la
-   * paire et le triplet (dont les cases portent une `width` EXPLICITE, ce qui
-   * a tout l'air d'une cote qui ne cédera pas), `1fr 1fr` sur le quadruple.
-   * Un témoin posé sur un seul d'entre eux ne dit rien des deux autres.
+   * Sur les QUATRE, jamais sur le seul quadruple. Depuis #25144 les trois
+   * agencements partagent UNE mécanique (chaque case posée en POURCENTAGE de la
+   * boîte, à la place que la loi lui donne) ; ils ne partagent pas leurs cotes,
+   * et un témoin posé sur un seul d'entre eux ne dit rien des deux autres — une
+   * paire mixte (media-11), un triplet à héros, un quadruple à deux rangées.
    */
   const expectNoTileClipped = async (id) => {
     const box = await rowOf(id).locator('[data-media-grid]').first().boundingBox();
@@ -435,8 +480,8 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   await expectNoTileClipped(TRIPLE_VIDEO_ID);
 
   /* `media-11` n'était visitée par AUCUN gate — la PAIRE est pourtant le
-     troisième agencement, et le seul dont les deux cases se partagent la
-     largeur à parts égales sous `flex-shrink`. */
+     troisième agencement ; depuis #25144 elle porte un paysage ET un portrait,
+     donc la rangée justifiée y a deux cases de largeurs DIFFÉRENTES. */
   await scrollUntilMounted(page, scroller, PAIR_ID);
   await requireRowSettled(page, PAIR_ID, expect);
   expect(
@@ -446,12 +491,13 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   await expectNoTileClipped(PAIR_ID);
 
   /**
-   * ===== G8 — LA BOÎTE PLAFONNÉE GARDE LA FORME DE mediaGridSlots (#7030,
-   * relecture adversariale — la revue de la PR n'avait jamais été JOUÉE) =====
+   * ===== G8 — LA BOÎTE PLAFONNÉE GARDE LA FORME QUE LA LOI LUI DONNE (#7030,
+   * relecture adversariale — la revue de la PR n'avait jamais été JOUÉE ;
+   * #25144 : la loi est celle de `@meeshy/shared/utils/media-grid`) =====
    *
    * `expectNoTileClipped` (G1, ci-dessus) prouve que rien ne DÉBORDE quand la
    * boîte rétrécit (#7018) ; il ne prouve PAS que la FORME de chaque case
-   * suit celle que `mediaGridSlots` élit. Or plafonner la LARGEUR
+   * suit celle que la loi élit. Or plafonner la LARGEUR
    * (`maxWidth: 100 %`) sans plafonner la HAUTEUR déforme : une `height`
    * littérale ne suit pas le rétrécissement, chaque case shrinkée par
    * `flex-shrink` se retrouve sous une hauteur inchangée. Mesuré AVANT
@@ -464,18 +510,22 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
    * hauteur, ce témoin suit sans qu'on le retouche.
    *
    * Le ratio de CHAQUE CASE se lit sur `data-slot-width`/`data-slot-height`,
-   * posés par `media-grid.tsx` depuis `mediaGridCellSizes()` — la sortie
-   * RÉELLE de la loi à ce montage, jamais un littéral recopié ici.
+   * posés par `media-grid.tsx` depuis `mediaGridPlan()` — la sortie RÉELLE de la
+   * loi à ce montage, jamais un littéral recopié ici.
    *
    * SUR LES TROIS AGENCEMENTS, jamais sur deux cases choisies (seconde
    * relecture #7030). La première écriture n'instrumentait que la paire et la
-   * case GAUCHE du triplet — faute d'une hauteur de case, `mediaGridSlots`
+   * case GAUCHE du triplet — faute d'une hauteur de case, l'ancienne loi
    * portant par contrat la hauteur de la BOÎTE sur chacune. Elle laissait donc
-   * SANS témoin le QUADRUPLE (`1fr 1fr`), le seul mécanisme dont la hauteur de
-   * rangée dépend désormais de la largeur servie, et contredisait la règle que
-   * `expectNoTileClipped` énonce plus haut dans ce fichier : « sur les QUATRE,
-   * jamais sur le seul quadruple ». `mediaGridCellSizes` rend cette hauteur ;
-   * chaque case la porte.
+   * SANS témoin le QUADRUPLE, et contredisait la règle que `expectNoTileClipped`
+   * énonce plus haut dans ce fichier : « sur les QUATRE, jamais sur le seul
+   * quadruple ». La loi rend la hauteur de chaque case ; chacune la porte.
+   *
+   * LA PLACE DE CHAQUE CASE, ENFIN (#25144) — les cases sont posées en
+   * POURCENTAGE de la boîte, et ce qu'aucun test sous happy-dom ne peut dire
+   * (il ne met rien en page) se mesure ici : chaque rangée de la boîte occupe, à
+   * l'échelle près, la place que la loi lui donne, dans la boîte, sans recouvrir
+   * sa voisine.
    *
    * Le parcours prend TOUTES les cases instrumentées de la rangée plutôt
    * qu'un index : une case MASQUÉE rend son substitut et n'en porte aucune
@@ -523,7 +573,7 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
       );
     expect(
       measured.length >= minimum,
-      `[${skin}/${scheme}] ${id} : au moins ${minimum} cases portent leur forme (mediaGridCellSizes), obtenu ${measured.length}`,
+      `[${skin}/${scheme}] ${id} : au moins ${minimum} cases portent leur forme (mediaGridPlan), obtenu ${measured.length}`,
     );
     measured.forEach((cell, index) => {
       const expectedRatio = cell.designWidth / cell.designHeight;
@@ -532,9 +582,48 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
         Number.isFinite(expectedRatio) &&
           expectedRatio > 0 &&
           Math.abs(actualRatio - expectedRatio) / expectedRatio <= 0.02,
-        `[${skin}/${scheme}] ${id} case ${index} : ratio ${expectedRatio.toFixed(3)} (mediaGridCellSizes ${cell.designWidth}×${cell.designHeight}), obtenu ${actualRatio.toFixed(3)} (rendue ${cell.width.toFixed(1)}×${cell.height.toFixed(1)})`,
+        `[${skin}/${scheme}] ${id} case ${index} : ratio ${expectedRatio.toFixed(3)} (mediaGridPlan ${cell.designWidth}×${cell.designHeight}), obtenu ${actualRatio.toFixed(3)} (rendue ${cell.width.toFixed(1)}×${cell.height.toFixed(1)})`,
       );
     });
+  };
+  const checkCellPlacement = async (id) => {
+    const gridEl = rowOf(id).locator('[data-media-grid]').first();
+    const law = await lawGridOf(gridEl);
+    const placed = await gridEl.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return {
+        width: box.width,
+        cells: Array.from(el.children).map((child) => {
+          const rect = child.getBoundingClientRect();
+          return { x: rect.left - box.left, y: rect.top - box.top, width: rect.width, height: rect.height };
+        }),
+      };
+    });
+    expect(
+      law !== null && placed.cells.length === law.cells.length,
+      `[${skin}/${scheme}] ${id} : la boîte pose autant de cases que la loi en rend (${law?.cells.length}), obtenu ${placed.cells.length}`,
+    );
+    if (law === null) return;
+    /* La boîte rétrécit avec son porteur et garde sa forme : la loi est rendue
+       à 300, les cases se mesurent à l'échelle de la largeur RENDUE. */
+    const scale = placed.width / GRID_REFERENCE_WIDTH;
+    const close = (got, expected) => Math.abs(got - expected * scale) <= 0.75;
+    law.cells.forEach((cell, index) => {
+      const got = placed.cells[index];
+      expect(
+        got !== undefined && close(got.x, cell.x) && close(got.y, cell.y) && close(got.width, cell.width) && close(got.height, cell.height),
+        `[${skin}/${scheme}] ${id} case ${index} : posée où la loi la met, à l'échelle ${scale.toFixed(3)} (loi ${JSON.stringify(cell)}, obtenu ${JSON.stringify(got)})`,
+      );
+    });
+    const overlap = placed.cells.some((first, i) =>
+      placed.cells.some(
+        (second, j) =>
+          j > i &&
+          Math.min(first.x + first.width, second.x + second.width) - Math.max(first.x, second.x) > 0.5 &&
+          Math.min(first.y + first.height, second.y + second.height) - Math.max(first.y, second.y) > 0.5,
+      ),
+    );
+    expect(!overlap, `[${skin}/${scheme}] ${id} : aucune case n'en recouvre une autre (${JSON.stringify(placed.cells)})`);
   };
   /* Le virtualiseur a démonté les rangées du haut en descendant : chaque
      agencement se REMONTE avant d'être mesuré (`scrollUntilMounted` rend la
@@ -544,6 +633,7 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
     await requireRowSettled(page, id, expect);
     await checkBoxAspectRatio(id);
     await checkSlotRatios(id, minimum);
+    await checkCellPlacement(id);
   };
   await checkGridShape(PAIR_ID, 2);
   await checkGridShape(TRIPLE_VIDEO_ID, 3);
@@ -655,6 +745,7 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
      `media-7`, voir `scrollDownUntilMounted`). */
   await checkBoxAspectRatio(MINE_GRID_ID);
   await checkSlotRatios(MINE_GRID_ID, 2);
+  await checkCellPlacement(MINE_GRID_ID);
 
   // ===== G3 — le tap ouvre la visionneuse au bon index, le focus est piégé, le retour la ferme =====
   // G7 a défilé VERS LE BAS : le virtualiseur a démonté `media-13`, il faut le remonter avant de le viser.

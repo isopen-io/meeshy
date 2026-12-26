@@ -16,7 +16,8 @@ import {
 } from '@/lib/api/fixtures-media-grid';
 import type { Attachment } from '@/lib/api/types';
 import { sizesFor } from '@/lib/api/media-url';
-import { mediaGridCellSizes, mediaGridSlots, soloVideoSlot } from '@/lib/view/media-grid-layout';
+import { mediaGridLayout } from '@meeshy/shared/utils/media-grid';
+import { soloVideoSlot } from '@/lib/view/media-grid-layout';
 
 import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
 
@@ -37,6 +38,19 @@ const attachmentsOf = (messageId: string): readonly Attachment[] => {
   if (!message) throw new Error(`témoin introuvable : ${messageId}`);
   return message.attachments ?? [];
 };
+
+/**
+ * LA GRILLE QUE LA LOI RENDRA POUR CES PIÈCES (#25144) — lue sur la loi
+ * PARTAGÉE, jamais sur le module web qui la consomme ni sur un littéral recopié :
+ * le composant en est la PROJECTION, et c'est ce que ces témoins comparent. Le
+ * rapport d'une pièce est celui de son média (largeur ÷ hauteur) ; inconnu, la
+ * loi y met 4/3.
+ */
+const lawOf = (items: readonly Attachment[]) =>
+  mediaGridLayout({
+    width: 300,
+    ratios: items.slice(0, 4).map((a) => (a.width !== undefined && a.height !== undefined && a.width > 0 && a.height > 0 ? a.width / a.height : null)),
+  })!;
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -187,15 +201,24 @@ describe('MediaGrid — témoin de RANG, PAS le rang 1 (leçon 261) : media-13, 
   });
 });
 
-describe('MediaGrid — `sizes` porté par chaque case, dérivé de `mediaGridSlots` (D4 §1.4.4)', () => {
+describe('MediaGrid — `sizes` porté par chaque case, dérivé de la loi de la grille (D4 §1.4.4, #25144)', () => {
   test('media-11 (2 pièces) : chaque <img> porte sizes="<largeur-de-case>px"', () => {
-    const el = mount(attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID), () => {});
-    const slots = mediaGridSlots(2);
+    const items = attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID);
+    const el = mount(items, () => {});
+    const { cells } = lawOf(items);
     const imgs = Array.from(el.querySelectorAll('img'));
     expect(imgs.length).toBe(2);
     imgs.forEach((img, i) => {
-      expect(img.getAttribute('sizes')).toBe(sizesFor(slots[i]!.width));
+      expect(img.getAttribute('sizes')).toBe(sizesFor(cells[i]!.width));
     });
+  });
+
+  test('deux pièces de rapports DIFFÉRENTS demandent des `sizes` différents — la case large n’est plus la case étroite', () => {
+    const items = attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID);
+    const mixed = [{ ...items[0]!, width: 1600, height: 900 }, { ...items[1]!, width: 900, height: 1600 }];
+    const el = mount(mixed, () => {});
+    const sizes = Array.from(el.querySelectorAll('img')).map((img) => img.getAttribute('sizes'));
+    expect(sizes[0]).not.toBe(sizes[1]);
   });
 });
 
@@ -238,74 +261,96 @@ describe('MediaGrid — l’image en ÉCHEC de décodage dans une case de grille
 });
 
 /**
- * U4 (#6169) — LA BOÎTE PORTE SES COTES DÉRIVÉES, AU STYLE (ce que G1 mesure
- * au pixel dans un vrai navigateur, ici au `style` posé par `mediaGridSlots`
- * — un témoin unitaire qui rougirait AVANT tout gate DOM si l'arithmétique
- * dérivait).
+ * U4 (#6169, #25144) — LA BOÎTE PORTE SES COTES DÉRIVÉES DE LA LOI, AU STYLE
+ * (ce que G1 mesure au pixel dans un vrai navigateur, ici au `style` posé : un
+ * témoin unitaire qui rougirait AVANT tout gate DOM si la projection dérivait).
+ *
+ * Depuis #25144 la hauteur n'est plus 180 ou 240 : elle SUIT les rapports des
+ * pièces (`@meeshy/shared/utils/media-grid`). Chaque témoin compare donc le
+ * style posé à ce que la LOI rend pour ces pièces — jamais à un littéral
+ * recopié, qui divergerait en silence le jour où la loi change — et deux témoins
+ * ferment l'ancienne loi : aucune hauteur figée, et un portrait ne se rogne plus
+ * en paysage.
  */
-describe('MediaGrid — la boîte porte ses cotes dérivées (U4, #6169)', () => {
+describe('MediaGrid — la boîte porte ses cotes dérivées de la loi (U4, #6169, #25144)', () => {
   /**
    * #7030 (relecture adversariale, PAS jouée avant fusion) — `height` FIXE
    * était le défaut : la boîte est plafonnée à `100 %` de son porteur
    * (#7018), donc sa largeur RENDUE rétrécit dès que le porteur est plus
    * étroit que 300 px (223,4 px en Bulles, mesuré) — une `height` littérale
-   * ne suit pas, chaque case shrinkée par flex-shrink se retrouve sous une
-   * hauteur inchangée : `110,7 × 180` au lieu de `110,7 × 134,0`. Même motif
-   * que la vidéo SEULE (#7016, ci-dessus) : `width` + `aspectRatio`, JAMAIS
-   * `height`, pour que la hauteur DESCENDE avec la largeur plafonnée.
+   * ne suit pas. Même motif que la vidéo SEULE (#7016, ci-dessous) : `width` +
+   * `aspectRatio`, JAMAIS `height`, pour que la hauteur DESCENDE avec la
+   * largeur plafonnée.
    */
-  test('media-11 (2 pièces) : largeur 300, forme 300 / 180 — jamais une hauteur figée', () => {
-    const el = mount(attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID), () => {});
-    const grid = el.querySelector('[data-media-grid]') as HTMLElement;
-    expect(grid.style.width).toBe('300px');
-    expect(grid.style.height).toBe('');
-    expect(grid.style.aspectRatio).toBe('300 / 180');
+  const witnesses: readonly (readonly [string, string])[] = [
+    ['media-11 (2 pièces, un paysage et un portrait)', MEDIA_GRID_PAIR_WITNESS_ID],
+    ['media-12 (3 pièces)', MEDIA_GRID_TRIPLE_WITNESS_ID],
+    ['media-13 (4 pièces)', MEDIA_GRID_QUAD_WITNESS_ID],
+    ['media-14 (6 pièces, 4 rendues)', MEDIA_GRID_OVERFLOW_WITNESS_ID],
+  ];
+
+  witnesses.forEach(([label, id]) => {
+    test(`${label} : largeur 300, forme 300 / hauteur-de-la-loi — jamais une hauteur figée`, () => {
+      const items = attachmentsOf(id);
+      const el = mount(items, () => {});
+      const grid = el.querySelector('[data-media-grid]') as HTMLElement;
+      expect(grid.style.width).toBe('300px');
+      expect(grid.style.height).toBe('');
+      expect(grid.style.aspectRatio).toBe(`300 / ${lawOf(items).height}`);
+    });
   });
 
-  test('media-12 (3 pièces) : largeur 300, forme 300 / 240 — jamais une hauteur figée', () => {
-    const el = mount(attachmentsOf(MEDIA_GRID_TRIPLE_WITNESS_ID), () => {});
-    const grid = el.querySelector('[data-media-grid]') as HTMLElement;
-    expect(grid.style.width).toBe('300px');
-    expect(grid.style.height).toBe('');
-    expect(grid.style.aspectRatio).toBe('300 / 240');
+  test('l’ancienne loi est fermée : aucune de ces boîtes ne garde 300 / 180 ni 300 / 240', () => {
+    for (const [, id] of witnesses) {
+      const el = mount(attachmentsOf(id), () => {});
+      const aspectRatio = (el.querySelector('[data-media-grid]') as HTMLElement).style.aspectRatio;
+      expect(['300 / 180', '300 / 240']).not.toContain(aspectRatio);
+      act(() => root.unmount());
+      container.remove();
+    }
   });
 
-  test('media-13 (4 pièces) : largeur 300, forme 300 / 240 — jamais une hauteur figée', () => {
-    const el = mount(attachmentsOf(MEDIA_GRID_QUAD_WITNESS_ID), () => {});
+  test('deux paysages 4/3 se posent côte à côte SANS rognage : 300 / 111,75, deux cases de 149 × 111,75', () => {
+    const landscape = (n: number): Attachment => ({ ...attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID)[0]!, id: `land-${n}`, width: 4000, height: 3000 });
+    const el = mount([landscape(1), landscape(2)], () => {});
     const grid = el.querySelector('[data-media-grid]') as HTMLElement;
-    expect(grid.style.width).toBe('300px');
-    expect(grid.style.height).toBe('');
-    expect(grid.style.aspectRatio).toBe('300 / 240');
+    expect(grid.style.aspectRatio).toBe('300 / 111.75');
+    const carriers = Array.from(el.querySelectorAll('[data-slot-width]'));
+    expect(carriers.map((c) => [c.getAttribute('data-slot-width'), c.getAttribute('data-slot-height')])).toEqual([
+      ['149', '111.75'],
+      ['149', '111.75'],
+    ]);
   });
 
-  test('media-14 (6 pièces, 4 rendues) : largeur 300, forme 300 / 240 — jamais une hauteur figée', () => {
-    const el = mount(attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID), () => {});
-    const grid = el.querySelector('[data-media-grid]') as HTMLElement;
-    expect(grid.style.width).toBe('300px');
-    expect(grid.style.height).toBe('');
-    expect(grid.style.aspectRatio).toBe('300 / 240');
+  test('un portrait n’est plus rogné en paysage : une paire de portraits est PLUS HAUTE qu’une paire de paysages', () => {
+    const pair = attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID);
+    const heightOf = (width: number, height: number) => {
+      const el = mount(pair.map((a, i) => ({ ...a, id: `p-${width}-${i}`, width, height })), () => {});
+      const aspectRatio = (el.querySelector('[data-media-grid]') as HTMLElement).style.aspectRatio;
+      act(() => root.unmount());
+      container.remove();
+      return Number(aspectRatio.split(' / ')[1]);
+    };
+    expect(heightOf(3000, 4000)).toBeGreaterThan(heightOf(4000, 3000));
+  });
+
+  test('des pièces SANS dimensions : la forme de pièces 4/3 (jamais une hauteur figée)', () => {
+    const bare = attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID).map(({ width: _w, height: _h, ...rest }) => rest as Attachment);
+    const el = mount(bare, () => {});
+    expect((el.querySelector('[data-media-grid]') as HTMLElement).style.aspectRatio).toBe('300 / 111.75');
   });
 
   /**
-   * LA CASE, PAS SEULEMENT LA BOÎTE — SUR LES TROIS AGENCEMENTS (#7030,
-   * seconde relecture).
-   *
-   * La boîte peut suivre sa forme sans que les cases suivent la LEUR. La
-   * première écriture de ce témoin n'instrumentait que la paire et la case
-   * GAUCHE du triplet, faute d'une hauteur de case dans `mediaGridSlots` (qui
-   * porte, par contrat, la hauteur de la BOÎTE sur chaque case). Elle laissait
-   * donc SANS témoin de forme le QUADRUPLE — deux rangées `1fr 1fr`, un
-   * mécanisme qu'aucune des deux cases couvertes n'exerce, et le seul dont la
-   * hauteur de rangée dépend désormais de la largeur servie — alors que
-   * `expectNoTileClipped`, dans le gate navigateur, énonce trois lignes plus
-   * haut la règle inverse : « sur les QUATRE, jamais sur le seul quadruple ».
-   *
-   * `mediaGridCellSizes` (la dérivation manquante) rend cette hauteur ; chaque
-   * case la porte, et le gate navigateur compare le ratio RENDU à celui-là.
+   * LA CASE, PAS SEULEMENT LA BOÎTE (#7030, seconde relecture) — la boîte peut
+   * suivre sa forme sans que les cases suivent la LEUR. Chaque case porte la
+   * taille que la loi lui a donnée à la largeur de référence
+   * (`data-slot-width`/`data-slot-height`), et le gate navigateur compare le
+   * ratio RENDU à celui-là, sur les trois agencements.
    */
-  const expectEveryCellCarriesItsDesignSize = (witnessId: string, count: number) => {
-    const el = mount(attachmentsOf(witnessId), () => {});
-    const cells = mediaGridCellSizes(count);
+  const expectEveryCellCarriesItsDesignSize = (witnessId: string) => {
+    const items = attachmentsOf(witnessId);
+    const el = mount(items, () => {});
+    const { cells } = lawOf(items);
     const carriers = Array.from(el.querySelectorAll('[data-slot-width]')) as HTMLElement[];
     expect(carriers.length).toBe(cells.length);
     carriers.forEach((carrier, i) => {
@@ -314,33 +359,106 @@ describe('MediaGrid — la boîte porte ses cotes dérivées (U4, #6169)', () =>
     });
   };
 
-  test('media-11 (paire) : les DEUX cases portent leur forme rendue', () => {
-    expectEveryCellCarriesItsDesignSize(MEDIA_GRID_PAIR_WITNESS_ID, 2);
+  test('media-11 (paire) : les DEUX cases portent leur forme', () => {
+    expectEveryCellCarriesItsDesignSize(MEDIA_GRID_PAIR_WITNESS_ID);
   });
 
-  test('media-12 (triplet) : les TROIS cases portent leur forme rendue, les empilées comprises', () => {
-    expectEveryCellCarriesItsDesignSize(MEDIA_GRID_TRIPLE_WITNESS_ID, 3);
+  test('media-12 (triplet) : les TROIS cases portent leur forme, les empilées comprises', () => {
+    expectEveryCellCarriesItsDesignSize(MEDIA_GRID_TRIPLE_WITNESS_ID);
   });
 
-  test('media-13 (quadruple, `1fr 1fr`) : les QUATRE cases portent leur forme rendue', () => {
-    expectEveryCellCarriesItsDesignSize(MEDIA_GRID_QUAD_WITNESS_ID, 4);
+  test('media-13 (quadruple) : les QUATRE cases portent leur forme', () => {
+    expectEveryCellCarriesItsDesignSize(MEDIA_GRID_QUAD_WITNESS_ID);
   });
 
   /**
    * `media-14` — SIX pièces dont une MASQUÉE. La case masquée rend son
    * substitut (`MaskedAttachment`), jamais la case de grille : elle ne porte
    * donc aucune cote, et ce témoin le DIT plutôt que de le subir — c'est ce
-   * qui interdit au gate navigateur d'indexer les cases par position.
+   * qui interdit au gate navigateur d'indexer les cases par position. Elle
+   * garde pourtant SA PLACE dans la boîte (voir plus bas).
    */
   test('media-14 (6 pièces, 4 rendues, 1 masquée) : seules les cases NON masquées portent leur forme', () => {
-    const el = mount(attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID), () => {});
-    const cells = mediaGridCellSizes(6);
+    const items = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID);
+    const el = mount(items, () => {});
+    const { cells } = lawOf(items);
     const carriers = Array.from(el.querySelectorAll('[data-slot-width]')) as HTMLElement[];
     expect(el.querySelectorAll('[data-protected-attachment]').length).toBe(1);
     expect(carriers.length).toBe(cells.length - 1);
-    for (const carrier of carriers) {
-      expect(carrier.getAttribute('data-slot-width')).toBe(String(cells[0]!.width));
-      expect(carrier.getAttribute('data-slot-height')).toBe(String(cells[0]!.height));
+    const unmasked = [0, 1, 3];
+    carriers.forEach((carrier, i) => {
+      expect(carrier.getAttribute('data-slot-width')).toBe(String(cells[unmasked[i]!]!.width));
+      expect(carrier.getAttribute('data-slot-height')).toBe(String(cells[unmasked[i]!]!.height));
+    });
+  });
+});
+
+/**
+ * LA CASE SE POSE EN POURCENTAGE DE SA BOÎTE (#25144) — la boîte rétrécit avec
+ * son porteur (`maxWidth: 100 %`, #7018) et garde ses proportions
+ * (`aspectRatio`) : des cotes en pixels figeraient les cases pendant qu'elle
+ * rétrécit, des pourcentages les font suivre. Lu sur le HTML rendu : happy-dom
+ * ne met rien en page, et ne connaît pas toutes les propriétés logiques.
+ */
+describe('MediaGrid — chaque case est posée en pourcentage de la boîte, à la place que la loi lui donne (#25144)', () => {
+  const rendered = (items: readonly Attachment[]) => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(
+      <MediaGrid items={items} frame="box" languages={['fr']} fallbackLanguage="fr" onOpen={() => {}} />,
+    );
+    return host;
+  };
+  const cellBoxes = (host: HTMLElement) =>
+    Array.from(host.querySelectorAll('[data-piece]')).map((cell) => {
+      const holder = cell.parentElement as HTMLElement;
+      return {
+        left: holder.style.getPropertyValue('inset-inline-start'),
+        top: holder.style.getPropertyValue('inset-block-start'),
+        width: holder.style.getPropertyValue('width'),
+        height: holder.style.getPropertyValue('height'),
+        position: holder.classList.contains('absolute') ? 'absolute' : '',
+      };
+    });
+  const percent = (value: number, whole: number) => (value / whole) * 100;
+
+  for (const [label, id] of [
+    ['media-11 (paire)', MEDIA_GRID_PAIR_WITNESS_ID],
+    ['media-12 (triplet)', MEDIA_GRID_TRIPLE_WITNESS_ID],
+    ['media-13 (quadruple)', MEDIA_GRID_QUAD_WITNESS_ID],
+  ] as const) {
+    test(`${label} : la place de chaque case est celle de la loi, en % de la boîte`, () => {
+      const items = attachmentsOf(id);
+      const law = lawOf(items);
+      const boxes = cellBoxes(rendered(items));
+      expect(boxes).toHaveLength(law.cells.length);
+      boxes.forEach((box, i) => {
+        const cell = law.cells[i]!;
+        expect(box.position).toBe('absolute');
+        expect(parseFloat(box.left)).toBeCloseTo(percent(cell.x, 300), 4);
+        expect(parseFloat(box.top)).toBeCloseTo(percent(cell.y, law.height), 4);
+        expect(parseFloat(box.width)).toBeCloseTo(percent(cell.width, 300), 4);
+        expect(parseFloat(box.height)).toBeCloseTo(percent(cell.height, law.height), 4);
+        for (const value of [box.left, box.top, box.width, box.height]) expect(value).toMatch(/%$/);
+      });
+    });
+  }
+
+  test('la case MASQUÉE de media-14 garde SA PLACE dans la boîte, au même titre que les autres', () => {
+    const items = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID);
+    const law = lawOf(items);
+    const boxes = cellBoxes(rendered(items));
+    expect(boxes).toHaveLength(4);
+    const masked = boxes[2]!;
+    expect(parseFloat(masked.left)).toBeCloseTo(percent(law.cells[2]!.x, 300), 4);
+    expect(parseFloat(masked.top)).toBeCloseTo(percent(law.cells[2]!.y, law.height), 4);
+  });
+
+  test('aucune case ne sort de la boîte', () => {
+    for (const id of [MEDIA_GRID_PAIR_WITNESS_ID, MEDIA_GRID_TRIPLE_WITNESS_ID, MEDIA_GRID_QUAD_WITNESS_ID, MEDIA_GRID_OVERFLOW_WITNESS_ID]) {
+      for (const box of cellBoxes(rendered(attachmentsOf(id)))) {
+        expect(parseFloat(box.left) + parseFloat(box.width)).toBeLessThanOrEqual(100.0001);
+        expect(parseFloat(box.top) + parseFloat(box.height)).toBeLessThanOrEqual(100.0001);
+      }
     }
   });
 });
