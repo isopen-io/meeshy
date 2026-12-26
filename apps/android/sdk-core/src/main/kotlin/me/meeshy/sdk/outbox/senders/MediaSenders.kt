@@ -11,6 +11,7 @@ import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.media.KernelPieceRetry
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
 import me.meeshy.sdk.media.MediaRepository
 import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.media.MediaUploadProgressLedger
@@ -53,8 +54,9 @@ import javax.inject.Inject
  * conversation's mode could not be read ([OutboxPlaintextAdmission.isModeUnconfirmed]) keeps its bytes for « Réessayer ».
  *
  * A piece taken out of the Kernel never waits for the network ([MediaOnlineOnly], #26549): without one, it fails at once.
- * With one, a server that does not take it gets the few tries of any upload, then the piece fails saying so
- * ([MediaServerUnavailable], #26580). Its bytes are kept for « Réessayer » both times.
+ * With one, it gets the few tries of any upload, then fails, saying so when the server did not answer
+ * ([MediaServerUnavailable], #26580). Its bytes are kept for « Réessayer » each time. A server that says no ends it at the
+ * first try ([MediaRefusal]): its bytes leave with it.
  *
  * A piece that lands is bridged from its upload's `cmid` to the server id the gateway gave it ([UploadedAttachmentIds],
  * #15969): what follows the piece across its acknowledgement — the voice-note player — finds it under its new name.
@@ -115,17 +117,20 @@ public class UploadMediaHandler @Inject constructor(
     }
 
     /**
-     * Une pièce du Kernel n'attend jamais le réseau : sans lui, elle échoue tout de suite. Avec lui, chaque essai compte, et le
-     * dernier dit que le serveur n'a pas répondu quand [failure] le montre (#26580).
+     * Une pièce du Kernel n'attend jamais le réseau : sans lui, elle échoue tout de suite. Avec lui, un refus du serveur est sa
+     * fin dès le premier essai ([MediaRefusal]) ; tout autre échec a droit à quelques essais, et le dernier garde ses octets
+     * pour « Réessayer », en disant que le serveur n'a pas répondu quand [failure] le montre (#26580).
      */
-    private fun SendResult.withoutWaiting(row: OutboxEntity, failure: ApiError?): SendResult = when (this) {
-        is SendResult.TransientFailure, is SendResult.TransportFailure -> when {
+    private fun SendResult.withoutWaiting(row: OutboxEntity, failure: ApiError?): SendResult {
+        if (this !is SendResult.TransientFailure && this !is SendResult.TransportFailure) return this
+        val refusal = MediaRefusal.of(failure)
+        return when {
+            refusal != null -> SendResult.PermanentFailure(refusal)
             !network.isOnline.value -> SendResult.PermanentFailure(MediaOnlineOnly.REASON)
-            row.attempts + 1 >= OutboxRepository.MAX_ATTEMPTS && MediaServerUnavailable.isSaidBy(failure) ->
-                SendResult.PermanentFailure(MediaServerUnavailable.REASON)
-            else -> SendResult.TransientFailure
+            row.attempts + 1 < OutboxRepository.MAX_ATTEMPTS -> SendResult.TransientFailure
+            MediaServerUnavailable.isSaidBy(failure) -> SendResult.PermanentFailure(MediaServerUnavailable.REASON)
+            else -> SendResult.PermanentFailure(KernelPieceRetry.REASON)
         }
-        else -> this
     }
 
     private fun SendResult.dropsBytes(context: TusUploadContext?): Boolean = when (this) {

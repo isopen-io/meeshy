@@ -27,7 +27,14 @@ public object MediaServerUnavailable {
     }
 }
 
-/** Les échecs d'une pièce du Kernel dont les octets attendent « Réessayer », scellés, le temps du processus. */
+/**
+ * Les échecs d'une pièce du Kernel dont les octets attendent « Réessayer », scellés, le temps du processus : sans réseau, sans
+ * réponse du serveur, ou pour toute autre cause qu'un nouvel essai peut réparer ([REASON] : la session a expiré, le téléphone
+ * n'a plus de place…), que la bulle ne détaille pas.
+ */
 internal object KernelPieceRetry {
-    fun keepsBytes(reason: String?): Boolean = MediaOnlineOnly.isReason(reason) || MediaServerUnavailable.isReason(reason)
+    const val REASON: String = "kernel-piece-retry"
+
+    fun keepsBytes(reason: String?): Boolean =
+        reason == REASON || MediaOnlineOnly.isReason(reason) || MediaServerUnavailable.isReason(reason)
 }

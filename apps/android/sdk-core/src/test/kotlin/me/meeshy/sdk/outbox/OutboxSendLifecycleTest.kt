@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.yield
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaRefusal
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,6 +37,7 @@ class OutboxSendLifecycleTest {
     @Test
     fun `retryAll leaves a definitively lost media alone since a replay would fail identically`() = withOwnedOutbox { outbox, db ->
         db.outboxDao().upsert(send("lost", OutboxState.EXHAUSTED, lastError = MediaLoss.REASON))
+        db.outboxDao().upsert(send("refused", OutboxState.EXHAUSTED, lastError = MediaRefusal.REASON))
 
         assertThat(outbox.retryAll()).isEmpty()
         assertThat(outbox.stateOf("lost")).isEqualTo(OutboxState.EXHAUSTED)

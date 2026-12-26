@@ -1,10 +1,11 @@
 package me.meeshy.sdk.outbox
 
 import me.meeshy.core.database.entity.OutboxEntity
+import me.meeshy.sdk.media.KernelPieceRetry
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
-import me.meeshy.sdk.media.MediaServerUnavailable
+import me.meeshy.sdk.media.MediaRefusal
 import me.meeshy.sdk.net.withMutationId
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -321,19 +322,13 @@ public class OutboxDrainer(
     /**
      * Ce que dit un dépendant dont un prérequis a échoué : un média refusé pour son lieu (#13550) se transmet tel quel — la
      * bulle, la publication non envoyée le disent, et ne proposent pas un nouvel essai voué au même refus ; un média perdu sur
-     * l'appareil ([MediaLoss], #13554) de même ; une pièce du Kernel coupée en route ([MediaOnlineOnly], #26549), ou que le
-     * serveur n'a pas prise ([MediaServerUnavailable], #26580), le dit aussi, et se renvoie ; sinon, la liste.
+     * l'appareil ([MediaLoss], #13554) ou refusé par le serveur ([MediaRefusal], #26580) de même ; une pièce du Kernel coupée en
+     * route ([MediaOnlineOnly], #26549), ou dont les octets attendent un nouvel essai ([KernelPieceRetry], #26580), le dit aussi,
+     * et se renvoie ; sinon, la liste.
      */
     private suspend fun cascadeReason(failed: List<String>): String {
-        val reasons = failed.map { outbox.row(it)?.lastError }
-        return when {
-            reasons.any(MediaLocationRefusal::isReason) -> MediaLocationRefusal.REASON
-            reasons.any(MediaLoss::isReason) -> MediaLoss.REASON
-            reasons.any(MediaOnlineOnly::isReason) -> MediaOnlineOnly.REASON
-            reasons.any(MediaServerUnavailable::isReason) -> MediaServerUnavailable.REASON
-            reasons.any(OutboxPlaintextAdmission::isModeUnconfirmed) -> OutboxPlaintextAdmission.REASON_MODE_UNCONFIRMED
-            else -> "Prerequisite(s) failed: ${failed.joinToString()}"
-        }
+        val reasons = failed.mapNotNull { outbox.row(it)?.lastError }
+        return CASCADED.firstNotNullOfOrNull { isReason -> reasons.firstOrNull(isReason) } ?: "Prerequisite(s) failed: ${failed.joinToString()}"
     }
 
     /**
@@ -383,6 +378,16 @@ public class OutboxDrainer(
 
     public companion object {
         private const val TRANSIENT_REASON: String = "Transient delivery failure"
+
+        /** Les raisons qu'un dépendant reprend de son prérequis, la plus grave d'abord : ce qu'aucun essai ne répare passe devant. */
+        private val CASCADED: List<(String?) -> Boolean> = listOf(
+            MediaLocationRefusal::isReason,
+            MediaLoss::isReason,
+            MediaRefusal::isReason,
+            MediaOnlineOnly::isReason,
+            KernelPieceRetry::keepsBytes,
+            OutboxPlaintextAdmission::isModeUnconfirmed,
+        )
 
         /** How long a deferred row waits before the drainer looks at it again. */
         public const val DEFERRED_RETRY_MS: Long = 15_000L

@@ -6,6 +6,7 @@ import kotlinx.serialization.decodeFromString
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
 import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.PendingMediaPreview
@@ -362,6 +363,22 @@ class MessageSendCoordinatorTest {
         assertThat(harness.database.messageDao().find(cid)).isNull()
         assertThat(harness.outbox.row(cid)).isNull()
         assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+
+    @Test
+    fun `tapping a bubble whose piece the server refuses removes it instead of retrying it (#26580)`() = runHarnessTest { harness ->
+        val coordinator = coordinator(harness)
+        listOf(MediaRefusal.REASON, MediaRefusal.TOO_LARGE).forEach { reason ->
+            val cid = coordinator.sendOptimistic("c1", "salut", "fr", sender)
+            harness.outbox.markExhausted(cid, reason)
+            coordinator.markSendFailed(cid, reason)
+            assertThat(harness.database.messageDao().find(cid)!!.lastError).isEqualTo(reason)
+
+            coordinator.retrySend(cid)
+
+            assertThat(harness.database.messageDao().find(cid)).isNull()
+            assertThat(harness.outbox.row(cid)).isNull()
+        }
     }
 
     @Test

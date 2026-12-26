@@ -14,8 +14,7 @@ import kotlinx.coroutines.flow.map
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.OutboxDao
 import me.meeshy.core.database.entity.OutboxEntity
-import me.meeshy.sdk.media.MediaLocationRefusal
-import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaDeadEnd
 import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.session.AccountClosedException
 import me.meeshy.sdk.session.AccountFence
@@ -449,7 +448,7 @@ class OutboxRepository @Inject constructor(
 
     /**
      * Relance TOUS les échecs du compte connecté (et les lignes sans auteur, que `retry` adopte), sauf ceux que rejouer
-     * échouerait à l'identique : un média perdu ou dont la position n'a pas pu être retirée. Un échec d'un AUTRE compte reste
+     * échouerait à l'identique : un média perdu, refusé par le serveur, ou dont la position n'a pas pu être retirée. Un échec d'un AUTRE compte reste
      * tel quel, il repartira quand ce compte reviendra.
      *
      * @return les `cmid` relancés, le plus ancien d'abord.
@@ -458,7 +457,7 @@ class OutboxRepository @Inject constructor(
         val owner = ownerSource.currentOwnerId()
         val failed = outboxDao.byState(OutboxState.EXHAUSTED.name)
             .filter { it.ownerId == null || owner == null || it.ownerId == owner }
-            .filterNot { MediaLocationRefusal.isReason(it.lastError) || MediaLoss.isReason(it.lastError) }
+            .filterNot { MediaDeadEnd.isReason(it.lastError) }
         return failed.filter { retry(it.cmid) }.map { it.cmid }
     }
 

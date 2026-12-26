@@ -184,6 +184,10 @@ public data class BubbleContent(
     val isOnlineOnly: Boolean = false,
     /** True when a failed send carried a Kernel piece the server never took, the phone being online (#26580): told, retried by hand. */
     val isServerUnavailable: Boolean = false,
+    /** True when a failed send carried a Kernel piece the server refuses (#26580): told, and removed on tap. */
+    val isMediaRefused: Boolean = false,
+    /** True when that refusal is about its weight: the bubble says so. */
+    val isMediaTooLarge: Boolean = false,
     /** What this message lets out of Meeshy (forward, copy, save, share…) — read by every exit instead of a raw flag. */
     val exitOffer: MessageExitOffer = MessageExitOffer.Unrestricted,
     /**
