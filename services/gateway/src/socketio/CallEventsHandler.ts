@@ -24,7 +24,7 @@
  * compilateur. Portée exacte de ce qu'ils gardent (mesurée, pas supposée) :
  * `socketio/clientReceive.ts`.
  */
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { MeeshySocket as Socket, MeeshyIOServer as SocketIOServer } from './typed-socket';
 import { startSilentGroup } from '../services/conversations/announceStartedGroup';
 import { sealMessageIfConversationObsoleted } from '../services/conversations/obsoleteMessageSeal';

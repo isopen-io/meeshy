@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyCommunityAdmission } from './communityMembershipSync';
 import { communityGuardsItsSalons, exitCommunitySalonsOf, type SalonExitDeps } from './communitySalonExit';
-import { PARTICIPATION_VIVANTE, participationEstVivante } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE, participationEstVivante } from '@meeshy/shared/utils/participation-vivante';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { scheduleCommunityAddedAnnouncement } from '../notifications/community-added';
 import type { CommunityMemberAnnounce } from '../community-member-broadcast';

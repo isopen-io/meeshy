@@ -24,7 +24,7 @@ import {
   noteConversationRejoined,
   withCombinedReachability,
 } from '../socketReachability.js';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 const logger = enhancedLogger.child({ module: 'ConversationHandler' });
 
