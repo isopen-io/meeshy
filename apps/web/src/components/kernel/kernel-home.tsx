@@ -118,9 +118,9 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
   return (
     <section aria-label={text.say('kernel.web.adding')} className="grid gap-2">
       {list.map(({ incoming, state }) => (
-        <div key={incoming.clientItemId} data-kernel-adding={state.kind} className="flex items-center gap-3 rounded-card px-4 py-2" style={CARD}>
+        <div key={incoming.clientItemId} data-kernel-adding={state.kind} className="flex flex-wrap items-center gap-x-3 rounded-card px-4 py-2" style={CARD}>
           {state.kind === 'sending' ? <MeeshyProgressRing progress={state.fraction} label={text.say('kernel.web.sending')} diameter={28} tint={{ solid: 'var(--color-ios-brand)' }} /> : null}
-          <span className="grid min-w-0 flex-1">
+          <span className="grid min-w-0 flex-1 basis-48">
             <span dir="auto" className="truncate text-body" style={INK}>
               {incoming.name}
             </span>
@@ -128,8 +128,12 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
               {state.kind === 'failed' ? problemText(text, state.problem) : text.say(state.kind === 'waiting' ? 'kernel.web.waiting' : 'kernel.web.sending')}
             </span>
           </span>
-          {state.kind === 'failed' ? <TextButton onClick={() => adding.retry(incoming.clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
-          {state.kind === 'sending' ? null : <TextButton onClick={() => adding.discard(incoming.clientItemId)}>{text.say('kernel.web.discard')}</TextButton>}
+          {state.kind === 'sending' ? null : (
+            <span className="ms-auto flex flex-wrap justify-end">
+              {state.kind === 'failed' ? <TextButton onClick={() => adding.retry(incoming.clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
+              <TextButton onClick={() => adding.discard(incoming.clientItemId)}>{text.say('kernel.web.discard')}</TextButton>
+            </span>
+          )}
         </div>
       ))}
     </section>
