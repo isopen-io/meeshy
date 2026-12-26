@@ -28,7 +28,7 @@ import { readingTelemetry } from '@/lib/view/reading-telemetry';
 import { readComment } from '@/lib/comments/comment-prism';
 import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
-import { standingLanguageOf } from '@/lib/translation/choices';
+import { standingLanguageOf } from '@/lib/translation/standing-language';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';

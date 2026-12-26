@@ -4,7 +4,7 @@ import type { CanvasDocument } from '@/lib/canvas/document';
 import { chosenLanguages, hasOtherLanguages, type TranslatableContent } from '@/lib/feed/content-translation';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { translatableStory } from '@/lib/stories/translatable-story';
-import { useStandingLanguage } from '@/lib/translation/choices';
+import { useJudgedLanguage } from '@/lib/translation/choices';
 
 export type StoryTranslation = {
   readonly content: TranslatableContent | undefined;
@@ -34,7 +34,7 @@ export function useStoryTranslation({
     () => (story === undefined ? undefined : translatableStory(story, scene === null ? null : { document: scene.document, carrierId: scene.carrierStory.id })),
     [story, scene],
   );
-  const chosen = useStandingLanguage(content);
+  const chosen = useJudgedLanguage(content);
   const languages = useMemo(() => chosenLanguages(chosen, content?.originalLanguage, displayLanguages), [chosen, content?.originalLanguage, displayLanguages]);
   const explore = useCallback(() => {
     if (storyId !== undefined) void import('@/lib/translation/sheet-opener').then(({ openTranslationSheet }) => openTranslationSheet(storyId));

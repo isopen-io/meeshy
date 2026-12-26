@@ -13,7 +13,8 @@ import { useDeviceTranslationCapability } from '@/lib/device-translation/use-dev
 import { useOnline } from '@/lib/net/online';
 import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
-import { chooseContentLanguage, standingLanguageOf, translationChoiceStore } from '@/lib/translation/choices';
+import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
+import { standingLanguageOf } from '@/lib/translation/standing-language';
 import type { ConversationOffer } from '@/lib/translation/conversation-offer-port';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { noteReading } from '@/lib/translation/quality';

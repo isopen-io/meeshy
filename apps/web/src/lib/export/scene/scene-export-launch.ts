@@ -4,7 +4,7 @@ import { relationLevelProvider } from '@/lib/api/relation-level';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { browserFileDeliveryHost } from '@/lib/media/file-delivery-host';
-import { standingLanguageOfId } from '@/lib/translation/choices';
+import { standingLanguageOfId } from '@/lib/translation/standing-language';
 import { accountDisplayStore } from '@/lib/view/use-reader';
 
 import * as exportJobs from './scene-export-jobs';
