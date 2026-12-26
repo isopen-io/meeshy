@@ -77,10 +77,14 @@ private const val TICK_MS = 1_000L
 /** La place d'un avertissement sous la phrase, tenue même vide : au premier refus les touches ne bougent pas (#26179). */
 private const val RESERVED_LINE = "\u00A0"
 
+/** Un code tapé, et si l'avertissement du dernier essai vient d'être accepté pour lui (#26547). */
+internal class KernelCodeTry(val code: String, val lastTryAccepted: Boolean)
+
 /**
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
- * d'état ([KernelUnlockLaw.lockLine]).
+ * d'état ([KernelUnlockLaw.lockLine]). Un code retenu parce qu'il serait le dernier ([KernelUnlockOutcome.LastTry]) n'est pas
+ * un code refusé : l'avertissement paraît, et le code se retape.
  * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  */
 @Composable
@@ -90,7 +94,7 @@ internal fun KernelUnlockGate(
     isWorking: Boolean,
     createdWhileLeaving: Boolean,
     creationUnconfirmed: Boolean,
-    onUnlock: suspend (String) -> KernelUnlockOutcome?,
+    onUnlock: suspend (KernelCodeTry) -> KernelUnlockOutcome?,
     onCancel: () -> Unit,
     door: KernelDoorState = KernelDoorState(),
     category: KernelCategory? = null,
@@ -102,12 +106,13 @@ internal fun KernelUnlockGate(
     var rejection by remember { mutableStateOf(0) }
     var warning by remember { mutableStateOf<KernelUnlockWarning?>(null) }
     var lastFailure by remember { mutableStateOf<KernelLockInfo?>(null) }
-    var confirmedLastChance by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     LaunchedEffect(statusReads) { lastFailure = null }
     LaunchedEffect(statusReads) { onShown() }
 
     val line = KernelUnlockLaw.lockLine(info, lastFailure)
+    // Un accord ne vaut que pour l'avertissement qui l'a demandé : les essais remis à zéro ailleurs l'effacent.
+    var confirmedLastChance by remember(line.nextFailureDestroys) { mutableStateOf(false) }
     if (KernelUnlockLaw.showsFinalWarning(line, confirmedLastChance)) {
         KernelFinalWarning(onContinue = { confirmedLastChance = true }, onCancel = onCancel)
         return
@@ -140,10 +145,12 @@ internal fun KernelUnlockGate(
                 onSubmit = { code, _ ->
                     submitting = true
                     hasSubmitted = true
+                    val attempt = KernelCodeTry(code, lastTryAccepted = confirmedLastChance)
                     scope.launch {
                         try {
-                            val outcome = onUnlock(code) ?: return@launch
+                            val outcome = onUnlock(attempt) ?: return@launch
                             if (outcome == KernelUnlockOutcome.Opened) return@launch
+                            if (outcome == KernelUnlockOutcome.LastTry) return@launch run { warning = null }
                             KernelUnlockLaw.warning(outcome)?.let { warning = it }
                             KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
                             rejection += 1

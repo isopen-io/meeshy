@@ -39,8 +39,13 @@ public class KernelIncoming(
     public val origin: String? = null,
     /** De qui vient l'élément, et de quand : dit avant de garder (#24654). Ne part ni en clair ni scellé. */
     public val cameFrom: KeepProvenance? = null,
+    /** Ce qui dit que c'est la même pièce qu'un autre geste a demandée (`KernelKeepRequest.piece`). */
+    public val piece: String? = null,
     private val permission: (suspend () -> Boolean)? = null,
 ) {
+    /** Le même média, demandé deux fois. Sans identité connue, une instance ne vaut qu'elle-même. */
+    public fun isSamePieceAs(other: KernelIncoming): Boolean = this === other || (piece != null && piece == other.piece)
+
     /**
      * Le rendu d'une œuvre d'un autre se garde tant que son auteur le permet : relu juste avant de sceller, quand l'attente
      * d'un code a pu être longue (#22821). Une lecture qui échoue ne dit rien de l'auteur ; un média sans permission à tenir se garde.
