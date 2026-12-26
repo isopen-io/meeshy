@@ -108,6 +108,29 @@ struct TranslationLawVectorTests {
         }
     }
 
+    @Test func translatableContent() throws {
+        try Self.replay("translatable-content", atLeast: 20) { raw in
+            let input = try #require(raw as? JSON)
+            let flags = try #require(input["effectFlags"] as? Int)
+            let asked = try #require(input["asked"] as? String)
+            let content = TranslatableContent(
+                target: .init(kind: .post, id: "p1"), place: .post(postId: "p1", commentId: nil), kind: .post, text: "texte",
+                originalLanguage: input["originalLanguage"] as? String, translations: input["translations"] as? [String: String] ?? [:],
+                isProtected: MessageEffectFlags(rawValue: UInt32(flags)).hasLifecycleEffect
+            )
+            let offer = TranslationOffer(
+                settings: .init(), interfaceLanguage: "fr", readerLanguages: [],
+                requests: try (input["requests"] as? [JSON] ?? []).map(Self.entry)
+            )
+            let displayed = content.displayedLanguage(
+                chosen: input["chosen"] as? String, offer: offer, automatic: input["automatic"] as? [String] ?? []
+            )
+            return [
+                "languages": content.translations.keys.sorted(), "displayed": Self.orNull(displayed), "missing": content.isMissing(asked),
+            ] as JSON
+        }
+    }
+
     @Test func engine() throws {
         try Self.replay("translation-engine", atLeast: 15) { raw in
             let input = try #require(raw as? JSON)

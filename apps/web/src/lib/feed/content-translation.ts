@@ -1,12 +1,11 @@
-import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import type { TranslationTarget } from '@meeshy/shared/types/translation-request';
 import { buildPostTranslationRecord } from '@meeshy/shared/utils/conversation-helpers';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
+import { isProtectedFromTranslation } from '@meeshy/shared/utils/translatable-content';
 import type { TranslatableContentKind } from '@meeshy/shared/utils/translation-display';
 
 import type { FeedMedia, FeedPost, FeedRepostOf } from '@/lib/api/feed-pages';
-import { served } from '@/lib/api/prism';
 import type { PostComment } from '@/lib/api/publication-comments';
 import type { TranslationPlace } from '@meeshy/shared/utils/translation-request-ledger';
 
@@ -55,8 +54,6 @@ export function translatablePost(post: Pick<FeedPost, 'id' | 'content' | 'origin
   return { id: post.id, kind: first.target.kind === 'post' ? 'post' : 'caption', place: { kind: 'post', postId: post.id }, originalLanguage, languages, parts };
 }
 
-const PROTECTED = MESSAGE_EFFECT_FLAGS.EPHEMERAL | MESSAGE_EFFECT_FLAGS.BLURRED | MESSAGE_EFFECT_FLAGS.VIEW_ONCE;
-
 /** Le texte d'un commentaire, ou sa voix : `originalLanguage` et `languages`
  * décrivent ce que la rangée montre. `undefined` : protégé, ou pas encore parti. */
 export function translatableComment(params: {
@@ -66,7 +63,7 @@ export function translatableComment(params: {
   readonly languages: readonly string[];
 }): TranslatableContent | undefined {
   const { comment, postId, originalLanguage, languages } = params;
-  if (comment.pending === true || ((comment.effectFlags ?? 0) & PROTECTED) !== 0) return undefined;
+  if (comment.pending === true || isProtectedFromTranslation(comment.effectFlags)) return undefined;
   const hasText = isWritten(comment.content);
   return {
     id: comment.id,
@@ -77,16 +74,6 @@ export function translatableComment(params: {
     parts: hasText ? [{ target: { kind: 'comment', id: comment.id }, originalLanguage, languages }] : [],
   };
 }
-
-/** La langue servie à qui lit dans ces langues, dans l'ordre. */
-export const displayedLanguageOf = (content: TranslatableContent, languages: readonly string[]): string =>
-  served({
-    preferredLanguages: languages,
-    originalLanguage: content.originalLanguage,
-    translations: Object.fromEntries(content.languages.map((language) => [language, language])),
-    original: content.originalLanguage,
-    ...(content.kind === 'comment' ? { kind: 'comment' as const } : { kind: 'post' as const }),
-  }).language;
 
 /** Meeshy connaît la langue de ce morceau : il peut se demander. */
 export const canAskFor = (part: TranslatablePart): boolean => isServerTranslatableLanguage(part.originalLanguage);

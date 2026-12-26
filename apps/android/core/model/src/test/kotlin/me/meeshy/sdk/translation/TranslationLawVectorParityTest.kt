@@ -14,9 +14,11 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import me.meeshy.sdk.lang.PrismRank
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.reading.ReadingVectors
 import me.meeshy.sdk.translation.TranslationDisplay.Setting
 import org.junit.Test
@@ -96,6 +98,31 @@ class TranslationLawVectorParityTest {
             put("toSend", keys(ledger.unsent))
             put("toAnnounce", keys(ledger.toAnnounce))
             put("forContent", keys(kept.filter { it.contentId == content.text("id") && it.speaksOfText(content.text("editedAt")) }))
+        }
+    }
+
+    @Test
+    fun `le contenu traduisible`() = replay("translatable-content", atLeast = 20) { raw ->
+        val input = raw.jsonObject
+        val content = TranslatableContent.of(
+            target = TranslationRequest.Target(TranslationRequest.Kind.POST, "p1"),
+            place = TranslationPlace.Post("p1"),
+            kind = TranslationDisplay.ContentKind.POST,
+            text = "texte",
+            originalLanguage = input.text("originalLanguage"),
+            translations = input.getValue("translations").jsonObject.mapValues { (_, value) -> (value as JsonPrimitive).content },
+            isProtected = MessageEffectFlags.hasLifecycle(checkNotNull((input["effectFlags"] as? JsonPrimitive)?.longOrNull)),
+        )
+        val offer = TranslationOffer(
+            settings = TranslationDisplaySettings.Settings(),
+            interfaceLanguage = "fr",
+            readerLanguages = emptyList(),
+            requests = input.getValue("requests").jsonArray.map { entry(it.jsonObject) },
+        )
+        buildJsonObject {
+            put("languages", JsonArray(content.translations.keys.sorted().map { JsonPrimitive(it) }))
+            put("displayed", JsonPrimitive(content.displayedLanguage(input.text("chosen"), offer, input.strings("automatic"))))
+            put("missing", JsonPrimitive(content.isMissing(checkNotNull(input.text("asked")))))
         }
     }
 

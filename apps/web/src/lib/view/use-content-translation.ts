@@ -2,19 +2,20 @@ import { useCallback, useMemo } from 'react';
 import { useStore } from 'zustand/react';
 
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
+import { displayedContentLanguage, isContentVersionMissing } from '@meeshy/shared/utils/translatable-content';
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
+import { automaticContentLanguages } from '@meeshy/shared/utils/translation-display-gate';
 import { contentTranslationAction, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
-import { canAskFor, chosenLanguages, displayedLanguageOf, type TranslatableContent, type TranslatablePart } from '@/lib/feed/content-translation';
+import { canAskFor, type TranslatableContent } from '@/lib/feed/content-translation';
 import { useOnline } from '@/lib/net/online';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import { noteReading } from '@/lib/translation/quality';
 import { requestsForContent, translationRequestStore } from '@/lib/translation/request-store';
 
-import { displayPrism } from './display-prism';
 import { useTranslationSettings } from './use-display-languages';
 
 export type ContentTranslation = {
@@ -31,8 +32,13 @@ export type ContentTranslation = {
   readonly show: (language: string) => void;
 };
 
-const isMissing = (part: TranslatablePart, language: string): boolean =>
-  !isSameLanguage(part.originalLanguage, language) && !part.languages.some((known) => isSameLanguage(known, language));
+/** La langue montrée : celle qu'on a choisie sur ce contenu, sinon celle que les réglages servent. */
+const displayedLanguageOf = (content: TranslatableContent, chosen: string | undefined, settings: TranslationOfferSettings): string =>
+  displayedContentLanguage({
+    content,
+    choice: chosen === undefined ? null : isSameLanguage(chosen, content.originalLanguage) ? { kind: 'original' } : { kind: 'language', language: chosen },
+    automatic: automaticContentLanguages(settings, content),
+  }) ?? content.originalLanguage;
 
 /**
  * LA TRADUCTION D'UNE PUBLICATION OU D'UN COMMENTAIRE (#26315) — le même geste,
@@ -51,11 +57,11 @@ export function useContentTranslation(content: TranslatableContent): ContentTran
     () => contentTranslationAction({ content, settings, chosen, requests: entries, canRequest, isOnline }),
     [content, settings, chosen, entries, canRequest, isOnline],
   );
-  const displayed = useMemo(() => displayedLanguageOf(content, chosenLanguages(chosen, content.originalLanguage, displayPrism(settings))), [content, chosen, settings]);
+  const displayed = useMemo(() => displayedLanguageOf(content, chosen, settings), [content, chosen, settings]);
   const show = useCallback(
     (language: string): void => {
       chooseContentLanguage(content.id, language);
-      const missing = isSameLanguage(content.originalLanguage, language) || !hasAccount ? [] : content.parts.filter((part) => canAskFor(part) && isMissing(part, language));
+      const missing = isSameLanguage(content.originalLanguage, language) || !hasAccount ? [] : content.parts.filter((part) => canAskFor(part) && isContentVersionMissing(part, language));
       noteReading({ contentId: content.id, kind: content.kind, originalLanguage: content.originalLanguage, from: displayed, to: language, isThere: missing.length === 0 });
       if (missing.length === 0) return;
       void import('@/lib/translation/live').then(({ translationRequests }) =>

@@ -47,15 +47,19 @@ export function translationDisplayGate(input: TranslationDisplayGateInput): Tran
   return { languages: automaticLanguages(input.interfaceLanguage, input.readerLanguages), rules };
 }
 
+type GatedContent = { readonly originalLanguage: string | null | undefined; readonly kind: TranslatableContentKind };
+
 /** La langue d'origine garde son rang : un contenu écrit dans une langue du lecteur arrête la descente. */
 export const isDisplayGateOpen = (
   { rules }: TranslationDisplayGate,
-  { originalLanguage, kind, target }: {
-    readonly originalLanguage: string | null | undefined;
-    readonly kind: TranslatableContentKind;
-    readonly target: string;
-  },
+  { originalLanguage, kind, target }: GatedContent & { readonly target: string },
 ): boolean =>
   rules === null ||
   isSameLanguage(originalLanguage, target) ||
   matchesTranslationDefaultRule(rules, { source: originalLanguage, target, kind });
+
+/** Les langues que ces réglages montrent d'eux-mêmes pour CE contenu, dans l'ordre. */
+export const automaticContentLanguages = (settings: TranslationDisplayGateInput, content: GatedContent): readonly string[] => {
+  const gate = translationDisplayGate(settings);
+  return gate.languages.filter((target) => isDisplayGateOpen(gate, { ...content, target }));
+};

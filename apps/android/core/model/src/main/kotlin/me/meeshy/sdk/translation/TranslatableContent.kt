@@ -11,7 +11,8 @@ import me.meeshy.sdk.model.MessageEffectFlags
 /**
  * **Un texte de publication, de réel, de commentaire ou de légende qu'une personne peut lire dans une autre langue
  * (#26315).** L'écran ne garde que la langue choisie ; ce type dit la version à montrer, l'action à proposer et ce qui
- * manque. Aucun écran ne refait cette descente. Jumeau de `TranslatableContent.swift`.
+ * manque. Aucun écran ne refait cette descente. Miroir de `packages/shared/utils/translatable-content.ts`, qui fait foi
+ * (vecteurs `translatable-content.vectors.json`).
  */
 @ConsistentCopyVisibility
 data class TranslatableContent private constructor(
@@ -31,7 +32,7 @@ data class TranslatableContent private constructor(
 
     /** Ce contenu et les versions arrivées depuis qu'il est à l'écran. */
     fun adding(arrived: Map<String, String>): TranslatableContent =
-        if (arrived.isEmpty() || isProtected) this else copy(translations = translations + arrived)
+        if (arrived.isEmpty() || isProtected) this else copy(translations = translations + arrived.filterValues(String::isNotBlank))
 
     /**
      * La version à montrer ; `null` : l'original. Le choix fait sur CE contenu passe avant la descente automatique, et une
