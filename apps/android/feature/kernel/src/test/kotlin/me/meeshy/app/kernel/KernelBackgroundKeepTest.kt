@@ -58,6 +58,7 @@ class KernelBackgroundKeepTest {
 
         assertThat(gateway.created).containsExactly(items[0].clientItemId, items[1].clientItemId).inOrder()
         assertThat(parts.announcer.kept.single()).containsExactlyElementsIn(items).inOrder()
+        assertThat(parts.announcer.keptWithoutCode).containsExactly(false)
         assertThat(parts.announcer.stops).isEmpty()
         until { gateway.inner.revoked.isNotEmpty() }
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()

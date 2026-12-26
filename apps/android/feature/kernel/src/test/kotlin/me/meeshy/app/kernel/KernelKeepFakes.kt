@@ -57,6 +57,9 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     class Doubt(val kept: Int, val total: Int, val doubtful: List<String>, val forget: () -> Unit, val retry: () -> Unit)
 
     val kept = CopyOnWriteArrayList<List<KernelIncoming>>()
+
+    /** Pour chaque lot de [kept] : est-il parti sans code ? */
+    val keptWithoutCode = CopyOnWriteArrayList<Boolean>()
     val doubts = CopyOnWriteArrayList<Doubt>()
     val unconfirmed = AtomicInteger(0)
     val stops = CopyOnWriteArrayList<Stop>()
@@ -70,7 +73,8 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         adds.incrementAndGet()
     }
 
-    override fun kept(items: List<KernelIncoming>) {
+    override fun kept(items: List<KernelIncoming>, withoutCode: Boolean) {
+        keptWithoutCode += withoutCode
         kept += items
     }
 

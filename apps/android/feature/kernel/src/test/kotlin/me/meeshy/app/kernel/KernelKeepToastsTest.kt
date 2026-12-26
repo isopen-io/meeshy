@@ -5,6 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
@@ -34,6 +36,32 @@ class KernelKeepToastsTest {
         assertThat(said.message).isEqualTo(context.getString(R.string.kernel_keep_adding))
         assertThat(said.kind).isEqualTo(FeedbackToastKind.INFO)
         assertThat(said.isTappable).isFalse()
+    }
+
+    private fun saidKept(vararg items: KernelIncoming, withoutCode: Boolean): String {
+        toasts.kept(items.toList(), withoutCode)
+        return checkNotNull(center.current.value).also { assertThat(it.isTappable).isTrue() }.message
+    }
+
+    /** #26551 : sans code, aucune feuille ne s'ouvre ; le toast dit que le message n'est pas gardé avec sa pièce. */
+    @Test
+    fun `sans code, la piece d'un message se dit gardee sans lui`() {
+        val piece = keptMedia("plage.jpg", source = KernelKeepSource.CONVERSATION)
+        val fromThePhone = keptMedia("du-telephone.jpg")
+        val images = context.getString(R.string.kernel_keep_done, context.getString(R.string.kernel_category_image))
+        val open = context.getString(R.string.kernel_keep_open)
+        val pieceOnly = context.getString(R.string.kernel_kept_goes_pieceOnly)
+
+        assertThat(saidKept(piece, withoutCode = true)).isEqualTo("$images. $pieceOnly · $open")
+        assertThat(saidKept(fromThePhone, piece, withoutCode = true))
+            .isEqualTo("${context.getString(R.string.kernel_keep_done_many, 2)}. $pieceOnly · $open")
+        assertThat(saidKept(fromThePhone, withoutCode = true)).isEqualTo("$images · $open")
+    }
+
+    @Test
+    fun `avec le code, la feuille l'a deja dit`() {
+        assertThat(saidKept(keptMedia("plage.jpg", source = KernelKeepSource.CONVERSATION), withoutCode = false))
+            .doesNotContain(context.getString(R.string.kernel_kept_goes_pieceOnly))
     }
 
     @Test
