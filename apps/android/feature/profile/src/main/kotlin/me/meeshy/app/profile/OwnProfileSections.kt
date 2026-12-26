@@ -53,6 +53,7 @@ internal class OwnProfileDestinations(
     val onOpenDecor: (() -> Unit)?,
     val onOpenStarred: (() -> Unit)? = null,
     val onOpenSaved: (() -> Unit)? = null,
+    val onOpenMeeshySpace: (() -> Unit)? = null,
     val onOpenFriendRequests: () -> Unit,
     val onViewPosts: (userId: String) -> Unit,
 )
@@ -76,6 +77,7 @@ internal fun OwnProfileSectionsColumn(
             OwnProfileSection.CONTACT -> OwnProfileContactSection(presentation.email, presentation.phone)
             OwnProfileSection.LANGUAGES -> OwnProfileLanguagesSection(presentation.languages, onPickLanguage)
             OwnProfileSection.STATS -> OwnProfileStatsSection(presentation, state, destinations)
+            OwnProfileSection.MEESHY_SPACE -> destinations.onOpenMeeshySpace?.let { OwnProfileMeeshySpaceDoor(it) }
             OwnProfileSection.SAVED_CONTENT -> OwnProfileSavedContentSection(destinations)
             OwnProfileSection.FRIEND_REQUESTS -> OwnProfileFriendRequestsSection(
                 badge = presentation.friendRequestsBadge,
@@ -414,6 +416,17 @@ private fun OwnProfileSavedContentSection(destinations: OwnProfileDestinations) 
             )
         }
     }
+}
+
+/** « Mon espace Meeshy » (iOS `MeeshySpaceDoor`, #24442) : mes scènes et les médias de mes conversations, en plein écran. */
+@Composable
+private fun OwnProfileMeeshySpaceDoor(onOpen: () -> Unit) {
+    OwnProfileEntry(
+        icon = MeeshyIcons.GridView,
+        tint = MeeshyPalette.Indigo500,
+        title = stringResource(R.string.profile_meeshy_space),
+        onClick = onOpen,
+    )
 }
 
 // MARK: - Statistiques

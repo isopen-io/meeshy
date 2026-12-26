@@ -57,19 +57,21 @@ internal fun rememberJoinedPieces(pending: List<PendingAttachment>, actions: Cha
 /**
  * Ce que l'onglet Meeshy sait et montre (#23090, iOS `ComposerRecentFilesModel`) : les fichiers déjà passés par Meeshy, la puce
  * choisie et la recherche qui s'y ajoute. Il vit avec la barre, au-dessus de la page : les puces du panneau en dépendent, et
- * une copie commencée finit panneau refermé. La liste servie reste à l'écran pendant qu'elle se relit.
+ * une copie commencée finit panneau refermé. La liste servie reste à l'écran pendant qu'elle se relit. [offering] : les puces
+ * que cet hôte montre, la première ouverte ; l'espace Meeshy en plein écran en montre moins (#24442).
  */
 @Stable
 internal class ComposerFilesState(
     val searches: ComposerPanelSearches,
     private val source: ComposerFilesSource?,
     sceneSource: SceneSource? = null,
+    private val offering: List<ComposerFilesFilter> = ComposerFilesFilter.entries,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private var picked by mutableStateOf(ComposerFilesFilter.RECENTS)
+    private var picked by mutableStateOf(offering.first())
 
-    /** La puce montrée : celle qu'on a touchée, ou Récents quand le serveur ne la sert pas (iOS `MeeshySpaceFilter.shown`). */
-    val chosen: ComposerFilesFilter get() = picked.takeIf { offers(it) } ?: ComposerFilesFilter.RECENTS
+    /** La puce montrée : celle qu'on a touchée, ou la première quand le serveur ne la sert pas (iOS `MeeshySpaceFilter.shown`). */
+    val chosen: ComposerFilesFilter get() = picked.takeIf { offers(it) } ?: filters.firstOrNull() ?: ComposerFilesFilter.RECENTS
     private var files by mutableStateOf<List<ShareableFile>>(emptyList())
     private var isRead by mutableStateOf(false)
 
@@ -97,9 +99,13 @@ internal class ComposerFilesState(
     val me: String? get() = source?.me
 
     /** Un invité ne cherche pas dans ses conversations : ces puces n'existent pas pour lui. */
-    val filters: List<ComposerFilesFilter> get() = ComposerFilesFilter.entries.filter { filter ->
+    val filters: List<ComposerFilesFilter> get() = offering.filter { filter ->
         val isMember = source?.searchesConversations == true
         (!filter.isServed || isMember) && (filter.scenes.isEmpty() || (isMember && offers(filter)))
+    }
+
+    init {
+        picked = chosen
     }
 
     private fun offers(filter: ComposerFilesFilter): Boolean = filter.scenes.isEmpty() || scenes?.isServed == true
@@ -125,7 +131,7 @@ internal class ComposerFilesState(
         }
     }
     val outcome: ComposerPanelSearchOutcome by derivedStateOf {
-        ComposerPanelSearchOutcome.of(!query.isEmpty, found.size, !isLoaded) { matching.size }
+        ComposerPanelSearchOutcome.of(!query.isEmpty, found.size, !isLoaded) { if (ComposerFilesFilter.RECENTS in offering) matching.size else 0 }
     }
     private val servesFileSearch by derivedStateOf { chosen.isServed || listed.isNotEmpty() || !query.isEmpty }
     val servesSearch: Boolean by derivedStateOf {
@@ -141,7 +147,7 @@ internal class ComposerFilesState(
 
     fun clearSearch() = searches.clear(TAB)
 
-    fun reset() = choose(ComposerFilesFilter.RECENTS)
+    fun reset() = choose(offering.first())
 
     /** Verrouiller une conversation retire ses fichiers de la liste montrée ; la déverrouiller les relit. */
     suspend fun followLocks() {
@@ -214,10 +220,13 @@ internal class ComposerFilesState(
 }
 
 @Composable
-internal fun rememberComposerFiles(searches: ComposerPanelSearches): ComposerFilesState {
+internal fun rememberComposerFiles(
+    searches: ComposerPanelSearches,
+    offering: List<ComposerFilesFilter> = ComposerFilesFilter.entries,
+): ComposerFilesState {
     val source = LocalComposerFiles.current
     val scenes = LocalComposerScenes.current
-    val state = remember(searches, source, scenes) { ComposerFilesState(searches, source, scenes?.invoke()) }
+    val state = remember(searches, source, scenes, offering) { ComposerFilesState(searches, source, scenes?.invoke(), offering) }
     LaunchedEffect(state, state.opened) { if (state.opened) state.followLocks() }
     return state
 }

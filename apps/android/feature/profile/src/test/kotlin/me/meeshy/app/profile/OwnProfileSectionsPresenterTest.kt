@@ -42,6 +42,7 @@ class OwnProfileSectionsPresenterTest {
         canOpenProgression: Boolean = false,
         canOpenDecor: Boolean = false,
         canOpenSavedContent: Boolean = false,
+        canOpenMeeshySpace: Boolean = false,
     ) = OwnProfileSectionsPresenter.present(
         OwnProfileSectionsInput(
             user = user,
@@ -55,8 +56,20 @@ class OwnProfileSectionsPresenterTest {
             canOpenProgression = canOpenProgression,
             canOpenDecor = canOpenDecor,
             canOpenSavedContent = canOpenSavedContent,
+            canOpenMeeshySpace = canOpenMeeshySpace,
         ),
     )
+
+    @Test
+    fun `my Meeshy space opens from my page, between the stats and my contents, and leaves it while editing (#24442)`() {
+        assertThat(present(canOpenMeeshySpace = true, canOpenSavedContent = true).sections).containsAtLeast(
+            OwnProfileSection.STATS,
+            OwnProfileSection.MEESHY_SPACE,
+            OwnProfileSection.SAVED_CONTENT,
+        ).inOrder()
+        assertThat(present(canOpenMeeshySpace = false).sections).doesNotContain(OwnProfileSection.MEESHY_SPACE)
+        assertThat(present(canOpenMeeshySpace = true, isEditing = true).sections).doesNotContain(OwnProfileSection.MEESHY_SPACE)
+    }
 
     @Test
     fun `my contents - starred messages and saved posts - sit under the stats once they left the Settings (#22322)`() {

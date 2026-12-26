@@ -51,12 +51,25 @@ public class GalleryMediaSaver(
         url: String,
         mimeHint: String? = null,
         request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
+    ): GallerySaveReport = saveOnce(GallerySaveTargetResolver.resolve(url = url, mimeHint = mimeHint), request) { fetch(url, mimeHint, it) }
+
+    /** Comme [saveRemoteReport], pour un fichier que l'hôte tient déjà ([name] : son nom d'origine). [file] reste à son hôte, intact. */
+    public suspend fun saveFileReport(
+        file: File,
+        name: String,
+        mimeHint: String? = null,
+        request: GallerySaveRequest = GallerySaveRequest.IF_ABSENT,
+    ): GallerySaveReport = saveOnce(GallerySaveTargetResolver.resolve(url = name, mimeHint = mimeHint), request) { file.copyTo(it, overwrite = true) }
+
+    private suspend fun saveOnce(
+        target: GallerySaveTarget,
+        request: GallerySaveRequest,
+        fill: (staging: File) -> Unit,
     ): GallerySaveReport = withContext(io) {
         if (!isSupported) return@withContext GallerySaveReport(MediaSaveOutcome.FAILED)
-        val target = GallerySaveTargetResolver.resolve(url = url, mimeHint = mimeHint)
         val staging = File(File(appContext.cacheDir, STAGING_DIR).apply { mkdirs() }, UUID.randomUUID().toString())
         try {
-            fetch(url, mimeHint, staging)
+            fill(staging)
             val fingerprint = staging.inputStream().use(MediaFingerprint::of)
             val named = GallerySaveTargetResolver.byContent(target, fingerprint)
             val copy = request == GallerySaveRequest.COPY

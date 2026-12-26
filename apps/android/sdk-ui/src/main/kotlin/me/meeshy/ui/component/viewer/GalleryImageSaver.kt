@@ -1,12 +1,14 @@
 package me.meeshy.ui.component.viewer
 
 import android.content.Context
+import java.io.File
 import me.meeshy.sdk.media.AlreadyInPhonePrompt
 import me.meeshy.sdk.media.AlreadyInPhoneRequest
 import me.meeshy.sdk.media.GalleryMediaSaver
 import me.meeshy.sdk.model.GallerySaveAnnouncement
 import me.meeshy.sdk.model.GallerySaveLaw
 import me.meeshy.sdk.model.GallerySaveOrigin
+import me.meeshy.sdk.model.GallerySaveReport
 import me.meeshy.sdk.model.GallerySaveRequest
 import me.meeshy.sdk.model.MediaSaveOutcome
 
@@ -34,18 +36,31 @@ public object GalleryImageSaver {
         mimeHint: String? = null,
     ): Result<Unit> {
         val saver = GalleryMediaSaver(context.applicationContext)
-        val report = saver.saveRemoteReport(url = url, mimeHint = mimeHint)
+        return announced(mimeHint) { request -> saver.saveRemoteReport(url, mimeHint, request) }
+    }
+
+    /** [save] d'un fichier que l'hôte tient déjà, sous son nom d'origine [name] ; [file] reste à son hôte. */
+    public suspend fun saveFile(
+        context: Context,
+        file: File,
+        name: String,
+        mimeHint: String? = null,
+    ): Result<Unit> {
+        val saver = GalleryMediaSaver(context.applicationContext)
+        return announced(mimeHint) { request -> saver.saveFileReport(file, name, mimeHint, request) }
+    }
+
+    private suspend fun announced(mimeHint: String?, write: suspend (GallerySaveRequest) -> GallerySaveReport): Result<Unit> {
+        val report = write(GallerySaveRequest.IF_ABSENT)
         return when (GallerySaveLaw.announcement(GallerySaveOrigin.USER, report.outcome)) {
             GallerySaveAnnouncement.SAVED -> Result.success(Unit)
             GallerySaveAnnouncement.ALREADY_IN_PHONE -> {
                 AlreadyInPhonePrompt.show(
-                    AlreadyInPhoneRequest(report.existingUri, mimeHint) {
-                        saver.saveRemoteReport(url, mimeHint, GallerySaveRequest.COPY).outcome == MediaSaveOutcome.SAVED
-                    },
+                    AlreadyInPhoneRequest(report.existingUri, mimeHint) { write(GallerySaveRequest.COPY).outcome == MediaSaveOutcome.SAVED },
                 )
                 Result.failure(AlreadyInPhoneSignal())
             }
-            else -> Result.failure(IllegalStateException("Gallery save failed for $url"))
+            else -> Result.failure(IllegalStateException("Gallery save failed"))
         }
     }
 }
