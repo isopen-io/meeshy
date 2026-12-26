@@ -41,6 +41,23 @@ final class KeepingPermissionTests: XCTestCase {
         XCTAssertTrue(relu.allowKeeping)
     }
 
+    /// Une story déjà en cache porte encore `sourceAllowKeeping`, retiré du modèle (#26501) : elle se lit entière, et le
+    /// champ ne se réécrit pas.
+    func test_cachedStory_withTheRetiredSourcePermission_stillReads() throws {
+        var story = StoryItem(id: "6aeb00fe31240d07248a0d70", content: "Bonjour", repostOfId: "6aea9043674bc60d1d3ff682")
+        story.allowKeeping = true
+        var row = try json(story)
+        row["sourceAllowKeeping"] = true
+
+        let relue = try JSONDecoder().decode(StoryItem.self, from: JSONSerialization.data(withJSONObject: row))
+
+        XCTAssertEqual(relue.id, story.id)
+        XCTAssertEqual(relue.content, "Bonjour")
+        XCTAssertEqual(relue.repostOfId, story.repostOfId)
+        XCTAssertEqual(relue.allowKeeping, true)
+        XCTAssertNil(try json(relue)["sourceAllowKeeping"])
+    }
+
     func test_bodies_carryThePermissionOnlyWhenAsked() throws {
         XCTAssertEqual(try json(CreateStoryRequest(content: "x", allowKeeping: true))["allowKeeping"] as? Bool, true)
         XCTAssertNil(try json(CreateStoryRequest(content: "x"))["allowKeeping"])

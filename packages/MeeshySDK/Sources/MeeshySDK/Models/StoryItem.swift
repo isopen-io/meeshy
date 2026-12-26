@@ -80,10 +80,9 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// est `commentsClosed`. `nil` sur les charges et caches antérieurs : ouvert.
     public var commentsDisabled: Bool? = nil
     public var sourceCommentsDisabled: Bool? = nil
-    /// L'auteur permet de garder le RENDU de sa story (#22821), et celui de la story qu'elle republie.
+    /// L'auteur permet de garder le RENDU de sa story (#22821).
     /// `nil` sur les charges et caches antérieurs : refus.
     public var allowKeeping: Bool? = nil
-    public var sourceAllowKeeping: Bool? = nil
     /// La COPIE détachée d'une story d'un autre (`APIPost.copiesEphemeralSource`) :
     /// `repostOfId` peut valoir `nil`, l'œuvre reste étrangère. `nil` = non.
     public var copiesEphemeralSource: Bool? = nil
@@ -273,7 +272,6 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.commentsDisabled = commentsDisabled
         copy.sourceCommentsDisabled = sourceCommentsDisabled
         copy.allowKeeping = allowKeeping
-        copy.sourceAllowKeeping = sourceAllowKeeping
         copy.copiesEphemeralSource = copiesEphemeralSource
         copy.isBookmarkedByMe = isBookmarkedByMe
         copy.originalLanguage = originalLanguage
@@ -314,7 +312,6 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.commentsDisabled = commentsDisabled
         copy.sourceCommentsDisabled = sourceCommentsDisabled
         copy.allowKeeping = allowKeeping
-        copy.sourceAllowKeeping = sourceAllowKeeping
         copy.copiesEphemeralSource = copiesEphemeralSource
         copy.isBookmarkedByMe = isBookmarkedByMe
         copy.originalLanguage = originalLanguage
@@ -444,7 +441,6 @@ extension Array where Element == APIPost {
         item.commentsDisabled = post.commentsDisabled
         item.sourceCommentsDisabled = post.repostOf?.commentsDisabled
         item.allowKeeping = post.allowKeeping
-        item.sourceAllowKeeping = post.repostOf?.allowKeeping
         item.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true ? true : nil
         item.isBookmarkedByMe = post.isBookmarkedByMe
         item.originalLanguage = post.originalLanguage
