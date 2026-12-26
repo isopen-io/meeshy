@@ -364,7 +364,7 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let screen = RenderedScreen(SheetHost { code, _ in saved.codes.append(code); return true })
         XCTAssertTrue(waits { screen.says("Code-22845") }, "la feuille du nouveau code est montée")
 
-        XCTAssertTrue(screen.activate(labeled: KernelHomeCopy.cancel), "« Annuler » se touche")
+        XCTAssertTrue(waits { screen.activate(labeled: KernelHomeCopy.cancel) }, "« Annuler » se touche")
 
         XCTAssertTrue(waits { !screen.says("Code-22845") }, "la feuille s'est refermée")
         XCTAssertTrue(saved.codes.isEmpty)
