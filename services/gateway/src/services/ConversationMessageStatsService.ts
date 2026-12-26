@@ -177,8 +177,7 @@ export class ConversationMessageStatsService {
     messageType: string = 'text',
     messageId?: string,
   ): Promise<void> {
-    await this.afterRunningRecompute(conversationId);
-    if (messageId !== undefined && this.alreadyCounted.get(conversationId)?.has(messageId)) return;
+    if (await this.countedByARecompute(conversationId, messageId)) return;
     const { totals, counters } = weightOf(1, content, attachmentTypes, messageType);
     const written = await writeMessageStatsChange(prisma, {
       conversationId,
@@ -238,10 +237,13 @@ export class ConversationMessageStatsService {
     this.invalidate(conversationId);
   }
 
-  private async afterRunningRecompute(conversationId: string): Promise<void> {
-    for (let running = this.running.get(conversationId); running; running = this.running.get(conversationId)) {
+  /** Attend le recalcul en cours. Chaque recalcul est interrogé dès sa fin : le suivant ne retient que la dernière minute. */
+  private async countedByARecompute(conversationId: string, messageId: string | undefined): Promise<boolean> {
+    const counted = () => messageId !== undefined && this.alreadyCounted.get(conversationId)?.has(messageId) === true;
+    for (let running = this.running.get(conversationId); running && !counted(); running = this.running.get(conversationId)) {
       await running.then(settled, settled);
     }
+    return counted();
   }
 
   /**
