@@ -137,8 +137,12 @@ export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenH
   }
 }
 
-/** Efface une ligne que l'appelant a ÉCRITE. Son jeton ne se compare pas : un autre appel au même sceau a pu le renouveler. */
+/**
+ * Efface une ligne que l'appelant a ÉCRITE, tant qu'elle ATTEND : admise par un
+ * autre appel, elle est à lui. Son jeton ne se compare pas : un autre appel au
+ * même sceau a pu le renouveler, et redemandera.
+ */
 export async function withdrawItem(prisma: KernelPrisma, item: Pick<KernelItem, 'id' | 'storageKey' | 'partCount'>, removeFiles: (keys: readonly string[]) => Promise<void>): Promise<void> {
-  const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, state: 'PENDING' } }));
+  const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, state: 'PENDING', ...WAITING } }));
   if (withdrawn === 1) await removeFiles(kernelPartKeys(item));
 }

@@ -128,6 +128,17 @@ export const itemBody = (clientItemId: string, change: Record<string, unknown> =
   clientItemId, category: 'IMAGE', encryptedManifest: 'bWFuaWZlc3Rl', wrappedDek: sealedKey(`dek-${clientItemId}`), cipherSize: 28, partCount: 1, ...change,
 });
 
+/** Les gestes d'un appareil, par la passerelle que `call` atteint. */
+function deviceOn(call: ReturnType<typeof caller>) {
+  return {
+    start: (clientItemId: string, change: Record<string, unknown> = {}) => call('POST', '/kernel/deposits', { body: depositBody(clientItemId, change) }),
+    part: (id: string, token: string, bytes: Buffer = Buffer.from('chiffre'), n = 0, user = ME) => call('PUT', `/kernel/deposits/${id}/parts/${n}`, { token, body: bytes, user }),
+    commit: (id: string, token: string, user = ME) => call('POST', `/kernel/deposits/${id}/commit`, { token, user }),
+    abandon: (id: string, token: string, user = ME) => call('DELETE', `/kernel/deposits/${id}`, { token, user }),
+    withCode: (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, deposits = true) => call(method, url, { session: SESSION, deposits, body }),
+  };
+}
+
 export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { readonly store?: ReturnType<typeof memoryStore>; readonly provisioned?: readonly KernelFolder[] } = {}) {
   const prisma: KernelTestPrisma = options.prisma ?? fakeKernelPrisma();
   const store = options.store ?? memoryStore();
@@ -153,11 +164,7 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
   const setVault = (data: Record<string, unknown>) => prisma.kernelVault.update({ where: { id: vault.id }, data });
   const setKey = (category: string, data: Record<string, unknown>) => prisma.kernelCategoryKey.updateMany({ where: { vaultId: vault.id, category }, data });
 
-  const start = (clientItemId: string, change: Record<string, unknown> = {}) => call('POST', '/kernel/deposits', { body: depositBody(clientItemId, change) });
-  const part = (id: string, token: string, bytes: Buffer = Buffer.from('chiffre'), n = 0, user = ME) =>
-    call('PUT', `/kernel/deposits/${id}/parts/${n}`, { token, body: bytes, user });
-  const commit = (id: string, token: string, user = ME) => call('POST', `/kernel/deposits/${id}/commit`, { token, user });
-  const abandon = (id: string, token: string, user = ME) => call('DELETE', `/kernel/deposits/${id}`, { token, user });
+  const { start, part, commit, abandon, withCode } = deviceOn(call);
   /** Un dépôt gardé d'un bout à l'autre. */
   const deposit = async (clientItemId: string, bytes = Buffer.from('chiffre'), change: Record<string, unknown> = {}) => {
     const { data } = await start(clientItemId, change);
@@ -166,7 +173,6 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
     expect(kept.data).toEqual({ id: data.id, state: 'DEPOSITED' });
     return data.id as string;
   };
-  const withCode = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, deposits = true) => call(method, url, { session: SESSION, deposits, body });
   /** Le parcours du code, tel que les appareils le jouent aujourd'hui. Rend l'état final et ce qui se relit. */
   const addWithCode = async (clientItemId: string, bytes: Buffer = Buffer.from('par le code'), change: Record<string, unknown> = {}) => {
     const created = await withCode('POST', '/kernel/items', itemBody(clientItemId, change));
@@ -182,5 +188,7 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
     advance: (ms: number) => { clock = new Date(clock.getTime() + ms); },
     now: () => clock,
     items: () => prisma.kernelItem.findMany({}) as Promise<Array<Record<string, any>>>,
+    /** Une autre passerelle, sur la même base et le même stockage. */
+    otherGateway: async () => deviceOn(caller((await kernelApp({ now: () => clock, ...options, prisma, store })).app)),
   };
 }

@@ -1,5 +1,6 @@
 /** Dépôt et code sur le même élément (#25158) : le code gagne toujours, jamais l'inverse, et rien de gardé ne se perd. */
 import { EPOCH, SESSION, kernelWorld, sealOf } from './kernel-deposit-world';
+import { awaitingHash } from '../kernel-room';
 import { KERNEL_DEPOSIT_SWEEP_GRACE_MS, sweepKernel } from '../kernel-sweep';
 import { sealedKey } from './kernel-sealed-fixtures';
 
@@ -234,7 +235,7 @@ describe('le réglage et l’époque se relisent à chaque appel', () => {
     const { create } = w.prisma.kernelItem;
     w.prisma.kernelItem.create = async (args: unknown) => {
       const row = await create(args);
-      w.prisma.kernelItem.rows.find(({ id }) => id === row.id)!.depositTokenHash = 'renouvelé';
+      w.prisma.kernelItem.rows.find(({ id }) => id === row.id)!.depositTokenHash = awaitingHash('renouvelé');
       await w.setVault({ state: 'DESTROYING' });
       return row;
     };
