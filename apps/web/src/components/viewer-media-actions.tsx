@@ -7,7 +7,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { fetchPiece, savePiece, type NoticeKey } from '@/lib/media/save-piece';
 import { servedMediaFile } from '@/lib/media/served-media';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
-import { keepInKernel, kernelOffer } from '@/lib/kernel/kernel-offer';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
@@ -92,23 +92,25 @@ function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void)
   };
 }
 
-/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi — absent devant une passerelle qui ne le sert pas, et hors d'un message : une publication se garde par son lien (#26059). */
+/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi ; une publication se garde par son lien (#26059). Absent devant une passerelle qui ne le sert pas. */
 function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announce: (key: NoticeKey) => void): { readonly label: string; readonly run: (() => void) | undefined } {
-  const isReady = (): boolean => kernelOffer.isOffered() && isMessagePiecesCatalogLoaded(language);
+  const { attachment, keepsLink } = page;
+  const isLink = keepsLink !== undefined;
+  const isReady = (): boolean => (isLink ? kernelOffer.keepsLinks() : kernelOffer.isOffered()) && isMessagePiecesCatalogLoaded(language);
   const [offered, setOffered] = useState(isReady);
   const mounted = useMounted();
-  const saves = page.offers.save && page.messageId !== '';
+  const keeps = isLink || (page.offers.save && page.messageId !== '');
   useEffect(() => {
-    if (!saves) return;
+    if (!keeps) return;
     void Promise.all([kernelOffer.prepare(), loadMessagePiecesCatalog(language)]).then(
       () => mounted.current && setOffered(isReady()),
       () => undefined,
     );
-  }, [saves, language]);
-  if (!offered || !saves) return { label: '', run: undefined };
+  }, [keeps, isLink, language]);
+  if (!offered || !keeps) return { label: '', run: undefined };
   return {
     label: translateMessagePieces(language, MEDIA_ACTIONS.keep.labelKey),
-    run: () => void keepInKernel({ media: page.attachment, pieceOnly: true }).catch(() => announce('media.viewer.offline')),
+    run: () => kernelOffer.keep(keepsLink ?? { media: attachment, pieceOnly: true }, () => announce('media.viewer.offline')),
   };
 }
 

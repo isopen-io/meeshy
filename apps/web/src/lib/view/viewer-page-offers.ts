@@ -2,6 +2,7 @@ import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags'
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { Attachment, Message } from '@/lib/api/types';
+import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 
 import { loosePieceLeaves, mediaLeaves, type ExitMessage } from './content-exit';
@@ -98,7 +99,11 @@ export type MediaViewerPage = {
   readonly share?: SendSheetRequest;
   /** « Imager » (#13881) — la pièce composée par le moteur des stories ; posé par l'hôte qui sait la composer (média nu d'un commentaire). */
   readonly imager?: () => void;
+  /** Ce que « Ajouter au Kernel » garde d'une page de publication : son lien, jamais ses médias (#26059). */
+  readonly keepsLink?: PublicationLink;
 };
+
+export type PublicationLink = { readonly link: KernelLinkTarget; readonly title: string };
 
 const isVideo = (attachment: Attachment): boolean => kindOf(attachment) === 'video';
 
@@ -162,8 +167,8 @@ export function attachmentSendRequest(params: {
  * pas l'identifiant, et les identifiants vides ne sont lus par aucune des
  * deux actions (`offers` les retire).
  */
-export function sharePage(attachment: Attachment, share: SendSheetRequest): MediaViewerPage {
-  return { attachment, messageId: '', conversationId: '', offers: { ...NO_MEDIA_OFFERS, share: true }, share };
+export function sharePage(attachment: Attachment, share: SendSheetRequest, keepsLink?: PublicationLink): MediaViewerPage {
+  return { attachment, messageId: '', conversationId: '', offers: { ...NO_MEDIA_OFFERS, share: true }, share, ...(keepsLink === undefined ? {} : { keepsLink }) };
 }
 
 /**
