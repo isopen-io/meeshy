@@ -4,7 +4,7 @@
  * Les variantes AVIF vivent dans un tableau SÉPARÉ (`avifVariants`) : les
  * anciens clients lisent `imageVariants` sans filtrer le format, ils n'y
  * trouveront donc jamais un AVIF. Le profil couleur large (Display P3) reste,
- * la qualité est perceptuelle (q60, effort 4), et un fichier `_<w>w.avif`
+ * la qualité est perceptuelle (q60, effort 2), et un fichier `_<w>w.avif`
  * appartient à sa pièce jointe pour la route de fichier — sinon une variante
  * de vue unique se servirait comme un fichier quelconque.
  *
@@ -17,7 +17,7 @@ import path from 'path';
 import sharp from 'sharp';
 import { spawnSync } from 'child_process';
 import { SDR_WHITE_NITS, pqEncode } from '../hdr-avif';
-import { AVIF_VARIANT_QUALITY, avifVariantPathFor, createAvifVariants } from '../thumbnail';
+import { AVIF_VARIANT_QUALITY, avifVariantPathFor, createAvifVariants, createResponsiveVariants } from '../thumbnail';
 import { MetadataManager } from '../MetadataManager';
 import { produceMediaRenditions } from '../media-renditions';
 import { resolveFileRouteVerdict, type FileRouteVerdictPrisma } from '../fileRouteVerdict';
@@ -34,6 +34,18 @@ async function photo(width: number, height: number): Promise<Buffer> {
     .withIccProfile('p3')
     .jpeg({ quality: 90 })
     .toBuffer();
+}
+
+/** Dégradés et textures à plusieurs échelles : ce qu'un aplat ne coûte pas à encoder. Sans hasard, donc rejouable. */
+async function detailedPhoto(width: number, height: number): Promise<Buffer> {
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let index = 0; index < pixels.length; index += 1) {
+    const x = Math.floor(index / 3) % width;
+    const y = Math.floor(index / 3 / width);
+    const texture = Math.sin(x / 3) * Math.cos(y / 4) * 30 + Math.sin((x * y) / 900) * 25 + Math.sin(x / 41 + y / 29) * 45;
+    pixels[index] = Math.max(0, Math.min(255, 128 + texture + (index % 3) * 12));
+  }
+  return sharp(pixels, { raw: { width, height, channels: 3 } }).withIccProfile('p3').jpeg({ quality: 92 }).toBuffer();
 }
 
 describe('createAvifVariants (#11262)', () => {
@@ -64,6 +76,34 @@ describe('createAvifVariants (#11262)', () => {
     expect(AVIF_VARIANT_QUALITY).toBe(60);
     expect(avif.buffer.length).toBeLessThanOrEqual(webp.length);
   });
+
+  it('se rend plusieurs fois plus vite que l’effort 4, qui faisait attendre 24 s la réponse à une photo de 1,8 Mo (#26543)', async () => {
+    const source = await detailedPhoto(1200, 800);
+    const elapsed = async (encode: () => Promise<unknown>): Promise<number> => {
+      const startedAt = performance.now();
+      await encode();
+      return performance.now() - startedAt;
+    };
+
+    const slow = await elapsed(() =>
+      sharp(source).resize(1080).keepIccProfile().avif({ quality: AVIF_VARIANT_QUALITY, effort: 4 }).toBuffer());
+    const served = await elapsed(() => createAvifVariants(source, { widths: [1080] }));
+
+    expect(served).toBeLessThan(slow / 2);
+  }, 60_000);
+
+  it('reste plus fidèle à la source que le WebP servi à côté, sur une image détaillée (#26543)', async () => {
+    const source = await detailedPhoto(1200, 800);
+    const luminance = (image: Buffer): Promise<Buffer> => sharp(image).removeAlpha().greyscale().raw().toBuffer();
+    const reference = await luminance(await sharp(source).resize(1080).png().toBuffer());
+    const errorOf = async (image: Buffer): Promise<number> =>
+      (await luminance(image)).reduce((sum, value, index) => sum + (value - reference[index]) ** 2, 0) / reference.length;
+
+    const [avif] = await createAvifVariants(source, { widths: [1080] });
+    const [webp] = await createResponsiveVariants(source, { widths: [1080] });
+
+    expect(await errorOf(avif.buffer)).toBeLessThan(await errorOf(webp.buffer));
+  }, 60_000);
 
   it('nomme la variante `<base>_<largeur>w.avif`', () => {
     expect(avifVariantPathFor('2026/10/u/photo_abc.jpg', 640)).toBe('2026/10/u/photo_abc_640w.avif');

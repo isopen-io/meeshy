@@ -54,6 +54,30 @@ struct KernelServerClockTests {
             #expect(abs(try #require(until).timeIntervalSince(Date()) - 3_600) < 10)
         }
     }
+
+    /// #26535 — la pause des ouvertures interrompues se lit, elle aussi en heure de l'appareil.
+    @Test func aPauseForInterruptedOpenings_isRead_onTheDeviceClock() async throws {
+        let text = Date().addingTimeInterval(-3_600).formatted(.iso8601)
+        let kernel = try service(200, #"{"success":true,"data":{"state":"ACTIVE","ready":true,"consecutiveFailures":0,"unlockRetryAt":"\#(text)"}}"#,
+                                 serverIsBehindBy: 7_200)
+        let status = try await kernel.status()
+        #expect(status.lockedUntil == nil)
+        #expect(abs(try #require(status.unlockRetryAt).timeIntervalSince(Date()) - 3_600) < 10)
+    }
+
+    @Test(arguments: [(#","reason":"interrupted""#, true), ("", false)])
+    func anOpeningThatMustWait_saysUntilWhen_andWhy(reason: String, interrupted: Bool) async throws {
+        let text = Date().addingTimeInterval(-3_600).formatted(.iso8601)
+        let kernel = try service(409, #"{"success":false,"error":"x","code":"KERNEL_ATTEMPT_IN_PROGRESS","retryAt":"\#(text)"\#(reason)}"#,
+                                 serverIsBehindBy: 7_200)
+        do {
+            _ = try await kernel.unlockStart(target: "VAULT", startLoginRequest: "l", session: nil)
+            Issue.record("une ouverture en attente refuse la suivante")
+        } catch KernelServiceError.attemptInProgress(let until, let isPause) {
+            #expect(isPause == interrupted)
+            #expect(abs(try #require(until).timeIntervalSince(Date()) - 3_600) < 10)
+        }
+    }
 }
 
 private final class ClockStubProtocol: URLProtocol {

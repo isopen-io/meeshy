@@ -100,7 +100,7 @@ describe('backfillCaptureNoticeDeadlines — les avis écrits avant leur échéa
       { id: CAPTURED, conversationId: CONV, messageSource: 'user', messageType: 'text', createdAt: new Date('2026-10-08T10:00:00.000Z'), deletedAt: null, expiresAt: capturedExpiresAt },
     ]);
 
-    expect(await backfillCaptureNoticeDeadlines(prisma)).toBe(1);
+    expect(await backfillCaptureNoticeDeadlines(prisma)).toEqual({ written: 1, complete: true });
     expect(updates).toEqual([
       { where: { id: 'n-old' }, data: { expiresAt: new Date(capturedExpiresAt.getTime() + CAPTURE_NOTICE_RETENTION_MS) } },
     ]);
@@ -130,12 +130,12 @@ describe('backfillCaptureNoticeDeadlines — les avis écrits avant leur échéa
         },
       },
     } as unknown as PrismaClient;
-    expect(await backfillCaptureNoticeDeadlines(prisma)).toBe(1);
+    expect(await backfillCaptureNoticeDeadlines(prisma)).toEqual({ written: 1, complete: true });
     expect(updates).toEqual([{ id: 'z-late' }]);
   });
 
   it('ne rejette jamais', async () => {
     const broken = { message: { findMany: async () => { throw new Error('mongo down'); } } } as unknown as PrismaClient;
-    await expect(backfillCaptureNoticeDeadlines(broken)).resolves.toBe(0);
+    await expect(backfillCaptureNoticeDeadlines(broken)).resolves.toEqual({ written: 0, complete: false });
   });
 });

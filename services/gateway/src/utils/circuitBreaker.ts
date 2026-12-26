@@ -311,38 +311,12 @@ export class CircuitBreaker {
 
     enhancedLogger.info(`Circuit breaker manually reset: ${this.config.name}`);
   }
-
-  /**
-   * Force circuit open (for maintenance)
-   */
-  forceOpen() {
-    this.transitionToOpen();
-    enhancedLogger.warn(`Circuit breaker forced OPEN: ${this.config.name}`);
-  }
 }
 
 /**
  * Factory for creating pre-configured circuit breakers
  */
 export class CircuitBreakerFactory {
-  /**
-   * Circuit breaker for Socket.IO operations
-   */
-  static createSocketIOBreaker(): CircuitBreaker {
-    return new CircuitBreaker({
-      name: 'SocketIO',
-      failureThreshold: 5,
-      failureWindowMs: 60000, // 1 minute
-      resetTimeoutMs: 30000, // 30 seconds
-      successThreshold: 2,
-      timeout: 3000,
-      fallback: () => {
-        enhancedLogger.warn('Socket.IO circuit breaker OPEN, skipping emission');
-        return null;
-      }
-    });
-  }
-
   /**
    * Circuit breaker for Redis operations
    */
@@ -358,40 +332,6 @@ export class CircuitBreakerFactory {
       fallback: () => null,
       failureLogSampleMs: 10000,
       ...(diagnostics ? { diagnostics } : {})
-    });
-  }
-
-  /**
-   * Circuit breaker for database operations
-   */
-  static createDatabaseBreaker(): CircuitBreaker {
-    return new CircuitBreaker({
-      name: 'Database',
-      failureThreshold: 5,
-      failureWindowMs: 60000, // 1 minute
-      resetTimeoutMs: 60000, // 1 minute
-      successThreshold: 5,
-      timeout: 10000,
-      fallback: () => {
-        throw new Error('Database is currently unavailable');
-      }
-    });
-  }
-
-  /**
-   * Circuit breaker for external API calls
-   */
-  static createExternalAPIBreaker(apiName: string): CircuitBreaker {
-    return new CircuitBreaker({
-      name: `ExternalAPI:${apiName}`,
-      failureThreshold: 3,
-      failureWindowMs: 30000, // 30 seconds
-      resetTimeoutMs: 60000, // 1 minute
-      successThreshold: 2,
-      timeout: 5000,
-      fallback: () => {
-        throw new Error(`External API ${apiName} is currently unavailable`);
-      }
     });
   }
 
@@ -441,15 +381,6 @@ export class CircuitBreakerManager {
     }
 
     return stats;
-  }
-
-  /**
-   * Reset all circuit breakers
-   */
-  resetAll() {
-    for (const breaker of this.breakers.values()) {
-      breaker.reset();
-    }
   }
 }
 

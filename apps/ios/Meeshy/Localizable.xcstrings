@@ -168959,6 +168959,147 @@
         }
       }
     },
+    "kernel.error.attemptPending": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تنتهِ عملية فتح سابقة بعد. أعد المحاولة بعد %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein früherer Öffnungsvorgang ist noch nicht beendet. Versuche es erneut in: %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A previous opening hasn't finished. Try again in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una apertura anterior no ha terminado. Inténtalo de nuevo en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ouverture précédente n'est pas terminée. Réessaie dans %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un'apertura precedente non è terminata. Riprova tra %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma abertura anterior não terminou. Tente novamente em %@."
+          }
+        }
+      }
+    },
+    "kernel.error.attemptPending.later": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تنتهِ عملية فتح سابقة بعد. أعد المحاولة بعد قليل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein früherer Öffnungsvorgang ist noch nicht beendet. Versuche es etwas später erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A previous opening hasn't finished. Try again a little later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una apertura anterior no ha terminado. Vuelve a intentarlo un poco más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ouverture précédente n'est pas terminée. Réessaie un peu plus tard."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un'apertura precedente non è terminata. Riprova un po' più tardi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma abertura anterior não terminou. Tente novamente um pouco mais tarde."
+          }
+        }
+      }
+    },
+    "kernel.error.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقطعت عدة محاولات فتح. أعد المحاولة بعد %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Öffnen wurde mehrmals unterbrochen. Versuche es erneut in: %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several openings were interrupted. Try again in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se interrumpieron varias aperturas. Inténtalo de nuevo en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs ouvertures ont été interrompues. Réessaie dans %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diverse aperture sono state interrotte. Riprova tra %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Várias aberturas foram interrompidas. Tente novamente em %@."
+          }
+        }
+      }
+    },
     "kernel.error.generic": {
       "extractionState": "manual",
       "localizations": {
@@ -169378,6 +169519,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bloquear"
+          }
+        }
+      }
+    },
+    "kernel.pause.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقطعت عدة محاولات فتح. لا يتغير عدد محاولاتك المتبقية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Öffnen wurde mehrmals unterbrochen. Deine verbleibenden Versuche ändern sich nicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several openings were interrupted. Your remaining attempts have not changed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se interrumpieron varias aperturas. Tus intentos restantes no cambian."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs ouvertures ont été interrompues. Tes essais restants ne changent pas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diverse aperture sono state interrotte. I tentativi rimasti non cambiano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Várias aberturas foram interrompidas. Suas tentativas restantes não mudam."
           }
         }
       }

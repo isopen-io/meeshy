@@ -674,57 +674,6 @@ describe('CircuitBreaker', () => {
     });
   });
 
-  describe('forceOpen()', () => {
-    beforeEach(() => {
-      circuitBreaker = new CircuitBreaker({
-        ...defaultConfig,
-        fallback: () => 'maintenance'
-      });
-    });
-
-    it('should force circuit to OPEN state', () => {
-      const statsBefore = circuitBreaker.getStats();
-      expect(statsBefore.state).toBe(CircuitState.CLOSED);
-
-      circuitBreaker.forceOpen();
-
-      const statsAfter = circuitBreaker.getStats();
-      expect(statsAfter.state).toBe(CircuitState.OPEN);
-    });
-
-    it('should log force open', () => {
-      circuitBreaker.forceOpen();
-
-      expect(enhancedLogger.warn).toHaveBeenCalledWith(
-        'Circuit breaker forced OPEN: TestBreaker'
-      );
-    });
-
-    it('should execute fallback when forced open', async () => {
-      circuitBreaker.forceOpen();
-
-      const result = await circuitBreaker.execute(() => Promise.resolve('should-not-return'));
-
-      expect(result).toBe('maintenance');
-    });
-
-    it('should set nextAttemptTime when forced open', () => {
-      const now = Date.now();
-      jest.setSystemTime(now);
-
-      circuitBreaker.forceOpen();
-
-      // Can recover after resetTimeout
-      jest.advanceTimersByTime(defaultConfig.resetTimeoutMs + 100);
-
-      // Next execution should transition to HALF_OPEN
-      circuitBreaker.execute(() => Promise.resolve('test')).then(() => {
-        const stats = circuitBreaker.getStats();
-        expect(stats.state).toBe(CircuitState.HALF_OPEN);
-      });
-    });
-  });
-
   describe('Custom Fallback', () => {
     it('should use custom fallback function when circuit is OPEN', async () => {
       circuitBreaker = new CircuitBreaker({
@@ -768,50 +717,6 @@ describe('CircuitBreakerFactory', () => {
     jest.clearAllMocks();
   });
 
-  describe('createSocketIOBreaker()', () => {
-    it('should create a circuit breaker for Socket.IO operations', () => {
-      const breaker = CircuitBreakerFactory.createSocketIOBreaker();
-
-      expect(breaker).toBeInstanceOf(CircuitBreaker);
-
-      const stats = breaker.getStats();
-      expect(stats.state).toBe(CircuitState.CLOSED);
-    });
-
-    it('should return null from fallback', async () => {
-      const breaker = CircuitBreakerFactory.createSocketIOBreaker();
-
-      // Open the circuit
-      for (let i = 0; i < 5; i++) {
-        try {
-          await breaker.execute(() => Promise.reject(new Error('fail')));
-        } catch (e) {}
-      }
-
-      const result = await breaker.execute(() => Promise.resolve('test'));
-
-      expect(result).toBeNull();
-    });
-
-    it('should log fallback activation', async () => {
-      const breaker = CircuitBreakerFactory.createSocketIOBreaker();
-
-      // Open the circuit
-      for (let i = 0; i < 5; i++) {
-        try {
-          await breaker.execute(() => Promise.reject(new Error('fail')));
-        } catch (e) {}
-      }
-
-      jest.clearAllMocks();
-      await breaker.execute(() => Promise.resolve('test'));
-
-      expect(enhancedLogger.warn).toHaveBeenCalledWith(
-        'Socket.IO circuit breaker OPEN, skipping emission'
-      );
-    });
-  });
-
   describe('createRedisBreaker()', () => {
     it('should create a circuit breaker for Redis operations', () => {
       const breaker = CircuitBreakerFactory.createRedisBreaker();
@@ -836,52 +741,6 @@ describe('CircuitBreakerFactory', () => {
       expect(enhancedLogger.warn).not.toHaveBeenCalledWith(
         'Redis circuit breaker OPEN, falling back to in-memory'
       );
-    });
-  });
-
-  describe('createDatabaseBreaker()', () => {
-    it('should create a circuit breaker for database operations', () => {
-      const breaker = CircuitBreakerFactory.createDatabaseBreaker();
-
-      expect(breaker).toBeInstanceOf(CircuitBreaker);
-    });
-
-    it('should throw error from fallback', async () => {
-      const breaker = CircuitBreakerFactory.createDatabaseBreaker();
-
-      // Open the circuit (threshold is 5)
-      for (let i = 0; i < 5; i++) {
-        try {
-          await breaker.execute(() => Promise.reject(new Error('fail')));
-        } catch (e) {}
-      }
-
-      await expect(
-        breaker.execute(() => Promise.resolve('test'))
-      ).rejects.toThrow('Database is currently unavailable');
-    });
-  });
-
-  describe('createExternalAPIBreaker()', () => {
-    it('should create a circuit breaker for external API with custom name', () => {
-      const breaker = CircuitBreakerFactory.createExternalAPIBreaker('PaymentGateway');
-
-      expect(breaker).toBeInstanceOf(CircuitBreaker);
-    });
-
-    it('should include API name in error message', async () => {
-      const breaker = CircuitBreakerFactory.createExternalAPIBreaker('PaymentGateway');
-
-      // Open the circuit (threshold is 3)
-      for (let i = 0; i < 3; i++) {
-        try {
-          await breaker.execute(() => Promise.reject(new Error('fail')));
-        } catch (e) {}
-      }
-
-      await expect(
-        breaker.execute(() => Promise.resolve('test'))
-      ).rejects.toThrow('External API PaymentGateway is currently unavailable');
     });
   });
 
@@ -1015,45 +874,6 @@ describe('CircuitBreakerManager', () => {
       expect(stats['breaker1'].totalRequests).toBe(1);
       expect(stats['breaker2'].totalRequests).toBe(1);
       expect(stats['breaker2'].failures).toBe(1);
-    });
-  });
-
-  describe('resetAll()', () => {
-    it('should reset all registered breakers', async () => {
-      manager.register('breaker1', breaker1);
-      manager.register('breaker2', breaker2);
-
-      // Open both breakers
-      for (let i = 0; i < 3; i++) {
-        try {
-          await breaker1.execute(() => Promise.reject(new Error('fail')));
-        } catch (e) {}
-      }
-      for (let i = 0; i < 5; i++) {
-        try {
-          await breaker2.execute(() => Promise.reject(new Error('fail')));
-        } catch (e) {}
-      }
-
-      expect(breaker1.getStats().state).toBe(CircuitState.OPEN);
-      expect(breaker2.getStats().state).toBe(CircuitState.OPEN);
-
-      manager.resetAll();
-
-      expect(breaker1.getStats().state).toBe(CircuitState.CLOSED);
-      expect(breaker2.getStats().state).toBe(CircuitState.CLOSED);
-    });
-
-    it('should reset counters for all breakers', async () => {
-      manager.register('breaker1', breaker1);
-
-      await breaker1.execute(() => Promise.resolve('success'));
-
-      expect(breaker1.getStats().totalRequests).toBe(1);
-
-      manager.resetAll();
-
-      expect(breaker1.getStats().totalRequests).toBe(0);
     });
   });
 });

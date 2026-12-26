@@ -494,8 +494,8 @@ export class DuoService {
     })) as DuoRow | null;
   }
 
-  async current(userId: string, now: Date = new Date()): Promise<NonNullable<GameBlockExtrasFacts['duo']> | null> {
-    const me = await this.account(userId);
+  async current(userId: string, now: Date = new Date(), known?: { readonly timezone: string | null }): Promise<NonNullable<GameBlockExtrasFacts['duo']> | null> {
+    const me = known ?? (await this.account(userId));
     const weekKey = this.weekOf(now, me?.timezone);
     const slot = (await this.prisma.gameDuoSlot.findUnique({ where: { userId_weekKey: { userId, weekKey } }, select: { duoId: true } })) as { duoId: string } | null;
     const duo = slot === null ? await this.pendingInvitationFor(userId, weekKey) : await this.load(slot.duoId);

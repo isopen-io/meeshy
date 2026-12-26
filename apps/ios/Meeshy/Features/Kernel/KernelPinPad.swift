@@ -29,6 +29,8 @@ struct KernelPinPad: View {
     /// La hauteur que l'hôte lui laisse, quand il la partage lui-même : mesurée ici, elle arrive parfois après la dernière image,
     /// et les touches restent à la taille d'avant.
     var givenHeight: CGFloat?
+    /// La forme montrée, à l'ouverture puis à chaque bascule : l'hôte place le coffre d'après elle.
+    var onKind: ((KernelCodeKind) -> Void)?
     /// Le code, et la forme sous laquelle il a été tapé.
     let onSubmit: (String, KernelCodeKind) -> Void
 
@@ -68,6 +70,7 @@ struct KernelPinPad: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
         .onDisappear(perform: cancelLastDotBeat)
+        .adaptiveOnChange(of: shownKind, initial: true) { _, kind in onKind?(kind) }
         .adaptiveOnChange(of: opensKeyboard, initial: true) { _, opens in if opens { focus = .code } }
         .adaptiveOnChange(of: scenePhase) { _, phase in
             if KernelPinPadLook.cancelsLastDotBeat(phase) { cancelLastDotBeat() }
@@ -173,7 +176,7 @@ struct KernelPinPad: View {
     private var submitButton: some View {
         MeeshyButton(String(localized: "kernel.pin.submit", defaultValue: "Valider"),
                      width: .fill, isPending: isWorking,
-                     disabledReason: entry.code.count < minimumLength ? String(localized: "kernel.pin.tooShort", defaultValue: "Code trop court") : nil,
+                     disabledReason: entry.isTooShort(minimumLength: minimumLength, holding: holdsSubmittedCode) ? String(localized: "kernel.pin.tooShort", defaultValue: "Code trop court") : nil,
                      action: submit)
     }
 
@@ -326,6 +329,8 @@ nonisolated enum KernelPinPadLook {
     static let horizontalInset: CGFloat = 24
     /// La hauteur que prennent le titre, les points, l'avertissement possible et la bascule de type.
     static let chromeHeight: CGFloat = 236
+    /// Un code alphanumérique : le champ à la place des points, « Valider » à la place des touches.
+    static let fieldRows: CGFloat = MeeshyControlSize.buttonHeight * 2 - 14
 
     static func columnSpacing(side: CGFloat) -> CGFloat { side * 0.3 }
     static func rowSpacing(side: CGFloat) -> CGFloat { side * 0.2 }
@@ -506,6 +511,9 @@ nonisolated struct KernelPinEntry: Equatable {
         code = ""
         held = 0
     }
+
+    /// Trop court pour partir ; un code déjà parti ne l'est plus, même si la saisie est vide.
+    func isTooShort(minimumLength: Int, holding: Bool) -> Bool { !(holding && held > 0) && code.count < minimumLength }
 
     /// Les points pleins : la saisie, et, tant que le pavé tient le code soumis, tous ses points.
     func filledCount(holding: Bool) -> Int { holding ? max(code.count, held) : code.count }

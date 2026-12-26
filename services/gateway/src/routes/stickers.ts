@@ -53,6 +53,7 @@ import type { StickerReader } from '../services/stickers/stickerFileSignature';
 import { readSigningKeys } from '../services/attachments/readerFileSignature';
 import { isAnonymousUser, type UnifiedAuthContext } from '../middleware/auth';
 import { logError } from '../utils/logger';
+import { enhancedLogger } from '../utils/logger-enhanced';
 import {
   sendBadRequest,
   sendConflict,
@@ -73,6 +74,8 @@ import {
   stickerOwnerId,
   stickerSemanticsField,
 } from './me/stickers';
+
+const logger = enhancedLogger.child({ module: 'StickerRoutes' });
 
 /** Une source neuve fait convertir une image : trente par dix minutes et par compte, une rafale de collages comprise. */
 export const STICKER_UPLOAD_RATE = { max: 30, timeWindow: '10 minutes' } as const;
@@ -422,7 +425,7 @@ export async function stickersRoutes(fastify: FastifyInstance, options: Stickers
       try {
         legacyIdentities ??= productionLegacyIdentities(fastify, library);
         const { refs, unknown } = await translateLegacyIdentityKeys(legacyIdentities, { ownerId: stickerOwnerId(request), keys });
-        if (unknown > 0) fastify.log.info({ requested: keys.length, unknown }, 'legacy sticker identities not translated');
+        if (unknown > 0) logger.info('legacy sticker identities not translated', { requested: keys.length, unknown });
         reply.header('Cache-Control', 'private, no-store');
         return sendSuccess(reply, { refs });
       } catch (error) {

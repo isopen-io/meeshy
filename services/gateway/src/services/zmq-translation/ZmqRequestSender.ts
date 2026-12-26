@@ -58,6 +58,9 @@ const translatableSource = (source: string | undefined): boolean =>
   !source || source === 'auto' || isServerTranslatableLanguage(canonicalLanguage(source));
 
 
+/** Les langues encore attendues, et de quoi remettre la requête en attente telle quelle. */
+type OnRequestTimeout = (pendingLanguages: string[] | undefined, keepPending: () => void) => void;
+
 export type PendingRequestKind = 'translation' | 'audio_process' | 'transcription' | 'voice_api' | 'voice_profile';
 
 export interface RequestSenderStats {
@@ -83,7 +86,7 @@ export class ZmqRequestSender {
     timestamp: number;
     timeoutId?: NodeJS.Timeout;
     timeoutMs?: number;
-    onTimeout?: (pendingLanguages?: string[]) => void;
+    onTimeout?: OnRequestTimeout;
     pendingLanguages?: Set<string>;
   }> = new Map();
 
@@ -493,9 +496,10 @@ export class ZmqRequestSender {
    *
    * `onTimeout` reçoit les langues encore attendues au moment où le deadman
    * tombe : l'entrée est retirée AVANT l'appel, donc c'est la seule occasion de
-   * les lire, et un renvoi ne doit redemander que celles-là.
+   * les lire, et un renvoi ne doit redemander que celles-là. `keepPending` la
+   * remet telle quelle, pour attendre encore sans renvoyer.
    */
-  registerTimeout(taskId: string, timeoutMs: number, onTimeout: (pendingLanguages?: string[]) => void): void {
+  registerTimeout(taskId: string, timeoutMs: number, onTimeout: OnRequestTimeout): void {
     const entry = this.pendingRequests.get(taskId);
     if (!entry) return;
 
@@ -503,7 +507,8 @@ export class ZmqRequestSender {
       const pending = this.pendingRequests.get(taskId);
       if (pending) {
         this.pendingRequests.delete(taskId);
-        onTimeout(pending.pendingLanguages ? [...pending.pendingLanguages] : undefined);
+        const keepPending = () => void this.pendingRequests.set(taskId, pending);
+        onTimeout(pending.pendingLanguages ? [...pending.pendingLanguages] : undefined, keepPending);
       }
     } });
 

@@ -11,7 +11,7 @@
  * |---|---|
  * | le message capturé est SUPPRIMÉ POUR TOUS (auteur, modérateur, compte supprimé) | l'échéance de ses avis est ramenée à maintenant — sauf ceux de celui qui supprime, bornés à 24 h — et le balayage suivant les détruit et l'annonce |
  * | le message capturé est DÉTRUIT par son échéance (y compris rapprochée par la consommation après lecture) | l'échéance de ses avis est bornée à maintenant + 24 h |
- * | un avis écrit avant ce lot (staging, depuis le 2026-10-07) n'a pas d'échéance | il reçoit la sienne au démarrage du balayage |
+ * | un avis écrit avant ce lot (staging, depuis le 2026-10-07) n'a pas d'échéance | il reçoit la sienne au démarrage du balayage, au plus une fois par mois |
  *
  * L'avis survit donc AU PLUS vingt-quatre heures à ce qu'il nomme, le temps
  * que l'auteur apprenne la capture — même quand l'échéance posée à l'écriture
@@ -22,6 +22,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { runOncePerPeriod, type PeriodMarkStore } from '../../utils/run-once-per-period';
 import {
   CAPTURE_NOTICE_CANDIDATE_WHERE,
   CAPTURE_NOTICE_RETENTION_MS,
@@ -102,6 +103,8 @@ export async function boundCaptureNoticesNaming(
   return count;
 }
 
+export type CaptureNoticeBackfill = { readonly written: number; readonly complete: boolean };
+
 /** Les avis d'une fournée qui n'ont pas d'échéance la reçoivent. PROPAGE. */
 async function backfillBatch(prisma: PrismaClient, rows: readonly NoticeRow[]): Promise<number> {
   const notices = rows.filter((row) => captureNoticeOf(row) !== null);
@@ -130,9 +133,9 @@ async function backfillBatch(prisma: PrismaClient, rows: readonly NoticeRow[]): 
  * avance donc par CURSEUR d'identifiant, fournée après fournée, jusqu'à
  * épuisement — sans quoi un millier d'arrivées pourrait cacher pour toujours
  * l'avis qui les suit. Ne rejette jamais : un démarrage ne dépend pas d'un
- * rattrapage.
+ * rattrapage. `complete` dit si tout a été lu.
  */
-export async function backfillCaptureNoticeDeadlines(prisma: PrismaClient): Promise<number> {
+export async function backfillCaptureNoticeDeadlines(prisma: PrismaClient): Promise<CaptureNoticeBackfill> {
   let written = 0;
   let after: string | null = null;
   try {
@@ -156,12 +159,29 @@ export async function backfillCaptureNoticeDeadlines(prisma: PrismaClient): Prom
       after = rows[rows.length - 1].id;
     }
     if (written > 0) logger.info('capture notices without deadline backfilled', { written });
-    return written;
+    return { written, complete: true };
   } catch (error) {
     logger.warn('capture notice deadline backfill failed — retried at next start', {
       written,
       error: error instanceof Error ? error.message : String(error),
     });
-    return written;
+    return { written, complete: false };
   }
 }
+
+const BACKFILL_MARK = 'capture-notice-deadline-backfill';
+const BACKFILL_PERIOD_SECONDS = 30 * 24 * 3600;
+
+/**
+ * Le même rattrapage au démarrage, une fois par mois et non à chaque
+ * redémarrage (#26468) : il lit tous les messages système depuis le premier
+ * avis. La marque expire pour réparer aussi un avis qu'un retour arrière aurait
+ * écrit sans échéance.
+ */
+export const backfillCaptureNoticeDeadlinesOnce = (prisma: PrismaClient, store: PeriodMarkStore): Promise<boolean> =>
+  runOncePerPeriod({
+    store,
+    key: BACKFILL_MARK,
+    periodSeconds: BACKFILL_PERIOD_SECONDS,
+    run: async () => (await backfillCaptureNoticeDeadlines(prisma)).complete,
+  });

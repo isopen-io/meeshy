@@ -97,6 +97,14 @@ nonisolated enum HeaderFlameHanging {
         guard let flameHeight else { return 0 }
         return avatarBottom + gapUnderAvatar + flameHeight
     }
+
+    /// Ce que la flamme peut dépasser du cercle, de chaque côté : le bord de l'écran est juste derrière.
+    static let overhang: CGFloat = 16
+
+    /// La marge posée du côté du bord : elle décale de sa moitié une flamme trop large, sous l'avatar qui la centre (#26174).
+    static func trailingInset(flameWidth: CGFloat, avatarDiameter: CGFloat) -> CGFloat {
+        max(0, flameWidth - avatarDiameter - 2 * overhang)
+    }
 }
 
 /// Le bas le plus bas qu'une décoration de l'en-tête atteint dans l'espace de la bande.
@@ -371,8 +379,8 @@ struct HeaderFlameDecoration: ViewModifier {
     @State private var replayCount = 0
     /// La carte de la série, ouverte par le toucher sur la flamme (#17770).
     @State private var isCardOpen = false
-    /// La hauteur de mise en page de la flamme, sans les transformations de son apparition (#25194).
-    @State private var flameHeight: CGFloat = 0
+    /// La mise en page de la flamme, sans les transformations de son apparition (#25194).
+    @State private var flameSize: CGSize = .zero
 
     init(conversationId: String, seed: ConversationEngagementSnapshot?, headerExpanded: Bool, dismissed: Bool,
          avatarDiameter: CGFloat, onDismiss: @escaping () -> Void, onOpenGame: @escaping () -> Void,
@@ -409,8 +417,9 @@ struct HeaderFlameDecoration: ViewModifier {
                         .overlay(alignment: .top) {
                             flameButton(shown)
                                 .fixedSize()
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { flameHeight = $0 }
+                                .onGeometryChange(for: CGSize.self) { $0.size } action: { flameSize = $0 }
                                 .padding(.top, HeaderFlameHanging.gapUnderAvatar)
+                                .padding(.trailing, HeaderFlameHanging.trailingInset(flameWidth: flameSize.width, avatarDiameter: avatarDiameter))
                         }
                         .meeshyPopTransition(scale: 0.4)
                 }
@@ -419,7 +428,7 @@ struct HeaderFlameDecoration: ViewModifier {
                 GeometryReader { proxy in
                     Color.clear.preference(key: HeaderHangingBottomKey.self, value: HeaderFlameHanging.bottom(
                         avatarBottom: proxy.frame(in: .named(HeaderFlameHanging.space)).maxY,
-                        flameHeight: shown == nil || flameHeight == 0 ? nil : flameHeight))
+                        flameHeight: shown == nil || flameSize.height == 0 ? nil : flameSize.height))
                 }
             }
             .meeshyMotion(.rise, value: shown != nil)
