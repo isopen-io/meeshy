@@ -20,7 +20,8 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { ThemePreference } from '@/lib/scheme';
 import { PROFILE_LANGUAGES_SECTION, SECTION_FOCUS_PARAM } from '@/lib/view/use-section-focus';
 import { PROFILE_TAB_PARAM } from '@/lib/profile/tabs';
-import { MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { AGENT_PANEL, MEDIA_PANEL, NOTIFICATIONS_PANEL, PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT, PANEL_PARAM, PRIVACY_PANEL, VOICE_PANEL } from '@/lib/settings/panels';
+import { isAgentCatalogLoaded, translateAgent } from '@/lib/i18n-agent-catalog';
 import { isVoiceRightsCatalogLoaded, translateVoiceRights } from '@/lib/i18n-voice-rights-catalog';
 import { initialsOf } from '@/lib/view/conversation';
 import { Link } from '@/routes/route-table';
@@ -572,6 +573,7 @@ const panelTitle = (language: InterfaceLanguage, panel: string | null): string |
   if (panel === PRIVACY_PANEL) return translate(language, 'settings.privacy.title');
   if (panel === VOICE_PANEL && isVoiceRightsCatalogLoaded(language)) return translateVoiceRights(language, 'voiceRights.title');
   if (panel === MEDIA_PANEL) return translate(language, 'settings.media');
+  if (panel === AGENT_PANEL && isAgentCatalogLoaded(language)) return translateAgent(language, 'agent.title');
   return undefined;
 };
 

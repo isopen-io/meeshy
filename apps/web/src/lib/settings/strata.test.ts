@@ -11,6 +11,7 @@ import { ANNEX_SETTINGS, annexUnfoldedFor, SETTINGS_BLOCKS, settingsBlocksIn } f
 const IOS_ORDER = [
   'account',
   'notifications',
+  'agent',
   'appearance',
   'voice',
   'transcription',
@@ -26,7 +27,7 @@ const IOS_ORDER = [
 describe('la loi des Réglages', () => {
   test('les blocs suivent l’ordre d’iOS ; seuls manquent ceux sans destination web', () => {
     const ids = SETTINGS_BLOCKS.map((block) => block.id);
-    expect(ids).toEqual(['account', 'notifications', 'appearance', 'voice', 'media', 'interfaceFeatures', 'dataStorage', 'about', 'session', 'deleteAccount']);
+    expect(ids).toEqual(['account', 'notifications', 'agent', 'appearance', 'voice', 'media', 'interfaceFeatures', 'dataStorage', 'about', 'session', 'deleteAccount']);
     const positions = ids.map((id) => IOS_ORDER.indexOf(id));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);

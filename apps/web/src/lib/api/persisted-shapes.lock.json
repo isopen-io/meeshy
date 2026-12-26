@@ -50,6 +50,9 @@
   "hashtags/:tag": {
    "named": "@tanstack#InfiniteData<HashtagPage, number>"
   },
+  "me/agent": {
+   "ref": "__type"
+  },
   "me/conversation-attachments/:family": {
    "named": "@tanstack#InfiniteData<ConversationMediaPage, string | null>"
   },
