@@ -9,7 +9,7 @@ import { loadPost, type PublicationDeps } from '../api/publication-detail';
 
 import { loadStoryPost, STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from '../api/stories';
 
-import type { TranslationEntry } from './request-store';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 /**
  * La story lue reçoit ses textes à sa place : relire tout le corpus reclasserait les auteurs sous le lecteur

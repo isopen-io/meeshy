@@ -2,11 +2,10 @@ import { describe, expect, test } from 'bun:test';
 
 import type { TranslationFailureCode, TranslationRequest, TranslationStage } from '@meeshy/shared/types/translation-request';
 import { contentTranslationAction, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
+import { translationEntriesForContent, type TranslationEntries, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import type { Message } from '@/lib/api/types';
-import type { TranslationEntry, TranslationRequests } from '@/lib/translation/request-store';
 
-import { requestsForMessage } from './message-translation';
 
 const AT = '2026-12-24T09:00:00.000Z';
 const SETTINGS: TranslationOfferSettings = { interfaceLanguage: 'fr', readerLanguages: ['fr'] };
@@ -83,7 +82,7 @@ describe('l’offre sous un contenu remet à la loi les demandes de l’appareil
 });
 
 describe('les demandes d’un message, dans sa version courante (#26426)', () => {
-  const entriesOf = (...entries: readonly TranslationEntry[]): TranslationRequests['entries'] => Object.fromEntries(entries.map((entry, index) => [`k${index}`, entry]));
+  const entriesOf = (...entries: readonly TranslationEntry[]): TranslationEntries => Object.fromEntries(entries.map((entry, index) => [`k${index}`, entry]));
   const messageOf = (over: Partial<Pick<Message, 'id' | 'editedAt'>> = {}): Pick<Message, 'id' | 'editedAt'> => ({ id: 'm-1', ...over });
 
   test('celles de son texte et de ses vocaux, retrouvées par le lieu où il se lit', () => {
@@ -91,14 +90,14 @@ describe('les demandes d’un message, dans sa version courante (#26426)', () =>
     const voice = entryOf({ target: { kind: 'attachment', id: 'a-1' }, place: { kind: 'message', conversationId: 'c-1', messageId: 'm-1' } });
     const other = entryOf({ target: { kind: 'message', id: 'm-2' } });
     const elsewhere = entryOf({ target: { kind: 'attachment', id: 'a-9' }, place: { kind: 'message', conversationId: 'c-1', messageId: 'm-2' } });
-    expect(requestsForMessage(entriesOf(text, voice, other, elsewhere), messageOf())).toEqual([text, voice]);
+    expect(translationEntriesForContent(entriesOf(text, voice, other, elsewhere), messageOf())).toEqual([text, voice]);
   });
 
   test('une demande d’avant la dernière modification du texte ne dit plus rien', () => {
     const stale = failedWith('timeout', { requestedAt: '2026-12-24T09:00:00.000Z' });
     const fresh = failedWith('timeout', { targetLanguage: 'de', requestedAt: '2026-12-24T09:10:00.000Z' });
     const edited = messageOf({ editedAt: new Date('2026-12-24T09:05:00.000Z') });
-    expect(requestsForMessage(entriesOf(stale, fresh), edited)).toEqual([fresh]);
-    expect(requestsForMessage(entriesOf(stale, fresh), messageOf())).toEqual([stale, fresh]);
+    expect(translationEntriesForContent(entriesOf(stale, fresh), edited)).toEqual([fresh]);
+    expect(translationEntriesForContent(entriesOf(stale, fresh), messageOf())).toEqual([stale, fresh]);
   });
 });

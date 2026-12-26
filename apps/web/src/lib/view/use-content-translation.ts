@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
 import { contentTranslationAction, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
@@ -11,7 +12,7 @@ import { canAskFor, chosenLanguages, displayedLanguageOf, type TranslatableConte
 import { useOnline } from '@/lib/net/online';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import { noteReading } from '@/lib/translation/quality';
-import { requestsForContent, translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
+import { requestsForContent, translationRequestStore } from '@/lib/translation/request-store';
 
 import { displayPrism } from './display-prism';
 import { useTranslationSettings } from './use-display-languages';

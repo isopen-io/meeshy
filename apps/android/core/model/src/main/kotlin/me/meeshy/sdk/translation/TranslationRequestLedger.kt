@@ -33,8 +33,8 @@ sealed interface TranslationPlace {
 
 /**
  * **Les demandes de traduction de cet appareil (#26314).** Elles survivent à la feuille, à l'écran et à l'app. Une VALEUR :
- * le centre la range par compte, l'efface à la déconnexion et parle au serveur. Aucun texte n'y entre. Jumeau de
- * `TranslationRequestLedger.swift` et de `apps/web/src/lib/translation/request-store.ts`.
+ * le centre la range par compte, l'efface à la déconnexion et parle au serveur. Aucun texte n'y entre. Miroir de
+ * `packages/shared/utils/translation-request-ledger.ts`, qui fait foi (vecteurs `translation-request-ledger.vectors.json`).
  */
 @Serializable
 data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()) {
@@ -50,6 +50,12 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
     ) {
         val key: String get() = keyOf(request.target, request.targetLanguage)
         val contentId: String get() = place?.contentId ?: request.target.id
+
+        /**
+         * Le registre ne range pas la version du texte : une demande d'avant la dernière modification ne dit plus rien de ce
+         * qu'on lit (#26426).
+         */
+        fun speaksOfText(editedAt: String?): Boolean = editedAt == null || Instant.parse(request.requestedAt) >= Instant.parse(editedAt)
     }
 
     val unsent: List<Entry> get() = entries.values.filter { it.isUnsent && it.request.engine == TranslationEngine.MEESHY }
@@ -147,7 +153,7 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
     }
 }
 
-/** Le refus du serveur, par son code. Jumeau de `TranslationRequest.Failure.init(serverCode:)`. */
+/** Le refus du serveur, par son code. Miroir de `translationFailureOfServerCode`. */
 fun translationFailureOf(serverCode: String?): TranslationRequest.Failure = when (serverCode) {
     "TRANSLATION_GONE" -> TranslationRequest.Failure.CONTENT_GONE
     "TRANSLATION_PROTECTED", "TRANSLATION_ENCRYPTED" -> TranslationRequest.Failure.NOT_ALLOWED

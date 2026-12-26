@@ -1,5 +1,6 @@
 import { href, navigate } from '@/routes/route-table';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+import { translationContentId, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { apiDeps } from '../api/deps';
 import { findCachedThreadMessage } from '../api/messages';
@@ -15,7 +16,7 @@ import { THREAD_ANCHOR_PARAM } from '../view/thread-anchor';
 
 import { createTranslationAnnouncer, GROUPING_MS } from './announcer';
 import { chooseContentLanguage, clearTranslationChoices } from './choices';
-import { translationRequestStore, type TranslationEntry } from './request-store';
+import { translationRequestStore } from './request-store';
 import { createTranslationRequests } from './requests';
 import { closeTranslationSheet, openTranslationSheet } from './sheet-opener';
 
@@ -24,9 +25,6 @@ import { closeTranslationSheet, openTranslationSheet } from './sheet-opener';
  * socket, le retour au premier plan et la pilule. Chargé après la première
  * peinture, ou au premier geste qui demande une traduction.
  */
-const contentIdOf = ({ request, place }: TranslationEntry): string =>
-  place === null ? request.target.id : place.kind === 'message' ? place.messageId : place.kind === 'story' ? place.storyId : (place.commentId ?? place.postId);
-
 const isOnScreen = (contentId: string): boolean => {
   if (document.visibilityState !== 'visible') return false;
   const shown = document.querySelectorAll(`[data-message="${CSS.escape(contentId)}"], [data-content-translation="${CSS.escape(contentId)}"]`);
@@ -50,7 +48,7 @@ const goTo = ({ place }: TranslationEntry): (() => void) | null => {
 };
 
 const announceNow = createTranslationAnnouncer({
-  isVisible: (entry) => isOnScreen(contentIdOf(entry)),
+  isVisible: (entry) => isOnScreen(translationContentId(entry)),
   isProtected: isClosedToReader,
   say: (key) => translateTranslationSheet(currentInterfaceLanguage(), key),
   languageName: spokenLanguageName,
@@ -60,7 +58,7 @@ const announceNow = createTranslationAnnouncer({
     return go === null
       ? null
       : () => {
-          chooseContentLanguage(contentIdOf(entry), entry.request.targetLanguage);
+          chooseContentLanguage(translationContentId(entry), entry.request.targetLanguage);
           go();
         };
   },
@@ -69,7 +67,7 @@ const announceNow = createTranslationAnnouncer({
     return go === null
       ? null
       : () => {
-          openTranslationSheet(contentIdOf(entry));
+          openTranslationSheet(translationContentId(entry));
           go();
         };
   },

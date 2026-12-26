@@ -8,7 +8,7 @@ import type { TranslatableContentKind } from '@meeshy/shared/utils/translation-d
 import type { FeedMedia, FeedPost, FeedRepostOf } from '@/lib/api/feed-pages';
 import { served } from '@/lib/api/prism';
 import type { PostComment } from '@/lib/api/publication-comments';
-import type { TranslationPlace } from '@/lib/translation/request-store';
+import type { TranslationPlace } from '@meeshy/shared/utils/translation-request-ledger';
 
 /**
  * CE QU'UNE PUBLICATION OU UN COMMENTAIRE A DE TRADUISIBLE (#26315) — son

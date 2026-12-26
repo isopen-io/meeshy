@@ -94,11 +94,9 @@ struct MessageTranslationDesk {
 
     // MARK: - Ce qui se lit
 
-    /// Les demandes de ce message, dans sa version courante, pour la marque comme pour la feuille. Le registre ne range
-    /// pas la version du texte : une demande d'avant la dernière modification ne dit plus rien de ce qu'on lit (#26426).
+    /// Les demandes de ce message, dans sa version courante, pour la marque comme pour la feuille (#26426).
     func requests(of message: Message) -> [TranslationRequestLedger.Entry] {
-        (thread.translationsUnderWay[message.id]?.requests ?? [])
-            .filter { entry in message.editedAt.map { entry.request.requestedAt >= $0 } ?? true }
+        (thread.translationsUnderWay[message.id]?.requests ?? []).filter { $0.speaksOfText(editedAt: message.editedAt) }
     }
 
     /// La langue de la traduction affichée ; `nil` pour l'original.

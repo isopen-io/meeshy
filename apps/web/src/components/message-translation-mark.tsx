@@ -4,12 +4,13 @@ import { useContext, useMemo, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
+import { translationEntriesForContent, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import type { Message } from '@/lib/api/types';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
+import { translationRequestStore } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
-import { MessageTranslationContext, messageTranslationAction, requestsForMessage, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { translationMarkOf, translationMarkTap, type ShownTranslationAction } from '@/lib/view/translation-mark-words';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
@@ -30,7 +31,7 @@ const sameEntries = (kept: readonly TranslationEntry[], next: readonly Translati
 function useMessageRequests(message: Message): readonly TranslationEntry[] {
   const kept = useRef<readonly TranslationEntry[]>([]);
   return useStore(translationRequestStore.store, (state) => {
-    const next = requestsForMessage(state.entries, message);
+    const next = translationEntriesForContent(state.entries, message);
     if (!sameEntries(kept.current, next)) kept.current = next;
     return kept.current;
   });

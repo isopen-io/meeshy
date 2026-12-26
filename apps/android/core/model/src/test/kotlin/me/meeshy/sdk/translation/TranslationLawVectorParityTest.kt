@@ -20,6 +20,7 @@ import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.reading.ReadingVectors
 import me.meeshy.sdk.translation.TranslationDisplay.Setting
 import org.junit.Test
+import java.time.Instant
 
 /** Les lois de la traduction (#26311, #26313) rejouées sur les vecteurs communs. Sur divergence, le TypeScript a raison. */
 class TranslationLawVectorParityTest {
@@ -80,6 +81,21 @@ class TranslationLawVectorParityTest {
         buildJsonObject {
             put("standing", JsonPrimitive(offer.standingChoice(chosen, original, languages)))
             put("action", json(offer.action(kind, original, languages, chosen)))
+        }
+    }
+
+    @Test
+    fun `le registre des demandes`() = replay("translation-request-ledger", atLeast = 37) { raw ->
+        val input = raw.jsonObject
+        val before = input.getValue("entries").jsonArray.map { storedEntry(it.jsonObject) }
+        val ledger = after(TranslationRequestLedger(before.associateBy { it.key }), input["event"] as? JsonObject)
+        val content = input.getValue("content").jsonObject
+        val kept = ledger.entries.values.sortedBy { it.key }
+        buildJsonObject {
+            put("entries", JsonArray(kept.map(::json)))
+            put("toSend", keys(ledger.unsent))
+            put("toAnnounce", keys(ledger.toAnnounce))
+            put("forContent", keys(kept.filter { it.contentId == content.text("id") && it.speaksOfText(content.text("editedAt")) }))
         }
     }
 
@@ -208,6 +224,59 @@ class TranslationLawVectorParityTest {
         )
     }
 
+    private fun after(ledger: TranslationRequestLedger, event: JsonObject?): TranslationRequestLedger {
+        if (event == null) return ledger
+        val key = event.text("key").orEmpty()
+        fun now(): Long = Instant.parse(checkNotNull(event.text("now"))).toEpochMilli()
+        return when (event.text("kind")) {
+            "begin" -> ledger.begin(
+                target = Json.decodeFromJsonElement(event.getValue("target")),
+                language = checkNotNull(event.text("language")),
+                place = place(event["place"]),
+                engine = checkNotNull(TranslationEngine.of(event.text("engine"))),
+                mayReachServer = event.flag("mayReachServer"),
+                nowMillis = now(),
+            )
+            "receive" -> ledger.receive(request(event.getValue("request").jsonObject))
+            "settle" -> ledger.settle(key, event.text("failure")?.let(TranslationRequest.Failure::of), now())
+            "refuse" -> ledger.settle(key, translationFailureOf(event.text("code")), now())
+            "announce" -> ledger.markAnnounced(key)
+            "expire" -> ledger.expire(now())
+            else -> error("événement inconnu : $event")
+        }
+    }
+
+    private fun storedEntry(raw: JsonObject) = TranslationRequestLedger.Entry(
+        request = request(raw.getValue("request").jsonObject),
+        place = place(raw["place"]),
+        isAnnounced = raw.flag("isAnnounced"),
+        isUnsent = raw.flag("isUnsent"),
+    )
+
+    private fun request(raw: JsonObject) = TranslationRequest(
+        target = Json.decodeFromJsonElement(raw.getValue("target")),
+        sourceLanguage = raw.text("sourceLanguage"),
+        targetLanguage = checkNotNull(raw.text("targetLanguage")),
+        contentVersion = checkNotNull(raw.text("contentVersion")),
+        engine = checkNotNull(TranslationEngine.of(raw.text("engine"))),
+        stages = Json.decodeFromJsonElement(raw.getValue("stages")),
+        state = TranslationRequest.State.entries.first { it.wire == raw.text("state") },
+        failure = raw.text("failure")?.let(TranslationRequest.Failure::of),
+        requestedAt = checkNotNull(raw.text("requestedAt")),
+        updatedAt = checkNotNull(raw.text("updatedAt")),
+    )
+
+    private fun place(raw: JsonElement?): TranslationPlace? = (raw as? JsonObject)?.let {
+        when (it.text("kind")) {
+            "message" -> TranslationPlace.Message(checkNotNull(it.text("conversationId")), checkNotNull(it.text("messageId")))
+            "post" -> TranslationPlace.Post(checkNotNull(it.text("postId")), it.text("commentId"))
+            "story" -> TranslationPlace.Story(checkNotNull(it.text("storyId")), it.text("commentId"))
+            else -> error("lieu inconnu : $it")
+        }
+    }
+
+    private fun keys(entries: List<TranslationRequestLedger.Entry>) = JsonArray(entries.map { it.key }.sorted().map { JsonPrimitive(it) })
+
     private fun engine(raw: JsonObject): TranslationEngineDecision = when (raw.text("use")) {
         "available" -> TranslationEngineDecision.Available
         "device" -> TranslationEngineDecision.Device(raw.flag("asksDownload"), raw.flag("keepsResult"))
@@ -266,6 +335,38 @@ class TranslationLawVectorParityTest {
             action.progress?.let { put("progress", JsonPrimitive(it)) }
         }
     }
+
+    private fun json(entry: TranslationRequestLedger.Entry): JsonObject = buildJsonObject {
+        put("request", json(entry.request))
+        put("place", entry.place?.let(::json) ?: JsonNull)
+        put("isAnnounced", JsonPrimitive(entry.isAnnounced))
+        put("isUnsent", JsonPrimitive(entry.isUnsent))
+    }
+
+    private fun json(request: TranslationRequest): JsonObject = buildJsonObject {
+        put("target", present("kind" to request.target.kind.wire, "id" to request.target.id, "part" to request.target.part))
+        put("sourceLanguage", JsonPrimitive(request.sourceLanguage))
+        put("targetLanguage", JsonPrimitive(request.targetLanguage))
+        put("contentVersion", JsonPrimitive(request.contentVersion))
+        put("engine", JsonPrimitive(request.engine.wire))
+        put("stages", JsonArray(request.stages.map { present("kind" to it.kind.wire, "state" to it.state.wire, "progress" to it.progress, "failure" to it.failure?.wire) }))
+        put("state", JsonPrimitive(request.state.wire))
+        put("failure", JsonPrimitive(request.failure?.wire))
+        put("requestedAt", JsonPrimitive(instantText(request.requestedAt)))
+        put("updatedAt", JsonPrimitive(instantText(request.updatedAt)))
+    }
+
+    private fun json(place: TranslationPlace): JsonObject = when (place) {
+        is TranslationPlace.Message -> present("kind" to "message", "conversationId" to place.conversationId, "messageId" to place.messageId)
+        is TranslationPlace.Post -> present("kind" to "post", "postId" to place.postId, "commentId" to place.commentId)
+        is TranslationPlace.Story -> present("kind" to "story", "storyId" to place.storyId, "commentId" to place.commentId)
+    }
+
+    /** Un champ sans valeur ne s'écrit pas. */
+    private fun present(vararg entries: Pair<String, Any?>): JsonObject = JsonObject(obj(*entries).filterValues { it != JsonNull })
+
+    /** Les instants des vecteurs tombent sur la seconde ; le fil les écrit avec trois décimales. */
+    private fun instantText(raw: String): String = Instant.parse(raw).toString().removeSuffix("Z") + ".000Z"
 
     private fun json(row: TranslationSheetLaw.Row): JsonObject = obj(
         "language" to row.language,

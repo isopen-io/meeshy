@@ -2,11 +2,12 @@ import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 
 import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import type { HttpTransport } from '../api/http';
 import type { SafeStorage } from '../storage';
 
-import { createTranslationRequestStore, REQUEST_STORAGE_PREFIX, requestInto, requestsForContent, type TranslationEntry } from './request-store';
+import { createTranslationRequestStore, REQUEST_STORAGE_PREFIX, requestInto, requestsForContent } from './request-store';
 import { createTranslationRequests, DEVICE_SILENCE_MS } from './requests';
 
 const START = Date.parse('2026-12-24T10:00:00.000Z');

@@ -4,7 +4,6 @@ import type { TranslatableContentKind, TranslationAction } from '@meeshy/shared/
 import { contentTranslationAction, type TranslationOfferInput, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 
 import type { Message } from '@/lib/api/types';
-import type { TranslationEntry, TranslationRequests } from '@/lib/translation/request-store';
 
 import { kindOf, translatedLanguagesOf } from './message';
 
@@ -32,18 +31,6 @@ export const messageCarriesVoice = (message: Message): boolean => (message.attac
 
 /** Un vocal sans texte se lit par sa transcription ; tout autre message par son texte. */
 export const translatedKindOf = (message: Message): TranslatableContentKind => (message.content.trim() === '' && messageCarriesVoice(message) ? 'voice' : 'message');
-
-/**
- * Les demandes de CE message, dans sa version courante : celles de son texte et de ses vocaux, retrouvées
- * par le lieu où il se lit. Le registre ne range pas la version du texte : une demande d'avant la dernière
- * modification ne dit plus rien de ce qu'on lit.
- */
-export const requestsForMessage = (entries: TranslationRequests['entries'], message: Pick<Message, 'id' | 'editedAt'>): readonly TranslationEntry[] =>
-  Object.values(entries).filter(
-    ({ request, place }) =>
-      (place?.kind === 'message' ? place.messageId === message.id : request.target.id === message.id) &&
-      (message.editedAt == null || Date.parse(request.requestedAt) >= new Date(message.editedAt).getTime()),
-  );
 
 export const messageTranslationAction = ({
   message,

@@ -3,34 +3,32 @@ import type { QueryClient } from '@tanstack/react-query';
 import * as translationRequestsEndpoints from '@meeshy/shared/api/endpoints/translation-requests';
 import type { TranslationFailureCode, TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
 import { isTranslationRequestSettled } from '@meeshy/shared/utils/translation-request';
+import {
+  isTranslationEndToAnnounce,
+  isTranslationRequestToSend,
+  translationEntryKey,
+  translationFailureOfServerCode,
+  type TranslationEntry,
+  type TranslationPlace,
+} from '@meeshy/shared/utils/translation-request-ledger';
 
 import { ApiError, unwrap } from '../api/client';
 import type { HttpTransport } from '../api/http';
 import { messagesQueryKey } from '../api/messages';
 
 import { decodeTranslationRequest } from './decode-request';
-import { translationEntryKey, type TranslationEntry, type TranslationPlace, type TranslationRequestStore } from './request-store';
+import type { TranslationRequestStore } from './request-store';
 
 /**
  * DEMANDER, SUIVRE ET RETROUVER UNE TRADUCTION (#26314). La demande est posée
  * tout de suite sur l'appareil, puis confiée au serveur ; ce qu'il en dit arrive
  * par la réponse, par le socket, ou à la relecture au retour dans l'app.
  */
-const FAILURES: Readonly<Record<string, TranslationFailureCode>> = {
-  TRANSLATION_GONE: 'content-gone',
-  TRANSLATION_PROTECTED: 'not-allowed',
-  TRANSLATION_ENCRYPTED: 'not-allowed',
-  TRANSLATION_REQUESTER_CONSENT_REQUIRED: 'consent-required',
-  TRANSLATION_NOTHING_TO_TRANSLATE: 'unsupported-pair',
-  TRANSLATION_UNSUPPORTED_TARGET: 'unsupported-pair',
-  TRANSLATION_UNSUPPORTED_PAIR: 'unsupported-pair',
-};
-
 /** `null` : le serveur n'a pas répondu, la demande repartira. */
 export function translationFailureOf(error: unknown): TranslationFailureCode | null {
   if (!(error instanceof ApiError)) return null;
   if (error.status === 0) return null;
-  return FAILURES[error.code ?? ''] ?? 'unavailable';
+  return translationFailureOfServerCode(error.code);
 }
 
 /** Au-delà, l'appareil n'a pas su traduire : la demande passe à Meeshy. */
@@ -52,7 +50,7 @@ export function createTranslationRequests({ requests, transport, queryClient, an
 
   const conclude = (key: string): void => {
     const entry = store.getState().entries[key];
-    if (entry === undefined || !isTranslationRequestSettled(entry.request.state) || entry.isAnnounced) return;
+    if (entry === undefined || !isTranslationEndToAnnounce(entry)) return;
     requests.markAnnounced(key);
     announce(entry);
     /* Le texte arrive d'ordinaire par son propre événement ; un fil rouvert ou un événement manqué le relit. */
@@ -64,8 +62,8 @@ export function createTranslationRequests({ requests, transport, queryClient, an
   const receive = (raw: unknown): void => {
     const served = decodeTranslationRequest(raw);
     if (served === null) return;
-    const entry = requests.receive(served);
-    conclude(translationEntryKey(entry.request.target, entry.request.targetLanguage));
+    requests.receive(served);
+    conclude(translationEntryKey(served.target, served.targetLanguage));
   };
 
   const send = async (target: TranslationTarget, language: string): Promise<void> => {
@@ -129,7 +127,7 @@ export function createTranslationRequests({ requests, transport, queryClient, an
       const { identity, entries } = store.getState();
       if (identity === null) return;
       Object.keys(entries).forEach(relaySilentDevice);
-      await Promise.all(Object.values(entries).filter((entry) => entry.isUnsent && entry.request.engine === 'meeshy').map(({ request }) => send(request.target, request.targetLanguage)));
+      await Promise.all(Object.values(entries).filter(isTranslationRequestToSend).map(({ request }) => send(request.target, request.targetLanguage)));
       try {
         const served = unwrap(await transport.request<readonly unknown[]>({ method: 'GET', path: translationRequestsEndpoints.root }));
         if (store.getState().identity === identity && Array.isArray(served)) served.forEach(receive);
