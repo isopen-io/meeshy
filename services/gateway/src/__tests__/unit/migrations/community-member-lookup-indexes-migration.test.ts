@@ -161,6 +161,7 @@ describe('2026-11-19-community-member-lookup-indexes.mongodb.js', () => {
 
   it('schema.prisma déclare les mêmes index que la migration pose', () => {
     expect(modelBlock('CommunityMember')).toMatch(/@@index\(\[userId, isActive\]\)/);
-    expect(modelBlock('CommunityMember')).toMatch(/@@index\(\[communityId, userId\]\)/);
+    // #16696 : la paire (communityId, userId) est devenue UNIQUE, pas un simple index.
+    expect(modelBlock('CommunityMember')).toMatch(/@@unique\(\[communityId, userId\]\)/);
   });
 });

@@ -34,6 +34,7 @@ jest.mock('../../../../services/notifications/community-added', () => ({
 import { registerMembershipRoutes } from '../../../../routes/communities/membership';
 import { registerMemberRoutes } from '../../../../routes/communities/members';
 import { scheduleCommunityAddedAnnouncement } from '../../../../services/notifications/community-added';
+import { scheduleCommunityMemberBroadcastFrom } from '../../../../services/community-member-broadcast';
 import {
   COMMUNITY_ADDITION_BUDGET,
   COMMUNITY_ADDITION_BUDGET_CODE,
@@ -274,5 +275,82 @@ describe('POST /communities/:id/invite et /members — budget de la CIBLE (#1981
     h.prisma.communityMember.findFirst.mockResolvedValue(null);
     h.as(actorId(300));
     expect((await invite(h, victim)).statusCode).toBe(200);
+  });
+});
+
+describe('POST /communities/:id/invite et /members — course sur l’index unique de paire (#16696)', () => {
+  const p2002 = () => Object.assign(new Error('Unique constraint failed on the fields: (`communityId`, `userId`)'), { code: 'P2002' });
+
+  const loseRace = (h: Harness, relue: Record<string, unknown>) => {
+    (scheduleCommunityAddedAnnouncement as jest.Mock).mockClear();
+    (scheduleCommunityMemberBroadcastFrom as jest.Mock).mockClear();
+    h.prisma.communityMember.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(relue);
+    h.prisma.communityMember.create.mockRejectedValueOnce(p2002());
+  };
+
+  it('invite perdante, ligne ACTIVE relue : 409, aucune annonce ni seconde écriture', async () => {
+    const h = await build();
+    const victim = targetId(1);
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'member', isActive: true });
+
+    const res = await invite(h, victim);
+
+    expect(res.statusCode).toBe(409);
+    expect(h.prisma.communityMember.create).toHaveBeenCalledTimes(1);
+    expect(h.prisma.communityMember.update).not.toHaveBeenCalled();
+    expect(h.prisma.communityMember.findFirst).toHaveBeenCalledTimes(2);
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(scheduleCommunityMemberBroadcastFrom).not.toHaveBeenCalled();
+  });
+
+  it('invite perdante, ligne INACTIVE relue : réactivation par son id, une seule annonce', async () => {
+    const h = await build();
+    const victim = targetId(2);
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'admin', isActive: false });
+
+    const res = await invite(h, victim);
+
+    expect(res.statusCode).toBe(200);
+    expect(h.prisma.communityMember.update).toHaveBeenCalledTimes(1);
+    expect(h.prisma.communityMember.update).toHaveBeenCalledWith({
+      where: { id: ROW },
+      data: expect.objectContaining({ isActive: true, leftAt: null, role: 'member', joinedVia: 'invited' }),
+      include: expect.anything(),
+    });
+    expect(scheduleCommunityAddedAnnouncement).toHaveBeenCalledTimes(1);
+    expect(scheduleCommunityMemberBroadcastFrom).toHaveBeenCalledTimes(1);
+  });
+
+  it('ajout perdant, ligne ACTIVE relue : membre existant servi, pas de double annonce', async () => {
+    const h = await build();
+    const victim = targetId(3);
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'member', isActive: true });
+
+    const res = await add(h, victim);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.id).toBe(ROW);
+    expect(h.prisma.communityMember.create).toHaveBeenCalledTimes(1);
+    expect(h.prisma.communityMember.update).not.toHaveBeenCalled();
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
+    expect(scheduleCommunityMemberBroadcastFrom).not.toHaveBeenCalled();
+  });
+
+  it('ajout perdant, ligne INACTIVE relue : réactivation par son id, une seule annonce', async () => {
+    const h = await build();
+    const victim = targetId(4);
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'admin', isActive: false });
+
+    const res = await add(h, victim);
+
+    expect(res.statusCode).toBe(200);
+    expect(h.prisma.communityMember.update).toHaveBeenCalledTimes(1);
+    expect(h.prisma.communityMember.update).toHaveBeenCalledWith({
+      where: { id: ROW },
+      data: expect.objectContaining({ isActive: true, leftAt: null, role: 'member', joinedVia: 'invited' }),
+      include: expect.anything(),
+    });
+    expect(scheduleCommunityAddedAnnouncement).toHaveBeenCalledTimes(1);
+    expect(scheduleCommunityMemberBroadcastFrom).toHaveBeenCalledTimes(1);
   });
 });
