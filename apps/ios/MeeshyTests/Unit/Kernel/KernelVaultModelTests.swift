@@ -654,7 +654,7 @@ final class KernelVaultModelTests: XCTestCase {
         thumbnails.store(image, for: "kept")
         thumbnails.store(image, for: "gone")
 
-        await model.delete(try Self.entry(id: "gone"))
+        _ = await model.deletes(try Self.entry(id: "gone"))
 
         XCTAssertNotNil(thumbnails.image(for: "kept"))
         XCTAssertNil(thumbnails.image(for: "gone"))
@@ -673,7 +673,7 @@ final class KernelVaultModelTests: XCTestCase {
 
         let listing = Task { await model.loadEntries(.image) }
         await service.untilWaiting(at: .items)
-        let deleting = Task { await model.delete(gone) }
+        let deleting = Task { await model.deletes(gone) }
         var waiting = 0
         for _ in 0..<200 where waiting < 2 {
             waiting = await service.waiting(at: .items)
@@ -687,7 +687,7 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertNil(thumbnails.image(for: "gone"))
         await service.serve(rows: [kept])
         await service.release(.items)
-        await deleting.value
+        _ = await deleting.value
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
     }
 
@@ -1076,10 +1076,11 @@ actor MockKernelService: KernelServiceProviding {
     func failStatusReads(_ failing: Bool = true) { statusReadsFail = failing }
     func serveStatus(_ status: KernelStatus) { currentStatus = status }
     /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
-    private var unlockRejection: KernelUnlockFailure?
+    private var unlockRejection: KernelServiceError?
     /// Les essais menés jusqu'au bout, avec leur session.
     private(set) var finishes: [(session: String?, isCancelled: Bool)] = []
-    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
+    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = .wrongCode(failure) }
+    func refuseNextUnlock(with error: KernelServiceError) { unlockRejection = error }
     /// Une époque par début de création ; `nil` : une passerelle qui ne la dit pas encore.
     private var setupEpochs: [Int?] = []
     private(set) var finishedEpochs: [Int?] = []
@@ -1147,8 +1148,7 @@ actor MockKernelService: KernelServiceProviding {
         finishes.append((session, Task.isCancelled))
         await pass(.unlockFinish)
         if let rejection = unlockRejection {
-            unlockRejection = nil
-            throw KernelServiceError.wrongCode(rejection)
+            unlockRejection = nil; throw rejection
         }
         if session != nil, let categoryGrant { return categoryGrant }
         guard let grant else { throw KernelServiceError.server(status: 500) }

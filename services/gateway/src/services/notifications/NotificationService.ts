@@ -63,6 +63,8 @@ import { sendNotificationRevocationPushes } from './notificationRevocationPush';
 import { actorSubjectReplacementPushField, pushReachedADevice, reproducedPushData, staleBannerOf } from './reproducedNotificationPush';
 import { reproducedPushAudience } from './reproducedPushAudience';
 import { visibleNotificationsWhere } from './visibleNotificationsWhere';
+import { NotificationCountsEmitter } from './notificationCountsEmitter';
+import { mergeNotificationDelivery } from '../../jobs/notification-delivery';
 import type { ServerEmitIOWithRooms } from '../../socketio/serverEmit';
 import { PushNotificationService } from '../PushNotificationService';
 import { EmailService } from '../EmailService';
@@ -2582,21 +2584,11 @@ export class NotificationService {
    * Called after every notification create/read/delete mutation so clients
    * can update badge counters without REST polling.
    */
-  private async emitCountsUpdate(userId: string): Promise<void> {
-    if (!this.io) return;
-    try {
-      // `isRead: false` — même prédicat (indexé [userId, isRead, expiresAt])
-      // que la liste et le badge REST. `readAt: null` divergeait sur les
-      // données legacy et tournait en collscan (aucun index sur readAt).
-      const [unread, total] = await Promise.all([
-        this.prisma.notification.count({ where: visibleNotificationsWhere({ userId, unreadOnly: true }) }),
-        this.prisma.notification.count({ where: visibleNotificationsWhere({ userId }) }),
-      ]);
-      this.io.to(ROOMS.user(userId)).emit(SERVER_EVENTS.NOTIFICATION_COUNTS, { unread, total });
-    } catch (error) {
-      notificationLogger.error('Failed to emit notification counts', { error, userId });
-    }
+  private emitCountsUpdate(userId: string): Promise<void> {
+    return this.counts.request(userId);
   }
+
+  private readonly counts = new NotificationCountsEmitter(() => ({ prisma: this.prisma, io: this.io }));
 
   /**
    * Annonce aux AUTRES appareils le prédicat qu'un marquage en masse vient
@@ -2691,79 +2683,6 @@ export class NotificationService {
    */
   private truncateMessage(message: string, maxWords: number = 25): string {
     return truncateMessage(message, maxWords);
-  }
-
-  // ==============================================
-  // QUERIES
-  // ==============================================
-
-  /**
-   * Récupère les notifications d'un utilisateur
-   */
-  async getUserNotifications(params: {
-    userId: string;
-    limit?: number;
-    offset?: number;
-    unreadOnly?: boolean;
-  }): Promise<{ notifications: Notification[]; total: number }> {
-    const where = visibleNotificationsWhere({
-      userId: params.userId,
-      unreadOnly: params.unreadOnly,
-    });
-
-    const [notifications, total] = await Promise.all([
-      this.prisma.notification.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        take: params.limit || 50,
-        skip: params.offset || 0,
-      }),
-      this.prisma.notification.count({ where }),
-    ]);
-
-    const withFreshAvatars = await this.overlayLiveActorAvatars(notifications);
-
-    return {
-      notifications: withFreshAvatars.map((n) => this.formatNotification(n)),
-      total,
-    };
-  }
-
-  /**
-   * `Notification.actor` is a frozen JSON snapshot captured at creation time,
-   * so its `avatar` URL becomes a dead link as soon as the actor changes their
-   * avatar (old file deleted) — producing recurring 404s when `/notifications`
-   * renders. The avatar is a presentation asset, not historical content: it
-   * must always reflect the actor's current avatar. Re-resolve each distinct
-   * actor's avatar live from the User table in a single batched query, then
-   * overlay it onto each notification. Actors with no live record (e.g. a
-   * deleted account) keep their snapshot untouched.
-   */
-  private async overlayLiveActorAvatars(notifications: any[]): Promise<any[]> {
-    const actorIds = [
-      ...new Set(
-        notifications
-          .map((n) => n.actor?.id)
-          .filter((id): id is string => typeof id === 'string' && id.length > 0),
-      ),
-    ];
-    if (actorIds.length === 0) {
-      return notifications;
-    }
-
-    const liveUsers = await this.prisma.user.findMany({
-      where: { id: { in: actorIds } },
-      select: { id: true, avatar: true },
-    });
-    const liveAvatarById = new Map(liveUsers.map((u) => [u.id, u.avatar ?? null]));
-
-    return notifications.map((n) => {
-      const actorId = n.actor?.id;
-      if (!actorId || !liveAvatarById.has(actorId)) {
-        return n;
-      }
-      return { ...n, actor: { ...n.actor, avatar: liveAvatarById.get(actorId) ?? null } };
-    });
   }
 
   /**
@@ -3182,9 +3101,7 @@ export class NotificationService {
 
     this.revokeDeliveredPushes(retracted);
 
-    await Promise.all(
-      [...affectedUserIds].map((userId) => this.emitCountsUpdate(userId).catch(() => {}))
-    );
+    await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
 
   /**
@@ -3286,9 +3203,7 @@ export class NotificationService {
     this.revokeDeliveredPushes(revoked);
     this.queueDeviceWork(() => this.pushReproducedNotifications(replacements));
 
-    await Promise.all(
-      [...affectedUserIds].map((userId) => this.emitCountsUpdate(userId).catch(() => {}))
-    );
+    await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
 
   /**
@@ -3407,18 +3322,8 @@ export class NotificationService {
   private async markPushDelivered(notificationId: string, results: unknown): Promise<void> {
     if (!pushReachedADevice(results)) return;
     try {
-      // RE-LIRE delivery juste avant d'écrire : un autre writer (digest
-      // email quotidien) a pu poser emailSent:true entre-temps — le
-      // snapshot de création { emailSent: false } est périmé.
-      const current = await this.prisma.notification.findUnique({
-        where: { id: notificationId },
-        select: { delivery: true },
-      });
-      const liveDelivery = ((current as { delivery?: unknown } | null)?.delivery ?? {}) as Record<string, unknown>;
-      await this.prisma.notification.update({
-        where: { id: notificationId },
-        data: { delivery: { ...liveDelivery, pushSent: true } as any },
-      });
+      // Une fusion atomique, jamais une relecture suivie d'une réécriture : le résumé par e-mail écrit le même objet (#26478).
+      await mergeNotificationDelivery(this.prisma, [notificationId], { pushSent: true });
     } catch (error) {
       notificationLogger.error('pushSent flip failed', { error, notificationId });
     }
@@ -3515,7 +3420,7 @@ export class NotificationService {
   /**
    * Configure Socket.IO pour les notifications temps réel
    */
-  setSocketIO(io: ServerEmitIOWithRooms, _userSocketsMap?: Map<string, Set<string>>): void {
+  setSocketIO(io: ServerEmitIOWithRooms): void {
     notificationLogger.info('🔌 [SOCKET.IO] setSocketIO appelé', {
       hasIo: !!io,
       ioType: typeof io,
@@ -3524,9 +3429,6 @@ export class NotificationService {
     notificationLogger.info('✅ [SOCKET.IO] this.io configuré avec succès', {
       hasThisIo: !!this.io,
     });
-    // userSocketsMap non utilisé dans V2 : les émissions user-scoped ciblent la
-    // room `ROOMS.user(userId)` (`user:${id}`) que chaque socket enregistré
-    // rejoint à l'auth — Socket.IO gère le fan-out multi-device.
   }
 
   setPushNotificationService(pushService: PushNotificationService): void {

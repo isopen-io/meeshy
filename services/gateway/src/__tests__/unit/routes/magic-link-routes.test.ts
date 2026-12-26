@@ -14,7 +14,6 @@ import Fastify, { FastifyInstance } from 'fastify';
 
 // ─── Mock dependencies BEFORE importing the route file ───────────────────────
 
-const mockRequestMagicLink = jest.fn() as jest.Mock<any>;
 const mockValidateMagicLink = jest.fn() as jest.Mock<any>;
 
 jest.mock('../../../services/auth/email-verification-watch', () => ({
@@ -22,7 +21,6 @@ jest.mock('../../../services/auth/email-verification-watch', () => ({
 }));
 jest.mock('../../../services/MagicLinkService', () => ({
   MagicLinkService: jest.fn().mockImplementation(() => ({
-    requestMagicLink: (...args: unknown[]) => mockRequestMagicLink(...args),
     validateMagicLink: (...args: unknown[]) => mockValidateMagicLink(...args),
   })),
 }));
@@ -199,7 +197,6 @@ describe('MagicLink Routes', () => {
         expect.objectContaining({ email: 'x@example.com', door: 'email-only', requestContext: makeRequestContext(), deviceLocale: 'pt-BR' }),
         expect.anything(),
       );
-      expect(mockRequestMagicLink).not.toHaveBeenCalled();
     });
 
     it('returns 400 when email is missing', async () => {

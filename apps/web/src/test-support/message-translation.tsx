@@ -4,12 +4,13 @@ import { MessageTranslationContext, type MessageTranslationHost } from '@/lib/vi
 
 export type TranslationGesture = readonly ['show', string, string, readonly string[] | undefined] | readonly ['explore', string];
 
-/** Un fil lu par quelqu'un dont l'interface est en français, et qui peut demander une traduction. */
+/** Un fil lu par quelqu'un dont l'interface est en français, qui a du réseau et peut demander une traduction. */
 export function translationHostOf(journal: TranslationGesture[] = [], over: Partial<MessageTranslationHost> = {}): MessageTranslationHost {
   return {
     interfaceLanguage: 'fr',
     readerLanguages: ['fr'],
     canRequest: () => true,
+    isOnline: true,
     show: (message, language, members) => void journal.push(['show', message.id, language, members]),
     explore: (messageId) => void journal.push(['explore', messageId]),
     ...over,

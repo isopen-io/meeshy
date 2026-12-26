@@ -178,6 +178,20 @@ final class KernelKeptSourceTests: XCTestCase {
         XCTAssertEqual(KernelKeptTranscriptChoice.resolve(original, languages: []).text, "Bonjour")
     }
 
+    // MARK: - Ce que la feuille en dit
+
+    /// #22950 — la feuille dit de qui vient le message, et quand il est parti.
+    func test_prepare_tellsTheSheetWhoWroteIt_andWhen() async {
+        struct NoFile: MediaSaveSourceResolving {
+            func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL { throw URLError(.fileDoesNotExist) }
+        }
+        guard case .ready(let parcel) = await KernelKeptPreparer.prepare(source(message()), resolver: NoFile(), recheck: { nil }) else {
+            return XCTFail("un message sans fichier se prépare sans rien lire")
+        }
+        XCTAssertEqual(parcel.author, "Awa")
+        XCTAssertEqual(parcel.date, sent)
+    }
+
     // MARK: - Fabriques
 
     private func refusal(record: MessageRecord?, message: Message, hasAccess: Bool = true) -> KernelKeptRefusal? {

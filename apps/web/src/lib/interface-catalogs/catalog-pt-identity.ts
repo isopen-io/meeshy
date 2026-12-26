@@ -17,6 +17,8 @@ const ptIdentity = {
   'avatar.menu.view_profile': 'Ver o perfil',
   'userProfile.peek.openPage': 'Abrir o perfil completo',
   'avatar.menu.view_story': 'Ver a story',
+  'avatar.menu.view_photo': 'Ver a foto de perfil',
+  'avatar.menu.write': 'Escrever',
   'avatar.menu.conversation_details': 'Detalhes da conversa',
   'conversation.details.title': 'Detalhes da conversa',
   'conversation.details.type.direct': 'Conversa privada',

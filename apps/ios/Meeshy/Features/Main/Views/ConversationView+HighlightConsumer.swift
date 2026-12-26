@@ -42,7 +42,7 @@ struct ConversationHighlightConsumer {
 
     /// La conversation a quitté l'écran avant l'atterrissage : sa prochaine ouverture ne saute pas.
     private func forgetIfLeft(_ messageId: String) {
-        guard target == messageId, !(conversationId.map(router.isStacked) ?? false) else { return }
+        guard target == messageId, !(conversationId.map(router.isShown) ?? false) else { return }
         forget()
     }
 

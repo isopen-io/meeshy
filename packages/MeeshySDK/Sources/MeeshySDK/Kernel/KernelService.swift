@@ -61,6 +61,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let consecutiveFailures: Int?
     /// En heure de l'appareil (`KernelServerClock`).
     public private(set) var lockedUntil: Date?
+    /// La fin d'une pause due à des ouvertures interrompues (#26124), en heure de l'appareil. Elle ne dit rien d'un code faux.
+    public private(set) var unlockRetryAt: Date?
     public let attemptInProgress: Bool?
     public let attemptsBeforeNextConsequence: Int?
     public let nextConsequence: String?
@@ -100,6 +102,7 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     func onDeviceClock(_ lead: TimeInterval) -> KernelStatus {
         var shifted = self
         shifted.lockedUntil = lockedUntil?.addingTimeInterval(lead)
+        shifted.unlockRetryAt = unlockRetryAt?.addingTimeInterval(lead)
         return shifted
     }
 }
@@ -194,7 +197,9 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case alreadyExists
     case destroyed
     case locked(until: Date?, failures: Int)
-    case attemptInProgress
+    /// Une ouverture attend son tour : `until` dit jusqu'à quand. `interrupted` : une pause après plusieurs ouvertures
+    /// interrompues ; sinon, une seule reste sans suite.
+    case attemptInProgress(until: Date?, interrupted: Bool)
     case wrongCode(KernelUnlockFailure)
     case sessionRequired
     case invalidPassword
@@ -338,6 +343,7 @@ public final class KernelService: KernelServiceProviding {
         let nextFailureDestroys: Bool?
         let reason: String?
         let retryAfter: Double?
+        let retryAt: Date?
     }
 
     // MARK: Transport
@@ -422,7 +428,8 @@ public final class KernelService: KernelServiceProviding {
         case (_, "KERNEL_VAULT_EXISTS"): return .alreadyExists
         case (_, "KERNEL_VAULT_DESTROYED"), (410, _): return .destroyed
         case (_, "KERNEL_LOCKED"), (423, _): return .locked(until: lockedUntil, failures: err?.consecutiveFailures ?? 0)
-        case (_, "KERNEL_ATTEMPT_IN_PROGRESS"): return .attemptInProgress
+        case (_, "KERNEL_ATTEMPT_IN_PROGRESS"):
+            return .attemptInProgress(until: err?.retryAt?.addingTimeInterval(clockLead), interrupted: err?.reason == "interrupted")
         case (_, "KERNEL_SESSION_REQUIRED"): return .sessionRequired
         case (_, "INVALID_PASSWORD"): return .invalidPassword
         case (403, "KERNEL_DEPOSIT_CODE_REQUIRED"): return .depositCodeRequired

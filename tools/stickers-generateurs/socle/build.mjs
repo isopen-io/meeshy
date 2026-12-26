@@ -49,7 +49,7 @@ export const KINDS = {
     name: { fr: 'Compte à rebours', en: 'Countdown', es: 'Cuenta atrás', pt: 'Contagem decrescente', de: 'Countdown', it: 'Conto alla rovescia', ar: 'العد التنازلي' },
   },
   trajet: {
-    d: 'distance', c: 'trajet', m: 'cool', e: '🚗', k: ['j’arrive', 'en route', 'dans combien de temps', 'trajet', 'km'],
+    d: 'distance', c: 'trajet', m: 'quotidien', e: '🚗', k: ['j’arrive', 'en route', 'dans combien de temps', 'trajet', 'km'],
     title: () => 'En route · 2,4 km',
     name: { fr: 'En route', en: 'On my way', es: 'En camino', pt: 'A caminho', de: 'Unterwegs', it: 'In arrivo', ar: 'في الطريق' },
   },

@@ -230,11 +230,11 @@ La construction de l'index en production ajoute de la charge pendant sa durée ;
 
 ## lecture-5 · Chaque page de messages charge les accusés de tous les membres pour les 50 messages, alors que les clients ne les affichent que sur leurs propres messages
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26457
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (9598bc32108) · **Issue** : #26457
 
 **Où** : `src/routes/conversations/messages-list.ts:691`, `src/routes/conversations/messages-list-reader-state.ts:18`, `src/services/messaging/readStatusSummaries.ts:140`
 
-**Vérifié dans le code** : routes/conversations/messages-list.ts:691 passe encore toute la page à `loadMessageReadStatusMap`, et services/messaging/readStatusSummaries.ts:154 lit les accusés de tous les membres pour tous ces messages.
+**Vérifié dans le code** : À partir de 200 membres, la base rend les quatre compteurs. 50 messages, 4 000 membres, 1 000 accusés par message : 1 336 ms avant, 463 ms après (médianes de 10).
 
 ### Preuve
 
@@ -326,13 +326,11 @@ Le corps de `/sync` change une fois : son ETag aussi, donc un seul rechargement 
 
 ## lecture-7 · La recherche ne lit les traductions que des 200 messages candidats les plus récents et annonce qu'il n'y a rien d'autre
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (d2bd7661a67) · **Issue** : #26457
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (17df2124bee) · **Issue** : #26457
 
 **Où** : `src/routes/conversations/messages-list-views.ts:301`, `src/routes/conversations/messages-list-views.ts:323`, `src/routes/conversations/messages-search.ts:269`, `src/routes/conversations/messages-search.ts:281`
 
-**Vérifié dans le code** : La vue de recherche du fil trouve un mot traduit où qu'il soit et ne lit que la fenêtre demandée : une page lointaine passe de 18 468 à 2 ms (routes/conversations/messages-list-translated-term.ts).
-
-**Ce qui reste** : GET /conversations/:id/messages/search (routes/conversations/messages-search.ts) garde sa limite de 200 traductions.
+**Vérifié dans le code** : Les deux adresses de recherche font désigner par la base les messages dont une traduction porte le terme ; aucune ne s'arrête plus aux 200 derniers messages.
 
 ### Preuve
 

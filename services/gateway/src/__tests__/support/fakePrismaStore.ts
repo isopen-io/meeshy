@@ -19,6 +19,7 @@
  * `MessageReadStatusService` / `routes/conversations/receipts.ts` (grep fait
  * avant d'écrire ce fichier) — jamais un mini-ORM générique.
  */
+import { aggregateUnreadOver } from '../helpers/unread-aggregate-double';
 
 type Where = Record<string, unknown>;
 
@@ -163,6 +164,9 @@ class FakeModel {
     const found = this.rows.find((r) => matchesWhere(r, flattenWhere(args.where)));
     return found ? project(found, args.select) : null;
   }
+
+  /** Le non-lu de plusieurs conversations, compté par lot (`services/unreadCountsAcross.ts`). */
+  readonly aggregateRaw = aggregateUnreadOver((args: never) => this.findMany(args));
 
   async findMany(
     args: {

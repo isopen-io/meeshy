@@ -34,6 +34,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 import { AttachmentService } from '../../../../services/attachments';
+import { designatedPieces } from '../../../helpers/designated-pieces';
 
 const CONVERSATION_ID = '507f1f77bcf86cd799439022';
 const OWNER = '507f1f77bcf86cd799439099';
@@ -98,6 +99,7 @@ function makeVoiceRow(id: string) {
 function makeService(rows: ReturnType<typeof makeVoiceRow>[]) {
   const findMany = jest.fn(async () => rows) as jest.Mock<any>;
   const prisma = {
+    message: { aggregateRaw: designatedPieces(['att-1']) },
     messageAttachment: { findMany },
   } as unknown as PrismaClient;
   return { service: new AttachmentService(prisma), findMany };
@@ -195,10 +197,8 @@ describe('AttachmentService.getConversationAttachments — ce que la REQUÊTE de
 
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        take: 100,
-        skip: 20,
-        orderBy: { createdAt: 'desc' },
         where: {
+          id: { in: ['att-1'] },
           message: {
             createdAt: { gte: new Date('2026-06-15T00:00:00Z') },
             conversationId: CONVERSATION_ID,

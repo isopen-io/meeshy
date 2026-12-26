@@ -16,6 +16,7 @@ import { describe, it, expect } from '@jest/globals';
 
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 const CONV = '507f1f77bcf86cd799439011';
 const CAPTURER = { id: '507f1f77bcf86cd7994390a1', userId: '507f1f77bcf86cd7994390c1' };
@@ -65,10 +66,12 @@ const project = (row: MongoDocument, select?: Record<string, unknown>): MongoDoc
 
 function service(messages: MongoDocument[]) {
   const participants = PEOPLE.map((p) => ({ ...p, conversationId: CONV, joinedAt: JOINED, isActive: true }));
+  const readMessages = async ({ where, select }: { where?: MongoDocument; select?: Record<string, unknown> }) =>
+    messages.filter((m) => matchesMongoWhere(m, where)).map((m) => project(m, select));
   const prisma = {
     message: {
-      findMany: async ({ where, select }: { where?: MongoDocument; select?: Record<string, unknown> }) =>
-        messages.filter((m) => matchesMongoWhere(m, where)).map((m) => project(m, select)),
+      findMany: readMessages,
+      aggregateRaw: aggregateUnreadOver(readMessages),
       count: async ({ where }: { where?: MongoDocument }) => messages.filter((m) => matchesMongoWhere(m, where)).length,
     },
     participant: {

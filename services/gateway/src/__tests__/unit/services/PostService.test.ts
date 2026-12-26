@@ -764,12 +764,12 @@ describe('recordView', () => {
     );
   });
 
-  it('returns false (no throw) when a DB error occurs', async () => {
+  it('lets a DB error through: a view that was not written must be sent again (#26475)', async () => {
     const prisma = makePrisma({ postFindFirst: makePost({ authorId: 'author-1' }) });
     (prisma.postView.create as jest.Mock<any>).mockRejectedValue(new Error('DB error'));
     const { sut } = makeSut(prisma);
 
-    expect(await sut.recordView('post-1', 'viewer-1')).toBe(false);
+    await expect(sut.recordView('post-1', 'viewer-1')).rejects.toThrow('DB error');
   });
 });
 

@@ -144,6 +144,8 @@ function StickerTouch({
   readonly children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  /* Le bouton n'a pas de nom à lui : il prend celui de son dessin, qui seul
+     connaît le titre du sticker dans la langue du lecteur (#26534). */
   /* La durée se tranche au RELÂCHER, jamais au clic : le double toucher
      (#10599) RETIENT le clic d'une tuile puis le rejoue, et le clavier n'a
      aucun appui — l'un ou l'autre, jugé à l'heure du clic, était refusé. */
@@ -154,7 +156,6 @@ function StickerTouch({
       <button
         type="button"
         data-sticker-open
-        aria-label={stickerAltOf(sticker)}
         aria-haspopup="dialog"
         onPointerDown={() => {
           pressedAt.current = Date.now();

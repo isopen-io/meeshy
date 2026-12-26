@@ -58,7 +58,6 @@ const PROBANTES: ReadonlyArray<readonly [string, Envoi]> = [
   ['vérification / activation', (s, to) => s.sendEmailVerification({ to, name: 'Lena', verificationLink: 'https://x/v', verificationCode: '123456', expiryHours: 1, language: 'fr' })],
   ['code de connexion', (s, to) => s.sendLoginCodeEmail({ to, name: 'Lena', code: '123456', link: 'https://x/c', expiryMinutes: 15, language: 'fr' })],
   ['réinitialisation du mot de passe', (s, to) => s.sendPasswordResetEmail({ to, name: 'Lena', resetLink: 'https://x/r', expiryMinutes: 15, language: 'fr', intent: 'reset' })],
-  ['lien magique', (s, to) => s.sendMagicLinkEmail({ to, name: 'Lena', magicLink: 'https://x/m', location: 'Paris', language: 'fr' })],
 ];
 
 const COUPEES: ReadonlyArray<readonly [string, Envoi]> = [

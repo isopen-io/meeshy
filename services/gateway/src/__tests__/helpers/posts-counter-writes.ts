@@ -16,21 +16,22 @@ type CounterCommand = {
   updates?: { q: { _id: { $in: { $oid: string }[] }; deletedAt?: null }; u: { $set: Record<string, { $add: [unknown, number] }> }[] }[];
 };
 
-export function decodePostCounterWrite(command: unknown): PostCounterWrite | null {
+type CounterUpdate = NonNullable<CounterCommand['updates']>[number];
+
+const decodeUpdate = ({ q, u }: CounterUpdate): PostCounterWrite => ({
+  ids: q._id.$in.map((entry) => entry.$oid),
+  data: Object.fromEntries(Object.entries(u[0].$set).map(([field, expr]) => [field, { increment: expr.$add[1] }])),
+  liveOnly: 'deletedAt' in q,
+});
+
+/** Une commande peut porter les écritures de TOUT un lot (#26475) : elles se relisent toutes. */
+export function decodePostCounterWrites(command: unknown): PostCounterWrite[] {
   const cmd = command as CounterCommand;
-  if (cmd?.update !== 'Post' || !cmd.updates?.[0]) return null;
-  const [{ q, u }] = cmd.updates;
-  return {
-    ids: q._id.$in.map((entry) => entry.$oid),
-    data: Object.fromEntries(Object.entries(u[0].$set).map(([field, expr]) => [field, { increment: expr.$add[1] }])),
-    liveOnly: 'deletedAt' in q,
-  };
+  return cmd?.update === 'Post' ? (cmd.updates ?? []).map(decodeUpdate) : [];
 }
 
 export function postCounterWritesOf(fn: { mock: { calls: readonly (readonly unknown[])[] } }): PostCounterWrite[] {
-  return fn.mock.calls
-    .map(([command]) => decodePostCounterWrite(command))
-    .filter((write): write is PostCounterWrite => write !== null);
+  return fn.mock.calls.flatMap(([command]) => decodePostCounterWrites(command));
 }
 
 export const counterWrite = (

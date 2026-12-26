@@ -54,68 +54,7 @@ export class UserAuditService {
       createdAt: result.createdAt
     };
 
-    // Also log to console in development
-    /* istanbul ignore next */
-    if (process.env.NODE_ENV === 'development') {
-    }
-
     return auditLog;
-  }
-
-  /**
-   * Récupère les logs d'audit pour un utilisateur
-   */
-  async getAuditLogsForUser(
-    userId: string,
-    limit: number = 50
-  ): Promise<UserAuditLog[]> {
-    const logs = await this.prisma.adminAuditLog.findMany({
-      where: { entityId: userId, entity: 'User' },
-      orderBy: { createdAt: 'desc' },
-      take: limit
-    });
-
-    return logs.map(log => ({
-      id: log.id,
-      userId: log.userId,
-      adminId: log.adminId,
-      action: log.action as UserAuditAction,
-      entity: log.entity as "User",
-      entityId: log.entityId,
-      changes: log.changes ? JSON.parse(log.changes) : null,
-      metadata: log.metadata ? JSON.parse(log.metadata) : null,
-      ipAddress: log.ipAddress,
-      userAgent: log.userAgent,
-      createdAt: log.createdAt
-    }));
-  }
-
-  /**
-   * Récupère les logs d'audit créés par un admin
-   */
-  async getAuditLogsByAdmin(
-    adminId: string,
-    limit: number = 50
-  ): Promise<UserAuditLog[]> {
-    const logs = await this.prisma.adminAuditLog.findMany({
-      where: { adminId },
-      orderBy: { createdAt: 'desc' },
-      take: limit
-    });
-
-    return logs.map(log => ({
-      id: log.id,
-      userId: log.userId,
-      adminId: log.adminId,
-      action: log.action as UserAuditAction,
-      entity: log.entity as "User",
-      entityId: log.entityId,
-      changes: log.changes ? JSON.parse(log.changes) : null,
-      metadata: log.metadata ? JSON.parse(log.metadata) : null,
-      ipAddress: log.ipAddress,
-      userAgent: log.userAgent,
-      createdAt: log.createdAt
-    }));
   }
 
   /**

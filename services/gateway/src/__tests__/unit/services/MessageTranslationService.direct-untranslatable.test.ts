@@ -90,3 +90,23 @@ describe('translateTextDirectly vers une langue que NLLB-200 ne sert pas', () =>
     }
   });
 });
+
+describe('translateTextDirectly quand le traducteur est en panne', () => {
+  it("rend l'original dans sa langue, jamais un texte préfixé « [EN] … » (#26467)", async () => {
+    zmq.sendTranslationRequest.mockRejectedValueOnce(new Error('ZMQ send failed'));
+    const translator = await service();
+
+    const result = await translator.translateTextDirectly('Où est la gare ?', 'fr', 'en');
+
+    expect(result).toMatchObject({ translatedText: 'Où est la gare ?', sourceLanguage: 'fr', targetLanguage: 'fr' });
+  });
+
+  it('dit toujours que ce n est pas une traduction', async () => {
+    zmq.sendTranslationRequest.mockRejectedValueOnce(new Error('ZMQ send failed'));
+    const translator = await service();
+
+    const result = await translator.translateTextDirectly('Où est la gare ?', 'fr', 'en');
+
+    expect(result).toMatchObject({ modelType: 'fallback', confidenceScore: 0.1 });
+  });
+});

@@ -99,7 +99,7 @@ describe('Notifications Integration - Sans Firebase', () => {
     userSocketsMap = new Map();
 
     // Initialize Socket.IO
-    service.setSocketIO(mockIO as any, userSocketsMap);
+    service.setSocketIO(mockIO as any);
   });
 
   describe('Serveur démarre sans Firebase', () => {
@@ -114,7 +114,7 @@ describe('Notifications Integration - Sans Firebase', () => {
       const testMap = new Map();
 
       expect(() => {
-        newService.setSocketIO(testIO as any, testMap);
+        newService.setSocketIO(testIO as any);
       }).not.toThrow();
     });
 

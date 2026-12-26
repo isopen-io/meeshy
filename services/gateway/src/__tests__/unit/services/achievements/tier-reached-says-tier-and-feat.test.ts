@@ -17,6 +17,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CERCLES_FAMILIES, familyId } from '@meeshy/shared/types/achievement-families';
 import { achievementKey } from '@meeshy/shared/types/achievement-catalog';
 import { CerclesAchievements } from '../../../../services/achievements/CerclesAchievements';
+import { gloryTables } from '../../../helpers/glory-tables';
 import { getSharedNotificationService } from '../../../../services/notifications/notification-service-registry';
 
 jest.mock('../../../../services/notifications/notification-service-registry');
@@ -63,6 +64,7 @@ function makePrisma(systemLanguage: string) {
     return where?.conversationId !== undefined ? 3 : 10;
   });
   return {
+    ...gloryTables(),
     engagementMilestone: { create, findMany: jest.fn(async () => []) },
     participant: { count: participantCount, findMany: jest.fn().mockResolvedValue([{ id: 'p1' }]) },
     user: { findUnique: jest.fn().mockResolvedValue({ systemLanguage }) },

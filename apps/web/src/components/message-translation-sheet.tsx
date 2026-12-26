@@ -20,7 +20,7 @@ import { spokenLanguageName } from '@/lib/view/language-name';
 import { displayPrism } from '@/lib/view/display-prism';
 import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
-import { messageCarriesVoice, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { messageCarriesVoice, requestsForMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { useTranslationSheetWords } from '@/lib/view/translation-sheet-words';
 
 import { MeeshyTranslationSheet } from './kit/meeshy-translation-sheet';
@@ -58,10 +58,7 @@ export function MessageTranslationSheet({
   const { sheet, reported } = useMemo(() => {
     const available = translatedLanguagesOf(message);
     const displayed = servedMessageLanguage({ message, chosen, languages: displayPrism(host) });
-    const requests = Object.values(entries)
-      .filter(({ request, place }) => (place?.kind === 'message' ? place.messageId === message.id : request.target.id === message.id))
-      .map(({ request }) => request)
-      .filter((request) => message.editedAt == null || Date.parse(request.requestedAt) >= new Date(message.editedAt).getTime());
+    const requests = requestsForMessage(entries, message).map(({ request }) => request);
     const serverReads = sharedTranslationServerReadsMessage({
       conversationEncryptionMode: encryptionMode,
       messageIsEncrypted: message.isEncrypted,

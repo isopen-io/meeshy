@@ -81,29 +81,6 @@ final class KernelAddWithoutCodeDevicesTests: XCTestCase {
         XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"])
     }
 
-    // MARK: - Une fois sur cet appareil
-
-    func test_theCodeServesOnce_onlyWhereNoKeyIsPinned_andTheSettingAllowsIt() async throws {
-        let gateway = KernelGatewayDouble()
-        let fresh = KernelPhone(gateway)
-        let folders: Set<String> = ["IMAGE"]
-
-        let first = fresh.model()
-        XCTAssertFalse(first.codeServesOnce(for: folders), "rien n'est promis avant d'avoir lu l'état")
-        await first.refresh()
-        XCTAssertTrue(first.codeServesOnce(for: folders))
-
-        try await fresh.openOnce()
-        let second = fresh.model()
-        await second.refresh()
-        XCTAssertFalse(second.codeServesOnce(for: folders))
-
-        try gateway.requireCode()
-        let third = KernelPhone(gateway).model()
-        await third.refresh()
-        XCTAssertFalse(third.codeServesOnce(for: folders))
-    }
-
     // MARK: - Un message gardé
 
     private func readyPhone() async throws -> KernelPhone {

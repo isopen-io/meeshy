@@ -42,27 +42,17 @@ struct KernelEntryList: View {
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
     @State private var pendingDelete: KernelEntry?
+    @State private var refusal: String?
     @Environment(\.composerPanelTint) private var tint
 
     var body: some View {
         List(entries) { entry in
             HStack(spacing: MeeshySpacing.sm) {
-                if selection.isActive {
-                    ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
+                line(entry)
+                if !selection.isActive, entry.manifest.mimeType.hasPrefix("audio/") {
+                    KernelSoundButton { try await sound(of: entry, progress: $0) }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.manifest.name).lineLimit(1)
-                    Text(KernelEntryDetail.text(entry.manifest)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
             }
-            .contentShape(Rectangle())
-            .modifier(OpensCard { onTouch(entry) })
-            .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
-            .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
             .swipeActions(allowsFullSwipe: false) {
                 Button(role: .destructive) { pendingDelete = entry } label: {
                     Label(KernelHomeCopy.delete, systemImage: "trash")
@@ -75,9 +65,53 @@ struct KernelEntryList: View {
             Button(KernelHomeCopy.delete, role: .destructive) {
                 guard let entry = pendingDelete else { return }
                 pendingDelete = nil
-                Task { await model.delete(entry) }
+                Task { if await !model.deletes(entry) { refusal = model.lastError } }
             }
             Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
+        }
+        .modifier(KernelRefusalAlert(message: $refusal))
+    }
+
+    private func line(_ entry: KernelEntry) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            if selection.isActive {
+                ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.manifest.name).lineLimit(1)
+                Text(KernelEntryDetail.text(entry.manifest)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .modifier(OpensCard { onTouch(entry) })
+        .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
+        .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
+    }
+
+    /// Le contenu d'un son, en mémoire seulement ; un ancien y gagne sa durée.
+    private func sound(of entry: KernelEntry, progress: @escaping @MainActor (Double) -> Void) async throws -> Data {
+        do {
+            let content = try await model.content(of: entry, progress: progress)
+            await model.readMissingDuration(of: entry, from: content)
+            return content
+        } catch {
+            if !Task.isCancelled { model.handle(error) }
+            throw error
+        }
+    }
+}
+
+/// Un refus se dit là où on a demandé.
+struct KernelRefusalAlert: ViewModifier {
+    @Binding var message: String?
+
+    func body(content: Content) -> some View {
+        content.alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button(String(localized: "kernel.close", defaultValue: "Fermer"), role: .cancel) {}
         }
     }
 }
@@ -282,10 +316,6 @@ struct KernelHomeChipsBar: View {
 
 enum KernelHomeCopy {
     static var exit: String { String(localized: "kernel.home.exit", defaultValue: "Sortir") }
-    static var addHint: String {
-        String(localized: "kernel.home.addHint",
-               defaultValue: "Pour ajouter : appui long sur une photo, un fichier ou une publication, puis « Ajouter au Kernel ».")
-    }
     static var settings: String { String(localized: "kernel.home.settings", defaultValue: "Réglages") }
     static var chips: String { String(localized: "kernel.home.chips", defaultValue: "Dossiers du Kernel") }
     static var recents: String { String(localized: "kernel.home.recents", defaultValue: "Récents") }

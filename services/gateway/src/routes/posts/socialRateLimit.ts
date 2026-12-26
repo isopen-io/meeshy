@@ -180,7 +180,7 @@ export function createSocialDiscoveryRateLimitConfig(): object {
  *  sans reconstruire un faux client complet. */
 export type IncrementableRedis = {
   incr(key: string): Promise<number>;
-  pexpire(key: string, milliseconds: number): Promise<number>;
+  pexpire(key: string, milliseconds: number, mode: 'NX'): Promise<number>;
   pttl(key: string): Promise<number>;
 };
 
@@ -192,10 +192,8 @@ export type SharedRateLimitVerdict =
  * Compteur PARTAGÉ, en dehors de `config.rateLimit` — DÉLIBÉRÉMENT, pour la
  * raison énoncée en tête de fichier : aucune configuration par route de
  * @fastify/rate-limit ne peut faire converger deux routes vers un seul
- * compteur. `INCR` puis, au PREMIER coup seulement (`current === 1`),
- * `PEXPIRE` — le même schéma que le script Lua interne du plugin
- * (`store/RedisStore.js`), sans sa dérivation de clé par route : la clé
- * passée ici EST la clé Redis, verbatim.
+ * compteur. `INCR` puis `PEXPIRE … NX` : la fenêtre part du premier coup et
+ * ne se repousse jamais. La clé passée ici EST la clé Redis, verbatim.
  *
  * Fail-closed EXPLICITE (consignes de lot « une écriture sociale coûteuse ne
  * part jamais sans plafond ») : `redis === null` (Redis absent, comme en
@@ -221,16 +219,12 @@ export async function checkSharedRateLimit(params: {
 
   try {
     const current = await redis.incr(key);
-    if (current === 1) {
-      // Premier coup de cette fenêtre : pose l'expiration. Une exception ICI
-      // laisserait une clé SANS TTL — un bug de fuite, pas de sécurité (elle
-      // se traduirait par un plafond qui ne se réinitialise plus, jamais par
-      // un plafond contourné) — mais on la journalise pour la détecter.
-      try {
-        await redis.pexpire(key, windowMs);
-      } catch (expireError) {
-        logger.warn('Échec de la pose de TTL sur un compteur partagé neuf', { key, expireError });
-      }
+    // Posée à CHAQUE coup, `NX` la laissant intacte si elle existe : une pose
+    // ratée se rattrape au coup suivant au lieu de fermer le plafond pour de bon.
+    try {
+      await redis.pexpire(key, windowMs, 'NX');
+    } catch (expireError) {
+      logger.warn('Échec de la pose de TTL sur un compteur partagé', { key, expireError });
     }
     if (current > max) {
       let ttlMs = windowMs;

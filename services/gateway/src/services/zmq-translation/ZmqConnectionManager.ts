@@ -57,7 +57,8 @@ export class ZmqConnectionManager {
       this.pushSocket = new zmq.Push();
       await this.pushSocket.connect(`tcp://${this.config.host}:${this.config.pushPort}`);
 
-      this.pingSocket = new zmq.Push();
+      // Pendant une panne, un seul ping attend : le dernier.
+      this.pingSocket = new zmq.Push({ conflate: true });
       await this.pingSocket.connect(`tcp://${this.config.host}:${this.config.pushPort}`);
 
       this.subSocket = new zmq.Subscriber();

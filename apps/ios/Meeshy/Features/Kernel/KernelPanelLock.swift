@@ -4,18 +4,20 @@ import SwiftUI
 
 /// K3 — la minute d'un dossier à code propre (#22450) : on en sort, il reste
 /// ouvert une minute tant qu'on est encore dans le Kernel ; on y revient avant,
-/// pas de code ; passé ce délai, il redemande son code.
+/// pas de code ; passé ce délai, il redemande son code. L'heure du téléphone n'y change rien (D7).
 nonisolated struct KernelCategoryGrace: Equatable, Sendable {
-    static let duration: TimeInterval = 60
+    static let duration: Duration = .seconds(60)
 
-    private var leftAt: [KernelCategory: Date] = [:]
+    private var leftAt: [KernelCategory: ContinuousClock.Instant] = [:]
 
-    mutating func left(_ category: KernelCategory, at date: Date) { leftAt[category] = date }
+    mutating func left(_ category: KernelCategory, at instant: ContinuousClock.Instant) { leftAt[category] = instant }
+
+    func isRunning(_ category: KernelCategory) -> Bool { leftAt[category] != nil }
 
     mutating func entered(_ category: KernelCategory) { leftAt[category] = nil }
 
-    func expired(at now: Date) -> Set<KernelCategory> {
-        Set(leftAt.filter { now.timeIntervalSince($0.value) >= Self.duration }.keys)
+    func expired(at now: ContinuousClock.Instant) -> Set<KernelCategory> {
+        Set(leftAt.filter { $0.value.duration(to: now) >= Self.duration }.keys)
     }
 
     mutating func drop(_ categories: Set<KernelCategory>) {
@@ -24,7 +26,7 @@ nonisolated struct KernelCategoryGrace: Equatable, Sendable {
 
     mutating func reset() { leftAt = [:] }
 
-    var nextDeadline: Date? { leftAt.values.min().map { $0.addingTimeInterval(Self.duration) } }
+    var nextDeadline: ContinuousClock.Instant? { leftAt.values.min().map { $0 + Self.duration } }
 }
 
 /// L'écho de ses propres actions (#22450) : la passerelle diffuse `kernel:state`
@@ -175,15 +177,20 @@ extension KernelVaultModel {
 
     /// On sort d'un dossier à code propre : il reste lisible une minute.
     /// Un dossier qui hérite du code du Kernel reste ouvert avec le Kernel.
-    func categoryLeft(_ category: KernelCategory, now: Date = Date()) {
+    func categoryLeft(_ category: KernelCategory, now: ContinuousClock.Instant = .now) {
         guard mode(of: category) == .ownCode, isReadable(category) else { return }
         KernelTrace.note(.folderLeft, epoch: epoch)
         categoryGrace.left(category, at: now)
         scheduleGraceExpiry()
     }
 
+    /// Sortir vers les Chats vaut quitter le dossier à code propre encore ouvert : sa minute court dehors aussi (D7).
+    func ownCodeFoldersLeft(now: ContinuousClock.Instant) {
+        for category in openedCategories where !categoryGrace.isRunning(category) { categoryLeft(category, now: now) }
+    }
+
     /// Les dossiers dont la minute est passée oublient leur clé ; le coffre reste ouvert.
-    func expireCategoryGrace(now: Date = Date()) {
+    func expireCategoryGrace(now: ContinuousClock.Instant = .now) {
         let expired = categoryGrace.expired(at: now)
         guard !expired.isEmpty else { return }
         KernelTrace.note(.folderMinuteOver, epoch: epoch)
@@ -196,7 +203,7 @@ extension KernelVaultModel {
         graceExpiry?.cancel()
         guard let deadline = categoryGrace.nextDeadline else { return }
         graceExpiry = Task { [weak self] in
-            guard await cancellableSleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))), let self else { return }
+            guard await cancellableSleep(for: ContinuousClock.now.duration(to: deadline)), let self else { return }
             self.expireCategoryGrace()
             self.scheduleGraceExpiry()
         }

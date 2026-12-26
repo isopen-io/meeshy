@@ -132,13 +132,18 @@ export async function creditCallEngagement(deps: {
   });
 
   const options = { conversationId: call.conversationId, targetId: callId };
-  for (const credit of credits) {
-    if (!(await claim.claim(credit.userId, credit.operationKey, callCreditBucket(callId), 1))) continue;
+  const creditOne = async (credit: CallCredit): Promise<void> => {
+    if (!(await claim.claim(credit.userId, credit.operationKey, callCreditBucket(callId), 1))) return;
     await engagement.recordActivity(credit.userId, credit.operationKey, options);
     for (let slice = 0; slice < credit.minuteSlices; slice += 1) {
       await engagement.recordActivity(credit.userId, 'conversation.call_minutes', options);
     }
-  }
+  };
+
+  // Une panne sur un participant ne prive pas les suivants ; elle remonte une fois tous servis.
+  const failures: unknown[] = [];
+  for (const credit of credits) await creditOne(credit).catch((error: unknown) => failures.push(error));
+  if (failures.length > 0) throw failures[0];
 }
 
 /**

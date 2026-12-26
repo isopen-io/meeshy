@@ -34,6 +34,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
+import { IN_MEMORY_HIDING_SURFACES, ROUTE_IN_MEMORY_HIDING_SURFACES } from './personal-history-in-memory-inventories';
 
 const ROUTES_DIR = join(__dirname, '../../../routes');
 
@@ -58,31 +59,12 @@ type Classification =
  */
 const SURFACES: Record<string, Classification> = {
   // ── Applique le masquage personnel ────────────────────────────────────────
-  // conversations/messages.ts (11 lectures, 10 applications) a été découpé
-  // en fichiers frères par #4284 ; les quatre entrées ci-dessous se
-  // partagent EXACTEMENT ces deux totaux (6+1+2+2=11 lectures,
-  // 6+0+2+2=10 applications) — aucune lecture ni application n'a été
-  // ajoutée ni retirée, seul le fichier a changé. L'écart d'une unité entre
-  // lectures et applications, jusqu'ici anonyme dans le compte global du
-  // fichier unique, se trouvait sur `messages-list-query.ts` :
-  // `enrichForwardedMessagesForList` y relit le message SOURCE d'un
-  // transfert par id direct (`where: { id: { in: … } }`), gardée par sa
-  // propre réciprocité (`resolveForwardSourceGateForReader`) mais pas par
-  // `applyPersonalHistoryHiding` — le même écart qu'avant le découpage,
-  // seulement plus précisément localisé.
-  //
-  // #3616 a fermé l'écart, EN MÉMOIRE plutôt qu'en `where` : les messages
-  // sources d'une même page peuvent appartenir à plusieurs conversations, et
-  // `applyPersonalHistoryHiding` ne merge qu'un SEUL `where`. Le
-  // `applications: 0` ci-dessous reste donc exact au sens du balayage
-  // TEXTUEL (`applyPersonalHistoryHiding(` littéral) — la couverture réelle
-  // est portée par `loadPersonalHistoryHidingByConversation` et gardée par
-  // `ROUTE_IN_MEMORY_HIDING_SURFACES` plus bas, même patron que
-  // `ConversationBridgeService.ts` côté service.
+  // `messages-list-query.ts` : `applications: 0`, mais couvert depuis #3616. Les messages SOURCES des transferts d'une
+  // page viennent de plusieurs conversations, et `applyPersonalHistoryHiding` ne complète qu'un seul `where` : le
+  // masquage y est jugé en mémoire (`loadPersonalHistoryHidingByConversation`), gardé par
+  // `ROUTE_IN_MEMORY_HIDING_SURFACES` plus bas.
   'conversations/messages-list.ts': { kind: 'applies', reads: 4, applications: 4 },
-  // #16684 — la résolution de la fenêtre `around` a quitté `messages-list.ts`
-  // pour le module de la loi de curseur ; les deux comptes ci-dessus BAISSENT
-  // d'autant : la surface s'est DÉPLACÉE, elle ne s'est pas ajoutée.
+  // #16684 — la fenêtre `around`, sortie de `messages-list.ts`.
   //
   // `reads: 1` alors que le module ouvre DEUX requêtes de page (la moitié
   // ancienne et la moitié récente) : elles partagent UN helper littéral, donc le
@@ -98,13 +80,9 @@ const SURFACES: Record<string, Classification> = {
   'conversations/messages-list-query.ts': { kind: 'applies', reads: 1, applications: 0 },
   'conversations/messages-pin.ts': { kind: 'applies', reads: 2, applications: 2 },
   'conversations/messages-search.ts': { kind: 'applies', reads: 2, applications: 2 },
-  // #9899 — les traductions partagées d'une page de messages DEMANDÉS par id
-  // (`GET /conversations/:id/shared-translations`). Une lecture, `applications:
-  // 0` : le masquage n'entre pas dans un `where`, il est JUGÉ en mémoire, message
-  // par message, par la loi de lecture (`readerMayReadMessages` — plancher
-  // d'historique ET masquage personnel, `whenHidingUnreadable: 'refuse'`), et
-  // seules les traductions des messages que le lecteur lit sont servies. Les
-  // marqueurs de `ROUTE_IN_MEMORY_HIDING_SURFACES` en sont la preuve.
+  // #9899 — les traductions partagées de messages DEMANDÉS par id. `applications: 0` : le masquage est JUGÉ en mémoire,
+  // message par message, par la loi de lecture (`readerMayReadMessages` : plancher d'historique ET masquage personnel,
+  // `whenHidingUnreadable: 'refuse'`). Les marqueurs de `ROUTE_IN_MEMORY_HIDING_SURFACES` en sont la preuve.
   'conversations/shared-translations.ts': { kind: 'applies', reads: 1, applications: 0 },
   'conversations/threads.ts': { kind: 'applies', reads: 1, applications: 2 },
 
@@ -338,7 +316,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // (déclaré ci-dessous) — ce fichier hors budget ne pouvait plus grandir pour
   // y écarter les avis de capture. Aucune lecture n'a disparu.
   // 3 → 4 (#18731) : le balayage de contiguïté de la LIVRAISON n'applique PAS le masquage — décision motivée dans `decisions/2026-11-17-le-curseur-de-livraison-est-le-prefixe-contigu-de-la-remise-18731.md`.
-  'MessageReadStatusService.ts': { kind: 'applies', reads: 3, applications: 0 }, // 4 → 3 (#25121) : les RÉSUMÉS d'accusés (ids, dates, aucun contenu) vivent dans le module ci-dessous.
+  'MessageReadStatusService.ts': { kind: 'applies', reads: 2, applications: 0 }, // 3 → 2 (#26477) : le ménage des curseurs, sans appelant, est parti. 4 → 3 (#25121) : les RÉSUMÉS d'accusés (ids, dates, aucun contenu) vivent dans le module ci-dessous.
   'messaging/readStatusSummaries.ts': { kind: 'applies', reads: 1, applications: 0 },
   // #9630 — le compteur unitaire : le `count` sous `applyPersonalHistoryHiding`
   // (masquage personnel ET avis de capture non adressés à ce lecteur), plus la
@@ -398,10 +376,30 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    */
   'attachments/atRest/atRestBackfill.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
-      "Lit seulement les identifiants des messages d'une conversation chiffrée au repos pour en sceller " +
+      "Lit seulement les identifiants des messages d'une conversation chiffrée au repos, ou des pièces récentes, pour en sceller " +
       'les pièces sur le disque ; aucun lecteur, aucun contenu servi.',
+  },
+  /**
+   * #26474 — la galerie et la recherche de pièces : l'agrégation ne rend que des
+   * identifiants de pièces CANDIDATES. L'appelant les relit sous sa garde, qui
+   * porte le masquage : `messageFilter` pour la galerie, le second passage de
+   * `routes/attachments/search.ts` pour la recherche.
+   */
+  'attachments/newestPieces.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why: "Désigne des pièces candidates par leur identifiant ; aucun contenu servi, l'appelant relit chacune sous sa garde.",
+  },
+  /**
+   * #26474 — la page des réactions d'une conversation, sous la même règle que la
+   * route qui la relit (`conversations/messages-advanced-reads.ts`, déclarée plus haut).
+   */
+  'reactions/conversationReactionPage.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why: "Rend des identifiants de réactions et leur compte, jamais un message ; la route relit les lignes sous son plancher d'historique.",
   },
   /**
    * #9646 — relit la protection (cinq colonnes) des messages porteurs de pièces
@@ -676,6 +674,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    * masquage est personnel. D'où `applications: 0` et deux marqueurs EN
    * MÉMOIRE ci-dessous, seule forme que le balayage puisse prouver ici.
    */
+  'unreadCountsAcross.ts': { kind: 'applies', reads: 1, applications: 0 }, // #26453 : le même calcul, une ligne par conversation ; masqué par le plancher reçu, marqueurs ci-dessous.
   'unreadCountsCore.ts': { kind: 'applies', reads: 3, applications: 0 }, // 1 → 3 (#26457) : le lecteur seul se compte dans la base, sans message masqué.
 
   /**
@@ -709,115 +708,6 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   'world/worldSeedOperations.ts': { kind: 'exempt', reads: 1, why:
       "Compte les messages d'UNE conversation (le seed World Wide) pour décider " +
       "si sa purge doit être refusée — aucun contenu, auteur ni aperçu servi." },
-};
-
-/**
- * Le troisième compteur de non-lus applique le masquage EN MÉMOIRE, pas par un
- * `where` Prisma : la poussée temps réel (`conversation:unread-updated`) fait
- * une requête pour tous les participants à la fois et découpe le résultat par
- * lecteur. Un `applyPersonalHistoryHiding` n'y a donc rien à faire, et le
- * balayage ci-dessus ne peut pas le voir — exactement la forme qui échappe à un
- * dénombrement naïf, d'où sa déclaration séparée (même raison que les aperçus
- * imbriqués plus bas).
- */
-const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
-  /**
-   * #7199 — `exclusiveFloorMsFor(` a suivi le calcul dans `unreadCountsCore.ts`
-   * (déclaré juste en dessous). Ce qui reste ici est ce que ce fichier fait
-   * encore lui-même : CHARGER le masquage de chaque lecteur, et le REMETTRE au
-   * calcul partagé — `unreadFloorFor(` tombe avec elle. #20873 : `proven…(`, pas
-   * `load…(` — seule porte qui DIT qu'une lecture n'a pas conclu (3e axe dessous).
-   */
-  'MessageReadStatusService.ts': [
-    'provenPersonalHistoryHidingByUser(',
-    'provenPersonalHistoryHidingByConversation(',
-    'unreadFloorFor(',
-  ],
-  'unreadCountOfParticipant.ts': ['provenPersonalHistoryHiding(', 'applyPersonalHistoryHiding('],
-
-  /**
-   * Le calcul partagé lui-même. Ses DEUX coupes personnelles sont exigées
-   * séparément parce qu'elles se perdent séparément, exactement comme pour
-   * `ConversationBridgeService.ts` : `exclusiveFloorMsFor(` fond la coupure
-   * d'historique dans le plancher de lecture, `!hidden.has(` écarte un par un
-   * les messages effacés pour soi. `!hidden.has(` et non `hiddenMessageIds` :
-   * le nom seul survivrait à la suppression du filtre (il reste porté par le
-   * type et par la CONSTRUCTION de l'ensemble) — un marqueur doit tomber avec
-   * ce qu'il garde.
-   */
-  'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has(', 'floors[0].hiddenMessageIds === null ?'],
-
-  /**
-   * #7377 — la liste des favoris CHARGE le masquage de chaque conversation de
-   * la page et le remet au verdict de lecture ; le verdict porte les deux
-   * coupes, exigées séparément parce qu'elles se perdent séparément : les
-   * messages retirés un par un (`hiddenMessageIds.includes(`) et l'historique
-   * effacé (`clearHistoryBefore`, comparé en `gte` comme le `where` partagé).
-   */
-  'messaging/messageStars/StarredMessagesReader.ts': [
-    'loadPersonalHistoryHidingByConversation(',
-    'readableByReader(',
-  ],
-  'messaging/messageStars/starredMessageVerdict.ts': [
-    'reader.hiding.hiddenMessageIds.includes(',
-    'const cutoff = reader.hiding.clearHistoryBefore;',
-  ],
-
-  /**
-   * La passe par LECTEURS de `buildBridgeDataForViewers` (REV-5/B2) a la MÊME
-   * forme : une fenêtre commune à tous les destinataires, donc un masquage qui
-   * ne peut pas entrer dans la clause SQL. Il est appliqué en mémoire, lecteur
-   * par lecteur. Ses deux coupes personnelles sont exigées SÉPARÉMENT parce
-   * qu'elles se perdent séparément — `exclusiveFloorMsFor` fond la coupure
-   * d'historique dans le plancher de lecture, `hiddenMessageIds?.has` écarte les
-   * messages effacés un par un. Retirer l'un de ces trois marqueurs, c'est faire
-   * fuiter dans le pont ✦ d'un lecteur des messages qu'il a effacés pour lui.
-   *
-   * `hiddenMessageIds?.has(` et non `hiddenMessageIds` : le nom seul est
-   * satisfait par la CONSTRUCTION de l'ensemble, vingt lignes plus haut, et
-   * survit donc à la suppression de son USAGE — vérifié, le marqueur large reste
-   * vert quand on retire le filtre (cycle 62 bis). Un marqueur doit tomber avec
-   * ce qu'il garde.
-   */
-  'relations/sharedLinks.ts': ['loadPersonalHistoryHidingByConversation(', 'hiddenFromReader('],
-  'relations/sharedMedia.ts': ['loadPersonalHistoryHidingByConversation(', 'hiddenByReader(row, hiding)', 'filter((row) => servable(row, hiding))'],
-  'ConversationBridgeService.ts': [
-    'loadPersonalHistoryHidingByUser(',
-    'exclusiveFloorMsFor(',
-    'hiddenMessageIds?.has(',
-  ],
-};
-
-/**
- * Le même besoin, sous `src/routes/` cette fois (#3616) : l'aperçu de
- * transfert de `messages-list-query.ts` relit son message SOURCE par id, hors
- * du `where` de la liste principale, et ces sources peuvent appartenir à
- * PLUSIEURS conversations dans une même page — `applyPersonalHistoryHiding`
- * ne peut merger qu'un seul `where`. Le masquage du lecteur y est donc
- * appliqué EN MÉMOIRE, par conversation source, exactement comme
- * `ConversationBridgeService.ts` ci-dessus. Sans ces marqueurs, le
- * `applications: 0` déclaré pour ce fichier se relirait comme un trou.
- */
-const ROUTE_IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
-  'conversations/messages-list-query.ts': [
-    'loadPersonalHistoryHidingByConversation(',
-    'hiddenMessageIds.includes(',
-    'clearHistoryBefore',
-  ],
-  // #9899 — le verdict de lecture vient de `messageReadAccess.ts` (son énoncé
-  // unique : plancher et masquage personnel), la route en tient trois choses :
-  // l'APPEL, la posture fail-closed, et le FILTRE de ce qu'elle sert. Le nom de
-  // l'appel seul survivrait à la suppression de son usage — `readable.has(` est
-  // ce qui tombe avec le filtre. La posture figure aux DEUX appels (écriture et
-  // lecture) : un marqueur de texte ne dit pas lequel a changé, et ce sont les
-  // témoins de comportement de `conversation-shared-translations*.test.ts` (« le
-  // masquage personnel de l'appelant ne répond pas ») qui tiennent chacun d'eux.
-  'conversations/shared-translations.ts': [
-    'readerMayReadMessage(',
-    'readerMayReadMessages(',
-    "whenHidingUnreadable: 'refuse'",
-    'readable.has(',
-  ],
 };
 
 const walk = (dir: string): string[] =>

@@ -321,6 +321,29 @@ describe('PATCH /admin/invitations/:id — le statut d’une demande de contact 
     await app.close();
   });
 
+  it('une demande acceptée entre la lecture et l’écriture rend 409, sans trace', async () => {
+    const prisma = makePrisma();
+    prisma.friendRequest.update.mockImplementation(async (args: any) => {
+      if (args.where.status === 'pending') throw Object.assign(new Error('Record not found'), { code: 'P2025' });
+      return { id: INVITATION, status: 'rejected', sender: {}, receiver: {} };
+    });
+    const app = await build(prisma, invitationRoutes);
+    const res = await app.inject({ method: 'PATCH', url: `/${INVITATION}`, payload: { status: 'rejected' } });
+
+    expect([res.statusCode, res.json().code]).toEqual([409, 'INVITATION_NOT_PENDING']);
+    expect(prisma.adminAuditLog.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('le rejet date la réponse', async () => {
+    const prisma = makePrisma();
+    const app = await build(prisma, invitationRoutes);
+    await app.inject({ method: 'PATCH', url: `/${INVITATION}`, payload: { status: 'rejected' } });
+
+    expect(prisma.friendRequest.update.mock.calls[0][0].data).toEqual({ status: 'rejected', respondedAt: expect.any(Date) });
+    await app.close();
+  });
+
   it('une écriture qui échoue ne laisse aucune trace', async () => {
     const prisma = makePrisma();
     prisma.friendRequest.update.mockRejectedValue(new Error('DB error'));

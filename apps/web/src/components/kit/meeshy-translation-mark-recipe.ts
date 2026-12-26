@@ -11,6 +11,14 @@ import type { CSSProperties } from 'react';
  */
 export type MeeshyTranslationMarkDensity = 'icon' | 'line' | 'legend';
 export type MeeshyTranslationMarkMode = 'translated' | 'original' | 'announce';
+/**
+ * Ce qui arrive à la version que le geste promet : elle est en route, elle attend le réseau,
+ * elle a échoué et se retente, ou elle n'aboutira pas. Absent : le geste est à un toucher.
+ */
+export type MeeshyTranslationMarkStatus = 'pending' | 'waiting' | 'failed' | 'unavailable';
+export type MeeshyTranslationMarkGlyph = 'translate' | 'ring' | 'offline' | 'retry';
+export type MeeshyTranslationMarkGlyphTone = 'accent' | 'ink3' | 'ink' | 'error';
+export type MeeshyTranslationMarkToggleTone = 'accent' | 'ink' | 'error';
 
 export type MeeshyTranslationMarkWords = {
   readonly translated: string;
@@ -27,7 +35,6 @@ export const MEESHY_TRANSLATION_MARK_MEASURE = {
   separatorGap: 7,
   pressedScale: 0.94,
   pressedOpacity: 0.62,
-  pendingOpacity: 0.5,
   legendRadius: 13,
   legendPadding: [9, 10],
   legendGap: 7,
@@ -52,7 +59,7 @@ export type MeeshyTranslationMarkRecipeInput = {
   readonly mode: MeeshyTranslationMarkMode;
   readonly hasToggle: boolean;
   readonly isPressed?: boolean | undefined;
-  readonly isPending?: boolean | undefined;
+  readonly status?: MeeshyTranslationMarkStatus | undefined;
 };
 
 export type MeeshyTranslationMarkRecipe = {
@@ -63,19 +70,43 @@ export type MeeshyTranslationMarkRecipe = {
   readonly showsMention: boolean;
   readonly showsToggle: boolean;
   readonly showsSeparator: boolean;
-  readonly glyphTone: 'accent' | 'ink3';
+  readonly glyphKind: MeeshyTranslationMarkGlyph;
+  readonly glyphTone: MeeshyTranslationMarkGlyphTone;
+  readonly toggleTone: MeeshyTranslationMarkToggleTone;
+  /** Une demande court : la marque se dit occupée. */
+  readonly isBusy: boolean;
+  /** Le toucher ne fait rien ; tenir la marque ouvre toujours les langues. */
+  readonly isInert: boolean;
   readonly pressedScale: number;
   readonly pressedOpacity: number;
-  readonly toggleOpacity: number;
   readonly legendRadius: number;
   readonly legendPadding: readonly number[];
   readonly legendGap: number;
 };
 
-export const meeshyTranslationMarkRecipe = ({ density, mode, hasToggle, isPending }: MeeshyTranslationMarkRecipeInput): MeeshyTranslationMarkRecipe => {
+type StatusLook = Pick<MeeshyTranslationMarkRecipe, 'glyphKind' | 'glyphTone' | 'toggleTone' | 'isBusy' | 'isInert'>;
+
+/** Un état ne s'efface jamais à demi : il change de glyphe et d'encre, à pleine encre. */
+const STATUS_LOOKS: Readonly<Record<MeeshyTranslationMarkStatus, StatusLook>> = {
+  pending: { glyphKind: 'ring', glyphTone: 'accent', toggleTone: 'ink', isBusy: true, isInert: true },
+  waiting: { glyphKind: 'offline', glyphTone: 'ink', toggleTone: 'ink', isBusy: false, isInert: true },
+  failed: { glyphKind: 'retry', glyphTone: 'error', toggleTone: 'error', isBusy: false, isInert: false },
+  unavailable: { glyphKind: 'translate', glyphTone: 'ink3', toggleTone: 'ink', isBusy: false, isInert: false },
+};
+
+const restingLook = (mode: MeeshyTranslationMarkMode): StatusLook => ({
+  glyphKind: 'translate',
+  glyphTone: mode === 'original' ? 'ink3' : 'accent',
+  toggleTone: 'accent',
+  isBusy: false,
+  isInert: false,
+});
+
+export const meeshyTranslationMarkRecipe = ({ density, mode, hasToggle, status }: MeeshyTranslationMarkRecipeInput): MeeshyTranslationMarkRecipe => {
   const measure = MEESHY_TRANSLATION_MARK_MEASURE;
   const showsToggle = hasToggle && density === 'line' && mode !== 'announce';
   return {
+    ...(status === undefined ? restingLook(mode) : STATUS_LOOKS[status]),
     glyph: measure.glyph,
     fontSize: mode === 'announce' ? measure.announceFontSize : measure.fontSize,
     tapTarget: measure.tapTarget,
@@ -83,10 +114,8 @@ export const meeshyTranslationMarkRecipe = ({ density, mode, hasToggle, isPendin
     showsMention: density === 'line' && mode !== 'announce',
     showsToggle,
     showsSeparator: showsToggle,
-    glyphTone: mode === 'original' ? 'ink3' : 'accent',
     pressedScale: measure.pressedScale,
     pressedOpacity: measure.pressedOpacity,
-    toggleOpacity: isPending === true ? measure.pendingOpacity : 1,
     legendRadius: measure.legendRadius,
     legendPadding: measure.legendPadding,
     legendGap: measure.legendGap,
@@ -104,7 +133,6 @@ export const meeshyTranslationMarkStyle = (recipe: MeeshyTranslationMarkRecipe, 
     '--kit-translation-sep': rem(recipe.separatorGap),
     '--kit-translation-pressed': recipe.pressedScale,
     '--kit-translation-pressed-opacity': recipe.pressedOpacity,
-    '--kit-translation-toggle-opacity': recipe.toggleOpacity,
     '--kit-translation-legend-radius': rem(recipe.legendRadius),
     '--kit-translation-legend-pad': recipe.legendPadding.map(rem).join(' '),
     '--kit-translation-legend-gap': rem(recipe.legendGap),

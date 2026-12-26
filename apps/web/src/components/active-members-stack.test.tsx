@@ -15,7 +15,7 @@ import { ThreadHeader } from './thread-header';
 /**
  * **L'EN-TÊTE D'UN GROUPE MONTRE SES TROIS PARTICIPANTS LES PLUS ACTIFS**
  * (#7830, jumelle iOS #7831) — toucher : la story non vue, sinon le profil ;
- * appui long : Voir le profil · Voir la story · Détails de la conversation.
+ * appui long : Voir la story · Voir le profil · Détails de la conversation.
  */
 
 const MEMBERS: readonly ActiveMember[] = [
@@ -146,13 +146,15 @@ describe('ActiveMembersStack — dans l’en-tête d’un groupe (#7830)', () =>
     expect(window.location.pathname).toBe('/u/sara');
   });
 
-  test('appui long : Voir le profil · Voir la story · Détails de la conversation — et la story vue s’y ouvre', () => {
+  test('appui long : Voir la story · Voir le profil · Détails de la conversation — et la story vue s’y ouvre', () => {
     const journal = monte({ expanded: true });
     act(() => {
       lienDe('u-ali').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
     });
     const entrees = [...document.querySelectorAll<HTMLElement>('[data-avatar-menu-entry]')];
-    expect(entrees.map((node) => node.textContent)).toEqual(['Voir le profil', 'Voir la story', 'Détails de la conversation']);
+    /* L'ordre de la loi (#24836) : story d'abord, profil ensuite ; pas
+       d'« Écrire » — cette pile ne porte aucune porte `onWrite`. */
+    expect(entrees.map((node) => node.textContent)).toEqual(['Voir la story', 'Voir le profil', 'Détails de la conversation']);
     act(() => document.querySelector<HTMLButtonElement>('[data-avatar-menu-entry="story"]')?.click());
     expect(window.location.pathname).toBe('/story/s-ali');
     expect(journal).toEqual([]);

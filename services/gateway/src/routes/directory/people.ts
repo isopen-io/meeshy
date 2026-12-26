@@ -4,6 +4,7 @@ import { sendSuccess, sendBadRequest, sendInternalError } from '../../utils/resp
 import { errorResponseSchema, participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas';
 import { jetonRecherche } from '../../utils/search-tokens';
 import { callerRateKey } from '../../utils/client-rate-key';
+import { consumeBudget } from '../../utils/redis-budget';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
 import { validatePagination } from '../../utils/pagination';
 import { parseTokenSet } from '../../utils/sparse-fieldset';
@@ -239,8 +240,7 @@ export async function directoryPeopleRoutes(fastify: FastifyInstance) {
     if (!redis || !viewerId) return false;
 
     const cle = `dir:people:rows:u:${viewerId}`;
-    const total = await redis.incrby(cle, lignesDemandees);
-    if (total === lignesDemandees) await redis.expire(cle, FENETRE_BUDGET_SECONDES);
+    const total = await consumeBudget(redis, cle, lignesDemandees, FENETRE_BUDGET_SECONDES);
     return total > BUDGET_LIGNES_PAR_JOUR;
   }
 

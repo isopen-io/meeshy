@@ -2,7 +2,12 @@
    défilement, et l'entrée du kit (K51) y rejouerait à chaque passage.
 
    « VOIR EN FRANÇAIS » SUR UNE BULLE À MOI (#26314) — le fond est la couleur de la
-   marque : la marque de traduction (K51) y prend l'encre du pied de la bulle. */
+   marque : la marque de traduction (K51) y prend l'encre du pied de la bulle.
+
+   CE QUI ARRIVE À LA VERSION PROMISE S'Y LIT À L'ENCRE ENTIÈRE (#26426) — le pied est
+   un blanc à 70 % (3,02:1 sur la couleur de la marque) : en cours, en attente du réseau,
+   à retenter ou indisponible, le verbe prend l'encre posée sur la marque (4,47:1, ce que
+   ce fond permet — #8933). Sur un média, l'encre du texte voisin reste la bonne. */
 @layer components {
   .kit-translation.message-translation[data-enters] {
     animation: none;
@@ -22,5 +27,12 @@
     --color-ios-ink-2: currentColor;
     --color-ios-ink-3: currentColor;
     --kit-translation-tint: currentColor;
+    --kit-translation-status-ink: currentColor;
+    --kit-translation-error-ink: currentColor;
+  }
+
+  .translation-on-own-bubble {
+    --kit-translation-status-ink: var(--color-ios-on-brand);
+    --kit-translation-error-ink: var(--color-ios-on-brand);
   }
 }

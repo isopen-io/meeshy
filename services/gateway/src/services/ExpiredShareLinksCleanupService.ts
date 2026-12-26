@@ -374,14 +374,12 @@ export class ExpiredShareLinksCleanupService {
 
   private async revokeExpiredLinks(): Promise<{ revokedLinks: number; revokedGuests: number }> {
     const now = this.now();
+    const expired = { isActive: true, expiresAt: { not: null, lt: now } };
 
     let candidates: ExpiredShareLinkRow[];
     try {
       candidates = await this.prisma.conversationShareLink.findMany({
-        where: {
-          isActive: true,
-          expiresAt: { not: null, lt: now },
-        },
+        where: expired,
         select: { id: true },
         orderBy: { expiresAt: 'asc' },
         take: this.batchSize,
@@ -400,6 +398,10 @@ export class ExpiredShareLinksCleanupService {
     let revokedGuests = 0;
     for (const link of candidates) {
       try {
+        // L'auteur a pu prolonger le lien pendant que la passe traitait les précédents.
+        const stillExpired = await this.prisma.conversationShareLink.count({ where: { id: link.id, ...expired } });
+        if (stillExpired === 0) continue;
+
         const revoked = await revokeShareLinkGuests({
           prisma: this.prisma,
           io,
@@ -411,11 +413,11 @@ export class ExpiredShareLinksCleanupService {
 
         // Posé APRÈS la révocation, jamais avant : un lien dont la révocation
         // échoue garde `isActive: true` et reste apparié à la passe suivante.
-        await this.prisma.conversationShareLink.update({
-          where: { id: link.id },
+        const closed = await this.prisma.conversationShareLink.updateMany({
+          where: { id: link.id, ...expired },
           data: { isActive: false },
         });
-        revokedLinks += 1;
+        revokedLinks += closed.count;
       } catch (err) {
         log.warn('expired share link revocation failed', { shareLinkId: link.id, err });
       }

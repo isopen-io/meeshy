@@ -30,6 +30,7 @@ const ORDERED_SITES = [
   'services/messaging/MessageProcessor.ts',
   'services/messaging/messageNotificationFanOut.ts',
   'socketio/handlers/MessageHandler.ts',
+  'socketio/newMessage/buildNewMessagePayload.ts',
 ];
 
 const bins: string[] = [];

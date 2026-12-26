@@ -28,7 +28,7 @@ extension ConversationComposerState {
             prep.progress = 1
             item.arrivalId = id
             pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [item]))
-        case .failed(let id):
+        case .failed(let id), .left(let id):
             preparingAttachments.removeAll { $0.id == id }
         }
     }

@@ -79,9 +79,11 @@ jest.mock('@meeshy/shared/types/attachment-audio', () => ({
 import { MessageTranslationService, MessageData, TranslationServiceStats } from '../../../services/message-translation/MessageTranslationService';
 import { TranslationResult } from '../../../services/zmq-translation';
 import { ZMQSingleton } from '../../../services/ZmqSingleton';
+import { messageFound } from '../../helpers/messageTranslationWrites';
 
 // Mock Prisma client factory
 const createMockPrisma = () => ({
+  $runCommandRaw: jest.fn(async () => messageFound()) as MockFn,
   conversation: {
     findFirst: jest.fn() as MockFn,
     findUnique: jest.fn() as MockFn,
@@ -801,10 +803,7 @@ describe('MessageTranslationService', () => {
       };
 
       // Mock database operations for translation saving
-      mockPrisma.messageTranslation.findMany.mockResolvedValue([]);
-      mockPrisma.messageTranslation.upsert.mockResolvedValue({ id: 'trans-123' });
-      mockPrisma.message.findFirst.mockResolvedValue({ id: 'msg-123', senderId: 'user-123' });
-      mockPrisma.userStats.upsert.mockResolvedValue({});
+      mockPrisma.message.findUnique.mockResolvedValue({ id: 'msg-123', deletedAt: null });
 
       translationService.on('translationReady', (data) => {
         expect(data.taskId).toBe('task-completed-123');
@@ -1839,10 +1838,7 @@ describe('MessageTranslationService - Translation Deduplication', () => {
       targetLanguage: 'fr'
     };
 
-    mockPrisma.messageTranslation.findMany.mockResolvedValue([]);
-    mockPrisma.messageTranslation.upsert.mockResolvedValue({ id: 'trans-dup' });
-    mockPrisma.message.findFirst.mockResolvedValue({ id: 'msg-dup-123', senderId: 'user-123' });
-    mockPrisma.userStats.upsert.mockResolvedValue({});
+    mockPrisma.message.findUnique.mockResolvedValue({ id: 'msg-dup-123', deletedAt: null });
 
     let emitCount = 0;
     translationService.on('translationReady', () => {
@@ -1890,10 +1886,7 @@ describe('MessageTranslationService - Translation Deduplication', () => {
       targetLanguage: 'es'
     };
 
-    mockPrisma.messageTranslation.findMany.mockResolvedValue([]);
-    mockPrisma.messageTranslation.upsert.mockResolvedValue({ id: 'trans-multi' });
-    mockPrisma.message.findFirst.mockResolvedValue({ id: 'msg-multi', senderId: 'user-123' });
-    mockPrisma.userStats.upsert.mockResolvedValue({});
+    mockPrisma.message.findUnique.mockResolvedValue({ id: 'msg-multi', deletedAt: null });
 
     let emitCount = 0;
     const receivedLanguages: string[] = [];
@@ -1929,7 +1922,7 @@ describe('MessageTranslationService - Translation Deduplication', () => {
  * (ne jamais publier la traduction du texte d'AVANT) vit dans l'écriture du
  * CONTENU, sur les quatre transports d'édition, et son propre test la verrouille
  * (`message-edit-stale-translation.test.ts`). Le remplacement, lui, est
- * inconditionnel dans `_saveTranslationToDatabase`.
+ * inconditionnel dans `MessageTranslationStore`.
  */
 describe('MessageTranslationService - la retraduction ne détruit pas ce qu\'elle remplace', () => {
   let translationService: MessageTranslationService;
@@ -1965,7 +1958,6 @@ describe('MessageTranslationService - la retraduction ne détruit pas ce qu\'ell
       id: 'existing-retrans-msg',
       translations: { fr: { text: 'Old translation', translationModel: 'basic' } }
     });
-    mockPrisma.message.update.mockResolvedValue({});
     mockPrisma.participant.findMany.mockResolvedValue([]);
 
     const result = await translationService.handleNewMessage(messageData);
@@ -1978,7 +1970,7 @@ describe('MessageTranslationService - la retraduction ne détruit pas ce qu\'ell
     // Aucune écriture de `Message.translations` sur le chemin de dispatch : la
     // traduction française d'avant reste servie jusqu'à ce que la nouvelle
     // arrive, et survit si elle n'arrive jamais.
-    expect(mockPrisma.message.update).not.toHaveBeenCalled();
+    expect(mockPrisma.$runCommandRaw).not.toHaveBeenCalled();
   });
 
   it('demande bien la retraduction de la langue visée', async () => {
@@ -2066,10 +2058,7 @@ describe('MessageTranslationService - Cache Management', () => {
       targetLanguage: 'fr'
     };
 
-    mockPrisma.messageTranslation.findMany.mockResolvedValue([]);
-    mockPrisma.messageTranslation.upsert.mockResolvedValue({ id: 'trans-cache-update' });
-    mockPrisma.message.findFirst.mockResolvedValue({ id: 'msg-cache-update', senderId: 'user-123' });
-    mockPrisma.userStats.upsert.mockResolvedValue({});
+    mockPrisma.message.findUnique.mockResolvedValue({ id: 'msg-cache-update', deletedAt: null });
 
     translationService.on('translationReady', async () => {
       // Now try to get the translation - should be in cache

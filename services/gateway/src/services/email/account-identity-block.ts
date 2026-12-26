@@ -196,11 +196,9 @@ export function accountIdentityBlockText(identite: IdentiteDuCompte, language?: 
 /**
  * Les DEUX destinations que ce bloc propose — site unique (#6424).
  *
- * Elles sont composées ici, et non chez chaque appelant, pour une raison
- * mesurée : les deux gabarits qui portent ce bloc vivent dans deux services
- * différents (`registration.service.ts`, `MagicLinkService.ts`) et un lien
- * recopié dans deux services survit à la disparition de sa page dans l'un des
- * deux. Le jour où l'onglet change de nom, il change ici.
+ * Elles sont composées ici, et non chez l'appelant (`registration.service.ts`) :
+ * un lien recopié survit à la disparition de sa page. Le jour où l'onglet
+ * change de nom, il change ici.
  *
  * Les ancres visent les onglets de `/settings` du LEGACY (`getInitialTab` lit
  * `window.location.hash`) : `#profile` porte le pseudo et le nom affiché,

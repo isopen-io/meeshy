@@ -216,7 +216,7 @@ describe('CommentMediaViewer — « Imager » compose la pièce et referme la co
     act(() => {
       document.querySelector<HTMLElement>('[data-media-viewer] [data-viewer-action="imager"]')!.click();
     });
-    await settle();
+    for (let attempt = 0; attempt < 50 && opened.length === 0; attempt += 1) await settle();
     expect(closed).toBe(1);
     expect(opened.map((request) => request.key)).toEqual(['comment:c-9:clip.mp4']);
     expect(opened[0]?.scene).toBeNull();

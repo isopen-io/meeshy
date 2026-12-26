@@ -389,7 +389,10 @@ function MemberRow({
 }) {
   const roleKey = ROLE_KEYS[member.role.toLowerCase()];
   const ring = storyRingOf?.(member.userId ?? undefined);
-  const entries = avatarMenuEntries({ username: member.username, storyRing: ring, details: false });
+  /* `self` déjà calculé par l'appelant : « écrire » se tait sur soi, et
+     cette rangée ne porte aucune porte `onWrite` — l'entrée se tait pour
+     tous, au lieu de refermer le menu sur un geste mort. */
+  const entries = avatarMenuEntries({ username: member.username, storyRing: ring, details: false, isSelf: self, hasWriteDoor: false });
 
   const contenu = (
     <>
