@@ -15,7 +15,8 @@ function harness(limit: { items: number; bytes?: number }) {
     return row;
   };
   const admitted = (n: number, cipherSize = 1) => write(n, cipherSize, null);
-  const awaiting = (n: number, cipherSize = 1) => ({ ...write(n, cipherSize, awaitingHash(`h${n}`)) });
+  /** `ageMs` : depuis combien de temps elle attend. */
+  const awaiting = (n: number, cipherSize = 1, ageMs = 0) => ({ ...write(n, cipherSize, awaitingHash(`h${n}`, Date.now() - ageMs)) });
   const decide = (row: ReturnType<typeof awaiting>) =>
     admitItem(prisma as never, row as never, { tokenHash: `h${row.clientItemId}`, rooms: async () => [room], withdraw: () => withdrawItem(prisma as never, row, async (keys) => { removed.push(...keys); }) });
   const admit = (row: ReturnType<typeof awaiting>) =>
@@ -113,5 +114,34 @@ describe('la place', () => {
     expect(await h.admit(first)).toBe(true);
     await expect(h.decide(h.awaiting(9))).rejects.toBe(FULL);
     expect(h.left()).toEqual([1]);
+  });
+
+  describe('une attente qui dure : la demande qui l’a écrite s’est arrêtée', () => {
+    const SECOND = 1_000;
+
+    it('elle ne prend plus de place, ni avant d’écrire ni au moment d’admettre', async () => {
+      const h = harness({ items: 1 });
+      h.awaiting(1, 1, 20 * SECOND);
+      await expect(requireRoom(h.prisma as never, [h.room], 1)).resolves.toBeUndefined();
+      expect(await h.admit(h.awaiting(9))).toBe(true);
+    });
+
+    it('elle ne s’admet plus : elle se retire, et l’appelant redemande', async () => {
+      const h = harness({ items: 1 });
+      await expect(h.decide(h.awaiting(1, 1, 10 * SECOND))).rejects.toMatchObject({ code: 'UNAVAILABLE', details: { retryAfter: 2 } });
+      expect(h.left()).toEqual([]);
+      expect(h.removed).toEqual(['k1/0']);
+    });
+
+    it('elle compte encore un moment après sa dernière chance d’être admise', async () => {
+      const h = harness({ items: 1 });
+      const late = h.awaiting(1, 1, 15 * SECOND);
+      let answered = false;
+      const answer = requireRoom(h.prisma as never, [h.room], 1).then(() => { answered = true; });
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      expect(answered).toBe(false);
+      await withdrawItem(h.prisma as never, late as never, async () => undefined);
+      await answer;
+    });
   });
 });

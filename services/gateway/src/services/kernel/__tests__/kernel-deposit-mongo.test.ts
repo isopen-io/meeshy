@@ -13,7 +13,7 @@ import type { KernelOpaqueServer } from '../KernelOpaqueServer';
 import { kernelDepositGate } from '../kernel-deposit-gate';
 import { rollbackKernelDeposits } from '../kernel-deposit-rollback';
 import { KERNEL_VAULT_QUOTA } from '../kernel-quota';
-import { isAwaitingRoom } from '../kernel-room';
+import { awaitingHash, isAwaitingRoom } from '../kernel-room';
 import { EPOCH, SESSION, itemBody, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
 import { sealedKey } from './kernel-sealed-fixtures';
 
@@ -190,6 +190,16 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     await settled(w, KERNEL_DEPOSIT_LIMITS.pendingPerVault - 1, { first, ...PENDING_DEPOSIT });
     expect(accepted(await together((n) => w.start(`e${n}`)))).toHaveLength(1);
     expect(await w.items()).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+  });
+
+  it('vingt lignes dont l’attente dure : aucune ne ferme sa place, et la vingtième place reste la dernière', async () => {
+    const w = await world();
+    const { pendingPerVault } = KERNEL_DEPOSIT_LIMITS;
+    await settled(w, pendingPerVault, { ...PENDING_DEPOSIT, depositTokenHash: awaitingHash('sans-suite', Date.now() - 20_000) });
+    const replies = await together((n) => w.start(`e${n}`), pendingPerVault + 1);
+    expect(accepted(replies)).toHaveLength(pendingPerVault);
+    expect((await w.items()).filter((row) => !isAwaitingRoom(row as never))).toHaveLength(pendingPerVault);
+    expect((await w.addWithCode('par-le-code')).data.state).toBe('COMMITTED');
   });
 
   it('une place, deux dépôts expirés et deux neufs ensemble : un seul la prend', async () => {

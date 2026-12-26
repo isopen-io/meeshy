@@ -14,7 +14,7 @@ import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { isClientItemId, isSealedKey, partsMatchCipherSize, sealedManifestBytes } from './kernel-kept-store';
 import { kernelSizeBucket, sessionQuota } from './kernel-quota';
-import { admitItem, awaitingHash, isAwaitingRoom, requireRoom, withdrawItem } from './kernel-room';
+import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem } from './kernel-room';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 const logger = enhancedLogger.child({ module: 'KernelDeposit' });
@@ -170,12 +170,14 @@ export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input
     if (!open) throw new KernelServiceError('VAULT_DESTROYED');
     return [sessionQuota(vault)];
   };
-  const admit = (item: KernelItem) => admitItem(prisma, item, { tokenHash: null, rooms, withdraw: () => withdrawItem(prisma, item, removeFiles) });
+  const withdraw = (item: KernelItem) => withdrawItem(prisma, item, removeFiles);
+  const admit = (item: KernelItem) => admitItem(prisma, item, { tokenHash: null, rooms, withdraw: () => withdraw(item) });
   return untilSettled(async () => {
     const existing = await prisma.kernelItem.findFirst({ where: { vaultId, clientItemId: input.clientItemId } });
     // La réponse livre la clé de l'élément : elle ne sort que par le dossier où il est rangé.
     if (existing && existing.category !== input.category) return refuse('clientItemId');
     if (existing && !isPendingDeposit(existing)) {
+      if (isAbandonedWait(existing)) return withdraw(existing).then(() => null);
       if (isAwaitingRoom(existing)) return admit(existing);
       if (existing.storageKey) return existing;
       return prisma.kernelItem.update({ where: { id: existing.id }, data: { storageKey: kernelStorageKey(vaultId, existing.id) } });

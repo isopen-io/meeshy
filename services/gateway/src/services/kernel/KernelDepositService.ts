@@ -44,7 +44,7 @@ import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { partsMatchCipherSize } from './kernel-kept-store';
 import { depositQuota, kernelSizeBucket } from './kernel-quota';
-import { admitItem, awaitingHash, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from './kernel-room';
+import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelTurns } from './kernel-turns';
@@ -190,7 +190,7 @@ export class KernelDepositService {
     if (existing && !isPendingDeposit(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
     const ours = existing?.epoch === vault.epoch;
     const sameSeal = ours && existing.depositSeal === body.depositSeal;
-    if (ours && this.isLive(existing) && !(sameSeal && known.has(found))) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
+    if (ours && this.isLive(existing) && !isAbandonedWait(existing) && !(sameSeal && known.has(found))) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
     if (sameSeal) return this.renewToken(asking, existing);
 
     const cipherSize = kernelSizeBucket(body.cipherSize);

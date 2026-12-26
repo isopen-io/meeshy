@@ -230,6 +230,33 @@ describe('la place', () => {
     });
   });
 
+  describe('une ligne dont l’attente dure, sa demande s’étant arrêtée', () => {
+    const abandoned = () => awaitingHash('sans-suite', Date.now() - 20_000);
+
+    it('elle ne ferme aucune des 20 places, ni la boîte, ni le quota', async () => {
+      const w = await kernelWorld();
+      rows(w, KERNEL_VAULT_QUOTA.bytes / GIB, { cipherSize: GIB, state: 'PENDING', depositExpiresAt: new Date(w.now().getTime() + tokenTtlMs), depositTokenHash: abandoned() });
+      expect((await w.start('un')).status).toBe(200);
+      await codeStillWorks(w);
+    });
+
+    it('son élément se redemande : avec le même sceau, avec un autre, ou avec le code', async () => {
+      const w = await kernelWorld();
+      const forget = (clientItemId: string) => { w.prisma.kernelItem.rows.find((row) => row.clientItemId === clientItemId)!.depositTokenHash = abandoned(); };
+      await w.start('un');
+      forget('un');
+      expect((await w.start('un')).status).toBe(200);
+      forget('un');
+      const { status, data } = await w.start('un', { depositSeal: sealOf('autre') });
+      expect(status).toBe(200);
+      expect((await w.part(data.id, data.depositToken)).status).toBe(200);
+      await w.withCode('POST', '/kernel/items', itemBody('deux'));
+      forget('deux');
+      expect((await w.addWithCode('deux')).data.state).toBe('COMMITTED');
+      expect(await w.items()).toHaveLength(2);
+    });
+  });
+
   it('remplacer un dépôt expiré ne compte pas deux fois', async () => {
     const w = await kernelWorld();
     await w.start('un');
