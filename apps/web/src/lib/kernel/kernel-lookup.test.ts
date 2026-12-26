@@ -6,12 +6,14 @@ import vectors from '../../../../../packages/shared/fixtures/kernel-object.vecto
 import { CODE, kernelBench } from '@/test-support/kernel-bench';
 import { kernelDepositBench, settled } from '@/test-support/kernel-deposit-bench';
 import type { FakeKernelGateway } from '@/test-support/fake-kernel-gateway';
+import { stubGlobal } from '@/test-support/global-patch';
 
 import { concatBytes, utf8, type Bytes } from './bytes';
 import { openManifestText, sealManifest, sealPart, sealText } from './kernel-crypto';
-import { contentDigestOf, kernelIncoming, kernelLink, manifestOf, type KernelIncoming } from './kernel-incoming';
+import { contentDigestOf, isHeld, kernelIncoming, kernelLink, manifestOf, type KernelIncoming } from './kernel-incoming';
 import type { KernelLinkTarget } from './kernel-kept';
 import { decodeManifest, encodeManifest } from './kernel-manifest';
+import { KernelRefused } from './kernel-refusal';
 import { createKernelService } from './kernel-service';
 import type { KernelResponse, KernelTransport } from './kernel-transport';
 import { createKernelVault, type KernelVault } from './kernel-vault';
@@ -67,6 +69,47 @@ const repeat = (gateway: FakeKernelGateway, incoming: KernelIncoming, count: num
   Array.from({ length: count }, (_, at) => gateway.items.set(`leurre-${String(at)}`, { ...row, id: `leurre-${String(at)}` }));
 };
 
+/** Un fichier de l'appareil : ce qu'il contient à chaque lecture, comptée depuis 1. */
+const file = (textAt: (reading: number) => string): Blob => {
+  let readings = 0;
+  return Object.assign(new Blob([textAt(1)]), { slice: (from?: number, to?: number): Blob => new Blob([textAt((readings += 1))]).slice(from, to) });
+};
+const mediaIn = (source: Blob): KernelIncoming => kernelIncoming({ source, name: 'plage.jpg', mimeType: 'image/jpeg' });
+
+/** La réponse de la vraie route à la demande en cours. */
+const honest = (gateway: FakeKernelGateway): KernelResponse => {
+  const request = gateway.seen.at(-1);
+  if (request === undefined) throw new Error('attendu');
+  return gateway.respond(request);
+};
+/** Dès que la prochaine ligne est créée, `then` reçoit son adresse. */
+const onceCreated = (gateway: FakeKernelGateway, then: (path: string) => void): void =>
+  gateway.answer(ITEMS, () => {
+    const reply = honest(gateway);
+    if (gateway.seen.at(-1)?.method === 'POST') then(`${ITEMS}/${String([...gateway.items.keys()].at(-1))}`);
+    return reply;
+  });
+/** `then`, juste après la dernière lecture d'avant la réponse : l'empreinte de la première part de `kept`, relue. */
+const onceReread = (gateway: FakeKernelGateway, kept: KernelIncoming, then: () => void): (() => void) => {
+  const { subtle } = crypto;
+  const digest = subtle.digest.bind(subtle);
+  let isDownloaded = false;
+  let digests = 0;
+  gateway.answer(`${ITEMS}/${rowOf(gateway, kept).id}/parts/0`, () => {
+    isDownloaded = true;
+    return honest(gateway);
+  });
+  return stubGlobal(subtle, 'digest', async (...given: Parameters<typeof digest>) => {
+    const made = await digest(...given);
+    if (isDownloaded) digests += 1;
+    if (isDownloaded && digests === 2) then();
+    return made;
+  });
+};
+const down = (gateway: FakeKernelGateway) => (): KernelResponse => gateway.refuse(500, 'INTERNAL_ERROR');
+const unreachable = (): Promise<KernelResponse> => Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+const committed = (gateway: FakeKernelGateway) => [...gateway.items.values()].filter(({ state }) => state === 'COMMITTED');
+
 const sentSince = (gateway: FakeKernelGateway) => {
   const from = gateway.paths().length;
   return () => gateway.paths().slice(from).map((path) => path.split('?')[0] ?? '');
@@ -98,7 +141,7 @@ describe('un média déjà gardé ne se garde pas une seconde fois (C2)', () => 
     expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
     const since = sentSince(gateway);
     expect(await vault.library.add(media(PHOTO, { name: 'copie (2).jpg', origin: 'conversation' }))).toEqual(ALREADY);
-    expect(since()).toEqual(['GET /items']);
+    expect(since()).toEqual(['GET /items', `GET /items/${String([...gateway.items.keys()][0])}/parts/0`]);
     expect([gateway.items.size, namesIn(vault)]).toEqual([1, ['plage.jpg']]);
   });
 
@@ -159,6 +202,125 @@ describe('un média déjà gardé ne se garde pas une seconde fois (C2)', () => 
     expect(await bench.vault.library.add(media(PHOTO))).toEqual(ALREADY);
     expect([bench.gateway.items.size, namesIn(bench.vault)]).toEqual([2, ['avant.jpg', 'avant.jpg']]);
     expect(bench.gateway.paths().some((path) => path.startsWith('DELETE'))).toBe(false);
+  });
+});
+
+describe('« déjà » se prouve sur le contenu, juste avant de se dire', () => {
+  const POST: KernelLinkTarget = { kind: 'post', id: '64f0c0ffee0000000000b001', type: 'REEL' };
+  for (const [what, element] of [
+    ['un média', () => media(PHOTO)],
+    ['un lien', () => kernelLink(POST, 'Le marché de Léa')],
+  ] as const) test(`${what} dont les octets sont partis, sa ligne encore servie : le vrai se range à côté`, async () => {
+    const { vault, gateway } = await opened();
+    const first = element();
+    await vault.library.add(first);
+    rowOf(gateway, first).parts.clear();
+    expect(await vault.library.add(element())).toEqual({ kept: true });
+    expect(gateway.items.size).toBe(2);
+    expect(await vault.library.add(element())).toEqual(ALREADY);
+  });
+
+  test('un contenu qui ne vient pas ne prouve rien', async () => {
+    const { vault, gateway } = await opened();
+    const first = media(PHOTO);
+    await vault.library.add(first);
+    gateway.answer(`${ITEMS}/${rowOf(gateway, first).id}/parts/0`, () => gateway.refuse(404, 'NOT_FOUND'));
+    expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
+    expect(gateway.items.size).toBe(2);
+  });
+
+  test('une ligne gardée avec le code dont le contenu dément la marque ne tient pas lieu du vrai', async () => {
+    const { vault, gateway } = await opened();
+    const liar = media(SAME_SIZE);
+    const dek = keyOf(liar);
+    await vault.library.add(liar);
+    reseal(gateway, liar, await sealManifest({ ...manifestOf(liar, NOW), object: `media:${await contentDigestOf(new Blob([PHOTO]))}` }, dek));
+    expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
+    expect(gateway.items.size).toBe(2);
+  });
+
+  test('d’un gros fichier, seule la première part se relit', async () => {
+    const { vault, gateway } = await opened();
+    const film = (): KernelIncoming => kernelIncoming({ source: new Blob([new Uint8Array(7 * 1_048_576 + 5).fill(7)]), name: 'film.mp4', mimeType: 'video/mp4' });
+    const first = film();
+    await vault.library.add(first);
+    const since = sentSince(gateway);
+    expect(await vault.library.add(film())).toEqual(ALREADY);
+    expect(downloads(since())).toEqual([`GET /items/${rowOf(gateway, first).id}/parts/0`]);
+  }, 30_000);
+
+  test('retiré pendant que le dossier se lit : il se garde, et il est là', async () => {
+    const { vault, gateway } = await opened();
+    await vault.library.add(media(PHOTO));
+    const [entry] = vault.store.getState().library.entries.IMAGE ?? [];
+    gateway.answer(ITEMS, async () => {
+      const reply = honest(gateway);
+      gateway.restore();
+      expect(await vault.library.remove(entry!)).toBeNull();
+      return reply;
+    });
+    expect(await vault.library.add(media(PHOTO, { name: 'neuve.jpg' }))).toEqual({ kept: true });
+    expect([committed(gateway).length, namesIn(vault)]).toEqual([1, ['neuve.jpg']]);
+  });
+
+  test('un retrait parti après la relecture de son contenu l’emporte aussi', async () => {
+    const { vault, gateway } = await opened();
+    const first = media(PHOTO);
+    await vault.library.add(first);
+    const [entry] = vault.store.getState().library.entries.IMAGE ?? [];
+    const removals: Promise<unknown>[] = [];
+    const restore = onceReread(gateway, first, () => void removals.push(vault.library.remove(entry!)));
+    const outcome = await vault.library.add(media(PHOTO)).finally(restore);
+    expect(outcome).toEqual({ kept: true });
+    expect([removals.length, committed(gateway).length]).toEqual([1, 1]);
+  });
+});
+
+describe('un fichier qui change pendant qu’on le garde', () => {
+  const holdsWhatItSays = async (vault: KernelVault): Promise<void> => {
+    const [entry, ...others] = vault.store.getState().library.entries.IMAGE ?? [];
+    if (entry === undefined) throw new Error('attendu');
+    const content = await vault.library.content(entry);
+    if (!('blob' in content)) throw new Error('illisible');
+    expect([others, entry.manifest.object]).toEqual([[], `media:${await contentDigestOf(content.blob)}`]);
+  };
+
+  test('entre son empreinte et son envoi : rien ne se valide, et l’essai suivant porte la bonne marque', async () => {
+    const { vault, gateway } = await opened();
+    const incoming = mediaIn(file((reading) => (reading === 1 ? PHOTO : SAME_SIZE)));
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect([gateway.items.size, isHeld(incoming)]).toEqual([0, true]);
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    await holdsWhatItSays(vault);
+    expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
+  });
+
+  test('entre deux essais : la ligne du premier, marquée de l’ancien contenu, ne se valide jamais', async () => {
+    const { vault, gateway } = await opened();
+    let text = PHOTO;
+    const incoming = mediaIn(file(() => text));
+    onceCreated(gateway, (path) => gateway.answer(`${path}/parts/0`, down(gateway)));
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(gateway.items.size).toBe(1);
+    gateway.restore();
+    text = SAME_SIZE;
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(gateway.items.size).toBe(0);
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    await holdsWhatItSays(vault);
+    expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
+  });
+
+  test('sa ligne ne se retire pas : elle ne se valide pas non plus, et le suivant recommence', async () => {
+    const { vault, gateway } = await opened();
+    const incoming = mediaIn(file((reading) => (reading === 1 ? PHOTO : SAME_SIZE)));
+    onceCreated(gateway, (path) => gateway.answer(path, down(gateway)));
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect([...gateway.items.values()].map(({ state }) => state)).toEqual(['PENDING']);
+    gateway.restore();
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    await holdsWhatItSays(vault);
   });
 });
 
@@ -298,31 +460,42 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
     expect(gateway.items.size).toBe(1);
   });
 
-  /** Le Kernel se quitte `later` microtâches après que le dossier a fini de se lire. */
+  /** Le Kernel se quitte `later` microtâches après la dernière lecture d'avant la réponse. */
   async function leavingAfter(later: number) {
     const { vault, gateway } = await opened();
-    await vault.library.add(media(PHOTO));
+    const first = media(PHOTO);
+    await vault.library.add(first);
     const waiting = media(PHOTO);
     let wasHeld = false;
-    let wasListing = false;
+    let rereads = 0;
     const leave = async (): Promise<void> => {
       for (let turn = 0; turn < later; turn += 1) await null;
       wasHeld = waiting.itemKey() !== null;
       void vault.leave();
     };
+    const restore = onceReread(gateway, first, () => {
+      rereads += 1;
+      void leave();
+    });
+    const outcome = await vault.library.add(waiting).finally(restore);
+    expect(rereads).toBe(1);
+    return { vault, gateway, waiting, outcome, wasHeld };
+  }
+
+  test('sorti dès la fin de la lecture du dossier, « déjà » ne se répond pas de mémoire', async () => {
+    const { vault, gateway } = await opened();
+    await vault.library.add(media(PHOTO));
+    const waiting = media(PHOTO);
+    let wasListing = false;
     const stop = vault.store.subscribe(({ library }) => {
       const isListing = library.listing.includes('IMAGE');
       const hasJustRead = wasListing && !isListing;
       wasListing = isListing;
-      if (hasJustRead) void leave();
+      if (hasJustRead) void vault.leave();
     });
     const outcome = await vault.library.add(waiting);
     stop();
-    return { vault, gateway, waiting, outcome, wasHeld };
-  }
 
-  test('sorti juste après la lecture, « déjà » ne se répond pas de mémoire', async () => {
-    const { vault, gateway, waiting, outcome } = await leavingAfter(0);
     expect(outcome).toEqual({ kept: false, problem: 'locked' });
     expect([waiting.itemKey() === null, gateway.items.size]).toEqual([false, 1]);
     await vault.unlock(CODE);
@@ -330,22 +503,63 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
   });
 
   test('sorti à n’importe quel instant avant la réponse, elle n’est jamais « déjà »', async () => {
-    const runs = await Promise.all(Array.from({ length: 16 }, (_, later) => leavingAfter(later)));
+    const runs: Awaited<ReturnType<typeof leavingAfter>>[] = [];
+    for (let later = 0; later < 16; later += 1) runs.push(await leavingAfter(later));
     const heldRuns = runs.filter(({ wasHeld }) => wasHeld);
     // Le balayage va d'une sortie avant la réponse à une sortie après elle : il a donc couvert tout l'intervalle.
     expect([heldRuns.length > 1, heldRuns.length < runs.length]).toEqual([true, true]);
     expect(heldRuns.map(({ outcome }) => outcome)).toEqual(heldRuns.map(() => ({ kept: false, problem: 'locked' })));
   }, 30_000);
 
-  test('un essai déjà commencé garde son chemin : il se retrouverait lui-même', async () => {
+  test('un essai dont la validation a pu partir garde son chemin : il se retrouverait lui-même', async () => {
     const { vault, gateway } = await opened();
-    await vault.library.add(media(PHOTO));
     const begun = media(PHOTO);
-    begun.provenance.startsWithCode();
+    onceCreated(gateway, (path) => gateway.answer(`${path}/commit`, () => (honest(gateway), unreachable())));
+    expect(await vault.library.add(begun)).toEqual({ kept: false, problem: 'offline' });
+    expect(committed(gateway)).toHaveLength(1);
+    gateway.restore();
     const since = sentSince(gateway);
     expect(await vault.library.add(begun)).toEqual({ kept: true });
     expect(since()[0]).toBe('POST /items');
-    expect(gateway.items.size).toBe(2);
+    expect(gateway.items.size).toBe(1);
+  });
+
+  for (const [when, cut] of [
+    ['à la création', (gateway: FakeKernelGateway) => gateway.answer(ITEMS, () => (gateway.seen.at(-1)?.method === 'POST' ? unreachable() : honest(gateway)))],
+    ['à l’envoi', (gateway: FakeKernelGateway) => onceCreated(gateway, (path) => gateway.answer(`${path}/parts/0`, unreachable))],
+  ] as const) test(`réseau coupé ${when}, « Réessayer » cherche de nouveau : ni le déjà gardé ni le jumeau ne se doublent`, async () => {
+    const { vault, gateway } = await opened();
+    const known = media(PHOTO, { name: 'copie.jpg' });
+    const twins = [media('dune'), media('dune', { name: 'dune (2).jpg' })];
+    const lot = [known, ...twins];
+    cut(gateway);
+    for (const incoming of lot) expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    await vault.library.add(media(PHOTO));
+    const outcomes = [];
+    for (const incoming of lot) outcomes.push(await vault.library.add(incoming));
+    expect(outcomes).toEqual([ALREADY, { kept: true }, ALREADY]);
+    expect(committed(gateway)).toHaveLength(2);
+  });
+
+  test('« Écarter » arrête la lecture du dossier : une passerelle aux pages sans fin ne retient pas la file', async () => {
+    const { vault, gateway } = await opened();
+    await vault.library.add(media('une autre'));
+    const discarded = new AbortController();
+    let pages = 0;
+    const endless = await reader(async (request) => {
+      const reply = await gateway.transport(request);
+      if (request.method !== 'GET' || !request.path.startsWith(`${ITEMS}?`)) return reply;
+      pages += 1;
+      if (pages === 5) discarded.abort();
+      if (pages > 50) throw new Error('la lecture ne s’arrête pas');
+      const body = { ...(JSON.parse(new TextDecoder().decode(reply.body)) as object), pagination: { nextCursor: String(pages), hasMore: true } };
+      return { status: 200, body: new TextEncoder().encode(JSON.stringify(body)) };
+    });
+    const waiting = media(PHOTO);
+    expect(await endless.library.add(waiting, undefined, discarded.signal)).toEqual({ kept: false, problem: 'locked' });
+    expect([pages, endless.store.getState().library.listing, endless.store.getState().library.failed]).toEqual([5, [], {}]);
+    expect([gateway.items.size, endless.store.getState().phase.kind]).toEqual([1, 'open']);
   });
 
   test('un fichier que l’appareil ne sait plus lire le dit comme avant', async () => {
@@ -420,7 +634,8 @@ describe('la marque', () => {
 });
 
 describe('un ajout sans code ne prouve rien par sa marque', () => {
-  async function deposited(incoming: KernelIncoming, before: (vault: KernelVault) => Promise<void> = async () => undefined) {
+  /** `isLost` : la passerelle l'a gardé, et sa réponse s'est perdue. */
+  async function deposited(incoming: KernelIncoming, before: (vault: KernelVault) => Promise<void> = async () => undefined, isLost = false) {
     const { gateway, browser } = await kernelDepositBench();
     const here = browser();
     const vault = here.open();
@@ -431,7 +646,16 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     await vault.lock();
     const decision = await here.depositor.decide([incoming.category]);
     if (decision.kind !== 'deposit') throw new Error(decision.reason);
-    await here.depositor.deposit(incoming, decision.pin, new AbortController().signal);
+    const deposits = '/api/v1/me/kernel/deposits';
+    if (isLost)
+      gateway.answer(deposits, () => {
+        const reply = honest(gateway);
+        gateway.answer(`${deposits}/${String([...gateway.items.keys()].at(-1))}/commit`, () => (honest(gateway), unreachable()));
+        return reply;
+      });
+    const isThere = await here.depositor.deposit(incoming, decision.pin, new AbortController().signal).then(() => true, () => false);
+    expect(isThere).toBe(!isLost);
+    gateway.restore();
     const open = async (): Promise<KernelVault> => {
       const opening = here.open();
       expect(await opening.unlock(CODE)).toEqual({ kind: 'opened' });
@@ -461,6 +685,16 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     const since = sentSince(gateway);
     expect(await vault.library.add(media(PHOTO, { name: 'copie.jpg' }))).toEqual(ALREADY);
     expect(downloads(since())).toHaveLength(1);
+    expect(gateway.items.size).toBe(1);
+  });
+
+  test('gardé sans code, sa réponse perdue : repris avec le code, il ne se trouve pas lui-même', async () => {
+    const incoming = media(PHOTO);
+    const { gateway, open } = await deposited(incoming, undefined, true);
+    const vault = await open();
+    const since = sentSince(gateway);
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect(downloads(since())).toEqual([]);
     expect(gateway.items.size).toBe(1);
   });
 

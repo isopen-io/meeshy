@@ -67,6 +67,8 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
   const claim = session.leftover.claim(items);
   const isDropped = ({ id }: KernelKeepItem): boolean => claim.signal(id).aborted;
   const done = new Set<string>();
+  /** Ceux qu'on a trouvés déjà là, tant que le Kernel n'a pas été quitté. */
+  const found = new Set<string>();
   const left = (): readonly KernelKeepItem[] => claim.items.filter((item) => !done.has(item.id) && !isDropped(item));
   const { vault, adding, refreshOpen, exit } = session.keep();
   const life = new AbortController();
@@ -112,13 +114,19 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     stops.forEach((stop) => stop());
     const { incoming, kept, already } = store.getState();
     const isMine = session.account() === owner;
-    const [first, ...others] = left();
-    const rest = first === undefined ? [] : [incoming === null ? first : holding(first, incoming), ...others];
+    const rest = left().map((item) => (incoming !== null && item === current ? holding(item, incoming) : item));
     if (isAlone && isMine) session.leftover.put(rest);
     letGo(incoming, handed);
     claim.end();
     exit();
     if (isAlone && isMine && kept.length + already + rest.length > 0) onEnd({ reason, kept, already, rest });
+  };
+
+  /** L'élément n'est plus en main : le média qui passe se relit et se cherche de nouveau. */
+  const again = (): void => {
+    current = null;
+    handed = false;
+    store.setState({ incoming: null, problem: null });
   };
 
   /** Relu à chaque changement ; rien n'attend une durée. */
@@ -137,9 +145,13 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     }
     const [item] = left();
     if (item === undefined) return isAlone ? end('kept') : undefined;
+    // Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus, et un lot sans sa feuille le redonne à reprendre.
+    if (already > 0 && !isOpen()) {
+      if (isAlone) found.forEach((id) => done.delete(id));
+      found.clear();
+      return store.setState({ already: 0 });
+    }
     if (isAlone && !isOpen()) return end('locked');
-    // Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus.
-    if (already > 0 && !isOpen()) return store.setState({ already: 0 });
     if (problem !== null) return isAlone ? end(problem) : undefined;
     if (incoming === null) {
       if (!reading) read(item);
@@ -154,12 +166,18 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     const waiting = adding.store.getState().find((entry) => entry.incoming === incoming);
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });
     if (waiting !== undefined) return;
+    const ended = adding.endOf(incoming);
+    if (ended === 'already' && !isOpen()) return again();
     handed = false;
     current = null;
     done.add(item.id);
-    session.leftover.settle(item.id);
-    void refreshOpen();
-    store.setState({ ...(adding.endOf(incoming) === 'already' ? { already: already + 1 } : { kept: [...kept, incoming.category] }), incoming: null });
+    if (ended === 'already') found.add(item.id);
+    if (ended !== undefined) {
+      session.leftover.settle(item.id);
+      void refreshOpen();
+    }
+    // `undefined` : écarté de la file, ailleurs. Rien n'en a été gardé.
+    store.setState({ ...(ended === 'already' ? { already: already + 1 } : ended === 'kept' ? { kept: [...kept, incoming.category] } : {}), incoming: null });
     claim.end([item.id]);
     return step();
   };
@@ -180,7 +198,10 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     retry() {
       const { incoming, problem } = store.getState();
       if (problem === null) return;
-      if (incoming !== null && handed) adding.retry(incoming.clientItemId);
+      if (incoming !== null && handed) {
+        if (!adding.store.getState().some((entry) => entry.incoming === incoming)) return again();
+        adding.retry(incoming.clientItemId);
+      }
       store.setState({ problem: null });
     },
     detach() {

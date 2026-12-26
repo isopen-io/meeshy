@@ -62,10 +62,10 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
   }
 }
 
-/** Le contenu et le dossier d'un média ; `null` pour ce qui n'a pas de jumeau à écarter. Un essai déjà commencé va au bout. */
-const contentOf = async ({ category, link, source, provenance }: KernelIncoming, signal: AbortSignal): Promise<string | null> => {
+/** Le contenu et le dossier d'un média ; `null` pour ce qui n'a pas de jumeau à écarter. */
+const contentOf = async ({ category, link, source }: KernelIncoming, signal: AbortSignal): Promise<string | null> => {
   // Le contenu d'un lien n'est qu'un palier de zéros : tous se ressemblent.
-  if (link !== undefined || provenance.current().kind !== 'none') return null;
+  if (link !== undefined) return null;
   return contentDigestOf(source, () => signal.throwIfAborted()).then((digest) => `${category}:${digest}`).catch(() => null);
 };
 

@@ -98,6 +98,17 @@ describe('garder sans code (#25160)', () => {
     expect([d.bench.gateway.items.size, twin.itemKey(), d.leftover.underWay.getState().size, d.leftover.store.getState()]).toEqual([2, null, 0, []]);
   });
 
+  test('réseau coupé avant la validation, puis repris : le jumeau ne part toujours qu’une fois (#26489)', async () => {
+    const d = await door();
+    d.bench.gateway.answer('/api/v1/me/kernel/deposits', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    await d.keep([itemOf(async () => photo('plage.jpg', 'sable')), itemOf(async () => photo('copie.jpg', 'sable'), 'm2')]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    d.bench.gateway.restore();
+    await d.keep(d.leftover.among(['m1', 'm2']));
+    await until('repris', () => d.seen.ends.length === 2);
+    expect([d.seen.ends[1]?.kept, d.bench.gateway.items.size, d.leftover.store.getState()]).toEqual([['IMAGE'], 1, []]);
+  });
+
   test('déjà dans le Kernel ou non, l’ajout sans code demande les mêmes choses et dit la même : il ne cherche rien (#26489)', async () => {
     const d = await door();
     const askedFor = async (file: KernelIncoming, times: number): Promise<readonly string[]> => {

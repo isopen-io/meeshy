@@ -1,8 +1,8 @@
-import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, KERNEL_LIMITS, kernelPartCount, paddedKeptContentSize } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, paddedKeptContentSize } from '@meeshy/shared/types/kernel-kept';
 import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
 
 import { bytesOf, wipe, type Bytes } from './bytes';
-import { newClientItemId, randomKey } from './kernel-crypto';
+import { newClientItemId, partCount, randomKey, readPart } from './kernel-crypto';
 import { createKernelProvenance, type KernelProvenance } from './kernel-deposit-provenance';
 import type { KernelLinkTarget } from './kernel-kept';
 import type { KernelKeptDraft, KernelManifest } from './kernel-manifest';
@@ -94,25 +94,22 @@ export const manifestOf = ({ name, mimeType, source, width, height, durationMs, 
   ...(link === undefined ? {} : { kept: draftOf(link, addedAtMs) }),
 });
 
-/** Un contenu ne change pas : deux fois le même `Blob` ne se relit pas. */
-const digested = new WeakMap<Blob, string>();
-
-/** L'empreinte d'un contenu, part après part : la mémoire reste bornée à une part. `check` arrête entre deux. */
-export async function contentDigestOf(source: Blob, check: () => void = () => undefined): Promise<string> {
-  const known = digested.get(source);
-  if (known !== undefined) return known;
+/**
+ * L'empreinte de chaque part d'un contenu : la mémoire reste bornée à l'une d'elles. `check` arrête entre deux. Rien n'est
+ * retenu d'un essai à l'autre : un fichier de l'appareil peut changer.
+ */
+export async function partDigestsOf(source: Blob, check: () => void = () => undefined): Promise<readonly Uint8Array[]> {
   const digests: Uint8Array[] = [];
-  for (let part = 0; part < kernelPartCount(source.size); part += 1) {
+  for (let part = 0; part < partCount(source.size); part += 1) {
     check();
-    const start = part * KERNEL_LIMITS.plainPartBytes;
-    const plain = new Uint8Array(await source.slice(start, start + KERNEL_LIMITS.plainPartBytes).arrayBuffer());
+    const plain = await readPart(source, part);
     try {
       digests.push(await kernelPartDigest(plain));
     } finally {
       wipe(plain);
     }
   }
-  const digest = await kernelContentDigest(digests);
-  digested.set(source, digest);
-  return digest;
+  return digests;
 }
+
+export const contentDigestOf = async (source: Blob, check?: () => void): Promise<string> => kernelContentDigest(await partDigestsOf(source, check));

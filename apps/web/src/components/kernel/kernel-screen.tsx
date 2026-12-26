@@ -82,21 +82,24 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
     const given: KernelIncoming[] = [];
-    for (const file of files) {
-      const incoming = await readFile(file);
-      const { category } = incoming;
-      if (!isHere.current) return incoming.release();
-      session.adding.add([incoming], owner);
-      given.push(incoming);
-      setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
-    }
     // Un élément neuf paraît dans son dossier ; un fichier déjà là n'y change rien, il faut donc le dire.
     const ended = (end: KernelAddingEnd): readonly KernelIncoming[] => given.filter((incoming) => session.adding.endOf(incoming) === end);
     let hasLeft = false;
     // Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus.
     const stopWatching = vault.store.subscribe(({ phase: { kind } }) => (hasLeft ||= kind !== 'open' && ended('already').length > 0));
-    await session.adding.over(given);
-    stopWatching();
+    try {
+      for (const file of files) {
+        const incoming = await readFile(file);
+        const { category } = incoming;
+        if (!isHere.current) return incoming.release();
+        session.adding.add([incoming], owner);
+        given.push(incoming);
+        setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
+      }
+      await session.adding.over(given);
+    } finally {
+      stopWatching();
+    }
     const already = ended('already').length;
     if (already === 0 || hasLeft || !isHere.current) return;
     const kept = ended('kept').map(({ category }) => category);

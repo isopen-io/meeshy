@@ -303,6 +303,69 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(s.bench.gateway.items.size).toBe(2);
   });
 
+  test('verrouillé, un lot parti sans sa feuille ne compte plus ce qui était déjà là : il le redonne à reprendre (#26489)', async () => {
+    const late = heldBack();
+    const s = await sheet(async () => photo(), madeWith('sable'), 'u:lea', late.items);
+    await s.typeCode(CODE);
+    await s.says('1 sur 2 déjà gardés');
+    await mounter.unmountAll();
+    await act(async () => s.bench.vault.lock());
+    expect(s.seen.ends.map(({ reason, kept, already, rest }) => [reason, kept, already, rest.map(({ id }) => id)])).toEqual([['locked', [], 0, ['m1', 'm2']]]);
+    expect(pillOf(s.seen.ends[0])?.message).toBe('Garde interrompue : tu es sorti du Kernel. 0 sur 2 déjà gardés');
+    expect(left(s)).toEqual(['m1', 'm2']);
+    late.arrive();
+  });
+
+  test('sorti entre la réponse et son compte, « déjà » ne se dit qu’après une nouvelle recherche (#26489)', async () => {
+    let exits = 0;
+    const s = await sheet(async () => photo(), async (bench) => {
+      await madeWith('sable')?.(bench);
+      const { library } = bench.vault;
+      const { add } = library;
+      Object.assign(library, {
+        add: async (...given: Parameters<typeof add>) => {
+          const outcome = await add(...given);
+          if (exits > 0) return outcome;
+          exits += 1;
+          bench.gateway.items.clear();
+          bench.vault.lock();
+          return outcome;
+        },
+      });
+    });
+    await s.typeCode(CODE);
+    await s.until('sorti', () => exits === 1);
+    await s.typeCode(CODE);
+    await s.says('Gardé dans Images');
+    expect(s.host.textContent).not.toContain('Déjà dans ton Kernel');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  const queued = (s: Awaited<ReturnType<typeof sheet>>): string => s.session.adding.store.getState()[0]?.incoming.clientItemId ?? '';
+
+  test('écarté à l’écran du Kernel après un échec, « Réessayer » le relit et le garde : jamais « Gardé » sans rien garder (#26489)', async () => {
+    let reads = 0;
+    const s = await sheet(async () => ((reads += 1), photo()));
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-action="keep-retry"]');
+    await act(async () => s.session.adding.discard(queued(s)));
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="keep-retry"]');
+    await s.says('Gardé dans Images');
+    expect([reads, s.bench.gateway.items.size]).toEqual([2, 1]);
+  });
+
+  test('écarté de la file pendant qu’il part, il ne se dit pas gardé (#26489)', async () => {
+    const s = await sheet(async () => photo());
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => new Promise(() => undefined));
+    await s.typeCode(CODE);
+    await s.until('en route', () => queued(s) !== '');
+    await act(async () => s.session.adding.discard(queued(s)));
+    await s.until('la feuille se ferme', () => s.seen.closed === 1);
+    expect([s.host.textContent?.includes('Gardé'), s.bench.gateway.items.size]).toEqual([false, 0]);
+  });
+
   test('la fin d’un lot parti sans sa feuille, dans les sept langues (#26489)', async () => {
     const languages = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ar'] as const;
     await Promise.all(languages.map(loadKernelCatalog));
