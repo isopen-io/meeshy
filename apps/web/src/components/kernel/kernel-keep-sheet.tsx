@@ -13,7 +13,7 @@ import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { KernelKeepList } from './kernel-keep-list';
+import { KernelKeepList, spokenIds } from './kernel-keep-list';
 import { INK_2, KernelNoticeView, KernelTextProvider, keptText, problemText, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 import { KernelVaultAjar } from './kernel-vault-door';
@@ -44,7 +44,7 @@ export function KernelKeepSheet(props: KernelKeepSheetProps) {
   }, [session, owner, onClose]);
   return (
     <KernelTextProvider value={text}>
-      <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" describedBy={summaryId} onClose={onClose}>
+      <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" describedBy={spokenIds(summaryId, props.items.length, props.keptBefore?.length ?? 0)} onClose={onClose}>
         {session.account() !== owner ? null : <KeepingAll {...props} summaryId={summaryId} />}
       </Sheet>
     </KernelTextProvider>
@@ -101,7 +101,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
   if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} said={keptText(text, { total, last, already, isMessage })} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
-    <div className="kernel-keep px-4 pb-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? (left.some(hasOwnCode) ? 'own-code' : '') : undefined} style={{ '--lines': left.length } as CSSProperties}>
+    <div className="kernel-keep px-4 pb-2 max-[240px]:px-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? (left.some(hasOwnCode) ? 'own-code' : '') : undefined} style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">
         <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
           {() => {
