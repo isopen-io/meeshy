@@ -614,7 +614,7 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const userId = authContext.userId;
+      const userId = authContext.registeredUser.id;
       const query = request.query as { format?: string; types?: string; limit?: string; offset?: string };
       const format = (query.format || 'json') as ExportFormat;
       const requestedTypes = parseTypes(query.types);

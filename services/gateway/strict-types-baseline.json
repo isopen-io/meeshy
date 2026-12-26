@@ -103,7 +103,7 @@
   "src/routes/me/device-sleep.ts": 1,
   "src/routes/me/device-time-zone.ts": 1,
   "src/routes/me/export-sections.ts": 1,
-  "src/routes/me/export.ts": 18,
+  "src/routes/me/export.ts": 1,
   "src/routes/me/game-archive.ts": 2,
   "src/routes/me/game-group-challenge.ts": 2,
   "src/routes/me/game-photo.ts": 4,
