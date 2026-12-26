@@ -67,6 +67,7 @@ struct ComposerPlusButton: View {
                 .font((isOpen ? Font.callout : Font.body).weight(.semibold))
                 .foregroundColor(isOpen ? tint : iconColor)
                 .rotationEffect(.degrees(isOpen ? 0 : rotation))
+                .modifier(DiscGlyphScale())
                 .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
                 .background { if isOpen { Circle().fill(tint.opacity(0.16)) } }
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)

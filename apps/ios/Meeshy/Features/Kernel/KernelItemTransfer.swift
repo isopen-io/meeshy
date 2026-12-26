@@ -69,6 +69,20 @@ nonisolated struct KernelItemTransfer: Sendable {
         return try content.finish()
     }
 
+    /// Ces parts seules, à leur place dans un contenu de la bonne taille ; le reste y est vide. Assez pour ce qu'une vidéo dit
+    /// d'elle à ses bouts, jamais pour la montrer ni la remettre.
+    @concurrent func read(_ parts: [Int], plainSize: Int) async throws -> Data {
+        guard KernelCrypto.partCount(plainSize: plainSize) == partCount else { throw KernelCrypto.Failure.malformed }
+        var content = Data(count: plainSize)
+        for index in parts {
+            let part = try await openedPart(index)
+            let start = index * KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+            guard start + part.count <= plainSize else { throw KernelCrypto.Failure.malformed }
+            content.replaceSubrange(start..<(start + part.count), with: part)
+        }
+        return content
+    }
+
     /// Une part lue puis ouverte seule : sa forme scellée ne survit pas à la tâche.
     @concurrent private func openedPart(_ index: Int) async throws -> Data {
         let sealed = try await service.downloadPart(itemId: itemId, index: index, session: session)

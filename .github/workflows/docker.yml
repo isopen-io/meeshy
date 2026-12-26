@@ -685,6 +685,28 @@ jobs:
           done
           npx --yes tsx@4 services/gateway/scripts/route-smoke-test.ts --base-url "$BASE_URL" --manifest services/gateway/route-manifest.json
 
+      # (#26557) Un `@@index` du schéma n'existe en base que si quelqu'un joue sa
+      # migration : `prisma db push` est interdit. L'écart s'est reformé trois
+      # fois sans que rien ne le dise. L'hôte rend la liste des index, en lecture
+      # seule ; ce job la compare au schéma. Rien n'est créé ici : un index
+      # manquant se nomme, et la commande qui joue sa migration est donnée.
+      - name: Index du schéma présents sur le staging (post-déploiement)
+        if: ${{ !cancelled() && steps.deploiement.outputs.deploye == 'true' && contains(steps.cibles.outputs.cibles, 'gateway-staging') }}
+        env:
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+        run: |
+          set +e -uo pipefail
+          # L'empreinte de l'hôte a été posée par l'étape « Déployer ».
+          RELEVE=$(ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_deploy -o ConnectTimeout=20 \
+            "${SSH_USER:-root}@$SSH_HOST" "releve-index-staging")
+          RC=$?
+          if [ "$RC" -eq 64 ]; then
+            echo "::warning::l'hôte ne connaît pas encore le relevé des index — réinstaller infrastructure/scripts/meeshy-deploy-staging.sh"
+            exit 0
+          fi
+          printf '%s\n' "$RELEVE" | node scripts/ci/index-du-schema.mjs --comparer --base staging | tee -a "$GITHUB_STEP_SUMMARY"
+
   security-scan:
     name: Scan ${{ matrix.service }}
     runs-on: ubuntu-latest

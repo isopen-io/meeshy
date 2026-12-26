@@ -173,6 +173,50 @@ final class KernelNewCodeFlowTests: XCTestCase {
         }
     }
 
+    /// Couper le code propre d'un dossier refermé demande ce code au lieu de ne rien faire ; le code tapé, il se retire.
+    @MainActor
+    func test_turningOffTheCodeOfAClosedFolder_asksForThatCode_thenRemovesIt() async throws {
+        let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.video]))
+        let model = try await phone.openKernel()
+        phone.gateway.forgetTape()
+
+        let closed = await model.turnOffOwnCode(of: .video)
+        XCTAssertEqual(closed, .needsItsCode)
+        XCTAssertEqual(phone.gateway.tape, [], "rien n'est parti")
+
+        let opened = await model.unlock(code: KernelGatewayDouble.ownCode, category: .video)
+        XCTAssertEqual(opened, .opened)
+        phone.gateway.forgetTape()
+        let removed = await model.turnOffOwnCode(of: .video)
+        XCTAssertEqual(removed, .removed)
+        XCTAssertEqual(model.mode(of: .video), .inherited, "\(phone.gateway.tape)")
+    }
+
+    /// « Annuler » pendant que le code se vérifie : le dossier s'est ouvert, son code ne se retire ni maintenant ni plus tard.
+    func test_ownCodeRequest_cancelledWhileTheCodeIsChecked_removesNothing() {
+        var request = KernelOwnCodeRequest(asked: .video)
+        request.asked = nil
+        XCTAssertFalse(request.opened(.video))
+        XCTAssertNil(request.takeReopened())
+        request.asked = .audio
+        XCTAssertFalse(request.opened(.video), "le code d'un autre dossier")
+        XCTAssertTrue(request.opened(.audio))
+        XCTAssertNil(request.asked)
+        XCTAssertEqual(request.takeReopened(), .audio)
+        XCTAssertNil(request.takeReopened(), "une seule fois")
+    }
+
+    /// Un refus se dit : l'interrupteur resté allumé ne suffit pas.
+    @MainActor
+    func test_turningOffAFolderCode_refused_saysWhy() async throws {
+        let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.video]))
+        let model = try await phone.openKernel(opening: .video)
+        phone.gateway.cut("POST /me/kernel/code/finish")
+        let refused = await model.turnOffOwnCode(of: .video)
+        XCTAssertEqual(refused, .refused(try XCTUnwrap(model.lastError)))
+        XCTAssertEqual(model.mode(of: .video), .ownCode)
+    }
+
     @MainActor private final class ServedKind: ObservableObject {
         @Published var kind: KernelCodeKind?
         nonisolated deinit {}
@@ -203,14 +247,13 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let service = MockKernelService(status: try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","ready":true}"#.utf8)))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
-        await service.failStatusReads()
         // À la seconde : la date voyage en ISO 8601.
         let until = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 3_600).rounded())
         await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
         {"consecutiveFailures":3,"lockedUntil":"\(until.ISO8601Format())","destroyed":false,"attemptsBeforeNextConsequence":1,"nextFailureDestroys":false}
         """.utf8)))
 
-        let outcome = await model.unlock(code: "123456")
+        let outcome = await service.outcomeWhenTheStatusIsLostAfterTheCode { await model.unlock(code: "123456") }
 
         XCTAssertEqual(outcome, .paused(until))
         XCTAssertEqual(model.phase, .pausedUntil(until, failures: 3))
@@ -237,16 +280,15 @@ final class KernelNewCodeFlowTests: XCTestCase {
         }
     }
 
-    /// L'état a été lu avant la pause, et ne se relit pas : le refus la porte, il la montre.
+    /// L'état a été lu avant la pause, et ne se relit plus ensuite : le refus la porte, il la montre.
     func test_aCodeRefusedByThatPause_showsIt_evenWhenTheRereadingFails() async throws {
         let service = MockKernelService(status: try interrupted(until: nil))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
-        await service.failStatusReads()
         let until = Self.inSeconds(290)
         await service.refuseNextUnlock(with: .attemptInProgress(until: until, interrupted: true))
 
-        let outcome = await model.unlock(code: "123456")
+        let outcome = await service.outcomeWhenTheStatusIsLostAfterTheCode { await model.unlock(code: "123456") }
 
         XCTAssertEqual(model.phase, .pausedUntil(until, failures: 0, interrupted: true))
         guard case .error(let line) = outcome else { return XCTFail("\(outcome)") }
@@ -273,10 +315,10 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let service = MockKernelService(status: try interrupted(until: nil), grant: try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey()))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()), backgroundTasks: RecordingBackgroundTasks())
         _ = await model.unlock(code: "123456")
-        await service.failStatusReads()
         await service.refuseNextUnlock(with: .attemptInProgress(until: Self.inSeconds(300), interrupted: true))
 
-        guard case .error(let line) = await model.unlock(code: "123456", category: .image) else { return XCTFail("un refus") }
+        let outcome = await service.outcomeWhenTheStatusIsLostAfterTheCode { await model.unlock(code: "123456", category: .image) }
+        guard case .error(let line) = outcome else { return XCTFail("un refus") }
 
         XCTAssertNotEqual(line, Self.generic)
         XCTAssertEqual(model.phase, .open)
@@ -364,7 +406,7 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let screen = RenderedScreen(SheetHost { code, _ in saved.codes.append(code); return true })
         XCTAssertTrue(waits { screen.says("Code-22845") }, "la feuille du nouveau code est montée")
 
-        XCTAssertTrue(waits { screen.activate(labeled: KernelHomeCopy.cancel) }, "« Annuler » se touche")
+        XCTAssertTrue(screen.pressBarButton(labeled: KernelHomeCopy.cancel), "« Annuler » se touche : \(screen.labels)")
 
         XCTAssertTrue(waits { !screen.says("Code-22845") }, "la feuille s'est refermée")
         XCTAssertTrue(saved.codes.isEmpty)

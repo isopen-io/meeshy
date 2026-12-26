@@ -78,6 +78,41 @@ nonisolated enum KernelIncomingName {
     }
 }
 
+nonisolated extension KernelIncomingName {
+    /// Le nom qu'une personne a choisi ; `nil` pour celui qu'une app a fabriqué (« compressed_<UUID>.mp4 ») : l'élément se
+    /// nomme alors par son genre et son instant. Un document garde le mot qui précède son identifiant.
+    static func chosen(_ name: String, mimeType: String) -> String? {
+        let name = ImportedCopyName.chosenName(in: name) ?? name
+        let stem = (name as NSString).deletingPathExtension
+        guard !stem.isEmpty, !isIdentifier(stem) else { return nil }
+        let isDocument = KernelCategory.inferred(fromMimeType: mimeType) == .document
+        return isDocument || !endsWithUUID(stem) ? name : nil
+    }
+
+    private static func isIdentifier(_ stem: String) -> Bool {
+        UUID(uuidString: stem) != nil || (stem.count >= 24 && stem.allSatisfy(\.isHexDigit))
+    }
+
+    private static func endsWithUUID(_ stem: String) -> Bool {
+        UUID(uuidString: String(stem.suffix(36))) != nil
+    }
+}
+
+nonisolated extension KernelKeptPiece {
+    /// Le nom d'une pièce d'un message gardé, s'il a été choisi par une personne.
+    var chosenName: String? { name.flatMap { KernelIncomingName.chosen($0, mimeType: mimeType) } }
+}
+
+nonisolated extension KernelManifest {
+    /// Le nom montré, et celui sous lequel une copie part.
+    var shownName: String {
+        if let chosen = KernelIncomingName.chosen(name, mimeType: mimeType) { return chosen }
+        let named = (name as NSString).pathExtension
+        let ext = named.isEmpty ? UTType(mimeType: mimeType)?.preferredFilenameExtension ?? "" : named
+        return KernelIncomingName.libraryItem(mimeType: mimeType, fileExtension: ext, at: addedAt, taken: [])
+    }
+}
+
 /// La vignette JPEG d'une image (grand côté 256 px, jamais agrandie), scellée ensuite dans le manifeste. ImageIO
 /// la lit sans décoder l'image entière (#25159) : la vignette EMBARQUÉE d'une photo quand elle est assez grande,
 /// sinon une version sous-échantillonnée par le décodeur, dans le sens de l'orientation EXIF.

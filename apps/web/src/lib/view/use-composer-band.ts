@@ -38,6 +38,10 @@ export function useComposerBand({
   panelOpen,
   setPanelOpen,
   recording,
+  offered,
+  closeOffer,
+  mentionsOpen,
+  languageAsked,
   field,
   root,
 }: {
@@ -45,6 +49,11 @@ export function useComposerBand({
   readonly panelOpen: boolean;
   readonly setPanelOpen: (open: boolean) => void;
   readonly recording: boolean;
+  /** L'offre de tout traduire (#26427) demande la bande. */
+  readonly offered: boolean;
+  readonly closeOffer: () => void;
+  readonly mentionsOpen: boolean;
+  readonly languageAsked: boolean;
   readonly field: RefObject<HTMLTextAreaElement | null>;
   readonly root: RefObject<HTMLElement | null>;
 }): ComposerBand {
@@ -74,8 +83,9 @@ export function useComposerBand({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la FERMETURE du menu seule rend le focus.
   }, [wand.open]);
 
+  const occupant = bandOccupant({ recording, panelOpen, mentionsOpen, languageAsked, wandOpen: wand.open, translationOffered: offered, emojiRailOpen });
   return {
-    occupant: bandOccupant({ recording, panelOpen, wandOpen: wand.open, emojiRailOpen }),
+    occupant,
     emojiRailOpen,
     lineHeld: wand.open && menuHoldsFocus,
     returnFocusTo,
@@ -88,9 +98,11 @@ export function useComposerBand({
       wand.toggle();
     },
     toggleEmojiRail: () => {
-      const opening = !emojiRailOpen;
+      /* Ouvert mais caché par l'offre, le rail se MONTRE : le demander referme l'offre. */
+      const opening = !emojiRailOpen || occupant === 'translationOffer';
       setEmojiRailOpen(opening);
       if (!opening) return;
+      if (occupant === 'translationOffer') closeOffer();
       wand.close();
       setPanelOpen(false);
     },

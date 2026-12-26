@@ -46,6 +46,14 @@ extension KernelVaultModel {
         }
     }
 
+    /// Le retrait tel que l'interrupteur le demande. Resté à code propre, le dossier rouvert pour cela retrouve sa minute.
+    func turnOffOwnCode(of category: KernelCategory) async -> KernelOwnCodeRemoval {
+        guard isReadable(category) else { return .needsItsCode }
+        guard await !removeOwnCode(for: category) else { return .removed }
+        categoryLeft(category)
+        return .refused(lastError ?? Self.message(for: KernelServiceError.unavailable))
+    }
+
     /// « Demander le code à chaque ajout ». La mémoire de l'appareil compte autant que la parole du serveur : la plus stricte gagne.
     var asksCodeOnAdd: Bool { pendingCodeOnAdd ?? (deposits.requiresCode || status?.deposit?.requiresCode == true) }
 

@@ -55,6 +55,8 @@ public sealed interface KernelUnlockOutcome {
     public data class Wrong(val info: KernelLockInfo) : KernelUnlockOutcome
     public data class Paused(val untilEpochMs: Long) : KernelUnlockOutcome
     public data object Destroyed : KernelUnlockOutcome
+    /** Un échec de plus effacerait le Kernel et personne ne l'a accepté : le code n'est pas parti (#26547). */
+    public data object LastTry : KernelUnlockOutcome
     public data class Failed(val problem: KernelProblem) : KernelUnlockOutcome
 }
 
@@ -91,14 +93,38 @@ public object KernelPhases {
         }
     }
 
-    /** La pause que porte un refus, en heure de l'appareil ; `null` s'il n'en porte pas, ou qu'elle est passée. */
-    public fun servedPause(error: KernelServiceError, now: Long): KernelPhase.PausedUntil? {
-        val (until, failures) = when (error) {
-            is KernelServiceError.WrongCode -> error.failure.takeIf { !it.destroyed }?.let { it.lockedUntil to it.consecutiveFailures }
-            is KernelServiceError.Locked -> error.until to error.failures
-            else -> null
-        } ?: return null
-        return epochMs(until)?.takeIf { it > now }?.let { KernelPhase.PausedUntil(it, failures) }
+    /**
+     * La pause ou l'effacement que porte un refus, en heure de l'appareil ; `null` s'il n'en porte pas, ou que la pause est
+     * passée. Une attente due à des ouvertures interrompues ne ferme pas un Kernel déjà ouvert.
+     */
+    public fun served(error: KernelServiceError, isOpen: Boolean, now: Long): KernelPhase? = when (error) {
+        is KernelServiceError.WrongCode ->
+            if (error.failure.destroyed) KernelPhase.Destroyed(now, KernelDestroyCause.FAILURES)
+            else paused(error.failure.lockedUntil, error.failure.consecutiveFailures, now)
+        is KernelServiceError.Locked -> paused(error.until, error.failures, now)
+        is KernelServiceError.AttemptInProgress ->
+            if (error.interrupted && !isOpen) paused(error.until, failures = 0, now)?.copy(interrupted = true) else null
+        is KernelServiceError.Destroyed -> KernelPhase.Destroyed(null, KernelDestroyCause.UNKNOWN)
+        else -> null
+    }
+
+    private fun paused(until: String?, failures: Int, now: Long): KernelPhase.PausedUntil? =
+        epochMs(until)?.takeIf { it > now }?.let { KernelPhase.PausedUntil(it, failures) }
+
+    /**
+     * Ce qui retient un code, l'état tout juste relu ; `null` : il peut partir (#26547). [isRead] faux : l'état n'a pas
+     * répondu, rien ne dit si cet essai serait le dernier.
+     */
+    public fun heldBack(state: KernelVaultState, isRead: Boolean, lastTryAccepted: Boolean): KernelUnlockOutcome? {
+        val unknown = KernelUnlockOutcome.Failed(if (state.phase == KernelPhase.Unavailable) KernelProblem.UNAVAILABLE else KernelProblem.GENERIC)
+        val status = state.status
+        if (!isRead || status == null) return unknown
+        return when (val phase = state.phase) {
+            is KernelPhase.Locked, KernelPhase.Open -> KernelUnlockOutcome.LastTry.takeIf { lockInfo(status).nextFailureDestroys && !lastTryAccepted }
+            is KernelPhase.PausedUntil -> KernelUnlockOutcome.Paused(phase.untilEpochMs)
+            is KernelPhase.Destroyed -> KernelUnlockOutcome.Destroyed
+            KernelPhase.Loading, KernelPhase.Unavailable, KernelPhase.Intro, is KernelPhase.Failed -> unknown
+        }
     }
 
     public fun lockInfo(status: KernelStatus): KernelLockInfo = KernelLockInfo(

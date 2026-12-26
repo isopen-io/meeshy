@@ -67,7 +67,7 @@ class KernelSetupJourneyTest {
         vault.setup.update(at)
         val actions = KernelFlowActions(
             create = vault::create,
-            unlock = { vault.unlock(it) },
+            unlock = { vault.unlock(it.code, lastTryAccepted = it.lastTryAccepted) },
             destroy = { false },
             createPassword = {},
             pauseElapsed = {},

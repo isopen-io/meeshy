@@ -69,6 +69,7 @@ function monde() {
     lien: (otherId: string, level: RelationLevel) =>
       world.prisma.userRelation.updateMany({ where: relationPairKey(PERSONNE, otherId), data: { grantedByLow: level, grantedByHigh: level } }),
     partir: (id: string) => Object.assign(user(id), { deactivatedAt: new Date(T0) }),
+    supprimer: (id: string) => Object.assign(user(id), { isActive: false, deletedAt: new Date(T0) }),
     retirer: async () => {
       Object.assign(user(PERSONNE), RETRAIT);
     },
@@ -180,6 +181,23 @@ describe.each(Object.entries(LIVES))('la vie de l’état « %s »', (_name, lif
     };
     expect(await life.snapshot({ ...m.deps, cache: { ...m.deps.cache, setnx: verrou } }, ANNA)).toEqual({ items: [] });
     expect(await m.depuis(() => life.withdraw(m.deps, m.retirer))).toEqual([efface(BRUNO)]);
+  });
+
+  it.each([
+    ['coupe son partage', (m: ReturnType<typeof monde>) => m.retirer()],
+    ['désactive son compte', async (m: ReturnType<typeof monde>) => void m.partir(PERSONNE)],
+    ['supprime son compte', async (m: ReturnType<typeof monde>) => void m.supprimer(PERSONNE)],
+  ] as const)('un émetteur qui %s pendant la reconnexion ne sert rien : la loi le relit sous le verrou', async (_geste, faire) => {
+    const m = monde();
+    await m.lien(ANNA, 'FRIEND');
+    await life.report(m.deps);
+    await m.lien(ANNA, 'BLOOD');
+    const verrou = async (key: string, value: string, ttl?: number) => {
+      await faire(m);
+      return m.deps.cache.setnx(key, value, ttl);
+    };
+    expect(await life.snapshot({ ...m.deps, cache: { ...m.deps.cache, setnx: verrou } }, ANNA)).toEqual({ items: [] });
+    expect(await m.depuis(() => life.reconcile(m.deps, PERSONNE))).toEqual([efface(BRUNO)]);
   });
 
   it('un canal en panne ne perd pas l’état rangé', async () => {

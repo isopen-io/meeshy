@@ -98,6 +98,7 @@
     <string name="kernel_journal_other">حدث آخر</string>
     <string name="kernel_journal_paused">تم إيقاف الـ Kernel مؤقتًا</string>
     <string name="kernel_keep_action">إضافة إلى Kernel</string>
+    <string name="kernel_keep_adding">جارٍ الإضافة إلى Kernel…</string>
     <string name="kernel_keep_done">حُفظ في %1$s</string>
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
     <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>

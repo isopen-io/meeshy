@@ -42,7 +42,6 @@ Définitions de types TypeScript et schémas OpenAPI pour la validation.
 
 **Utilitaires**:
 - `getUserId(request)` - Extrait l'ID utilisateur
-- `isAdmin(request)` - Vérifie si l'utilisateur est admin
 
 ### `translation.ts`
 Routes pour la traduction et la transcription audio.

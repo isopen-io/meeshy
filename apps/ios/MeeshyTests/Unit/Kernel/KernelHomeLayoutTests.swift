@@ -608,11 +608,12 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_unlockView_wrongCodeThenStatusReadFails_showsWrongAndTheRemainingAttempts() async throws {
         let (model, service) = try await Self.lockedModel()
         await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
-        await service.failStatusReads()
+        await service.hold(.unlockFinish)
         let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
         defer { screen.dismount() }
 
         try await Self.typeCode(on: screen)
+        await service.loseTheStatusOnceTheCodeHasLeft()
 
         let wrong = try XCTUnwrap(KernelUnlockView.warning(for: .wrong(Self.lockInfo(failures: 1))))
         let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
@@ -626,11 +627,12 @@ final class KernelHomeLayoutTests: XCTestCase {
         let (model, service) = try await Self.lockedModel()
         XCTAssertFalse(model.lockInfo.nextFailureDestroys)
         await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 9, before: 1, nextFailureDestroys: true))
-        await service.failStatusReads()
+        await service.hold(.unlockFinish)
         let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
         defer { screen.dismount() }
 
         try await Self.typeCode(on: screen)
+        await service.loseTheStatusOnceTheCodeHasLeft()
 
         let warned = await Self.waitUntil { screen.node(KernelFinalWarningView.identifier) != nil }
         XCTAssertTrue(warned, "le dernier avertissement manque : \(screen.identifiers)")
@@ -641,10 +643,11 @@ final class KernelHomeLayoutTests: XCTestCase {
     func test_unlockView_afterAFailure_aSuccessfulReread_dropsTheStaleRemainingLine() async throws {
         let (model, service) = try await Self.lockedModel()
         await service.rejectNextUnlock(with: try Self.unlockFailure(failures: 1, before: 2, nextFailureDestroys: false))
-        await service.failStatusReads()
+        await service.hold(.unlockFinish)
         let screen = RenderedScreen(UnlockHarness(model: model), hostSafeArea: false)
         defer { screen.dismount() }
         try await Self.typeCode(on: screen)
+        await service.loseTheStatusOnceTheCodeHasLeft()
         let remaining = try XCTUnwrap(KernelUnlockView.remaining(Self.served(failures: 1, before: 2)))
         let failed = await Self.waitUntil { screen.says(remaining) }
         XCTAssertTrue(failed)

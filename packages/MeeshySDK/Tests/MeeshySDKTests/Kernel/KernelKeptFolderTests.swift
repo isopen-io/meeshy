@@ -280,6 +280,34 @@ struct KernelKeptFolderTests {
         #expect(entries.map { $0.summary == .unreadable } == [false, true, false, false, false])
     }
 
+    @Test("chaque ligne lisible dit son objet et sa marque ; un octet douteux ôte l'objet, jamais la ligne")
+    func objects() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        guard case .ready(let link) = KernelKeptDraft.compose(KernelKeptLink(.post(id: "p1", type: "REEL"), keptAt: "2026-12-25T10:00:00.000Z"), account: "me") else {
+            Issue.record("refusé")
+            return
+        }
+        let itemKey = try #require(draft.body).itemKey, json = try #require(draft.body).manifestJSON
+        _ = try await folder.keep(draft) { nil }
+        _ = try await folder.keep(link) { nil }
+        let entries = try await folder.page(preferredLanguages: []).entries
+        let listed = try #require(entries.last?.object).version, kept = try #require(draft.object).version
+        #expect(listed.isSame(as: kept))
+        #expect(entries.map(\.object) == [link.object, draft.object])
+        #expect(entries.map { $0.object?.mark } == [.held, .held])
+
+        let doubtful = try KernelCrypto.sealManifestJSON(json.dropLast() + Data(#","plus":""#.utf8) + [0xFF] + Data(#""}"#.utf8), dek: itemKey)
+        await gateway.serve { row in
+            KernelKeptRow(id: row.id, clientItemId: row.clientItemId, partCount: row.partCount, encryptedManifest: row.id == "k0" ? doubtful : "AAAA",
+                          wrappedDek: row.wrappedDek, createdAt: row.createdAt)
+        }
+        let after = try await folder.page(preferredLanguages: []).entries
+        #expect(after.allSatisfy { $0.object == nil })
+        #expect(after.map(\.summary) == [.unreadable, entries[1].summary])
+    }
+
     @Test("un élément servi à la place d'un autre est illisible")
     func swapped() async throws {
         let gateway = FakeKeptGateway()
@@ -663,5 +691,65 @@ struct KernelKeptFolderTests {
         for rank in 0..<2 { _ = try await folder.keep(KeptSample.draft(KeptSample.message("n\(rank)"))) { nil } }
         await gateway.failDeletes(1)
         #expect(await folder.withdraw(due: ["k0", "k1", "parti"]) == ["k1", "parti"])
+    }
+
+    // MARK: Reconnaître (#26486)
+
+    private func isCopy(_ kept: KernelKeptMessage, _ files: [Data] = [], of draft: KernelKeptDraft,
+                        after change: (FakeKeptGateway) async -> Void = { _ in }) async throws -> Bool {
+        let gateway = FakeKeptGateway(), folder = try await folder(gateway)
+        _ = try await folder.keep(KeptSample.draft(kept, files: files)) { nil }
+        let entry = try #require(try await folder.page(preferredLanguages: []).entries.first)
+        await change(gateway)
+        return await folder.isCopy(entry, of: draft)
+    }
+
+    @Test("la même garde, à un autre instant, est une copie")
+    func sameContents() async throws {
+        let photo = Data((0..<3_000).map { UInt8(truncatingIfNeeded: $0 * 7) })
+        let message = KeptSample.message(pieces: [KeptSample.piece("a.jpg")])
+        var later = message
+        later.keptAt = "2026-12-25T10:00:00.000Z"
+        #expect(try await isCopy(message, [photo], of: KeptSample.draft(later, files: [photo])))
+    }
+
+    @Test("une pièce de même taille et d'autres octets, un autre nom d'auteur ou une autre traduction : pas une copie")
+    func forgedContents() async throws {
+        let photo = Data(repeating: 1, count: 3_000)
+        var forged = photo
+        forged[2_999] = 2
+        let message = KeptSample.message(pieces: [KeptSample.piece("a.jpg")])
+        let draft = try KeptSample.draft(message, files: [photo])
+        #expect(try await !isCopy(message, [forged], of: draft))
+
+        var renamed = message
+        renamed.author = KernelKeptAuthor(displayName: "Bintou", userId: message.author.userId)
+        #expect(try await !isCopy(renamed, [photo], of: draft))
+
+        var translated = message
+        translated.text = KernelKeptText(content: "Bonjour", language: "fr", translations: [.init(language: "en", text: "Goodbye")])
+        #expect(try await !isCopy(translated, [photo], of: draft))
+    }
+
+    /// Elle ne change ni le corps, ni les octets, ni le nombre de parts : la pièce, elle, ne s'ouvrirait plus.
+    @Test("une taille mensongère au manifeste, un champ ajouté : pas une copie")
+    func forgedManifest() throws {
+        let json = try #require(KeptSample.draft(KeptSample.message(pieces: [KeptSample.piece("a.jpg")]), files: [Data(repeating: 1, count: 3_000)]).body).manifestJSON
+        func changed(_ old: String, _ new: String) throws -> Data {
+            let text = String(decoding: json, as: UTF8.self)
+            try #require(text.contains(old))
+            return Data(text.replacing(old, with: new, maxReplacements: 1).utf8)
+        }
+        #expect(KernelKept.isSame(json, as: json))
+        #expect(try !KernelKept.isSame(changed("\"plainSize\":65536", "\"plainSize\":65535"), as: json))
+        #expect(try !KernelKept.isSame(changed("\"kind\":\"message\"", "\"kind\":\"message\",\"plus\":1"), as: json))
+    }
+
+    @Test("un contenu qui ne se relit pas, ou un brouillon jeté : pas une copie")
+    func unreadContents() async throws {
+        #expect(try await !isCopy(KeptSample.message(), of: KeptSample.draft()) { await $0.dropParts() })
+        let discarded = try KeptSample.draft()
+        discarded.discard()
+        #expect(try await !isCopy(KeptSample.message(), of: discarded))
     }
 }

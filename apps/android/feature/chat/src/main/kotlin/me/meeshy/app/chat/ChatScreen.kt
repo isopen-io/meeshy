@@ -113,6 +113,7 @@ fun ChatScreen(
     val pendingPlace by viewModel.pendingPlace.collectAsStateWithLifecycle()
     val pendingTray = remember(viewModel) { viewModel.controllers.find<ComposerTrayController>() }
     val pending by (pendingTray?.state ?: NO_PENDING).collectAsStateWithLifecycle()
+    ChatTrayCaptureShield(pending)
     val headerController = remember(viewModel) { viewModel.controllers.find<ChatHeaderController>() }
     val header by (headerController?.state ?: NO_HEADER).collectAsStateWithLifecycle()
     val selectionController = remember(viewModel) { viewModel.controllers.find<MessageSelectionController>() }
@@ -134,6 +135,7 @@ fun ChatScreen(
             state = modeState,
             select = { readingModeController?.select(it) },
             resetToAuto = { readingModeController?.resetToAuto() },
+            leaveEmptySummary = { readingModeController?.leaveEmptySummary() },
             summary = summaryBinding,
         )
     }

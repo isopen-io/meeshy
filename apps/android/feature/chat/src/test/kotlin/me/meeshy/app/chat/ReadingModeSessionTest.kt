@@ -71,6 +71,28 @@ class ReadingModeSessionTest {
     }
 
     @Test
+    fun `an empty Living Summary gives way to the thread and writes no choice`() {
+        for (sticky in listOf(null, SUMMARY)) {
+            val store = MemoryStore().apply { setMode(sticky, "c1", me) }
+            val session = open(store, unread = 40)
+            assertThat(session.state.value.mode).isEqualTo(SUMMARY)
+
+            session.leaveEmptySummary()
+
+            assertThat(session.state.value.mode).isEqualTo(SCRIPT)
+            assertThat(store.mode("c1", me)).isEqualTo(sticky)
+        }
+    }
+
+    @Test
+    fun `leaving an empty Living Summary changes nothing in another mode`() {
+        val session = open(MemoryStore().apply { setMode(FOCAL, "c1", me) })
+        val before = session.state.value
+        session.leaveEmptySummary()
+        assertThat(session.state.value).isEqualTo(before)
+    }
+
+    @Test
     fun `too many unread messages open in the Living Summary, which is rendered`() {
         val state = open(MemoryStore(), unread = 40).state.value
         assertThat(state.decision).isEqualTo(OrchestratorDecision(SUMMARY, OrchestratorDecisionReason.UNREAD_OVER_CAP))

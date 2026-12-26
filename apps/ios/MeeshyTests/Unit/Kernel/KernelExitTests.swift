@@ -1,3 +1,4 @@
+import MeeshySDK
 import XCTest
 import UIKit
 @testable import Meeshy
@@ -259,5 +260,91 @@ final class KernelIncomingNameTests: XCTestCase {
         XCTAssertEqual(KernelIncomingName.free("contrat.pdf", taken: ["contrat.pdf"]), "contrat (2).pdf")
         XCTAssertEqual(KernelIncomingName.free("Document 2026-12-07 16.33.12", taken: ["Document 2026-12-07 16.33.12"]),
                        "Document 2026-12-07 16.33.12 (2)")
+    }
+
+    // MARK: - Un nom fabriqué par une app ne se montre pas
+
+    private let technical = "compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.mp4"
+
+    func test_chosen_dropsTheNamesAnAppMadeUp_andKeepsTheOnesAPersonChose() {
+        let uuid = "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0"
+        for (name, mime) in [(technical, "video/mp4"), ("\(uuid).jpg", "image/jpeg"), ("video-\(uuid.lowercased()).mov", "video/quicktime"),
+                             ("\(uuid).pdf", "application/pdf"), ("6b2d833944d0c1e157d13f2c.mp4", "video/mp4"), ("", "image/png")] {
+            XCTAssertNil(KernelIncomingName.chosen(name, mimeType: mime), name)
+        }
+        for (name, mime) in [("Vacances.mp4", "video/mp4"), ("IMG_0111.jpeg", "image/jpeg"), ("contrat-\(uuid).pdf", "application/pdf"),
+                             ("20261225.jpg", "image/jpeg")] {
+            XCTAssertEqual(KernelIncomingName.chosen(name, mimeType: mime), name)
+        }
+        XCTAssertEqual(KernelIncomingName.chosen("file_\(uuid)_plage.jpg", mimeType: "image/jpeg"), "plage.jpg", "le nom choisi que porte une copie")
+    }
+
+    func test_shownName_ofAnElementAlreadyKept_saysItsKindAndItsInstant() {
+        let kept = KernelManifest(name: technical, mimeType: "video/mp4", plainSize: 1, addedAt: instant)
+        XCTAssertEqual(kept.shownName, KernelIncomingName.libraryItem(mimeType: "video/mp4", fileExtension: "mp4", at: instant, taken: []))
+        XCTAssertEqual(KernelManifest(name: "Vacances.mp4", mimeType: "video/mp4", plainSize: 1, addedAt: instant).shownName, "Vacances.mp4")
+    }
+
+    /// La vidéo d'une conversation, ou celle qui attend dans la zone de saisie : elle entre déjà sous un nom lisible.
+    func test_keeping_neverSealsATechnicalName() {
+        let readable = KernelIncomingName.libraryItem(mimeType: "video/mp4", fileExtension: "mp4", at: instant, taken: [])
+        let fromMessage = KernelIncoming.fromConversation(Data([1]), kind: .video, declaredMimeType: "video/mp4", suggestedName: technical,
+                                                          fileExtension: "mp4", source: .conversation, at: instant)
+        let pending = KernelIncoming.fromLocalFile(
+            Data([1]), file: KernelLocalFile(url: URL(fileURLWithPath: "/tmp/\(technical)"), name: technical, mimeType: "video/mp4"), at: instant)
+        XCTAssertEqual(fromMessage.name, readable)
+        XCTAssertEqual(pending.name, readable)
+    }
+}
+
+/// **Choisir dans le Kernel et le voir partir** (#22931) : la sélection s'envoie d'un geste, et l'hôte montre sa zone.
+@MainActor
+final class KernelSendFromPanelTests: XCTestCase {
+
+    private final class Host {
+        var events: [KernelPickEvent] = []
+        var reveals = 0
+        nonisolated deinit {}
+    }
+
+    private func opened() async throws -> KernelVaultModel {
+        let model = try await KernelPhone(KernelGatewayDouble()).openKernel()
+        for name in ["plage.jpg", "compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.jpg", "chat.jpg"] {
+            _ = await model.add(KernelIncoming(data: Data(name.utf8), name: name, mimeType: "image/jpeg", category: .image, source: nil))
+        }
+        return model
+    }
+
+    func test_sendingASelection_announcesEveryPiece_underAReadableName_andRevealsTheBarOnce() async throws {
+        let model = try await opened()
+        let host = Host()
+        let names = try XCTUnwrap(model.entries[.image]).map(\.manifest.shownName)
+        let screen = RenderedScreen(
+            KernelHomeView(model: model, mode: .pick { host.events.append($0) }, onExit: {})
+                .environment(\.composerPanelRevealBar) { host.reveals += 1 },
+            size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.perform(action: KernelHomeCopy.select, on: names[0]), "\(screen.labels)")
+        for name in names.dropFirst() { XCTAssertTrue(screen.activate(labeled: name)) }
+        XCTAssertEqual(host.reveals, 0, "cocher ne bouge pas le panneau")
+        XCTAssertTrue(screen.activate(labeled: ComposerAddPanelVerbLaw.Action.send(count: 3).title))
+
+        XCTAssertEqual(host.reveals, 1)
+        let started = host.events.compactMap { event -> String? in
+            guard case .started(let start) = event else { return nil }
+            return start.name
+        }
+        XCTAssertEqual(started, names)
+        for _ in 0..<100 where delivered(host).count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(Set(delivered(host)), Set(names))
+        XCTAssertFalse(names.contains { $0.contains("compressed_") })
+    }
+
+    private func delivered(_ host: Host) -> [String] {
+        host.events.compactMap { event in
+            guard case .delivered(_, let item) = event else { return nil }
+            return item.name
+        }
     }
 }

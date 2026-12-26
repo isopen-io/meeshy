@@ -1,5 +1,7 @@
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
+import { conversationListMemory } from './conversation-list-memory';
+
 /**
  * LA MÉMOIRE DU REPLI, PAR CONVERSATION (#16341, demande porteur 2026-11-05).
  * Une conversation dont on a replié la barre la retrouve repliée en y
@@ -16,29 +18,9 @@ export type ComposerFoldMemory = {
   readonly remember: (conversationId: string, folded: boolean) => void;
 };
 
-function readFolded(storage: SafeStorage): readonly string[] {
-  try {
-    const parsed: unknown = JSON.parse(storage.getItem(KEY) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 export function composerFoldMemory(storage: SafeStorage = safeLocalStorage()): ComposerFoldMemory {
-  return {
-    isFolded: (conversationId) => readFolded(storage).includes(conversationId),
-    remember: (conversationId, folded) => {
-      const others = readFolded(storage).filter((entry) => entry !== conversationId);
-      const next = (folded ? [...others, conversationId] : others).slice(-CAP);
-      try {
-        if (next.length === 0) storage.removeItem(KEY);
-        else storage.setItem(KEY, JSON.stringify(next));
-      } catch {
-        return;
-      }
-    },
-  };
+  const folded = conversationListMemory({ storage, key: KEY, cap: CAP });
+  return { isFolded: folded.has, remember: folded.remember };
 }
 
 let shared: ComposerFoldMemory | null = null;

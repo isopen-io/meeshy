@@ -74,6 +74,7 @@ function mount(initial: {
   readonly conversation: Conversation | undefined;
   readonly isAnonymous?: boolean;
   readonly backend?: ReturnType<typeof fakeStorage>;
+  readonly nothingToSummarize?: boolean;
 }): {
   readonly rerender: (next: { readonly conversation: Conversation | undefined; readonly isAnonymous?: boolean }) => void;
   readonly state: () => ThreadReadingModeState;
@@ -88,7 +89,7 @@ function mount(initial: {
   let captured!: ThreadReadingModeState;
 
   function Harness(props: { readonly conversation: Conversation | undefined; readonly isAnonymous: boolean }) {
-    captured = useThreadReadingMode({ store, scope: 'u_v1', conversation: props.conversation, isAnonymous: props.isAnonymous });
+    captured = useThreadReadingMode({ store, scope: 'u_v1', conversation: props.conversation, isAnonymous: props.isAnonymous, nothingToSummarize: initial.nothingToSummarize ?? false });
     return null;
   }
 
@@ -115,6 +116,18 @@ describe('useThreadReadingMode — orchestration du mode de lecture (#7429, extr
     const summaryRow = state().readingMenuRows.find((row) => row.mode === 'summary');
     expect(summaryRow?.isAvailable).toBe(false);
     expect(state().readingDecision.mode).not.toBe('summary');
+  });
+
+  test('rien à résumer : le fil s’ouvre, sans écrire de choix — même quand le Résumé est choisi (#26569)', () => {
+    const conversation = conversationOf({ unreadCount: 30 });
+    expect(mount({ conversation }).state().readingDecision.mode).toBe('summary');
+    act(() => root.unmount());
+
+    const { state } = mount({ conversation, nothingToSummarize: true });
+    expect(state().readingDecision).toEqual({ mode: 'script', reason: 'unread-over-cap' });
+
+    act(() => state().selectReadingMode('summary'));
+    expect(state().readingDecision).toEqual({ mode: 'script', reason: 'sticky' });
   });
 
   test('le sticky gagne, et `isAuto` (readingDecision.reason !== \'sticky\') le dit', () => {

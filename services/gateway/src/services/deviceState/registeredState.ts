@@ -40,8 +40,6 @@ export type RegisteredStateRule<Db extends object, Cache, Stored extends Registe
   readonly cleared: (emitterId: string) => ServerEmitArgs;
   /** Quand rien n'est servable au rejeu : l'état disparaît, ou il se tait jusqu'à son expiration. */
   readonly unservable: 'drop' | 'keep';
-  /** À la reconnexion, relire `open` sous le verrou avant de servir. */
-  readonly snapshotRereadsOpen?: true;
 };
 
 export function registeredStateRelay<Db extends object, Cache, Stored extends Registered, State>(rule: RegisteredStateRule<Db, Cache, Stored, State>) {
@@ -131,7 +129,6 @@ export function registeredStateRelay<Db extends object, Cache, Stored extends Re
       const stored = await readLive(deps, emitterId);
       const state = stored === null ? null : rule.served(emitterId, stored, deps.now());
       if (stored === null || state === null) return null;
-      if (rule.snapshotRereadsOpen && !(await rule.open(deps.prisma, emitterId, nowDate(deps)))) return null;
       if (!(await allowedAmong(deps, emitterId, [readerId])).has(readerId)) return null;
       if (!stored.servedTo.includes(readerId)) await rule.store(deps.cache, emitterId, { ...stored, servedTo: [...stored.servedTo, readerId] }, deps.now());
       return state;

@@ -21,13 +21,16 @@ public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPriv
     public let summary: Summary
     /// Ajouté sans code : le détail le dit.
     public let isDeposit: Bool
+    /// Son objet, sa version et sa marque ; `nil` si rien ne les dit : illisible, plus récent, écriture douteuse.
+    public let object: KernelObjectReading?
     let clientItemId: String
 
-    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false) {
+    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false, object: KernelObjectReading? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.summary = summary
         self.isDeposit = isDeposit
+        self.object = object
         self.clientItemId = clientItemId
     }
 }
@@ -296,14 +299,19 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Une page, de la plus récente à la plus ancienne. `preferredLanguages` : le prisme du lecteur, ordonné.
     public func page(after cursor: String? = nil, preferredLanguages: [String]) async throws -> KernelKeptPage {
         let rows = try await service.keptItems(cursor: cursor, session: session)
-        let entries = rows.items.map { row in
-            KernelKeptEntry(id: row.id, createdAt: row.createdAt,
-                            summary: Self.summary(of: reading(row), preferredLanguages), clientItemId: row.clientItemId,
-                            isDeposit: row.isDeposit)
-        }
+        let entries = await entries(of: rows.items, preferredLanguages)
         try await stayInside()
         if let cursor, rows.nextCursor == cursor { throw CursorRepeated() }
         return KernelKeptPage(entries: entries, nextCursor: rows.nextCursor)
+    }
+
+    /// Hors du fil de l'appelant : la loi relit chaque manifeste entier.
+    @concurrent private func entries(of rows: [KernelKeptRow], _ preferredLanguages: [String]) async -> [KernelKeptEntry] {
+        rows.map { row in
+            let (reading, object) = manifest(of: row).map { KernelKept.open($0, partCount: row.partCount) } ?? (.unreadable, nil)
+            return KernelKeptEntry(id: row.id, createdAt: row.createdAt, summary: Self.summary(of: reading, preferredLanguages),
+                                   clientItemId: row.clientItemId, isDeposit: row.isDeposit, object: object)
+        }
     }
 
     private static func summary(of reading: KernelKeptReading, _ preferredLanguages: [String]) -> KernelKeptEntry.Summary {
@@ -320,17 +328,15 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         }
     }
 
-    /// Une clé, un manifeste ou un corps refusés : illisible.
-    private func reading(_ row: KernelKeptRow) -> KernelKeptReading {
-        guard let dek = try? KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey),
-              let json = try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: dek) else { return .unreadable }
-        return KernelKept.read(json, partCount: row.partCount)
+    /// `nil` : une clé ou un manifeste refusés, l'élément est illisible.
+    private func manifest(of row: KernelKeptRow) -> Data? {
+        (try? KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey)).flatMap { try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: $0) }
     }
 
     /// Relit l'élément entier. Une ligne servie pour un AUTRE élément est illisible.
     public func open(_ entry: KernelKeptEntry) async throws -> KernelKeptOpening {
         let row = try await service.keptItem(id: entry.id, session: session)
-        let reading = reading(row)
+        let reading = manifest(of: row).map { KernelKept.read($0, partCount: row.partCount) } ?? .unreadable
         try await stayInside()
         guard row.id == entry.id, row.clientItemId == entry.clientItemId else { return .unreadable }
         switch reading {
@@ -363,6 +369,42 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
             try await sink(plain.subdata(in: max(start, base) - base..<min(end, base + plain.count) - base))
             progress(Double(part - parts.lowerBound + 1) / Double(parts.count))
         }
+    }
+
+    // MARK: Reconnaître
+
+    /// `entry` est-elle ce que `draft` garderait, à la date de garde près ? Qui ajoute sans code ne s'authentifie pas : sous le bon
+    /// identifiant, une ligne peut porter un autre nom d'auteur ou d'autres octets. Son manifeste et tout son contenu se relisent donc. Un
+    /// écart, un doute, un échec ou plus de `KernelObject.comparedUpTo` : non.
+    @concurrent public func isCopy(_ entry: KernelKeptEntry, of draft: KernelKeptDraft) async -> Bool {
+        guard let body = draft.body, let object = draft.object, body.content.size <= KernelObject.comparedUpTo else { return false }
+        do {
+            let row = try await service.keptItem(id: entry.id, session: session)
+            try await stayInside()
+            guard row.id == entry.id, row.clientItemId == entry.clientItemId, let json = manifest(of: row),
+                  KernelKept.open(json, partCount: row.partCount).object?.object == object.object,
+                  KernelKept.isSame(json, as: body.manifestJSON) else { return false }
+            return try await holds(body.content, row)
+        } catch {
+            return false
+        }
+    }
+
+    /// Le contenu de `row`, part après part, est-il `content` à l'octet près ?
+    @concurrent private func holds(_ content: KernelKeptContent, _ row: KernelKeptRow) async throws -> Bool {
+        let dek = try KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey)
+        let partBytes = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        let count = KernelCrypto.partCount(plainSize: content.size)
+        guard row.partCount == count else { return false }
+        for part in 0..<count {
+            try await stayInside()
+            let sealed = try await service.downloadPart(itemId: row.id, index: part, session: session)
+            let start = part * partBytes
+            guard try KernelCrypto.openPart(sealed, part: part, partCount: count, dek: dek)
+                == content.read(offset: start, length: min(partBytes, content.size - start)) else { return false }
+        }
+        try await stayInside()
+        return true
     }
 
     // MARK: Supprimer

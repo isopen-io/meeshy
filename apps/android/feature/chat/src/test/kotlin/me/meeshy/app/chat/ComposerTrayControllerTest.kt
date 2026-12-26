@@ -414,6 +414,7 @@ class ComposerTrayControllerTest {
 
         r.tray.release(batch)
         assertThat(plain).isEqualTo(ByteArray(3))
+        assertThat(batch.items.single().held?.readThumbnail { it.toList() }).isNull()
     }
 
     @Test
@@ -474,7 +475,7 @@ class ComposerTrayControllerTest {
         val r = rig()
 
         r.startKernelPiece()
-        assertThat(r.tray.state.value.items.single().held?.thumbnail).isEqualTo(byteArrayOf(9))
+        assertThat(r.tray.state.value.items.single().held?.readThumbnail { it.toList() }).containsExactly(9.toByte())
         assertThat(r.tray.state.value.items.single().progress).isEqualTo(0f)
 
         r.tray.receive(KernelPickEvent.Progressed("k1", 0.45))
