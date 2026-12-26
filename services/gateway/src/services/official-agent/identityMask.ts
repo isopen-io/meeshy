@@ -5,8 +5,10 @@
  * jetons, la réponse revient avec les mêmes, et la passerelle les remet. La table vit le temps
  * d'une réponse, en mémoire ; elle ne s'écrit nulle part.
  *
- * C'est de la PSEUDONYMISATION : un nom inconnu du carnet, glissé dans une phrase, peut passer.
- * Dans le doute, on masque trop plutôt que pas assez.
+ * C'est de la PSEUDONYMISATION : un nom inconnu du carnet peut passer, comme un prénom qui est
+ * aussi un mot courant (« Mia », « Li ») écrit sans majuscule. Dans le doute, on masque.
+ *
+ * Un message vient de n'importe qui : chaque motif est BORNÉ, aucun ne relit le texte à l'infini.
  */
 type TokenKind = 'P' | 'T' | 'E' | 'L';
 
@@ -20,16 +22,22 @@ export type IdentityMask = {
 };
 
 const TOKEN = /\[([PTEL])(\d{1,4})\]/g;
-const EMAIL = /[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]*[\p{L}\p{N}]/gu;
+const EMAIL = /[^\s@<>()[\],;:"]{1,64}@(?:[^\s@<>()[\],;:".]{1,63}\.){1,8}[^\s@<>()[\],;:".]{0,62}[\p{L}\p{N}]/gu;
 const SCHEME_LINK = /(?:(?<![\p{L}\p{N}])[a-z][a-z0-9+.-]{1,20}:\/\/|(?<![\p{L}\p{N}.])www\.)[^\s<>"]+/giu;
 const BARE_LINK =
   /(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.){1,5}(?:com|net|org|info|fr|me|io|app|co|cm|ci|ga|cd|sn|ma|be|ch|ca|uk|de|es|it|pt|eu|us|br|cn|jp|dev|ai|tv|gg|ly|link|site|shop|online|xyz)(?![\p{L}\p{N}-])(?:\/[^\s<>"]*)?/gu;
-const PHONE = /(?<![\p{L}\p{N}])\(?\+?\(?\p{Nd}[\p{Nd}\s().\-\u00A0\u202F]{5,28}\p{Nd}(?![\p{L}\p{N}])/gu;
+const PHONE = /(?<![\p{L}\p{N}])\(?\+?\(?\p{Nd}[\p{Nd}\s()./\u00B7\u2010-\u2015\u2212-]{5,28}\p{Nd}(?![\p{L}\p{N}])/gu;
 const HANDLE = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_][\p{L}\p{N}_.-]{1,40}/gu;
-const WORD = /[\p{L}\p{M}\p{N}_]+/gu;
-const BETWEEN_WORDS = /^[\s\u00A0'’.-]{1,3}$/u;
+const WORD = /[\p{L}\p{M}\p{N}]+/gu;
+const BETWEEN_WORDS = /^[\s_'’.-]{1,3}$/u;
 const TRAILING_PUNCTUATION = /[.,;:!?…)\]}»"'’]+$/u;
-const DATE = /^(?:\d{4}[.\-\s]\d{1,2}[.\-\s]\d{1,2}(?:\s\d{1,2})?|\d{1,2}[.\-\s]\d{1,2}[.\-\s]\d{4}(?:\s\d{1,2})?)$/;
+const ONE_DATE = String.raw`(?:\d{4}[.\-\s/]\d{1,2}[.\-\s/]\d{1,2}|\d{1,2}[.\-\s/]\d{1,2}[.\-\s/]\d{4})(?:\s\d{1,2})?`;
+const DATES = new RegExp(`^${ONE_DATE}(?:\\s?[-–/]\\s?${ONE_DATE})?$`);
+const YEARS = /^(?:19|20)\d{2}\s?[-–/]\s?(?:19|20)\d{2}$/;
+/** Invisibles : elles coupent un nom sans que personne le voie. Celle qui assemble un émoji reste. */
+const INVISIBLE = /[\u00AD\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|(?<=[\p{L}\p{Nd}])\u200D|\u200D(?=[\p{L}\p{Nd}])/gu;
+/** « et », « à », « avec », « comme », « donc » s'écrivent collés au nom arabe qui suit. */
+const ARABIC_PARTICLE = /^[وفبلك]\p{M}*(?=\p{Script=Arabic}{3})/u;
 const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Khmer}\p{Script=Lao}\p{Script=Myanmar}]/u;
 
 const ABOUT_SOMEONE =
@@ -54,6 +62,15 @@ const COMMON_WORDS = new Set(
   ).split(' ').map((word) => folded(word)),
 );
 
+/** Des mots d'un carnet qui, seuls, ne nomment personne, même avec une majuscule : « Le Boucher », « Tonton Paul ». */
+const NEVER_ALONE = new Set(
+  (
+    'le la les un une des du de au aux et ou en mon ma mes ton ta tes sa ses notre votre nos vos leur leurs the an of and my your his her our their el los las mi tu su il lo gli der die mein meine os as meu minha ' +
+    'mama maman mamie papa papi papy tonton tata tantie tante oncle frere soeur pere mere cousin cousine mom mum dad daddy uncle aunt aunty brother sister ' +
+    'bonjour salut merci oui non hello hi thanks yes no hola gracias ola obrigado ciao grazie hallo danke dr pr mr mrs ms mme mlle st'
+  ).split(' '),
+);
+
 function folded(word: string): string {
   return word.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
 }
@@ -66,43 +83,67 @@ const wordsOf = (text: string): readonly (Span & { readonly folded: string; read
     written: match[0],
   }));
 
-type NameIndex = {
-  readonly byFirstWord: Map<string, (readonly string[])[]>;
-  readonly unspaced: Set<string>;
-};
+/** Un nom se lit mot à mot dans cet arbre : cinq mille « Marie » ne coûtent pas plus qu'une. */
+type NameNode = { readonly next: Map<string, NameNode>; ends: 'always' | 'capitalised' | null };
+type NameIndex = { readonly root: NameNode; readonly unspaced: Set<string> };
 
-function learnSequence(index: NameIndex, sequence: readonly string[]): void {
-  const [first] = sequence;
-  if (first === undefined) return;
-  const known = index.byFirstWord.get(first) ?? [];
-  if (known.some((other) => other.length === sequence.length && other.every((word, i) => word === sequence[i]))) return;
-  index.byFirstWord.set(first, [...known, sequence].sort((a, b) => b.length - a.length));
+const emptyNode = (): NameNode => ({ next: new Map(), ends: null });
+
+const startsLikeAName = (written: string): boolean => /^[\p{Lu}\p{Lt}\p{Lo}]/u.test(written);
+
+function learnSequence({ root }: NameIndex, sequence: readonly string[], ends: 'always' | 'capitalised'): void {
+  const last = sequence.reduce<NameNode>((node, word) => {
+    const known = node.next.get(word) ?? emptyNode();
+    node.next.set(word, known);
+    return known;
+  }, root);
+  if (last !== root) last.ends = last.ends === 'always' ? 'always' : ends;
 }
 
-/** Le nom entier, puis chacun de ses mots : on dit « Zoé » de Zoé Mbarga. */
+/**
+ * Le nom entier, puis chacun de ses mots : on dit « Zoé » de Zoé Mbarga. Un mot qui se lit aussi
+ * dans une phrase ordinaire (« Mia », « Li ») ne nomme quelqu'un qu'avec sa majuscule. Un pseudo
+ * à souligné se retient entier.
+ */
 function learnName(index: NameIndex, name: string): void {
   const trimmed = name.trim();
   if (UNSPACED_SCRIPT.test(trimmed) && [...trimmed].length >= 2) index.unspaced.add(trimmed);
   const words = wordsOf(trimmed).map((word) => word.folded).slice(0, NAME_WORDS_MAX);
-  if (words.length > 1) learnSequence(index, words);
-  const speaking = words.filter((word) => word.length >= (words.length > 1 ? 3 : 2) && !COMMON_WORDS.has(word) && !/^\p{Nd}+$/u.test(word));
-  for (const word of speaking) learnSequence(index, [word]);
+  if (words.length > 1) learnSequence(index, words, 'always');
+  if (words.length > 1 && trimmed.includes('_') && !/\s/u.test(trimmed)) return;
+  for (const word of words) {
+    if (word.length < 2 || NEVER_ALONE.has(word) || /^\p{Nd}+$/u.test(word)) continue;
+    const ordinary = COMMON_WORDS.has(word) || (words.length > 1 && word.length < 3);
+    learnSequence(index, [word], ordinary ? 'capitalised' : 'always');
+  }
+}
+
+type WrittenWord = ReturnType<typeof wordsOf>[number];
+
+/** Le plus long nom connu qui commence au mot `from` : son dernier rang, ou `null`. */
+function longestNameFrom({ root }: NameIndex, text: string, words: readonly WrittenWord[], from: number, first: string): number | null {
+  let node = root.next.get(first);
+  let last: number | null = null;
+  for (let at = from; node; at += 1) {
+    if (node.ends === 'always' || (node.ends === 'capitalised' && startsLikeAName(words[at]!.written))) last = at;
+    const following = words[at + 1];
+    if (!following || !BETWEEN_WORDS.test(text.slice(words[at]!.end, following.start))) break;
+    node = node.next.get(following.folded);
+  }
+  return last;
 }
 
 const knownNameSpans = (index: NameIndex) => (text: string): readonly Span[] => {
   const words = wordsOf(text);
   const spans: Span[] = [];
   for (let i = 0; i < words.length; i += 1) {
-    const match = (index.byFirstWord.get(words[i]!.folded) ?? []).find((sequence) =>
-      sequence.every((word, offset) => {
-        const written = words[i + offset];
-        if (written?.folded !== word) return false;
-        return offset === 0 || BETWEEN_WORDS.test(text.slice(words[i + offset - 1]!.end, written.start));
-      }),
-    );
-    if (!match) continue;
-    spans.push({ start: words[i]!.start, end: words[i + match.length - 1]!.end });
-    i += match.length - 1;
+    const word = words[i]!;
+    const particle = ARABIC_PARTICLE.exec(word.written)?.[0].length ?? 0;
+    const whole = longestNameFrom(index, text, words, i, word.folded);
+    const last = whole ?? (particle > 0 ? longestNameFrom(index, text, words, i, folded(word.written.slice(particle))) : null);
+    if (last === null) continue;
+    spans.push({ start: word.start + (whole === null ? particle : 0), end: words[last]!.end });
+    i = last;
   }
   return spans;
 };
@@ -155,11 +196,11 @@ export const withoutLinks = (text: string): string =>
 
 const isPhone = (written: string): boolean => {
   const digits = written.match(/\p{Nd}/gu)?.length ?? 0;
-  return digits >= PHONE_DIGITS.min && digits <= PHONE_DIGITS.max && !DATE.test(written.trim());
+  return digits >= PHONE_DIGITS.min && digits <= PHONE_DIGITS.max && !DATES.test(written.trim()) && !YEARS.test(written.trim());
 };
 
 export function identityMask(names: readonly string[]): IdentityMask {
-  const index: NameIndex = { byFirstWord: new Map(), unspaced: new Set() };
+  const index: NameIndex = { root: emptyNode(), unspaced: new Set() };
   names.forEach((name) => learnName(index, name));
 
   const tokenByWritten = new Map<string, string>();
@@ -193,11 +234,9 @@ export function identityMask(names: readonly string[]): IdentityMask {
       return [...pieces, { text: segment.text.slice(spans.at(-1)?.end ?? 0), hidden: false }];
     });
 
-  const startsLikeAName = (written: string): boolean => /^[\p{Lu}\p{Lt}\p{Lo}]/u.test(written);
-
   return {
     hide: (text) => {
-      const typedTokens = pass([{ text, hidden: false }], 'P', patternSpans(TOKEN));
+      const typedTokens = pass([{ text: text.replace(INVISIBLE, ''), hidden: false }], 'P', patternSpans(TOKEN));
       const emails = pass(typedTokens, 'E', patternSpans(EMAIL));
       const links = pass(pass(emails, 'L', patternSpans(SCHEME_LINK, TRAILING_PUNCTUATION)), 'L', patternSpans(BARE_LINK, TRAILING_PUNCTUATION));
       const phones = pass(links, 'T', patternSpans(PHONE, null, isPhone));
