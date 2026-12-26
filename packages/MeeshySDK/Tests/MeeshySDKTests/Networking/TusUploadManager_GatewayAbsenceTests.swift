@@ -6,12 +6,14 @@ private final class TusAbsenceStub: URLProtocol {
     struct Exchange { let status: Int; let headers: [String: String]; let body: Data }
     nonisolated(unsafe) static var exchanges: [Exchange] = []
     nonisolated(unsafe) static var methods: [String] = []
+    nonisolated(unsafe) static var offsets: [String] = []
 
     override nonisolated class func canInit(with request: URLRequest) -> Bool { true }
     override nonisolated class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override nonisolated func startLoading() {
         Self.methods.append(request.httpMethod ?? "")
+        if let offset = request.value(forHTTPHeaderField: "Upload-Offset") { Self.offsets.append(offset) }
         let next = Self.exchanges.isEmpty ? Exchange(status: 500, headers: [:], body: Data()) : Self.exchanges.removeFirst()
         let response = HTTPURLResponse(url: request.url ?? URL(string: "https://stub.meeshy.test")!,
                                        statusCode: next.status, httpVersion: nil, headerFields: next.headers)!
@@ -32,6 +34,7 @@ final class TusUploadManager_GatewayAbsenceTests: XCTestCase {
         super.setUp()
         TusAbsenceStub.exchanges = []
         TusAbsenceStub.methods = []
+        TusAbsenceStub.offsets = []
     }
 
     func test_opening_answeredByTheProxy_saysTheServerIsUnreachable() async throws {
@@ -43,18 +46,62 @@ final class TusUploadManager_GatewayAbsenceTests: XCTestCase {
     }
 
     func test_sendingAPart_answeredByTheProxy_saysTheServerIsUnreachable_andResumesAtTheSamePlace() async throws {
+        for (status, body) in [(404, "404 page not found\n"), (503, "no available server\n")] {
+            let store = try Self.makeCheckpointStore()
+            let absent = TusAbsenceStub.Exchange(status: status, headers: [:], body: Data(body.utf8))
+            let file = try Self.makeFile()
+            defer { try? FileManager.default.removeItem(at: file) }
+
+            let first = await failure(of: file, store: store, after: [Self.opened, absent])
+            guard case MeeshyError.network(.serverUnreachable)? = first else { XCTFail("reçu \(String(describing: first))"); continue }
+            TusAbsenceStub.methods = []
+            _ = await failure(of: file, store: store, after: [absent])
+
+            XCTAssertEqual(TusAbsenceStub.methods, ["PATCH"], "la session ouverte sert encore : aucune seconde ouverture")
+        }
+    }
+
+    func test_sendingAPart_toASessionTheUploadServerForgot_opensAnother() async throws {
         let store = try Self.makeCheckpointStore()
-        let opened = TusAbsenceStub.Exchange(status: 201, headers: ["Location": "https://stub.meeshy.test/api/v1/uploads/a"], body: Data())
-        let absent = TusAbsenceStub.Exchange(status: 503, headers: [:], body: Data("no available server\n".utf8))
+        let forgotten = TusAbsenceStub.Exchange(
+            status: 404, headers: ["Tus-Resumable": "1.0.0"], body: Data("The file for this url was not found\n".utf8))
         let file = try Self.makeFile()
         defer { try? FileManager.default.removeItem(at: file) }
 
-        let first = await failure(of: file, store: store, after: [opened, absent])
-        guard case MeeshyError.network(.serverUnreachable)? = first else { return XCTFail("reçu \(String(describing: first))") }
+        let first = await failure(of: file, store: store, after: [Self.opened, forgotten])
+        XCTAssertTrue(first is TusResumeRetriableError, "reçu \(String(describing: first))")
         TusAbsenceStub.methods = []
-        _ = await failure(of: file, store: store, after: [absent])
+        _ = await failure(of: file, store: store, after: [Self.opened, forgotten])
 
-        XCTAssertEqual(TusAbsenceStub.methods, ["PATCH"], "la session ouverte sert encore : aucune seconde ouverture")
+        XCTAssertEqual(TusAbsenceStub.methods, ["POST", "PATCH"])
+    }
+
+    // MARK: - Une coupure en cours d'envoi (#26630)
+
+    func test_aPartCutByTheProxy_resumesAtTheLastByteReceived_withoutFailing() async throws {
+        let file = try Self.makeFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let error = await failure(of: file, store: try Self.makeCheckpointStore(), after: [
+            Self.opened, Self.cut, Self.held(20), Self.cut, Self.held(50), Self.finished,
+        ])
+
+        XCTAssertNil(error)
+        XCTAssertEqual(TusAbsenceStub.methods, ["POST", "PATCH", "HEAD", "PATCH", "HEAD", "PATCH"])
+        XCTAssertEqual(TusAbsenceStub.offsets, ["0", "20", "50"])
+    }
+
+    func test_aPartCutBeforeAnyByte_countsAsAFailure_andKeepsItsPlace() async throws {
+        let store = try Self.makeCheckpointStore()
+        let file = try Self.makeFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let error = await failure(of: file, store: store, after: [Self.opened, Self.cut, Self.held(20), Self.cut, Self.held(20)])
+        XCTAssertEqual((error as? URLError)?.code, .badServerResponse)
+        TusAbsenceStub.offsets = []
+        _ = await failure(of: file, store: store, after: [Self.finished])
+
+        XCTAssertEqual(TusAbsenceStub.offsets, ["20"])
     }
 
     func test_opening_refusedByTheGateway_isNotAnAbsence() async throws {
@@ -65,6 +112,18 @@ final class TusUploadManager_GatewayAbsenceTests: XCTestCase {
     }
 
     // MARK: - Fabrique
+
+    private static let opened = TusAbsenceStub.Exchange(
+        status: 201, headers: ["Location": "https://stub.meeshy.test/api/v1/uploads/a"], body: Data())
+    private static let cut = TusAbsenceStub.Exchange(status: 502, headers: [:], body: Data("Bad Gateway".utf8))
+    private static let finished = TusAbsenceStub.Exchange(status: 200, headers: ["Tus-Resumable": "1.0.0"], body: Data("""
+        {"success":true,"data":{"attachment":{"id":"att","fileName":"a.m4a","mimeType":"audio/mp4",\
+        "fileSize":64,"fileUrl":"https://stub.meeshy.test/a.m4a"}}}
+        """.utf8))
+
+    private static func held(_ offset: Int) -> TusAbsenceStub.Exchange {
+        .init(status: 200, headers: ["Tus-Resumable": "1.0.0", "Upload-Offset": "\(offset)"], body: Data())
+    }
 
     private func failure(after exchanges: [TusAbsenceStub.Exchange]) async throws -> (any Error)? {
         let file = try Self.makeFile()

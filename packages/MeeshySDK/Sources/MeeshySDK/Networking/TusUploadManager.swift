@@ -424,6 +424,13 @@ public actor TusUploadManager {
                 throw URLError(.badServerResponse)
             }
 
+            if let answer = TusProxyAnswer(patchHttp, body: responseData) {
+                offset = try await offsetHeld(after: answer, sentFrom: offset, patchURL: patchURL, credential: credential)
+                fileHandle.seek(toFileOffset: UInt64(offset))
+                await store.updateOffset(checkpointKey: checkpointKey, offset: offset)
+                continue
+            }
+
             switch patchHttp.statusCode {
             case 204, 200:
                 offset += Int64(chunk.count)
@@ -433,33 +440,11 @@ public actor TusUploadManager {
 
                 // Last chunk → server's onUploadFinish hook returned the
                 // attachment metadata in the response body.
-                if offset >= fileSize, let responseBody = String(data: responseData, encoding: .utf8),
-                   !responseBody.isEmpty {
-                    let decoder = JSONDecoder()
-                    struct TusResponse: Decodable {
-                        let success: Bool
-                        let data: TusResponseData?
-                    }
-                    struct TusResponseData: Decodable {
-                        let attachment: TusUploadResult
-                    }
-                    do {
-                        let parsed = try decoder.decode(TusResponse.self, from: responseData)
-                        if let attachment = parsed.data?.attachment {
-                            await store.delete(checkpointKey: checkpointKey)
-                            record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .complete,
-                                   bytesUploaded: fileSize, attachmentId: attachment.id)
-                            return attachment
-                        }
-                        Self.logger.error("TUS finish body decoded but carried no attachment — upload succeeded server-side, client will retry the whole file")
-                    } catch {
-                        // Le fichier EST bien monté côté serveur : sans cette
-                        // trace, l'échec de parsing se traduit par un
-                        // ré-upload complet et silencieux.
-                        Self.logger.error(
-                            "TUS finish body undecodable — upload succeeded server-side, client will retry the whole file: \(error.localizedDescription, privacy: .public)"
-                        )
-                    }
+                if offset >= fileSize, let attachment = Self.finishedAttachment(in: responseData) {
+                    await store.delete(checkpointKey: checkpointKey)
+                    record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .complete,
+                           bytesUploaded: fileSize, attachmentId: attachment.id)
+                    return attachment
                 }
 
             case 409:
@@ -519,10 +504,6 @@ public actor TusUploadManager {
                 Self.logger.warning("PATCH \(patchHttp.statusCode, privacy: .public) — TUS session expired, restarting")
                 await store.delete(checkpointKey: checkpointKey)
                 throw TusResumeRetriableError()
-
-            case 503 where APIGatewayAbsence.isAnswered(statusCode: 503, data: responseData):
-                // Le point de reprise reste : la passerelle revenue garde sa session.
-                throw MeeshyError.network(.serverUnreachable)
 
             default:
                 if let refusal = TusFinalRefusal(statusCode: patchHttp.statusCode, body: responseData) {
@@ -647,6 +628,20 @@ public actor TusUploadManager {
         for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
+    }
+
+    /// Où reprendre quand le proxy a répondu. Une coupure qui a laissé passer des
+    /// octets n'est pas un échec : l'envoi repart du dernier reçu, sans compter
+    /// d'essai. Sans aucun progrès elle en compte un, ce qui borne la reprise. Le
+    /// point de reprise n'est jamais effacé ici.
+    private func offsetHeld(
+        after answer: TusProxyAnswer, sentFrom offset: Int64, patchURL: URL, credential: MeeshyRequestCredential
+    ) async throws -> Int64 {
+        guard answer == .cut else { throw MeeshyError.network(.serverUnreachable) }
+        let held = try await headOffset(patchURL: patchURL, credential: credential)
+        guard held > offset else { throw URLError(.badServerResponse) }
+        Self.logger.warning("PATCH cut by the proxy at \(offset, privacy: .public) — resuming at \(held, privacy: .public)")
+        return held
     }
 
     private func headOffset(patchURL: URL, credential: MeeshyRequestCredential) async throws -> Int64 {

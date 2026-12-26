@@ -131,8 +131,11 @@ enum APIGatewayAbsence {
     private static let absentStatuses: Set<Int> = [404, 503]
 
     static func isAnswered(statusCode: Int, data: Data) -> Bool {
-        guard absentStatuses.contains(statusCode) else { return false }
-        return !((try? JSONSerialization.jsonObject(with: data)) is [String: Any])
+        absentStatuses.contains(statusCode) && !isSigned(data)
+    }
+
+    static func isSigned(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
     }
 }
 

@@ -35,6 +35,24 @@ extension TusUploadManager {
         MeeshyConfig.resolveMediaURL(fileUrl)?.absoluteString ?? fileUrl
     }
 
+    /// La pièce jointe que rend le dernier tronçon. `nil` quand le corps est vide, ne la porte pas ou ne se lit pas : le
+    /// fichier EST monté côté serveur, et sans cette trace il se remonterait en entier et en silence.
+    static func finishedAttachment(in body: Data) -> TusUploadResult? {
+        struct Finish: Decodable {
+            struct Payload: Decodable { let attachment: TusUploadResult }
+            let success: Bool
+            let data: Payload?
+        }
+        guard !body.isEmpty else { return nil }
+        do {
+            if let attachment = try JSONDecoder().decode(Finish.self, from: body).data?.attachment { return attachment }
+            logger.error("TUS finish body decoded but carried no attachment — upload succeeded server-side, client will retry the whole file")
+        } catch {
+            logger.error("TUS finish body undecodable — upload succeeded server-side, client will retry the whole file: \(error.localizedDescription, privacy: .public)")
+        }
+        return nil
+    }
+
     /// Les octets d'une pièce pendant son tronçon : ce que le serveur a accepté (`chunkOffset`) plus
     /// ce que le tronçon en vol a déjà écrit, sans jamais dépasser le fichier.
     nonisolated static func inFlightBytes(chunkOffset: Int64, sent: Int64, fileSize: Int64) -> Int64 {
