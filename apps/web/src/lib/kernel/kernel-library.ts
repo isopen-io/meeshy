@@ -2,11 +2,11 @@ import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, readKernelKe
 
 import { withKey } from './kernel-code-door';
 import type { KernelDepositRing } from './kernel-deposit-ring';
-import { cipherSize, MAX_PLAIN_SIZE, openManifest, openManifestText, openPart, partCount, sealManifest, sealPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
+import { cipherSize, MAX_PLAIN_SIZE, openManifestText, openPart, partCount, sealManifest, sealPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
-import { manifestOf, type KernelIncoming } from './kernel-incoming';
-import { isSameLink, linkOf, type KernelLinkTarget } from './kernel-kept';
+import { contentDigestOf, type KernelIncoming } from './kernel-incoming';
 import { KernelLeftDuringOperation, KernelTooLarge, type KernelProblem } from './kernel-laws';
+import { identified, type KernelLookup } from './kernel-lookup';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
 import type { KernelFolder, KernelItemRow } from './kernel-wire';
@@ -27,7 +27,7 @@ export type KernelLibraryState = {
 export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], failed: {}, unreadable: {} };
 
 export type KernelContent = { readonly blob: Blob } | { readonly problem: KernelProblem };
-export type KernelAddOutcome = { readonly kept: true; /** Ce lien y était déjà : rien n'a été envoyé. */ readonly already?: true } | { readonly kept: false; readonly problem: KernelProblem };
+export type KernelAddOutcome = { readonly kept: true; /** Le même objet y était déjà : rien n'a été envoyé. */ readonly already?: true } | { readonly kept: false; readonly problem: KernelProblem };
 
 /** Ce que la bibliothèque demande au coffre : ses clés, sa session, et la loi de l'époque. */
 export type KernelLibraryHost = {
@@ -60,6 +60,12 @@ const LISTING_CEILING = 2_000;
 const READING_WIDTH = 4;
 
 export type KernelProgress = (fraction: number) => void;
+
+type OpenedRow = { readonly entry: KernelEntry; readonly json: string };
+/** Un ajout en route. `check` lève dès qu'on est sorti du Kernel ou que l'élément est écarté. */
+type Adding = { readonly startedAt: number; readonly signal: AbortSignal | undefined; readonly check: () => void; readonly progress: KernelProgress };
+/** `row` : ce qui vient d'être gardé, à montrer ; `null` si le dossier est à relire. */
+type Stored = { readonly already: true } | { readonly already: false; readonly row: KernelItemRow | null };
 
 /** Quelques tâches à la fois ; la première en échec arrête les suivantes. */
 async function pooled(count: number, width: number, task: (index: number) => Promise<void>): Promise<void> {
@@ -111,51 +117,64 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const setFailed = (category: KernelFolder, problem: KernelProblem | null): void =>
     host.publish(({ failed: { [category]: _before, ...failed }, ...state }) => ({ ...state, failed: problem === null ? failed : { ...failed, [category]: problem } }));
 
-  const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<KernelEntry | null> => {
+  const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<OpenedRow | null> => {
     try {
-      const entry = { id: row.id, category: row.category, createdAt: row.createdAt, row };
-      const dek = await itemKeyOf(row, categoryKey);
-      if (row.category !== KERNEL_KEPT_FOLDER) return { ...entry, manifest: await withKey(dek, (key) => openManifest(row.encryptedManifest, key)) };
-      const json = await withKey(dek, (key) => openManifestText(row.encryptedManifest, key));
+      const listed = { id: row.id, category: row.category, createdAt: row.createdAt, row };
+      const json = await withKey(await itemKeyOf(row, categoryKey), (key) => openManifestText(row.encryptedManifest, key));
+      const manifest = decodeManifest(json);
+      if (row.category !== KERNEL_KEPT_FOLDER) return manifest === null ? null : { json, entry: { ...listed, manifest } };
       // Déchiffré mais mal formé, il se montre quand même : on doit pouvoir le retirer.
-      return { ...entry, manifest: decodeManifest(json) ?? { name: '', mimeType: KERNEL_KEPT_MIME_TYPE, plainSize: 0, addedAtMs: row.createdAt }, kept: readKernelKept(json, row.partCount) };
+      return { json, entry: { ...listed, manifest: manifest ?? { name: '', mimeType: KERNEL_KEPT_MIME_TYPE, plainSize: 0, addedAtMs: row.createdAt }, kept: readKernelKept(json, row.partCount) } };
     } catch {
       return null;
     }
   };
 
-  const readPages = async (category: KernelFolder, startedAt: number): Promise<void> => {
+  /** Une recherche (`see`) voit toutes les lignes ; l'affichage, lui, garde son plafond. `false` : tout n'a pas été lu. */
+  const readPages = async (category: KernelFolder, startedAt: number, see?: KernelLookup['see']): Promise<boolean> => {
     const session = host.session();
     const removedBefore = removed.length;
     const gone = (): readonly string[] => removed.slice(removedBefore);
     let collected: readonly KernelEntry[] = [];
     let unreadable: readonly KernelItemRow[] = [];
+    const isFull = (): boolean => collected.length + unreadable.length >= LISTING_CEILING;
+    const turned = new Set<string>();
+    let isWhole = true;
     let cursor: string | null = null;
     do {
       const page: Awaited<ReturnType<KernelService['items']>> = await service.items(category, cursor, session);
-      if (!inside(startedAt, category)) return;
+      if (!inside(startedAt, category)) return false;
       const rows = page.rows.filter((row) => row.category === category);
       const opened = await withKey(host.categoryKey(category), (key) => Promise.all(rows.map((row) => openRow(row, key))));
-      if (!inside(startedAt, category)) return;
-      collected = [...collected, ...opened.filter((entry) => entry !== null)];
+      if (!inside(startedAt, category)) return false;
+      // Une page déjà servie : la suite ne viendra pas.
+      isWhole = page.nextCursor === null || !turned.has(page.nextCursor);
+      cursor = isWhole ? page.nextCursor : null;
+      if (cursor !== null) turned.add(cursor);
+      const lines = opened.filter((line) => line !== null);
+      if (see !== undefined) lines.forEach(({ entry, json }) => see(entry, json));
+      if (isFull()) continue;
+      collected = [...collected, ...lines.map(({ entry }) => entry)];
       unreadable = [...unreadable, ...rows.filter((row, at) => row.isDeposit && opened[at] === null)];
-      cursor = page.nextCursor;
       const shown = host.state().entries[category]?.length ?? 0;
       if (shown <= collected.length) setEntries(category, collected, gone());
-    } while (cursor !== null && collected.length + unreadable.length < LISTING_CEILING);
+    } while (cursor !== null && (see !== undefined || !isFull()));
     setEntries(category, collected, gone());
     if (unreadable.length > 0 || host.state().unreadable[category] !== undefined) setUnreadable(category, unreadable, gone());
+    return isWhole;
   };
 
-  const loadEntries = async (category: KernelFolder): Promise<void> => {
+  /** `false` : la lecture n'est pas allée au bout, rien ne se conclut de ce qu'elle a vu. */
+  const loadEntries = async (category: KernelFolder, see?: KernelLookup['see']): Promise<boolean> => {
     const startedAt = host.epoch();
     setListing(category, true);
     setFailed(category, null);
     try {
-      await readPages(category, startedAt);
+      return await readPages(category, startedAt, see);
     } catch (error) {
       const problem = host.epoch() === startedAt ? host.handle(error) : null;
       if (problem !== null && inside(startedAt, category)) setFailed(category, problem);
+      return false;
     } finally {
       if (host.epoch() === startedAt) setListing(category, false);
     }
@@ -173,33 +192,6 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
     check();
     await service.commitItem(itemId, session);
-  };
-
-  /** Une liste qui ne se lit pas n'empêche jamais de garder. */
-  const holds = async (link: KernelLinkTarget): Promise<boolean> => {
-    await loadEntries(KERNEL_KEPT_FOLDER);
-    return (host.state().entries[KERNEL_KEPT_FOLDER] ?? []).some(({ kept }) => kept !== undefined && isSameLink(link, linkOf(kept)));
-  };
-
-  const store = async (incoming: KernelIncoming, dek: Bytes, check: () => void, progress: KernelProgress): Promise<KernelAddOutcome> => {
-    const { source, category, clientItemId, provenance, link } = incoming;
-    if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
-    if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
-    check();
-    // Commencé, il est peut-être déjà là : la passerelle le reconnaît à son identifiant, le chercher le trouverait lui-même.
-    const isHere = link !== undefined && provenance.current().kind === 'none' && (await holds(link));
-    check();
-    if (isHere) return { kept: true, already: true };
-    const session = host.session();
-    const encryptedManifest = await sealManifest(manifestOf(incoming, host.now()), dek);
-    check();
-    const wrappedDek = await withKey(host.categoryKey(category), (key) => wrapItemKey(dek, key, clientItemId));
-    check();
-    // Commencé avec le code, il ne se dépose plus : la passerelle garde sa ligne sous cette enveloppe-ci.
-    provenance.startsWithCode();
-    const created = await service.createItem({ clientItemId, category, encryptedManifest, wrappedDek, cipherSize: cipherSize(source.size), partCount: partCount(source.size) }, session);
-    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
-    return { kept: true };
   };
 
   const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal): Promise<Blob> => {
@@ -225,11 +217,51 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
+  /** L'empreinte du contenu d'une ligne, relu ; `null` s'il ne se lit pas. */
+  const digestIn = async (entry: KernelEntry, startedAt: number, check: () => void, signal?: AbortSignal): Promise<string | null> => {
+    const digest = await readContent(entry, startedAt, () => undefined, signal).then((content) => contentDigestOf(content, check)).catch(() => null);
+    check();
+    return digest;
+  };
+
+  const store = async (incoming: KernelIncoming, dek: Bytes, adding: Adding): Promise<Stored> => {
+    const { source, category, clientItemId, provenance } = incoming;
+    const { startedAt, signal, check, progress } = adding;
+    if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
+    if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
+    check();
+    const { manifest, lookup } = await identified(incoming, host.now(), check);
+    // Commencé, il est peut-être déjà là : la passerelle le reconnaît à son identifiant, le chercher le trouverait lui-même.
+    const search = provenance.current().kind === 'none' ? lookup((entry) => digestIn(entry, startedAt, check, signal)) : null;
+    const isListed = search !== null && (await loadEntries(category, search.see));
+    check();
+    if (isListed && (await search.holds())) return { already: true };
+    const session = host.session();
+    const encryptedManifest = await sealManifest(manifest, dek);
+    check();
+    const wrappedDek = await withKey(host.categoryKey(category), (key) => wrapItemKey(dek, key, clientItemId));
+    check();
+    // Commencé avec le code, il ne se dépose plus : la passerelle garde sa ligne sous cette enveloppe-ci.
+    provenance.startsWithCode();
+    const sealed = { clientItemId, category, encryptedManifest, wrappedDek, partCount: partCount(source.size) };
+    const created = await service.createItem({ ...sealed, cipherSize: cipherSize(source.size) }, session);
+    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
+    return { already: false, row: isListed ? { ...sealed, id: created.id, createdAt: host.now(), isDeposit: false, depositSeal: null, depositKeyId: null, unreadable: false } : null };
+  };
+
+  /** Le dossier vient d'être lu : l'élément paraît en tête, sans le relire. */
+  const show = async (row: KernelItemRow, startedAt: number): Promise<void> => {
+    if (!inside(startedAt, row.category)) return;
+    const opened = await withKey(host.categoryKey(row.category), (key) => openRow(row, key));
+    if (opened === null || !inside(startedAt, row.category)) return;
+    setEntries(row.category, [opened.entry, ...(host.state().entries[row.category] ?? []).filter(({ id }) => id !== row.id)], []);
+  };
+
   const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
     (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
 
   return {
-    loadEntries,
+    loadEntries: async (category: KernelFolder): Promise<void> => void (await loadEntries(category)),
 
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
@@ -241,7 +273,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         const served = host.servedCount(category);
         return listed === undefined || failed[category] !== undefined || (served !== null && served !== listed);
       });
-      await Promise.all(stale.map(loadEntries));
+      await Promise.all(stale.map((category) => loadEntries(category)));
     },
 
     /**
@@ -257,13 +289,16 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         };
         const dek = incoming.itemKey();
         if (dek === null) return { kept: false, problem: 'generic' };
-        const outcome = await withKey(dek, (key) => store(incoming, key, check, progress)).catch(
-          (error: unknown): KernelAddOutcome => ({ kept: false, problem: host.epoch() === startedAt ? host.handle(error) : 'locked' }),
+        const stored = await withKey(dek, (key) => store(incoming, key, { startedAt, signal, check, progress })).catch(
+          (error: unknown): KernelProblem => (host.epoch() === startedAt ? host.handle(error) : 'locked'),
         );
-        if (!outcome.kept) return outcome;
+        if (typeof stored === 'string') return { kept: false, problem: stored };
+        // Quitté depuis la lecture, le Kernel a pu perdre ce qu'on y a trouvé.
+        if (stored.already && host.epoch() !== startedAt) return { kept: false, problem: 'locked' };
         incoming.release();
-        if (host.epoch() === startedAt && outcome.already !== true) await Promise.all([loadEntries(incoming.category), host.refresh()]);
-        return outcome;
+        if (stored.already) return { kept: true, already: true };
+        if (host.epoch() === startedAt) await Promise.all([stored.row === null ? loadEntries(incoming.category) : show(stored.row, startedAt), host.refresh()]);
+        return { kept: true };
       }),
 
     /** Le contenu en clair, EN MÉMOIRE. Quitter le Kernel pendant la lecture la rend vaine et l'efface. */

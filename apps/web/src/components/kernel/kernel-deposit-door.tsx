@@ -1,6 +1,6 @@
 import { depositObstacleOf } from '@/lib/kernel/kernel-deposit-sender';
 import type { KernelDepositor } from '@/lib/kernel/kernel-depositor';
-import { isHeld } from '@/lib/kernel/kernel-incoming';
+import { contentDigestOf, isHeld, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { problemOf } from '@/lib/kernel/kernel-laws';
 import { holding, type KernelKeepClaim } from '@/lib/kernel/kernel-leftover';
@@ -62,9 +62,18 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
   }
 }
 
+/** Le contenu et le dossier d'un média ; `null` pour ce qui n'a pas de jumeau à écarter. Un essai déjà commencé va au bout. */
+const contentOf = async ({ category, link, source, provenance }: KernelIncoming, signal: AbortSignal): Promise<string | null> => {
+  // Le contenu d'un lien n'est qu'un palier de zéros : tous se ressemblent.
+  if (link !== undefined || provenance.current().kind !== 'none') return null;
+  return contentDigestOf(source, () => signal.throwIfAborted()).then((digest) => `${category}:${digest}`).catch(() => null);
+};
+
+/** Le même contenu deux fois dans le lot n'y part qu'une. S'il est déjà dans le Kernel, seul le code le dirait : rien ne le cherche (#26489). */
 async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDepositLot, claim: KernelKeepClaim, items: readonly KernelKeepItem[], pin: Parameters<KernelDepositor['deposit']>[1]): Promise<void> {
   const stopWatching = session.watchAccount((account) => (account === owner ? undefined : claim.stop()));
   const kept: KernelFolder[] = [];
+  const sent = new Set<string>();
   const finish = (reason: KernelKeepEnd['reason'], left: readonly KernelKeepItem[]): void => {
     const rest = stillWanted(claim, left);
     session.leftover.put(rest);
@@ -84,11 +93,18 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
       const others = items.slice(at + 1);
       if (signal.aborted) continue;
       const read = await item.read(signal).catch(() => 'generic' as const);
+      const content = typeof read === 'string' || items.length === 1 ? null : await contentOf(read, signal);
       if (signal.aborted) {
         if (typeof read !== 'string') read.release();
         continue;
       }
       if (typeof read === 'string') return finish(read, [item, ...others]);
+      if (content !== null && sent.has(content)) {
+        read.release();
+        claim.end([item.id]);
+        session.leftover.settle(item.id);
+        continue;
+      }
       const rest = [holding(item, read), ...others];
       if (pin.keys[read.category] === undefined) return askCode(rest, false);
       try {
@@ -105,6 +121,7 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
       claim.end([item.id]);
       session.leftover.settle(item.id);
       kept.push(read.category);
+      if (content !== null) sent.add(content);
     }
     if (session.account() === owner) finish('kept', []);
   } finally {

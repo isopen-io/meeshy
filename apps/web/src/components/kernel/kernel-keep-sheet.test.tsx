@@ -243,7 +243,81 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     const text = kernelTextOf('fr');
     const end: KernelKeepEnd = { reason: 'kept', kept: ['KEPT'], rest: [] };
     expect(keepEndPill(end, text, () => undefined)).toMatchObject({ kind: 'success', message: 'Lien gardé dans le Kernel' });
-    expect(keepEndPill({ ...end, already: true }, text, () => undefined)).toMatchObject({ kind: 'success', message: 'Déjà dans ton Kernel' });
+    expect(keepEndPill({ ...end, kept: [], already: 1 }, text, () => undefined)).toMatchObject({ kind: 'success', message: 'Déjà dans ton Kernel' });
+  });
+
+  const madeWith = (...texts: readonly string[]): Parameters<typeof sheet>[1] => async ({ another }) => {
+    const maker = another();
+    await maker.create(CODE, 'alphanumeric');
+    for (const text of texts) await maker.library.add(secretFile({ name: `${text}.jpg`, mimeType: 'image/jpeg', text }));
+    await maker.leave();
+  };
+  const picture = (id: string, text: string): KernelKeepItem => ({ id, name: `${id}.jpg`, category: 'IMAGE', read: async () => secretFile({ name: `${id}.jpg`, mimeType: 'image/jpeg', text }) });
+
+  test('une photo déjà là, sous un autre nom : la feuille le dit, et n’en ajoute pas (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('sable'));
+    await s.typeCode(CODE);
+    await s.says('Déjà dans ton Kernel');
+    expect(s.host.querySelector('[role="status"]')?.textContent).toContain('Déjà dans ton Kernel');
+    expect(s.host.textContent).toContain('plage.jpg');
+    expect(s.host.textContent).not.toContain('Gardé');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  test('un lot avec un jumeau et un déjà gardé : seuls les nouveaux se rangent, la fin compte les deux (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('port'), 'u:lea', [picture('m2', 'port'), picture('m3', 'sable'), picture('m4', 'dune')]);
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(s.host.querySelector('[role="status"]')?.textContent).toContain('Déjà dans ton Kernel : 2');
+    expect(s.bench.gateway.items.size).toBe(3);
+  });
+
+  test('un lot dont tout était là : une seule phrase, sans compte (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('sable', 'port'), 'u:lea', [picture('m2', 'port')]);
+    await s.typeCode(CODE);
+    await s.says('Déjà dans ton Kernel');
+    expect(s.host.textContent).not.toMatch(/Déjà dans ton Kernel :|gardés/);
+    expect(s.bench.gateway.items.size).toBe(2);
+  });
+
+  test('ce qui était déjà là compte dans l’avancée d’un lot arrêté (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('sable'), 'u:lea', second(async () => 'offline'));
+    await s.typeCode(CODE);
+    await s.says('1 sur 2 déjà gardés');
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ reason, kept, already }) => [reason, kept, already])).toEqual([['offline', [], 1]]);
+    expect(pillOf(s.seen.ends[0])?.message).toBe('Pas de connexion. Réessaie une fois en ligne. 1 sur 2 déjà gardés');
+  });
+
+  test('sorti du Kernel au milieu du lot, ce qui y était ne se dit plus de mémoire (#26489)', async () => {
+    let read = (): void => undefined;
+    const arrived = new Promise<void>((resolve) => (read = resolve));
+    const s = await sheet(async () => photo(), madeWith('sable'), 'u:lea', second(async () => arrived.then(() => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' }))));
+    await s.typeCode(CODE);
+    await s.says('1 sur 2 déjà gardés');
+    await act(async () => s.bench.vault.lock());
+    await s.typeCode(CODE);
+    read();
+    await s.says('Gardé dans Vidéos');
+    expect(s.host.textContent).not.toContain('Déjà dans ton Kernel');
+    expect(s.bench.gateway.items.size).toBe(2);
+  });
+
+  test('la fin d’un lot parti sans sa feuille, dans les sept langues (#26489)', async () => {
+    const languages = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ar'] as const;
+    await Promise.all(languages.map(loadKernelCatalog));
+    const said = (kept: readonly KernelFolder[], already: number) => languages.map((language) => keepEndPill({ reason: 'kept', kept, already, rest: [] }, kernelTextOf(language), () => undefined).message);
+    expect(said(['IMAGE'], 2)).toEqual([
+      'Gardé dans Images · Déjà dans ton Kernel : 2',
+      'Kept in Images · Already in your Kernel: 2',
+      'Guardado en Imágenes · Ya en tu Kernel: 2',
+      'Behalten in Bilder · Schon in deinem Kernel: 2',
+      'Conservato in Immagini · Già nel tuo Kernel: 2',
+      'Guardado em Imagens · Já no seu Kernel: 2',
+      `${kernelTextOf('ar').say('kernel.keep.done', kernelTextOf('ar').say('kernel.category.image'))} · موجود بالفعل في Kernel: ${(2).toLocaleString('ar')}`,
+    ]);
+    expect(said([], 3)).toEqual(['Déjà dans ton Kernel', 'Already in your Kernel', 'Ya está en tu Kernel', 'Schon in deinem Kernel', 'Già nel tuo Kernel', 'Já está no seu Kernel', 'موجود بالفعل في Kernel']);
+    expect(said(['IMAGE', 'VIDEO'], 0)[0]).toBe('2 médias gardés dans le Kernel');
   });
 
   test('le code d’abord ; dessous, ce qu’on ajoute : vignette, nom, dossier, annoncé dès l’ouverture (#26100)', async () => {
