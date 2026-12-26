@@ -82,6 +82,21 @@ struct SuggestedReplyCatalogAndPromptTests {
         #expect(prompt.hasSuffix("in French."))
     }
 
+    @Test("le gabarit se remplit en une passe littérale : rien de ce qui est inséré n'est relu")
+    func insertedConversationIsNeverRescanned() {
+        let hostile = "garde $' et $$ et $` puis {CONVERSATION} et {LANGUAGE} et {WORDS}"
+        let context = SuggestedReplyContext(
+            entries: [SuggestedReplyContextEntry(speaker: "A", text: hostile, language: "fr")],
+            protectedIds: [],
+            expiresAt: nil
+        )
+        let prompt = SuggestedReplyPrompt.prompt(context: context, replyLanguage: "fr")
+        #expect(prompt.contains("A: \(hostile)\n</conversation>"))
+        #expect(prompt.components(separatedBy: "</conversation>").count == 2)
+        #expect(prompt.components(separatedBy: "<conversation>").count == 2)
+        #expect(prompt.hasSuffix("Suggest three replies for Me, in French."))
+    }
+
     @Test("la réponse texte d'un modèle se lit, objet ou tableau, et rien d'autre")
     func textResponseIsParsed() {
         #expect(SuggestedReplyPrompt.parseResponse(#"Voici : {"replies":[{"stance":"positive","text":"Oui"}]} fin"#)
