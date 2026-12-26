@@ -43,7 +43,7 @@ public final class AgentAssistantService: AgentAssistantServiceProviding, Sendab
 
     public func activate(policyVersion: String) async -> AgentGestureOutcome {
         await outcome {
-            try await self.api.put(AgentGestureEndpoint(endpoint: .agent), body: Switch(granted: true, policyVersion: policyVersion))
+            try await self.api.put(AgentGestureEndpoint(endpoint: MeEndpoint.agent), body: Switch(granted: true, policyVersion: policyVersion))
         }
     }
 
@@ -56,13 +56,13 @@ public final class AgentAssistantService: AgentAssistantServiceProviding, Sendab
 
     public func update(_ change: AgentSettingsChange) async -> AgentGestureOutcome {
         await outcome {
-            try await self.api.patch(AgentGestureEndpoint(endpoint: .agentSettings), body: change)
+            try await self.api.patch(AgentGestureEndpoint(endpoint: MeEndpoint.agentSettings), body: change)
         }
     }
 
     public func forgetExchange() async -> AgentGestureOutcome {
         await outcome {
-            try await self.api.post(AgentGestureEndpoint(endpoint: .agentForget), body: NoBody())
+            try await self.api.post(AgentGestureEndpoint(endpoint: MeEndpoint.agentForget), body: NoBody())
         }
     }
 
