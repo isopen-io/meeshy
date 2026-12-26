@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
-import { withOrphanedSenderRepair } from './messaging/withOrphanedSenderRepair';
+import { repairOrphanedSenders } from './messaging/orphanedSenderRepair';
+import { replayAfterOrphanRepair } from './messaging/orphanedSenderReplay';
 import {
   applyPersonalHistoryHiding,
   hidingFingerprint,
@@ -444,7 +445,8 @@ export class ConversationMessageStatsService {
    * attendrait sinon un recalcul qui l'attend.
    */
   private repairing(prisma: PrismaClient, conversationId: string, read: () => Promise<ServedStats>): Promise<ServedStats> {
-    return withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, read);
+    return replayAfterOrphanRepair({ prisma, conversationIds: [conversationId] }, read, (client, scope) =>
+      repairOrphanedSenders(client, scope, (reader, repaired) => this.recomputeIfTracked(reader, repaired)));
   }
 
   /** Une LECTURE rejoint le recalcul en cours : dix lecteurs simultanés ne relisent la conversation qu'une fois. */

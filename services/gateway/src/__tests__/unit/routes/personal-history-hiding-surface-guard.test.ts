@@ -641,7 +641,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
 
   // #6501 — même famille encore : une passe d'INTÉGRITÉ, sans lecteur, qui
   // cherche les messages dont l'expéditeur a disparu pour les réparer.
-  'messaging/repairOrphanedMessageSenders.ts': {
+  'messaging/orphanedSenderRepair.ts': {
     kind: 'exempt',
     reads: 1,
     why:
@@ -655,8 +655,8 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // branchent `withOrphanedSenderRepair` sans connaître leur conversation
   // d'avance. Sa seule lecture ne sert jamais de contenu : `select: {
   // conversationId: true }`, rien de plus — la même raison que
-  // `repairOrphanedMessageSenders.ts` juste au-dessus, un cran plus haut.
-  'messaging/withOrphanedSenderRepair.ts': {
+  // `orphanedSenderRepair.ts` juste au-dessus, un cran plus haut.
+  'messaging/orphanedSenderReplay.ts': {
     kind: 'exempt',
     reads: 1,
     why:
