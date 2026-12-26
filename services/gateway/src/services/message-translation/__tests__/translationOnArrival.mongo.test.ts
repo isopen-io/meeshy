@@ -137,6 +137,22 @@ describeWithMongod('une traduction de message à son arrivée', () => {
     expect((await read(id)).translations?.en?.text).toBe('$content costs $5');
   });
 
+  it.each([
+    ['un tableau, forme des anciennes lignes', []],
+    ['un texte', 'illisible'],
+  ])('se range sur un message dont le champ porte %s', async (_label, legacy) => {
+    const { id } = await sent();
+    await prisma.$runCommandRaw({ update: 'Message', updates: [{ q: { _id: { $oid: id } }, u: { $set: { translations: legacy } } }] });
+    const { announced, arrive } = await start();
+
+    await arrive(id, 'en', 'Hello');
+    await arrive(id, 'es', 'Hola');
+
+    const stored = (await read(id)).translations;
+    expect([stored?.en?.text, stored?.es?.text]).toEqual(['Hello', 'Hola']);
+    expect(announced).toEqual(['en', 'es']);
+  });
+
   it('compte une traduction de plus pour l auteur', async () => {
     const { id, userId } = await sent();
     const { arrive } = await start();

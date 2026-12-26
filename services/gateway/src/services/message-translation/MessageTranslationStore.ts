@@ -14,6 +14,9 @@ export type StoredTranslation =
 
 const GONE: StoredTranslation = { kind: 'gone' };
 
+/** Une vieille ligne porte autre chose qu'une carte de langues (un tableau) : `$mergeObjects` la refuserait, la traduction serait perdue. */
+const LANGUAGES_SO_FAR = { $cond: [{ $eq: [{ $type: '$translations' }, 'object'] }, '$translations', {}] };
+
 /**
  * RANGER LA TRADUCTION D'UN MESSAGE (#26467) — une lecture, une écriture.
  *
@@ -63,7 +66,7 @@ export class MessageTranslationStore {
     const { value } = await this.prisma.$runCommandRaw({
       findAndModify: 'Message',
       query: { _id: { $oid: messageId }, deletedAt: null },
-      update: [{ $set: { translations: { $mergeObjects: ['$translations', { [language]: merged }] }, updatedAt: '$$NOW' } }],
+      update: [{ $set: { translations: { $mergeObjects: [LANGUAGES_SO_FAR, { [language]: merged }] }, updatedAt: '$$NOW' } }],
       fields: { senderId: 1 },
     } as Prisma.InputJsonObject) as { readonly value?: { readonly senderId?: { readonly $oid?: string } | null } | null };
     return value ? { kind: 'stored', senderId: value.senderId?.$oid ?? null } : GONE;
