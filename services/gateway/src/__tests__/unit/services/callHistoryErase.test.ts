@@ -24,7 +24,8 @@ const GONE = '507f1f77bcf86cd799439026';
 const STRANGER = '507f1f77bcf86cd799439027';
 const CALL_ID = '507f1f77bcf86cd799439011';
 
-const ago = (ms: number) => new Date(Date.now() - ms);
+const NOW = Date.now();
+const ago = (ms: number) => new Date(NOW - ms);
 const HOUR = 3_600_000;
 
 const call = (id: string, extra: MongoDocument = {}): MongoDocument => ({
