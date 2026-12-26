@@ -54,6 +54,7 @@ function Line({ item, incoming }: LineProps) {
   const text = useKernelText();
   const place = placeOf(incoming ?? item);
   const folder = text.say(TAB_NAMES[place]);
+  const limit = item.link !== undefined ? 'kernel.bookmark.linkOnly' : item.pieceOnly === true ? 'kernel.kept.goes.pieceOnly' : null;
   return (
     <>
       <Picture item={item} incoming={incoming} />
@@ -61,9 +62,9 @@ function Line({ item, incoming }: LineProps) {
         <span data-kernel-keep-name dir="auto" className="truncate text-body font-medium" style={INK}>
           {incoming?.name ?? item.name}
         </span>
-        {item.link === undefined ? null : (
+        {limit === null ? null : (
           <span className="text-caption" style={INK_2}>
-            {text.say('kernel.bookmark.linkOnly')}
+            {text.say(limit)}
           </span>
         )}
       </span>

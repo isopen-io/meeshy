@@ -80,10 +80,10 @@ const whenSeen = (say: () => void): void => {
   return document.addEventListener('visibilitychange', seen);
 };
 
-const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
+export const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
   if ('media' in asked) {
-    const { media } = asked;
-    return { id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), read: (signal) => readMedia(media, signal) };
+    const { media, pieceOnly } = asked;
+    return { id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), ...(pieceOnly === undefined ? {} : { pieceOnly }), read: (signal) => readMedia(media, signal) };
   }
   if ('message' in asked) {
     const { message: source } = asked;

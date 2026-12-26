@@ -64,8 +64,8 @@ export const kernelOffer = createKernelOffer({
   },
 });
 
-/** Un média, un message entier (#26055), ou le lien d'une publication ou d'une communauté (#26059). */
-export type KernelKeepRequest = { readonly media: SavableMedia } | { readonly message: KernelKeptSource } | { readonly link: KernelLinkTarget; readonly title: string };
+/** Un média, un message entier (#26055), ou le lien d'une publication ou d'une communauté (#26059). `pieceOnly` : ce média vient d'un message, qui ne part pas avec lui ; la feuille le dit (#26551). */
+export type KernelKeepRequest = { readonly media: SavableMedia; readonly pieceOnly?: true } | { readonly message: KernelKeptSource } | { readonly link: KernelLinkTarget; readonly title: string };
 
 /** Ouvre la feuille « Ajouter au Kernel ». Le compte se relève AU GESTE : un compte changé pendant le chargement n'en reçoit rien. */
 export const keepInKernel = async (asked: KernelKeepRequest): Promise<void> => {

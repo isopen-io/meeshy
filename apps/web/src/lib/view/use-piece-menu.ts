@@ -179,7 +179,7 @@ export function usePieceMenu(params: {
       }
       if (id === 'pieceKeep') {
         if (!offers.save || !kernelOffer.isOffered()) return;
-        void keepInKernel({ media: piece }).catch(() => announce(translate(lang, 'media.viewer.offline')));
+        void keepInKernel({ media: piece, pieceOnly: true }).catch(() => announce(translate(lang, 'media.viewer.offline')));
         return;
       }
       if (id === 'pieceSave') {

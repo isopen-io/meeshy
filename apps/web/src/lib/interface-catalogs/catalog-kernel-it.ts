@@ -107,6 +107,7 @@ const itKernel = {
   'kernel.kept.goes.voice': 'Il vocale e la sua trascrizione vanno insieme in Conversazioni.',
   'kernel.kept.goes.file': 'Il messaggio e il suo file vanno insieme in Conversazioni.',
   'kernel.kept.goes.several': 'Il messaggio e i suoi file ({0}) vanno insieme in Conversazioni.',
+  'kernel.kept.goes.pieceOnly': 'Solo l’allegato, non il messaggio.',
   'kernel.kept.newer': 'Aggiorna Meeshy per leggerlo',
   'kernel.kept.unreadable': 'Messaggio illeggibile',
   'kernel.kept.refusal.gone': 'Questo messaggio non è più disponibile.',

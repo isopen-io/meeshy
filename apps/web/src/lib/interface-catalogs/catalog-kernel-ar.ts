@@ -136,6 +136,7 @@ const arKernel = {
   'kernel.kept.goes.voice': 'تُحفظ الرسالة الصوتية ونصها معًا في «المحادثات».',
   'kernel.kept.goes.file': 'تُحفظ الرسالة وملفها معًا في «المحادثات».',
   'kernel.kept.goes.several': 'تُحفظ الرسالة وملفاتها ({0}) معًا في «المحادثات».',
+  'kernel.kept.goes.pieceOnly': 'المرفق فقط، وليس الرسالة.',
   'kernel.kept.newer': 'حدّث Meeshy لقراءتها',
   'kernel.kept.unreadable': 'رسالة غير مقروءة',
   'kernel.kept.refusal.gone': 'لم تعد هذه الرسالة متاحة.',

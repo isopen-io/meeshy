@@ -107,6 +107,7 @@ const ptKernel = {
   'kernel.kept.goes.voice': 'O áudio e a transcrição vão juntos para Conversas.',
   'kernel.kept.goes.file': 'A mensagem e o arquivo vão juntos para Conversas.',
   'kernel.kept.goes.several': 'A mensagem e os arquivos ({0}) vão juntos para Conversas.',
+  'kernel.kept.goes.pieceOnly': 'Só o anexo, não a mensagem.',
   'kernel.kept.newer': 'Atualize o Meeshy para ler',
   'kernel.kept.unreadable': 'Mensagem ilegível',
   'kernel.kept.refusal.gone': 'Esta mensagem não está mais disponível.',

@@ -18,6 +18,8 @@ export type KernelKeepItem = {
   readonly link?: KernelLinkTarget;
   /** Un message entier (#26055) : ce que la feuille en dit avant d'avoir lu ses fichiers. */
   readonly message?: KernelKeptPreview;
+  /** La pièce d'un message, gardée sans lui (#26551). */
+  readonly pieceOnly?: true;
   /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. `item` le relirait. */
   readonly held?: { readonly incoming: KernelIncoming; readonly item: KernelKeepItem };
   /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */

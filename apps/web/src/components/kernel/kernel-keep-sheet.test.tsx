@@ -3,6 +3,7 @@ import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
@@ -11,7 +12,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { CODE, FOLDER_CODE, secretFile, settle } from '@/test-support/kernel-bench';
 import { keepSheetBench, type KeepRead } from '@/test-support/kernel-keep-sheet-bench';
 
-import { keepEndPill } from './kernel-keep-door';
+import { itemOf, keepEndPill } from './kernel-keep-door';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
 import { KernelTextProvider } from './kernel-parts';
 
@@ -191,6 +192,21 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(line?.textContent).toContain('Images');
     expect(announced(s.host)).toContain('Se range dans Images.');
     expect(s.host.textContent).not.toContain('1 média');
+  });
+
+  test('la pièce d’un message, gardée sans lui, le dit avant le code ; un autre média n’en dit rien (#26551)', async () => {
+    const media = { id: 'm1', fileUrl: '/files/m1', originalName: 'plage.jpg', mimeType: 'image/jpeg' };
+    const said = async (asked: KernelKeepRequest): Promise<string> => {
+      const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', [], { ...itemOf(asked), read: async () => photo() });
+      await s.shows('[data-kernel-code-form]');
+      const words = `${lines(s.host)[0]?.textContent} ${announced(s.host)}`;
+      await mounter.unmountAll();
+      return words;
+    };
+    const piece = await said({ media, pieceOnly: true });
+    expect(piece.split('Seulement la pièce, pas le message.')).toHaveLength(3);
+    expect(piece).toContain('Se range dans Images.');
+    expect(await said({ media })).not.toContain('Seulement la pièce');
   });
 
   test('plusieurs médias : leur nombre, puis une ligne chacun, qui part quand il est gardé (#26100)', async () => {
