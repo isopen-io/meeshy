@@ -137,7 +137,7 @@ class KernelSetupJourneyTest {
         keeping.servesKept.value = true
         compose.waitForIdle()
 
-        assertThat(shows("Touch and hold a message, media or a file")).isTrue()
+        assertThat(shows("Message or file: touch and hold. Post or community: menu.")).isTrue()
         assertThat(shows("Documents")).isTrue()
         assertThat(kept.filter(::shows)).isEqualTo(kept)
     }
@@ -323,7 +323,7 @@ class KernelSetupJourneyTest {
 
         waitFor("Your Kernel is ready")
 
-        assertThat(shows("Touch and hold a message, media or a file")).isTrue()
+        assertThat(shows("Message or file: touch and hold. Post or community: menu.")).isTrue()
     }
 
     @Test

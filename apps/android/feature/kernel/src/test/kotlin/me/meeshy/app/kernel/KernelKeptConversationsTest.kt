@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** #26055, #26081 — « Conversations » : les messages gardés, rangés par conversation, et leur lecture sans la conversation. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "en")
+@Config(sdk = [34], qualifiers = "en-w411dp-h891dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KernelKeptConversationsTest {
 
