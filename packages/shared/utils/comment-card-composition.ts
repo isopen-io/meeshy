@@ -1,4 +1,4 @@
-import { MESSAGE_EFFECT_FLAGS } from '../types/message-effect-flags.js';
+import { hasLifecycleEffect } from '../types/message-effect-flags.js';
 
 /**
  * **CE QU'« IMAGER » UN COMMENTAIRE DE POST MET SUR LA CARTE** (#9687,
@@ -149,9 +149,6 @@ export const POST_COMMENT_CARD_MAX_DEPTH = 3;
 type Comment<M extends PostCommentCardMediaLike> = PostCommentCardComment<M>;
 type Source<M extends PostCommentCardMediaLike> = PostCommentCardSource<M>;
 
-const LIFECYCLE_MASK =
-  MESSAGE_EFFECT_FLAGS.EPHEMERAL | MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ | MESSAGE_EFFECT_FLAGS.BLURRED | MESSAGE_EFFECT_FLAGS.VIEW_ONCE;
-
 /** Le post est-il en tête quand on choisit ce mode ? */
 export const postCommentCardShowsPostByDefault = (mode: PostCommentCardMode): boolean => mode === 'postAndComment' || mode === 'postRootAndReply';
 
@@ -160,7 +157,7 @@ const nonBlank = (value: string | null | undefined): string | null => {
   return trimmed === '' ? null : trimmed;
 };
 
-const isProtected = <M extends PostCommentCardMediaLike>(comment: Comment<M>): boolean => (comment.effectFlags & LIFECYCLE_MASK) !== 0;
+const isProtected = <M extends PostCommentCardMediaLike>(comment: Comment<M>): boolean => hasLifecycleEffect(comment.effectFlags);
 
 const isPaintable = <M extends PostCommentCardMediaLike>(comment: Comment<M>): boolean =>
   !isProtected(comment) && comment.inFlight !== true && (nonBlank(comment.text) !== null || comment.media.length > 0);

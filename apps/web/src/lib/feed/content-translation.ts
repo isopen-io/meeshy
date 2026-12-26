@@ -1,8 +1,8 @@
+import { hasLifecycleEffect } from '@meeshy/shared/types/message-effect-flags';
 import type { TranslationTarget } from '@meeshy/shared/types/translation-request';
 import { buildPostTranslationRecord } from '@meeshy/shared/utils/conversation-helpers';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
-import { isProtectedFromTranslation } from '@meeshy/shared/utils/translatable-content';
 import type { TranslatableContentKind } from '@meeshy/shared/utils/translation-display';
 
 import type { FeedMedia, FeedPost, FeedRepostOf } from '@/lib/api/feed-pages';
@@ -63,7 +63,7 @@ export function translatableComment(params: {
   readonly languages: readonly string[];
 }): TranslatableContent | undefined {
   const { comment, postId, originalLanguage, languages } = params;
-  if (comment.pending === true || isProtectedFromTranslation(comment.effectFlags)) return undefined;
+  if (comment.pending === true || hasLifecycleEffect(comment.effectFlags)) return undefined;
   const hasText = isWritten(comment.content);
   return {
     id: comment.id,

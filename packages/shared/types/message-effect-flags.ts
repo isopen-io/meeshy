@@ -23,6 +23,14 @@ export const MESSAGE_EFFECT_FLAGS = {
     SPARKLE:   1 << 19,  // 524288
 } as const;
 
+const LIFECYCLE_MASK =
+    MESSAGE_EFFECT_FLAGS.EPHEMERAL | MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ | MESSAGE_EFFECT_FLAGS.BLURRED | MESSAGE_EFFECT_FLAGS.VIEW_ONCE;
+
+/** Éphémère, à vue unique ou flouté : protégé. Miroirs : `hasLifecycleEffect` (Swift), `MessageEffectFlags.hasLifecycle` (Kotlin). */
+export function hasLifecycleEffect(flags: number | null | undefined): boolean {
+    return hasEffect(flags ?? 0, LIFECYCLE_MASK);
+}
+
 export function hasEffect(flags: number, effect: number): boolean {
     return (flags & effect) !== 0;
 }

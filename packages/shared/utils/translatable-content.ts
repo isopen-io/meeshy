@@ -1,4 +1,3 @@
-import { MESSAGE_EFFECT_FLAGS } from '../types/message-effect-flags.js';
 import { resolvePrismTranslation } from './conversation-helpers.js';
 import { isSameLanguage } from './language-normalize.js';
 import type { TranslationDisplayChoice } from './translation-display.js';
@@ -7,17 +6,13 @@ import type { OfferedContent } from './translation-offer.js';
 /**
  * LE CONTENU TRADUISIBLE (#26315, #26433) — un texte de publication, de
  * commentaire, de légende ou de story qu'une personne peut lire dans une autre
- * langue : les versions qu'il a, celle qu'on montre, celle qui manque.
+ * langue : la version qu'on montre, celle qui manque. L'hôte ne remet aucune
+ * version d'un contenu protégé (`hasLifecycleEffect`) : aucun moteur ne le lit,
+ * et une version gardée ne se propose pas.
  *
  * Miroirs : Swift et Kotlin `TranslatableContent` ; vecteurs communs
  * `fixtures/reading-modes/translatable-content.vectors.json`.
  */
-const PROTECTING =
-  MESSAGE_EFFECT_FLAGS.EPHEMERAL | MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ | MESSAGE_EFFECT_FLAGS.BLURRED | MESSAGE_EFFECT_FLAGS.VIEW_ONCE;
-
-/** Éphémère, à vue unique ou flouté : aucun moteur ne le lit, et une version gardée ne se propose pas. */
-export const isProtectedFromTranslation = (effectFlags: number | null | undefined): boolean => ((effectFlags ?? 0) & PROTECTING) !== 0;
-
 /**
  * La version à montrer ; `null` : l'original. Le choix fait sur CE contenu passe
  * avant la descente automatique, et une version encore en route laisse l'original
