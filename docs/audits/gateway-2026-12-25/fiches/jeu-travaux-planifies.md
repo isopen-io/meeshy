@@ -112,13 +112,13 @@ L'ordre d'envoi passe de la date de création à l'identifiant (presque identiqu
 
 ## jeu-travaux-planifies-3 · Une diffusion interrompue par un redémarrage reste « en cours d'envoi » pour toujours, et deux clics rapprochés envoient l'e-mail deux fois à tout le monde
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (d7e4849eac0) · **Issue** : #26478
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (7150aeb7362) · **Issue** : #26478
 
 **Où** : `src/routes/admin/broadcasts.ts:511`, `src/routes/admin/broadcasts.ts:516`, `src/routes/admin/broadcasts.ts:542`, `src/routes/admin/broadcasts.ts:572`, `src/routes/admin/broadcasts.ts:576`, `src/routes/admin/broadcasts.ts:595`, `src/jobs/broadcast-sender.ts:57`, `src/jobs/broadcast-inapp-sender.ts:88`, `src/jobs/broadcast-inapp-sender.ts:120`
 
-**Vérifié dans le code** : Même correction que administration-portes-4 ; la progression s'écrit après chaque e-mail (5d8965fe9f7).
+**Vérifié dans le code** : Une diffusion coupée par un redémarrage reprend là où elle s'était arrêtée. Envois tués à un moment quelconque puis repris, 200 personnes, aucun doublon : 200 atteintes quatre fois sur quatre dans l'application ; par e-mail, 200 cinq fois sur sept et 199 les deux autres. Une base illisible un instant n'efface plus le compte et n'arrête plus la diffusion.
 
-**Ce qui reste** : Reprendre une diffusion là où elle s'est arrêtée (deux champs à ajouter au schéma).
+**Ce qui reste** : Au plus une personne par coupure peut ne pas recevoir l'e-mail ; l'état de la diffusion le dit.
 
 ### Preuve
 
@@ -165,13 +165,13 @@ schema.prisma est touché par la PR #26450 : faire l'étape 2 après sa fusion. 
 
 ## jeu-travaux-planifies-5 · Chaque gain de points recalcule le bloc de jeu en 40 requêtes, dont 9 sur la collection des comptes, même quand aucun appareil n'est connecté
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (0fffa98bb07) · **Issue** : #26477
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (ab10e508e7b) · **Issue** : #26477
 
 **Où** : `src/services/game/GameBlockExtrasService.ts:116`, `src/services/game/GameBlockService.ts:77`, `src/services/game/LeagueService.ts:172`, `src/services/game/LeagueService.ts:190`, `src/services/game/LeagueService.ts:252`, `src/services/game/LeagueService.ts:256`, `src/services/game/LeagueService.ts:260`, `src/services/game/GameStateBroadcast.ts:149`, `src/services/engagement/EngagementService.ts:880`
 
-**Vérifié dans le code** : Sans appareil connecté, aucun bloc de jeu n'est calculé, avec ou sans Redis : 600 requêtes avant pour 20 gains, 0 après. Un bloc de joueur classé : 40 requêtes avant, 37 après.
+**Vérifié dans le code** : Le compte se lit une fois par bloc. Joueur classé, 20 amis, duo et mission personnelle : 41 requêtes avant, 33 après ; médiane de 66 à 50 ms ; bloc identique.
 
-**Ce qui reste** : Regrouper les lectures des missions, du duo et de la saison dans le même bloc.
+**Ce qui reste** : La fiche vise environ 25 requêtes : regrouper les lectures du profil de jeu, de la saison et des points de la semaine.
 
 ### Preuve
 

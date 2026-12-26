@@ -446,7 +446,7 @@ export async function updateUsername(fastify: FastifyInstance) {
       // attendre l'expiration du TTL. Cf. refreshUserTypingIdentity.
       fastify.socketIOHandler?.getManager?.()?.refreshUserTypingIdentity(userId!);
 
-      fastify.log.info(`[USERNAME_CHANGE] User ${userId} changed username from "${user.username}" to "${body.newUsername}"`);
+      logger.info('username changed', { userId });
 
       return sendSuccess(reply, {
         username: updatedUser.username,

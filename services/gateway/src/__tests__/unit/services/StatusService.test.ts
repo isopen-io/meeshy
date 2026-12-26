@@ -1,10 +1,9 @@
 /**
  * Unit tests for StatusService
- * Covers: activity throttle (5s), connection throttle (60s), disconnect guard,
- * markConnected/markDisconnected, noteHeartbeat (throttle + guard + broadcast),
- * forceUpdate variants, updateLastSeen/updateLastActive dispatch,
- * anonymous equivalents, clearOldCacheEntries, getMetrics/resetMetrics,
- * and shutdown.
+ * Covers: activity throttle (5s), disconnect guard, markConnected/markDisconnected,
+ * noteHeartbeat (throttle + guard + broadcast), forceUpdateLastSeen,
+ * updateLastSeen dispatch, anonymous equivalents, clearOldCacheEntries,
+ * getMetrics/resetMetrics, statusServiceFor and shutdown.
  *
  * Redis path: getCacheStore() is mocked; getNativeClient returns null
  * so in-memory throttle is exercised throughout.
@@ -30,7 +29,7 @@ jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() },
 }));
 
-import { StatusService } from '../../../services/StatusService';
+import { StatusService, statusServiceFor } from '../../../services/StatusService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Factories ───────────────────────────────────────────────────────────────
@@ -120,7 +119,7 @@ describe('StatusService', () => {
       expect(sut.getMetrics().totalRequests).toBe(2);
     });
 
-    it('skips update and does not throw when user is disconnected', async () => {
+    it('une requête API après la fin de la socket date bien l’activité', async () => {
       const prisma = makePrisma();
       const sut = makeSut(prisma);
       sut.markDisconnected('user-1', false);
@@ -128,51 +127,21 @@ describe('StatusService', () => {
       await sut.updateUserLastSeen('user-1');
       await flushPromises();
 
-      expect(prisma.user.update).not.toHaveBeenCalled();
-    });
-  });
-
-  // ── updateUserLastActive (connection throttle 60s) ───────────────────────
-
-  describe('updateUserLastActive', () => {
-    it('calls prisma.user.update on first call', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateUserLastActive('user-1');
-      await flushPromises();
-
-      expect(prisma.user.update).toHaveBeenCalled();
-    });
-
-    it('throttles second call within 60s window', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateUserLastActive('user-1');
-      jest.advanceTimersByTime(30_000);
-      await sut.updateUserLastActive('user-1');
-
-      await flushPromises();
-
       expect(prisma.user.update).toHaveBeenCalledTimes(1);
     });
 
-    it('allows update after 60s window expires', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
+    it('n’écrit aucune clé de présence dans Redis : personne ne les lit (#26468)', async () => {
+      const sut = makeSut();
 
-      await sut.updateUserLastActive('user-1');
-      jest.advanceTimersByTime(60_001);
-      await sut.updateUserLastActive('user-1');
+      sut.markConnected('user-1', false);
+      await sut.updateUserLastSeen('user-1');
+      await sut.updateAnonymousLastSeen('anon-1');
+      sut.markDisconnected('user-1', false);
 
-      await flushPromises();
-
-      expect(prisma.user.update).toHaveBeenCalledTimes(2);
+      expect(mockCacheStore.set).not.toHaveBeenCalled();
+      expect(mockCacheStore.del).not.toHaveBeenCalled();
     });
   });
-
-  // ── updateAnonymousLastSeen ──────────────────────────────────────────────
 
   // ── jours d'activité des trente premiers jours (#20620) ─────────────────
 
@@ -189,7 +158,6 @@ describe('StatusService', () => {
 
     it.each([
       ['une activité', (sut: StatusService) => sut.updateUserLastSeen('user-1')],
-      ['une connexion', (sut: StatusService) => sut.updateUserLastActive('user-1')],
       ['un battement de socket', (sut: StatusService) => sut.forceUpdateLastSeen('user-1', false)],
     ])('%s garde le jour d’activité d’un compte jeune', async (_label, act) => {
       const prisma = youngAccount([0, 1]);
@@ -237,7 +205,7 @@ describe('StatusService', () => {
       expect(prisma.participant.update).toHaveBeenCalledTimes(1);
     });
 
-    it('skips when disconnected', async () => {
+    it('une requête API d’un invité après la fin de la socket date bien l’activité', async () => {
       const prisma = makePrisma();
       const sut = makeSut(prisma);
       sut.markDisconnected('anon-1', true);
@@ -245,37 +213,11 @@ describe('StatusService', () => {
       await sut.updateAnonymousLastSeen('anon-1');
       await flushPromises();
 
-      expect(prisma.participant.update).not.toHaveBeenCalled();
-    });
-  });
-
-  // ── updateAnonymousLastActive ────────────────────────────────────────────
-
-  describe('updateAnonymousLastActive', () => {
-    it('calls prisma.participant.update on first call', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateAnonymousLastActive('anon-1');
-      await flushPromises();
-
-      expect(prisma.participant.update).toHaveBeenCalled();
-    });
-
-    it('throttles within 60s window', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateAnonymousLastActive('anon-1');
-      jest.advanceTimersByTime(30_000);
-      await sut.updateAnonymousLastActive('anon-1');
-      await flushPromises();
-
       expect(prisma.participant.update).toHaveBeenCalledTimes(1);
     });
   });
 
-  // ── updateLastSeen / updateLastActive (dispatch) ─────────────────────────
+  // ── updateLastSeen (dispatch) ────────────────────────────────────────────
 
   describe('updateLastSeen dispatch', () => {
     it('routes to updateUserLastSeen for registered users', async () => {
@@ -298,28 +240,6 @@ describe('StatusService', () => {
 
       expect(prisma.participant.update).toHaveBeenCalled();
       expect(prisma.user.update).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('updateLastActive dispatch', () => {
-    it('routes to updateUserLastActive for registered users', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateLastActive('user-1', false);
-      await flushPromises();
-
-      expect(prisma.user.update).toHaveBeenCalled();
-    });
-
-    it('routes to updateAnonymousLastActive for anonymous users', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateLastActive('anon-1', true);
-      await flushPromises();
-
-      expect(prisma.participant.update).toHaveBeenCalled();
     });
   });
 
@@ -351,68 +271,29 @@ describe('StatusService', () => {
     });
   });
 
-  describe('forceUpdateLastActive', () => {
-    it('calls user.update bypassing 60s throttle', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.updateUserLastActive('user-1');
-      await flushPromises();
-      await sut.forceUpdateLastActive('user-1', false);
-
-      expect(prisma.user.update).toHaveBeenCalledTimes(2);
-    });
-  });
-
-  describe('forceUpdateBoth', () => {
-    it('calls both lastSeen and lastActive updates', async () => {
-      const prisma = makePrisma();
-      const sut = makeSut(prisma);
-
-      await sut.forceUpdateBoth('user-1', false);
-
-      // forceUpdateLastSeen + forceUpdateLastActive = 2 calls
-      expect(prisma.user.update).toHaveBeenCalledTimes(2);
-    });
-  });
-
   // ── markDisconnected / markConnected ─────────────────────────────────────
 
   describe('markDisconnected', () => {
-    it('prevents subsequent activity updates for registered user', async () => {
+    it('prevents subsequent socket activity updates for registered user', async () => {
       const prisma = makePrisma();
       const sut = makeSut(prisma);
       sut.markDisconnected('user-1', false);
 
-      await sut.updateUserLastSeen('user-1');
+      await sut.updateLastSeen('user-1');
       await flushPromises();
 
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
-    it('prevents anonymous activity updates', async () => {
+    it('prevents anonymous socket activity updates', async () => {
       const prisma = makePrisma();
       const sut = makeSut(prisma);
       sut.markDisconnected('anon-1', true);
 
-      await sut.updateAnonymousLastSeen('anon-1');
+      await sut.updateLastSeen('anon-1', true);
       await flushPromises();
 
       expect(prisma.participant.update).not.toHaveBeenCalled();
-    });
-
-    it('calls cache.del to remove Redis presence key for registered user', () => {
-      const sut = makeSut();
-      sut.markDisconnected('user-1', false);
-
-      expect(mockCacheStore.del).toHaveBeenCalledWith('presence:user:user-1');
-    });
-
-    it('calls cache.del to remove Redis presence key for anonymous user', () => {
-      const sut = makeSut();
-      sut.markDisconnected('anon-1', true);
-
-      expect(mockCacheStore.del).toHaveBeenCalledWith('presence:anon:anon-1');
     });
   });
 
@@ -423,17 +304,10 @@ describe('StatusService', () => {
       sut.markDisconnected('user-1', false);
       sut.markConnected('user-1', false);
 
-      await sut.updateUserLastSeen('user-1');
+      await sut.updateLastSeen('user-1');
       await flushPromises();
 
       expect(prisma.user.update).toHaveBeenCalled();
-    });
-
-    it('calls cache.set to create Redis presence key', () => {
-      const sut = makeSut();
-      sut.markConnected('user-1', false);
-
-      expect(mockCacheStore.set).toHaveBeenCalledWith('presence:user:user-1', expect.any(String), 120);
     });
   });
 
@@ -590,16 +464,14 @@ describe('StatusService', () => {
       expect(m.throttledRequests).toBe(0);
     });
 
-    it('recomputes cacheSize across all three throttle caches (incl. heartbeatCache)', () => {
+    it('recomputes cacheSize across both throttle caches (incl. heartbeatCache)', () => {
       const sut = makeSut();
       (sut as any).activityCache.set('u1', Date.now());
-      (sut as any).connectionCache.set('u2', Date.now());
       (sut as any).heartbeatCache.set('u3', Date.now());
 
       sut.resetMetrics();
 
-      // cacheSize must reflect the live size of ALL three caches, not just two.
-      expect(sut.getMetrics().cacheSize).toBe(3);
+      expect(sut.getMetrics().cacheSize).toBe(2);
     });
   });
 
@@ -612,5 +484,14 @@ describe('StatusService', () => {
 
       expect(() => sut.shutdown()).not.toThrow();
     });
+  });
+});
+
+describe('statusServiceFor', () => {
+  it('rend le même exemplaire pour un même client de base, un autre pour un autre client', () => {
+    const prisma = makePrisma();
+
+    expect(statusServiceFor(prisma)).toBe(statusServiceFor(prisma));
+    expect(statusServiceFor(makePrisma())).not.toBe(statusServiceFor(prisma));
   });
 });

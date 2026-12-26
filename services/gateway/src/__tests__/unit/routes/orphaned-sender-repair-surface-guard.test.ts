@@ -311,8 +311,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // ligne relue depuis le passé, donc jamais orpheline en pratique.
   // (Aucune entrée n'est nécessaire pour un fichier sans `find*` — nommé ici
   // par exhaustivité avec #6516, qui l'énumérait explicitement.)
-  'message-translation/EncryptionHelper.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'message-translation/MessageTranslationService.ts': { kind: 'exempt', reads: 8, why: DOES_NOT_SELECT_SENDER },
+  // #26467 — ranger une traduction lit le message UNE fois, sans `sender` ; `senderId` revient de l'écriture.
+  'message-translation/MessageTranslationStore.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'message-translation/MessageTranslationService.ts': { kind: 'exempt', reads: 5, why: DOES_NOT_SELECT_SENDER },
   // #9709 — le rattrapage d'une langue qui arrive lit le contenu, la langue,
   // les traductions et les colonnes de protection ; `senderId` est le SCALAIRE,
   // jamais la relation `sender`.

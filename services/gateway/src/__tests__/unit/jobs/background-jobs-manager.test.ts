@@ -88,7 +88,22 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { BackgroundJobsManager } from '../../../jobs/index';
+import { BackupStatusCheckJob } from '../../../jobs/backup-status-check';
+import { BanExpirySweepJob } from '../../../jobs/ban-expiry-sweep';
+import { CleanupExpiredTokens } from '../../../jobs/cleanup-expired-tokens';
+import { DeliveryQueueCleanupJob } from '../../../jobs/delivery-queue-cleanup';
+import { MutationLogCleanupJob } from '../../../jobs/mutation-log-cleanup';
+import { NotificationDigestJob } from '../../../jobs/notification-digest';
+import { UnlockAccountsJob } from '../../../jobs/unlock-accounts';
 import { cleanGeoCache } from '../../../services/GeoIPService';
+import { setSharedNotificationService } from '../../../services/notifications/notification-service-registry';
+
+const DOUBLED_JOBS = [CleanupExpiredTokens, UnlockAccountsJob, NotificationDigestJob, DeliveryQueueCleanupJob, MutationLogCleanupJob, BanExpirySweepJob] as unknown as readonly jest.Mock[];
+
+type DoubledJob = { readonly start: jest.Mock; readonly stop: jest.Mock };
+
+/** Les exemplaires que porte le dernier gestionnaire construit. */
+const doubledJobs = (): readonly DoubledJob[] => DOUBLED_JOBS.map((job) => job.mock.results.at(-1)?.value as DoubledJob);
 
 function makePrisma() {
   return {} as any;
@@ -102,19 +117,8 @@ describe('BackgroundJobsManager', () => {
   let manager: BackgroundJobsManager;
 
   beforeEach(() => {
+    setSharedNotificationService({ createSystemNotification: jest.fn() } as never);
     manager = new BackgroundJobsManager(makePrisma(), makeEmailService());
-  });
-
-  // ─── isJobsRunning() ─────────────────────────────────────────────────────
-
-  it('reports jobs as not running before startAll()', () => {
-    expect(manager.isJobsRunning()).toBe(false);
-  });
-
-  it('reports jobs as running after startAll()', () => {
-    manager.startAll();
-    expect(manager.isJobsRunning()).toBe(true);
-    manager.stopAll();
   });
 
   it('#26132 — startAll passe la purge des jetons push, désarmée par défaut : elle compte et n’efface pas', () => {
@@ -131,7 +135,72 @@ describe('BackgroundJobsManager', () => {
     expect(deleteMany).not.toHaveBeenCalled();
   });
 
-  it('#26478 — startAll clôt les diffusions interrompues, et stopAll arrête le balayage', async () => {
+  it('un job qui refuse de s’arrêter n’empêche pas l’arrêt des suivants (#26468)', () => {
+    manager.startAll();
+    const [first, ...others] = doubledJobs();
+    first.stop.mockImplementationOnce(() => { throw new Error('minuterie déjà partie'); });
+
+    expect(() => manager.stopAll()).not.toThrow();
+
+    others.forEach((job) => expect(job.stop).toHaveBeenCalledTimes(1));
+  });
+
+  it('stopAll ne laisse aucune minuterie derrière lui (#26468)', () => {
+    jest.useFakeTimers();
+    try {
+      const before = jest.getTimerCount();
+      manager = new BackgroundJobsManager(makePrisma(), makeEmailService());
+      manager.startAll();
+      expect(jest.getTimerCount()).toBeGreaterThan(before);
+      manager.stopAll();
+      expect(jest.getTimerCount()).toBe(before);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('un balayage plus long que son intervalle n’en laisse pas partir un second, puis reprend (#26468)', async () => {
+    const pending: Array<() => void> = [];
+    const findMany = jest.fn(() => new Promise((resolve) => pending.push(() => resolve([]))));
+    const prisma = Object.assign(makePrisma(), { adminBroadcast: { findMany, updateMany: jest.fn() } });
+    jest.useFakeTimers();
+    try {
+      manager = new BackgroundJobsManager(prisma, makeEmailService());
+      manager.startAll();
+      await jest.advanceTimersByTimeAsync(15 * 60_000);
+      expect(findMany).toHaveBeenCalledTimes(1);
+
+      pending.splice(0).forEach((finish) => finish());
+      await jest.advanceTimersByTimeAsync(5 * 60_000);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      manager.stopAll();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['on', 2],
+    ['off', 0],
+  ])('#17120 — la purge des adresses d’amis externes part au démarrage puis chaque heure, là seulement où le drapeau l’admet : %s', async (flag, passes) => {
+    const previous = process.env.EXTERNAL_CONVERSATIONS;
+    process.env.EXTERNAL_CONVERSATIONS = flag;
+    const deleteMany = jest.fn(async (_args: unknown) => ({ count: 0 }));
+    jest.useFakeTimers();
+    manager = new BackgroundJobsManager(Object.assign(makePrisma(), { externalConversationPeer: { deleteMany } }), makeEmailService());
+    try {
+      manager.startAll();
+      await jest.advanceTimersByTimeAsync(60 * 60 * 1000);
+      expect(deleteMany).toHaveBeenCalledTimes(passes);
+    } finally {
+      manager.stopAll();
+      jest.useRealTimers();
+      if (previous === undefined) delete process.env.EXTERNAL_CONVERSATIONS;
+      else process.env.EXTERNAL_CONVERSATIONS = previous;
+    }
+  });
+
+  it('#26478 — startAll reprend les diffusions interrompues, et stopAll arrête le balayage', async () => {
     const prisma = makePrisma();
     const findMany = jest.fn(async () => []);
     Object.assign(prisma, { adminBroadcast: { findMany, updateMany: jest.fn() } });
@@ -198,18 +267,10 @@ describe('BackgroundJobsManager', () => {
   // ─── startAll() ──────────────────────────────────────────────────────────
 
   describe('startAll()', () => {
-    it('starts all jobs and sets isRunning to true', () => {
+    it('starts all jobs', () => {
       manager.startAll();
 
-      const jobs = manager.getJobs();
-      expect(jobs.cleanupTokens.start).toHaveBeenCalledTimes(1);
-      expect(jobs.unlockAccounts.start).toHaveBeenCalledTimes(1);
-      expect(jobs.notificationDigest.start).toHaveBeenCalledTimes(1);
-      expect(jobs.deliveryQueueCleanup.start).toHaveBeenCalledTimes(1);
-      expect(jobs.mutationLogCleanup.start).toHaveBeenCalledTimes(1);
-      expect(jobs.banExpirySweep.start).toHaveBeenCalledTimes(1);
-
-      expect(manager.isJobsRunning()).toBe(true);
+      doubledJobs().forEach((job) => expect(job.start).toHaveBeenCalledTimes(1));
       manager.stopAll();
     });
 
@@ -217,9 +278,7 @@ describe('BackgroundJobsManager', () => {
       manager.startAll();
       manager.startAll(); // should warn, not start again
 
-      const jobs = manager.getJobs();
-      // Each job.start() should have been called exactly once
-      expect(jobs.cleanupTokens.start).toHaveBeenCalledTimes(1);
+      doubledJobs().forEach((job) => expect(job.start).toHaveBeenCalledTimes(1));
       manager.stopAll();
     });
 
@@ -251,7 +310,7 @@ describe('BackgroundJobsManager', () => {
       });
 
       expect(() => manager.startAll()).not.toThrow();
-      expect(manager.isJobsRunning()).toBe(true);
+      doubledJobs().forEach((job) => expect(job.start).toHaveBeenCalledTimes(1));
       manager.stopAll();
     });
 
@@ -292,19 +351,15 @@ describe('BackgroundJobsManager', () => {
   // ─── stopAll() ───────────────────────────────────────────────────────────
 
   describe('stopAll()', () => {
-    it('stops all jobs and sets isRunning to false', () => {
+    it('stops all jobs, which can then start again', () => {
       manager.startAll();
       manager.stopAll();
 
-      const jobs = manager.getJobs();
-      expect(jobs.cleanupTokens.stop).toHaveBeenCalledTimes(1);
-      expect(jobs.unlockAccounts.stop).toHaveBeenCalledTimes(1);
-      expect(jobs.notificationDigest.stop).toHaveBeenCalledTimes(1);
-      expect(jobs.deliveryQueueCleanup.stop).toHaveBeenCalledTimes(1);
-      expect(jobs.mutationLogCleanup.stop).toHaveBeenCalledTimes(1);
-      expect(jobs.banExpirySweep.stop).toHaveBeenCalledTimes(1);
+      doubledJobs().forEach((job) => expect(job.stop).toHaveBeenCalledTimes(1));
 
-      expect(manager.isJobsRunning()).toBe(false);
+      manager.startAll();
+      doubledJobs().forEach((job) => expect(job.start).toHaveBeenCalledTimes(2));
+      manager.stopAll();
     });
 
     it('second stopAll() call is a no-op (not-running guard)', () => {
@@ -312,60 +367,28 @@ describe('BackgroundJobsManager', () => {
       manager.stopAll();
       manager.stopAll(); // should warn, not stop again
 
-      const jobs = manager.getJobs();
-      expect(jobs.cleanupTokens.stop).toHaveBeenCalledTimes(1);
+      doubledJobs().forEach((job) => expect(job.stop).toHaveBeenCalledTimes(1));
     });
 
     it('stopAll() is a no-op when jobs were never started', () => {
       expect(() => manager.stopAll()).not.toThrow();
-      expect(manager.isJobsRunning()).toBe(false);
-    });
-  });
-
-  // ─── runAll() ────────────────────────────────────────────────────────────
-
-  describe('runAll()', () => {
-    it('calls runNow() on all jobs', async () => {
-      await manager.runAll();
-
-      const jobs = manager.getJobs();
-      expect(jobs.cleanupTokens.runNow).toHaveBeenCalledTimes(1);
-      expect(jobs.unlockAccounts.runNow).toHaveBeenCalledTimes(1);
-      expect(jobs.notificationDigest.runNow).toHaveBeenCalledTimes(1);
-      expect(jobs.deliveryQueueCleanup.runNow).toHaveBeenCalledTimes(1);
-      expect(jobs.mutationLogCleanup.runNow).toHaveBeenCalledTimes(1);
-      expect(jobs.banExpirySweep.runNow).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not require startAll() to be called first', async () => {
-      await expect(manager.runAll()).resolves.toBeUndefined();
-    });
-  });
-
-  // ─── getJobs() ───────────────────────────────────────────────────────────
-
-  describe('getJobs()', () => {
-    it('returns all six job instances', () => {
-      const jobs = manager.getJobs();
-      expect(jobs).toHaveProperty('cleanupTokens');
-      expect(jobs).toHaveProperty('unlockAccounts');
-      expect(jobs).toHaveProperty('notificationDigest');
-      expect(jobs).toHaveProperty('deliveryQueueCleanup');
-      expect(jobs).toHaveProperty('mutationLogCleanup');
-      expect(jobs).toHaveProperty('banExpirySweep');
+      doubledJobs().forEach((job) => expect(job.stop).not.toHaveBeenCalled());
     });
   });
 
   it('arme le contrôle de la sauvegarde nocturne quand BACKUP_STATUS_ALERTS_ENABLED=true, et le désarme à l’arrêt (#9668)', () => {
     const previous = process.env.BACKUP_STATUS_ALERTS_ENABLED;
     process.env.BACKUP_STATUS_ALERTS_ENABLED = 'true';
+    const start = jest.spyOn(BackupStatusCheckJob.prototype, 'start');
     try {
       const mgr = new BackgroundJobsManager(makePrisma(), makeEmailService());
       mgr.startAll();
-      expect(mgr.getJobs().backupStatusCheck.isArmed()).toBe(true);
+      const check = start.mock.contexts[0] as BackupStatusCheckJob;
+      expect(check.isArmed()).toBe(true);
       mgr.stopAll();
-      expect(mgr.getJobs().backupStatusCheck.isArmed()).toBe(false);
+      expect(check.isArmed()).toBe(false);
     } finally {
+      start.mockRestore();
       if (previous === undefined) delete process.env.BACKUP_STATUS_ALERTS_ENABLED;
       else process.env.BACKUP_STATUS_ALERTS_ENABLED = previous;
     }
@@ -375,7 +398,7 @@ describe('BackgroundJobsManager', () => {
 
   it('accepts an optional deliveryQueue parameter', () => {
     const customQueue = { cleanup: jest.fn().mockResolvedValue(0) } as any;
-    const mgr = new BackgroundJobsManager(makePrisma(), makeEmailService(), customQueue);
-    expect(mgr.isJobsRunning()).toBe(false);
+    new BackgroundJobsManager(makePrisma(), makeEmailService(), customQueue);
+    expect(DeliveryQueueCleanupJob).toHaveBeenLastCalledWith(customQueue);
   });
 });

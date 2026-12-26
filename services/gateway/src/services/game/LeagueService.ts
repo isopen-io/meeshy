@@ -101,10 +101,13 @@ export class LeagueService {
     this.profile = deps.profile ?? new GameProfileService(prisma);
   }
 
-  /** Une lecture à partager entre `placement` et `friendsFacts` du MÊME bloc ; elle ne se garde pas au-delà. */
-  reading(userId: string, now: Date): LeagueReading {
+  /**
+   * Une lecture à partager entre `placement` et `friendsFacts` du MÊME bloc ; elle ne se garde pas au-delà.
+   * `facts` : ce que l'appelant a déjà lu du compte.
+   */
+  reading(userId: string, now: Date, facts?: LeagueFacts): LeagueReading {
     return {
-      facts: once(() => loadLeagueFacts(this.prisma, userId, now)),
+      facts: once(async () => facts ?? loadLeagueFacts(this.prisma, userId, now)),
       related: once(() => getBlockRelatedUserIds(this.prisma, userId)),
       settings: once(() => this.profile.settings(userId)),
     };
@@ -196,7 +199,8 @@ export class LeagueService {
     const weekKey = leagueWeekOfMoment(moment);
     const base = { weekKey, moment, consented: facts.consented, adultVerified: facts.adultVerified, group: null } as const;
 
-    const open = accessOf(facts).status === 'open' && !(await suspendedAmong(this.prisma, [userId])).has(userId);
+    const hiddenMyself = async () => new Set((await reading.settings()).gameHidden ? [userId] : []);
+    const open = accessOf(facts).status === 'open' && !(await suspendedAmong(this.prisma, [userId], hiddenMyself)).has(userId);
     if (!open) return base;
 
     const membership = await this.prisma.leagueMembership.findUnique({ where: { userId_weekKey: { userId, weekKey } }, select: { groupId: true } });

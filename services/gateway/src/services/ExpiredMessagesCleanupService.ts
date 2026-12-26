@@ -5,19 +5,22 @@ import {
   applyMessageRemovalEffects,
   type RetractedNotificationAnnouncer,
 } from './messaging/messageRemovalEffects';
+import { getCacheStore } from './CacheStore';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
 import {
   broadcastMessageMutation,
   type MessageMutationManager,
 } from '../socketio/broadcastMessageMutation';
 import { unsetOrNull } from '../utils/prisma-unset';
+import { readByIds } from '../utils/read-by-ids';
+import type { PeriodMarkStore } from '../utils/run-once-per-period';
 import {
   isLegacyViewOnceBurn,
   purgeDueViewOnceContent,
   reevaluateLegacyViewOnceBurn,
 } from './messaging/purgeViewOnceContent';
 import { loadQuoteDescendants } from './messaging/quoteCascade';
-import { backfillCaptureNoticeDeadlines } from './messaging/captureNoticeRetention';
+import { backfillCaptureNoticeDeadlinesOnce } from './messaging/captureNoticeRetention';
 import { guardedInterval } from '../utils/guarded-timer';
 import { broadcastViewOnceFact } from '../socketio/broadcastViewOnceFact';
 
@@ -73,7 +76,7 @@ const log = enhancedLogger.child({ module: 'ExpiredMessagesCleanupService' });
  *    et `null`/absent passent alors AVANT les dates — mesuré en production, la
  *    page entière se remplissait de lignes sans échéance que le filet refusait
  *    à chaque passe, bloquant tout burn réel. Le prédicat exclut donc ces états
- *    EXPLICITEMENT (`isSet: true` + `not: null`), et le rayon de souffle d'une
+ *    EXPLICITEMENT (`$type: 'date'`, `_dueMessages`), et le rayon de souffle d'une
  *    erreur restant la destruction de TOUS les messages de la base, l'invariant
  *    se revérifie DANS le processus (`_isLapsed`), pas dans un commentaire.
  * 2. **Manquer un message vivant.** `deletedAt: null` seul apparie le
@@ -131,6 +134,8 @@ export interface ExpiredMessagesCleanupOptions {
    * n'annoncerait jamais rien.
    */
   resolveManager?: () => MessageMutationManager | null | undefined;
+  /** Où se marque ce qui ne se rejoue pas à chaque démarrage. Injecté par les tests ; sinon le cache du processus. */
+  marks?: PeriodMarkStore;
 }
 
 export const EXPIRED_MESSAGES_SWEEP_INTERVAL_MS = 60 * 1000;
@@ -164,6 +169,7 @@ export class ExpiredMessagesCleanupService {
   private readonly attachmentRemover: ExpiredMessageAttachmentRemover;
   private readonly now: () => Date;
   private readonly resolveManager: () => MessageMutationManager | null | undefined;
+  private readonly marks: () => PeriodMarkStore;
 
   constructor(
     private prisma: PrismaClient,
@@ -176,17 +182,18 @@ export class ExpiredMessagesCleanupService {
     this.attachmentRemover = options.attachmentRemover ?? new AttachmentService(prisma);
     this.now = options.now ?? (() => new Date());
     this.resolveManager = options.resolveManager ?? (() => null);
+    this.marks = () => options.marks ?? getCacheStore();
   }
 
   start(intervalMs: number = EXPIRED_MESSAGES_SWEEP_INTERVAL_MS): void {
     // Une passe immédiate au démarrage : le passif accumulé pendant que le
     // service était arrêté est précisément celui qui a le plus dépassé son
     // échéance.
-    // #9629 — les avis de capture écrits avant leur échéance la reçoivent
-    // d'abord : la passe immédiate détruit alors ceux qu'elle a déjà dépassés.
-    void backfillCaptureNoticeDeadlines(this.prisma)
-      .then(() => this.cleanup())
-      .catch((err) => log.warn('initial sweep failed', { err }));
+    void this.cleanup().catch((err) => log.warn('initial sweep failed', { err }));
+    // #9629 — les avis de capture écrits avant leur échéance la reçoivent ; la
+    // passe suivante détruit ceux qu'elle a déjà dépassés.
+    void backfillCaptureNoticeDeadlinesOnce(this.prisma, this.marks())
+      .catch((err) => log.warn('capture notice deadline backfill failed', { err }));
     void this.purgeViewOnce().catch((err) => log.warn('initial view-once purge failed', { err }));
     this.interval = guardedInterval({ name: 'expired-messages-cleanup', everyMs: intervalMs, logger: log, run: () => {
       void this.cleanup().catch((err) => log.warn('scheduled sweep failed', { err }));
@@ -217,21 +224,7 @@ export class ExpiredMessagesCleanupService {
 
     let candidates: ExpiredMessageRow[];
     try {
-      candidates = await this.prisma.message.findMany({
-        where: {
-          AND: [
-            { expiresAt: { isSet: true } },
-            { expiresAt: { not: null } },
-            { expiresAt: { lt: now } },
-          ],
-          // `unsetOrNull` rend une clé `OR` — sœur du `AND`, jamais dedans :
-          // les deux se composent en conjonction au premier niveau.
-          ...unsetOrNull('deletedAt'),
-        },
-        select: EXPIRED_MESSAGE_SELECT,
-        orderBy: { expiresAt: 'asc' },
-        take: this.batchSize,
-      });
+      candidates = await this._dueMessages(now);
     } catch (err) {
       log.warn('expired-messages query failed', { err });
       return { burned: 0 };
@@ -283,6 +276,24 @@ export class ExpiredMessagesCleanupService {
 
     log.info('expired-messages swept', { burned });
     return { burned };
+  }
+
+  /**
+   * Les messages échus, du plus ancien au plus récent. La lecture est brute (#26468) : l'index de
+   * `expiresAt` ne porte que les dates, et Prisma émet une `$expr` qui ne sait pas s'en servir, donc
+   * parcourait toute la collection à chaque minute. Sans l'index, la réponse est la même, en plus lent.
+   */
+  private async _dueMessages(now: Date): Promise<ExpiredMessageRow[]> {
+    const due = (await this.prisma.message.findRaw({
+      filter: { expiresAt: { $type: 'date', $lt: { $date: now.toISOString() } }, deletedAt: null },
+      options: { projection: { _id: 1 }, sort: { expiresAt: 1 }, limit: this.batchSize },
+    })) as unknown as ReadonlyArray<{ readonly _id: { readonly $oid: string } }>;
+    const ids = due.map((row) => row._id.$oid);
+    const rows = await readByIds<ExpiredMessageRow>(ids, (part) =>
+      this.prisma.message.findMany({ where: { id: { in: part }, ...unsetOrNull('deletedAt') }, select: EXPIRED_MESSAGE_SELECT }),
+    );
+    const rank = new Map(ids.map((id, index) => [id, index]));
+    return [...rows].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
   }
 
   /**
