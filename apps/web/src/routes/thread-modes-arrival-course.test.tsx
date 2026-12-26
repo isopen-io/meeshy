@@ -252,6 +252,13 @@ const pastTheFadeOut = (): Promise<void> => waited(ARRIVAL_MOTION_MS * FLAG_HAND
 const pastTheHold = (): Promise<void> => waited(ARRIVAL_MOTION_MS + 60);
 
 const carried = () => [messageOf('m-1', { ageMs: OLD, senderId: 'u-bob' }), messageOf('m-2', { ageMs: 5000, translated: true })];
+const REACTED_GLYPH = '👍';
+const reacted = () => [
+  messageOf('m-1', { ageMs: OLD, senderId: 'u-bob' }),
+  { ...messageOf('m-2', { ageMs: 5000, translated: true }), reactionSummary: { [REACTED_GLYPH]: 2 }, reactionCount: 2 } as Message,
+];
+const bottomLineOf = (host: HTMLElement, row: string): HTMLElement | null => host.querySelector<HTMLElement>(`[data-row="${row}"] [data-row-bottom-line]`);
+const chipOf = (host: HTMLElement, row: string): Element | null => [...(bottomLineOf(host, row)?.children ?? [])].find((child) => child.textContent?.includes(REACTED_GLYPH) === true) ?? null;
 
 describe('les drapeaux d’une suite changent de porteur sur place (#25180)', () => {
   for (const mode of ['focal', 'script'] as const) {
@@ -389,6 +396,91 @@ describe('les drapeaux d’une suite changent de porteur sur place (#25180)', ()
       await mounter.rerender(host, render([...carried(), messageOf('m-3', { ageMs: 0, translated: true })]));
       expect(vanishing(host)).toEqual([]);
       expect(appearing(host)).toEqual([]);
+    } finally {
+      recording.restore();
+    }
+  });
+});
+
+describe('un ancien porteur qui a des réactions voit ses drapeaux se fondre en place, ses réactions ne bougent pas (#26609)', () => {
+  const joined = () => [...reacted(), messageOf('m-3', { ageMs: 0, translated: true })];
+
+  for (const mode of ['focal', 'script'] as const) {
+    test(`${mode} : les drapeaux de l’ancien porteur s’effacent là où ils sont, ceux du nouveau paraissent, la ligne et les réactions restent les mêmes nœuds`, async () => {
+      const { host, render, recording } = await mounted({ mode, before: reacted() });
+      try {
+        const line = bottomLineOf(host, 'm-2');
+        const chip = chipOf(host, 'm-2');
+        expect(chip).not.toBeNull();
+        expect(flagsOf(host, 'm-2')).toBe(1);
+        await mounter.rerender(host, render(joined()));
+        expect(vanishing(host)).toEqual(['m-2']);
+        expect(appearing(host)).toEqual(['m-3']);
+        expect(flagsOf(host, 'm-2')).toBe(1);
+        expect(flagsOf(host, 'm-3')).toBe(1);
+        expect(bottomLineOf(host, 'm-2')).toBe(line);
+        expect(chipOf(host, 'm-2')).toBe(chip);
+      } finally {
+        recording.restore();
+      }
+    });
+  }
+
+  test('les drapeaux qui s’effacent gardent leur place dans la ligne — les réactions ne glissent pas pendant le fondu — et ne se lisent ni ne se touchent', async () => {
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      await mounter.rerender(host, render(joined()));
+      const ghost = host.querySelector<HTMLElement>('[data-row="m-2"] [data-flags-vanishing]');
+      expect(ghost).not.toBeNull();
+      expect(ghost?.style.height).toBe('');
+      expect(ghost?.getAttribute('aria-hidden')).toBe('true');
+      expect(ghost?.hasAttribute('inert')).toBe(true);
+      expect(ghost?.classList.contains('thread-flags-vanishing')).toBe(true);
+      expect(ghost?.nextElementSibling).toBe(chipOf(host, 'm-2'));
+    } finally {
+      recording.restore();
+    }
+  });
+
+  test('passé le fondu sortant, les drapeaux effacés quittent la ligne et les réactions restent', async () => {
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      const line = bottomLineOf(host, 'm-2');
+      const chip = chipOf(host, 'm-2');
+      await mounter.rerender(host, render(joined()));
+      await pastTheFadeOut();
+      expect(vanishing(host)).toEqual([]);
+      expect(flagsOf(host, 'm-2')).toBe(0);
+      expect(bottomLineOf(host, 'm-2')).toBe(line);
+      expect(chipOf(host, 'm-2')).toBe(chip);
+    } finally {
+      recording.restore();
+    }
+  });
+
+  test('un rattrapage (message ancien ajouté d’un coup) : les drapeaux de l’ancien porteur partent sans fondu, les réactions restent', async () => {
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      const chip = chipOf(host, 'm-2');
+      await mounter.rerender(host, render([...reacted(), messageOf('m-3', { ageMs: 60_000, translated: true })]));
+      expect(vanishing(host)).toEqual([]);
+      expect(appearing(host)).toEqual([]);
+      expect(flagsOf(host, 'm-2')).toBe(0);
+      expect(chipOf(host, 'm-2')).toBe(chip);
+    } finally {
+      recording.restore();
+    }
+  });
+
+  test('« Réduire les animations » : les anciens drapeaux partent d’un coup, aucun fondu ne joue, les réactions restent', async () => {
+    reduceMotion();
+    const { host, render, recording } = await mounted({ before: reacted() });
+    try {
+      const chip = chipOf(host, 'm-2');
+      await mounter.rerender(host, render(joined()));
+      expect(vanishing(host)).toEqual([]);
+      expect(flagsOf(host, 'm-2')).toBe(0);
+      expect(chipOf(host, 'm-2')).toBe(chip);
     } finally {
       recording.restore();
     }

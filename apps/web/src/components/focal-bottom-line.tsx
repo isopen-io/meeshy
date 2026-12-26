@@ -60,6 +60,14 @@ import { VanishingInPlace } from './vanishing-in-place';
  * nulle, la rangée suivante vient s'y poser), ni se lire, ni se toucher ; elle
  * quitte le fil à la fin de son fondu. `appearing` : les drapeaux du nouveau
  * porteur paraissent sur place, à la fin du mouvement.
+ *
+ * L'ANCIEN PORTEUR QUI A DES RÉACTIONS (#26609) — sa ligne reste montée, elle
+ * porte ses capsules : les drapeaux s'y effacent comme ailleurs, mais leur
+ * fantôme TIENT SA PLACE dans la ligne le temps du fondu (`inFlow`), au lieu de
+ * la rendre d'un coup. Les capsules gardent leur place et leur nœud — ni
+ * remontage, ni saut de ligne — pendant que les drapeaux s'effacent ; la ligne se
+ * referme sur elles quand le fantôme part, à la fin du fondu, là où il n'y a plus
+ * rien à lire. Jumelle iOS : `FocalRow.flagAndReactionsRow`.
  */
 export function FocalBottomLine({
   mode,
@@ -121,6 +129,12 @@ export function FocalBottomLine({
         <span className={flagMotion === 'appearing' ? 'thread-flags-appearing flex' : 'flex'} {...(flagMotion === 'appearing' ? { 'data-flags-appearing': '' } : {})}>
           <MessageTranslationMark translation={translation} message={message} members={members} />
         </span>
+      ) : flagMotion === 'vanishing' && translation !== null ? (
+        <VanishingInPlace marker="data-flags-vanishing" inFlow>
+          <span className="flex">
+            <MessageTranslationMark translation={translation} message={message} members={members} />
+          </span>
+        </VanishingInPlace>
       ) : null}
       {reactions.map(([glyph, count]) => {
         const mine = myReactions?.includes(glyph) ?? false;
