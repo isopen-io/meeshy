@@ -752,4 +752,18 @@ struct KernelKeptFolderTests {
         discarded.discard()
         #expect(try await !isCopy(KeptSample.message(), of: discarded))
     }
+
+    @Test("une ligne encore servie dont le contenu est parti, ou qui n'est plus là, ne tient lieu de rien")
+    func emptiedLines() async throws {
+        let gateway = FakeKeptGateway(), folder = try await folder(gateway)
+        for rank in 0..<2 { _ = try await folder.keep(KeptSample.draft(KeptSample.message("n\(rank)"))) { nil } }
+        let entries = try await folder.page(preferredLanguages: []).entries
+        let deleted = try #require(entries.first), emptied = try #require(entries.last)
+        #expect(await folder.stands(deleted))
+        #expect(await folder.stands(emptied))
+        try await folder.delete(deleted)
+        #expect(await !folder.stands(deleted))
+        await gateway.dropParts()
+        #expect(await !folder.stands(emptied))
+    }
 }

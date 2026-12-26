@@ -23,6 +23,7 @@ struct KernelKeptList: View {
             }
         }
         .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry, deletes: deletes) }
+        .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
         .alert(KernelKeptCopy.deleteQuestion,
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {
