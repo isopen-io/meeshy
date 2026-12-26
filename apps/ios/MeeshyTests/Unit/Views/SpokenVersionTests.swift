@@ -50,7 +50,7 @@ final class SpokenVersionTests: XCTestCase {
     func test_provenance_ofATranslation_saysWhereItComesFrom() throws {
         let phrase = try XCTUnwrap(SpokenVersion(language: "fr", originalLanguage: "es").provenance(locale: french))
         XCTAssertTrue(phrase.hasSuffix("de l'espagnol"), phrase)
-        XCTAssertEqual(phrase.prefix(1), phrase.prefix(1).lowercased(), "la mention suit le nom de l'auteur, sans majuscule")
+        XCTAssertEqual(String(phrase.prefix(1)), phrase.prefix(1).lowercased(), "la mention suit le nom de l'auteur, sans majuscule")
         XCTAssertNotNil(SpokenVersion(language: "es", originalLanguage: "fr").provenance(locale: french))
     }
 
