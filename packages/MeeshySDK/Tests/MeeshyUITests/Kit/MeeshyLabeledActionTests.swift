@@ -95,6 +95,78 @@ struct MeeshyLabeledActionTests {
         }
     }
 
+    // MARK: - La taille dense (#26589) : la fiche serrée de la carte
+
+    @Test("dense : disque de K02 à 36 sans mise à l'échelle, glyphe 18, cible 44 × 56, mot 11 sur une ligne")
+    func dense_followsTheVectors() throws {
+        let dense = try #require(try KitAtomVectors.load(Self.file)["dense"] as? [String: Any])
+        let target = try #require(dense["cible"] as? [String: Any])
+        let title = try #require(dense["libelle"] as? [String: Any])
+        let value = try #require(dense["valeur"] as? [String: Any])
+        let recipe = MeeshyLabeledActionRecipe.resolve(size: .s36)
+
+        #expect(recipe.diameter == dense["taille"] as? Double)
+        #expect(recipe.glyphSize == dense["glyphe"] as? Double)
+        #expect(recipe.faceSize == .s36)
+        #expect(recipe.faceScale == 1)
+        #expect(recipe.minTargetWidth == target["largeur"] as? Double)
+        #expect(recipe.minTargetHeight == target["hauteur"] as? Double)
+        #expect(recipe.minTargetWidth >= 44 && recipe.minTargetHeight >= 44, "la cible reste réglementaire")
+        #expect(recipe.labelFontSize == title["taille"] as? Double)
+        #expect(recipe.labelGap == title["ecart"] as? Double)
+        #expect(recipe.labelLines == title["lignes"] as? Int)
+        #expect(recipe.labelMinimumScale == title["reductionMin"] as? Double)
+        #expect(recipe.valueHeight == value["hauteur"] as? Double)
+        #expect(recipe.valueGap == value["ecart"] as? Double)
+        #expect(recipe.badgeSize.rawValue == dense["pastille"] as? Int)
+    }
+
+    @Test("les tailles de grille gardent leur disque de 48 mis à l'échelle et leur mot sur deux lignes")
+    func gridSizes_keepTheirScaledFace() {
+        for size in [MeeshyLabeledActionSize.s56, .s60, .s64] {
+            let recipe = MeeshyLabeledActionRecipe.resolve(size: size)
+            #expect(recipe.faceSize == .s48, "\(size)")
+            #expect(recipe.labelLines == 2, "\(size)")
+            #expect(recipe.badgeSize == .s22, "\(size)")
+        }
+    }
+
+    @Test("la largeur ne choisit jamais la taille dense : l'hôte la demande")
+    func autoSize_neverPicksDense() {
+        for width in stride(from: 0.0, through: 1400, by: 10) {
+            #expect(MeeshyActionGridRecipe.autoSize(width: width) != .s36, "\(width)")
+        }
+    }
+
+    @Test("une rangée : toutes les actions sur une ligne tant qu'elles tiennent, sinon jamais une seule")
+    func row_followsTheVectors() throws {
+        for row in try KitAtomVectors.rows(Self.file, "rangees") {
+            let width = try #require(row["largeur"] as? Double)
+            let count = try #require(row["nombre"] as? Int)
+            let size = try #require(MeeshyLabeledActionSize(rawValue: row["taille"] as? Int ?? 0))
+            let grid = MeeshyActionGridRecipe.resolve(width: width, count: count, columns: .row, size: size)
+            #expect(grid.columns == row["colonnes"] as? Int, "\(row)")
+            #expect(grid.rows == row["rangees"] as? [Int], "\(row)")
+        }
+    }
+
+    @Test("dense : colonnes d'au moins 52 (76 en grande police), et la grille garde la taille demandée")
+    func denseGrid_columnsAndSize() throws {
+        let dense = try #require(try KitAtomVectors.load(Self.file)["dense"] as? [String: Any])
+        for width in stride(from: 200.0, through: 800, by: 20) {
+            for count in 1...7 {
+                let grid = MeeshyActionGridRecipe.resolve(width: width, count: count, columns: .row, size: .s36)
+                #expect(grid.minColumn == dense["colonneMin"] as? Double, "\(width) \(count)")
+                #expect(grid.columnWidth >= 52, "\(width) \(count)")
+                #expect(grid.size == .s36, "\(width) \(count)")
+                #expect(grid.rows.reduce(0, +) == count, "\(width) \(count)")
+                if count > 1 { #expect(grid.rows.last != 1, "\(width) \(count) \(grid.rows)") }
+            }
+        }
+        let big = MeeshyActionGridRecipe.resolve(width: 340, count: 5, columns: .row, textScale: 2, size: .s36)
+        #expect(big.minColumn == dense["colonneMinGrandePolice"] as? Double)
+    }
+
     @Test("garde de source : aucun verre dessiné, aucun type du domaine, aucun singleton")
     func source_isAgnostic() throws {
         let files = ["MeeshyLabeledAction.swift", "MeeshyLabeledActionRecipe.swift"]

@@ -1,7 +1,9 @@
 import Foundation
 
-/// Les trois diamètres du disque d'une grille : 56 serré, 60 par défaut, 64 large.
+/// Les diamètres du disque : 56 serré, 60 par défaut, 64 large — et 36, la taille DENSE des fiches serrées (la carte,
+/// #26589), que l'hôte demande et que la largeur ne choisit jamais.
 public nonisolated enum MeeshyLabeledActionSize: Int, Sendable, Equatable, CaseIterable {
+    case s36 = 36
     case s56 = 56
     case s60 = 60
     case s64 = 64
@@ -18,6 +20,8 @@ public nonisolated enum MeeshyLabeledActionValueKind: String, Sendable, Equatabl
 public nonisolated enum MeeshyActionColumns: Sendable, Equatable {
     case adaptive(max: Int)
     case fixed(Int)
+    /// Une rangée : autant de colonnes que d'actions tant qu'elles tiennent, puis la ligne suivante, jamais une seule.
+    case row
 }
 
 /// **La recette d'UNE action libellée (K32) en VALEURS** : le diamètre du disque,
@@ -25,7 +29,8 @@ public nonisolated enum MeeshyActionColumns: Sendable, Equatable {
 ///
 /// Le disque lui-même est celui de K02 (`MeeshyGlassButtonFace`, dessiné à 48) :
 /// K32 n'en dessine aucun. Les diamètres 56, 60 et 64 sont obtenus en mettant le
-/// disque de K02 à l'échelle `faceScale` (diamètre / 48), sans toucher à K02.
+/// disque de K02 à l'échelle `faceScale` (diamètre / 48), sans toucher à K02. La
+/// taille dense prend le disque de K02 à 36 tel quel : petit dessin, cible intacte.
 public nonisolated struct MeeshyLabeledActionRecipe: Sendable, Equatable {
 
     public static let baseFaceDiameter: Double = 48
@@ -39,15 +44,33 @@ public nonisolated struct MeeshyLabeledActionRecipe: Sendable, Equatable {
     public static let valueGap: Double = 6
     public static let disabledOpacity: Double = 0.4
     public static let pendingGlyphOpacity: Double = 0.45
+    public static let labelLines = 2
+
+    /// La taille dense (#26589, directive #24074) : le disque de K02 à 36, le mot en 11 sur une ligne qui rapetisse
+    /// jusqu'à 80 %, une cible de 44 × 56.
+    public enum Dense {
+        public static let glyphSize: Double = 18
+        public static let minTargetWidth: Double = 44
+        public static let minTargetHeight: Double = 56
+        public static let labelFontSize: Double = 11
+        public static let labelGap: Double = 4
+        public static let labelMinimumScale: Double = 0.8
+        public static let valueHeight: Double = 16
+        public static let valueGap: Double = 4
+    }
 
     public let kind: MeeshyGlassButtonKind
     public let diameter: Double
     public let glyphSize: Double
     public let faceScale: Double
+    public let faceSize: MeeshyGlassButtonSize
     public let minTargetWidth: Double
     public let minTargetHeight: Double
     public let labelFontSize: Double
     public let labelGap: Double
+    public let labelLines: Int
+    public let labelMinimumScale: Double
+    public let badgeSize: MeeshyBadgeSize
     public let valueHeight: Double
     public let valueGap: Double
     public let opacity: Double
@@ -67,18 +90,23 @@ public nonisolated struct MeeshyLabeledActionRecipe: Sendable, Equatable {
         textScale: Double = 1
     ) -> MeeshyLabeledActionRecipe {
         let inBand = kind == .destructive
+        let isDense = size == .s36 && !isFeatured && !inBand
         let diameter = isFeatured ? featuredDiameter : (inBand ? bandDiameter : Double(size.rawValue))
         return MeeshyLabeledActionRecipe(
             kind: kind,
             diameter: diameter,
             glyphSize: isFeatured ? 40 : glyphSize(forDiameter: diameter),
-            faceScale: diameter / baseFaceDiameter,
-            minTargetWidth: minTargetWidth,
-            minTargetHeight: minTargetHeight,
-            labelFontSize: labelFontSize,
-            labelGap: labelGap,
-            valueHeight: valueHeight,
-            valueGap: valueGap,
+            faceScale: isDense ? 1 : diameter / baseFaceDiameter,
+            faceSize: isDense ? .s36 : .s48,
+            minTargetWidth: isDense ? Dense.minTargetWidth : minTargetWidth,
+            minTargetHeight: isDense ? Dense.minTargetHeight : minTargetHeight,
+            labelFontSize: isDense ? Dense.labelFontSize : labelFontSize,
+            labelGap: isDense ? Dense.labelGap : labelGap,
+            labelLines: isDense ? 1 : labelLines,
+            labelMinimumScale: isDense ? Dense.labelMinimumScale : 1,
+            badgeSize: isDense ? .s18 : .s22,
+            valueHeight: isDense ? Dense.valueHeight : valueHeight,
+            valueGap: isDense ? Dense.valueGap : valueGap,
             opacity: isEnabled ? 1 : disabledOpacity,
             glyphOpacity: isPending ? pendingGlyphOpacity : 1,
             showsRing: isPending,
@@ -88,9 +116,10 @@ public nonisolated struct MeeshyLabeledActionRecipe: Sendable, Equatable {
         )
     }
 
-    /// Le glyphe : 26, 28 et 30 pour 56, 60 et 64 (46 % du disque, arrondi).
+    /// Le glyphe : 18 pour le disque dense de 36, puis 26, 28 et 30 pour 56, 60 et 64 (46 % du disque, arrondi).
     public static func glyphSize(forDiameter diameter: Double) -> Double {
         switch diameter {
+        case ..<46: return Dense.glyphSize
         case ..<58: return 26
         case ..<62: return 28
         default: return 30
@@ -111,6 +140,10 @@ public nonisolated struct MeeshyActionGridRecipe: Sendable, Equatable {
     public static let phoneMaxColumns = 4
     public static let wideWidth: Double = 560
     public static let tightWidth: Double = 360
+    /// La grille DENSE : colonnes d'au moins 52 (76 en grande police), rangées serrées de 8.
+    public static let denseMinColumn: Double = 52
+    public static let denseLargeTextMinColumn: Double = 76
+    public static let denseRowGap: Double = 8
 
     public let columns: Int
     public let columnWidth: Double
@@ -122,11 +155,12 @@ public nonisolated struct MeeshyActionGridRecipe: Sendable, Equatable {
         width: Double,
         count: Int,
         columns: MeeshyActionColumns = .adaptive(max: phoneMaxColumns),
-        textScale: Double = 1
+        textScale: Double = 1,
+        size: MeeshyLabeledActionSize? = nil
     ) -> MeeshyActionGridRecipe {
         let safeWidth = width.isFinite ? max(width, 0) : 0
         let safeCount = max(count, 0)
-        let minimum = textScale >= largeTextScale ? largeTextMinColumn : minColumn
+        let minimum = minimumColumn(size: size, textScale: textScale)
         let fit = max(Int((safeWidth + columnGap) / (minimum + columnGap)), 1)
         let used: Int
         switch columns {
@@ -135,6 +169,8 @@ public nonisolated struct MeeshyActionGridRecipe: Sendable, Equatable {
         case .adaptive(let limit):
             let cap = safeWidth >= wideWidth ? max(safeCount, 1) : max(limit, 1)
             used = max(min(fit, cap), 1)
+        case .row:
+            used = max(min(fit, max(safeCount, 1)), 1)
         }
         let gaps = columnGap * Double(used - 1)
         return MeeshyActionGridRecipe(
@@ -142,11 +178,23 @@ public nonisolated struct MeeshyActionGridRecipe: Sendable, Equatable {
             columnWidth: (safeWidth - gaps) / Double(used),
             minColumn: minimum,
             rows: distribute(count: safeCount, columns: used),
-            size: autoSize(width: safeWidth)
+            size: size ?? autoSize(width: safeWidth)
         )
     }
 
-    /// La taille du disque pour la largeur : 56 sous 360, 60 en dessous de 560, 64 au-delà.
+    /// La colonne minimale : 52 en dense (76 en grande police), 76 sinon (104 en grande police).
+    public static func minimumColumn(size: MeeshyLabeledActionSize?, textScale: Double) -> Double {
+        let isLarge = textScale >= largeTextScale
+        guard size == .s36 else { return isLarge ? largeTextMinColumn : minColumn }
+        return isLarge ? denseLargeTextMinColumn : denseMinColumn
+    }
+
+    /// L'écart entre deux rangées : 8 en dense, 18 sinon.
+    public static func rowSpacing(size: MeeshyLabeledActionSize?) -> Double {
+        size == .s36 ? denseRowGap : rowGap
+    }
+
+    /// La taille du disque pour la largeur : 56 sous 360, 60 en dessous de 560, 64 au-delà — jamais la dense.
     public static func autoSize(width: Double) -> MeeshyLabeledActionSize {
         if width < tightWidth { return .s56 }
         return width < wideWidth ? .s60 : .s64

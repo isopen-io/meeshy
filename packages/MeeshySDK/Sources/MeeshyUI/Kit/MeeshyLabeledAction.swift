@@ -115,7 +115,8 @@ public struct MeeshyLabeledAction: View {
                 .font(MeeshyFont.relative(CGFloat(recipe.labelFontSize), weight: .semibold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(recipe.labelLines)
+                .minimumScaleFactor(CGFloat(recipe.labelMinimumScale))
                 .fixedSize(horizontal: false, vertical: true)
             if let shownKeys {
                 MeeshyKeyHint(keys: shownKeys, context: .inset, size: .compact)
@@ -132,12 +133,12 @@ public struct MeeshyLabeledAction: View {
 
     @ViewBuilder
     private func disc(recipe: MeeshyLabeledActionRecipe, isPressed: Bool) -> some View {
-        let face = MeeshyGlassButtonFace(kind: recipe.kind, size: .s48, glyphTint: tint, isPressed: isPressed) {
+        let face = MeeshyGlassButtonFace(kind: recipe.kind, size: recipe.faceSize, glyphTint: tint, isPressed: isPressed) {
             Image(meeshySymbol: systemImage).opacity(recipe.glyphOpacity)
         }
         Group {
             if let badge, !badge.isEmpty {
-                face.glassBadge { MeeshyBadge(.label(badge), kind: .accent, size: .s22) }
+                face.glassBadge { MeeshyBadge(.label(badge), kind: .accent, size: recipe.badgeSize) }
             } else {
                 face
             }
@@ -212,7 +213,9 @@ extension EnvironmentValues {
 /// espacées de 18, alignées en haut, sans jamais laisser une action seule sur sa
 /// ligne quand on peut l'éviter ; la rangée courte est centrée. En grande police,
 /// la grille perd une colonne plutôt que de couper un mot. `size` vaut pour toute
-/// la grille ; sans lui, elle suit sa largeur (56, 60 ou 64).
+/// la grille ; sans lui, elle suit sa largeur (56, 60 ou 64). `.s36` est la grille
+/// DENSE des fiches serrées (colonnes de 52, rangées de 8) ; `.row` la tient sur
+/// une ligne tant que ses actions y tiennent.
 public struct MeeshyActionGrid<Content: View>: View {
     private let columns: MeeshyActionColumns
     private let size: MeeshyLabeledActionSize?
@@ -231,7 +234,7 @@ public struct MeeshyActionGrid<Content: View>: View {
 
     public var body: some View {
         let textScale = dynamicTypeSize.isAccessibilitySize ? 2.0 : 1.0
-        MeeshyActionGridLayout(columns: columns, textScale: textScale) { content }
+        MeeshyActionGridLayout(columns: columns, textScale: textScale, size: size) { content }
             .environment(\.meeshyActionGridSize, size ?? MeeshyActionGridRecipe.autoSize(width: measuredWidth))
             .background(GeometryReader { proxy in
                 Color.clear.preference(key: MeeshyActionGridWidthKey.self, value: Double(proxy.size.width))
@@ -249,16 +252,20 @@ private struct MeeshyActionGridWidthKey: PreferenceKey {
 private struct MeeshyActionGridLayout: Layout {
     let columns: MeeshyActionColumns
     let textScale: Double
+    let size: MeeshyLabeledActionSize?
+
+    private func recipe(width: Double, count: Int) -> MeeshyActionGridRecipe {
+        MeeshyActionGridRecipe.resolve(width: width, count: count, columns: columns, textScale: textScale, size: size)
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = Double(proposal.width ?? 390)
-        let grid = MeeshyActionGridRecipe.resolve(width: width, count: subviews.count, columns: columns, textScale: textScale)
+        let grid = recipe(width: width, count: subviews.count)
         return CGSize(width: CGFloat(width), height: CGFloat(totalHeight(grid: grid, subviews: subviews)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let grid = MeeshyActionGridRecipe.resolve(width: Double(bounds.width), count: subviews.count,
-                                                  columns: columns, textScale: textScale)
+        let grid = recipe(width: Double(bounds.width), count: subviews.count)
         var index = 0
         var y = bounds.minY
         for row in grid.rows {
@@ -272,7 +279,7 @@ private struct MeeshyActionGridLayout: Layout {
                 x += CGFloat(grid.columnWidth + MeeshyActionGridRecipe.columnGap)
                 index += 1
             }
-            y += rowHeight + CGFloat(MeeshyActionGridRecipe.rowGap)
+            y += rowHeight + CGFloat(MeeshyActionGridRecipe.rowSpacing(size: size))
         }
     }
 
@@ -288,6 +295,6 @@ private struct MeeshyActionGridLayout: Layout {
             }
             total += rowHeight
         }
-        return total + MeeshyActionGridRecipe.rowGap * Double(max(grid.rows.count - 1, 0))
+        return total + MeeshyActionGridRecipe.rowSpacing(size: size) * Double(max(grid.rows.count - 1, 0))
     }
 }
