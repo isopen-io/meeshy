@@ -7,6 +7,7 @@ import { createLlmProvider } from './llm/llm-factory';
 import { describeLlmStartup } from './llm/llm-startup-log';
 import { LlmRouter } from './llm/llm-router';
 import { resolvePrimaryLlm } from './llm/primary-llm';
+import { startingLlm } from './llm/unconfigured-llm';
 import { LlmBudgetGate, resolveDailyBudgetUsd, resolveMaxConcurrentCalls } from './llm/budgeted-llm';
 import type { LlmProvider } from './llm/types';
 import { ZmqAgentPublisher } from './zmq/zmq-publisher';
@@ -49,6 +50,7 @@ server.get('/health', { logLevel: 'warn' }, async () => ({
   service: 'agent',
   uptime: process.uptime(),
   provider: env.LLM_PROVIDER,
+  assistant: assistantLlm ? 'ready' : 'not-configured',
 }));
 
 // #24284 — l'assistant privé n'emploie que le fournisseur PRINCIPAL, sans secours.
@@ -111,7 +113,8 @@ async function buildLlmFromConfig(): Promise<LlmProvider> {
 async function start() {
   // Le routeur enveloppe le fournisseur actif : un changement fait dans l'administration
   // s'applique sans redémarrage (écouteur d'invalidation ci-dessous).
-  const llmRouter = new LlmRouter(await buildLlmFromConfig());
+  const llmRouter = new LlmRouter(await startingLlm(buildLlmFromConfig, (error) =>
+    server.log.error({ err: error }, '[LLM] No usable provider at startup — running without a model until one is configured')));
   const llm = llmRouter;
 
   await new TopicSeedService(prisma).run();

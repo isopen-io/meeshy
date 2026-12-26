@@ -36,4 +36,8 @@ describe("le point d'entrée ne câble plus l'imitation", () => {
     expect(source).toContain('assistantRoutes(instance, () => assistantLlm)');
     expect(source).toMatch(/assistantLlm = \{[^}]*\bllm: primary \}/);
   });
+
+  it('une clé absente n’arrête pas le service : il démarre et le dit', () => {
+    expect(source).toMatch(/new LlmRouter\(await startingLlm\(buildLlmFromConfig,/);
+  });
 });
