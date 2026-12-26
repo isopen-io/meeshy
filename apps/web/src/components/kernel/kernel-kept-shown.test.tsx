@@ -81,6 +81,8 @@ describe('le Kernel dit ce qu’il garde, et rien d’autre (#26060, #26081)', (
             ]
           : [],
       );
+      expect(host.textContent?.includes('Un second code, même identique.')).toBe(true);
+      expect(host.textContent?.includes('Gardés dans un message, photos et fichiers s’ouvrent avec le code du Kernel.')).toBe(kept);
     });
   }
 });

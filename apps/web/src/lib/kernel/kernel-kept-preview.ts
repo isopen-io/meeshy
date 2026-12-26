@@ -1,6 +1,8 @@
+import { kernelCategoryOf } from './kernel-incoming';
 import { composeKept, type KeptPieceDraft } from './kernel-kept-compose';
 import { servedKept } from './kernel-kept-message';
 import type { KernelKeptSource } from './kernel-kept-source';
+import type { KernelCategory } from './kernel-wire';
 
 export type KernelKeptShape = 'text' | 'photo' | 'video' | 'voice' | 'file' | 'several';
 
@@ -13,6 +15,8 @@ export type KernelKeptPreview = {
   readonly excerpt: string | null;
   readonly shape: KernelKeptShape;
   readonly pieces: number;
+  /** Les dossiers où ses pièces iraient, gardées seules. */
+  readonly categories: readonly KernelCategory[];
 };
 
 const EXCERPT = 200;
@@ -36,5 +40,6 @@ export function previewOf(source: KernelKeptSource): KernelKeptPreview {
     excerpt: text === undefined ? null : servedKept({ ...text, text: text.content }, source.languages).text.slice(0, EXCERPT),
     shape: shapeOf(pieces),
     pieces: pieces.length,
+    categories: [...new Set(pieces.map(({ mimeType }) => kernelCategoryOf(mimeType)))],
   };
 }

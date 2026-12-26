@@ -106,6 +106,7 @@ const frKernel = {
   'kernel.kept.goes.file': 'Le message et son fichier se rangent ensemble dans Conversations.',
   'kernel.kept.goes.several': 'Le message et ses fichiers ({0}) se rangent ensemble dans Conversations.',
   'kernel.kept.goes.pieceOnly': 'Seulement la pièce, pas le message.',
+  'kernel.kept.opensWithKernelCode': 'Gardés dans un message, photos et fichiers s’ouvrent avec le code du Kernel.',
   'kernel.kept.newer': 'Mets Meeshy à jour pour le lire',
   'kernel.kept.unreadable': 'Message illisible',
   'kernel.kept.refusal.gone': 'Ce message n’est plus disponible.',

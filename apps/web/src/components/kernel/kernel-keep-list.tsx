@@ -28,7 +28,7 @@ const GOES = {
 } as const;
 
 /** Un message (#26055) : qui, quand, quoi, et tout ce qui se range avec lui ; dit d'emblée, sans attendre ses fichiers. */
-function MessageLine({ message }: { readonly message: KernelKeptPreview }) {
+function MessageLine({ message, hasOwnCode }: { readonly message: KernelKeptPreview; readonly hasOwnCode: boolean }) {
   const text = useKernelText();
   const { glyph, name } = kindOf(text, message.messageType);
   const day = dayOf(text, message.sentAt);
@@ -45,6 +45,7 @@ function MessageLine({ message }: { readonly message: KernelKeptPreview }) {
         <span className="text-caption" style={INK_2}>
           {text.say(GOES[message.shape], message.pieces)}
         </span>
+        {hasOwnCode ? <span className="text-caption" style={INK_2}>{text.say('kernel.kept.opensWithKernelCode')}</span> : null}
       </span>
     </>
   );
@@ -78,7 +79,7 @@ function Line({ item, incoming }: LineProps) {
 }
 
 /** Ce qu'on ajoute, sous le code (#26100) : vignette, nom, dossier. La liste défile seule, les touches ne bougent pas. */
-export function KernelKeepList({ items, incoming, kept, summaryId }: { readonly items: readonly KernelKeepItem[]; /** Le premier de la liste, une fois lu. */ readonly incoming: KernelIncoming | null; readonly kept: number; /** Ce que la feuille annonce en s'ouvrant. */ readonly summaryId: string }) {
+export function KernelKeepList({ items, hasOwnCode, incoming, kept, summaryId }: { readonly items: readonly KernelKeepItem[]; /** Un des dossiers où iraient ses pièces a son propre code : un message entier s'ouvre pourtant avec celui du Kernel. */ readonly hasOwnCode: (item: KernelKeepItem) => boolean; /** Le premier de la liste, une fois lu. */ readonly incoming: KernelIncoming | null; readonly kept: number; /** Ce que la feuille annonce en s'ouvrant. */ readonly summaryId: string }) {
   const text = useKernelText();
   const total = kept + items.length;
   const isMany = total > 1;
@@ -92,7 +93,7 @@ export function KernelKeepList({ items, incoming, kept, summaryId }: { readonly 
       <ul className={`kernel-keep-lines ${FOCUS}`} style={{ outlineColor: 'var(--color-ios-brand)' }} {...(isMany ? { tabIndex: 0, 'aria-labelledby': summaryId } : { id: summaryId })}>
         {items.map((item, index) => (
           <li key={item.id} data-kernel-keep-line={item.id} className="kernel-keep-line">
-            {item.message === undefined ? <Line item={item} incoming={index === 0 ? incoming : null} /> : <MessageLine message={item.message} />}
+            {item.message === undefined ? <Line item={item} incoming={index === 0 ? incoming : null} /> : <MessageLine message={item.message} hasOwnCode={hasOwnCode(item)} />}
           </li>
         ))}
       </ul>

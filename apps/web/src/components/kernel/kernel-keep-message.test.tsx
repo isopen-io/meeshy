@@ -42,7 +42,7 @@ const see = (state: DocumentVisibilityState): void => {
 };
 let giveBack: () => void = () => undefined;
 
-const PREVIEW: KernelKeptPreview = { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: 'Rendez-vous à 8 h', shape: 'several', pieces: 3 };
+const PREVIEW: KernelKeptPreview = { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: 'Rendez-vous à 8 h', shape: 'several', pieces: 3, categories: ['IMAGE', 'VIDEO'] };
 const bench = keepSheetBench(mounter);
 const messageItem = (read: KeepRead, change: Partial<KernelKeptPreview> = {}): KernelKeepItem => ({ id: 'message:m-1', name: 'Awa', category: 'KEPT', message: { ...PREVIEW, ...change }, read });
 const messageSheet = (read: KeepRead, change?: Partial<KernelKeptPreview>) => bench(read, undefined, 'u:lea', [], 'fr', [], messageItem(read, change));
@@ -93,6 +93,31 @@ describe('« Ajouter au Kernel » sur un message (#26055)', () => {
     ['file', 'Le message et son fichier se rangent ensemble dans Conversations.'],
   ];
   for (const [shape, words] of shapes) test(`« ${words} »`, async () => (await messageSheet(slow().read, { shape, excerpt: null })).says(words));
+
+  const ownCode = 'Gardés dans un message, photos et fichiers s’ouvrent avec le code du Kernel.';
+  const sheetWithOwnCode = (categories: KernelKeptPreview['categories']) =>
+    bench(slow().read, async ({ another }) => {
+      const maker = another();
+      await maker.create(CODE, 'alphanumeric');
+      await maker.setOwnCode('482913', 'VIDEO');
+      await maker.leave();
+    }, 'u:lea', [], 'fr', [], messageItem(slow().read, { categories }));
+
+  test('la vidéo du message a d’ordinaire son propre code : la feuille dit lequel l’ouvrira ici', async () => {
+    const s = await sheetWithOwnCode(['IMAGE', 'VIDEO']);
+    await s.says(ownCode);
+    const summary = document.getElementById(s.host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '');
+    expect(summary?.textContent).toContain(ownCode);
+  });
+
+  test('aucune de ses pièces n’a son propre code : la feuille n’en dit rien', async () => {
+    const photo = await sheetWithOwnCode(['IMAGE']);
+    await photo.shows('[data-kernel-code-form]');
+    expect(photo.host.textContent).not.toContain('code du Kernel.');
+    const plain = await messageSheet(slow().read);
+    await plain.shows('[data-kernel-code-form]');
+    expect(plain.host.textContent).not.toContain('code du Kernel.');
+  });
 
   test('le code, puis le message se garde et la feuille le dit ; rien ne se pose dans le navigateur', async () => {
     const s = await messageSheet(async () => frozenMessage().incoming);

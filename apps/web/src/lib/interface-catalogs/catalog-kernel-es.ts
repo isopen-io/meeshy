@@ -108,6 +108,7 @@ const esKernel = {
   'kernel.kept.goes.file': 'El mensaje y su archivo se guardan juntos en Conversaciones.',
   'kernel.kept.goes.several': 'El mensaje y sus archivos ({0}) se guardan juntos en Conversaciones.',
   'kernel.kept.goes.pieceOnly': 'Solo el archivo adjunto, no el mensaje.',
+  'kernel.kept.opensWithKernelCode': 'Guardados en un mensaje, fotos y archivos se abren con el código del Kernel.',
   'kernel.kept.newer': 'Actualiza Meeshy para leerlo',
   'kernel.kept.unreadable': 'Mensaje ilegible',
   'kernel.kept.refusal.gone': 'Este mensaje ya no está disponible.',

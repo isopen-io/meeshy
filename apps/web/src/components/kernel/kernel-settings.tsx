@@ -84,6 +84,7 @@ function SettingsHome({ vault, onPage }: { readonly vault: KernelVault; readonly
         <p className="px-4 text-caption" style={INK_2}>
           {text.say('kernel.settings.ownCodesFooter')}
         </p>
+        {keepsMessages ? <p className="px-4 text-caption" style={INK_2}>{text.say('kernel.kept.opensWithKernelCode')}</p> : null}
         {problem === null ? null : <LinkAlert>{problemText(text, problem)}</LinkAlert>}
       </section>
       <Card>

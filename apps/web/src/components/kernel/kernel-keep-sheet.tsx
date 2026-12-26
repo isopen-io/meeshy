@@ -90,6 +90,8 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   const threshold = useKernelThreshold(vault);
   const { kept, already, isMessage, incoming, problem } = useStore(run.store);
   const isReadable = useStore(vault.store, () => incoming !== null && vault.mayKeep(incoming.category));
+  const categories = useStore(vault.store, ({ status }) => status?.categories);
+  const hasOwnCode = ({ message }: KernelKeepItem): boolean => categories?.some(({ category, mode }) => mode === 'OWN_CODE' && message?.categories.includes(category)) === true;
   useEffect(() => run.allow(threshold.isOpen), [run, threshold.isOpen]);
   const left = run.left();
   const total = kept.length + left.length;
@@ -99,7 +101,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
   if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} said={keptText(text, { total, last, already, isMessage })} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
-    <div className="kernel-keep px-4 pb-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? '' : undefined} style={{ '--lines': left.length } as CSSProperties}>
+    <div className="kernel-keep px-4 pb-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? (left.some(hasOwnCode) ? 'own-code' : '') : undefined} style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">
         <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
           {() => {
@@ -130,7 +132,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
           }}
         </KernelThreshold>
       </div>
-      <KernelKeepList items={left} incoming={incoming} kept={kept.length} summaryId={summaryId} />
+      <KernelKeepList items={left} hasOwnCode={hasOwnCode} incoming={incoming} kept={kept.length} summaryId={summaryId} />
     </div>
   );
 }

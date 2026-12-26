@@ -90,6 +90,11 @@
   --line: 5rem;
 }
 
+/* Et quel code l'ouvrira, quand ses pièces en ont d'ordinaire un à elles. */
+.kernel-keep[data-kernel-keep-whole='own-code'] {
+  --line: 7.5rem;
+}
+
 .kernel-keep-stage {
   flex: 0 1 auto;
   min-height: 0;

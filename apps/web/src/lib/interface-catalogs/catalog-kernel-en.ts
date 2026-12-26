@@ -108,6 +108,7 @@ const enKernel = {
   'kernel.kept.goes.file': 'The message and its file go together into Conversations.',
   'kernel.kept.goes.several': 'The message and its files ({0}) go together into Conversations.',
   'kernel.kept.goes.pieceOnly': 'Only the attachment, not the message.',
+  'kernel.kept.opensWithKernelCode': 'Kept in a message, photos and files open with the Kernel code.',
   'kernel.kept.newer': 'Update Meeshy to read it',
   'kernel.kept.unreadable': 'Unreadable message',
   'kernel.kept.refusal.gone': 'This message is no longer available.',

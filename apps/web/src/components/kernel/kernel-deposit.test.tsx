@@ -97,7 +97,7 @@ describe('garder sans code (#25160)', () => {
     expect([reads, d.bench.gateway.seen.length - from]).toEqual([0, 0]);
   });
 
-  const messageItem = (incoming: KernelIncoming): KernelKeepItem => ({ id: 'message:m-1', name: 'Awa', category: 'KEPT', message: { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'text', excerpt: 'Bonjour', shape: 'text', pieces: 0 }, read: async () => incoming });
+  const messageItem = (incoming: KernelIncoming): KernelKeepItem => ({ id: 'message:m-1', name: 'Awa', category: 'KEPT', message: { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'text', excerpt: 'Bonjour', shape: 'text', pieces: 0, categories: [] }, read: async () => incoming });
   const said = (end: KernelKeepEnd | undefined) => (end === undefined ? undefined : keepEndPill(end, kernelTextOf('fr'), () => undefined));
 
   /** Le dossier des éléments gardés existe déjà, et sa clé d'ajout est connue de ce navigateur. */

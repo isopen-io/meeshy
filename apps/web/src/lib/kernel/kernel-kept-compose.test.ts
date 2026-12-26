@@ -264,7 +264,7 @@ describe('ce que la feuille dit du message avant d’avoir lu un seul fichier (#
   });
 
   test('sans texte, aucun extrait : son genre le dit', () => {
-    expect(previewOf(source({ content: ' ', messageType: 'image', attachments: [attachment('p1')] }))).toEqual({ author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: null, shape: 'photo', pieces: 1 });
+    expect(previewOf(source({ content: ' ', messageType: 'image', attachments: [attachment('p1')] }))).toEqual({ author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: null, shape: 'photo', pieces: 1, categories: ['IMAGE'] });
   });
 
   const kinds: readonly (readonly [string, readonly string[], number])[] = [
@@ -281,4 +281,9 @@ describe('ce que la feuille dit du message avant d’avoir lu un seul fichier (#
       expect([said.shape, said.pieces]).toEqual([shape, pieces]);
     });
   }
+
+  test('les dossiers où ses pièces iraient, une fois chacun', () => {
+    const attachments = ['video/mp4', 'image/jpeg', 'image/png', 'application/pdf'].map((mimeType, index) => attachment(`p${index}`, { mimeType }));
+    expect([previewOf(source({ attachments })).categories, previewOf(source()).categories]).toEqual([['VIDEO', 'IMAGE', 'DOCUMENT'], []]);
+  });
 });

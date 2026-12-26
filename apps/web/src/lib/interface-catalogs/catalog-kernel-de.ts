@@ -108,6 +108,7 @@ const deKernel = {
   'kernel.kept.goes.file': 'Die Nachricht und ihre Datei kommen zusammen in „Unterhaltungen“.',
   'kernel.kept.goes.several': 'Die Nachricht und ihre Dateien ({0}) kommen zusammen in „Unterhaltungen“.',
   'kernel.kept.goes.pieceOnly': 'Nur der Anhang, nicht die Nachricht.',
+  'kernel.kept.opensWithKernelCode': 'In einer Nachricht aufbewahrt, öffnen sich Fotos und Dateien mit dem Kernel-Code.',
   'kernel.kept.newer': 'Aktualisiere Meeshy, um sie zu lesen',
   'kernel.kept.unreadable': 'Nachricht nicht lesbar',
   'kernel.kept.refusal.gone': 'Diese Nachricht ist nicht mehr verfügbar.',
