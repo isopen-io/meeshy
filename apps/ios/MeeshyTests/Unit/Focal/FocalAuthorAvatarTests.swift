@@ -135,6 +135,27 @@ final class FocalAuthorAvatarTests: XCTestCase {
         XCTAssertFalse(footer.contains("contextMenuItems:"))
     }
 
+    // MARK: - Au plus grand texte, la ligne est au nom (#26572)
+
+    private func photo(name: String, width: CGFloat) throws -> Data {
+        let wand = FocalAuthorWand.offeredIds.map { MessageEditMenuAction(id: $0, title: $0) {} }
+        let header = FocalIdentityHeader(
+            isMe: false, senderDisplayName: name, senderUsername: nil, senderAvatarURL: nil, senderThumbHash: nil,
+            senderColorHex: "#31B6BA", senderPresence: .offline, senderStoryRing: .none, senderMoodEmoji: nil,
+            profileUser: ProfileSheetUser(username: "linh"), isDark: false, wandActions: wand)
+        let renderer = ImageRenderer(content: header.frame(width: width).dynamicTypeSize(.accessibility5)
+            .environmentObject(FocalTimestampRevealState()))
+        renderer.scale = 2
+        return try XCTUnwrap(renderer.uiImage?.pngData())
+    }
+
+    func test_header_atTheLargestText_keepsTheLastLetterOfTheName() throws {
+        for width: CGFloat in [327, 354] {
+            XCTAssertNotEqual(try photo(name: "Linh Nguyen", width: width), try photo(name: "Linh Nguyeo", width: width),
+                              "le nom se lit jusqu'à sa dernière lettre à \(width) pt")
+        }
+    }
+
     private func normalized(_ relativePath: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

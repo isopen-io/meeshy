@@ -28,6 +28,7 @@ import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
 import { announceTranslatedBios, startBioTranslation } from './services/profile/translatedBioAnnounce';
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
+import { skipEmptyLists } from './utils/prisma-empty-lists';
 import { GATEWAY_PRISMA_OPTIONS, logPrismaErrors } from './utils/prisma-error-log';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
 // logger sans importer `server.ts` (effets de bord au chargement du module —
@@ -240,7 +241,7 @@ class MeeshyServer {
     }
 
     const stripDataUri = (v: string | null | undefined) => (v?.startsWith('data:') ? null : v ?? null);
-    this.prisma = logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
+    this.prisma = skipEmptyLists(logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
       result: {
         user: {
           avatar: { needs: { avatar: true }, compute: (u) => stripDataUri(u.avatar) },
@@ -250,7 +251,7 @@ class MeeshyServer {
           avatar: { needs: { avatar: true }, compute: (c) => stripDataUri(c.avatar) },
         },
       },
-    }) as unknown as PrismaClient;
+    }) as unknown as PrismaClient);
 
     registerEmailRecipientLookup(prismaRecipientAddressLookup(this.prisma)); // #8238 — garde centrale des e-mails
     configureAtRestFileAccess(atRestFileAccessFor(this.prisma)); // #13100 — les fichiers scellés au repos s'ouvrent par ce processus

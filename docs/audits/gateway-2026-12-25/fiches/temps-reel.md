@@ -389,13 +389,13 @@ Faible. Un `dedupKey` contenant un guillemet, un antislash ou un caractère éch
 
 ## temps-reel-8 · Arrêter d'écrire recalcule en base toute l'audience déjà calculée au début de la frappe
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (cae26969d50) · **Issue** : #26459
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (e8bfbe5073b) · **Issue** : #26459
 
 **Où** : `src/socketio/handlers/StatusHandler.ts:958`, `src/socketio/handlers/StatusHandler.ts:358`, `src/socketio/handlers/StatusHandler.ts:507-627`, `src/socketio/handlers/StatusHandler.ts:187`
 
-**Vérifié dans le code** : services/gateway/src/socketio/handlers/StatusHandler.ts:415-424 et typingRetraction.ts:26 : la fin de frappe réutilise l'audience montrée au début et ne rejuge que ceux qui l'ont vue ; le commit mesure 4 lectures et 90 documents, contre 6 et 639.
+**Vérifié dans le code** : La fin de frappe réutilise l'audience montrée au début : 4 lectures et 90 documents, contre 6 et 639 (cae26969d50). La pastille s'éteint chez tous ceux qui l'ont vue, quel que soit l'appareil et même si le réglage change en route.
 
-**Ce qui reste** : Il reste 4 lectures par arrêt de frappe au lieu de zéro, le calcul entier demeure pour la portée Sang et les invités, et une personne séparée par un blocage pendant la frappe garde la pastille jusqu'au délai de son client (choix écrit dans le code).
+**Ce qui reste** : Il reste 4 lectures par arrêt de frappe au lieu de zéro. Une personne séparée par un blocage pendant la frappe garde la pastille jusqu'au délai de son client (choix écrit dans le code).
 
 ### Preuve
 

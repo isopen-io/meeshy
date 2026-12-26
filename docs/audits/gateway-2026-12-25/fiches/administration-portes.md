@@ -295,13 +295,11 @@ Dans plierParCompte : `$unwind` avec preserveNullAndEmptyArrays et regroupement 
 
 ## administration-portes-9 · Deux routes d'administration lisent un rôle que la requête ne porte jamais : elles refusent tout le monde, et l'une effacerait toutes les notifications si on réparait ce champ
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (756bea0c3e3) · **Issue** : #26481
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (8515501addd) · **Issue** : #26481
 
 **Où** : `src/routes/notifications.ts:776`, `src/routes/notifications.ts:811`, `src/routes/voice/types.ts:377`, `src/routes/voice/analysis.ts:434`, `src/middleware/auth.ts:726`
 
-**Vérifié dans le code** : L'effacement de toutes les notifications n'existe plus derrière sa route, qui répond toujours 403.
-
-**Ce qui reste** : L'adresse reste dans le manifeste jusqu'à la prochaine régénération des catalogues de routes.
+**Vérifié dans le code** : Les mesures du service vocal répondent à ADMIN et BIGBOSS ; elles refusaient tout le monde. L'effacement de toutes les notifications n'existe plus derrière sa route, qui répond toujours 403 (756bea0c3e3) et reste donc au manifeste.
 
 ### Preuve
 

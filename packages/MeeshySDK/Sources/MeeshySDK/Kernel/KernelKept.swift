@@ -49,8 +49,13 @@ public enum KernelKept {
     /// Lit le JSON d'un manifeste. `partCount` : celui que la passerelle sert ; incohérent avec `plainSize`, l'élément est
     /// illisible.
     public static func read(_ json: Data, partCount: Int) -> KernelKeptReading {
+        guard let value = try? JSONDecoder().decode(StickerJSONValue.self, from: json) else { return .unreadable }
+        return read(value, partCount: partCount)
+    }
+
+    static func read(_ value: StickerJSONValue, partCount: Int) -> KernelKeptReading {
         do {
-            let root = try KernelKeptFields(try JSONDecoder().decode(StickerJSONValue.self, from: json))
+            let root = try KernelKeptFields(value)
             let kept = try root.child("kept")
             let version = try kept.int("v")
             let kind = try kept.string("kind")
