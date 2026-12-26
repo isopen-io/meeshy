@@ -109,7 +109,8 @@ describe('CommentReactionService', () => {
         findMany: jest.fn(),
         deleteMany: jest.fn(),
         count: jest.fn().mockResolvedValue(1),
-        groupBy: jest.fn().mockResolvedValue([])
+        groupBy: jest.fn().mockResolvedValue([]),
+        aggregateRaw: jest.fn().mockResolvedValue([])
       },
       user: {
         findMany: jest.fn().mockResolvedValue([])
@@ -122,6 +123,9 @@ describe('CommentReactionService', () => {
     // Create service instance
     service = new CommentReactionService(mockPrisma as unknown as PrismaClient);
   });
+
+  /** Ce que la base rend pour un emoji : la liste de ses réacteurs, en un document. */
+  const reactedBy = (...userIds: string[]) => mockPrisma.commentReaction.aggregateRaw.mockResolvedValue([{ userIds }]);
 
   afterEach(() => {
     jest.restoreAllMocks();
@@ -564,11 +568,7 @@ describe('CommentReactionService', () => {
 
   describe('getEmojiAggregation', () => {
     it('should return aggregation for specific emoji', async () => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([
-        createMockCommentReaction({ emoji: '👍', userId: 'user1' }),
-        createMockCommentReaction({ emoji: '👍', userId: 'user2' }),
-        createMockCommentReaction({ emoji: '👍', userId: 'user3' })
-      ]);
+      reactedBy('user1', 'user2', 'user3');
 
       const result = await service.getEmojiAggregation(
         testCommentId,
@@ -577,8 +577,9 @@ describe('CommentReactionService', () => {
 
       expect(result.emoji).toBe('👍');
       expect(result.count).toBe(3);
-      expect(result.userIds.length).toBe(3);
-      expect(mockPrisma.commentReaction.findMany).toHaveBeenCalledWith({ where: { commentId: testCommentId, emoji: '👍' }, select: { userId: true } });
+      expect(result.userIds).toEqual(['user1', 'user2', 'user3']);
+      const [{ pipeline }] = mockPrisma.commentReaction.aggregateRaw.mock.calls[0];
+      expect(pipeline[0]).toEqual({ $match: { commentId: { $oid: testCommentId }, emoji: '👍' } });
     });
 
     it('should throw error for invalid emoji', async () => {
@@ -590,10 +591,7 @@ describe('CommentReactionService', () => {
     });
 
     it('should mark hasCurrentUser correctly', async () => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([
-        createMockCommentReaction({ emoji: '👍', userId: testUserId }),
-        createMockCommentReaction({ emoji: '👍', userId: 'other-user' })
-      ]);
+      reactedBy(testUserId, 'other-user');
 
       const result = await service.getEmojiAggregation(
         testCommentId,
@@ -605,9 +603,7 @@ describe('CommentReactionService', () => {
     });
 
     it('should mark hasCurrentUser for second user', async () => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([
-        createMockCommentReaction({ emoji: '👍', userId: testUserId2 })
-      ]);
+      reactedBy(testUserId2);
 
       const result = await service.getEmojiAggregation(
         testCommentId,
@@ -619,8 +615,6 @@ describe('CommentReactionService', () => {
     });
 
     it('should return empty aggregation when no reactions exist', async () => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([]);
-
       const result = await service.getEmojiAggregation(
         testCommentId,
         '👍'
@@ -741,9 +735,7 @@ describe('CommentReactionService', () => {
 
   describe('createUpdateEvent', () => {
     beforeEach(() => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([
-        createMockCommentReaction({ emoji: '👍', userId: testUserId })
-      ]);
+      reactedBy(testUserId);
     });
 
     it('should create add event with aggregation', async () => {
@@ -765,7 +757,7 @@ describe('CommentReactionService', () => {
     });
 
     it('should create remove event with aggregation', async () => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([]);
+      mockPrisma.commentReaction.aggregateRaw.mockResolvedValue([]);
 
       const result = await service.createUpdateEvent(
         testCommentId,
@@ -780,9 +772,7 @@ describe('CommentReactionService', () => {
     });
 
     it('should create event for different user', async () => {
-      mockPrisma.commentReaction.findMany.mockResolvedValue([
-        createMockCommentReaction({ userId: testUserId2 })
-      ]);
+      reactedBy(testUserId2);
 
       const result = await service.createUpdateEvent(
         testCommentId,

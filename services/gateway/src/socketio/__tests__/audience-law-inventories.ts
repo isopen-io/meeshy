@@ -343,7 +343,7 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   // lectures `#0`, `#1`), et ceux de la liste, se lisent désormais ici : même clause.
   'routes/conversations/utils/list-rows.ts#0': 'apercu-de-membres-servi',
   'routes/conversations/utils/list-rows.ts#1': 'apercu-de-membres-servi',
-  'routes/me/export.ts#0': 'apercu-de-membres-servi',
+  'routes/me/export-contacts.ts#0': 'apercu-de-membres-servi',
   'services/search/globalMessageSearch.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistoryList.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistorySearch.ts#0': 'apercu-de-membres-servi',

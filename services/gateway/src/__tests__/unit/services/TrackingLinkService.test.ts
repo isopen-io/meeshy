@@ -3,7 +3,7 @@
  * Covers: resolveFrontendBaseUrl, generateShortToken, buildTrackingUrl,
  * buildShortFormat, createTrackingLink, getTrackingLinkByToken, resolveTarget,
  * findExistingTrackingLink, recordClick, getTrackingLinkStats,
- * getUserTrackingLinks, getConversationTrackingLinks, deactivateTrackingLink,
+ * getConversationTrackingLinks, deactivateTrackingLink,
  * deleteTrackingLink, processMessageLinks, collectContentTrackingLinks,
  * updateTrackingLinksMessageId, updateTrackingLink, isTokenAvailable.
  *
@@ -588,39 +588,20 @@ describe('TrackingLinkService.getTrackingLinkStats', () => {
   });
 });
 
-// ─── getUserTrackingLinks ─────────────────────────────────────────────────────
-
-describe('TrackingLinkService.getUserTrackingLinks', () => {
-  it('queries by createdBy userId ordered by createdAt desc', async () => {
-    const prisma = makePrisma({ findManyResult: [] });
-    const sut = new TrackingLinkService(prisma as any);
-
-    await sut.getUserTrackingLinks('user-99');
-
-    expect(prisma.trackingLink.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { createdBy: 'user-99' },
-        orderBy: { createdAt: 'desc' },
-      })
-    );
-  });
-});
-
 // ─── getConversationTrackingLinks ─────────────────────────────────────────────
 
 describe('TrackingLinkService.getConversationTrackingLinks', () => {
-  it('queries by conversationId ordered by createdAt desc', async () => {
+  it('lit une page des liens de la conversation, du plus récent au plus ancien, et leur nombre', async () => {
     const prisma = makePrisma({ findManyResult: [] });
+    prisma.trackingLink.count = jest.fn<any>().mockResolvedValue(1_200);
     const sut = new TrackingLinkService(prisma as any);
 
-    await sut.getConversationTrackingLinks('conv-77');
+    await expect(sut.getConversationTrackingLinks('conv-77', { limit: 1_000, offset: 1_000 })).resolves.toEqual({ links: [], total: 1_200 });
 
-    expect(prisma.trackingLink.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { conversationId: 'conv-77' },
-        orderBy: { createdAt: 'desc' },
-      })
-    );
+    expect(prisma.trackingLink.findMany).toHaveBeenCalledWith({
+      where: { conversationId: 'conv-77' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1_000, skip: 1_000,
+    });
+    expect(prisma.trackingLink.count).toHaveBeenCalledWith({ where: { conversationId: 'conv-77' } });
   });
 });
 

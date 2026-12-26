@@ -25,7 +25,10 @@ import { processMediaMirrorFollowJob } from './media-mirror-follow';
 import { RelationWeeklyJob } from './relation-weekly';
 import { KernelEraseResumeJob } from './kernel-erase-resume';
 import { KernelSweepJob } from './kernel-sweep';
-import { BROADCAST_SWEEP_EVERY_MS, closeInterruptedBroadcasts } from './broadcast-lifecycle';
+import { BROADCAST_SWEEP_EVERY_MS } from './broadcast-lifecycle';
+import { resumeInterruptedBroadcasts } from './broadcast-resume';
+import { allowBroadcasts, stopBroadcasts } from './broadcast-running';
+import { getSharedNotificationService } from '../services/notifications/notification-service-registry';
 import { kernelNotices } from '../services/kernel/kernel-effects';
 import type { RelationIo } from '../socketio/relationEvents';
 import { createE2EEEnvelopeRelay } from '../services/e2ee/E2EEEnvelopeRelay';
@@ -76,7 +79,7 @@ export class BackgroundJobsManager {
 
   constructor(
     private readonly prismaClient: PrismaClient,
-    emailService: EmailService,
+    private readonly emailService: EmailService,
     deliveryQueue?: RedisDeliveryQueue,
     options: { readonly resolveIO?: () => RelationIo | undefined } = {},
   ) {
@@ -118,6 +121,7 @@ export class BackgroundJobsManager {
     }
 
     logger.info('Starting all background jobs');
+    allowBroadcasts();
     this.jobs.forEach((job) => job.start());
     this.loadGeoIp();
     this.timers = [...this.sessionSweeps(), ...this.expirySweeps(), ...this.purges()].map((sweep) => this.arm(sweep));
@@ -125,11 +129,11 @@ export class BackgroundJobsManager {
     logger.info('All background jobs started successfully');
   }
 
-  /** Un arrêt qui échoue n'en empêche aucun autre. */
-  stopAll(): void {
+  /** Un arrêt qui échoue n'en empêche aucun autre. La promesse attend les diffusions, qui finissent le destinataire en cours. */
+  stopAll(): Promise<void> {
     if (!this.isRunning) {
       logger.warn('Jobs not running');
-      return;
+      return Promise.resolve();
     }
 
     logger.info('Stopping all background jobs');
@@ -144,6 +148,7 @@ export class BackgroundJobsManager {
       }
     });
     logger.info('All background jobs stopped successfully');
+    return stopBroadcasts();
   }
 
   /** Une passe plus longue que son intervalle n'en laisse pas partir une seconde. */
@@ -213,12 +218,11 @@ export class BackgroundJobsManager {
   private expirySweeps(): readonly Sweep[] {
     const prisma = this.prismaClient;
     const broadcasts: Sweep = {
-      // #26478 — une diffusion dont l'envoi s'est arrêté avec son processus le dit dans son état.
+      // #26478 — une diffusion dont l'envoi s'est arrêté avec son processus reprend là où elle en était.
       name: 'broadcast-sweep',
       everyMs: BROADCAST_SWEEP_EVERY_MS,
       atStart: true,
-      run: () => closeInterruptedBroadcasts(prisma)
-        .then((n) => { if (n > 0) logger.warn(`${n} interrupted broadcast(s) closed: their sending stopped before the end`); })
+      run: () => this.resumeBroadcasts()
         .catch((err) => logger.error('Interrupted broadcast sweep failed', err)),
     };
     // #17120 — le filet de l'index TTL : les numéros d'amis WhatsApp échus s'effacent.
@@ -250,6 +254,14 @@ export class BackgroundJobsManager {
       ...(externalConversationsEnabled(process.env) ? [externalPeers] : []),
       ...(bloodLocationSwitchedOn(process.env) ? [bloodAlerts] : []),
     ];
+  }
+
+  /** Sans service de notification partagé (le temps réel n'est pas monté), rien n'est repris : la passe suivante le fera. */
+  private async resumeBroadcasts(): Promise<void> {
+    const notifications = getSharedNotificationService();
+    if (notifications === undefined) return;
+    const { closed } = await resumeInterruptedBroadcasts({ prisma: this.prismaClient, emailService: this.emailService, notifications });
+    if (closed > 0) logger.warn(`${closed} interrupted broadcast(s) closed: they left before broadcasts could resume`);
   }
 
   private purges(): readonly Sweep[] {

@@ -62,19 +62,25 @@ export async function loadLeagueFacts(prisma: PrismaClient, userId: string, now:
 export const accessOf = (facts: LeagueFacts): LeagueAccess =>
   leagueAccess({ levelRecord: facts.levelRecord, adultVerified: facts.adultVerified, consented: facts.consented });
 
+async function gameHiddenAmong(prisma: PrismaClient, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const profiles = await prisma.gameProfile.findMany({ where: { userId: { in: [...ids] } }, select: { userId: true, gameHiddenAt: true }, take: ids.length });
+  return new Set(profiles.filter((p) => p.gameHiddenAt != null).map((p) => p.userId));
+}
+
 /**
  * Lesquels de ces comptes ont suspendu leur appartenance : « Jeu masqué »,
  * présence en ligne coupée, caché de la recherche — ou réglages illisibles.
+ * `gameHidden` : la lecture du « Jeu masqué » que l'appelant partage déjà.
  */
-export async function suspendedAmong(prisma: PrismaClient, userIds: readonly string[]): Promise<ReadonlySet<string>> {
+export async function suspendedAmong(
+  prisma: PrismaClient,
+  userIds: readonly string[],
+  gameHidden: (ids: readonly string[]) => Promise<ReadonlySet<string>> = (ids) => gameHiddenAmong(prisma, ids),
+): Promise<ReadonlySet<string>> {
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return new Set();
   try {
-    const [stored, profiles] = await Promise.all([
-      loadPrivacyPreferencesCached(prisma, ids),
-      prisma.gameProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, gameHiddenAt: true }, take: ids.length }),
-    ]);
-    const hidden = new Set(profiles.filter((p) => p.gameHiddenAt != null).map((p) => p.userId));
+    const [stored, hidden] = await Promise.all([loadPrivacyPreferencesCached(prisma, ids), gameHidden(ids)]);
     return new Set(
       ids.filter((id) => {
         const prefs = stored.get(id);

@@ -272,6 +272,44 @@ describe('GET /export — contacts only', () => {
   });
 });
 
+describe('GET /export — plus de conversations qu’une page n’en porte (#26460)', () => {
+  const seat = (index: number) => ({ ...mockParticipations[0], conversationId: `conv-${index}` });
+  const appWith = async (page: readonly unknown[], total: number) => {
+    const mocks = { ...makeMocks(), participantFindMany: jest.fn<any>().mockResolvedValue(page) };
+    const { app } = await buildApp({ mocks });
+    const participantCount = jest.fn<any>().mockResolvedValue(total);
+    Object.assign((app as any).prisma.participant, { count: participantCount });
+    return { app, mocks, participantCount };
+  };
+
+  it('dit le total, dit qu’il en reste, et dit où reprendre', async () => {
+    const { app } = await appWith(Array.from({ length: 10_000 }, (_, index) => seat(index)), 10_400);
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=contacts' })).json();
+    expect(data.contacts).toHaveLength(10_000);
+    expect(data).toMatchObject({ contactsCount: 10_400, contactsHasMore: true, contactsNextOffset: 10_000 });
+    await app.close();
+  });
+
+  it('reprend où la page précédente s’arrête, et dit que c’est la dernière', async () => {
+    const { app, mocks } = await appWith([seat(10_000)], 10_001);
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=contacts&offset=10000' })).json();
+    expect(mocks.participantFindMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10_000, take: 10_000 }));
+    expect(data).toMatchObject({ contactsCount: 10_001, contactsHasMore: false, contactsNextOffset: null });
+    await app.close();
+  });
+
+  it('rend à un compte ordinaire la section qu’il recevait, sans lecture de plus', async () => {
+    const { app, participantCount } = await appWith(mockParticipations, 0);
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=contacts' })).json();
+    expect(data).toMatchObject({
+      contacts: [{ conversationId: 'conv-1', conversationName: 'Work Chat', conversationType: 'group', role: 'member', joinedAt: '2024-01-15T00:00:00.000Z', participants: [{ displayName: 'Bob', type: 'user' }] }],
+      contactsCount: 1, contactsHasMore: false, contactsNextOffset: null,
+    });
+    expect(participantCount).not.toHaveBeenCalled();
+    await app.close();
+  });
+});
+
 describe('GET /export — CSV format', () => {
   it('returns 200 for csv format with all types', async () => {
     const { app } = await buildApp();
