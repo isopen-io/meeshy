@@ -15,6 +15,9 @@ final class FocalThreadTighteningTests: XCTestCase {
 
     // MARK: - Point 1 : le fil se resserre sans fondre ses groupes
 
+    /// Les cotes de SCRIPT (`FocalMetrics.Row`), la lecture dense, resserrées par
+    /// #24725 et gardées telles quelles par #25144 ; Focal lit `AiredRow`, dont les
+    /// cotes se prouvent dans `FocalRowRhythmVectorTests`.
     func test_groupTopPadding_tightened_staysAboveTheInnerPadding() {
         XCTAssertLessThanOrEqual(FocalMetrics.Row.groupTopPadding, 4)
         XCTAssertGreaterThan(FocalMetrics.Row.groupTopPadding, FocalMetrics.Row.paddingVertical,

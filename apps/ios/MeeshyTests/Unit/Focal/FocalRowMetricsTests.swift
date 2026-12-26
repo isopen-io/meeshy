@@ -53,9 +53,9 @@ final class FocalRowMetricsTests: XCTestCase {
         XCTAssertEqual(FocalMetrics.Media.radius, 16)
     }
 
-    // MARK: - Densité Script — la même rangée, zéro perspective
+    // MARK: - Densité — deux lectures de la MÊME rangée plate, zéro perspective
 
-    func test_focalRowInput_density_hasExactlyTwoUniformCases() {
+    func test_focalRowInput_density_hasExactlyTwoCases_sameFlatRow_eachWithItsOwnRhythm() {
         // Exhaustivité de compilation : si un 3ᵉ cas apparaissait un jour
         // (ex. `.summary`), ce `switch` cesserait de compiler sans `default`
         // — aucun `default` ici, intentionnellement, pour que la garde
@@ -66,7 +66,11 @@ final class FocalRowMetricsTests: XCTestCase {
             case .script: return "flat"
             }
         }
-        XCTAssertEqual(widthClass(.focal), widthClass(.script), "même rangée, densité uniforme (contrat §3.1 usesFlatRow)")
+        XCTAssertEqual(widthClass(.focal), widthClass(.script), "même rangée plate, même disposition (contrat §3.1 usesFlatRow)")
+        XCTAssertNotEqual(
+            FocalMetrics.Rhythm.of(.focal), FocalMetrics.Rhythm.of(.script),
+            "…mais pas le même rythme vertical : Script est dense, Focal est aérée (#25144)"
+        )
     }
 
     // MARK: - Garde source : cotes EXCLUSIVEMENT via FocalMetrics

@@ -6,10 +6,13 @@ import MeeshyUI
 /// « Pseudo · HH:mm » en tête de groupe, texte `15` pleine largeur au
 /// contenu et citations sur la colonne du nom, méta discrète, AUCUNE bulle.
 ///
-/// **Densité uniforme** : `input.density` n'est PAS lu par ce fichier —
-/// « même rangée, densité uniforme, zéro perspective ». Aucun pass de
-/// perspective : cette rangée sert le mode Script à plat, sans AUCUN transform —
-/// jamais de `.visualEffect`/`.scaleEffect` conditionnel ici (garde source
+/// **Densité** : `input.density` ne change PAS la disposition — « même rangée,
+/// zéro perspective » — mais son RYTHME vertical (#25144, décision du porteur :
+/// Script est la lecture dense, Focal la lecture aérée). Ce fichier la lit en UN
+/// seul endroit, `FocalMetrics.Rhythm.of(input.density)`, et toutes les marges
+/// verticales de la rangée en viennent. Aucun pass de perspective : cette
+/// rangée sert le mode Script à plat, sans AUCUN transform — jamais de
+/// `.visualEffect`/`.scaleEffect` conditionnel ici (garde source
 /// `FocalRowSourceGuardTests`).
 ///
 /// **Contrainte dure (§WS-4)** : aucun `@State` de langue — la langue
@@ -75,9 +78,14 @@ struct FocalRow: View {
         .ephemeralBurn(isBurning: content.isBurning, side: .init(isMine: content.isMe))
         // Ce que les visionneuses ouvertes depuis cette rangée laissent sortir.
         .contentExitGate(content.exitGate)
-        .padding(.top, input.isFirstInGroup ? FocalMetrics.Row.groupTopPadding : 0)
-        .padding(.vertical, FocalMetrics.Row.paddingVertical)
+        .padding(.vertical, rhythm.paddingVertical)
         .padding(.horizontal, FocalMetrics.Row.paddingHorizontal)
+        // Le filet de MES messages couvre la rangée et ses marges verticales —
+        // il se prolonge d'une rangée de la suite à la suivante — mais pas la
+        // respiration de tête de suite, posée juste après : c'est elle qui le
+        // coupe entre deux suites.
+        .overlay(alignment: .leading) { ownMarker }
+        .padding(.top, input.isFirstInGroup ? rhythm.groupTopPadding : 0)
         // Une cellule qui porte encore une hauteur ESTIMÉE (auto-dimension-
         // nement différé pendant le mouvement) propose plus de place que le
         // contenu n'en prend : le contenu reste collé en HAUT, ses espaces
@@ -100,6 +108,25 @@ struct FocalRow: View {
         .accessibilityActions {
             quotedZoneAccessibilityActions
             expansionAccessibilityActions
+        }
+    }
+
+    /// **Le rythme vertical de la rangée**, tel que sa densité le fixe (#25144) :
+    /// Script resserre, Focal aère. Lu ICI, une fois, et nulle part ailleurs dans
+    /// la rangée — marges haute et basse, respiration de tête de suite, écart entre
+    /// deux blocs de la colonne.
+    private var rhythm: FocalMetrics.Rhythm {
+        FocalMetrics.Rhythm.of(input.density)
+    }
+
+    /// **Le filet de MES messages** (#25144) : une barre à l'attaque de la rangée,
+    /// dans l'accent de la conversation, qui dit « c'est moi » sans bulle ni
+    /// alignement à droite. Décor pur : ni toucher ni VoiceOver. Les messages des
+    /// autres n'en portent pas (`FocalOwnMarker.marks`).
+    @ViewBuilder
+    private var ownMarker: some View {
+        if FocalOwnMarker.marks(content) {
+            FocalOwnMarker(accentColor: input.accentHex)
         }
     }
 
@@ -251,7 +278,7 @@ struct FocalRow: View {
     /// colonne, et la ligne basse est conditionnelle.
     @ViewBuilder
     private var contentColumn: some View {
-        VStack(alignment: .leading, spacing: FocalMetrics.Row.paddingVertical) {
+        VStack(alignment: .leading, spacing: rhythm.paddingVertical) {
             // Les badges éphémère/épinglé/transféré restent AU-DESSUS DE L'IDENTITÉ —
             // avant FocalIdentityHeader, pas après, et indépendants de isFirstInGroup
             // (ce sont des propriétés du MESSAGE, pas du groupe).
@@ -453,7 +480,7 @@ struct FocalRow: View {
     /// audio + non-média + texte. Le VStack reprend le MÊME espacement que la
     /// pile parente : hauteur de rangée identique, wrapper monté ou pas.
     private var contentSections: some View {
-        VStack(alignment: .leading, spacing: FocalMetrics.Row.paddingVertical) {
+        VStack(alignment: .leading, spacing: rhythm.paddingVertical) {
             // **Vue `3h` — une story citée est une SCÈNE ici aussi.**
             //
             // `FocalQuotedReplyView` ne rend pas la citation d'une story : un carré

@@ -25,14 +25,15 @@ import MeeshySDK
 /// documenter sans corriger, une fonctionnalité manquante n'est pas une
 /// garde source triviale).
 ///
-/// « Focal ET Script » (critère §WS-11) : `FocalRow` ne lit JAMAIS
-/// `input.density` (contrat §3.1, garde `FocalRowSourceGuardTests.
-/// test_focalRow_neverReadsDensity_uniformRowRegardlessOfMode`) — le
+/// « Focal ET Script » (critère §WS-11) : `FocalRow` ne lit `input.density`
+/// que pour son RYTHME vertical (#25144, garde `FocalRowSourceGuardTests.
+/// test_focalRow_readsItsDensityOnce_andOnlyForItsRhythm`) — le
 /// contenu de la rangée est donc IDENTIQUE en Focal et en Script PAR
 /// CONSTRUCTION pour tout ce qui vit dans `Focal/Row/**` (F02, F04-F11,
 /// F13, F15 : rien à re-tester en Script, la garde de densité couvre déjà
-/// la parité). La PERSPECTIVE (WS-5, F01) n'existe plus : le pass est
-/// supprimé du dépôt (RETRAIT FOCAL iOS 2026-08-18).
+/// la parité) ; seules les marges verticales diffèrent. La PERSPECTIVE
+/// (WS-5, F01) n'existe plus : le pass est supprimé du dépôt (RETRAIT
+/// FOCAL iOS 2026-08-18).
 @MainActor
 final class FocalRealtimeMatrixTests: XCTestCase {
 

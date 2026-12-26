@@ -141,6 +141,21 @@ final class ConversationRecentMessagesPreviewTests: XCTestCase {
         XCTAssertEqual(layout.map(\.isLastInGroup), [true, true, true])
     }
 
+    /// Un silence de trois minutes rompt la suite d'un même auteur (#25144) :
+    /// l'aperçu lit la loi du fil, il n'a pas la sienne.
+    func test_layout_aSilenceOfThreeMinutes_opensANewGroupForTheSameAuthor() {
+        let messages = [
+            message("m1", senderId: "a", offset: 0),
+            message("m2", senderId: "a", offset: 60),
+            message("m3", senderId: "a", offset: 60 + 180)
+        ]
+
+        let layout = ConversationPreviewRenderer.layout(of: messages)
+
+        XCTAssertEqual(layout.map(\.isFirstInGroup), [true, false, true])
+        XCTAssertEqual(layout.map(\.isLastInGroup), [false, true, true])
+    }
+
     /// En conversation directe, la bulle ne porte pas l'identité de l'autre :
     /// comme le fil (`BubbleStandardLayout.showIdentityBar`).
     func test_layout_direct_bubbleShowsNoIdentity() {

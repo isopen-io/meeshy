@@ -71,6 +71,22 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         XCTAssertTrue(MessageRowGrouping.isLastInGroup(MessageRowGrouping.candidate(of: records[0]), at: 0, in: records))
     }
 
+    /// Un silence de trois minutes (#25144) coupe le groupe : chaque suite a
+    /// SON porteur, le dernier message traduisible de SA suite.
+    func test_carrier_aSilenceOfThreeMinutes_givesEachRunItsOwnCarrier() {
+        let records = [
+            Self.record("a1", sender: "A", at: 0),
+            Self.record("a2", sender: "A", at: 60),
+            Self.record("a3", sender: "A", at: 60 + 180),
+        ]
+
+        XCTAssertFalse(MessageGroupRules.carriesGroupLanguageFlags(at: 0, in: records) { _ in true })
+        XCTAssertTrue(MessageGroupRules.carriesGroupLanguageFlags(at: 1, in: records) { _ in true },
+                      "la première suite se termine avant le silence : son dernier message porte les drapeaux")
+        XCTAssertTrue(MessageGroupRules.carriesGroupLanguageFlags(at: 2, in: records) { _ in true },
+                      "la suite d'après le silence porte les siens")
+    }
+
     // MARK: - Ce qui se redessine
 
     func test_redrawScope_aDeletion_redrawsTheAuthorsWholeRun() {
@@ -83,6 +99,18 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         ]
 
         XCTAssertEqual(MessageGroupRules.redrawScope(touching: [1], in: records).map(\.localId), ["a1", "a2", "a3"])
+    }
+
+    /// La portée du redessin ignore le silence À DESSEIN : un sur-ensemble de
+    /// toute suite que la loi peut former, jamais une rangée de moins.
+    func test_redrawScope_aSilenceOfThreeMinutes_stillCoversTheWholeSameSpeakerRun() {
+        let records = [
+            Self.record("a1", sender: "A", at: 0),
+            Self.record("a2", sender: "A", at: 60),
+            Self.record("a3", sender: "A", at: 60 + 180),
+        ]
+
+        XCTAssertEqual(MessageGroupRules.redrawScope(touching: [0], in: records).map(\.localId), ["a1", "a2", "a3"])
     }
 
     func test_groupNeighbors_anArrival_redrawsTheFormerTail() {

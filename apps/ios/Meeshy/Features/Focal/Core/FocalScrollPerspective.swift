@@ -163,10 +163,10 @@ nonisolated enum FocalScrollPerspective {
     static let focusCardCornerRadius: CGFloat = 18
     static let focusCardHorizontalInset: CGFloat = 6
     /// Marge VISIBLE entre le bord de la carte et le contenu, en haut comme
-    /// en bas — la rangée porte `Row.paddingVertical` de chaque côté et, en
-    /// tête de groupe, `Row.groupTopPadding` de plus en haut : la carte
-    /// mange ces rembourrages asymétriques pour encadrer le message avec
-    /// les mêmes espaces qu'en Script.
+    /// en bas — la rangée porte `Rhythm.focal.paddingVertical` de chaque côté
+    /// et, en tête de groupe, `Rhythm.focal.groupTopPadding` de plus en haut :
+    /// la carte mange ces rembourrages asymétriques pour encadrer le message
+    /// avec les mêmes espaces qu'en Script.
     ///
     /// 4 → 9: « dans la bulle, l'espace entre le contenu et les
     /// bords doit être exactement le même que pour le premier message d'un
@@ -177,10 +177,13 @@ nonisolated enum FocalScrollPerspective {
     /// pas cet en-tête, son contenu commence au bord. Élargir la marge donne
     /// à toutes la respiration que seule la tête de groupe avait par accident.
     ///
-    /// **Plafonnée par `Row.paddingVertical`.** La carte dépasse le bloc de
-    /// cette marge ; au-delà du rembourrage que la rangée porte, elle mordrait
-    /// sur ses voisines — et `focusCardInsets` produirait des valeurs
-    /// négatives, que le `max(0, …)` masque sans les rendre justes.
+    /// **Plafonnée par `paddingVertical`, dans LES DEUX lectures.** La carte
+    /// dépasse le bloc de cette marge ; au-delà du rembourrage que la rangée
+    /// porte, elle mordrait sur ses voisines — et `focusCardInsets` produirait
+    /// des valeurs négatives, que le `max(0, …)` masque sans les rendre justes.
+    /// La cote reste celle de la lecture dense (`Row`, jeton `glassVerticalInset`
+    /// partagé avec le web) : le verre ne grossit pas avec l'air de Focal, il
+    /// tient sous les deux rythmes (`FocalRowRhythmVectorTests`).
     /// Portée à 9 pour aérer la carte, ramenée le même jour:
     /// la CI a montré le conflit. Aérer DAVANTAGE demande d'écarter le contenu
     /// à l'intérieur de la carte, pas d'agrandir la carte — ce qui touche la
@@ -212,13 +215,14 @@ nonisolated enum FocalScrollPerspective {
     }
 
     static func focusCardInsets(isFirstInGroup: Bool) -> UIEdgeInsets {
-        let top = FocalMetrics.Row.paddingVertical + (isFirstInGroup ? FocalMetrics.Row.groupTopPadding : 0) - focusCardInnerMargin
-        let bottom = FocalMetrics.Row.paddingVertical - focusCardInnerMargin
+        let rhythm = FocalMetrics.Rhythm.focal
+        let top = rhythm.paddingVertical + (isFirstInGroup ? rhythm.groupTopPadding : 0) - focusCardInnerMargin
+        let bottom = rhythm.paddingVertical - focusCardInnerMargin
         return UIEdgeInsets(top: max(0, top), left: focusCardHorizontalInset, bottom: max(0, bottom), right: focusCardHorizontalInset)
     }
 
     /// Étiquette de cellule : 1 = la rangée est en TÊTE de groupe (elle porte
-    /// `Row.groupTopPadding`), 0 sinon — écrite à la configuration, lue par la
+    /// `groupTopPadding`), 0 sinon — écrite à la configuration, lue par la
     /// passe pour encadrer la carte avec les bonnes marges.
     static let groupHeadCellTag = 1
     /// Bit de l'étiquette : la rangée REND ses pastilles de focus (#7953).
@@ -315,7 +319,7 @@ nonisolated enum FocalScrollPerspective {
     /// 2026-09-28 : « le bloc de verre doit avoir de la marge haut et bas pour
     /// que le contenu soit aéré »). Elle s'AJOUTE à l'espacement de rangée
     /// entre l'identité et le contenu, puis entre le contenu et la bande.
-    static let electedContentBreathing: CGFloat = FocalMetrics.Row.paddingVertical
+    static let electedContentBreathing: CGFloat = FocalMetrics.Rhythm.focal.paddingVertical
 
     /// Ce dont le contenu de l'élu descend en RENDU (jamais en hauteur) : la
     /// pastille d'identité d'une suite de groupe, plus la respiration.
@@ -357,9 +361,10 @@ nonisolated enum FocalScrollPerspective {
     }
 
     static func electedGeometry(isFirstInGroup: Bool, cellHeight: CGFloat, contentScale: CGFloat) -> ElectedGeometry {
-        let pad = FocalMetrics.Row.paddingVertical
+        let rhythm = FocalMetrics.Rhythm.focal
+        let pad = rhythm.paddingVertical
         let strip = FocalMetrics.FocusStrip.self
-        let blockTop = pad + (isFirstInGroup ? FocalMetrics.Row.groupTopPadding : 0)
+        let blockTop = pad + (isFirstInGroup ? rhythm.groupTopPadding : 0)
         let blockBottom = cellHeight - pad
         let lift = electedContentLift(isFirstInGroup: isFirstInGroup)
         // En tête de groupe, l'en-tête — effacé en focus, toujours réservé — et
@@ -407,7 +412,7 @@ nonisolated enum FocalScrollPerspective {
     /// dessous — plus une marge de rangée pour que le verre ne touche pas le
     /// texte.
     static func electionClearance(isFirstInGroup: Bool, cellHeight: CGFloat, scale: CGFloat) -> ElectionClearance {
-        let pad = FocalMetrics.Row.paddingVertical
+        let pad = FocalMetrics.Rhythm.focal.paddingVertical
         let card = electedGeometry(isFirstInGroup: isFirstInGroup, cellHeight: cellHeight, contentScale: scale).card
         return ElectionClearance(
             above: max(0, -pad - card.top + pad),

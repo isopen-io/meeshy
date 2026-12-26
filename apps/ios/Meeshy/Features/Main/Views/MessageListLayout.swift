@@ -130,9 +130,9 @@ nonisolated enum MessageListHeightEstimationLaw {
 
     /// Plancher : une rangée de suite d'une ligne porte au moins son texte
     /// (`FocalMetrics.Text` — 15 pt × 1,42 ≈ 21) et ses deux
-    /// `Row.paddingVertical` (3 + 3). 32 laisse la marge sans jamais laisser
-    /// l'estimation s'effondrer sur des hauteurs dégénérées (cellules lues
-    /// en plein calcul de layout).
+    /// `Rhythm.paddingVertical` (Script 2 + 2, Focal 3 + 3). 32 laisse la marge
+    /// sans jamais laisser l'estimation s'effondrer sur des hauteurs
+    /// dégénérées (cellules lues en plein calcul de layout).
     static let minimumEstimate: CGFloat = 32
 
     /// Plafond : au-delà d'environ un quart d'écran, la liste ne réaliserait

@@ -11,8 +11,8 @@ import XCTest
 /// arrivent avec lui).
 ///
 /// Ce fichier prouve la parité de `RiverLaneResolver` contre
-/// `packages/shared/utils/river-lanes.ts` — vecteur par vecteur, 59 cas
-/// (`river-lanes.vectors.json` 24, `river-step.vectors.json` 20,
+/// `packages/shared/utils/river-lanes.ts` — vecteur par vecteur, 63 cas
+/// (`river-lanes.vectors.json` 26, `river-step.vectors.json` 22,
 /// `river-headers.vectors.json` 15). Chaque fichier est un OBJET
 /// (`{ "$format": …, "vectors": […] }`), pas un tableau à la racine — comme
 /// `accent.vectors.json` (vérifié en lisant les trois fichiers avant
@@ -299,7 +299,7 @@ final class RiverLaneVectorTests: XCTestCase {
         }
     }
 
-    // MARK: - Garde de harnais (leçon 257) + RE-PREUVE des comptes (24+20+15 = 59)
+    // MARK: - Garde de harnais (leçon 257) + RE-PREUVE des comptes (26+22+15 = 63)
 
     func test_vectors_allThreeFilesLoadAtLeastOneCase() {
         XCTAssertFalse((Self.loadVectors(resourceBaseName: "river-lanes.vectors") as [LanesVectorCase]).isEmpty)
@@ -307,7 +307,7 @@ final class RiverLaneVectorTests: XCTestCase {
         XCTAssertFalse((Self.loadVectors(resourceBaseName: "river-headers.vectors") as [HeadersVectorCase]).isEmpty)
     }
 
-    /// Re-preuve mécanique (règle RE-PROUVER) : 24+22+15 = 61 cas au total.
+    /// Re-preuve mécanique (règle RE-PROUVER) : 26+22+15 = 63 cas au total.
     /// Un changement de l'un de ces comptes doit être investigué avant
     /// d'ajuster ce nombre. (53 jusqu'à la règle « un avis système n'est la
     /// voix de personne », qui a ajouté 3 cas `river-lanes`, 1 `river-step` et
@@ -326,15 +326,36 @@ final class RiverLaneVectorTests: XCTestCase {
     /// un pas latéral en COLONNES PARTAGÉES, là où l'ordre de naissance
     /// faisait sauter par-dessus une branche adjacente. L'assertion reste une
     /// ÉGALITÉ : la relâcher en `>=` rendrait un jeu amputé vert (leçon 257).
-    func test_vectors_totalCaseCount_isSixtyOne() {
+    ///
+    /// **61 → 63 (#25144, décision porteur 2026-12-20)** : la loi de
+    /// regroupement partagée (`message-grouping.ts`) est désormais celle de la
+    /// Rivière, et `river-lanes.vectors.json` a gagné DEUX cas, vérifiés un à
+    /// un : `deux-minutes-de-silence-gardent-la-suite-en-riviere` (le second
+    /// message de Mia reste dans sa suite, `isFirstInGroup: false`) et
+    /// `trois-minutes-de-silence-rompent-la-suite-en-riviere` (à 180 000 ms
+    /// pile, il ouvre la sienne, `isFirstInGroup: true`). Ils ne sont pas de
+    /// remplissage : ils visent la fenêtre que le miroir Swift ignorait.
+    func test_vectors_totalCaseCount_isSixtyThree() {
         let lanesCount = (Self.loadVectors(resourceBaseName: "river-lanes.vectors") as [LanesVectorCase]).count
         let stepCount = (Self.loadVectors(resourceBaseName: "river-step.vectors") as [StepVectorCase]).count
         let headersCount = (Self.loadVectors(resourceBaseName: "river-headers.vectors") as [HeadersVectorCase]).count
 
-        XCTAssertEqual(lanesCount, 24, "river-lanes.vectors.json ne contient plus 24 cas.")
+        XCTAssertEqual(lanesCount, 26, "river-lanes.vectors.json ne contient plus 26 cas.")
         XCTAssertEqual(stepCount, 22, "river-step.vectors.json ne contient plus 22 cas.")
         XCTAssertEqual(headersCount, 15, "river-headers.vectors.json ne contient plus 15 cas.")
-        XCTAssertEqual(lanesCount + stepCount + headersCount, 61, "61 vecteurs Rivière attendus au total.")
+        XCTAssertEqual(lanesCount + stepCount + headersCount, 63, "63 vecteurs Rivière attendus au total.")
+    }
+
+    /// Les vecteurs EXERCENT-ils la fenêtre de 3 minutes ? Un jeu amputé des
+    /// deux cas qui l'encadrent repasserait au vert en ne la gardant plus —
+    /// la garde des comptes ci-dessus ne dit pas QUOI a disparu (leçon 257).
+    func test_vectors_exerciseTheThreeMinuteSilenceThatBreaksARun() {
+        let cases: [LanesVectorCase] = Self.loadVectors(resourceBaseName: "river-lanes.vectors")
+        let kept = cases.first { $0._label == "deux-minutes-de-silence-gardent-la-suite-en-riviere" }
+        let broken = cases.first { $0._label == "trois-minutes-de-silence-rompent-la-suite-en-riviere" }
+
+        XCTAssertEqual(kept?.expected.bubbles.map(\.isFirstInGroup), [true, false], "deux minutes : la suite tient")
+        XCTAssertEqual(broken?.expected.bubbles.map(\.isFirstInGroup), [true, true], "trois minutes : la suite se rompt")
     }
 
     /// Les vecteurs EXERCENT-ils la règle système ? Un jeu amputé de ses cas
@@ -351,7 +372,7 @@ final class RiverLaneVectorTests: XCTestCase {
         )
     }
 
-    // MARK: - Rejeu — `resolveRiverLanes` (21 vecteurs)
+    // MARK: - Rejeu — `resolveRiverLanes` (26 vecteurs)
 
     func test_resolveRiverLanes_matchesAllSharedVectors() {
         let cases: [LanesVectorCase] = Self.loadVectors(resourceBaseName: "river-lanes.vectors")
@@ -366,7 +387,7 @@ final class RiverLaneVectorTests: XCTestCase {
         }
     }
 
-    // MARK: - Rejeu — `resolveRiverStep` (19 vecteurs)
+    // MARK: - Rejeu — `resolveRiverStep` (22 vecteurs)
 
     func test_resolveRiverStep_matchesAllSharedVectors() {
         let cases: [StepVectorCase] = Self.loadVectors(resourceBaseName: "river-step.vectors")
@@ -389,7 +410,7 @@ final class RiverLaneVectorTests: XCTestCase {
         }
     }
 
-    // MARK: - Rejeu — `resolveRiverLaneHeaders` (13 vecteurs)
+    // MARK: - Rejeu — `resolveRiverLaneHeaders` (15 vecteurs)
 
     func test_resolveRiverLaneHeaders_matchesAllSharedVectors() {
         let cases: [HeadersVectorCase] = Self.loadVectors(resourceBaseName: "river-headers.vectors")

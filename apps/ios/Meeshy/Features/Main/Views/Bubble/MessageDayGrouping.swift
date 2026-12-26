@@ -57,8 +57,16 @@ enum MessageDayGrouping {
     /// coup. Un message système n'est pas une prise de parole : il forme
     /// toujours son propre groupe et ne continue jamais celui d'un voisin.
     ///
-    /// Miroirs de cette règle : `apps/web/utils/message-grouping.ts` et
-    /// `apps/android/.../MessageGrouping.kt` — toute évolution touche les trois.
+    /// **Un silence de trois minutes rompt la suite** (#25144, décision du
+    /// porteur) : un même auteur, le même jour, ne forme plus une suite quand
+    /// `silenceWindow` sépare deux messages voisins. La fenêtre se mesure du
+    /// message PRÉCÉDENT au suivant, jamais depuis la tête de la suite.
+    ///
+    /// Miroirs de cette règle, dont la loi écrite est
+    /// `packages/shared/utils/message-grouping.ts` — toute évolution touche les
+    /// trois : `MessageGroupingLaw` côté Android et `apps/web/src/lib/grouping.ts`
+    /// côté web. Ses vecteurs communs sont rejoués par
+    /// `MessageGroupingVectorTests`.
     static func isGroupHead(
         previous: GroupCandidate?,
         current: GroupCandidate,
@@ -84,11 +92,39 @@ enum MessageDayGrouping {
         return !continues(current, next, calendar: calendar)
     }
 
+    // MARK: - Le silence qui rompt une suite
+
+    /// Le silence qui rompt une suite : trois minutes (#25144, décision du
+    /// porteur). Miroir de `GROUP_SILENCE_WINDOW_MS`
+    /// (`packages/shared/utils/message-grouping.ts`).
+    ///
+    /// `nonisolated` : la Rivière (`RiverLaneResolver`, loi pure hors de
+    /// l'acteur principal) lit LA MÊME fenêtre. Une seconde constante chez elle
+    /// ferait deux silences dont le premier à bouger rendrait la rangée plate et
+    /// la Rivière en désaccord sur la tête d'une suite.
+    nonisolated static let silenceWindow: TimeInterval = 3 * 60
+
+    /// L'écart entre deux messages voisins tient-il dans la fenêtre ?
+    ///
+    /// L'écart se compare en millisecondes ENTIÈRES — `Date` porte des
+    /// fractions de seconde, et deux messages écartés de 180 000 ms pile
+    /// peuvent s'y lire 179,99999988 s : comparé en secondes flottantes, le
+    /// silence n'aurait pas rompu la suite que la loi rompt. La borne est
+    /// EXCLUE : à `silenceWindow` pile, la suite se rompt. Un écart NÉGATIF
+    /// (l'horloge du téléphone devance celle du serveur : un envoi en attente,
+    /// daté localement, suit un message daté par le serveur) ne rompt pas —
+    /// c'est un décalage d'horloge, pas un silence.
+    nonisolated static func isWithinSilenceWindow(gapMilliseconds: Double) -> Bool {
+        gapMilliseconds.rounded() < silenceWindow * 1000
+    }
+
     /// Deux rangées voisines appartiennent-elles à la même suite ?
     ///
     /// Un message système n'est pas une prise de parole : il n'entre dans
-    /// aucune suite, ni comme prédécesseur ni comme successeur. Et deux
-    /// expéditeurs sans identifiant ne sont pas la même personne.
+    /// aucune suite, ni comme prédécesseur ni comme successeur. Deux
+    /// expéditeurs sans identifiant ne sont pas la même personne. Une suite ne
+    /// traverse jamais minuit du calendrier du lecteur, et ne survit pas à un
+    /// silence de `silenceWindow`.
     private static func continues(
         _ earlier: GroupCandidate,
         _ later: GroupCandidate,
@@ -96,6 +132,7 @@ enum MessageDayGrouping {
     ) -> Bool {
         if earlier.isSystem || later.isSystem { return false }
         guard !earlier.senderId.isEmpty, earlier.senderId == later.senderId else { return false }
-        return calendar.isDate(earlier.createdAt, inSameDayAs: later.createdAt)
+        guard calendar.isDate(earlier.createdAt, inSameDayAs: later.createdAt) else { return false }
+        return isWithinSilenceWindow(gapMilliseconds: later.createdAt.timeIntervalSince(earlier.createdAt) * 1000)
     }
 }
