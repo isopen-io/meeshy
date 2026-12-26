@@ -118,6 +118,7 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Remise d'un message à 300 lecteurs connectés | commandes MongoDB | 1 787 à 1 813 | 16 | #26466 |
 | | durée | 2 222 à 2 658 ms | 87 à 144 ms | |
 | Pastilles de 300 destinataires (120 conversations chacun) | commandes MongoDB | 41 986 | 5 686 | #26453 |
+| Pastille d'une personne, 120 conversations | requêtes | 7 | 6 | #26466 |
 | | durée | 33,7 s | 7,9 à 8,4 s | |
 | Contrôle de blocage (5 000 membres) | durée | 49,2 ms | 2,2 ms | #26466 |
 | Savoir à qui l'on a déjà écrit en tête-à-tête | durée | 1 440,9 ms | 16,4 ms | #26473 |

@@ -177,7 +177,7 @@ Même contenu écrit et même événement émis. Les 78 suites touchant ces chem
 
 **Où** : `src/services/MessageReadStatusService.ts:492`, `src/services/notifications/NotificationService.ts:1187`, `src/services/notifications/conversationUnreadBadge.ts:112`
 
-**Vérifié dans le code** : Le calcul de la pastille est borné à 8 à la fois pour toute la passerelle (services/notifications/conversationUnreadBadge.ts) et compte par lot de 200 conversations (services/unreadCountsAcross.ts). 300 destinataires, 120 conversations chacun : 41 986 commandes et 33,7 s avant, 5 686 commandes et 7,9 à 8,4 s après, même pastille.
+**Vérifié dans le code** : Le calcul de la pastille est borné à 8 à la fois pour toute la passerelle (services/notifications/conversationUnreadBadge.ts) et compte par lot de 200 conversations (services/unreadCountsAcross.ts). 300 destinataires, 120 conversations chacun : 41 986 commandes et 33,7 s avant, 5 686 commandes et 7,9 à 8,4 s après, même pastille. Les participations déjà lues servent aussi au comptage : une personne et 120 conversations tiennent en 6 requêtes, 7 avant.
 
 **Ce qui reste** : Rien au-delà de 300 destinataires n'est mesuré : la dernière pastille attend jusqu'à 5,0 s.
 

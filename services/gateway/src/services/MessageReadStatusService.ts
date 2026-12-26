@@ -42,6 +42,7 @@ import {
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
 // voir le doc-comment du module.
 import { measureUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+import { READER_PARTICIPATION_SELECT, type ReaderParticipation } from './readerParticipation';
 import { measureUnreadCountsAcross } from './unreadCountsAcross';
 import { measureUnreadCount } from './unreadCountOfParticipant';
 import {
@@ -295,10 +296,13 @@ export class MessageReadStatusService {
    * rien à se reprocher.
    *
    * Returns 0 for any conversation in which the participant cannot be resolved.
+   *
+   * @param read Les participations du lecteur, quand l'appelant vient de les lire.
    */
   async measureUnreadCountsForUser(
     userId: string,
-    conversationIds: string[]
+    conversationIds: string[],
+    read?: readonly ReaderParticipation[]
   ): Promise<MeasuredUnreadCounts> {
     if (conversationIds.length === 0) return unreadCountsMeasured(new Map());
     // Le repli d'AFFICHAGE se compose AVANT le `try`, et c'est ce qui rend le
@@ -313,7 +317,8 @@ export class MessageReadStatusService {
     conversationIds.forEach((id) => unreadCounts.set(id, 0));
     try {
       // 1. Batch participant lookup for this user across all conversations
-      const participantRows = await this.prisma.participant.findMany({
+      const asked = new Set(conversationIds);
+      const participantRows = read?.filter((row) => asked.has(row.conversationId)) ?? await this.prisma.participant.findMany({
         where: {
           conversationId: { in: conversationIds },
           isActive: true,
@@ -325,7 +330,7 @@ export class MessageReadStatusService {
         // en étant MORT en production — la colonne absente valant `undefined`,
         // soit « jamais banni », pour tout le monde. Un témoin de PROJECTION le
         // garde.
-        select: { id: true, userId: true, conversationId: true, joinedAt: true, bannedAt: true },
+        select: READER_PARTICIPATION_SELECT,
       });
 
       // AUCUNE ligne de participation pour ce lecteur sur AUCUNE des
