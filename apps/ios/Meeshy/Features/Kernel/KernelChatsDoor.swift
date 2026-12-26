@@ -4,29 +4,30 @@ import MeeshyUI
 import SwiftUI
 import UIKit
 
-/// Combien de temps le Kernel reste ouvert quand on en sort vers les Chats (#26056). Par défaut : pas du tout, et
-/// 5 minutes au plus (D7) ; toute valeur inconnue vaut « immédiatement ».
+/// Combien de temps le Kernel reste ouvert quand on en sort vers les Chats (#26056, D7). Par défaut : pas du tout, et
+/// 5 minutes au plus ; toute valeur inconnue vaut « immédiatement ». Au trousseau, pour cet appareil et ce compte seulement.
 nonisolated enum KernelStay: Int, CaseIterable, Identifiable, Sendable {
     case none = 0
     case oneMinute = 60
     case fiveMinutes = 300
 
+    static let key = "kernel.stay.v1"
+
     var id: Int { rawValue }
 
-    /// Ce que l'app sert. D7 veut, pendant le délai, un Kernel SANS clé maîtresse, une capsule « Kernel encore ouvert », un
-    /// réglage au trousseau et une horloge monotone : tant que cet état n'existe pas, sortir referme aussitôt.
+    /// Ce que l'app sert : « Immédiatement » seul, tant que l'audit du délai (#26056) n'est pas rendu.
     static let served: [KernelStay] = [.none]
 
-    static func stored(for account: String?, in defaults: UserDefaults = .standard, served: [KernelStay] = served) -> KernelStay {
-        account.map { defaults.integer(forKey: key($0)) }.flatMap(KernelStay.init).flatMap { served.contains($0) ? $0 : nil } ?? .none
+    static func stored(for account: String?, in keychain: any KeychainStoring = KeychainManager.shared, served: [KernelStay] = served) -> KernelStay {
+        account.flatMap { keychain.load(forKey: key, account: $0) }.flatMap(Int.init).flatMap(KernelStay.init)
+            .flatMap { served.contains($0) ? $0 : nil } ?? .none
     }
 
-    func store(for account: String?, in defaults: UserDefaults = .standard) {
+    func store(for account: String?, in keychain: any KeychainStoring = KeychainManager.shared) {
         guard let account else { return }
-        defaults.set(rawValue, forKey: Self.key(account))
+        // Un trousseau qui refuse d'écrire ne garde pas l'ancien délai, peut-être plus long.
+        do { try keychain.save(String(rawValue), forKey: Self.key, account: account) } catch { keychain.delete(forKey: Self.key, account: account) }
     }
-
-    private static func key(_ account: String) -> String { "kernel.stay.\(account)" }
 
     var title: String {
         self == .none ? String(localized: "kernel.stay.none", defaultValue: "Immédiatement")
@@ -34,20 +35,24 @@ nonisolated enum KernelStay: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Le Kernel quitté pour les Chats, tenu ouvert le temps réglé : le prochain écran du Kernel le reprend sans code.
-/// L'arrière-plan, un changement de compte, la déconnexion ou un autre appareil le referment aussitôt.
+/// Le Kernel quitté pour les Chats, tenu ouvert le temps réglé, SANS sa clé maîtresse : le prochain écran du Kernel le
+/// reprend sans code, et une capsule le dit tant qu'il tient. L'heure du téléphone n'y change rien. L'arrière-plan, un changement de compte, la déconnexion ou un autre appareil le referment aussitôt.
 @MainActor
 final class KernelLingering {
     nonisolated deinit {}
-    static let shared = KernelLingering()
+    static let shared: KernelLingering = {
+        let lingering = KernelLingering()
+        KernelStayCapsulePresenter.shared.follow(lingering)
+        return lingering
+    }()
 
     private struct Held {
         let model: KernelVaultModel
         let account: String?
-        let until: Date
+        let until: ContinuousClock.Instant
     }
 
-    private var held: Held?
+    @Published private var held: Held?
     private var expiry: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     private var accountWatch: AnyCancellable?
@@ -72,20 +77,20 @@ final class KernelLingering {
     }
 
     var isHolding: Bool { held != nil }
+    var holding: AnyPublisher<Bool, Never> { $held.map { $0 != nil }.removeDuplicates().eraseToAnyPublisher() }
 
     func holds(_ model: KernelVaultModel) -> Bool { held?.model === model }
 
     /// Sort du Kernel vers les Chats : tenu `stay`, ou refermé sur-le-champ.
-    func leave(_ model: KernelVaultModel, stay: KernelStay, now: Date = Date()) {
+    func leave(_ model: KernelVaultModel, stay: KernelStay, now: ContinuousClock.Instant = .now) {
         drop()
-        guard stay != .none, model.isOpen else {
+        guard stay != .none, let until = model.reduce(until: now + .seconds(stay.rawValue), now: now), until > now else {
             model.leave()
             return
         }
-        let length = TimeInterval(stay.rawValue)
-        held = Held(model: model, account: model.sessionAccount, until: now.addingTimeInterval(length))
+        held = Held(model: model, account: model.sessionAccount, until: until)
         expiry = Task { [weak self] in
-            guard await cancellableSleep(for: .seconds(length)) else { return }
+            guard await cancellableSleep(for: now.duration(to: until)) else { return }
             self?.drop()
         }
     }
@@ -97,7 +102,7 @@ final class KernelLingering {
     }
 
     /// Reprend le Kernel tenu, une seule fois ; passé l'heure ou sous un autre compte, il se referme.
-    func resume(now: Date = Date()) -> KernelVaultModel? {
+    func resume(now: ContinuousClock.Instant = .now) -> KernelVaultModel? {
         guard let held else { return nil }
         guard now < held.until, held.account == held.model.account(), held.model.isOpen else {
             drop()
@@ -110,7 +115,7 @@ final class KernelLingering {
     }
 
     /// La page restée montée revient à l'écran avec le Kernel qu'on tenait pour elle : elle le reprend.
-    func pageReturned(_ model: KernelVaultModel, now: Date = Date()) {
+    func pageReturned(_ model: KernelVaultModel, now: ContinuousClock.Instant = .now) {
         if holds(model) { _ = resume(now: now) }
     }
 
@@ -250,6 +255,7 @@ final class KernelConversationRequest: ObservableObject {
 
 enum KernelChatsCopy {
     static var open: String { String(localized: "kernel.kept.openConversation", defaultValue: "Voir dans la conversation") }
+    static var stillOpen: String { String(localized: "kernel.stay.open", defaultValue: "Kernel encore ouvert") }
     static var openConversation: String { String(localized: "conversation.preview.openFull", defaultValue: "Ouvrir la conversation") }
     static var stay: String { String(localized: "kernel.stay", defaultValue: "Fermer en allant dans les Chats") }
     static var stayFooter: String {
@@ -270,7 +276,7 @@ enum KernelChatsCopy {
 /// Le délai, dans les réglages du Kernel : on n'y arrive qu'avec le code.
 struct KernelStaySection: View {
     let account: String?
-    var defaults: UserDefaults = .standard
+    var keychain: any KeychainStoring = KeychainManager.shared
     @State private var stay: KernelStay = .none
 
     var body: some View {
@@ -282,8 +288,8 @@ struct KernelStaySection: View {
         } footer: {
             Text(KernelChatsCopy.stayFooter)
         }
-        .onAppear { stay = .stored(for: account, in: defaults) }
-        .adaptiveOnChange(of: stay) { _, chosen in chosen.store(for: account, in: defaults) }
+        .onAppear { stay = .stored(for: account, in: keychain) }
+        .adaptiveOnChange(of: stay) { _, chosen in chosen.store(for: account, in: keychain) }
     }
 }
 
@@ -292,9 +298,70 @@ private struct KernelHostLeaveKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Ferme l'écran qui porte le Kernel, posé par `KernelRootView`.
+    /// Ferme l'écran qui porte le Kernel pour aller dans les Chats, posé par `KernelRootView`.
     var kernelHostLeave: (() -> Void)? {
         get { self[KernelHostLeaveKey.self] }
         set { self[KernelHostLeaveKey.self] = newValue }
+    }
+}
+
+// MARK: - La capsule
+
+/// « Kernel encore ouvert · Fermer » (#26056, D7) : tant que le Kernel quitté pour les Chats se tient, une capsule le dit
+/// au-dessus de l'app et de ses feuilles, et le ferme d'un geste. Fenêtre passe-plat, montée ce temps-là seulement.
+@MainActor
+final class KernelStayCapsulePresenter {
+    nonisolated deinit {}
+    static let shared = KernelStayCapsulePresenter()
+
+    /// Un retour passe devant elle.
+    static let windowLevel = UIWindow.Level(rawValue: FeedbackToastWindowPresenter.windowLevel.rawValue - 1)
+
+    private var window: CallPassthroughWindow?
+    private var subscription: AnyCancellable?
+
+    var isWindowMounted: Bool { window != nil }
+
+    func follow(_ lingering: KernelLingering) {
+        subscription = lingering.holding.sink { [weak self, weak lingering] isHolding in
+            if isHolding { self?.show { lingering?.drop(.left) } } else { self?.hide() }
+        }
+    }
+
+    private func show(onClose: @escaping () -> Void) {
+        guard window == nil, let scene = DeviceLayout.activeWindowScene ?? CallWindowScene.target() else { return }
+        let overlay = CallPassthroughWindow(windowScene: scene)
+        let root = KernelStayCapsuleRoot(bars: .shared, onClose: onClose) { [weak overlay] in overlay?.interactiveFrame = $0 }
+            .environment(\.meeshyForceReduceMotion, MeeshyAccessibilityPreferences.shared.reduceMotion)
+        let controller = FeedbackToastWindowController(rootView: root)
+        controller.view.backgroundColor = .clear
+        overlay.windowLevel = Self.windowLevel
+        overlay.overrideUserInterfaceStyle = DeviceLayout.measurementWindow?.overrideUserInterfaceStyle ?? .unspecified
+        overlay.rootViewController = controller
+        overlay.isHidden = false
+        window = overlay
+        UIAccessibility.post(notification: .announcement, argument: KernelChatsCopy.stillOpen)
+    }
+
+    private func hide() {
+        window?.isHidden = true
+        window?.rootViewController = nil
+        window = nil
+    }
+}
+
+private struct KernelStayCapsuleRoot: View {
+    @ObservedObject var bars: FeedbackToastBars
+    let onClose: () -> Void
+    let onFrame: (CGRect) -> Void
+
+    var body: some View {
+        MeeshyStatusCapsule(KernelChatsCopy.stillOpen, systemImage: "lock.open.fill",
+                            action: MeeshyStatusCapsuleAction(label: String(localized: "kernel.close", defaultValue: "Fermer"), perform: onClose))
+            .accessibilityIdentifier("kernel.stay.capsule")
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onFrame($0) }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.bottom, bars.inset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }

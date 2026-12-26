@@ -28,13 +28,19 @@ class TranslationLawVectorParityTest {
     }
 
     @Test
-    fun `l'affichage, l'action et la piste`() = replay("translation-display", atLeast = 30) { raw ->
+    fun `l'affichage, l'action et la piste`() = replay("translation-display", atLeast = 75) { raw ->
         val input = raw.jsonObject
         val parsed = displayInput(input)
         val display = TranslationDisplay.resolve(parsed)
+        val action = TranslationAction.resolve(
+            parsed,
+            canRequest = input.flag("canRequest"),
+            requests = (input["requests"] as? JsonArray).orEmpty().map { entry(it.jsonObject) },
+            isOnline = (input["isOnline"] as? JsonPrimitive)?.booleanOrNull ?: true,
+        )
         buildJsonObject {
             put("display", json(display))
-            put("action", json(TranslationAction.resolve(parsed, canRequest = input.flag("canRequest"))))
+            put("action", json(action))
             put("track", JsonPrimitive(display.trackLanguage(input.strings("trackLanguages"))))
         }
     }
@@ -97,7 +103,7 @@ class TranslationLawVectorParityTest {
     }
 
     @Test
-    fun `la feuille`() = replay("translation-sheet", atLeast = 15) { raw ->
+    fun `la feuille`() = replay("translation-sheet", atLeast = 48) { raw ->
         val input = raw.jsonObject
         val sheet = TranslationSheetLaw.resolve(
             TranslationSheetLaw.Input(
@@ -117,9 +123,11 @@ class TranslationLawVectorParityTest {
                 supportedLanguages = input.strings("supportedLanguages"),
                 engine = engine(input.getValue("engine").jsonObject),
                 transcript = TranslationSheetLaw.Transcript.entries.first { it.wire == input.text("transcript") },
+                setting = (input["setting"] as? JsonObject)?.let(::settingContext),
             ),
         )
         buildJsonObject {
+            put("setting", sheet.setting?.let(::settingRow) ?: JsonNull)
             put("original", sheet.original?.let(::json) ?: JsonNull)
             put("available", JsonArray(sheet.available.map(::json)))
             put("running", JsonArray(sheet.running.map(::json)))
@@ -140,6 +148,26 @@ class TranslationLawVectorParityTest {
         raw == null || raw is JsonNull -> Setting.UNSET
         raw is JsonPrimitive && raw.isString -> Setting.of(raw.content)
         else -> Setting.UNREADABLE
+    }
+
+    /** Une entrée du registre telle que la marque la lit ; la cible, la version et les dates sont de remplissage. */
+    private fun entry(raw: JsonObject): TranslationRequestLedger.Entry {
+        val read = raw.getValue("request").jsonObject
+        val filler = "1970-01-01T00:00:00.000Z"
+        return TranslationRequestLedger.Entry(
+            request = TranslationRequest(
+                target = TranslationRequest.Target(TranslationRequest.Kind.MESSAGE, "m1"),
+                targetLanguage = checkNotNull(read.text("targetLanguage")),
+                contentVersion = TranslationRequestLedger.LOCAL_VERSION,
+                engine = checkNotNull(TranslationEngine.of(read.text("engine"))),
+                stages = Json.decodeFromJsonElement(read.getValue("stages")),
+                state = TranslationRequest.State.entries.first { it.wire == read.text("state") },
+                failure = read.text("failure")?.let(TranslationRequest.Failure::of),
+                requestedAt = filler,
+                updatedAt = filler,
+            ),
+            isUnsent = checkNotNull((raw["isUnsent"] as? JsonPrimitive)?.booleanOrNull),
+        )
     }
 
     private fun engine(raw: JsonObject): TranslationEngineDecision = when (raw.text("use")) {
@@ -183,7 +211,13 @@ class TranslationLawVectorParityTest {
     private fun json(action: TranslationAction): JsonObject = when (action) {
         TranslationAction.None -> obj("action" to "none")
         TranslationAction.ShowOriginal -> obj("action" to "show-original")
-        is TranslationAction.Translate -> obj("action" to "translate", "language" to action.language, "state" to action.state.wire)
+        is TranslationAction.Translate -> buildJsonObject {
+            put("action", JsonPrimitive("translate"))
+            put("language", JsonPrimitive(action.language))
+            put("state", JsonPrimitive(action.state.wire))
+            action.stage?.let { put("stage", JsonPrimitive(it.wire)) }
+            action.progress?.let { put("progress", JsonPrimitive(it)) }
+        }
     }
 
     private fun json(row: TranslationSheetLaw.Row): JsonObject = obj(
@@ -206,4 +240,21 @@ class TranslationLawVectorParityTest {
             }
         },
     )
+
+    /** Ce que l'hôte remet pour la rangée de réglage ; un réglage absent ou nul n'a pas été posé. */
+    private fun settingContext(raw: JsonObject): TranslationSheetLaw.SettingContext {
+        val accountDisplay = setting(raw["accountDisplay"])
+        val hasAccount = raw.flag("hasAccount")
+        return if (raw.text("scope") == "conversation") {
+            TranslationSheetLaw.SettingContext.Conversation(setting(raw["conversationDisplay"]), accountDisplay, hasAccount)
+        } else {
+            TranslationSheetLaw.SettingContext.Account(accountDisplay, hasAccount)
+        }
+    }
+
+    private fun settingRow(row: TranslationSheetLaw.Setting): JsonObject = when (row) {
+        is TranslationSheetLaw.Setting.Conversation -> obj("scope" to "conversation", "isOn" to row.isOn, "writes" to row.writes)
+        is TranslationSheetLaw.Setting.Account ->
+            obj("scope" to "account", "isOn" to row.isOn, "language" to row.language, "writes" to row.writes)
+    }
 }

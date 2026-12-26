@@ -45,12 +45,16 @@ final class MotionRootPropagationTests: XCTestCase {
     private func received(
         systemReduce: Bool,
         userForced: Bool,
+        inNavigationStack: Bool = false,
         change: (Probe) -> Void,
         line: UInt = #line
     ) throws -> Animation? {
         let probe = Probe()
         let log = TransactionLog()
-        let root = ProbeView(probe: probe, log: log)
+        let screen = ProbeView(probe: probe, log: log)
+        let root = Group {
+            if inNavigationStack { NavigationStack { ScrollView { screen } } } else { screen }
+        }
             .meeshyMotionRoot()
             .environment(\.meeshyForceReduceMotion, userForced)
             .environment(\._accessibilityReduceMotion, systemReduce)
@@ -88,6 +92,24 @@ final class MotionRootPropagationTests: XCTestCase {
             withAnimation(.spring) { probe.expanded = true }
         }
         XCTAssertNotNil(animation)
+    }
+
+    /// Un écran défilant d'une pile de navigation reçoit ce que la racine ÉCRIT, même inchangé : réécrire l'animation de
+    /// sa propre transaction, donc aucune, retirait à ces écrans toutes leurs animations explicites (#26531).
+    func test_withAnimation_withoutReduce_insideAScrollingScreenOfAStack_reachesItAnimated() throws {
+        let animation = try received(systemReduce: false, userForced: false, inNavigationStack: true) { probe in
+            withAnimation(.spring) { probe.expanded = true }
+        }
+        XCTAssertEqual(animation, .spring)
+    }
+
+    func test_withAnimation_underReduce_insideAScrollingScreenOfAStack_reachesItWithoutAnimation() throws {
+        for (system, forced) in [(true, false), (false, true)] {
+            let animation = try received(systemReduce: system, userForced: forced, inNavigationStack: true) { probe in
+                withAnimation(.spring) { probe.expanded = true }
+            }
+            XCTAssertNil(animation)
+        }
     }
 
     func test_withAnimation_underInAppReduceOnly_reachesTheViewWithoutAnimation() throws {

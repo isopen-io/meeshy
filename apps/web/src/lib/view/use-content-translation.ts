@@ -7,6 +7,7 @@ import type { TranslationAction } from '@meeshy/shared/utils/translation-display
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
 import { canAskFor, chosenLanguages, displayedLanguageOf, type TranslatableContent, type TranslatablePart } from '@/lib/feed/content-translation';
+import { useOnline } from '@/lib/net/online';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import { noteReading } from '@/lib/translation/quality';
 import { requestsForContent, translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
@@ -40,11 +41,12 @@ export function useContentTranslation(content: TranslatableContent): ContentTran
   const chosen = useStore(translationChoiceStore, (state) => state.byContent.get(content.id));
   const requests = useStore(translationRequestStore.store, (state) => state.entries);
   const hasAccount = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiDeps.source === 'fixtures';
+  const isOnline = useOnline();
   const entries = useMemo(() => content.parts.flatMap((part) => requestsForContent(requests, part.target)), [content, requests]);
   const canRequest = hasAccount && content.parts[0] !== undefined && canAskFor(content.parts[0]);
   const action = useMemo(
-    () => contentTranslationAction({ content, settings, chosen, requests: entries.map(({ request }) => request), canRequest }),
-    [content, settings, chosen, entries, canRequest],
+    () => contentTranslationAction({ content, settings, chosen, requests: entries, canRequest, isOnline }),
+    [content, settings, chosen, entries, canRequest, isOnline],
   );
   const displayed = useMemo(() => displayedLanguageOf(content, chosenLanguages(chosen, content.originalLanguage, displayPrism(settings))), [content, chosen, settings]);
   const show = useCallback(

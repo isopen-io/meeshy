@@ -44,7 +44,7 @@ struct KernelHomeView: View {
             bottomBar
         }
         .frame(maxHeight: .infinity)
-        .sheet(isPresented: $settings) { NavigationStack { KernelSettingsView(model: model) } }
+        .sheet(isPresented: $settings) { NavigationStack { KernelSettingsDoor(model: model) } }
         .sheet(item: $viewing) { entry in
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
         }
@@ -237,7 +237,9 @@ struct KernelCategoryView: View {
     var body: some View {
         Group {
             if !model.isReadable(category) {
-                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: onBack)
+                // Rouvert sans son code, le Kernel demande d'abord le sien (D7) : lui seul ouvre le dossier.
+                KernelUnlockView(model: model, info: model.lockInfo, category: model.isReduced ? nil : category, onCancel: onBack)
+                    .id(model.isReduced)
             } else {
                 VStack(spacing: MeeshySpacing.md) {
                     KernelUnreadableDeposits(model: model, category: category)

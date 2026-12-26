@@ -8,7 +8,7 @@ struct MeeshySpaceScreen: View {
     let onClose: () -> Void
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @Environment(\.routerCommands) private var router
-    @StateObject private var taking = MeeshySpaceTaking()
+    @StateObject private var taking: MeeshySpaceTaking
     @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
     /// Décidée une fois, à l'ouverture : des scènes apprises ensuite ajoutent leurs puces sans changer la page montrée.
     @State private var filter = MeeshySpaceFilter.shown(
@@ -17,6 +17,16 @@ struct MeeshySpaceScreen: View {
     @State private var composed: ShareComposeHandoffConsumer.PendingCompose?
     @State private var isPreparing = false
     @State private var mediaLibrary = GatewayCapabilityMemory.shared.verdict(.mediaLibrary)
+
+    init(onClose: @escaping () -> Void, taking: @autoclosure @escaping () -> MeeshySpaceTaking = MeeshySpaceTaking()) {
+        self.onClose = onClose
+        _taking = StateObject(wrappedValue: taking())
+    }
+
+    init(onClose: @escaping () -> Void, taking: @autoclosure @escaping () -> MeeshySpaceTaking = MeeshySpaceTaking()) {
+        self.onClose = onClose
+        _taking = StateObject(wrappedValue: taking())
+    }
 
     private struct SentPieces: Identifiable {
         let id = UUID()

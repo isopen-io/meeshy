@@ -30,37 +30,37 @@ final class KernelPanelLockTests: XCTestCase {
     // MARK: - La minute d'un dossier à code (loi)
 
     func test_grace_keepsAFolderOpenForOneMinute_thenExpiresIt() {
-        let left = Date(timeIntervalSince1970: 1_000)
+        let left = ContinuousClock.now
         var grace = KernelCategoryGrace()
 
         grace.left(.video, at: left)
 
-        XCTAssertEqual(grace.expired(at: left.addingTimeInterval(59)), [])
-        XCTAssertEqual(grace.expired(at: left.addingTimeInterval(60)), [.video])
+        XCTAssertEqual(grace.expired(at: left + .seconds(59)), [])
+        XCTAssertEqual(grace.expired(at: left + .seconds(60)), [.video])
     }
 
     func test_grace_comingBackBeforeTheMinute_forgetsTheDeadline() {
-        let left = Date(timeIntervalSince1970: 1_000)
+        let left = ContinuousClock.now
         var grace = KernelCategoryGrace()
         grace.left(.video, at: left)
 
         grace.entered(.video)
 
-        XCTAssertEqual(grace.expired(at: left.addingTimeInterval(600)), [])
+        XCTAssertEqual(grace.expired(at: left + .seconds(600)), [])
     }
 
     // MARK: - La minute d'un dossier à code (coffre)
 
     func test_anOwnCodeFolder_leftMoreThanAMinuteAgo_asksForItsCodeAgain_theVaultStaysOpen() async throws {
         let model = try await Self.openedModel(ownCode: [.video])
-        let left = Date(timeIntervalSince1970: 1_000)
+        let left = ContinuousClock.now
         XCTAssertTrue(model.isReadable(.video))
 
         model.categoryLeft(.video, now: left)
-        model.expireCategoryGrace(now: left.addingTimeInterval(30))
+        model.expireCategoryGrace(now: left + .seconds(30))
         XCTAssertTrue(model.isReadable(.video), "avant la minute : pas de code")
 
-        model.expireCategoryGrace(now: left.addingTimeInterval(61))
+        model.expireCategoryGrace(now: left + .seconds(61))
         XCTAssertFalse(model.isReadable(.video))
         XCTAssertFalse(model.openedCategories.contains(.video))
         XCTAssertTrue(model.isOpen)
@@ -69,32 +69,32 @@ final class KernelPanelLockTests: XCTestCase {
 
     func test_anOwnCodeFolder_reenteredWithinTheMinute_staysOpen() async throws {
         let model = try await Self.openedModel(ownCode: [.video])
-        let left = Date(timeIntervalSince1970: 1_000)
+        let left = ContinuousClock.now
 
         model.categoryLeft(.video, now: left)
         model.categoryEntered(.video)
-        model.expireCategoryGrace(now: left.addingTimeInterval(120))
+        model.expireCategoryGrace(now: left + .seconds(120))
 
         XCTAssertTrue(model.isReadable(.video))
     }
 
     func test_anInheritedFolder_neverExpiresWhileTheKernelIsOpen() async throws {
         let model = try await Self.openedModel(ownCode: [])
-        let left = Date(timeIntervalSince1970: 1_000)
+        let left = ContinuousClock.now
 
         model.categoryLeft(.image, now: left)
-        model.expireCategoryGrace(now: left.addingTimeInterval(3_600))
+        model.expireCategoryGrace(now: left + .seconds(3_600))
 
         XCTAssertTrue(model.isReadable(.image))
     }
 
     func test_leavingTheKernel_dropsEveryPendingMinute() async throws {
         let model = try await Self.openedModel(ownCode: [.video])
-        model.categoryLeft(.video, now: Date(timeIntervalSince1970: 1_000))
+        model.categoryLeft(.video, now: ContinuousClock.now)
 
         await model.leave().value
 
-        XCTAssertTrue(model.categoryGrace.expired(at: .distantFuture).isEmpty)
+        XCTAssertNil(model.categoryGrace.nextDeadline)
     }
 
     // MARK: - La page quitte l'écran : une sortie, un verrou
@@ -164,6 +164,17 @@ final class KernelPanelLockTests: XCTestCase {
                                encoding: .utf8)
         XCTAssertTrue(sheet.contains("KernelLingering.shared.hostClosed(kernel)\n        panelReturn?()"), "Sortir verrouille, puis rend l'onglet")
         XCTAssertTrue(panel.contains(".environment(\\.composerPanelReturn"), "le panneau sait où revenir")
+    }
+
+    /// « Voir dans la conversation » depuis le (+) : le panneau se ferme, sinon il revient à un onglet et couvre le fil (#26056).
+    func test_wiring_goingToTheConversation_closesThePanel_whileLeavingKeepsIt() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        func source(_ path: String) throws -> String { try String(contentsOf: app.appendingPathComponent(path), encoding: .utf8) }
+        XCTAssertTrue(try source("Features/Kernel/SourcesSheet.swift").contains("onLeave: leave, onGoToChats: panelClose"))
+        XCTAssertTrue(try source("Features/Kernel/KernelRootView.swift").contains(".environment(\\.kernelHostLeave, onGoToChats ?? onLeave)"))
+        XCTAssertTrue(try source("Features/Main/Components/ComposerAddPanelView.swift").contains(".environment(\\.composerPanelClose, onClosePanel)"))
     }
 
     // MARK: - L'écho de ses propres actions ne verrouille pas ; celui d'un autre appareil, si
@@ -329,7 +340,7 @@ final class KernelPanelLockTests: XCTestCase {
         return (model, service)
     }
 
-    private static func openedModel(ownCode: Set<KernelCategory>) async throws -> KernelVaultModel {
+    static func openedModel(ownCode: Set<KernelCategory>) async throws -> KernelVaultModel {
         try await openedModelWithService(ownCode: ownCode).0
     }
 

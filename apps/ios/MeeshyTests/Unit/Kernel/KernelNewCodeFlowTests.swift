@@ -203,9 +203,11 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
         await service.failStatusReads()
-        let until = Date().addingTimeInterval(3_600)
-        await service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: until, destroyed: false,
-                                                                 attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
+        // À la seconde : la date voyage en ISO 8601.
+        let until = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 3_600).rounded())
+        await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+        {"consecutiveFailures":3,"lockedUntil":"\(until.ISO8601Format())","destroyed":false,"attemptsBeforeNextConsequence":1,"nextFailureDestroys":false}
+        """.utf8)))
 
         let outcome = await model.unlock(code: "123456")
 
