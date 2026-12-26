@@ -66,6 +66,7 @@ jest.mock('../../../../socketio/relationEvents', () => ({
 import { directoryFriendRequestsRoutes } from '../../../../routes/directory/friend-requests';
 import { registerClientMutationIdHook } from '../../../../middleware/clientMutationId';
 import { inMemoryMutationLog } from '../../../helpers/inMemoryMutationLog';
+import { withFriendRequestPassage } from '../../../helpers/friend-request-passage';
 
 const PREFIXE = '/api/v1/directory';
 const MOI = '507f1f77bcf86cd799439011';
@@ -169,7 +170,7 @@ async function monter() {
   const prisma = prismaDouble();
   const notifications = notificationsDouble();
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', prisma as never);
+  app.decorate('prisma', withFriendRequestPassage(prisma) as never);
   app.decorate('notificationService', notifications as never);
   app.decorate('socialEvents', null);
   registerClientMutationIdHook(app);

@@ -11,6 +11,7 @@ import Fastify from 'fastify';
 import { relationStore, type RelationStore } from './user-relation-store';
 import { clearPrivacyPreferencesCache } from '../../services/preferences/privacy-cache';
 import { findManyIn } from './mongo-where';
+import { withFriendRequestPassage } from './friend-request-passage';
 
 export const MOI = '507f1f77bcf86cd799439011';
 export const AUTRE = '507f1f77bcf86cd799439022';
@@ -181,7 +182,7 @@ export async function buildRelationApp(
     to: (room: string) => ({ emit: (event: string, payload: unknown) => { emissions.push({ room, event, payload }); } }),
   };
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', prisma as never);
+  app.decorate('prisma', withFriendRequestPassage(prisma) as never);
   app.decorate('notificationService', notifier as never);
   app.decorate('socialEvents', null as never);
   app.decorate('redis', null as never);

@@ -40,6 +40,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, jest } from '@je
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fs from 'fs';
 import path from 'path';
+import { withFriendRequestPassage } from '../../helpers/friend-request-passage';
 
 // ─── Mocks — identiques à ceux de friends-routes.test.ts ─────────────────────
 
@@ -145,7 +146,7 @@ function makePrisma() {
 async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
-  app.decorate('prisma', makePrisma() as unknown);
+  app.decorate('prisma', withFriendRequestPassage(makePrisma()) as unknown);
   app.decorate('notificationService', null);
   app.decorate('socialEvents', null);
   app.decorate('authenticate', async (req: FastifyRequest, reply: FastifyReply) => {
