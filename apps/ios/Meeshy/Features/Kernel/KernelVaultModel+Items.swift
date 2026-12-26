@@ -57,6 +57,27 @@ nonisolated struct KernelIncoming: Identifiable {
     var photoAssetId: String?
     /// De qui et de quand : pour la feuille seulement, jamais dans le manifeste.
     var provenance: KernelProvenance?
+    /// L'empreinte de ces octets (#26486), scellée au manifeste. `nil` : personne n'a cherché s'ils étaient déjà gardés.
+    private(set) var object: KernelObject?
+
+    /// `goOn` lève quand ces octets ne doivent plus se lire.
+    func identified(goOn: @Sendable @concurrent () async throws -> Void = { try Task.checkCancellation() }) async throws -> KernelIncoming {
+        var incoming = self
+        incoming.object = try await Self.object(of: data, goOn: goOn)
+        return incoming
+    }
+
+    /// Part après part, `goOn` consulté avant chacune.
+    @concurrent static func object(of data: Data, goOn: @Sendable @concurrent () async throws -> Void = { try Task.checkCancellation() })
+        async throws -> KernelObject? {
+        let partBytes = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        var digests: [Data] = []
+        for part in 0..<KernelCrypto.partCount(plainSize: data.count) {
+            try await goOn()
+            digests.append(try KernelObject.partDigest(data.dropFirst(part * partBytes).prefix(partBytes)))
+        }
+        return KernelObject.media(contentDigest: try KernelObject.contentDigest(digests))
+    }
 
     /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, et un son sa durée, tirées du clair en
     /// mémoire (#23119, #23820, #22774) : toutes les entrées passent par là.
@@ -67,7 +88,7 @@ nonisolated struct KernelIncoming: Identifiable {
         var duration = durationMs ?? video?.durationMs
         if duration == nil { duration = await KernelVideoPoster.soundDurationMs(from: data, mimeType: mimeType) }
         return KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width ?? video?.width,
-                              height: height ?? video?.height, durationMs: duration, thumbnail: vignette, source: source)
+                              height: height ?? video?.height, durationMs: duration, thumbnail: vignette, source: source, object: object)
     }
 }
 
@@ -267,10 +288,11 @@ extension KernelVaultModel {
     }
 
     /// Après un ajout ou un lot (#24641) : chaque dossier touché relu UNE fois, puis l'état du coffre. Rien si l'on est sorti.
-    func relist(_ categories: Set<KernelCategory>) async {
+    /// `read` : ceux que la recherche des doublons vient de lire (#26486).
+    func relist(_ categories: Set<KernelCategory>, except read: Set<KernelCategory> = []) async {
         let open = KernelCategory.allCases.filter { categories.contains($0) && isReadable($0) }
         guard !open.isEmpty else { return }
-        for category in open { await loadEntries(category) }
+        for category in open where !read.contains(category) { await loadEntries(category) }
         await refresh()
     }
 

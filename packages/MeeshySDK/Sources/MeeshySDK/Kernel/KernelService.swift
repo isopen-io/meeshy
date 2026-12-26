@@ -152,7 +152,7 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
     public let category: KernelCategory
     public let cipherSize: Int
     public let partCount: Int
-    public let encryptedManifest: String
+    public private(set) var encryptedManifest: String
     public let wrappedDek: String?
     public let createdAt: Date
     public let origin: String?
@@ -176,6 +176,13 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
         depositSeal = nil
         depositKeyId = nil
         unreadable = nil
+    }
+
+    /// Ce qui suffit à relire le contenu : un dossier entier tient ainsi en mémoire, vignettes en moins.
+    public var withoutManifest: KernelItemRow {
+        var row = self
+        row.encryptedManifest = ""
+        return row
     }
 }
 

@@ -7,6 +7,9 @@ import Foundation
 ///
 /// Il ne sort jamais du manifeste scellé : ni requête, ni journal, ni fichier.
 public struct KernelObject: Hashable, Sendable, KernelKeptPrivate {
+    /// Au-delà, garder coûte moins que relire pour comparer.
+    public static let comparedUpTo = 64 * 1_048_576
+
     private static let mediaPrefix = "media:"
     private static let digestLength = 43
 
@@ -300,6 +303,15 @@ public struct KernelObjectLine: Equatable, Identifiable, Sendable, KernelKeptPri
 
 // MARK: - Valeurs JSON
 
+extension KernelKept {
+    /// Deux manifestes disent-ils la même chose, mot pour mot, date de garde, bourrage et marque mis à part ? Une taille mensongère à la
+    /// racine rendrait les pièces illisibles : elle compte aussi.
+    static func isSame(_ one: Data, as other: Data) -> Bool {
+        guard let one = StickerJSONValue.whole(one)?.withoutKeeping, let other = StickerJSONValue.whole(other)?.withoutKeeping else { return false }
+        return one.isSame(as: other)
+    }
+}
+
 extension StickerJSONValue {
     /// `nil` dès qu'une valeur, à quelque niveau que ce soit, ne se lit pas : une demi-paire Unicode, un nombre hors de portée.
     fileprivate static func whole(_ json: Data) -> StickerJSONValue? {
@@ -365,6 +377,15 @@ extension StickerJSONValue {
         return ([self["author"]?["avatar"]] + pieces.map { $0["preview"] }).allSatisfy { image in
             if case .string(let text)? = image { KernelObjectReading.isBase64(text) } else { true }
         }
+    }
+
+    /// Un manifeste sans ce qui change d'une garde à l'autre ; `nil` si ce n'est pas celui d'un élément gardé.
+    fileprivate var withoutKeeping: StickerJSONValue? {
+        guard case .object(var manifest) = without("addedAt").without("pad").without("object"),
+              case .object(var kept)? = manifest["kept"], let body = kept["body"] else { return nil }
+        kept["body"] = body.without("keptAt")
+        manifest["kept"] = .object(kept)
+        return .object(manifest)
     }
 
     private func without(_ key: String) -> StickerJSONValue {
