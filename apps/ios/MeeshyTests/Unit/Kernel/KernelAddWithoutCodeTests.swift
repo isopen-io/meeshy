@@ -304,6 +304,36 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         XCTAssertEqual(phone.asked.count, 0)
     }
 
+    /// D'une publication dont une image part déjà, seules les autres partent ; l'ajout fini, la même image se rajoute.
+    func test_aBatchHoldingAPieceUnderWay_addsOnlyTheOthers_andOnceDoneThePieceIsFreeAgain() async throws {
+        let phone = try await readyPhone()
+        let account = KernelKeptVaultTests.account
+        let first = await phone.keeper.takes(KernelKeepBatch(items: [.photo("un.jpg", piece: "1")], owner: account))
+        let both = await phone.keeper.takes(KernelKeepBatch(items: [.photo("un.jpg", piece: "1"), .photo("deux.jpg", piece: "2")], owner: account))
+        XCTAssertEqual([first, both], [true, true])
+        await phone.depositsAreOver()
+        XCTAssertEqual(phone.gateway.items.count, 2)
+
+        await phone.add([.photo("un.jpg", piece: "1")])
+
+        XCTAssertEqual(phone.gateway.items.count, 3)
+        XCTAssertEqual(phone.asked.count, 0)
+    }
+
+    /// Deux fichiers que rien n'identifie ne se confondent pas ; et le pavé ne s'annonce pas « en cours ».
+    func test_piecesWithoutAnIdentity_areNeverConfused_andTheCodePadSaysNothing() async throws {
+        let phone = try await readyPhone()
+        for _ in 1...2 { _ = await phone.keeper.takes(KernelKeepBatch(items: [.photo("a.jpg")], owner: KernelKeptVaultTests.account)) }
+        await phone.depositsAreOver()
+        XCTAssertEqual(phone.gateway.items.count, 2)
+        XCTAssertEqual(phone.said.adds, 2)
+
+        let fresh = KernelPhone(KernelGatewayDouble())
+        await fresh.add([.photo("a.jpg")])
+        XCTAssertEqual(fresh.asked.count, 1)
+        XCTAssertEqual(fresh.said.adds, 0)
+    }
+
     func test_signingOut_erasesTheUnfinishedAdd() async throws {
         let phone = try await readyPhone()
         phone.gateway.during(Self.part) {

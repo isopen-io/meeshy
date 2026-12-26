@@ -117,7 +117,7 @@ struct ConversationSourceView: View {
                 await kernelKeep.keepInKernel(fetching: {
                     guard let url = await SourceFiles.download(item.fileAddress, name: item.originalName ?? item.id, mimeType: item.mimeType) else { return nil }
                     return item.kernelFile(at: url)
-                }, discard: SourceFiles.discard)
+                }, piece: item.id, discard: SourceFiles.discard)
             }
         }
     }

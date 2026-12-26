@@ -305,6 +305,7 @@ final class MediaSaveCoordinator: ObservableObject {
                 return
             }
             incoming.provenance = request.provenance
+            incoming.piece = request.attachmentId ?? request.remoteURLString
             items.append(incoming)
         }
         await routeKernelBatch(KernelKeepBatch(items: items, owner: owner))
@@ -374,7 +375,8 @@ final class MediaSaveCoordinator: ObservableObject {
     /// **#23117 : un fichier déjà passé par Meeshy**, dont `fetch` pose une copie locale (téléchargée ou lue du
     /// cache). La copie est lue puis EFFACÉE par `discard` (le fichier, ou son dossier pour qui en pose un), gardée
     /// ou non : rien ne reste en clair dans `tmp`. Un échec se dit.
-    func keepInKernel(fetching fetch: () async -> KernelLocalFile?,
+    /// `piece` : son identité avant la copie, dont l'adresse change à chaque fois.
+    func keepInKernel(fetching fetch: () async -> KernelLocalFile?, piece: String,
                       discard: (URL) -> Void = { FileManager.default.removeItemLogging(at: $0, context: "media-save kernel fetched copy cleanup") }) async {
         guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
         let owner = account()
@@ -386,7 +388,7 @@ final class MediaSaveCoordinator: ObservableObject {
             return
         }
         defer { discard(file.url) }
-        await prepareLocal([file], for: owner)
+        await prepareLocal([file], piece: piece, for: owner)
     }
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
@@ -406,7 +408,8 @@ final class MediaSaveCoordinator: ObservableObject {
         await prepareLocal(files, for: owner, text: text, pieces: pieces ?? [])
     }
 
-    private func prepareLocal(_ files: [KernelLocalFile], for owner: String?, text: String? = nil, pieces: [KernelSharedPiece] = []) async {
+    private func prepareLocal(_ files: [KernelLocalFile], piece: String? = nil, for owner: String?, text: String? = nil,
+                              pieces: [KernelSharedPiece] = []) async {
         let now = Date()
         var items: [KernelIncoming] = []
         for file in files {
@@ -416,6 +419,7 @@ final class MediaSaveCoordinator: ObservableObject {
                 return
             }
             incoming.provenance = file.provenance
+            incoming.piece = piece ?? file.url.absoluteString
             items.append(incoming)
         }
         if let text { items.append(.fromSharedText(text, at: now)) }

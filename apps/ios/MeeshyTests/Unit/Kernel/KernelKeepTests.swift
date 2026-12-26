@@ -832,7 +832,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
         try Data([1, 2, 3]).write(to: temporary)
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
 
-        await coordinator.keepInKernel(fetching: { KernelLocalFile(url: temporary, name: "son.m4a", mimeType: "audio/mp4") })
+        await coordinator.keepInKernel(fetching: { KernelLocalFile(url: temporary, name: "son.m4a", mimeType: "audio/mp4") }, piece: "a1")
 
         XCTAssertEqual(coordinator.kernelBatch?.items.map(\.category), [.audio])
         XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "la copie téléchargée ne reste pas en clair")
@@ -840,7 +840,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
 
     func test_coordinator_aFetchThatFails_opensNothing_andSaysIt() async {
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
-        await coordinator.keepInKernel(fetching: { nil })
+        await coordinator.keepInKernel(fetching: { nil }, piece: "a1")
         XCTAssertNil(coordinator.kernelBatch)
         XCTAssertNotNil(coordinator.lastOutcome)
     }

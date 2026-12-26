@@ -38,6 +38,7 @@ final class RecentMediaLibraryTests: XCTestCase {
         private(set) var plain: [FeedbackToast] = []
         private(set) var offers: [(toast: FeedbackToast, originals: [String])] = []
         private(set) var stops = 0
+        func adding() {}
         func kept(_ toast: FeedbackToast) { plain.append(toast) }
         func kept(_ toast: FeedbackToast, originals: [String]) { offers.append((toast, originals)) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops += 1 }

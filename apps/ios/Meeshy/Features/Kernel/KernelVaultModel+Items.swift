@@ -47,6 +47,8 @@ nonisolated struct KernelIncoming: Identifiable {
     var durationMs: Int?
     var thumbnail: Data?
     var source: String?
+    /// Ce qui dit qu'un second geste vise la MÊME pièce : sa pièce jointe, son adresse, son identifiant PhotoKit.
+    var piece: String?
     /// Un essai précédent l'a peut-être déjà rangé : sa validation est partie, la réponse s'est perdue.
     var mayBeKept = false
     /// La pièce d'un partage venu d'une autre app, dont une copie attend sur le disque que celle-ci soit gardée.
