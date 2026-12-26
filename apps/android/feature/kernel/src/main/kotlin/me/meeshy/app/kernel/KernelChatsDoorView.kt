@@ -17,6 +17,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import me.meeshy.core.kernel.kept.KernelChatsAnswer
 import me.meeshy.core.kernel.kept.KernelChatsConversation
+import me.meeshy.core.kernel.kept.KernelChatsHeld
 import me.meeshy.core.kernel.kept.KernelChatsSource
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.feature.kernel.R
@@ -85,15 +86,19 @@ class KernelChatsReader @Inject constructor(
 
     override suspend fun ask(conversationId: String): KernelChatsConversation = when (val read = conversations.getById(conversationId)) {
         is NetworkResult.Success -> KernelChatsConversation.served(read.data.isActive)
-        is NetworkResult.Failure -> KernelChatsConversation.refused(read.error.httpStatus, read.error.code)
+        is NetworkResult.Failure -> read.refusal
     }
 
-    /** Un message retiré manque à la page qui l'entoure. */
-    override suspend fun holds(origin: KernelKeptOrigin): Boolean? =
+    /** Un message retiré manque à la page qui l'entoure ; la page d'une conversation qui n'est plus à nous est refusée. */
+    override suspend fun holds(origin: KernelKeptOrigin): KernelChatsHeld =
         when (val around = apiCall { messages.listAround(origin.conversationId, origin.messageId, AROUND) }) {
-            is NetworkResult.Success -> around.data.any { it.id == origin.messageId }
-            is NetworkResult.Failure -> null
+            is NetworkResult.Success -> if (around.data.any { it.id == origin.messageId }) KernelChatsHeld.HELD else KernelChatsHeld.MISSING
+            is NetworkResult.Failure ->
+                if (around.refusal == KernelChatsConversation.GONE) KernelChatsHeld.CONVERSATION_GONE else KernelChatsHeld.UNKNOWN
         }
+
+    private val NetworkResult.Failure.refusal: KernelChatsConversation
+        get() = KernelChatsConversation.refused(error.httpStatus, error.code)
 
     internal companion object {
         const val AROUND = 5

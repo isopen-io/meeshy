@@ -14,7 +14,7 @@ class KernelChatsDoorTest {
     private class Served(
         private val known: Boolean = false,
         private val asked: KernelChatsConversation = KernelChatsConversation.OPEN,
-        private val holds: suspend () -> Boolean? = { true },
+        private val held: suspend () -> KernelChatsHeld = { KernelChatsHeld.HELD },
     ) : KernelChatsSource {
         val questions = mutableListOf<String>()
 
@@ -25,9 +25,9 @@ class KernelChatsDoorTest {
             return asked
         }
 
-        override suspend fun holds(origin: KernelKeptOrigin): Boolean? {
+        override suspend fun holds(origin: KernelKeptOrigin): KernelChatsHeld {
             questions += origin.messageId
-            return holds.invoke()
+            return held()
         }
     }
 
@@ -43,7 +43,7 @@ class KernelChatsDoorTest {
     fun `sans conversation, le message ne se cherche pas`() = runTest {
         val answers = mapOf(KernelChatsConversation.GONE to KernelChatsAnswer.GONE, KernelChatsConversation.UNKNOWN to KernelChatsAnswer.UNREACHABLE)
         answers.forEach { (served, expected) ->
-            val source = Served(asked = served, holds = { false })
+            val source = Served(asked = served, held = { KernelChatsHeld.MISSING })
 
             assertThat(KernelChatsDoor(source).answer(origin)).isEqualTo(expected)
             assertThat(source.questions).containsExactly("c1")
@@ -52,17 +52,30 @@ class KernelChatsDoorTest {
 
     @Test
     fun `un message absent n'est dit disparu que si le serveur le dit`() = runTest {
-        val answers = mapOf(true to KernelChatsAnswer.REACHABLE, false to KernelChatsAnswer.MESSAGE_GONE, null to KernelChatsAnswer.REACHABLE)
+        val answers = mapOf(
+            KernelChatsHeld.HELD to KernelChatsAnswer.REACHABLE,
+            KernelChatsHeld.MISSING to KernelChatsAnswer.MESSAGE_GONE,
+            KernelChatsHeld.UNKNOWN to KernelChatsAnswer.REACHABLE,
+        )
         listOf(true, false).forEach { known ->
-            answers.forEach { (holds, expected) ->
-                assertWithMessage("$known $holds").that(KernelChatsDoor(Served(known, holds = { holds })).answer(origin)).isEqualTo(expected)
+            answers.forEach { (held, expected) ->
+                assertWithMessage("$known $held").that(KernelChatsDoor(Served(known, held = { held })).answer(origin)).isEqualTo(expected)
             }
+        }
+    }
+
+    /** Le cache la dit active, mais on n'en fait plus partie : on ne quitte pas le Kernel pour une conversation fermée. */
+    @Test
+    fun `une conversation connue du cache que la passerelle refuse est disparue`() = runTest {
+        listOf(true, false).forEach { known ->
+            val door = KernelChatsDoor(Served(known, held = { KernelChatsHeld.CONVERSATION_GONE }))
+            assertWithMessage("$known").that(door.answer(origin)).isEqualTo(KernelChatsAnswer.GONE)
         }
     }
 
     @Test
     fun `un serveur trop lent n'empeche pas d'aller a la conversation`() = runTest {
-        val door = KernelChatsDoor(Served(known = true, holds = { awaitCancellation() }))
+        val door = KernelChatsDoor(Served(known = true, held = { awaitCancellation() }))
 
         assertThat(door.answer(origin)).isEqualTo(KernelChatsAnswer.REACHABLE)
         assertThat(currentTime).isEqualTo(KernelChatsDoor.PATIENCE_MS)
@@ -76,7 +89,9 @@ class KernelChatsDoorTest {
             Triple(410, "CONVERSATION_CLOSED", KernelChatsConversation.GONE),
             Triple(404, "HTTP_404", KernelChatsConversation.UNKNOWN),
             Triple(404, null, KernelChatsConversation.UNKNOWN),
-            Triple(403, "CONVERSATION_ACCESS_DENIED", KernelChatsConversation.UNKNOWN),
+            Triple(403, "CONVERSATION_ACCESS_DENIED", KernelChatsConversation.GONE),
+            Triple(403, "EMAIL_NOT_VERIFIED", KernelChatsConversation.UNKNOWN),
+            Triple(403, "HTTP_403", KernelChatsConversation.UNKNOWN),
             Triple(502, "CONVERSATION_NOT_FOUND", KernelChatsConversation.UNKNOWN),
             Triple(null, null, KernelChatsConversation.UNKNOWN),
         )

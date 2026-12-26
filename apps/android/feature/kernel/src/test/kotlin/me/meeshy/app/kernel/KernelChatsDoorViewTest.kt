@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.kept.KernelChatsAnswer
 import me.meeshy.core.kernel.kept.KernelChatsConversation
+import me.meeshy.core.kernel.kept.KernelChatsHeld
 import me.meeshy.core.kernel.kept.KernelKeptAuthor
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
@@ -50,12 +51,15 @@ import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyTheme
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import retrofit2.HttpException
+import retrofit2.Response
 
 /** #26055 — « Voir dans la conversation », sous un message gardé (iOS `KernelOpenConversationButton`). */
 @RunWith(RobolectricTestRunner::class)
@@ -249,19 +253,24 @@ class KernelChatsDoorViewTest {
         }
     }
 
-    /** Un message retiré manque à la page qui l'entoure ; hors ligne, on n'affirme rien. */
+    /** Un message retiré manque à la page qui l'entoure ; hors ligne, on n'affirme rien ; exclu de la conversation, on l'apprend là. */
     @Test
-    fun `a message is held if the page around it carries it`() = runTest {
-        coEvery { messages.listAround("c1", "m1", KernelChatsReader.AROUND) } returns ApiResponse(success = true, data = listOf(message("m0"), message("m1")))
-        assertThat(chats.holds(origin)).isTrue()
-
-        coEvery { messages.listAround("c1", "m1", KernelChatsReader.AROUND) } returns ApiResponse(success = true, data = listOf(message("m0")))
-        assertThat(chats.holds(origin)).isFalse()
-
-        coEvery { messages.listAround("c1", "m1", KernelChatsReader.AROUND) } throws IOException()
-        assertThat(chats.holds(origin)).isNull()
+    fun `a message is held if the page around it carries it, and a refused page says its conversation is gone`() = runTest {
+        val pages = mapOf<() -> ApiResponse<List<ApiMessage>>, KernelChatsHeld>(
+            { ApiResponse(success = true, data = listOf(message("m0"), message("m1"))) } to KernelChatsHeld.HELD,
+            { ApiResponse(success = true, data = listOf(message("m0"))) } to KernelChatsHeld.MISSING,
+            { throw IOException() } to KernelChatsHeld.UNKNOWN,
+            { throw refusal(404, """{"success":false,"error":"Conversation not found","code":"CONVERSATION_NOT_FOUND"}""") } to KernelChatsHeld.CONVERSATION_GONE,
+            { throw refusal(404, "404 page not found") } to KernelChatsHeld.UNKNOWN,
+        )
+        pages.forEach { (page, expected) ->
+            coEvery { messages.listAround("c1", "m1", KernelChatsReader.AROUND) } answers { page() }
+            assertThat(chats.holds(origin)).isEqualTo(expected)
+        }
         coVerify(exactly = 0) { conversations.getById(any()) }
     }
+
+    private fun refusal(status: Int, body: String) = HttpException(Response.error<Any>(status, body.toResponseBody()))
 
     private companion object {
         const val VIEW = "View in conversation"

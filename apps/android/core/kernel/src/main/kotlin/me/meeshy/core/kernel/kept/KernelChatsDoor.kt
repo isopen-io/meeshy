@@ -22,19 +22,33 @@ public enum class KernelChatsConversation {
     ;
 
     public companion object {
-        private val GONE_STATUSES = setOf(404, 410)
-        private val GONE_CODES = setOf("CONVERSATION_NOT_FOUND", "CONVERSATION_CLOSED")
+        private val GONE_STATUSES = setOf(403, 404, 410)
+        private val GONE_CODES = setOf("CONVERSATION_NOT_FOUND", "CONVERSATION_CLOSED", "CONVERSATION_ACCESS_DENIED")
 
         /** Supprimée pour tous, une conversation est encore servie, inactive. */
         public fun served(isActive: Boolean?): KernelChatsConversation = if (isActive == false) GONE else OPEN
 
         /**
-         * La passerelle répond de même si elle n'existe plus ou n'est plus à nous. Sans SON code, un 404 vient d'un
-         * intermédiaire : il ne prouve rien.
+         * La passerelle répond de même si elle n'existe plus ou n'est plus à nous ; une plus ancienne disait l'accès refusé.
+         * Sans SON code, un refus vient d'un intermédiaire, ou parle d'autre chose : il ne prouve rien.
          */
         public fun refused(status: Int?, code: String?): KernelChatsConversation =
             if (status in GONE_STATUSES && code in GONE_CODES) GONE else UNKNOWN
     }
+}
+
+/** Ce que le serveur dit d'un message, dans la page qui l'entoure. */
+public enum class KernelChatsHeld {
+    HELD,
+
+    /** La conversation est servie sans lui. */
+    MISSING,
+
+    /** La page est refusée : la conversation n'est plus là, ou plus à nous. Le cache, lui, pouvait la dire active. */
+    CONVERSATION_GONE,
+
+    /** Hors ligne ou trop lent : on n'en affirme rien. */
+    UNKNOWN,
 }
 
 public interface KernelChatsSource {
@@ -43,15 +57,15 @@ public interface KernelChatsSource {
 
     public suspend fun ask(conversationId: String): KernelChatsConversation
 
-    /** Le serveur sert-il encore ce message ? `null` : hors ligne, on n'en affirme rien. */
-    public suspend fun holds(origin: KernelKeptOrigin): Boolean?
+    /** Le serveur sert-il encore ce message ? */
+    public suspend fun holds(origin: KernelKeptOrigin): KernelChatsHeld
 
     public object None : KernelChatsSource {
         override suspend fun isKnown(conversationId: String): Boolean = false
 
         override suspend fun ask(conversationId: String): KernelChatsConversation = KernelChatsConversation.UNKNOWN
 
-        override suspend fun holds(origin: KernelKeptOrigin): Boolean? = null
+        override suspend fun holds(origin: KernelKeptOrigin): KernelChatsHeld = KernelChatsHeld.UNKNOWN
     }
 }
 
@@ -65,8 +79,11 @@ public class KernelChatsDoor(private val source: KernelChatsSource) {
                 KernelChatsConversation.UNKNOWN -> return KernelChatsAnswer.UNREACHABLE
             }
         }
-        val isHeld = withTimeoutOrNull(PATIENCE_MS) { source.holds(origin) }
-        return if (isHeld == false) KernelChatsAnswer.MESSAGE_GONE else KernelChatsAnswer.REACHABLE
+        return when (withTimeoutOrNull(PATIENCE_MS) { source.holds(origin) }) {
+            KernelChatsHeld.MISSING -> KernelChatsAnswer.MESSAGE_GONE
+            KernelChatsHeld.CONVERSATION_GONE -> KernelChatsAnswer.GONE
+            KernelChatsHeld.HELD, KernelChatsHeld.UNKNOWN, null -> KernelChatsAnswer.REACHABLE
+        }
     }
 
     public companion object {
