@@ -54,10 +54,11 @@ export class BroadcastInAppSenderJob {
   }
 
   private async publish(broadcastId: string, runId: string | undefined): Promise<void> {
-    let tally: Tally = { sent: 0, failed: 0 };
+    const again = <T>(read: () => Promise<T>): Promise<T> => readAgain(read, this.options.retryDelaysMs);
+    let tally: Tally | null = null;
     let lock: Lock = { _id: objectId(broadcastId), ...(runId === undefined ? {} : { inAppRunId: runId }) };
     try {
-      const broadcast = await this.prisma.adminBroadcast.findUnique({ where: { id: broadcastId } });
+      const broadcast = await again(() => this.prisma.adminBroadcast.findUnique({ where: { id: broadcastId } }));
       if (!broadcast || !SENDABLE_STATUSES.has(broadcast.status)) {
         logger.error(`Broadcast ${broadcastId} not found or translations not ready (status=${broadcast?.status ?? 'none'})`);
         return;
@@ -65,20 +66,20 @@ export class BroadcastInAppSenderJob {
       lock = { ...lock, inAppSentAt: broadcast.inAppSentAt, inAppCompletedAt: null };
       tally = { sent: broadcast.inAppSentCount, failed: broadcast.inAppFailedCount };
 
-      const { inAppCursorId } = await readProgress(this.prisma, broadcastId);
-      const filter = await buildBroadcastRecipientFilter(this.prisma, (broadcast.targeting ?? {}) as BroadcastTargeting);
+      const { inAppCursorId } = await again(() => readProgress(this.prisma, broadcastId));
+      const filter = await again(() => buildBroadcastRecipientFilter(this.prisma, (broadcast.targeting ?? {}) as BroadcastTargeting));
       for (let after = inAppCursorId; ; ) {
         const page = recipientPage(filter, { after, size: BATCH_SIZE });
         const users = await readAgain(() => this.prisma.user.findMany({ ...page, select: { id: true, ...RECIPIENT_LANG_SELECT } }), this.options.retryDelaysMs);
-        const reached = await readAgain(() => this.alreadyReached(broadcast, users), this.options.retryDelaysMs);
+        const reached = await again(() => this.alreadyReached(broadcast, users));
         const outcomes = await mapFanOut(users, async (user) => (reached.has(user.id) ? 'sent' : this.deliverTo(broadcast, user)));
         tally = {
           sent: tally.sent + outcomes.filter((outcome) => outcome === 'sent').length,
           failed: tally.failed + outcomes.filter((outcome) => outcome === 'failed').length,
         };
         after = users[users.length - 1]?.id ?? after;
-        const cursor = after === null ? {} : { inAppCursorId: objectId(after) };
-        if (!(await writeBroadcast(this.prisma, lock, { ...cursor, inAppSentCount: tally.sent, inAppFailedCount: tally.failed }))) {
+        const progress = { inAppSentCount: tally.sent, inAppFailedCount: tally.failed, ...(after === null ? {} : { inAppCursorId: objectId(after) }) };
+        if (!(await again(() => writeBroadcast(this.prisma, lock, progress)))) {
           logger.error(`In-app broadcast ${broadcastId} is no longer running: stopped after ${tally.sent} delivered`);
           return;
         }
@@ -93,6 +94,11 @@ export class BroadcastInAppSenderJob {
       logger.info(`In-app broadcast ${broadcastId} completed: ${tally.sent} delivered, ${tally.failed} failed`);
     } catch (error) {
       const cause = messageOf(error);
+      if (tally === null) {
+        // Sans compte lu, un verdict effacerait celui de la base : `takeOverInterruptedBroadcasts` reprend la publication plus tard.
+        logger.error(`In-app broadcast ${broadcastId} unreadable, left for the next sweep: ${cause}`);
+        return;
+      }
       logger.error(`In-app broadcast job ${broadcastId} crashed after ${tally.sent} delivered: ${cause}`);
       await this.close(lock, { sent: tally.sent, failed: Math.max(1, tally.failed) }, tally.sent === 0 ? cause : stoppedInAppMessage({ sent: tally.sent, cause }))
         .catch((failure: unknown) => logger.error(`In-app broadcast ${broadcastId} could not be closed: ${messageOf(failure)}`));

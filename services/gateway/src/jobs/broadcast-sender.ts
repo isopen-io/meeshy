@@ -44,24 +44,26 @@ export class BroadcastSenderJob {
 
   private async send(broadcastId: string, runId: string | undefined): Promise<void> {
     const lock: Lock = { _id: objectId(broadcastId), status: 'SENDING', ...(runId === undefined ? {} : { emailRunId: runId }) };
-    let tally: Tally = { sent: 0, failed: 0 };
+    const again = <T>(read: () => Promise<T>): Promise<T> => readAgain(read, this.options.retryDelaysMs);
+    let tally: Tally | null = null;
     let total = 0;
     try {
-      const broadcast = await this.prisma.adminBroadcast.findUnique({ where: { id: broadcastId } });
+      const broadcast = await again(() => this.prisma.adminBroadcast.findUnique({ where: { id: broadcastId } }));
       if (!broadcast || broadcast.status !== 'SENDING') {
         logger.error(`Broadcast ${broadcastId} not found or not in SENDING status`);
         return;
       }
-      const { emailAttemptId } = await readProgress(this.prisma, broadcastId);
-      const filter = await this.buildRecipientFilter((broadcast.targeting ?? {}) as BroadcastTargeting);
       tally = { sent: broadcast.sentCount, failed: broadcast.failedCount };
-      total = emailAttemptId === null ? await this.prisma.user.count({ where: filter }) : broadcast.totalRecipients;
-      if (!(await writeBroadcast(this.prisma, lock, { totalRecipients: total }))) return;
+      total = broadcast.totalRecipients;
+      const { emailAttemptId } = await again(() => readProgress(this.prisma, broadcastId));
+      const filter = await again(() => this.buildRecipientFilter((broadcast.targeting ?? {}) as BroadcastTargeting));
+      if (emailAttemptId === null) total = await again(() => this.prisma.user.count({ where: filter }));
+      if (!(await again(() => writeBroadcast(this.prisma, lock, { totalRecipients: total })))) return;
 
       for (let after = emailAttemptId; ; ) {
         const page = recipientPage(filter, { after, size: BATCH_SIZE });
         const users = await readAgain(() => this.prisma.user.findMany({ ...page, select: RECIPIENT_SELECT }), this.options.retryDelaysMs);
-        const optedOut = await readAgain(() => this.optedOutAmong(users), this.options.retryDelaysMs);
+        const optedOut = await again(() => this.optedOutAmong(users));
         for (const user of users) {
           if (optedOut.has(user.id)) continue;
           if (broadcastsStopping() || !(await this.announce(lock, user))) {
@@ -80,6 +82,11 @@ export class BroadcastSenderJob {
       await this.complete(lock, tally);
       logger.info(`Broadcast ${broadcastId} completed: ${tally.sent} sent, ${tally.failed} failed`);
     } catch (error) {
+      if (tally === null) {
+        // Sans compte lu, un verdict effacerait celui de la base : `takeOverInterruptedBroadcasts` reprend l'envoi plus tard.
+        logger.error(`Broadcast ${broadcastId} unreadable, left for the next sweep: ${messageOf(error)}`);
+        return;
+      }
       await this.fail(broadcastId, { lock, tally, total, cause: messageOf(error) });
     }
   }

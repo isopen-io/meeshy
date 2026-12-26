@@ -306,7 +306,7 @@ describe('BroadcastSenderJob.execute', () => {
 
   it('marks broadcast as FAILED and persists error message when outer try block crashes', async () => {
     const prisma = makePrisma();
-    (prisma.adminBroadcast.findUnique as jest.Mock<any>).mockRejectedValue(new Error('DB down'));
+    (prisma.user.count as jest.Mock<any>).mockRejectedValue(new Error('DB down'));
     const emailService = makeEmailService();
     const sut = new BroadcastSenderJob(prisma as any, emailService as any);
 
