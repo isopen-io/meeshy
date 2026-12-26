@@ -86,7 +86,9 @@ export type KernelItemRow = {
 };
 
 export type KernelAttemptRow = {
-  readonly outcome: 'success' | 'failure' | 'interrupted';
+  /** Le type que la passerelle a écrit ; vide si elle ne le dit pas. */
+  readonly kind: string;
+  readonly succeeded: boolean;
   readonly at: number;
   readonly device: string | null;
   readonly location: string | null;
@@ -249,7 +251,8 @@ export const decodeAttempts = (value: unknown): readonly KernelAttemptRow[] =>
   listOf(value).map((entry) => {
     const row = fieldsOf(entry);
     return {
-      outcome: row.kind === 'KERNEL_UNLOCK_INTERRUPTED' ? 'interrupted' : row.success === true ? 'success' : 'failure',
+      kind: optionalText(row.kind) ?? '',
+      succeeded: row.success === true,
       at: dateOf(row.at) ?? 0,
       device: optionalText(row.device),
       location: optionalText(row.location),

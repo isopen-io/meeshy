@@ -8,14 +8,15 @@ import { PasswordInput } from '@/components/password-input';
 import { codeRejection } from '@/lib/kernel/kernel-code-rules';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { mayDestroy } from '@/lib/kernel/kernel-screen-laws';
-import type { KernelAttemptsRead, KernelVault } from '@/lib/kernel/kernel-vault';
-import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
+import type { KernelVault } from '@/lib/kernel/kernel-vault';
+import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
 import { ActionButton, LinkAlert } from '@/routes/link-page-parts';
 
 import { KernelAlertPosition } from './kernel-alert-position';
 import { CodeEntry, CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
 import { KernelCodeOnAdd } from './kernel-deposit-parts';
 import { KernelIntro } from './kernel-intro';
+import { KernelJournal } from './kernel-journal';
 import { NewCodeField } from './kernel-new-code';
 import { CARD, FOCUS, INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
 import { useForgetWhenHidden } from './use-forget-when-hidden';
@@ -134,56 +135,6 @@ function NewCode({ vault, category, names, onDone }: { readonly vault: KernelVau
   );
 }
 
-const OUTCOMES = { success: 'kernel.attempt.succeeded', failure: 'kernel.attempt.failed', interrupted: 'kernel.attempt.interrupted' } as const;
-
-function AttemptRow({ row }: { readonly row: KernelAttemptRow }) {
-  const text = useKernelText();
-  const where = [row.location, row.ip, row.device].filter((part) => part !== null).join(' · ');
-  return (
-    <li className="grid gap-0.5 px-4 py-3" data-kernel-attempt={row.outcome}>
-      <span className="flex justify-between gap-3 text-body" style={INK}>
-        <span style={row.outcome === 'failure' ? { color: 'var(--color-error)' } : undefined}>{text.say(OUTCOMES[row.outcome])}</span>
-        <time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleString(text.language, { dateStyle: 'medium', timeStyle: 'short' })}</time>
-      </span>
-      {where === '' ? null : (
-        <span className="text-caption" style={INK_2}>
-          {where}
-        </span>
-      )}
-    </li>
-  );
-}
-
-function Journal({ vault }: { readonly vault: KernelVault }) {
-  const text = useKernelText();
-  const [read, setRead] = useState<KernelAttemptsRead | null>(null);
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    let isHere = true;
-    void vault.attempts().then((attempts) => isHere && setRead(attempts));
-    return () => {
-      isHere = false;
-    };
-  }, [vault, tries]);
-  if (read === null) return <MeeshyProgressRing label={text.say('kernel.journal.loading')} diameter={40} tint={{ solid: 'var(--color-ios-brand)' }} />;
-  if (read.kind === 'failed') {
-    return (
-      <KernelNoticeView glyph={KERNEL_GLYPHS.info} title={problemText(text, read.problem)}>
-        <TextButton onClick={() => setTries((count) => count + 1)}>{text.say('kernel.retry')}</TextButton>
-      </KernelNoticeView>
-    );
-  }
-  return (
-    <Card>
-      <ul className="grid">
-        {read.rows.map((row) => (
-          <AttemptRow key={`${row.at}-${row.outcome}`} row={row} />
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 /** Un compte sans mot de passe le dit dès l'ouverture, et de nouveau au retour du courriel qui en crée un. `null` : inconnu, la passerelle tranche. */
 function useHasPassword(vault: KernelVault) {
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
@@ -286,7 +237,7 @@ export function KernelSettings({ vault, names, page, onPage, sendPasswordLink }:
     <div className="mx-auto w-full max-w-xl py-4" data-kernel-settings={page.kind}>
       {page.kind === 'home' ? <SettingsHome vault={vault} onPage={onPage} /> : null}
       {page.kind === 'code' ? <NewCode vault={vault} category={page.category} names={names} onDone={home} /> : null}
-      {page.kind === 'journal' ? <Journal vault={vault} /> : null}
+      {page.kind === 'journal' ? <KernelJournal vault={vault} /> : null}
       {page.kind === 'intro' ? <KernelIntro page={introPage} onPage={setIntroPage} doneLabel={text.say('kernel.intro.done')} onDone={home} /> : null}
       {page.kind === 'destroy' ? <KernelDestroyForm vault={vault} sendPasswordLink={sendPasswordLink} onDone={home} /> : null}
     </div>
