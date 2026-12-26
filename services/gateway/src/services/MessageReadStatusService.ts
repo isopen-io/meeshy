@@ -74,6 +74,7 @@ import {
 import { ACCOUNTABLE_REGIME_SELECT, languageBreakdown, languagesAdmittedIn } from '../utils/viewed-languages';
 import { coveredDurationMs } from '../utils/playback-segments';
 import { guardedInterval } from '../utils/guarded-timer';
+import { readByIds } from '../utils/read-by-ids';
 
 // Logger dédié pour MessageReadStatusService
 const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
@@ -1685,21 +1686,10 @@ export class MessageReadStatusService {
           .map(e => e.participantId),
       ]));
 
-      const allParticipants = evaluatedParticipantIds.length
-        ? await this.prisma.participant.findMany({
-            where: {
-              id: { in: evaluatedParticipantIds },
-              isActive: true,
-            },
-            select: {
-              id: true,
-              userId: true,
-              displayName: true,
-              avatar: true,
-              user: { select: { avatar: true } },
-            },
-          })
-        : [];
+      const allParticipants = await readByIds(evaluatedParticipantIds, (ids) => this.prisma.participant.findMany({
+        where: { id: { in: ids }, isActive: true },
+        select: { id: true, userId: true, displayName: true, avatar: true, user: { select: { avatar: true } } },
+      }));
 
       // Mode fantôme (#25121) — la REMISE décide qui est servi, la LECTURE
       // seulement si `readAt` l'est : un sujet qui ne tait que sa lecture reste
@@ -1993,17 +1983,10 @@ export class MessageReadStatusService {
         },
       });
 
-      const participants = statuses.length
-        ? await this.prisma.participant.findMany({
-            where: { id: { in: statuses.map(s => s.participantId) } },
-            select: {
-              id: true,
-              displayName: true,
-              avatar: true,
-              user: { select: { avatar: true } },
-            },
-          })
-        : [];
+      const participants = await readByIds(statuses.map(s => s.participantId), (ids) => this.prisma.participant.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, displayName: true, avatar: true, user: { select: { avatar: true } } },
+      }));
 
       const participantById = new Map(
         participants.map(p => [p.id, p])

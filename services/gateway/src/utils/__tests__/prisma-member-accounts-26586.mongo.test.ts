@@ -197,6 +197,8 @@ describeWithMongod('les comptes des membres se lisent par parts (#26586)', () =>
   it('une page courte part telle quelle à Prisma', async () => {
     expect(await costOf(() => prisma.participant.findMany({ where: { conversationId: BIG }, take: 20, select: { user: { select: { role: true } } } }))).toEqual({ accountParts: [], joined: 1 });
     expect((await costOf(() => prisma.participant.findMany({ where: { conversationId: BIG }, take: JOINED_MEMBERS + 1, select: { user: { select: { role: true } } } }))).joined).toBe(0);
+    expect((await costOf(() => prisma.participant.findMany({ where: { conversationId: BIG }, orderBy: { id: 'asc' }, take: -JOINED_MEMBERS - 1, select: { user: { select: { role: true } } } }))).joined).toBe(0);
+    expect((await costOf(() => prisma.conversation.findUnique({ where: { id: BIG }, select: { participants: { take: 20, select: { user: { select: { role: true } } } } } }))).accountParts).toEqual([]);
   });
 
   it('une lecture filtrée par un grand entier passe', async () => {
@@ -227,6 +229,7 @@ describeWithMongod('les comptes des membres se lisent par parts (#26586)', () =>
     ['la clé du compte retirée', { omit: { userId: true }, include: { user: { select: { username: true } } } }],
     ['une colonne retirée du compte, relations comprises', { select: { id: true, user: { omit: { password: true }, include: { userPreferences: true } } } }],
     ['une colonne retirée du compte', { select: { id: true, user: { omit: { password: true } } } }],
+    ['un compte lu sous condition', { select: { id: true, user: { where: { role: 'ADMIN' }, select: { username: true } } } }],
     ['des invités seulement', { where: { conversationId: BIG, userId: null }, select: { id: true, user: { select: { role: true } } } }],
     ['personne', { where: { conversationId: EMPTY }, select: { id: true, user: { select: { role: true } } } }],
   ])('%s : comme Prisma', async (_label, query) => {
@@ -253,6 +256,7 @@ describeWithMongod('les comptes des membres se lisent par parts (#26586)', () =>
     expect(Math.max(0, ...accountParts)).toBeLessThanOrEqual(100);
     await same((client) => read(client, { include: { participants: { ...participants, select: undefined, include: { user: true } } } }));
     await same((client) => read(client, { select: { title: true, participants: true } }));
+    await same((client) => read(client, { select: { participants: { ...participants, select: { user: { where: { role: 'ADMIN' }, select: { username: true } } } } } }));
     await same((client) => read(client, { select: { participants: { orderBy: { id: 'asc' }, take: 3, select: { user: { select: { username: true } } } }, _count: { select: { participants: true } } } }));
   });
 
@@ -263,7 +267,35 @@ describeWithMongod('les comptes des membres se lisent par parts (#26586)', () =>
     expect((await costOf(read)).accountParts).toEqual([100, 100, 100, 51]);
   });
 
-  it("deux lignes d'un même compte n'en partagent pas l'objet : retoucher l'une laisse l'autre intacte", async () => {
+  it('une page de membres compte autant de fois que de conversations lues', async () => {
+    const page = (take: number, members: number) => () => prisma.conversation.findMany({
+      take, orderBy: { id: 'asc' }, select: { participants: { take: members, orderBy: { id: 'asc' }, select: { user: { select: { role: true } } } } },
+    });
+
+    expect((await costOf(page(3, 100))).accountParts).toEqual([]);
+    expect((await costOf(page(4, 100))).accountParts).toEqual([100]);
+    await same((client) => client.conversation.findMany({ take: -2, orderBy: { id: 'asc' }, select: { participants: { take: 200, orderBy: { id: 'asc' }, select: { user: { select: { role: true } } } } } }));
+  });
+
+  it("une modification qui rend les membres suit la même règle, et ne s'écrit qu'une fois", async () => {
+    const include = { participants: { orderBy: { id: 'asc' as const }, include: { user: { select: { username: true, avatar: true } } } } };
+    const rename = (client: Client, id: string, description = 'la même') => client.conversation.update({ where: { id }, data: { description, memberCount: { increment: 1 }, updatedAt: new Date(0) }, include });
+    const expected = plain(await rename(bare, BIG)) as { memberCount: number };
+
+    const cost = await costOf(async () => expect(plain(await rename(prisma, BIG))).toEqual({ ...expected, memberCount: expected.memberCount + 1 }));
+    expect(cost.accountParts).toEqual([100, 100, 100, 51]);
+    expect((await costOf(() => rename(prisma, SMALL))).accountParts).toEqual([12]);
+    // Sa taille est connue par la conversation, jamais par ce qui s'y écrit.
+    expect((await costOf(() => rename(prisma, SMALL, 'une autre'))).accountParts).toEqual([]);
+    expect(await bare.conversation.findUnique({ where: { id: SMALL }, select: { memberCount: true } })).toEqual({ memberCount: 2 });
+    await expect(rename(prisma, idOf(77, 'c'))).rejects.toMatchObject({ code: 'P2025' });
+  });
+
+  it.each([BIG, SMALL])('les membres demandés à la suite de leur conversation : comme Prisma', async (id) => {
+    await same((client) => client.conversation.findUnique({ where: { id } }).participants({ orderBy: { id: 'asc' }, select: { id: true, user: { select: { username: true } } } }));
+  });
+
+  it("deux lignes d'un même compte n'en partagent pas l'objet : retoucher une colonne de l'une laisse l'autre intacte", async () => {
     const [first, second] = await prisma.participant.findMany({ where: { userId: idOf(3, 'a') }, orderBy: { id: 'asc' }, select: { user: { select: { username: true } } } });
     first!.user!.username = 'retouché';
 
@@ -328,6 +360,9 @@ describeWithMongod('les comptes des membres se lisent par parts (#26586)', () =>
     const wrong = (client: Client) => client.participant.findMany({ select: { id: true, user: { select: { inconnue: true } } } } as never);
 
     await expect(wrong(prisma)).rejects.toThrow('Unknown field `inconnue`');
+
+    const nothing = (client: Client) => client.participant.findMany({ where: { conversationId: SMALL }, select: { user: { select: { username: false } } } });
+    await expect(nothing(prisma)).rejects.toThrow('at least one truthy value');
 
     const both = (client: Client) => client.participant.findMany({ select: { user: { select: { username: true }, include: { userPreferences: true } } } } as never);
     await expect(both(prisma)).rejects.toThrow('Please either use `include` or `select`');

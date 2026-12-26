@@ -33,4 +33,12 @@ Jusqu'à 300 membres les requêtes sont les mêmes qu'avant : l'écart est celui
 
 ### Ce qui reste à Prisma
 
-Une sélection avec `omit`, une page de 300 lignes au plus, et toute lecture dans une transaction : le client d'origine ne verrait pas ce que la transaction vient d'écrire. Ce dernier point se lit dans `__internalParams`, que Prisma ne documente pas : un témoin sur vrai MongoDB rougit s'il disparaît.
+- Un compte demandé autrement que par `select` ou `include` (`omit`, `where`).
+- Une page de 300 membres au plus, comptée sur toutes les conversations lues : 20 salons de 100 membres en font 2 000.
+- Les membres demandés à la suite de leur conversation (`findUnique().participants()`).
+- `conversation.create` : 250 invités au plus.
+- Tout ce qui est dans une transaction : le client d'origine ne verrait pas ce qu'elle vient d'écrire.
+
+Une transaction et une demande « à la suite » se reconnaissent dans `__internalParams`, que Prisma ne documente pas : un témoin sur vrai MongoDB rougit s'il disparaît.
+
+`conversation.update` suit la règle : renommer un groupe de 5 000 membres rend tous ses membres. Ce qui s'écrit n'entre jamais dans la liste des lectures retenues.
