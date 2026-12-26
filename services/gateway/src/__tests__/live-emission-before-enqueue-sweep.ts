@@ -44,7 +44,7 @@ import { blankOutNonCode, walk } from './detached-promise-catch-sweep';
  *    meilleur inventaire : c'est la limite de l'outil.**
  * 2. Un site qui enfile par un helper d'un nom inconnu de
  *    {@link ENQUEUE_CALLS} lui échappe. Le délégué
- *    `syncConversationListOnNewMessage` y figure pour cette raison ; un futur
+ *    `enqueueNewMessageForOffline` y figure pour cette raison ; un futur
  *    délégué n'y figurera pas tout seul.
  * 3. **Une FERMETURE définie avant l'enfilage est un faux positif.** Un
  *    `const later = () => io.to(r).emit(…)` suivi d'un enfilage puis d'un
@@ -135,7 +135,7 @@ const ENQUEUE_CALLS = [
   // déclarait (« aucune méthode qui enfile pour le compte d'un autre »), et la
   // déclarer ne la referme pas : le quatrième site de #17026 vivait dedans, sur
   // le transport REST/ZMQ, où ce qui se perd est le message ENTIER.
-  'syncConversationListOnNewMessage',
+  'enqueueNewMessageForOffline',
   // #19977 — un enfilage reçu en PARAMÈTRE. `deliverCallSummaryEdit` enfile par
   // un rappel que son appelant lui remet, donc aucun des noms ci-dessus
   // n'apparaît dans l'unité : le site a quitté la portée de ce balayage le jour

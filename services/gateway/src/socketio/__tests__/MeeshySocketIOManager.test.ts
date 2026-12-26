@@ -450,7 +450,6 @@ jest.mock('../../utils/logger-enhanced', () => ({
 
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { SERVER_EVENTS, CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy } from '../utils/message-payload-filter';
 import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../services/conversations/last-message-preview';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
 
@@ -2571,17 +2570,6 @@ describe('MeeshySocketIOManager', () => {
 
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.conversation('conv-123456789012'));
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.objectContaining({ id: msg.id }));
-    });
-
-    it('emits to senderSocket when provided', async () => {
-      const msg = makeMessage({ conversationId: 'conv-123456789012' });
-      prisma.conversation.findUnique.mockResolvedValue(null);
-      prisma.participant.findMany.mockResolvedValue([]);
-      const senderSocket = makeSocket('sender-sock');
-
-      await (manager as any)._broadcastNewMessage(msg, 'conv-123456789012', senderSocket);
-
-      expect(senderSocket.emit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.objectContaining({ id: msg.id }));
     });
 
     it('emits MENTION_CREATED to mentioned user room (validatedMentions is String[] of usernames)', async () => {
@@ -6423,144 +6411,6 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 74. _emitMessageNewByLanguage - branches coverage
-  // -------------------------------------------------------------------------
-
-  describe('_emitMessageNewByLanguage - comprehensive branches', () => {
-    it('returns early when room has no sockets (line 1306 branch)', () => {
-      ioState.sockets.adapter.rooms.clear();
-      expect(() =>
-        (manager as any)._emitMessageNewByLanguage('conversation:empty-room', { id: 'msg-x', originalLanguage: 'fr', translations: [] })
-      ).not.toThrow();
-    });
-
-    it('falls back to originalLanguage when socketUser not found (line 1308, 1314)', () => {
-      const room = 'conversation:unknown-socket-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-unknown-u']));
-      // No socketToUser mapping → userId undefined → uses originalLanguage
-      (manager as any).socketToUser.delete('sock-unknown-u');
-
-      const payload = { id: 'msg-uk', originalLanguage: 'de', translations: [] };
-      expect(() => (manager as any)._emitMessageNewByLanguage(room, payload)).not.toThrow();
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.anything());
-    });
-
-    it('uses socket user language when resolvedLanguages is empty (line 1316 false-branch)', () => {
-      const room = 'conversation:lang-branch-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-lang-br']));
-      (manager as any).socketToUser.set('sock-lang-br', 'user-lang-br');
-      (manager as any).connectedUsers.set('user-lang-br', {
-        id: 'user-lang-br', socketId: 'sock-lang-br', isAnonymous: false,
-        language: 'es',
-        resolvedLanguages: [],  // empty → falls back to language field
-      });
-
-      const payload = { id: 'msg-lang-br', originalLanguage: 'fr', translations: [] };
-      expect(() => (manager as any)._emitMessageNewByLanguage(room, payload)).not.toThrow();
-    });
-
-    it('broadcasts the full payload to the room excepting local sockets so remote-node recipients still receive message:new', () => {
-      const room = 'conversation:cross-node-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-local-1']));
-      (manager as any).socketToUser.set('sock-local-1', 'user-local-1');
-      (manager as any).connectedUsers.set('user-local-1', {
-        id: 'user-local-1', socketId: 'sock-local-1', isAnonymous: false,
-        language: 'fr', resolvedLanguages: ['fr'],
-      });
-      ioState.except.mockClear();
-      ioState.toEmit.mockClear();
-
-      const payload = { id: 'msg-xn', originalLanguage: 'fr', translations: [] };
-      (manager as any)._emitMessageNewByLanguage(room, payload);
-
-      // Cross-node fan-out: full payload to the room, excepting the LOCAL socket
-      // already served a trimmed copy. Remote-node sockets (not in adapter.rooms)
-      // are thus reached via the adapter-propagated room broadcast.
-      expect(ioState.to).toHaveBeenCalledWith(room);
-      expect(ioState.except).toHaveBeenCalledWith(['sock-local-1']);
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, payload);
-    });
-
-    it('still broadcasts to the room when THIS node has zero local room sockets (sender-only node)', () => {
-      const room = 'conversation:no-local-room';
-      ioState.sockets.adapter.rooms.clear();
-      ioState.except.mockClear();
-      ioState.toEmit.mockClear();
-
-      const payload = { id: 'msg-nolocal', originalLanguage: 'fr', translations: [] };
-      (manager as any)._emitMessageNewByLanguage(room, payload);
-
-      expect(ioState.except).toHaveBeenCalledWith([]);
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, payload);
-    });
-
-    it('accumulates multiple sockets with same language key into same bucket (line 1319)', () => {
-      const room = 'conversation:multi-socket-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-multi-1', 'sock-multi-2']));
-      (manager as any).socketToUser.set('sock-multi-1', 'user-multi-1');
-      (manager as any).socketToUser.set('sock-multi-2', 'user-multi-2');
-      // Both users have same resolved language → same bucket
-      (manager as any).connectedUsers.set('user-multi-1', {
-        id: 'user-multi-1', socketId: 'sock-multi-1', isAnonymous: false,
-        language: 'en', resolvedLanguages: ['en'],
-      });
-      (manager as any).connectedUsers.set('user-multi-2', {
-        id: 'user-multi-2', socketId: 'sock-multi-2', isAnonymous: false,
-        language: 'en', resolvedLanguages: ['en'],
-      });
-
-      const payload = { id: 'msg-multi', originalLanguage: 'fr', translations: [] };
-      expect(() => (manager as any)._emitMessageNewByLanguage(room, payload)).not.toThrow();
-      // Both sockets should be in one bucket → chained emit
-      expect(ioState.to).toHaveBeenCalled();
-    });
-
-    it('normalizes an anonymous pt-BR recipient to the 2-letter pt key (BCP-47 — Prisme)', () => {
-      // Prisme Linguistique: an anonymous participant carries a raw, verbatim
-      // `language` ('pt-BR') and has NO resolvedLanguages. The message stores its
-      // translation under the 2-letter key 'pt'. If the per-language grouping only
-      // lowercases ('pt-br') instead of stripping the region subtag, the trimming
-      // step receives 'pt-br', the stored 'pt' translation never matches, it is
-      // pruned from that recipient's payload, and the reader falls back to the
-      // untranslated original — the exact violation the shared
-      // `groupSocketsByLanguage` helper was built (and unit-tested) to prevent.
-      // The manager MUST delegate to that helper, exactly like MessageHandler does,
-      // rather than re-implement the grouping with a raw `.toLowerCase()`.
-      const room = 'conversation:ptbr-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-ptbr']));
-      (manager as any).socketToUser.set('sock-ptbr', 'anon-ptbr');
-      (manager as any).connectedUsers.set('anon-ptbr', {
-        id: 'anon-ptbr', socketId: 'sock-ptbr', isAnonymous: true,
-        language: 'pt-BR', resolvedLanguages: [],
-      });
-      (filterMessagePayloadForLanguagesSpy as jest.Mock).mockClear();
-
-      const payload = {
-        id: 'msg-ptbr',
-        originalLanguage: 'fr',
-        content: 'Bonjour',
-        translations: [
-          { targetLanguage: 'pt', translatedContent: 'Olá' },
-          { targetLanguage: 'en', translatedContent: 'Hello' },
-        ],
-      };
-      (manager as any)._emitMessageNewByLanguage(room, payload);
-
-      const languageCalls = (filterMessagePayloadForLanguagesSpy as jest.Mock).mock.calls.map(
-        (c: unknown[]) => c[1] as string[]
-      );
-      expect(languageCalls.length).toBeGreaterThan(0);
-      // The pt-BR recipient's group must request the normalized 'pt' key, never
-      // the region-tagged 'pt-br' (which matches no stored translation).
-      const ptGroup = languageCalls.find((langs) => langs.includes('pt'));
-      expect(ptGroup).toBeDefined();
-      for (const langs of languageCalls) {
-        expect(langs).not.toContain('pt-br');
-      }
-    });
-  });
-
-  // -------------------------------------------------------------------------
   // 75. _handleTranslationRequest unauthenticated (line 800 branch idx 0)
   // -------------------------------------------------------------------------
 
@@ -6750,22 +6600,6 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 83. _broadcastNewMessage - with senderSocket provided
-  // -------------------------------------------------------------------------
-
-  describe('_broadcastNewMessage - senderSocket provided', () => {
-    it('also emits to senderSocket when provided', async () => {
-      prisma.participant.findMany.mockResolvedValue([]);
-      const senderSocket = makeSocket('sock-sender');
-
-      const msg = makeMessage({ conversationId: '507f1f77bcf86cd799439130' });
-      await (manager as any)._broadcastNewMessage(msg, '507f1f77bcf86cd799439130', senderSocket);
-
-      expect(senderSocket.emit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.anything());
-    });
-  });
-
-  // -------------------------------------------------------------------------
   // 84. _broadcastNewMessage - validatedMentions loop coverage
   // -------------------------------------------------------------------------
 
@@ -6777,7 +6611,8 @@ describe('MeeshySocketIOManager', () => {
       // own resolved id ('sender-mention') must be filtered out of the emit set.
       const msg = makeMessage({
         conversationId: '507f1f77bcf86cd799439140',
-        senderId: 'sender-mention',
+        senderId: 'sender-participantId',
+        sender: { id: 'sender-participantId', userId: 'sender-mention' },
         validatedMentions: ['bob', 'sam'],
       });
       mockResolveUsernamesToIds.mockResolvedValueOnce([
@@ -6788,11 +6623,11 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._broadcastNewMessage(msg, '507f1f77bcf86cd799439140');
 
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.user('user-mentioned'));
-      expect(ioState.to).not.toHaveBeenCalledWith(ROOMS.user('sender-mention'));
-      expect(ioState.toEmit).toHaveBeenCalledWith(
-        SERVER_EVENTS.MENTION_CREATED,
-        expect.objectContaining({ mentionedUserId: 'user-mentioned' })
-      );
+      // `message:new` atteint légitimement l'auteur : c'est la mention, elle seule, qui ne le vise pas.
+      const named = (ioState.toEmit.mock.calls as any[])
+        .filter(([event]) => event === SERVER_EVENTS.MENTION_CREATED)
+        .map(([, mention]) => mention.mentionedUserId);
+      expect(named).toEqual(['user-mentioned']);
     });
   });
 

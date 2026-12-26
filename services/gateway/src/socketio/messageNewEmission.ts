@@ -1,9 +1,6 @@
 /**
- * L'émission de `message:new` — extraite des DEUX producteurs
- * (`MessageHandler.broadcastNewMessage`, transport socket ;
- * `MeeshySocketIOManager._broadcastNewMessage`, transport REST/ZMQ), tous deux
- * hors budget de taille, par #9646. Les deux portaient la même cascade
- * d'émissions écrite deux fois ; elle vit ici une fois.
+ * L'émission de `message:new`. Un seul appelant depuis #26576 : le diffuseur
+ * commun aux deux chemins d'envoi, `newMessage/broadcastNewMessage.ts`.
  *
  * Deux régimes :
  *

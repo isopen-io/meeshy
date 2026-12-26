@@ -102,8 +102,7 @@ const EMPTY_BRIDGES: ReadonlyMap<string, { bridge: ConversationBridge; lastReadA
  * previous value indefinitely while the conversation visibly jumps to the top
  * of the list with a new preview. The badge does not go stale: it lies.
  *
- * This existed in TWO copies — `MessageHandler._updateUnreadCounts` (private)
- * and an inline block in `MeeshySocketIOManager._broadcastNewMessage` — which
+ * This existed in TWO copies, one per send transport, which
  * differed only in the sender-exclusion predicate, i.e. in a value, not in a
  * behavior. Both were unreachable from the share-link send routes, which bypass
  * both classes entirely, so a message sent through a share link (the ONLY send
@@ -127,8 +126,8 @@ const EMPTY_BRIDGES: ReadonlyMap<string, { bridge: ConversationBridge; lastReadA
  * round-trip on the service's hottest path.
  *
  * ── Ce que ce fan-out coûte, vraiment ───────────────────────────────────────
- * Ce chemin est INLINE dans l'envoi d'un message : `broadcastNewMessage`
- * (socket) et `_broadcastNewMessage` (REST/ZMQ) l'ATTENDENT. L'ACK du client
+ * Ce chemin est INLINE dans l'envoi d'un message : le diffuseur
+ * (`newMessage/broadcastNewMessage.ts`) l'ATTEND. L'ACK du client
  * part AVANT (phase 4), mais tout ce qui suit dans la diffusion — notification
  * de l'agent, reçus de livraison — attend derrière lui, à chaque message écrit
  * sur la plateforme. Son coût mérite donc d'être écrit ici plutôt que supposé.

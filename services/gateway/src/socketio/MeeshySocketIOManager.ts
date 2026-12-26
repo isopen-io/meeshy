@@ -14,7 +14,8 @@ import type { MeeshySocket as Socket } from './typed-socket';
 import { Server as HTTPServer } from 'http';
 import { PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
 import { MessageTranslationService, MessageData } from '../services/message-translation/MessageTranslationService';
-import { transformTranslationsToArray } from '../utils/translation-transformer';
+import { transformTranslationsToArray, type MessageTranslationJSON } from '../utils/translation-transformer';
+import { broadcastNewMessage } from './newMessage/broadcastNewMessage';
 import { applyResolvedLanguagesRefresh } from './utils/resolved-languages-refresh';
 import { MaintenanceService } from '../services/MaintenanceService';
 import { disconnectRevokedSessions } from './disconnectRevokedSessions';
@@ -46,10 +47,6 @@ import { AgentAdminRelay } from './AgentAdminRelay';
 import { CallService } from '../services/CallService';
 import { AttachmentService } from '../services/attachments';
 import { attachmentSocketSelect } from '../services/attachments/attachmentIncludes';
-import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEmission';
-import { emitMessageNewByLanguage } from './messageNewByLanguage';
-import { readerSignedPlanBestEffort } from './readerSignedDelivery';
-import { offlineSignedPayload } from './offlineSignedPayload';
 import { flooredMessageContext, flooredTarget, pieceTextAudience } from './flooredAudience';
 import { mediaSideContentMayTravel } from '../services/attachments/mediaSideContent';
 import { emitOpenedPieceUpdated, emitPieceProcessingFailed } from './protectedPieceEvents';
@@ -61,13 +58,8 @@ import { SocketTranslationRequestSchema } from '../validation/socket-event-schem
 import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './reactionOfflineQueue';
 import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
-import { maskedReadersOf } from './maskedReaders';
-import { fetchParticipantSuperset } from './participant-superset';
-import { withheldFromReply } from './quotedEphemeralAudience';
-import { resolvePeerBroadcastSplit } from './peerBroadcastSplit';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
-import { stripClientMessageId } from './utils/message-ack-shaping.js';
 import type { ReachabilityView } from './offlineParticipantQueue.js';
 import { emitDrainDeliveryReceipts } from './drainDeliveryReceipt.js';
 import { presenceStatusEmissions, TEAM_COLLEAGUES_WHERE } from './presence-audience';
@@ -99,12 +91,9 @@ import type {
   SocketIOResponse,
   TranslationFailedEventData,
   AudioTranslationEventData,
-  SocketIOMessage,
 } from '@meeshy/shared/types/socketio-events';
 import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { Message } from '@meeshy/shared/types/index';
-import { buildNewMessagePayload } from './newMessage/buildNewMessagePayload';
-import { carriesForwardSource } from '@meeshy/shared/utils/forward-source-visibility';
 import { resolveWireSenderId } from './messageEditedPayload';
 import { callSummaryEditedPayload, deliverCallSummaryEdit } from './callSummaryEditedDelivery';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -113,17 +102,15 @@ import { handleAgentResponse, type AgentResponsePayload } from './agent-response
 import { handleAgentReaction, type AgentReactionPayload } from './agent-reaction-bridge';
 import { officialAgentId } from '../services/official-agent/account';
 import { MentionService, resolveUsernamesToIds } from '../services/MentionService';
-import { emitMentionCreated } from './emitMentionCreated';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
-import { emitServerEvent, safeBroadcast } from './serverEmit';
+import { emitServerEvent } from './serverEmit';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
 import type { LinkMessageQueueParams } from './broadcastLinkMessage';
 import { replayOfflineQueue, type ReplayConnection } from './offlineReplay';
 import { ReplayTurns } from './replayTurns';
 import { socketStillAlive } from './utils/socketStillAlive';
-import { syncConversationListOnNewMessage } from './postMessageSyncFanOut';
 import { wireCallMessageBroadcasters } from './callMessageBroadcasters';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from './redis-adapter';
 import { creditTranslationRequest, lazyTranslationRequestEngagement } from '../services/messaging/translationRequestCredit';
@@ -735,10 +722,9 @@ export class MeeshySocketIOManager {
    * not broadcast itself — today the two share-link send routes, via
    * `broadcastLinkMessage`.
    *
-   * Those routes bypass both `MessagingService.handleMessage` and this
-   * manager's `_broadcastNewMessage`, where the badge fan-out used to live
-   * inline (and, on the socket transport, inside a `private` method of
-   * `MessageHandler`). Neither was reachable from a route, so a message sent
+   * Those routes bypass both `MessagingService.handleMessage` and
+   * `newMessage/broadcastNewMessage.ts`, which refreshes the badge of every
+   * other new message. Without this, a message sent
    * through a share link — the only send transport an anonymous participant has
    * — moved nobody's unread pill. The web `link:message:new` handler bumps the
    * conversation's preview and ordering but NOT its counter, and the list runs
@@ -773,8 +759,8 @@ export class MeeshySocketIOManager {
    * rather than a free unit: the implementation needs `io`, `connectedUsers`,
    * the read-status service and the privacy service, which is why it lives on
    * `MessageHandler` and why no route could ever call it. Both nominal
-   * transports already reach it — `broadcastNewMessage` on the WS path, and
-   * `_broadcastNewMessage` below on the REST/ZMQ one — so this wrapper closes
+   * transports already reach it, through `newMessage/broadcastNewMessage.ts`,
+   * so this wrapper closes
    * the third and last transport rather than adding behavior.
    *
    * Delegating (instead of re-implementing for links) is the point: three
@@ -2125,31 +2111,6 @@ export class MeeshySocketIOManager {
   }
 
   /**
-   * Phase B1 — `message:new` groupé PAR LANGUE, délégué au site unique
-   * `messageNewByLanguage.ts` (#17086). La doctrine multi-nœud, l'ordre des
-   * deux étapes et l'enrobage PAR AUDIENCE y sont écrits une fois ; cette
-   * méthode ne fournit que ce que SEUL ce porteur sait — ses cartes de sockets.
-   * Opt-in par `SOCKET_LANG_FILTER=true` (OFF par défaut).
-   */
-  private _emitMessageNewByLanguage(
-    room: string,
-    payload: SocketIOMessage,
-    opts: { excludeUserId?: string; excludeSocketId?: string } = {},
-    onEmissionError?: (error: unknown, label: string) => void
-  ): void {
-    emitMessageNewByLanguage({
-      io: this.io,
-      room,
-      payload,
-      exclusion: opts,
-      socketToUser: (sid) => this.socketToUser.get(sid),
-      resolveLanguages: (uid) => this.connectedUsers.get(uid)?.resolvedLanguages,
-      userLanguage: (uid) => this.connectedUsers.get(uid)?.language,
-      onEmissionError,
-    });
-  }
-
-  /**
    * Les `User.id` des ADMIN/BIGBOSS, derrière un cache mémoire à TTL.
    *
    * La requête est bornée par le nombre d'administrateurs — jamais par la
@@ -2383,250 +2344,50 @@ export class MeeshySocketIOManager {
 
 
   /**
-   * PHASE 3.1: Broadcast d'un nouveau message via MessagingService
-   * Remplace l'ancienne logique de broadcast dans _handleNewMessage
-   * Utilise le comportement simple et fiable de l'ancienne méthode
-   * 
-   * OPTIMISATION: Le calcul des stats est fait de manière asynchrone (non-bloquant)
+   * Annoncer un message qui n'est pas arrivé par une socket : route REST, agent, message du serveur. Tout ce qui part,
+   * et dans quel ordre, vit dans le diffuseur commun aux deux chemins (`newMessage/broadcastNewMessage.ts`) ; ici,
+   * seulement ce que ce chemin sait seul.
    */
-  private async _broadcastNewMessage(message: Message, conversationId: string, senderSocket?: Socket): Promise<void> {
+  private async _broadcastNewMessage(message: Message, conversationId: string): Promise<void> {
     try {
-      const normalizedId = await this.normalizeConversationId(conversationId);
-
-      // Translation transform is synchronous (field reshape from MongoDB JSON object
-      // to array). Call directly — no DB query, no await needed.
-      let messageTranslations: any[] = [];
-      if (message.id) {
-        try {
-          messageTranslations = transformTranslationsToArray(
-            message.id,
-            message.translations as unknown as Record<string, import('../utils/translation-transformer').MessageTranslationJSON>
-          );
-        } catch (error) {
-          logger.warn(`Translation transform failed for message ${message.id}`, { error });
-        }
-      }
-
-      // Construire le payload de message pour broadcast - compatible avec les types existants
-      // CORRECTION CRITIQUE: Utiliser l'ObjectId normalisé pour cohérence client-serveur
-      const senderParticipant = message.sender;
-      // CORRECTION senderId: message.senderId = participant ID, mais les clients comparent
-      // senderId avec leur userId. On expose sender.userId (= User.id) en priorité.
-      const resolvedSenderId = senderParticipant?.userId || senderParticipant?.user?.id || message.senderId || undefined;
-      // La charge commune aux deux chemins d'envoi (#26466). Deux champs restent propres à celui-ci : `originalContent`,
-      // un alias de `content` qui doublerait le poids du texte sur le socket, et `metadata`, l'enveloppe brute où iOS
-      // lit encore `callSummary` et `joinNotice`, deux messages système que seul ce chemin produit.
-      const messagePayload = {
-        ...(await buildNewMessagePayload(this.prisma, message, { conversationId: normalizedId, translations: messageTranslations })),
-        originalContent: (message as unknown as Record<string, unknown>)['originalContent'] as string | undefined || message.content,
-        metadata: message.metadata || undefined,
-      };
-
-      if (message.attachments && message.attachments.length > 0) {
-        logger.debug(`message:new broadcast messageId=${message.id} attachments=${message.attachments.length}`);
-      }
-
-      // COMPORTEMENT SIMPLE ET FIABLE DE L'ANCIENNE MÉTHODE
-      const room = ROOMS.conversation(normalizedId);
-
-      // Phase 4 §6.2 — split en DEUX payloads, à l'identique du chemin socket
-      // (`MessageHandler.broadcastNewMessage`) et des deux routes de lien :
-      //
-      //   - `senderPayload` (rooms personnelles de l'expéditeur, tous appareils)
-      //     GARDE `clientMessageId`, seul moyen pour une ligne optimiste d'être
-      //     promue à `.sent` par le fil temps réel.
-      //   - `broadcastPayload` (tous les autres) le RETIRE : un pair n'a pas à
-      //     apprendre l'espace d'ids optimistes de l'expéditeur.
-      //
-      // Ce chemin est celui de TOUT envoi REST — donc, côté iOS, de tout envoi
-      // non éligible au socket-first : pièce jointe, DM chiffré, vue-unique,
-      // éphémère, message à effets (`socketFirstEligible`, ConversationViewModel).
-      // Il n'avait ni l'une ni l'autre moitié du contrat : le cid n'était pas
-      // dans le payload du tout. La réponse HTTP restait alors la SEULE voie de
-      // promotion — et quand elle se perd (app mise en fond, réseau coupé,
-      // crash), le renvoi de l'outbox porte le même `clientMessageId`, la route
-      // le déduplique et NE REBROADCASTE PAS (garde `!isDuplicate`,
-      // routes/conversations/messages.ts). La bulle restait donc bloquée en
-      // `.sending` alors que le message était bel et bien stocké et distribué.
-      // Pas de cast en `Record<string, unknown>` : `stripClientMessageId` est
-      // générique et préservant (cycle 7), donc les deux payloads gardent le
-      // type du littéral et l'emit typé `message:new` reste vérifié.
-      const senderPayload = messagePayload;
-      const broadcastPayload = stripClientMessageId(messagePayload);
-      // `Participant.userId` — null pour un invité de lien partagé, qui n'a
-      // aucune `ROOMS.user(User.id)` à adresser (son unique room personnelle est
-      // nommée d'après son `Participant.id`, et elle est dans la conversation).
-      const senderUserId = senderParticipant?.userId ?? null;
-
-      // 1. Broadcast vers tous les clients de la conversation.
-      //
-      // Bandwidth sprint Phase B1 — per-language filtered broadcast.
-      // Groups room sockets by preferred language (zero DB query, from connectedUsers map)
-      // and sends a trimmed payload once per distinct language. Original content preserved.
-      // Opt-in (OFF by default): enable explicitly with SOCKET_LANG_FILTER=true once
-      // validated in staging (measured savings + multi-device + Prisme fallback check).
-      //
-      // #8562 — les lecteurs pour qui le message CITÉ est un éphémère déjà échu
-      // reçoivent la citation SCELLÉE sur leur room personnelle, et sont exclus
-      // de la room : une diffusion commune ne peut pas porter leur échéance.
-      // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
-      // de room utilisateur (même règle que le chemin WS).
-      // #26215 — une réponse avance la lecture des participants que la synchro de liste ferait de toute façon.
-      // La provenance d'un transfert se décide aussi par lecteur (`resolvePeerBroadcastSplit`, comme le chemin socket).
-      const participants = message.replyTo || carriesForwardSource(messagePayload)
-        ? await fetchParticipantSuperset(this.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) })
-        : undefined;
-      const { quote, peerPayload, senderPayload: authorPayload, hiddenKeys, payloadForKey } = await resolvePeerBroadcastSplit(this.prisma, {
-        senderUserId, conversationId: normalizedId, sharedParticipants: participants, broadcastPayload, senderPayload,
-        userRoom: (key) => ROOMS.user(key),
-        quoted: message.replyTo,
-        senderKeys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId],
-      });
-      // L'émission — la même cascade que le chemin socket, et la remise par
-      // destinataire avec adresses signées pour un message dont une pièce se
-      // lit par lecteur (#9646) : `messageNewEmission.ts`. Aucun socket
-      // d'expéditeur ici : il est rejoué plus bas, pour les appelants de test.
-      // Émission et lecture de plan BEST-EFFORT : raison au site unique,
-      // `safeBroadcast` (#17026). L'enfilage est délégué plus bas à
-      // `syncConversationListOnNewMessage`, dans ce même `try`.
-      // UN seul rapporteur de panne pour les deux chemins (constat C3) : la
-      // délégation par langue posait le SIEN, qui ne connaît que la `room`.
-      const onLiveEmissionError = (error: unknown, audience: string) =>
-        logger.error('message:new live emission failed — offline replay unaffected', { conversationId: normalizedId, messageId: message.id, audience, error });
-      // #18619 — le plan est HISSÉ hors de l'appel d'émission : les DEUX canaux
-      // de ce message en dépendent, et le laisser en argument faisait que seul
-      // le direct l'interrogeait. L'enfilage, délégué plus bas à
-      // `syncConversationListOnNewMessage`, remettait l'adresse NUE d'une pièce
-      // liée au lecteur — y compris dans le cas exact où le direct décide
-      // délibérément de ne rien émettre.
-      const readerPlan = await readerSignedPlanBestEffort(
-        this.prisma,
-        { conversationId: normalizedId, message, attachments: peerPayload.attachments },
-        (error) => logger.error('reader-signed plan failed (REST/ZMQ send) — no live per-reader delivery', { conversationId: normalizedId, messageId: message.id, error }),
-      );
-      // La charge de CE lecteur avant signature : le scellement d'une citation
-      // d'éphémère échu d'abord, signature ensuite — l'ordre inverse signerait
-      // ce que le lecteur n'a pas le droit de voir.
-      const offlineSigned = offlineSignedPayload({
-        plan: readerPlan,
-        base: (key) => (hiddenKeys.has(key) ? payloadForKey(key) : peerPayload) as Record<string, unknown>,
-        basePerReader: hiddenKeys.size > 0,
-      });
-      emitMessageNewBestEffort({
-        io: this.io,
-        room,
-        senderPayload: authorPayload,
-        peerPayload,
-        senderUserId,
-        senderParticipantId: message.senderId,
-        senderSocket: null,
-        hiddenKeys,
-        withheldKeys: withheldFromReply(quote, maskedReadersOf(message)),
-        payloadForKey,
-        emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
-          ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
-          : null,
-        readerSigned: readerPlan,
-      }, onLiveEmissionError);
-
-      // 2. S'assurer que l'auteur reçoit aussi (au cas où il ne serait pas dans la room encore).
-      // Il reçoit le payload cid-aware : c'est SON socket, et c'est lui qui doit
-      // pouvoir réconcilier. Aucun appelant de production ne passe `senderSocket`
-      // aujourd'hui (les deux sites, `broadcastMessage` et le retour ZMQ, l'omettent) —
-      // la branche reste pour les appelants de test et une éventuelle réutilisation.
-      if (senderSocket) {
-        // 9e site #17026 — PIÈGE ARMÉ, pas panne : aucun appelant de production
-        // ne passe `senderSocket`, donc cette émission ne tourne jamais. On ne
-        // laisse pas un piège armé au motif que personne n'a marché dessus
-        // (cycle 84).
-        safeBroadcast(
-          'message:new (sender socket)',
-          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, authorPayload),
-          (error) => logger.error('message:new sender-socket emission failed — offline replay unaffected', { conversationId: normalizedId, messageId: message.id, error }),
-        );
-      }
-
-      // 2b. `mention:created` aux nommés d'un ENVOI, par l'unité PARTAGÉE
-      // (#20970) : jumeau du bloc de `MessageHandler.broadcastNewMessage`, et
-      // aucune des deux copies n'interrogeait la porte des LIENS — un inscrit
-      // au lien ÉCHU recevait le texte d'un message neuf qui le nomme, quand
-      // `GET …/messages` lui répond `403 SHARE_LINK_EXPIRED`.
-      // `resolvedSenderId` sert les DEUX champs comme avant (`Participant.id`
-      // en repli, que l'auto-mention ne peut égaler) ; le reste vit dans l'unité.
-      const mentionUsernames = (message.validatedMentions ?? []) as unknown as string[];
-      if (mentionUsernames.length > 0) {
-        try {
-          await emitMentionCreated({
-            io: this.io,
-            prisma: this.prisma,
-            newlyMentionedUserIds: await resolveUsernamesToIds(this.prisma, mentionUsernames),
-            messageId: message.id,
-            conversationId: normalizedId,
-            editorUserId: resolvedSenderId ?? null, quote,
-            content: message.content,
-            timestamp: new Date(),
-            onError: (error) => logger.warn(`⚠️ [MENTION] mention:created fanout (send) failed: ${error}`),
-          });
-        } catch (error) {
-          logger.warn(`⚠️ [MENTION] Failed to resolve mention usernames for broadcast (mentions skipped): ${error}`);
-        }
-      }
-
-      // 3. Synchronisation temps réel de la liste des conversations — les
-      //    trois portes de sortie du message (enfilage hors ligne,
-      //    CONVERSATION_UPDATED, badge non-lu). Extrait dans
-      //    `postMessageSyncFanOut.ts` (issue #5263, cliquet de taille) ; le
-      //    doc-comment de `syncConversationListOnNewMessage` porte le détail
-      //    verbatim de ce que ce bloc fait et pourquoi. Ce `try/catch` reste
-      //    ICI, inchangé : un accroc de synchro ne doit jamais faire échouer
-      //    la diffusion du message lui-même.
-      try {
-        await syncConversationListOnNewMessage(
-          {
-            prisma: this.prisma,
-            io: this.io,
-            readStatusService: this.readStatusService,
-            bridgeService: this.bridgeService,
-            deliveryQueue: this.deliveryQueue,
-            connectedUsers: this.connectedUsers,
+      await broadcastNewMessage(
+        {
+          prisma: this.prisma,
+          io: this.io,
+          connectedUsers: this.connectedUsers,
+          socketToUser: this.socketToUser,
+          readStatusService: this.readStatusService,
+          bridgeService: this.bridgeService,
+          deliveryQueue: this.deliveryQueue,
+          autoDeliver: (sent, id) => this.messageHandler.autoDeliverToOnlineRecipients(sent, id),
+        },
+        {
+          message,
+          conversationId: await this.normalizeConversationId(conversationId),
+          translations: this._servedTranslations(message),
+          transport: 'rest-zmq',
+          // `originalContent` est un alias de `content`, qui doublerait le poids du texte sur le chemin socket ;
+          // `metadata` est l'enveloppe brute où iOS lit encore `callSummary` et `joinNotice`, deux messages système que
+          // seul ce chemin produit.
+          extraFields: {
+            originalContent: (message as { originalContent?: string }).originalContent || message.content,
+            metadata: message.metadata || undefined,
           },
-          {
-            normalizedId,
-            message, participants,
-            broadcastPayload: peerPayload,
-            resolvedSenderId, quotedDeaths: quote,
-            // UN seul hook par lecteur : la décision a composé le scellement et
-            // la signature, dans l'ordre qui les rend justes (#18619).
-            offlineSigned,
-            // #23892 — l'adresse de l'émission ci-dessus, dérivée du MÊME plan (`messageNewLiveAudience`).
-            liveAudience: messageNewLiveAudience(readerPlan),
-          }
-        );
-      } catch (syncError) {
-        logger.warn('⚠️ [CONV_SYNC] Erreur sync liste conversations (non-bloquant):', syncError);
-      }
-
-      // Auto-mark delivered for online-but-away recipients on the REST/ZMQ broadcast
-      // path too — parity with the WS `message:send` path (which does this via
-      // MessageHandler.broadcastNewMessage → autoDeliverToOnlineRecipients). Without
-      // this, a message sent through the REST route (POST /conversations/:id/messages →
-      // broadcastMessage) never upgrades the sender's checkmark from "sent" to
-      // "delivered" for a recipient who is connected but viewing another conversation,
-      // because `message:new` only reaches sockets already in `conversation:<id>`.
-      // Delegates to the single shared implementation on the message handler (same
-      // io / connectedUsers / read-status + privacy services), so both transports
-      // produce identical receipt behavior. Fire-and-forget, like the WS path.
-      this.messageHandler.autoDeliverToOnlineRecipients(message, normalizedId).catch((err) => {
-        logger.warn('auto-deliver (REST/ZMQ broadcast) background failure', { error: err });
-      });
-
-      // Envoyer les notifications de message pour les utilisateurs non connectés à la conversation
-      if (message.senderId) {
-        // Note: Les notifications sont gérées directement dans routes/notifications.ts
-      }
-      
+        },
+      );
     } catch (error) {
       logger.error('[PHASE 3.1] Erreur broadcast message', error);
+    }
+  }
+
+  /** Une colonne illisible ne retient pas l'envoi : le message part sans ses traductions. */
+  private _servedTranslations(message: Message): ReturnType<typeof transformTranslationsToArray> {
+    if (!message.id) return [];
+    try {
+      return transformTranslationsToArray(message.id, message.translations as unknown as Record<string, MessageTranslationJSON>);
+    } catch (error) {
+      logger.warn(`Translation transform failed for message ${message.id}`, { error });
+      return [];
     }
   }
 
