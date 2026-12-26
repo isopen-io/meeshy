@@ -21,7 +21,13 @@ final class KernelPhone {
         private(set) var adds = 0
         private(set) var retry: (() -> Void)?
         func adding() { adds += 1 }
+        /// Les originaux que chaque toast propose de supprimer de Photos.
+        private(set) var originals: [[String]] = []
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
+        func kept(_ toast: FeedbackToast, originals: [String]) {
+            kept.append(toast)
+            self.originals.append(originals)
+        }
         func stopped(_ message: String, retry: @escaping () -> Void) {
             stops.append(message)
             self.retry = retry
@@ -113,6 +119,15 @@ final class KernelPhone {
             await keeper.keep(batch.items, from: 0, with: model).value
         }
         for revocation in revocations.hurry() { await revocation.value }
+    }
+
+    /// Le code tapé dans la feuille, le lot gardé, la session rendue. Rend le dernier toast.
+    @discardableResult
+    func keep(_ items: [KernelIncoming], file: StaticString = #filePath, line: UInt = #line) async throws -> FeedbackToast? {
+        let model = try await openKernel(forKeeping: true, file: file, line: line)
+        await keeper.keep(items, from: 0, with: model).value
+        for revocation in revocations.hurry() { await revocation.value }
+        return said.kept.last
     }
 
     // MARK: - Ouvrir, lire

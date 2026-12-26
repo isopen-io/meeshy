@@ -53,6 +53,24 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `une piece se reconnait a sa piece jointe, sinon a son adresse sans requete, sinon a rien`() {
+        val signed = request(url = "https://cdn.meeshy.me/a.jpg?sig=1#t=2")
+        assertThat(signed.piece).isEqualTo("https://cdn.meeshy.me/a.jpg")
+        assertThat(KernelKeepRequest(signed.url, signed.source, piece = "a1").piece).isEqualTo("a1")
+        assertThat(request(url = "").piece).isNull()
+        assertThat(incoming(jpeg, signed).piece).isEqualTo(signed.piece)
+    }
+
+    @Test
+    fun `deux medias sans identite ne se confondent jamais`() {
+        val (one, other) = List(2) { incoming(jpeg, request(url = "")) }
+
+        assertThat(one.isSamePieceAs(other)).isFalse()
+        assertThat(one.isSamePieceAs(one)).isTrue()
+        assertThat(incoming(jpeg, request()).isSamePieceAs(incoming(jpeg, request()))).isTrue()
+    }
+
+    @Test
     fun `the category is deduced from the declared type, never asked`() {
         assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).category).isEqualTo(KernelCategory.IMAGE)
         assertThat(incoming(jpeg, request(mimeType = "video/mp4")).category).isEqualTo(KernelCategory.VIDEO)

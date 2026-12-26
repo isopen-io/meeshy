@@ -2,6 +2,9 @@ package me.meeshy.app.kernel
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -57,11 +60,16 @@ class KernelKeptConversationsTest {
     private val voice = entry("m2", summary("Bo", null, "c2", null, type = "audio"))
     private val newer = entry("m3", KernelKeptSummary.Newer)
 
-    private fun home(vararg entries: KernelKeptEntry, opening: KernelKeptOpening = KernelKeptOpening.Unreadable, pick: KernelPick? = null) {
+    private fun home(
+        vararg entries: KernelKeptEntry,
+        opening: KernelKeptOpening = KernelKeptOpening.Unreadable,
+        pick: KernelPick? = null,
+        judges: Boolean = false,
+    ) {
         val live = KernelLiveBookmarks(NoBookmarks) { KEPT_AT }
         val facts = KernelHomeFacts(
             library = KernelLibraryState(), readable = KernelCategory.entries.toSet(), recentFolders = emptyList(), decodeKey = "",
-            lockInfo = NO_FAILURE, isWorking = false, statusReads = 1, kept = KernelHomeKept(KernelKeptState(entries.toList(), isComplete = true), live),
+            lockInfo = NO_FAILURE, isWorking = false, statusReads = 1, kept = KernelHomeKept(KernelKeptState(entries.toList(), isComplete = true, judgesDeposits = judges), live),
         )
         val kept = KernelKeptActions(
             delete = { deleted += it.id },
@@ -132,6 +140,28 @@ class KernelKeptConversationsTest {
         home(newer)
 
         assertThat(compose.onAllNodes(hasText("Update Meeshy to read it") and hasClickAction()).fetchSemanticsNodes()).isEmpty()
+    }
+
+    /** Un message gardé sans code, que la clé d'ajout tenue ici n'ouvre pas. */
+    private val sealed = KernelKeptEntry("m4", KEPT_AT, KernelKeptSummary.Unreadable, "client-m4", isDeposit = true)
+
+    private fun offersDeletion() = compose.onAllNodes(
+        SemanticsMatcher("offers Delete") { node -> node.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Delete" } },
+    ).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `an unreadable message kept without the code is not offered for deletion by a device that could not judge it`() {
+        home(sealed)
+
+        assertThat(shows("Unreadable message")).isTrue()
+        assertThat(offersDeletion()).isFalse()
+    }
+
+    @Test
+    fun `an unreadable message kept without the code is deleted from a device that could judge it`() {
+        home(sealed, judges = true)
+
+        assertThat(offersDeletion()).isTrue()
     }
 
     @Test

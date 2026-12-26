@@ -170,19 +170,27 @@ final class KernelBackgroundKeep {
         model.lastError = nil
         runs[key] = Run(model: model, owner: owner(), items: items)
         let task = Task { [weak self] in
+            let lookup = KernelMediaLookup(model)
+            var already: Set<UUID> = []
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
-                guard await model.add(item, relists: false) else { return false }
+                guard let item = try? await item.identified() else { return false }
+                if await lookup.holds(item) {
+                    already.insert(item.id)
+                } else {
+                    guard !Task.isCancelled, await model.add(item, relists: false) else { return false }
+                    lookup.learn(item)
+                }
                 self?.released(item)
                 return true
             }
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
-            await model.relist(Set(items[kept..<done].map(\.category)))
+            await model.relist(Set(items[kept..<done].map(\.category)), except: lookup.read)
             await model.deposits.settle()
             model.leave(.keepOver)
-            self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
+            self?.finish(key) { $0.announce(items, rest: rest, already: already, reason: reason) }
         }
         runs[key]?.task = task
         return task
@@ -400,12 +408,14 @@ final class KernelBackgroundKeep {
         }
     }
 
-    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String, withoutCode: Bool = false) {
+    /// `already` : ceux que le Kernel tenait déjà. Leur original dans Photos n'est jamais proposé à la suppression.
+    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], already: Set<UUID> = [], reason: String, withoutCode: Bool = false) {
         guard let cut = rest.first else {
-            var toast = items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count)
-            if withoutCode, items.contains(where: \.isPieceOnly) { toast = KernelKeepCopy.sayingPieceOnly(after: toast) }
-            let originals = items.compactMap(\.photoAssetId)
-            guard !originals.isEmpty, originals.count == items.count else { return announcer.kept(toast) }
+            let kept = items.filter { !already.contains($0.id) }
+            var toast = KernelKeepCopy.keptToast(kept.map(\.category), already: items.count - kept.count)
+            if withoutCode, kept.contains(where: \.isPieceOnly) { toast = KernelKeepCopy.sayingPieceOnly(after: toast) }
+            let originals = kept.compactMap(\.photoAssetId)
+            guard !originals.isEmpty, originals.count == kept.count else { return announcer.kept(toast) }
             announcer.kept(KernelKeepCopy.offeringToDelete(originals.count, after: toast), originals: originals)
             return
         }

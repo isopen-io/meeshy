@@ -77,7 +77,9 @@ extension KernelBackgroundKeep {
                 var rest = Array(batch.items.dropFirst(end.kept))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
                 ending = { keeper in
-                    guard let error = end.error else { return keeper.announce(batch.items, rest: [], reason: "", withoutCode: true) }
+                    guard let error = end.error else {
+                        return keeper.announce(batch.items.filter { !end.twins.contains($0.id) }, rest: [], reason: "", withoutCode: true)
+                    }
                     keeper.stopped(batch, rest: rest, by: error)
                 }
             }

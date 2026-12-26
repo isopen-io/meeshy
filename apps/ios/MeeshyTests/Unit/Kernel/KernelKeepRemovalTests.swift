@@ -431,8 +431,9 @@ final class KernelKeepRemovalTests: XCTestCase {
         }
     }
 
+    /// Chacune son contenu : deux photos aux mêmes octets sont le même objet, et le Kernel n’en garde qu’une.
     private func photos(_ count: Int) -> [KernelIncoming] {
-        (1...count).map { KernelIncoming(data: Data(repeating: 3, count: 32), name: "plage-\($0).jpg", mimeType: "image/jpeg", category: .image, source: "conversation") }
+        (1...count).map { KernelIncoming(data: Data(repeating: UInt8($0), count: 32), name: "plage-\($0).jpg", mimeType: "image/jpeg", category: .image, source: "conversation") }
     }
 
     private func parcel(_ text: String, files: [CountingSource] = [], recheck: @escaping @MainActor () async -> KernelKeptRefusal? = { nil }) throws -> KernelKeptParcel {

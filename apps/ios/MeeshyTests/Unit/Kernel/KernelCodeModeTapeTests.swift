@@ -7,7 +7,7 @@ import XCTest
 
 /// #25158 — la bande témoin du parcours AVEC code : la suite exacte des requêtes de quatre ajouts, enregistrée avant
 /// l'ajout sans code. Quand « Demander le code à chaque ajout » est activé, elle ne change pas d'une requête. Seule différence depuis
-/// #26486 : un message cherche d'abord s'il est déjà là, dans la liste déchiffrée sur l'appareil.
+/// #26486 : l'objet se cherche d'abord dans la liste, déchiffrée sur l'appareil. Celle d'un dossier de médias se lisait déjà, après l'ajout.
 @MainActor
 final class KernelCodeModeTapeTests: XCTestCase {
 
@@ -43,7 +43,7 @@ final class KernelCodeModeTapeTests: XCTestCase {
             await stage.keep([photo])
 
             let item = Self.newItem(in: "IMAGE")
-            let expected = [Self.vaultOpening, Array(item.prefix(2)), Self.end, Self.vaultReopening, item, Self.end].flatMap { $0 }
+            let expected = [Self.vaultOpening, Array(item.prefix(3)), Self.end, Self.vaultReopening, item, Self.end].flatMap { $0 }
             XCTAssertEqual(gateway.tape, expected, server)
         }
     }
@@ -55,8 +55,7 @@ final class KernelCodeModeTapeTests: XCTestCase {
             try await stage.keep(KernelKeptVaultTests.parcel())
 
             let folder = ["POST /me/kernel/folders {folder,wrappedKey}"]
-            let alreadyThere = ["GET /me/kernel/items?category=KEPT&limit=60"]
-            let expected = [Self.vaultOpening, folder, alreadyThere, Array(Self.newItem(in: "KEPT").prefix(3)), Self.end].flatMap { $0 }
+            let expected = [Self.vaultOpening, folder, Array(Self.newItem(in: "KEPT").prefix(4)), Self.end].flatMap { $0 }
             XCTAssertEqual(gateway.tape, expected, server)
         }
     }
@@ -73,9 +72,9 @@ final class KernelCodeModeTapeTests: XCTestCase {
     private static let end = ["POST /me/kernel/lock {}"]
 
     private static func newItem(in folder: String) -> [String] {
-        ["POST /me/kernel/items {category,cipherSize,clientItemId,encryptedManifest,partCount,wrappedDek}",
-         "PUT /me/kernel/items/i1/parts/0 <octets>", "POST /me/kernel/items/i1/commit {}",
-         "GET /me/kernel/items?category=\(folder)&limit=60", "GET /me/kernel"]
+        ["GET /me/kernel/items?category=\(folder)&limit=60",
+         "POST /me/kernel/items {category,cipherSize,clientItemId,encryptedManifest,partCount,wrappedDek}",
+         "PUT /me/kernel/items/i1/parts/0 <octets>", "POST /me/kernel/items/i1/commit {}", "GET /me/kernel"]
     }
 
     // MARK: - Fabrique
