@@ -9,8 +9,10 @@ import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { createActMounter } from '@/test-support/act-mount';
+import type { RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { stubOnline } from '@/test-support/navigator-online';
 
 import { useThreadTranslation } from './use-thread-translation';
 
@@ -53,6 +55,26 @@ async function mount(params: { readonly messages?: readonly Message[]; readonly 
 }
 
 const untranslated = row('m-1', { translations: [] });
+
+let restoreNetwork: RendreGlobal = () => {};
+const setOnline = (isOnline: boolean): void => {
+  restoreNetwork();
+  restoreNetwork = stubOnline(isOnline);
+  window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
+};
+
+describe('le fil dit le réseau à ses rangées (#26426)', () => {
+  afterEach(() => restoreNetwork());
+
+  test('hors ligne, une demande gardée se dira en attente ; le réseau revenu, le fil le sait sans autre geste', async () => {
+    const api = await mount();
+    expect(api().host.isOnline).toBe(true);
+    await act(async () => setOnline(false));
+    expect(api().host.isOnline).toBe(false);
+    await act(async () => setOnline(true));
+    expect(api().host.isOnline).toBe(true);
+  });
+});
 
 describe('ce qu’un fil a le droit de demander (#26314)', () => {
   test('un message que le serveur lit se demande, si la personne a un compte', async () => {

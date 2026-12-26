@@ -629,7 +629,7 @@ export function Bubble({
                 <div className="flex items-center gap-1">
                   {/* « Voir en français » (#26314) — jamais sur un message voilé, une fois par suite. */}
                   {translation === null || !carriesGroupFlags(place) ? null : (
-                    <span className={isMine ? 'translation-on-brand' : undefined}>
+                    <span className={isMine ? 'translation-on-brand translation-on-own-bubble' : undefined}>
                       <MessageTranslationMark translation={translation} message={message} members={place.flagGroup ?? undefined} />
                     </span>
                   )}
