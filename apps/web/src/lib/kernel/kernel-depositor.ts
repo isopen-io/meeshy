@@ -64,6 +64,7 @@ export function createKernelDepositor(params: {
     return {
       body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: partCount(source.size) },
       sealPart: (index: number) => sealPart(source, index, dek),
+      validates: provenance.validates,
     };
   };
 

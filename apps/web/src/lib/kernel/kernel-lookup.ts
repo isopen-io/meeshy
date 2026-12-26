@@ -1,26 +1,27 @@
-import { kernelObjectOf } from '@meeshy/shared/types/kernel-object';
+import { KERNEL_LIMITS } from '@meeshy/shared/types/kernel-kept';
+import { kernelContentDigest, kernelObjectOf } from '@meeshy/shared/types/kernel-object';
 
 import { partCount } from './kernel-crypto';
-import { contentDigestOf, manifestOf, type KernelIncoming } from './kernel-incoming';
+import { manifestOf, partDigestsOf, type KernelIncoming } from './kernel-incoming';
 import { isSameLink, linkOf, type KernelLinkTarget } from './kernel-kept';
 import type { KernelEntry } from './kernel-library';
 import { encodeManifest, type KernelManifest } from './kernel-manifest';
 
 /**
  * EST-CE DÉJÀ GARDÉ ? (#26489) — cherché dans les lignes déchiffrées d'un dossier, Kernel ouvert avec le code : la
- * passerelle n'en sait rien. Mêmes règles que `KernelLookup.swift`. Une ligne gardée avec le code se croit. Qui ajoute sans
- * code ne s'authentifie pas, et un média d'avant n'a pas de marque : ceux-là se relisent en entier et se comparent. Un
- * écart, un doute, un échec : on garde à côté.
+ * passerelle n'en sait rien. Une ligne peut survivre à ses octets, effacés depuis la première part : gardée avec le code,
+ * elle ne se croit qu'une fois cette part rouverte. Qui ajoute sans code ne s'authentifie pas, et un média d'avant n'a pas
+ * de marque : ceux-là se relisent en entier et se comparent. Un écart, un doute, un échec : on garde à côté.
  */
 export type KernelLookup = {
   /** Une ligne du dossier, ouverte, et le texte de son manifeste. */
   readonly see: (entry: KernelEntry, json: string) => void;
-  /** Ne se demande qu'une fois le dossier lu EN ENTIER. */
-  readonly holds: () => Promise<boolean>;
+  /** L'identifiant de la ligne qui tient ce même objet ; `null` : aucune. Ne se demande qu'une fois le dossier lu EN ENTIER. */
+  readonly find: () => Promise<string | null>;
 };
 
-/** L'empreinte du contenu d'une ligne, relu ; `null` s'il ne se lit pas. */
-type Reread = (entry: KernelEntry) => Promise<string | null>;
+/** L'empreinte du contenu d'une ligne, relu, ou de ses `upTo` premières parts ; `null` s'il ne se lit pas. */
+type Reread = (entry: KernelEntry, upTo?: number) => Promise<string | null>;
 type Line = { readonly entry: KernelEntry; readonly json: string };
 /** Ce que dit une ligne sans relire son contenu. `unproven` : il faut le relire. */
 type Glance = 'same' | 'other' | 'unproven';
@@ -34,24 +35,40 @@ const LEAST_READ = MIB;
 const objectIn = ({ entry: { row }, json }: Line, contentDigest?: string): string | null =>
   kernelObjectOf({ folder: row.category, json, partCount: row.partCount, ...(contentDigest === undefined ? {} : { contentDigest }) })?.object ?? null;
 
-function lookup({ size, glance, isCopy, reread }: { readonly size: number; readonly glance: (line: Line) => Glance; readonly isCopy: (line: Line, digest: string) => boolean; readonly reread: Reread }): KernelLookup {
-  const room = Math.floor(COMPARED_UP_TO / Math.max(size, LEAST_READ));
-  let isHere = false;
+const roomFor = (read: number): number => Math.floor(COMPARED_UP_TO / Math.max(read, LEAST_READ));
+
+type Search = {
+  readonly size: number;
+  readonly glance: (line: Line) => Glance;
+  /** `digest` : celle de la première part. */
+  readonly startsSame: (digest: string) => boolean;
+  readonly isCopy: (line: Line, digest: string) => boolean;
+  readonly reread: Reread;
+};
+
+function lookup({ size, glance, startsSame, isCopy, reread }: Search): KernelLookup {
+  let same: readonly Line[] = [];
   let unproven: readonly Line[] = [];
+  const stands = async ({ entry }: Line): Promise<boolean> => {
+    const start = await reread(entry, 1);
+    return start !== null && startsSame(start);
+  };
+  /** D'un gros contenu, la première part a pu partir pendant qu'on lisait les autres. */
+  const isRead = async (line: Line): Promise<boolean> => {
+    const digest = await reread(line.entry);
+    return digest !== null && isCopy(line, digest) && (line.entry.row.partCount === 1 || (await stands(line)));
+  };
   return {
     see(entry, json) {
       const line = { entry, json };
       const seen = glance(line);
-      if (seen === 'same') isHere = true;
-      if (seen === 'unproven' && unproven.length < room) unproven = [...unproven, line];
+      if (seen === 'same' && same.length < roomFor(Math.min(size, KERNEL_LIMITS.plainPartBytes))) same = [...same, line];
+      if (seen === 'unproven' && unproven.length < roomFor(size)) unproven = [...unproven, line];
     },
-    async holds() {
-      if (isHere) return true;
-      for (const line of unproven) {
-        const digest = await reread(line.entry);
-        if (digest !== null && isCopy(line, digest)) return true;
-      }
-      return false;
+    async find() {
+      for (const line of same) if (await stands(line)) return line.entry.id;
+      for (const line of unproven) if (await isRead(line)) return line.entry.id;
+      return null;
     },
   };
 }
@@ -82,13 +99,15 @@ function linkLookup(link: KernelLinkTarget, manifest: KernelManifest, contentDig
       if (!row.isDeposit) return 'same';
       return saysTheSame(line) ? 'unproven' : 'other';
     },
+    // Son contenu n'est qu'un bourrage, qu'une autre app peut écrire autrement : il suffit qu'il s'ouvre.
+    startsSame: () => true,
     isCopy: (_, digest) => digest === contentDigest,
     reread,
   });
 }
 
 /** Le même contenu à l'octet près, dans le même dossier, quel que soit son nom. */
-function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonly object: string }, reread: Reread): KernelLookup {
+function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonly object: string }, start: string, reread: Reread): KernelLookup {
   return lookup({
     size: plainSize,
     glance(line) {
@@ -98,6 +117,7 @@ function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonl
       if (marked !== null) return marked === object ? 'same' : 'other';
       return manifest.mimeType === mimeType ? 'unproven' : 'other';
     },
+    startsSame: (digest) => digest === start,
     isCopy: (line, digest) => objectIn(line, digest) === object,
     reread,
   });
@@ -106,6 +126,8 @@ function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonl
 export type KernelIdentified = {
   /** Un média y porte la marque de son contenu ; ce qui ne peut pas la porter se range sans, comme avant. */
   readonly manifest: KernelManifest;
+  /** `null` : il ne s'est pas lu. */
+  readonly contentDigest: string | null;
   /** `null` : rien ne désigne cet élément, il se garde sans rien chercher. */
   readonly lookup: (reread: Reread) => KernelLookup | null;
 };
@@ -114,12 +136,14 @@ export type KernelIdentified = {
 export async function identified(incoming: KernelIncoming, addedAtMs: number, check: () => void): Promise<KernelIdentified> {
   const { category: folder, link, source } = incoming;
   const manifest = manifestOf(incoming, addedAtMs);
-  const contentDigest = await contentDigestOf(source, check).catch(() => null);
+  const digests = await partDigestsOf(source, check).catch(() => null);
   check();
-  if (contentDigest === null) return { manifest, lookup: () => null };
-  if (link !== undefined) return { manifest, lookup: (reread) => linkLookup(link, manifest, contentDigest, reread) };
+  if (digests === null) return { manifest, contentDigest: null, lookup: () => null };
+  const contentDigest = await kernelContentDigest(digests);
+  if (link !== undefined) return { manifest, contentDigest, lookup: (reread) => linkLookup(link, manifest, contentDigest, reread) };
   const object = kernelObjectOf({ folder, json: encodeManifest(manifest), partCount: partCount(source.size), contentDigest })?.object;
-  if (object === undefined) return { manifest, lookup: () => null };
+  if (object === undefined) return { manifest, contentDigest, lookup: () => null };
   const marked = { ...manifest, object };
-  return { manifest: marked, lookup: (reread) => mediaLookup(marked, reread) };
+  const start = await kernelContentDigest(digests.slice(0, 1));
+  return { manifest: marked, contentDigest, lookup: (reread) => mediaLookup(marked, start, reread) };
 }
