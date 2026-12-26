@@ -518,19 +518,8 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendConflict(reply, 'Cette diffusion est deja partie', { code: 'BROADCAST_ALREADY_SENT' });
       }
 
-      // Audit log
-      await fastify.prisma.adminAuditLog.create({
-        data: {
-          adminId,
-          userId: adminId,
-          action: 'SEND_BROADCAST',
-          entity: 'Broadcast',
-          entityId: id,
-          metadata: JSON.stringify({ name: broadcast.name, subject: broadcast.subject }),
-          ipAddress: request.ip,
-          userAgent: request.headers['user-agent'],
-        },
-      });
+      // Réservé, l'envoi part de toute façon : le journal ne l'arrête pas.
+      await tracerDiffusion(request, 'SEND_BROADCAST', id, { name: broadcast.name, subject: broadcast.subject });
 
       // Launch BroadcastSenderJob fire-and-forget
       const emailService = new EmailService();
@@ -574,18 +563,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendConflict(reply, 'Une diffusion in-app est deja en cours', { code: 'BROADCAST_INAPP_RUNNING' });
       }
 
-      await fastify.prisma.adminAuditLog.create({
-        data: {
-          adminId,
-          userId: adminId,
-          action: 'SEND_BROADCAST_INAPP',
-          entity: 'Broadcast',
-          entityId: id,
-          metadata: JSON.stringify({ name: broadcast.name, subject: broadcast.subject }),
-          ipAddress: request.ip,
-          userAgent: request.headers['user-agent'],
-        },
-      });
+      await tracerDiffusion(request, 'SEND_BROADCAST_INAPP', id, { name: broadcast.name, subject: broadcast.subject });
 
       const job = new BroadcastInAppSenderJob(fastify.prisma, fastify.notificationService);
       job.execute(id, runId).catch((err: unknown) => {

@@ -101,6 +101,23 @@ describe('POST /:id/send-inapp', () => {
   });
 });
 
+describe('une fois réservé, l’envoi part : il partirait sinon tout seul, après une réponse d’échec', () => {
+  it.each([
+    ['send', mockEmailRuns, { emailRunId: expect.any(String) }],
+    ['send-inapp', mockInAppRuns, { inAppRunId: expect.any(String) }],
+  ] as const)('%s : le journal d’administration en panne ne rend pas une erreur', async (action, runs, claimed) => {
+    const world = worldWith({ status: 'READY' });
+    world.prisma.adminAuditLog.create = async () => { throw new Error('mongo blip'); };
+    const app = await build(world);
+
+    expect((await post(app, action)).statusCode).toBe(200);
+
+    expect(world.broadcast()).toMatchObject(claimed);
+    expect(runs.mock.calls).toEqual([[BROADCAST_ID, Object.values(claimed)[0]]]);
+    await app.close();
+  });
+});
+
 describe('POST /:id/preview', () => {
   it('une diffusion partie pendant la traduction n’est pas remise prête à partir', async () => {
     const world = worldWith({ status: 'READY' });
