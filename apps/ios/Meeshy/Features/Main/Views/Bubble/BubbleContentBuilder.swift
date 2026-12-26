@@ -131,9 +131,8 @@ extension BubbleContent {
         // Le sceau retire texte, pièces, sticker et lieu, et les traductions
         // qui les disent : aucune sous-vue, aucun libellé accessible, aucun
         // chargeur de média ne peut plus rendre ce que ce modèle ne porte pas.
-        // #7579 — une vue unique DÉJÀ OUVERTE non plus : son contenu est purgé.
+        // #7579 — ni une vue unique DÉJÀ OUVERTE (purgée), ni un message supprimé dont une traduction reste en mémoire (#26430).
         let isSealed = message.isViewOnceSealed
-        // #26430 — un message supprimé garde parfois ses traductions en mémoire : elles ne le disent plus.
         let withholdsContent = isSealed || message.isViewOnceOpened || message.isDeleted
         // #8009 — ce que le toucher de la puce ouvrira, lu AVANT le sceau.
         self.viewOnceOpensFullscreen = isSealed && message.openableViewOnceMedia != nil

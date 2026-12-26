@@ -63,6 +63,12 @@ enum CommentVeilRules {
         effects.flags.contains(.blurred) && !isRevealed
     }
 
+    /// La langue d'origine d'un commentaire montré traduit ; `nil` sous le voile, qui tait aussi la langue.
+    static func translatedFrom(_ comment: FeedComment) -> String? {
+        guard comment.translatedContent != nil, !isVeiled(effects: comment.effects, isRevealed: false) else { return nil }
+        return comment.originalLanguage
+    }
+
     /// Ce qu'un bandeau de réponse cite : un commentaire flouté s'y nomme par son voile.
     static func quoted(_ comment: FeedComment) -> String {
         isVeiled(effects: comment.effects, isRevealed: false) ? ProtectedVeilAffordance.hiddenLabel : comment.displayContent

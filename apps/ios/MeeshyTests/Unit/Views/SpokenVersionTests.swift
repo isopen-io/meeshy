@@ -222,6 +222,8 @@ final class VeiledContentSpeechTests: XCTestCase {
                                   originalLanguage: "es", translatedContent: Self.translated)
         XCTAssertFalse(CommentVeilRules.quoted(blurred).contains("4812"))
         XCTAssertFalse(CommentVeilRules.quoted(blurred).isEmpty)
+        XCTAssertNil(CommentVeilRules.translatedFrom(blurred), "l'aperçu ne dit pas sa langue")
         XCTAssertEqual(CommentVeilRules.quoted(FeedComment(author: "Lucía", content: "Hola")), "Hola")
+        XCTAssertEqual(CommentVeilRules.translatedFrom(FeedComment(author: "Lucía", content: "Hola", originalLanguage: "es", translatedContent: "Salut")), "es")
     }
 }
