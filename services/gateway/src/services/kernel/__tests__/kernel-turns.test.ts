@@ -29,9 +29,13 @@ describe('chacun son tour', () => {
     const turns = kernelTurns();
     const first = held();
     const slow = turns('un', () => first.until);
-    expect(await turns('deux', async () => 'libre')).toBe('libre');
+    const answered = jest.fn();
+    const other = turns('deux', async () => 'libre').then(answered);
+    await settle();
+    // Tout de suite : après la durée d'un tour, une file commune répondrait aussi.
+    expect(answered).toHaveBeenCalledWith('libre');
     first.release();
-    await slow;
+    await Promise.all([slow, other]);
   });
 
   it('une demande qui ne finit pas laisse passer la suivante, et sa réponse arrive quand même', async () => {
