@@ -1,6 +1,7 @@
 import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel-attempt-policy';
 
 import { encodeBase64Url } from './bytes';
+import type { KernelKeptRefusal } from './kernel-kept-gate';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
 import type { KernelCategory, KernelStatus } from './kernel-wire';
 
@@ -11,6 +12,9 @@ export type KernelLockInfo = {
   readonly nextPauseMs: number;
   readonly nextFailureDestroys: boolean;
 };
+
+/** Le portillon a refusé ce message (#26055). Le même geste, tout de suite, serait refusé pareil. */
+export type KernelKeptProblem = `kept:${KernelKeptRefusal}` | 'message-too-large';
 
 /** Ce qu'un échec dit à la personne ; l'écran le traduit. */
 export type KernelProblem =
@@ -29,7 +33,11 @@ export type KernelProblem =
   | 'full'
   | 'too-large'
   | 'position-refused'
-  | 'generic';
+  | 'generic'
+  | KernelKeptProblem;
+
+/** Réessayer ne changerait rien : l'élément s'abandonne. */
+export const isFinalProblem = (problem: string): problem is KernelKeptProblem => problem.startsWith('kept:') || problem === 'message-too-large';
 
 export type KernelPhase =
   | { readonly kind: 'loading' }
@@ -80,6 +88,16 @@ export class KernelTooLarge extends Error {
   }
 }
 
+/** Pourquoi un message ne se gardera pas : quitter le Kernel oublie son brouillon, là où un média se reprend. `unconfirmed` : sa validation était partie. */
+export type KernelKeepLoss = 'not-kept' | 'unconfirmed' | KernelKeptProblem;
+
+/** Le message n'a plus le droit d'être gardé : son dépôt est retiré, rien n'en reste. */
+export class KernelMessageRefused extends Error {
+  constructor(readonly reason: KernelKeptRefusal) {
+    super('kernel message refused');
+  }
+}
+
 export const lockInfoOf = (status: KernelStatus): KernelLockInfo => ({
   failures: status.consecutiveFailures,
   attemptsBeforeNextConsequence: status.attemptsBeforeNextConsequence,
@@ -116,6 +134,7 @@ export function problemOf(error: unknown): KernelProblem {
   if (error instanceof KernelCategoryClosed) return 'category-closed';
   if (error instanceof KernelCodeNotProven) return 'code-not-proven';
   if (error instanceof KernelTooLarge) return 'too-large';
+  if (error instanceof KernelMessageRefused) return `kept:${error.reason}`;
   if (!(error instanceof KernelRefused)) return 'generic';
   const { refusal } = error;
   switch (refusal.kind) {

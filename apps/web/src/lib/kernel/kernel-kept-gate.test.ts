@@ -41,7 +41,7 @@ describe('ce que le fil sait d’un message, lu fermé', () => {
 
   test('un message que le fil ne montre plus est parti', () => expect(keptRefusalOf(keptFactsOf(undefined, { hasAccess: true, failed: false, now: NOW }))).toBe('gone'));
 
-  test.each<readonly [string, Readonly<Record<string, unknown>>, KernelKeptRefusal]>([
+  for (const [label, change, expected] of [
     ['supprimé', { deletedAt: new Date(NOW) }, 'gone'],
     ['échu', { expiresAt: new Date(NOW - 1) }, 'gone'],
     ['qui disparaîtra', { ephemeralDuration: 30 }, 'protected'],
@@ -53,6 +53,7 @@ describe('ce que le fil sait d’un message, lu fermé', () => {
     ['dont une pièce est à vue unique', { attachments: [{ ...piece, isViewOnce: true }] }, 'protected'],
     ['dont une pièce parmi d’autres est floutée', { attachments: [piece, { ...piece, id: 'a2', effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED }] }, 'protected'],
     ['une position en direct', { messageType: 'location', location: { latitude: 4, longitude: 9 }, metadata: { liveLocation: { durationMinutes: 15, startedAt: '', expiresAt: '' } } }, 'livePlace'],
+    ['un lieu dont rien ne dit s’il est en direct', { messageType: 'location', location: { latitude: 4, longitude: 9 } }, 'livePlace'],
     ['du système', { messageType: 'system' }, 'notAPerson'],
     ['écrit par une machine', { messageSource: 'ads' }, 'notAPerson'],
     ['chiffré, que ce navigateur ne lit pas', { isEncrypted: true }, 'undecrypted'],
@@ -60,15 +61,19 @@ describe('ce que le fil sait d’un message, lu fermé', () => {
     ['dont une pièce est chiffrée', { attachments: [{ ...piece, isEncrypted: true }] }, 'undecrypted'],
     ['d’un type que cette version ne connaît pas', { messageType: 'hologram' }, 'unknownType'],
     ['encore en route', { id: 'cid_5b0c' }, 'notSent'],
-  ])('un message %s', (_label, change, expected) => expect(refusal(change)).toBe(expected));
+  ] as readonly (readonly [string, Readonly<Record<string, unknown>>, KernelKeptRefusal])[]) {
+    test(`un message ${label}`, () => expect(refusal(change)).toBe(expected));
+  }
 
-  test.each<readonly [string, KernelKeptRefusal]>([
+  for (const [field, expected] of [
     ['messageSource', 'notAPerson'],
     ['messageType', 'notAPerson'],
     ['isViewOnce', 'protected'],
     ['isBlurred', 'protected'],
     ['effectFlags', 'protected'],
-  ])('« %s » absent : le message ne se garde pas', (field, expected) => expect(refusal({ [field]: undefined })).toBe(expected));
+  ] as readonly (readonly [string, KernelKeptRefusal])[]) {
+    test(`« ${field} » absent : le message ne se garde pas`, () => expect(refusal({ [field]: undefined })).toBe(expected));
+  }
 
   test('un envoi en échec, ou une conversation qu’on ne lit plus', () => {
     expect(refusal({}, { failed: true })).toBe('notSent');

@@ -3,6 +3,7 @@ import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 import { endToEndSealsRow } from '@meeshy/shared/utils/end-to-end-row';
 
 import type { Message } from '@/lib/api/types';
+import { placeOf } from '@/lib/view/message-body';
 import { metadataOf } from '@/lib/view/message-metadata';
 
 /**
@@ -70,6 +71,12 @@ type Veil = { readonly isViewOnce?: boolean | null; readonly isBlurred?: boolean
 const isOpened = ({ isViewOnce, isBlurred, effectFlags }: Veil): boolean =>
   isViewOnce === false && isBlurred === false && ((effectFlags ?? 0) & (MESSAGE_EFFECT_FLAGS.VIEW_ONCE | MESSAGE_EFFECT_FLAGS.BLURRED)) === 0;
 
+/** Un lieu reçu sans sa fiche ne dit pas s'il est en direct : il compte comme tel jusqu'à la prochaine lecture. */
+const isLivePlace = (message: Message): boolean => {
+  const metadata = metadataOf(message);
+  return metadata === null ? placeOf(message) !== null : metadata.liveLocation != null;
+};
+
 /** Les faits d'un message du fil. `failed` : son envoi a échoué. Un message que le fil ne montre plus est parti. */
 export function keptFactsOf(message: Message | undefined, { hasAccess, failed, now }: { readonly hasAccess: boolean; readonly failed: boolean; readonly now: number }): KernelKeptFacts {
   if (message === undefined) return GONE;
@@ -85,7 +92,7 @@ export function keptFactsOf(message: Message | undefined, { hasAccess, failed, n
     isViewOnce: message.isViewOnce !== false || ((flags ?? 0) & MESSAGE_EFFECT_FLAGS.VIEW_ONCE) !== 0,
     isBlurred: message.isBlurred !== false || ((flags ?? 0) & MESSAGE_EFFECT_FLAGS.BLURRED) !== 0,
     hasProtectedPiece: !pieces.every(isOpened),
-    hasLivePlace: metadataOf(message)?.liveLocation != null,
+    hasLivePlace: isLivePlace(message),
     isSent: message.id !== '' && !message.id.startsWith(LOCAL_ID) && !failed,
     isDecrypted: message.isEncrypted === false && !endToEndSealsRow(message) && pieces.every(({ isEncrypted }) => isEncrypted === false),
   };

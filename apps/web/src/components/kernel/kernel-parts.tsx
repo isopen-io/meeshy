@@ -63,6 +63,14 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'too-large': 'kernel.keep.tooLarge',
   'position-refused': 'kernel.web.positionRefused',
   generic: 'kernel.error.generic',
+  'kept:gone': 'kernel.kept.refusal.gone',
+  'kept:protected': 'kernel.kept.refusal.protected',
+  'kept:livePlace': 'kernel.kept.refusal.livePlace',
+  'kept:notAPerson': 'kernel.kept.refusal.notAPerson',
+  'kept:notSent': 'kernel.kept.refusal.notSent',
+  'kept:undecrypted': 'kernel.web.kept.undecrypted',
+  'kept:unknownType': 'kernel.kept.refusal.unknownType',
+  'message-too-large': 'kernel.kept.tooLarge',
 };
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);

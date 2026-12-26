@@ -1,0 +1,112 @@
+import { describe, expect, test } from 'bun:test';
+import { KERNEL_LIMITS, readKernelKept } from '@meeshy/shared/types/kernel-kept';
+
+import type { Message } from '@/lib/api/types';
+
+import { bytesOf } from './bytes';
+import { manifestOf, type KernelIncoming } from './kernel-incoming';
+import { prepareKept, type KeptFileReader } from './kernel-kept-prepare';
+import type { KernelKeptSource } from './kernel-kept-source';
+import type { KernelProblem } from './kernel-laws';
+import { encodeManifest } from './kernel-manifest';
+
+const KEPT_AT = Date.parse('2026-12-23T10:00:00.000Z');
+const attachment = (id: string) => ({ id, fileName: `${id}.jpg`, originalName: `${id}.jpg`, mimeType: 'image/jpeg', fileSize: 3, fileUrl: `/f/${id}` });
+
+const source = (change: Readonly<Record<string, unknown>> = {}, around: Partial<KernelKeptSource> = {}): KernelKeptSource => ({
+  message: { id: 'm-1', conversationId: 'c-1', content: 'À demain', originalLanguage: 'fr', messageType: 'image', isEdited: false, translations: [], attachments: [], createdAt: new Date(KEPT_AT - 1000), ...change } as unknown as Message,
+  authorName: 'Awa',
+  conversationTitle: 'Awa',
+  conversationType: 'direct',
+  wasE2EE: false,
+  languages: ['fr'],
+  keptAtMs: KEPT_AT,
+  recheck: () => null,
+  ...around,
+});
+
+const served = (files: Readonly<Record<string, readonly number[]>>): { readonly read: KeptFileReader; readonly asked: readonly string[]; readonly thumbnails: readonly boolean[] } => {
+  const asked: string[] = [];
+  const thumbnails: boolean[] = [];
+  return {
+    asked,
+    thumbnails,
+    read: async ({ id }, { withThumbnail }) => {
+      asked.push(id);
+      thumbnails.push(withThumbnail);
+      const bytes = files[id];
+      if (bytes === undefined) return 'offline';
+      return { blob: new Blob([bytesOf(bytes)]), ...(withThumbnail ? { thumbnail: bytesOf([0xfb, 0xff, 0xfe]) } : {}) };
+    },
+  };
+};
+
+const prepare = (from: KernelKeptSource, read: KeptFileReader = served({}).read) => prepareKept(from, read, new AbortController().signal);
+const ready = (result: KernelIncoming | KernelProblem): KernelIncoming => {
+  if (typeof result === 'string') throw new Error(result);
+  return result;
+};
+const bodyOf = (incoming: KernelIncoming) => {
+  const reading = readKernelKept(encodeManifest(manifestOf(incoming, 0)), 1);
+  if (reading.state !== 'ok' || reading.kind !== 'message') throw new Error(reading.state);
+  return reading.body;
+};
+
+describe('un message se fige avec ses fichiers (#26055)', () => {
+  test('un texte seul occupe le plus petit palier, sans rien lire', async () => {
+    const files = served({});
+    const incoming = ready(await prepare(source(), files.read));
+    expect(incoming.category).toBe('KEPT');
+    expect(incoming.source.size).toBe(4096);
+    expect(files.asked).toEqual([]);
+  });
+
+  test('les fichiers se suivent bout à bout, puis des zéros', async () => {
+    const incoming = ready(await prepare(source({ attachments: [attachment('a'), attachment('b')] }), served({ a: [1, 2, 3], b: [4, 5] }).read));
+    const content = new Uint8Array(await incoming.source.arrayBuffer());
+    expect([...content.slice(0, 7)]).toEqual([1, 2, 3, 4, 5, 0, 0]);
+    expect(content).toHaveLength(65_536);
+    expect(bodyOf(incoming).pieces.map(({ offset, size, preview, name }) => ({ offset, size, preview, name }))).toEqual([
+      { offset: 0, size: 3, preview: '+//+', name: 'a.jpg' },
+      { offset: 3, size: 2, preview: '+//+', name: 'b.jpg' },
+    ]);
+  });
+
+  test('un nouvel essai écrit exactement le même manifeste', async () => {
+    const incoming = ready(await prepare(source()));
+    expect(encodeManifest(manifestOf(incoming, KEPT_AT + 60_000))).toBe(encodeManifest(manifestOf(incoming, KEPT_AT)));
+  });
+
+  test('un fichier qui ne vient pas : rien n’est figé, et les suivants ne se demandent pas', async () => {
+    const files = served({ a: [1], c: [3] });
+    expect(await prepare(source({ attachments: ['a', 'b', 'c'].map(attachment) }), files.read)).toBe('offline');
+    expect(files.asked).toEqual(['a', 'b']);
+  });
+
+  test('un fichier vide ne se garde pas', async () => expect(await prepare(source({ attachments: [attachment('a')] }), served({ a: [] }).read)).toBe('generic'));
+
+  test('quatre vignettes au plus', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e'];
+    const files = served(Object.fromEntries(ids.map((id) => [id, [1]])));
+    await prepare(source({ attachments: ids.map(attachment) }), files.read);
+    expect(files.thumbnails).toEqual([true, true, true, true, false]);
+  });
+
+  test('les vignettes partent avant qu’un long texte soit refusé, et le texte reste entier', async () => {
+    const text = 'a'.repeat(KERNEL_LIMITS.maxManifestJsonBytes - 2_000);
+    const heavy: KeptFileReader = async () => ({ blob: new Blob(['x']), thumbnail: bytesOf(Array.from({ length: 3_000 }, () => 7)) });
+    const incoming = ready(await prepare(source({ content: text, attachments: [attachment('a')] }), heavy));
+    expect(incoming.message?.body.text?.content).toBe(text);
+    expect(incoming.message?.body.pieces.map((piece) => 'preview' in piece)).toEqual([false]);
+  });
+
+  test('un texte qui ne tient pas se refuse, jamais coupé', async () => {
+    expect(await prepare(source({ content: 'a'.repeat(KERNEL_LIMITS.maxManifestJsonBytes) }))).toBe('message-too-large');
+  });
+
+  test('le portillon se lit avant tout téléchargement', async () => {
+    const files = served({ a: [1] });
+    expect(await prepare(source({ attachments: [attachment('a')] }, { recheck: () => 'gone' }), files.read)).toBe('kept:gone');
+    expect(files.asked).toEqual([]);
+  });
+});
