@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { HttpTransport } from '@/lib/api/http';
 import type { KernelKey } from '@/lib/i18n-kernel';
+import type { KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import type { fetchPiece, SavableMedia } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
@@ -22,7 +23,9 @@ export type OwnKernel = {
   readonly prepare: () => Promise<void>;
   /** Ouvre « Ajouter au Kernel » sur ce qu'une tuile montre. */
   readonly keep: (asked: KernelKeepRequest) => Promise<void>;
-  readonly Page: ComponentType<OwnPageProps & { readonly onExit: () => void }>;
+  /** D'un message gardé à sa conversation. */
+  readonly openConversation: (place: KernelChatsPlace) => void;
+  readonly Page: ComponentType<OwnPageProps & { readonly onExit: () => void; readonly onOpenConversation: (place: KernelChatsPlace) => void }>;
 };
 
 export type OwnMediaDeps = {

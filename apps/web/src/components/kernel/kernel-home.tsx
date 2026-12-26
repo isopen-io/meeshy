@@ -7,6 +7,7 @@ import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { KernelText } from '@/lib/i18n-kernel';
 import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
+import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { linkOf, type KernelLinkTarget } from '@/lib/kernel/kernel-kept';
@@ -275,13 +276,15 @@ export type KernelHomeProps = {
   readonly session: KernelSession;
   readonly landing: KernelLanding | null;
   readonly linkReader: KernelLinkReader;
+  readonly chats: KernelChatsDoor;
   readonly onAdd: () => void;
   readonly onProblem: (problem: string) => void;
   readonly onViewing: (isViewing: boolean) => void;
   readonly onOpenLink: (link: KernelLinkTarget) => void;
+  readonly onOpenConversation: (place: KernelChatsPlace) => void;
 };
 
-export function KernelHome({ vault, session, landing, linkReader, onAdd, onProblem, onViewing, onOpenLink }: KernelHomeProps) {
+export function KernelHome({ vault, session, landing, linkReader, chats, onAdd, onProblem, onViewing, onOpenLink, onOpenConversation }: KernelHomeProps) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
   const { selection, rankOf, toggle, hold, start, clear } = useSelection();
@@ -325,7 +328,7 @@ export function KernelHome({ vault, session, landing, linkReader, onAdd, onProbl
     const message = messageOf(shown);
     return (
       <>
-        {message === null ? <KernelViewer key={shown.id} {...viewing} /> : <KernelKeptReader key={shown.id} {...viewing} message={message} />}
+        {message === null ? <KernelViewer key={shown.id} {...viewing} /> : <KernelKeptReader key={shown.id} {...viewing} message={message} chats={chats} onOpenConversation={onOpenConversation} />}
         {question}
       </>
     );

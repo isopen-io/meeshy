@@ -64,6 +64,7 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr', linkReader: K
         seen.left += 1;
       }}
       onOpenLink={(link) => void seen.opened.push(link)}
+      onOpenConversation={() => undefined}
       linkReader={linkReader}
       readFile={async (file) => kernelIncoming({ source: file, name: file.name, mimeType: file.type })}
     />

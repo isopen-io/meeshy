@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { linkOf } from '@/lib/kernel/kernel-kept';
@@ -37,6 +38,9 @@ export type KernelPageProps = {
   /** Au-dessus de la ligne de saisie : les pièces choisies et leur pourcentage y paraissent ; sinon, sur place. */
   readonly zone?: HTMLElement | null;
   readonly linkReader?: KernelLinkReader;
+  readonly chats?: KernelChatsDoor;
+  /** Ouvre la conversation d'un message gardé, le Kernel déjà refermé (#26055). */
+  readonly onOpenConversation: (place: KernelChatsPlace) => void;
   /** Quitter My Kernel : l'autre onglet. */
   readonly onExit: () => void;
 };
@@ -114,7 +118,7 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   return { preparing, problem, join, cancel };
 }
 
-function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkReader, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'linkReader' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
+function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkReader, chats = kernelChatsDoor, onJoin, onLeave, onOpenConversation }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'linkReader' | 'chats' | 'onJoin' | 'onLeave' | 'onOpenConversation'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
@@ -155,7 +159,11 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
     const Cell = isGrid(tab) ? GridCell : RowCell;
     return <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />;
   };
-  if (read !== undefined && message !== null) return <KernelKeptReader key={read.id} library={vault.library} entry={read} message={message} onClose={() => setReadId(null)} />;
+  const openConversation = (place: KernelChatsPlace): void => {
+    void vault.leave();
+    onOpenConversation(place);
+  };
+  if (read !== undefined && message !== null) return <KernelKeptReader key={read.id} library={vault.library} entry={read} message={message} chats={chats} onOpenConversation={openConversation} onClose={() => setReadId(null)} />;
   return (
     <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className={`grid content-start gap-3 ${QUIET_FOCUS}`}>
       <KernelTabs tab={tab} tabs={tabs} onTab={change} />

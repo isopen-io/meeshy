@@ -9,6 +9,7 @@ import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { RichText } from '@/components/rich-text';
 import type { Served } from '@/lib/api/prism';
 import { translate } from '@/lib/i18n-catalog';
+import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import { tracksLinks } from '@/lib/kernel/kernel-kept-links';
 import { blobOfPiece, originalPieces, portraitOf, servedKept, textOf, trackOf, translatedInto } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry, KernelLibrary } from '@/lib/kernel/kernel-library';
@@ -20,6 +21,7 @@ import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 import { dayOf, kindOf } from './kernel-kept-list';
+import { KernelOpenConversation } from './kernel-open-conversation';
 import { CARD, FOCUS, INK, INK_2, QUIET_FOCUS, TextButton, useBlobUrl, useFocusWhenLost, useKernelText } from './kernel-parts';
 import { ContentProblem, previewOf, Shown, useContent, ViewerFrame } from './kernel-viewer';
 
@@ -184,10 +186,10 @@ function useVersions(message: Message) {
   return { languages, flip: { label, act: () => setIsOther(!isOther) } };
 }
 
-type ReaderProps = { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly message: Message; readonly onDelete?: () => void; readonly onClose: () => void };
+type ReaderProps = { readonly library: KernelLibrary; readonly entry: KernelEntry; readonly message: Message; readonly chats: KernelChatsDoor; /** Referme le Kernel, puis ouvre la conversation. */ readonly onOpenConversation: (place: KernelChatsPlace) => void; readonly onDelete?: () => void; readonly onClose: () => void };
 
 /** Un message gardé, en entier : la copie se lit même quand l'original a disparu (#26055). */
-export function KernelKeptReader({ library, entry, message, onDelete, onClose }: ReaderProps) {
+export function KernelKeptReader({ library, entry, message, chats, onOpenConversation, onDelete, onClose }: ReaderProps) {
   const text = useKernelText();
   const { languages, flip } = useVersions(message);
   const { sticker, forward, quote, poll, place, editedAt } = message;
@@ -209,6 +211,7 @@ export function KernelKeptReader({ library, entry, message, onDelete, onClose }:
           <p className="text-caption" style={INK_2}>
             {[editedAt === undefined ? null : text.say('kernel.kept.editedOn', dayOf(text, editedAt)), text.say('kernel.kept.keptOn', dayOf(text, message.keptAt))].filter(Boolean).join(' · ')}
           </p>
+          <KernelOpenConversation origin={message.ref} chats={chats} onOpen={onOpenConversation} />
         </article>
       </div>
     </ViewerFrame>
