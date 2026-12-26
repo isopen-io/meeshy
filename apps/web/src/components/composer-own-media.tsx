@@ -3,34 +3,17 @@ import { useStore } from 'zustand/react';
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { kernelOffer, type KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import { pollComposeSourceStore } from '@/lib/polls/poll-compose-source';
 import type { PendingAttachment, PendingMark } from '@/lib/send/attachments';
 import { composerInsertStore } from '@/lib/view/composer-insert';
 
 import type { ComposerAttachmentPanelProps } from './composer-attachment-panel';
 
-const LazyKernelPage = lazy(async () => {
-  const [{ default: Page }, { kernelSession }, { useKernelAccount }] = await Promise.all([import('./composer-kernel-page'), import('@/lib/kernel/kernel'), import('./kernel/use-kernel-account')]);
-  return {
-    default: function AccountKernelPage(props: Omit<Parameters<typeof Page>[0], 'session' | 'names' | 'sendPasswordLink'>) {
-      const { names, sendPasswordLink } = useKernelAccount();
-      return <Page {...props} session={kernelSession} names={names} sendPasswordLink={sendPasswordLink} />;
-    },
-  };
-});
-
 /** Le panneau, son texte et ses lectures n'arrivent qu'au premier toucher : le fil n'en paie rien. */
 const LazyOwnMedia = lazy(async () => {
-  const [{ default: Panel }, { useCurrentKernelText }, { loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { keepInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('./kernel/use-current-kernel-text'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
-  await loadKernelCatalog(currentInterfaceLanguage());
-  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (asked: KernelKeepRequest) => keepInKernel(asked).catch(() => undefined), Page: LazyKernelPage } };
-  return {
-    default: function OwnMedia(props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) {
-      return <Panel {...props} deps={deps} text={useCurrentKernelText()} />;
-    },
-  };
+  const panel = await import('./composer-own-media-account');
+  await panel.prepareOwnMedia();
+  return panel;
 });
 
 export type OwnMediaParams = {
