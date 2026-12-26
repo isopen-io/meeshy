@@ -96,6 +96,7 @@ const esKernel = {
   'kernel.bookmark.unreachable': 'No se puede cargar',
   'kernel.bookmark.signedOut': 'Vuelve a iniciar sesión para verla',
   'kernel.kept.already': 'Ya está en tu Kernel',
+  'kernel.keep.already.count': 'Ya en tu Kernel: {0}',
   'kernel.kept.newer': 'Actualiza Meeshy para leerlo',
   'kernel.kept.unreadable': 'Mensaje ilegible',
   'kernel.kept.delete.question': '¿Eliminar definitivamente este mensaje del Kernel? No se podrá recuperar.',

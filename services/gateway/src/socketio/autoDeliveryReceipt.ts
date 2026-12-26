@@ -130,9 +130,8 @@ async function receivedTogether(
  * voie passer son indicateur à "delivered" sans devoir attendre une
  * action manuelle du destinataire.
  *
- * Public: source unique partagée par les TROIS transports d'envoi — le chemin
- * WS `message:send` (ci-dessus, `broadcastNewMessage`), le chemin REST/ZMQ
- * (`MeeshySocketIOManager._broadcastNewMessage`, qui délègue ici) et les deux
+ * Public: source unique partagée par le diffuseur d'un nouveau message
+ * (`newMessage/broadcastNewMessage.ts`, WebSocket et REST) et les deux
  * routes de lien de partage (via `broadcastLinkMessage`, qui passent par le
  * relais public du manager). Toutes partagent le même `io`/`connectedUsers`
  * et les mêmes services, donc le comportement est identique quel que soit le
