@@ -9,14 +9,14 @@ export type KernelDepositProvenance = { readonly kind: 'none' } | { readonly kin
 /** La provenance d'UN élément. Elle s'écrit quand le premier appel part, avant sa réponse, et ne revient jamais du code au dépôt. */
 export type KernelProvenance = {
   readonly current: () => KernelDepositProvenance;
-  /** Rend l'empreinte PROMISE : la passerelle garde tel quel le manifeste du premier essai, celui-là seul se valide. */
+  /** Rend l'empreinte PROMISE, celle du premier essai : la passerelle garde sa ligne telle quelle, aucun autre contenu ne passe sous elle. */
   readonly startsWithCode: (contentDigest?: string | null) => string | null;
   /** Sa ligne a quitté la passerelle : l'essai suivant promet la sienne. */
   readonly restarts: () => void;
   /** `false` : l'élément a commencé avec le code, il ne se dépose plus. */
-  readonly startsWithDeposit: (seal: KernelDepositSeal) => boolean;
-  /** Sa validation part, avec ou sans le code. */
-  readonly validates: () => void;
+  readonly startsWithDeposit: (seal: KernelDepositSeal, contentDigest?: string | null) => boolean;
+  /** Sa validation part, avec ou sans le code. `sealed` : l'empreinte de ce qui fut scellé, quand on l'a. */
+  readonly validates: (sealed?: string) => void;
   /** Sa validation a pu partir : il est peut-être déjà gardé, et le chercher le trouverait lui-même. */
   readonly mayBeKept: () => boolean;
 };
@@ -35,13 +35,15 @@ export function createKernelProvenance(): KernelProvenance {
     restarts: () => {
       promised = null;
     },
-    startsWithDeposit: (seal) => {
+    startsWithDeposit: (seal, contentDigest = null) => {
       if (current.kind === 'session') return false;
       current = { kind: 'deposit', seal };
+      promised ??= contentDigest;
       return true;
     },
-    validates: () => {
+    validates: (sealed) => {
       mayBeKept = true;
+      promised ??= sealed ?? null;
     },
     mayBeKept: () => mayBeKept,
   };

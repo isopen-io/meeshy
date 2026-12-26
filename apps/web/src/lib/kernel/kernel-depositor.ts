@@ -55,16 +55,16 @@ export function createKernelDepositor(params: {
     const { source, category, clientItemId, provenance } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     // La marque, sans rien chercher : elle ne sort pas du manifeste scellé, et réunira plus tard deux copies (#26487).
-    const { manifest } = await identified(incoming, now(), () => {
+    const { manifest, contentDigest } = await identified(incoming, now(), () => {
       if (signal.aborted) throw new KernelDepositStopped();
     });
     const encryptedManifest = await sealManifest(manifest, dek);
     const seal = await sealUnder(await box(), pin, { dek, folder: category, clientItemId, known: provenance.current() });
-    if (!provenance.startsWithDeposit(seal)) throw new Error('kernel deposit: started with the code');
+    if (!provenance.startsWithDeposit(seal, contentDigest)) throw new Error('kernel deposit: started with the code');
     return {
       body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: partCount(source.size) },
       sealPart: (index: number) => sealPart(source, index, dek),
-      validates: provenance.validates,
+      validates: () => provenance.validates(),
     };
   };
 
