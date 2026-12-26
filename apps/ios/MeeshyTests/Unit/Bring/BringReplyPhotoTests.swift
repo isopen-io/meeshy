@@ -48,7 +48,7 @@ final class BringReplyPhotoTests: XCTestCase {
         let before = theme.mode
         theme.mode = isDark ? .dark : .light
         defer { theme.mode = before }
-        let screen = RenderedScreen(view.environment(\.colorScheme, isDark ? .dark : .light), size: size)
+        let screen = try await mounted(view.environment(\.colorScheme, isDark ? .dark : .light), size: size)
         defer { screen.dismount() }
         // Une attente, pas un tour de boucle : les vignettes se lisent sur le fil principal.
         try await Task.sleep(for: .seconds(1.5))
@@ -61,11 +61,31 @@ final class BringReplyPhotoTests: XCTestCase {
         return image
     }
 
+    /// L'écran une fois sa barre posée. Une seule lecture pariait sur la vitesse de la machine (#5998), et le premier écran d'un
+    /// processus peut taire son contenu, même après vingt secondes (#25765) : un second montage tranche.
+    private func mounted<Content: View>(_ view: Content, size: CGSize) async throws -> RenderedScreen {
+        let first = RenderedScreen(view, size: size)
+        if try await fieldSpeaks(in: first) { return first }
+        first.dismount()
+        let second = RenderedScreen(view, size: size)
+        _ = try await fieldSpeaks(in: second)
+        return second
+    }
+
+    private func fieldSpeaks(in screen: RenderedScreen, limit: TimeInterval = 10) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(limit)
+        while screen.frame(labeledPrefix: field) == nil {
+            guard Date() < deadline else { return false }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
+
     private var field: String { String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main) }
 
     private func fieldIsReachable(above limit: CGFloat) -> (RenderedScreen) throws -> Void {
         { screen in
-            let frame = try XCTUnwrap(screen.frame(labeledPrefix: self.field), "le champ se lit")
+            let frame = try XCTUnwrap(screen.frame(labeledPrefix: self.field), "le champ se lit — l'écran dit : \(screen.labels)")
             XCTAssertLessThanOrEqual(frame.maxY, limit, "le champ reste au-dessus du clavier")
             XCTAssertGreaterThanOrEqual(frame.minY, 0)
             XCTAssertGreaterThanOrEqual(frame.minX, 0)
