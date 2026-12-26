@@ -24,6 +24,8 @@ final class KernelDepositRing {
     /// Les clés que le coffre tient À CET INSTANT ; posées par le modèle.
     var masterKey: @MainActor () -> SymmetricKey? = { nil }
     var folderKeys: @MainActor () -> [String: SymmetricKey] = { [:] }
+    /// Une clé prouvée APRÈS l'ouverture ; posé par le modèle.
+    var proved: @MainActor (String) -> Void = { _ in }
 
     /// Dossier → sa clé prouvée : toujours un sous-ensemble de `folderKeys`.
     private(set) var keys: [String: KernelDepositKey] = [:]
@@ -39,6 +41,8 @@ final class KernelDepositRing {
     /// Les dossiers pour lesquels cette ouverture a déjà offert une paire.
     private var offered: Set<String> = []
     private var provisioning: Task<Void, Never>?
+    /// Les passes en vol tiennent des clés de dossier : elles meurent avec le coffre.
+    private var conversions: [Task<Void, Never>] = []
     /// Avance quand le coffre se ferme : ce qui est encore en vol n'épingle ni ne convertit plus rien.
     private var generation = 0
 
@@ -105,6 +109,7 @@ final class KernelDepositRing {
                     pin.pin(pair.publicKey, of: pair.folder, in: opening.vault)
                 }
             }
+            if keys[pair.folder] != nil { proved(pair.folder) }
         } catch KernelServiceError.depositCodeRequired {
             guard generation == startedAt else { return }
             edit(opening.account) { $0.harden() }
@@ -136,6 +141,8 @@ final class KernelDepositRing {
         refused = []
         offered = []
         provisioning = nil
+        conversions.forEach { $0.cancel() }
+        conversions = []
     }
 
     /// Des clés de dossier viennent de s'effacer : les leurs aussi.
@@ -218,7 +225,7 @@ final class KernelDepositRing {
         }
         guard !folders.isEmpty else { return nil }
         let startedAt = generation, service = self.service
-        return Task { [weak self] in
+        let pass = Task { [weak self] in
             var after: String?
             do {
                 while self?.generation == startedAt {
@@ -232,9 +239,12 @@ final class KernelDepositRing {
                     after = last
                 }
             } catch {
+                guard self?.generation == startedAt else { return }
                 Logger.e2ee.error("kernel deposit: conversion stopped: \(String(describing: type(of: error)), privacy: .public)")
             }
         }
+        conversions.append(pass)
+        return pass
     }
 
     @concurrent nonisolated private static func conversion(of page: [KernelUnconvertedDeposit],
@@ -248,12 +258,16 @@ final class KernelDepositRing {
     /// sait pas : la paire a pu naître sur un autre appareil depuis l'ouverture.
     func canJudge(_ folder: String) -> Bool { keys[folder] != nil || refused.contains(folder) }
 
-    /// Retire des ajouts illisibles : la passerelle n'efface que ce qu'on lui a dit tel.
-    func discard(_ rows: [KernelItemRow], session: String) async throws {
-        for batch in stride(from: 0, to: rows.count, by: KernelService.depositBatch).map({ rows[$0..<min($0 + KernelService.depositBatch, rows.count)] }) {
-            let unmarked = batch.filter { $0.unreadable != true }.map(\.id)
-            if !unmarked.isEmpty { try await service.convertDeposits([], unreadable: unmarked, session: session) }
-            try await service.discardDeposits(batch.map(\.id), session: session)
-        }
+    /// Ce qui se retire en une fois : la passerelle borne un lot, et l'appelant rejuge chacun juste avant qu'il ne parte.
+    static func batches(_ rows: [KernelItemRow]) -> [[KernelItemRow]] {
+        stride(from: 0, to: rows.count, by: KernelService.depositBatch).map { Array(rows[$0..<min($0 + KernelService.depositBatch, rows.count)]) }
+    }
+
+    /// Retire UN lot d'ajouts illisibles : la passerelle n'efface que ce qu'on lui a dit tel.
+    func discard(_ batch: [KernelItemRow], session: String) async throws {
+        guard !batch.isEmpty else { return }
+        let unmarked = batch.filter { $0.unreadable != true }.map(\.id)
+        if !unmarked.isEmpty { try await service.convertDeposits([], unreadable: unmarked, session: session) }
+        try await service.discardDeposits(batch.map(\.id), session: session)
     }
 }

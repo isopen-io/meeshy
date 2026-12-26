@@ -126,7 +126,9 @@ extension KernelVaultModel {
     /// Un dossier, page après page : chaque page se déchiffre HORS du fil principal et paraît dès qu'elle est
     /// lue — une relecture ne raccourcit jamais une liste déjà montrée, et ne ramène jamais un élément retiré
     /// pendant qu'elle lisait (#24586). `pageLimit` borne les pages lues.
-    func loadEntries(_ category: KernelCategory, pageLimit: Int = .max) async {
+    /// `false` : la relecture n'a pas abouti, ce qui est montré peut dater d'avant elle.
+    @discardableResult
+    func loadEntries(_ category: KernelCategory, pageLimit: Int = .max) async -> Bool {
         let startedAt = epoch
         let removedBefore = removed.count
         setListing(category, true)
@@ -141,9 +143,9 @@ extension KernelVaultModel {
             var pages = 0
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
-                guard epoch == startedAt else { return }
+                guard epoch == startedAt else { return false }
                 let rows = await KernelOpenedPage.opening(page.items, categoryKey: ck, depositKey: depositKey)
-                guard epoch == startedAt else { return }
+                guard epoch == startedAt else { return false }
                 let gone = Set(removed.dropFirst(removedBefore))
                 rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
@@ -156,9 +158,13 @@ extension KernelVaultModel {
             } while cursor != nil && pages < pageLimit && collected.count + unreadable.count < Self.listingCeiling
             setEntries(collected, for: category)
             setUnreadableDeposits(unreadable, for: category)
+            // La clé d'ajout prouvée pendant la lecture n'a pas servi : le dossier se relit avec elle.
+            guard !unreadable.isEmpty, let proven = deposits.keys[category.rawValue], proven.keyId != depositKey?.keyId else { return true }
+            return await loadEntries(category, pageLimit: pageLimit)
         } catch {
-            guard epoch == startedAt, !Self.isCancellation(error) else { return }
+            guard epoch == startedAt, !Self.isCancellation(error) else { return false }
             handle(error)
+            return false
         }
     }
 
@@ -364,7 +370,7 @@ extension KernelVaultModel {
 
     /// Quitter le Kernel (verrouillage, arrière-plan) ARRÊTE l'opération : plus
     /// aucune part ne se lit, ne se scelle ni ne part, et la DEK locale meurt avec elle.
-    private func stillInside(since startedAt: Int) throws {
+    func stillInside(since startedAt: Int) throws {
         guard epoch == startedAt else { throw KernelLeftDuringOperation() }
     }
 

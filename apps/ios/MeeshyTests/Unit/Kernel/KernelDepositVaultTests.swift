@@ -238,6 +238,23 @@ final class KernelDepositVaultTests: XCTestCase {
         }
     }
 
+    /// La passe tient des clés de dossier : fermer le coffre la coupe, sans attendre la réponse en vol.
+    func test_closingTheVault_cutsTheConversionUnderWay() async throws {
+        let bench = KernelDepositBench()
+        let model = try await bench.open(keys: [try bench.pair(.image).pair])
+        await bench.gateway.holdPages()
+        let pass = try XCTUnwrap(bench.ring.convert())
+        await bench.until({ await bench.gateway.calls.contains(.unconverted(after: nil)) }, "la première page, demandée")
+        var isOver = false
+        let watch = Task { await pass.value; isOver = true }
+
+        await model.leave().value
+
+        await bench.until({ isOver }, "la fin de la passe")
+        await bench.gateway.holdPages(false)
+        await watch.value
+    }
+
     // MARK: - Retirer
 
     func test_unreadableDeposits_areRemovedInOneGesture() async throws {
@@ -279,7 +296,7 @@ final class KernelDepositVaultTests: XCTestCase {
         await bench.until({ await bench.gateway.calls.contains(.discard(["e1"])) }, "le retrait")
         await bench.until({ await bench.service.waiting(at: .items) == 2 }, "la relecture après le retrait")
         await bench.service.releaseOne(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertEqual(model.unreadableDeposits[.image], [])
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["lisible"])
@@ -300,6 +317,87 @@ final class KernelDepositVaultTests: XCTestCase {
 
         XCTAssertEqual(model.unreadableDeposits[.image]?.count, 1)
         XCTAssertEqual(model.removableDeposits(in: .image), [])
+    }
+
+    /// Un autre appareil a offert la clé du dossier IMAGE : elle n'est prouvée ici qu'au retour des clés.
+    private func openedBeforeItsKey(_ bench: KernelDepositBench, _ rows: (KernelDepositKey) throws -> [KernelItemRow]) async throws -> KernelVaultModel {
+        let elsewhere = try bench.pair(.image)
+        await bench.gateway.hold(elsewhere.pair)
+        await bench.gateway.holdKeys()
+        let model = try await bench.open()
+        await bench.service.serve(rows: try rows(elsewhere.key))
+        return model
+    }
+
+    /// Une liste lue avant que la clé du dossier soit prouvée ne juge rien : la relecture échoue, rien ne s'efface.
+    func test_theRereadFails_afterAKeyWasAdopted_nothingIsMarkedNorErased() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) { [try bench.row("recente", .image, .waiting($0))] }
+        await model.loadEntries(.image)
+        XCTAssertEqual(model.unreadableDeposits[.image]?.map(\.id), ["recente"])
+        await bench.service.failItems(of: .image, with: URLError(.notConnectedToInternet))
+        await bench.gateway.releaseKeys()
+        await bench.until({ bench.ring.keys["IMAGE"] != nil }, "la clé d'un autre appareil, prouvée")
+
+        await model.removeUnreadableDeposits(in: .image)
+        await bench.settled()
+
+        let calls = await bench.gateway.calls.filter { if case .key = $0 { false } else { true } }
+        XCTAssertEqual(calls, [])
+        let deleted = await bench.service.deleted
+        XCTAssertEqual(deleted, [])
+        XCTAssertNotNil(model.lastError)
+    }
+
+    func test_aKeyProvedAfterTheListing_relistsTheFolder() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) { [try bench.row("recente", .image, .waiting($0))] }
+        await model.loadEntries(.image)
+        XCTAssertEqual(model.entries[.image]?.count, 0)
+
+        await bench.gateway.releaseKeys()
+
+        await bench.until({ model.entries[.image]?.map(\.id) == ["recente"] }, "l'ajout, lisible")
+        XCTAssertEqual(model.unreadableDeposits[.image]?.count, 0)
+    }
+
+    func test_aKeyProvedDuringTheListing_isUsedByIt() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) { [try bench.row("recente", .image, .waiting($0))] }
+        await bench.service.hold(.items)
+        let listing = Task { await model.loadEntries(.image) }
+        await bench.service.untilWaiting(at: .items)
+
+        await bench.gateway.releaseKeys()
+        await bench.until({ bench.ring.keys["IMAGE"] != nil }, "la clé, prouvée")
+        await bench.service.release(.items)
+        _ = await listing.value
+
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["recente"])
+        XCTAssertEqual(model.unreadableDeposits[.image]?.count, 0)
+    }
+
+    /// Un autre appareil l'a dite illisible ; la clé d'ici l'ouvre juste avant l'effacement : elle reste.
+    func test_aRowThatOpensJustBeforeItsRemoval_isKept() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) {
+            [try bench.row("abimee", .image, .converted, manifestKey: KernelCrypto.randomKey()),
+             try bench.row("recente", .image, .waiting($0), isMarked: true)]
+        }
+        await bench.service.hold(.delete)
+        let removal = Task { await model.removeUnreadableDeposits(in: .image) }
+        await bench.service.untilWaiting(at: .delete)
+
+        await bench.gateway.releaseKeys()
+        await bench.until({ bench.ring.keys["IMAGE"] != nil }, "la clé, prouvée")
+        await bench.service.release(.delete)
+        await removal.value
+
+        let deleted = await bench.service.deleted
+        XCTAssertEqual(deleted, ["abimee"])
+        let calls = await bench.gateway.calls.filter { if case .key = $0 { false } else { true } }
+        XCTAssertEqual(calls, [])
+        XCTAssertNil(model.lastError)
     }
 
     // MARK: - Régler

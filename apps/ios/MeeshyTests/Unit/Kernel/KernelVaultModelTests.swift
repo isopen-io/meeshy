@@ -442,7 +442,7 @@ final class KernelVaultModelTests: XCTestCase {
         await service.untilWaiting(at: .items)
         await model.leave().value
         await service.release(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertTrue(model.entries.isEmpty)
         XCTAssertNil(thumbnails.image(for: "photo"))
@@ -681,7 +681,7 @@ final class KernelVaultModelTests: XCTestCase {
         }
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"], "retiré sans attendre la relecture")
         await service.releaseOne(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
         XCTAssertNil(thumbnails.image(for: "gone"))
@@ -1156,7 +1156,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock, codeFinish }
+    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, delete, lock, codeFinish }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -1285,7 +1285,10 @@ actor MockKernelService: KernelServiceProviding {
         await pass(.downloadPart)
         return partsByIndex.indices.contains(index) ? partsByIndex[index] : partBytes
     }
-    func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
+    func deleteItem(itemId: String, session: String) async throws {
+        await pass(.delete)
+        deleted.append(itemId)
+    }
     func attempts(session: String) async throws -> [KernelAttemptRow] { [] }
 
     private(set) var erasePasswords: [String] = []

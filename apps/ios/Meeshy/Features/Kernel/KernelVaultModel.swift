@@ -181,6 +181,7 @@ final class KernelVaultModel: ObservableObject {
         self.account = account
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
+        deposits.proved = { [weak self] in self?.depositKeyProved(for: $0) }
         revocations.enroll(self)
     }
 

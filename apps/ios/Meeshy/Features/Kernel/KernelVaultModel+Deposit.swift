@@ -17,25 +17,42 @@ extension KernelVaultModel {
         }
     }
 
-    /// Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme.
+    /// La clé d'ajout d'un dossier vient d'être prouvée : ce qu'elle ouvre n'est plus illisible.
+    func depositKeyProved(for folder: String) {
+        guard let category = KernelCategory(rawValue: folder), unreadableDeposits[category]?.isEmpty == false else { return }
+        Task { await loadEntries(category) }
+    }
+
+    /// Ce que les clés tenues À CET INSTANT n'ouvrent toujours pas.
+    private func stillUnreadable(_ rows: [KernelItemRow], in category: KernelCategory,
+                                 since startedAt: Int) async throws -> [KernelItemRow] {
+        let page = try await KernelOpenedPage.opening(rows, categoryKey: key(for: category), depositKey: deposits.keys[category.rawValue])
+        try stillInside(since: startedAt)
+        return page.unreadable
+    }
+
+    /// Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme. Sans
+    /// cette relecture rien ne s'efface, et chaque ligne est rejugée juste avant de partir.
     func removeUnreadableDeposits(in category: KernelCategory) async {
         isWorking = true
         defer { isWorking = false }
         let startedAt = epoch
-        await loadEntries(category)
+        guard await loadEntries(category), epoch == startedAt else { return }
         do {
-            guard epoch == startedAt else { return }
             let token = try session()
             let rows = removableDeposits(in: category)
             for row in rows where row.wrappedDek != nil {
+                guard try await !stillUnreadable([row], in: category, since: startedAt).isEmpty else { continue }
                 try await service.deleteItem(itemId: row.id, session: token)
                 guard epoch == startedAt else { return }
                 withdraw([row.id], from: category)
             }
-            let sealed = rows.filter { $0.wrappedDek == nil }
-            try await deposits.discard(sealed, session: token)
-            guard epoch == startedAt else { return }
-            withdraw(Set(sealed.map(\.id)), from: category)
+            for batch in KernelDepositRing.batches(rows.filter { $0.wrappedDek == nil }) {
+                let unreadable = try await stillUnreadable(batch, in: category, since: startedAt)
+                try await deposits.discard(unreadable, session: token)
+                guard epoch == startedAt else { return }
+                withdraw(Set(unreadable.map(\.id)), from: category)
+            }
         } catch {
             if epoch == startedAt { handle(error) }
         }
