@@ -161,6 +161,15 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-pick]'));
   });
 
+  test('rien de gardé : les trois étages ont leur puce, et chacun dit comment y garder quelque chose (#26081)', async () => {
+    const s = await page();
+    await s.open();
+    await s.press('[data-kernel-tab="PUBLICATIONS"]');
+    await s.until('la phrase des publications', () => (s.host.textContent ?? '').includes('« Ajouter au Kernel » sur une publication ou une story garde son lien ici'));
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.until('la phrase des messages', () => (s.host.textContent ?? '').includes('Appuie longuement sur un message pour le garder ici'));
+  });
+
   test('d’un message gardé à sa conversation : le Kernel est refermé quand elle s’ouvre (#26055)', async () => {
     const s = await page([], undefined, null, (kernel) => keepMessage(kernel, { text: { content: 'Hello', language: 'en', translations: [] } }));
     await s.open();

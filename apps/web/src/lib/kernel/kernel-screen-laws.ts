@@ -22,8 +22,8 @@ export const placeOfEntry = ({ category, kept }: KernelEntry): KernelCategory | 
 /** Ce qu'un étage tient, dans l'ordre du coffre. */
 export const keptOn = ({ entries }: KernelLibraryState, shelf: KernelShelf): readonly KernelEntry[] => (entries.KEPT ?? []).filter((entry) => placeOfEntry(entry) === shelf);
 
-/** Les puces : Récents, puis les étages qui tiennent quelque chose, puis les quatre dossiers. Une puce vide ne paraît pas. */
-export const kernelTabs = (library: KernelLibraryState): readonly KernelTab[] => ['RECENTS', ...KERNEL_SHELVES.filter((shelf) => keptOn(library, shelf).length > 0), ...KERNEL_FOLDER_ORDER];
+/** Les puces, dans l'ordre d'iOS (`KernelHomeChip.scrolling`) : Récents, les trois étages si cette passerelle les garde, même vides (#26081), puis les quatre dossiers. */
+export const kernelTabs = (keepsMessages: boolean): readonly KernelTab[] => ['RECENTS', ...(keepsMessages ? KERNEL_SHELVES : []), ...KERNEL_FOLDER_ORDER];
 
 /** Images et vidéos se reconnaissent à l'œil ; le reste, à son nom. */
 export const isGrid = (tab: KernelTab): boolean => tab === 'RECENTS' || tab === 'IMAGE' || tab === 'VIDEO';

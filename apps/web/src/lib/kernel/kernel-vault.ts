@@ -290,6 +290,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const library = createKernelLibrary(service, {
     epoch: ring.epoch,
+    isOpen: ring.isOpen,
     now,
     session,
     categoryKey: categoryKeyOf,

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
-import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
@@ -19,11 +18,11 @@ import { ActionButton } from '@/routes/link-page-parts';
 
 import { BookmarkCell, useLiveLinks } from './kernel/kernel-bookmarks';
 import { KernelFolderDoor } from './kernel/kernel-gate';
-import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
+import { EmptyShelf, GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
 import { keptLine, KeptGroups } from './kernel/kernel-kept-list';
 import { KernelKeptReader } from './kernel/kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
-import { CARD, INK_2, problemText, QUIET_FOCUS, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
+import { CARD, INK_2, problemText, QUIET_FOCUS, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
 import { KernelVaultReveal } from './kernel/kernel-vault-door';
@@ -125,7 +124,7 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
   const [readId, setReadId] = useState<string | null>(null);
   const languages = useDisplayLanguages();
   const { library, readable } = useStore(vault.store);
-  const { tab, tabs, setTab } = useKernelTab(library);
+  const { tab, tabs, setTab } = useKernelTab();
   const links = useLiveLinks(linkReader);
   const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
@@ -180,8 +179,8 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
           {entries.length === 0 && unread !== null && !isListing ? (
             <ShelfProblem vault={vault} problem={unread} />
           ) : entries.length === 0 ? (
-            <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
-              {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
+            <div role="status" className="grid justify-items-center gap-4 py-10 text-center">
+              <EmptyShelf tab={tab} isListing={isListing} tint="var(--accent)" />
             </div>
           ) : (
             <>

@@ -32,6 +32,7 @@ export type KernelAddOutcome = { readonly kept: true; /** Ce lien y était déj�
 /** Ce que la bibliothèque demande au coffre : ses clés, sa session, et la loi de l'époque. */
 export type KernelLibraryHost = {
   epoch(): number;
+  isOpen(): boolean;
   now(): number;
   session(): string;
   categoryKey(category: KernelFolder): Bytes;
@@ -256,11 +257,21 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
     (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
 
+  /** Un autre appareil a gardé quelque chose depuis l'ouverture, quand rien ne l'avait encore été : la clé du dossier se demande avant de le dire vide. */
+  const adoptKept = async (): Promise<void> => {
+    if (host.isReadable(KERNEL_KEPT_FOLDER) || !host.isOpen() || (host.servedCount(KERNEL_KEPT_FOLDER) ?? 0) === 0) return;
+    const startedAt = host.epoch();
+    setFailed(KERNEL_KEPT_FOLDER, null);
+    const problem = await host.ensureKept().then(() => null, host.handle);
+    if (problem !== null && host.epoch() === startedAt) setFailed(KERNEL_KEPT_FOLDER, problem);
+  };
+
   return {
     loadEntries,
 
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
+      await adoptKept();
       const { entries, listing, failed, unreadable } = host.state();
       const stale = KERNEL_FOLDERS.filter((category) => {
         if (!host.isReadable(category) || listing.includes(category)) return false;

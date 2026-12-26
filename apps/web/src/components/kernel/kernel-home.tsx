@@ -3,14 +3,17 @@ import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
+import { GLYPHS } from '@/components/glyphs';
+import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
+import { MeeshyMedallion } from '@/components/kit/meeshy-medallion';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
-import type { KernelText } from '@/lib/i18n-kernel';
+import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
-import { linkOf, type KernelLinkTarget } from '@/lib/kernel/kernel-kept';
+import { linkOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
 import { groupKept, messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import { clockOf, isGrid, isShelf, keptOn, kernelTabs, placeOfEntry, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
@@ -25,7 +28,7 @@ import { KernelFolderDoor } from './kernel-gate';
 import { keptLine, KeptGroups } from './kernel-kept-list';
 import { KernelKeptReader } from './kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
-import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
+import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKeepsMessages, useKernelText, useThumbnailUrl } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelVaultReveal } from './kernel-vault-door';
 import { KernelViewer } from './kernel-viewer';
@@ -132,10 +135,10 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
   );
 }
 
-/** La puce choisie ; un étage vidé perd la sienne, et l'écran revient à Récents. */
-export function useKernelTab(library: KernelLibraryState, initial: KernelTab = 'RECENTS') {
+/** La puce choisie ; celle que la passerelle ne sert plus rend l'écran à Récents. */
+export function useKernelTab(initial: KernelTab = 'RECENTS') {
   const [chosen, setTab] = useState<KernelTab>(initial);
-  const tabs = kernelTabs(library);
+  const tabs = kernelTabs(useKeepsMessages());
   const tab = tabs.includes(chosen) ? chosen : 'RECENTS';
   useEffect(() => setTab(tab), [tab]);
   return { tab, tabs, setTab };
@@ -164,10 +167,15 @@ type Shelf = { readonly entries: readonly KernelEntry[]; readonly isListing: boo
 
 /** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
 export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): Shelf {
-  if (isShelf(tab)) return { entries: groupKept(keptOn(library, tab)).flatMap(({ entries }) => entries), isListing: false, problem: listingProblem(library, ['KEPT']), opened: 1 };
+  if (isShelf(tab)) {
+    const problem = listingProblem(library, ['KEPT']);
+    const { readable, status } = vault.store.getState();
+    const isAwaited = readable.includes('KEPT') || (status?.kept?.itemCount ?? 0) > 0;
+    const isListing = library.listing.includes('KEPT') || (isAwaited && library.entries.KEPT === undefined && problem === null);
+    return { entries: groupKept(keptOn(library, tab)).flatMap(({ entries }) => entries), isListing, problem, opened: 1 };
+  }
   const inherits = (folder: KernelFolder): boolean => folder === 'KEPT' || vault.mode(folder) === 'INHERITED';
-  // Un étage qui n'a pas pu se lire n'a pas de puce : Récents le dit.
-  const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO', 'KEPT'] as const).filter(inherits) : [tab]);
+  const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO'] as const).filter(inherits) : [tab]);
   const read = readPart(library, tab === 'RECENTS' || inherits(tab) ? vault.store.getState().readable.filter(inherits) : [tab]);
   const entries = tab === 'RECENTS' ? recentsOf(library.entries, inherits) : library.entries[tab] ?? [];
   const isListing = tab === 'RECENTS' ? library.listing.length > 0 || read < 1 : library.listing.includes(tab) || (library.entries[tab] === undefined && problem === null);
@@ -180,22 +188,21 @@ export function ShelfProblem({ vault, problem }: { readonly vault: KernelVault; 
   return problem === null ? null : <LoadProblem message={problemText(text, problem)} onRetry={() => void vault.library.loadReadable()} />;
 }
 
-/** Rien à montrer : encore en route, ou vide pour de bon. */
-function EmptyShelf({ tab, isListing, onAdd }: { readonly tab: KernelTab; readonly isListing: boolean; readonly onAdd: () => void }) {
+/** Un message, une publication, une communauté se gardent d'ailleurs : la phrase est la marche à suivre. */
+const SHELF_EMPTY: Readonly<Record<KernelShelf, KernelKey>> = { CONVERSATIONS: 'kernel.kept.empty', PUBLICATIONS: 'kernel.bookmark.empty', COMMUNITIES: 'kernel.bookmark.community.empty' };
+
+/** Rien à montrer : encore en route, ou vide pour de bon. `onAdd` absent, on ne range pas de fichier d'ici. */
+export function EmptyShelf({ tab, isListing, tint = 'var(--color-ios-brand)', onAdd }: { readonly tab: KernelTab; readonly isListing: boolean; readonly tint?: string; readonly onAdd?: () => void }) {
   const text = useKernelText();
+  if (isListing) return <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: tint }} />;
   return (
-    <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
-      {isListing ? (
-        <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--color-ios-brand)' }} />
-      ) : (
-        <>
-          <p className="text-body" style={INK_2}>
-            {text.say('kernel.category.empty')}
-          </p>
-          <TextButton onClick={onAdd}>{text.say('kernel.web.add')}</TextButton>
-        </>
-      )}
-    </div>
+    <>
+      {isShelf(tab) ? <MeeshyMedallion glyph={<GlyphSvg glyph={tab === 'CONVERSATIONS' ? KERNEL_GLYPHS.chatCircle : GLYPHS.linkSimple} />} size={52} /> : null}
+      <p className="max-w-sm text-body" style={INK_2}>
+        {text.say(isShelf(tab) ? SHELF_EMPTY[tab] : 'kernel.category.empty')}
+      </p>
+      {isShelf(tab) || onAdd === undefined ? null : <TextButton onClick={onAdd}>{text.say('kernel.web.add')}</TextButton>}
+    </>
   );
 }
 
@@ -290,7 +297,7 @@ export function KernelHome({ vault, session, landing, linkReader, chats, onAdd, 
   const { selection, rankOf, toggle, hold, start, clear } = useSelection();
   const [shownId, setShownId] = useState<string | null>(null);
   const { library, readable } = useStore(vault.store);
-  const { tab, tabs, setTab } = useKernelTab(library, landing?.tab);
+  const { tab, tabs, setTab } = useKernelTab(landing?.tab);
   const links = useLiveLinks(linkReader);
   const languages = useDisplayLanguages();
   const close = useCallback(() => setShownId(null), []);
@@ -346,7 +353,9 @@ export function KernelHome({ vault, session, landing, linkReader, chats, onAdd, 
           {entries.length === 0 && problem !== null && !isListing ? (
             <ShelfProblem vault={vault} problem={problem} />
           ) : entries.length === 0 ? (
-            <EmptyShelf tab={tab} isListing={isListing} onAdd={onAdd} />
+            <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
+              <EmptyShelf tab={tab} isListing={isListing} onAdd={onAdd} />
+            </div>
           ) : (
             <>
               <ShelfProblem vault={vault} problem={problem} />
