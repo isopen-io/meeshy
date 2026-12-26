@@ -1,5 +1,6 @@
 import { withTimeout } from '../../utils/with-timeout';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { READER_PARTICIPATION_SELECT } from '../readerParticipation';
 
 /**
  * G3 (#7218, Refs #7001) — `aps.badge` compte les CONVERSATIONS non lues
@@ -110,7 +111,7 @@ async function readConversationUnreadState(
     // ne sonne pas, son badge ne doit pas l'annoncer non plus.
     prisma.participant.findMany({
       where: { userId, isActive: true, OR: [{ messageRequestAt: null }, { messageRequestAt: { isSet: false } }] },
-      select: { conversationId: true },
+      select: READER_PARTICIPATION_SELECT,
     }),
     prisma.userConversationPreferences.findMany({
       where: { userId, isMuted: true },
@@ -138,7 +139,8 @@ async function readConversationUnreadState(
   const { MessageReadStatusService } = await import('../MessageReadStatusService.js');
   const measured = await new MessageReadStatusService(prisma).measureUnreadCountsForUser(
     userId,
-    conversationIds
+    conversationIds,
+    participants
   );
 
   // Ce site DÉFENDAIT déjà la bonne propriété — « une panne ne doit pas se lire

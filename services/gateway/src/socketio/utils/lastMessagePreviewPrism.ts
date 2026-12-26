@@ -22,7 +22,7 @@ import {
  * d'avant, avec un champ de plus sur le fil. Le laisser ici plutôt qu'inline
  * dans chaque appelant est ce qui empêche les deux émetteurs jumeaux
  * (`emitConversationPreviewUpdate` pour l'édition/suppression,
- * `MeeshySocketIOManager._broadcastNewMessage` pour l'envoi) de diverger — et
+ * `syncConversationListOnNewMessage` pour l'envoi) de diverger — et
  * l'aperçu de redevenir dépendant du transport.
  */
 export const PREVIEW_PRISM_PARTICIPANT_SELECT = {

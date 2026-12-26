@@ -42,6 +42,7 @@ import {
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
 // voir le doc-comment du module.
 import { measureUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+import { READER_PARTICIPATION_SELECT, type ReaderParticipation } from './readerParticipation';
 import { measureUnreadCountsAcross } from './unreadCountsAcross';
 import { measureUnreadCount } from './unreadCountOfParticipant';
 import {
@@ -74,6 +75,7 @@ import {
 import { ACCOUNTABLE_REGIME_SELECT, languageBreakdown, languagesAdmittedIn } from '../utils/viewed-languages';
 import { coveredDurationMs } from '../utils/playback-segments';
 import { guardedInterval } from '../utils/guarded-timer';
+import { readByIds } from '../utils/read-by-ids';
 
 // Logger dédié pour MessageReadStatusService
 const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
@@ -182,7 +184,7 @@ export class MessageReadStatusService {
   /**
    * Batched variant for multiple participants in the same conversation.
    *
-   * Fires on the hottest path — `_updateUnreadCounts` calls this on EVERY `message:new`
+   * Fires on the hottest path — `syncConversationListOnNewMessage` calls this on EVERY `message:new`
    * for every recipient. Thin orchestrator around the ONE shared calculation
    * (`computeUnreadCounts`, `./unreadCountsCore` — #7199): this method's only job is to
    * batch-load what is specific to ITS axis — cursors + personal hiding keyed by
@@ -294,10 +296,13 @@ export class MessageReadStatusService {
    * rien à se reprocher.
    *
    * Returns 0 for any conversation in which the participant cannot be resolved.
+   *
+   * @param read Les participations du lecteur, quand l'appelant vient de les lire.
    */
   async measureUnreadCountsForUser(
     userId: string,
-    conversationIds: string[]
+    conversationIds: string[],
+    read?: readonly ReaderParticipation[]
   ): Promise<MeasuredUnreadCounts> {
     if (conversationIds.length === 0) return unreadCountsMeasured(new Map());
     // Le repli d'AFFICHAGE se compose AVANT le `try`, et c'est ce qui rend le
@@ -312,7 +317,8 @@ export class MessageReadStatusService {
     conversationIds.forEach((id) => unreadCounts.set(id, 0));
     try {
       // 1. Batch participant lookup for this user across all conversations
-      const participantRows = await this.prisma.participant.findMany({
+      const asked = new Set(conversationIds);
+      const participantRows = read?.filter((row) => asked.has(row.conversationId)) ?? await this.prisma.participant.findMany({
         where: {
           conversationId: { in: conversationIds },
           isActive: true,
@@ -324,7 +330,7 @@ export class MessageReadStatusService {
         // en étant MORT en production — la colonne absente valant `undefined`,
         // soit « jamais banni », pour tout le monde. Un témoin de PROJECTION le
         // garde.
-        select: { id: true, userId: true, conversationId: true, joinedAt: true, bannedAt: true },
+        select: READER_PARTICIPATION_SELECT,
       });
 
       // AUCUNE ligne de participation pour ce lecteur sur AUCUNE des
@@ -1685,21 +1691,10 @@ export class MessageReadStatusService {
           .map(e => e.participantId),
       ]));
 
-      const allParticipants = evaluatedParticipantIds.length
-        ? await this.prisma.participant.findMany({
-            where: {
-              id: { in: evaluatedParticipantIds },
-              isActive: true,
-            },
-            select: {
-              id: true,
-              userId: true,
-              displayName: true,
-              avatar: true,
-              user: { select: { avatar: true } },
-            },
-          })
-        : [];
+      const allParticipants = await readByIds(evaluatedParticipantIds, (ids) => this.prisma.participant.findMany({
+        where: { id: { in: ids }, isActive: true },
+        select: { id: true, userId: true, displayName: true, avatar: true, user: { select: { avatar: true } } },
+      }));
 
       // Mode fantôme (#25121) — la REMISE décide qui est servi, la LECTURE
       // seulement si `readAt` l'est : un sujet qui ne tait que sa lecture reste
@@ -1993,17 +1988,10 @@ export class MessageReadStatusService {
         },
       });
 
-      const participants = statuses.length
-        ? await this.prisma.participant.findMany({
-            where: { id: { in: statuses.map(s => s.participantId) } },
-            select: {
-              id: true,
-              displayName: true,
-              avatar: true,
-              user: { select: { avatar: true } },
-            },
-          })
-        : [];
+      const participants = await readByIds(statuses.map(s => s.participantId), (ids) => this.prisma.participant.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, displayName: true, avatar: true, user: { select: { avatar: true } } },
+      }));
 
       const participantById = new Map(
         participants.map(p => [p.id, p])

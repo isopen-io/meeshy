@@ -171,7 +171,7 @@ schema.prisma est touché par la PR #26450 : faire l'étape 2 après sa fusion. 
 
 **Vérifié dans le code** : Le compte se lit une fois par bloc. Joueur classé, 20 amis, duo et mission personnelle : 41 requêtes avant, 33 après ; médiane de 66 à 50 ms ; bloc identique.
 
-**Ce qui reste** : La fiche vise environ 25 requêtes : regrouper les lectures du profil de jeu, de la saison et des points de la semaine.
+**Ce qui reste** : Écarté après mesure le 2026-12-26 : il reste cinq lectures à regrouper sur 33 (grand livre des meeshs, profil de jeu, saison, points de la semaine, blocages) pour un bloc servi en 39 ms. La plus simple oblige à réécrire les doubles de 37 fichiers de test. Le vrai coût, un bloc calculé sans appareil à l'écoute, est supprimé. À reprendre si un bloc dépasse 100 ms en production.
 
 ### Preuve
 
