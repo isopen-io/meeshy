@@ -691,6 +691,22 @@ final class KernelDepositVaultTests: XCTestCase {
         if case .failed = model.phase {} else { XCTFail("l'écran offre « Réessayer », il ne charge pas sans fin : \(model.phase)") }
     }
 
+    /// « Indisponible » pour un compte ne se dit pas du suivant : l'écran offre « Réessayer », que cette réponse ôterait.
+    func test_theAccountChangesWhileTheStatusIsRead_anUnavailableKernelIsNotTheNextOne() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel()
+        await bench.service.failStatusReads(with: KernelServiceError.unavailable)
+        await bench.service.hold(.status)
+        let reading = Task { await model.refresh() }
+        await bench.service.untilWaiting(at: .status)
+
+        bench.activeAccount = "compte-b"
+        await bench.service.release(.status)
+        _ = await reading.value
+
+        if case .failed = model.phase {} else { XCTFail("l'écran offre « Réessayer » : \(model.phase)") }
+    }
+
     /// La pause servie au premier compte ne se montre pas au second, arrivé pendant l'essai ou pendant la relecture qui le suit.
     func test_theAccountChangesDuringARefusedCode_itsPauseIsNotShownToTheNext() async throws {
         let moments: [(step: MockKernelService.Step, readingFails: Bool)] = [(.unlockFinish, true), (.status, false), (.status, true)]

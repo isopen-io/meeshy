@@ -1068,12 +1068,12 @@ actor MockKernelService: KernelServiceProviding {
 
     func status() async throws -> KernelStatus {
         await pass(.status)
-        if statusReadsFail { throw URLError(.notConnectedToInternet) }
+        if let statusFailure { throw statusFailure }
         return currentStatus
     }
-    /// La relecture de l'état échoue (réseau) tant que ce drapeau tient.
-    private var statusReadsFail = false
-    func failStatusReads(_ failing: Bool = true) { statusReadsFail = failing }
+    /// La relecture de l'état échoue, faute de réseau si rien d'autre n'est dit, tant que cette erreur tient.
+    private var statusFailure: (any Error)?
+    func failStatusReads(_ failing: Bool = true, with error: any Error = URLError(.notConnectedToInternet)) { statusFailure = failing ? error : nil }
     func serveStatus(_ status: KernelStatus) { currentStatus = status }
     /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
     private var unlockRejection: KernelUnlockFailure?

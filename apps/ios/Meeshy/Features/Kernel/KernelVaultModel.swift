@@ -227,7 +227,7 @@ final class KernelVaultModel: ObservableObject {
             self.status = status
             phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
             return true
-        } catch KernelServiceError.unavailable {
+        } catch KernelServiceError.unavailable where account() == owner {
             phase = .unavailable
         } catch {
             if case .loading = phase { phase = .failed(Self.message(for: error)) }
