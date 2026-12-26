@@ -286,7 +286,7 @@ export function ProfileTalkieRow({
 
   const onOutcome = (outcome: TalkieSendOutcome): void => {
     if (outcome === 'not-allowed') return setRefused(true);
-    onNotice(translateCircles(language, talkieOutcomeNotice(outcome, pressedMode.current)), outcome !== 'voice');
+    onNotice(translateCircles(language, talkieOutcomeNotice(outcome, pressedMode.current)), outcome !== 'voice' && outcome !== 'limit');
   };
   const sender = useTalkieSender({ watch, capture: captureRef.current, onOutcome, language, ...(copier === undefined ? {} : { copier }) });
   const phase = useStore(sender.store, (state) => state.phase.kind);
