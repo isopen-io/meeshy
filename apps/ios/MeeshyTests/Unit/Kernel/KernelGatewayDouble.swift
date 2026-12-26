@@ -51,6 +51,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var ownCodes: Set<KernelCategory>
     private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
     private var available = true
+    private var pageSize = Int.max
+    private var turns = 0
     private var alertPosition: Bool?
     private var attempts: [[String: Any]] = []
     private var isCreated: Bool
@@ -78,6 +80,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
         lock.withLock { faults[call, default: []] += Array(repeating: nil, count: after) }
         add(Fault(status: status, code: code, isDone: false), to: call, times: times)
     }
+
+    /// La liste d'un dossier, `size` lignes à la fois. `turning` : la dernière page renvoie à la première, `turning` fois.
+    func page(by size: Int, turning: Int = 0) { lock.withLock { (pageSize, turns) = (size, turning) } }
 
     /// Le réseau tombe. `afterActing` : la réponse seule s'est perdue.
     func cut(_ call: String, afterActing: Bool = false, times: Int = 1) {
@@ -379,7 +384,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         guard steps.count > 3 else {
             if method == "POST" { return create(json) }
             let folder = query.components(separatedBy: "category=").last?.components(separatedBy: "&").first
-            return Self.ok("[" + stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }.map(row).joined(separator: ",") + "]")
+            return list(stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }.map(row), query)
         }
         guard let index = stored.firstIndex(where: { $0.id == steps[3] }) else {
             return (400, Data(#"{"success":false,"error":"non","code":"KERNEL_INVALID_INPUT","reason":"not-found"}"#.utf8))
@@ -393,6 +398,14 @@ final class KernelGatewayDouble: @unchecked Sendable {
         default: stored[index].state = "COMMITTED"
         }
         return Self.ok("{}")
+    }
+
+    private func list(_ rows: [String], _ query: String) -> (Int, Data) {
+        let from = query.components(separatedBy: "cursor=").dropFirst().first.flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
+        let isLast = rows.count - from <= pageSize
+        if isLast, turns > 0 { turns -= 1 } else if isLast { return Self.ok("[\(rows.dropFirst(from).joined(separator: ","))]") }
+        let page = rows.dropFirst(from).prefix(pageSize).joined(separator: ",")
+        return (200, Data(#"{"success":true,"data":[\#(page)],"pagination":{"nextCursor":"\#(isLast ? 0 : from + pageSize)"}}"#.utf8))
     }
 
     private func create(_ json: [String: Any]) -> (Int, Data) {
