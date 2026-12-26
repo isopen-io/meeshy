@@ -7816,7 +7816,7 @@ model BloodLocationPoint {
   recordedAt DateTime
   expiresAt  DateTime
 
-  @@index([ownerId, recordedAt])
+  @@index([ownerId, recordedAt(sort: Desc)])
 }
 
 /// Le JOURNAL DES CONSULTATIONS de l'historique (#13937) : qui a lu l'historique de `observedId`
@@ -7828,7 +7828,7 @@ model BloodLocationConsultation {
   consultedAt DateTime
   expiresAt   DateTime
 
-  @@index([observedId, consultedAt])
+  @@index([observedId, consultedAt(sort: Desc)])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

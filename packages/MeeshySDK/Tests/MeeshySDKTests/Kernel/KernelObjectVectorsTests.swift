@@ -64,8 +64,8 @@ struct KernelObjectVectorsTests {
         let vectors = try Self.load()
         #expect(vectors.digests.count >= 10)
         #expect(vectors.refusedDigests.count >= 3)
-        #expect(vectors.objects.count >= 177)
-        #expect(vectors.objects.filter { $0.expected != nil }.count >= 79)
+        #expect(vectors.objects.count >= 189)
+        #expect(vectors.objects.filter { $0.expected != nil }.count >= 80)
         #expect(vectors.versions.count >= 91)
         #expect(vectors.superseded.count >= 76)
     }
