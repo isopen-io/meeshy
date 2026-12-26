@@ -32,9 +32,9 @@ export type KernelRoom = {
 
 // ── L'attente ────────────────────────────────────────────────────────────────
 
-const AWAITING = 'attente:';
 /** Une ligne gardée n'attend plus rien, quoi que porte son empreinte : une passerelle d'avant l'attente l'a validée sans l'effacer. */
-const WAITING = { state: 'PENDING', depositTokenHash: { startsWith: AWAITING } };
+const WAITING = { state: 'PENDING', depositTokenHash: { startsWith: 'attente:' } };
+const AWAITING = WAITING.depositTokenHash.startsWith;
 
 /** `hash` : l'empreinte du jeton que la ligne portera, ou son identifiant. `since` : le début de l'attente. */
 export const awaitingHash = (hash: string, since = Date.now()): string => `${AWAITING}${since}:${hash}`;
@@ -51,7 +51,7 @@ export const isAbandonedWait = (item: Waiter): boolean =>
   isAwaitingRoom(item) && !(Date.now() - Number(item.depositTokenHash!.slice(AWAITING.length).split(':')[0]) < DECIDED_WITHIN_MS);
 
 const ADMITTED = { OR: [unset('depositTokenHash'), { NOT: WAITING }] };
-const stillWaiting = () => ({ ...WAITING, depositTokenHash: { startsWith: AWAITING, gte: `${AWAITING}${Date.now() - COUNTED_FOR_MS}` } });
+const stillWaiting = () => ({ ...WAITING, depositTokenHash: { ...WAITING.depositTokenHash, gte: `${AWAITING}${Date.now() - COUNTED_FOR_MS}` } });
 /** Ce qui prend une place : l'admis, et l'attente que quelqu'un peut encore décider. */
 const counted = () => ({ OR: [...ADMITTED.OR, stillWaiting()] });
 
