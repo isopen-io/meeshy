@@ -12,11 +12,6 @@ enum KernelSetupCopy {
     static var continueLabel: String { String(localized: "kernel.setup.continue", defaultValue: "Continuer") }
     static var welcomeTitle: String { String(localized: "kernel.setup.welcome.title", defaultValue: "Un coffre que toi seul peux ouvrir") }
     static var welcomeBody: String { String(localized: "kernel.setup.welcome.body", defaultValue: "Garde tes images, vidéos, documents et musiques sans les publier.") }
-    /// Ce serveur garde aussi un message, et le lien d'une publication ou d'une communauté (#26060).
-    static var welcomeBodyKept: String {
-        String(localized: "kernel.setup.welcome.body.kept",
-               defaultValue: "Garde tes images, vidéos, documents, musiques et messages, et le lien des publications et communautés à retrouver.")
-    }
     static var kindTitle: String { String(localized: "kernel.setup.kind.title", defaultValue: "Quel type de code ?") }
     static var alphanumeric: String { String(localized: "kernel.setup.kind.alphanumeric", defaultValue: "Code alphanumérique") }
     static var alphanumericDetail: String { String(localized: "kernel.setup.kind.alphanumeric.detail", defaultValue: "Bien plus difficile à trouver.") }

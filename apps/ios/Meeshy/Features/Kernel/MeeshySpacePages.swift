@@ -14,6 +14,8 @@ struct ComposerSourcePieces {
     let remove: (String) -> Void
     /// Une scène prise dit à l'hôte le lien que le Kernel en garderait (#22820, #26059).
     var onTake: ((String, KernelPublicationMark) -> Void)? = nil
+    /// Un média de conversation pris dit de qui il vient, et de quand (#22950).
+    var onTakeFile: ((String, KernelProvenance) -> Void)? = nil
 }
 
 private struct ComposerSourcePiecesKey: EnvironmentKey {
@@ -93,13 +95,13 @@ extension EnvironmentValues {
         set { self[ComposerPanelDoorKey.self] = newValue }
     }
 
-    /// Combien l'hôte du panneau prend d'éléments (`ComposerAddPanelSeed.selection`) ; `nil` hors du panneau.
+    /// Combien l'hôte du panneau prend ENCORE d'éléments, ce qu'il tient déjà déduit ; `nil` hors du panneau.
     var composerPanelSelectionCap: Int? {
         get { self[ComposerPanelSelectionCapKey.self] }
         set { self[ComposerPanelSelectionCapKey.self] = newValue }
     }
 
-    /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
+    /// La couleur de l'hôte (la conversation, la publication qui se compose) pour ce qu'une page dessine elle-même.
     var composerPanelTint: Color? {
         get { self[ComposerPanelTintKey.self] }
         set { self[ComposerPanelTintKey.self] = newValue }
@@ -233,13 +235,12 @@ struct ComposerMeeshyWiring {
     /// **Ce que la barre sert** : la puce tenue par le panneau, dès que l'onglet Meeshy est offert ; les puces de
     /// l'espace lues de ce que la passerelle sert, seulement quand l'espace est offert.
     @MainActor
-    static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
-                    memory: GatewayCapabilityMemory = .shared) -> ComposerMeeshyWiring? {
+    static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>) -> ComposerMeeshyWiring? {
         guard offer.file || offer.sources else { return nil }
         return ComposerMeeshyWiring(
             chosen: selection.wrappedValue.meeshyChip,
             onChip: { selection.wrappedValue.meeshyChip = $0 },
-            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: memory.verdict(.mediaLibrary)) : [])
+            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: selection.wrappedValue.mediaLibraryVerdict) : [])
     }
 }
 

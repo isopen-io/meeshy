@@ -30,7 +30,16 @@ final class KernelKeepSceneTests: XCTestCase {
     func test_scene_keepsTheLinkOfItsPublication_whateverTheMediaTouched() throws {
         let second = try media("m2", type: "POST", index: 1, count: 3, mime: "video/mp4")
         XCTAssertEqual(KernelPublicationMark(second, author: "awa"),
-                       KernelPublicationMark(postId: "6b1644909fd87cfd63065160", type: "POST", author: "awa", excerpt: nil))
+                       KernelPublicationMark(postId: "6b1644909fd87cfd63065160", type: "POST", author: "awa", excerpt: nil,
+                                             date: second.origin.createdAt))
+    }
+
+    /// La copie de la story d'un autre est rangée sous moi : sa marque ne me nomme pas auteur.
+    func test_scene_copyOfAnotherOnesStory_namesNoAuthor() throws {
+        let copy = try media("m1", extraOrigin: ",\"copiesEphemeralSource\":true")
+        let mine = try media("m2", extraOrigin: ",\"copiesEphemeralSource\":false")
+        XCTAssertEqual(KernelPublicationMark(copy, author: "awa").author, "")
+        XCTAssertEqual(KernelPublicationMark(mine, author: "awa").author, "awa")
     }
 
     // MARK: - G6 : ce que la feuille montre

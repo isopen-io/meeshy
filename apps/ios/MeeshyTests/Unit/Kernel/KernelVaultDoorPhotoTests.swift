@@ -271,9 +271,7 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
             // La feuille des Réglages est une surface présentée : elle porte la racine du mouvement.
             .meeshyMotionRoot()
         case .feuille:
-            // Le compte est joué lui aussi : celui du simulateur, autre que celui du lot, refermait la feuille sans fin d'attente.
-            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: try KernelKeptVaultTests.parcel(), owner: nil), model: model,
-                            accounts: Just(nil).eraseToAnyPublisher(), onClose: {})
+            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: try KernelKeptVaultTests.parcel(), owner: nil), model: model, accounts: KernelKeptVaultTests.noAccountChange, onClose: {})
         case .dossier:
             VStack(spacing: 0) {
                 KernelHomeChipsBar(selected: .images, onShow: { _ in }, onSettings: {}, servesMessages: true)

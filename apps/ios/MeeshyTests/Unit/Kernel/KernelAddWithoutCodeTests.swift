@@ -59,6 +59,20 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         XCTAssertEqual(Set(phone.gateway.items.map(\.state)), ["DEPOSITED"])
     }
 
+    /// Le serveur clôt la session (appareils déconnectés, mot de passe changé) : aucune sortie volontaire ne passe, et les clés
+    /// s'effacent quand même, dans l'instant, écran refermé.
+    func test_sessionClosedByTheServer_erasesTheKeysOfAnOpenKernel_andClosesItsScreen() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        XCTAssertNotNil(model.masterKeyIfOpen)
+
+        phone.losses.send(())
+
+        XCTAssertNil(model.masterKeyIfOpen)
+        XCTAssertFalse(model.isOpen)
+        XCTAssertEqual(phone.around.screensClosed, 1)
+    }
+
     func test_addRightAfterCreating_beforeAnyStatusIsRead_isReadableOnASecondPhone() async throws {
         let gateway = KernelGatewayDouble(isCreated: false)
         let phone = KernelPhone(gateway)

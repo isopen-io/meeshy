@@ -48,6 +48,15 @@ final class MeeshySpaceTakingTests: XCTestCase {
         XCTAssertEqual(taking.keep, .link(mark("p1")), "le lien de la story, jamais une copie (#26059)")
     }
 
+    /// `nil` nomme l'utilisateur connecté ; « "" » ne nomme personne.
+    func test_saveRequest_copyOfAnotherOnesStory_isNotSignedWithMyName() throws {
+        let taking = MeeshySpaceTaking()
+        taking.note("scene.a", mark: KernelPublicationMark(postId: "p1", type: "STORY", author: "", excerpt: nil))
+        taking.note("scene.b", mark: mark("p2"))
+        taking.take([try file(.scene("a"), name: "a.jpg"), try file(.scene("b"), name: "b.jpg")])
+        XCTAssertEqual(taking.pieces.map(\.saveRequest.authorUsername), ["", nil])
+    }
+
     func test_exits_withoutAKernel_orAGatewayThatKeepsLinks_dropsKeep() throws {
         let taking = MeeshySpaceTaking()
         taking.note("scene.a", mark: mark("p1"))
@@ -89,6 +98,16 @@ final class MeeshySpaceTakingTests: XCTestCase {
         XCTAssertEqual(taking.exits(offersKernel: true, keepsLinks: false), [.send, .keep, .save])
         guard case .files(let requests) = taking.keep else { return XCTFail("un média de conversation se garde en fichier") }
         XCTAssertEqual(requests.count, 2)
+    }
+
+    /// #22950 — ce que la tuile disait d'un média de conversation suit son fichier.
+    func test_keep_aConversationMedia_carriesItsAuthorAndDate() throws {
+        let taking = MeeshySpaceTaking()
+        let provenance = KernelProvenance(author: "Awa", date: Date(timeIntervalSince1970: 1_000))
+        taking.note("attachment.a", provenance: provenance)
+        taking.take([try file(.attachment("a"), name: "a.jpg"), try file(.attachment("b"), name: "b.jpg")])
+        guard case .files(let requests) = taking.keep else { return XCTFail("un média de conversation se garde en fichier") }
+        XCTAssertEqual(requests.map(\.provenance), [provenance, nil])
     }
 
     func test_exits_severalSounds_dropsSave_theAlbumTakesNone() throws {

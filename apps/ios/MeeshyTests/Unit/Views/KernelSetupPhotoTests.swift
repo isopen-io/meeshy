@@ -7,6 +7,8 @@ import MeeshyUI
 
 /// Les photos du parcours de création du Kernel (#26027), sans réseau. Chaque scène se lit à trois battements, en clair et
 /// en sombre, puis sur un petit et un grand iPhone, en très grand texte, animations réduites et de droite à gauche.
+/// Hors d'une scène SwiftUI, `scenePhase` vaut « arrière-plan » et le voile de protection du Kernel floute la photo : c'est
+/// ce qui rendait floues celles de « fichier qui ne s'ouvre pas », pas un défaut de l'écran. D'où `scenePhase` posé ici.
 @MainActor
 final class KernelSetupPhotoTests: XCTestCase {
 
@@ -53,23 +55,29 @@ final class KernelSetupPhotoTests: XCTestCase {
         XCTAssertGreaterThan(image.size.width * image.size.height, 0)
     }
 
+    /// En très grand texte et dans le panneau, en clair et en sombre. Un écran neuf par photo : son modèle aurait avancé.
+    private func photographTightly<Content: View>(_ content: @autoclosure () throws -> Content, named name: String,
+                                                  panel: CGSize = raisedPanel) throws {
+        for (suffix, style) in [("", UIUserInterfaceStyle.light), ("-sombre", .dark)] {
+            try photograph(content().environment(\.dynamicTypeSize, .accessibility3), named: "\(name)-tresGrandTexte\(suffix)", style: style)
+            try photograph(content(), named: "\(name)-panneau\(suffix)", style: style, size: panel)
+        }
+    }
+
     private func setup(_ advance: (inout KernelSetupFlow) -> Void = { _ in }) throws -> some View {
         let model = KernelVaultModel(service: MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3)), opaque: nil)
         advance(&model.setupFlow)
         return KernelSetupView(model: model, onClose: {})
     }
 
-    /// Ce que ce serveur garde se fixe ici : la photo ne dépend pas de ce que le simulateur a appris.
-    private func intro(_ page: KernelIntroPage, keepsMessages: Bool = true) -> some View {
-        KernelIntroView(page: page, alertsByMail: true, finalLabel: KernelSetupCopy.createMine, onSelect: { _ in }, onContinue: {},
-                        keepsMessages: keepsMessages)
-            .padding(.top, MeeshyControlSize.tapTarget)
+    private func intro(_ page: KernelIntroPage) throws -> some View {
+        try setup { $0.showIntroPage(page) }
     }
 
     private func beats(of page: KernelIntroPage) -> [Int] {
         let count: Int
         switch page {
-        case .purpose: count = KernelPurposeScene.beats(keepsMessages: true)
+        case .purpose: count = KernelPurposeScene.beats
         case .adding: count = KernelAddingScene.beats
         case .privacy: count = KernelPrivacyScene.beats
         case .defense: count = KernelDefenseScene.failures.count
@@ -88,22 +96,29 @@ final class KernelSetupPhotoTests: XCTestCase {
         }
     }
 
-    func test_photo_intro_anOlderServer() throws {
-        for page in [KernelIntroPage.purpose, .adding] {
-            try photograph(intro(page, keepsMessages: false).environment(\.meeshyForceReduceMotion, true), named: "presentation-\(page.rawValue + 1)-ancien-serveur")
-        }
-    }
-
     func test_photo_intro_everyShape() throws {
         for page in KernelIntroPage.allCases {
             let prefix = "presentation-\(page.rawValue + 1)-\(page)"
             try photograph(intro(page).environment(\.meeshyForceReduceMotion, true), named: "\(prefix)-petit", size: Self.small)
             try photograph(intro(page).environment(\.meeshyForceReduceMotion, true), named: "\(prefix)-grand-sombre", style: .dark, size: Self.large)
-            try photograph(intro(page).environment(\.meeshyForceReduceMotion, true).environment(\.dynamicTypeSize, .accessibility3),
-                           named: "\(prefix)-tresGrandTexte")
             try photograph(intro(page).environment(\.meeshyForceReduceMotion, true).environment(\.layoutDirection, .rightToLeft),
                            named: "\(prefix)-droiteAGauche")
-            try photograph(intro(page).environment(\.meeshyForceReduceMotion, true), named: "\(prefix)-panneau", size: Self.panel)
+            try photographTightly(intro(page).environment(\.meeshyForceReduceMotion, true), named: prefix, panel: Self.panel)
+        }
+    }
+
+    /// Un serveur qui garde aussi messages, publications et communautés (#26060, #26081).
+    func test_photo_intro_withEverythingTheServerKeeps() throws {
+        for page in [KernelIntroPage.purpose, .adding] {
+            let prefix = "presentation-\(page.rawValue + 1)-\(page)-tout"
+            for (index, beat) in beats(of: page).enumerated() {
+                try photograph(intro(page).environment(\.kernelSceneBeat, beat).environment(\.kernelHoldsKept, true),
+                               named: "\(prefix)-instant\(index + 1)", style: index == 1 ? .dark : .light)
+            }
+            let still = { try self.intro(page).environment(\.meeshyForceReduceMotion, true).environment(\.kernelHoldsKept, true) }
+            try photograph(still(), named: "\(prefix)-petit", size: Self.small)
+            try photograph(still().environment(\.layoutDirection, .rightToLeft), named: "\(prefix)-droiteAGauche")
+            try photographTightly(still(), named: prefix, panel: Self.panel)
         }
     }
 
@@ -118,8 +133,7 @@ final class KernelSetupPhotoTests: XCTestCase {
         try photograph(setup(digits).environment(\.kernelSceneBeat, 8), named: "type-de-code-chiffres-sombre", style: .dark)
         try photograph(setup(start).environment(\.kernelSceneBeat, 8), named: "type-de-code-petit", size: Self.small)
         try photograph(setup(start).environment(\.kernelSceneBeat, 8), named: "type-de-code-grand-sombre", style: .dark, size: Self.large)
-        try photograph(setup(start).environment(\.meeshyForceReduceMotion, true).environment(\.dynamicTypeSize, .accessibility3),
-                       named: "type-de-code-tresGrandTexte")
+        try photographTightly(setup(start).environment(\.meeshyForceReduceMotion, true), named: "type-de-code")
         try photograph(setup(start).environment(\.meeshyForceReduceMotion, true).environment(\.layoutDirection, .rightToLeft),
                        named: "type-de-code-droiteAGauche")
     }
@@ -130,6 +144,12 @@ final class KernelSetupPhotoTests: XCTestCase {
         flow.start()
         flow.chooseKind(kind)
         flow.continueFromKind()
+    }
+
+    private static func atDigitsConfirmation(_ flow: inout KernelSetupFlow) {
+        atCode(&flow, .digits)
+        flow.draft = "482913"
+        _ = flow.submitCode(personalWords: [])
     }
 
     private static func atConsent(_ flow: inout KernelSetupFlow) {
@@ -145,13 +165,23 @@ final class KernelSetupPhotoTests: XCTestCase {
         flow.acceptConsent()
     }
 
+    private static func atFolderCode(_ flow: inout KernelSetupFlow) {
+        atCategories(&flow)
+        flow.toggle(.document)
+        flow.finishCategories()
+    }
+
     private static let steps: [(name: String, advance: (inout KernelSetupFlow) -> Void)] = [
         ("etape-2-code-vide", { atCode(&$0) }),
         ("etape-2-code-saisi", { atCode(&$0); $0.draft = "soleil42mer" }),
         ("etape-2-chiffres", { atCode(&$0, .digits) }),
         ("etape-3-confirmation-erreur", { atCode(&$0); $0.draft = "soleil42mer"; _ = $0.submitCode(personalWords: []); $0.confirm("autre") }),
+        ("etape-3-confirmation-chiffres", { atDigitsConfirmation(&$0) }),
+        ("etape-3-confirmation-chiffres-erreur", { atDigitsConfirmation(&$0); $0.confirm("482914") }),
         ("etape-4-accord", { atConsent(&$0) }),
         ("etape-5-categories", { atCategories(&$0); $0.toggle(.document) }),
+        ("etape-5-code-du-dossier", { atFolderCode(&$0) }),
+        ("etape-5-confirmation-du-dossier", { atFolderCode(&$0); _ = $0.submitCategoryCode("482913", for: .document) }),
         ("etape-6-creation", { atCategories(&$0); $0.skipCategories() }),
         ("etape-7-pret", { atCategories(&$0); $0.skipCategories(); $0.created() }),
         ("etape-8-interruption", { atCategories(&$0); $0.skipCategories(); $0.creationFailed() }),
@@ -165,13 +195,27 @@ final class KernelSetupPhotoTests: XCTestCase {
         }
     }
 
-    func test_photo_steps_everyShape() throws {
+    func test_photo_steps_smallAndRightToLeft() throws {
         for step in Self.steps {
             try photograph(still(step), named: "\(step.name)-petit", size: Self.small)
-            try photograph(still(step).environment(\.dynamicTypeSize, .accessibility3), named: "\(step.name)-tresGrandTexte")
             try photograph(still(step).environment(\.layoutDirection, .rightToLeft), named: "\(step.name)-droiteAGauche")
-            try photograph(still(step), named: "\(step.name)-panneau", size: Self.raisedPanel)
         }
+    }
+
+    func test_photo_steps_largestTextAndPanel() throws {
+        for step in Self.steps { try photographTightly(still(step), named: step.name) }
+    }
+
+    func test_steps_everyStepAfterTheIntro_hasItsPhoto() {
+        var reached = Self.steps.map { step -> KernelSetupFlow.Step in
+            var flow = KernelSetupFlow()
+            step.advance(&flow)
+            return flow.step
+        }
+        reached.append(.codeKind)
+        let expected: [KernelSetupFlow.Step] = [.codeKind, .createCode, .confirmCode, .consent, .categories, .categoryCode(.document),
+                                                .categoryConfirm(.document), .creating, .ready, .interrupted, .ownCodesPending]
+        for step in expected { XCTAssertTrue(reached.contains(step), "\(step) n'est pas photographiée") }
     }
 
     /// L'étape sans l'assistant autour : monter `KernelSetupView` sur `.creating` lancerait la création.

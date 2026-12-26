@@ -211,6 +211,7 @@ struct KernelSetupCreating: View {
 /// « Ajouter au Kernel » des autres navigations, jamais une porte vers la
 /// pellicule ou l'app Fichiers depuis le Kernel).
 struct KernelSetupReady: View {
+    @Environment(\.kernelHoldsKept) private var holdsKept
     let ownCount: Int
     let onOpen: () -> Void
 
@@ -225,7 +226,7 @@ struct KernelSetupReady: View {
                         .map { MeeshyNoteItem(systemImage: "checkmark.circle.fill", text: $0) }, kind: .ok)
                         .padding(MeeshySpacing.lg)
                 }
-                MeeshyNote(KernelIntroCopy.body(.adding, alertsByMail: false), lead: .systemImage(MessageActionVerb.keepInKernel.symbol))
+                MeeshyNote(KernelIntroCopy.body(.adding, alertsByMail: false, keepsMessages: holdsKept), lead: .systemImage(MessageActionVerb.keepInKernel.symbol))
             }
         }
     }

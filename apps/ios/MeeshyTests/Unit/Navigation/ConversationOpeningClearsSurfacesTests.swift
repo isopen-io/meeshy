@@ -565,7 +565,7 @@ final class ConversationOpeningClearsSurfacesTests: XCTestCase {
 
     private let target = "0000000000000000000000d1"
 
-    private func makeConsumer(_ router: Router, _ id: String, loaded: Bool = true, loadAround: @escaping (String) async -> Void = { _ in },
+    private func makeConsumer(_ router: Router, _ id: String, loaded: Bool = true, loadAround: @escaping @MainActor (String) async -> Void = { _ in },
                               scrollTo: @escaping (String) -> Void) -> ConversationHighlightConsumer {
         ConversationHighlightConsumer(router: router, conversationId: id, isLoaded: { _ in loaded }, loadAround: loadAround, scrollTo: scrollTo)
     }

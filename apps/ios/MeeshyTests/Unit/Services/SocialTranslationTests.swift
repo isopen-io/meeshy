@@ -28,7 +28,7 @@ final class SocialTranslationTests: XCTestCase {
         let service = MockTranslationRequestsService()
         let center = TranslationRequestCenter.isolated(service: service)
         let socket = MockSocialSocket()
-        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr")
+        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         let sut = SocialTranslation(
             center: center, store: TranslationDisplayStore(suiteName: "meeshy.tests.social-translation.\(UUID().uuidString)"), socket: socket, reader: { signedIn ? reader : nil }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }
         )

@@ -12,8 +12,6 @@ struct KernelIntroView: View {
     let finalLabel: String
     let onSelect: (KernelIntroPage) -> Void
     let onContinue: () -> Void
-    /// Ce serveur garde les messages et les liens : la présentation ne les annonce que dans ce cas.
-    var keepsMessages = KernelKeptAvailability.shared.verdict() == .served
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -23,7 +21,7 @@ struct KernelIntroView: View {
         VStack(spacing: MeeshySpacing.md) {
             TabView(selection: Binding(get: { page }, set: { onSelect($0) })) {
                 ForEach(KernelIntroPage.allCases) { item in
-                    KernelIntroPageView(page: item, isCurrent: item == page, alertsByMail: alertsByMail, keepsMessages: keepsMessages).tag(item)
+                    KernelIntroPageView(page: item, isCurrent: item == page, alertsByMail: alertsByMail).tag(item)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -69,7 +67,7 @@ struct KernelIntroPageView: View {
     let page: KernelIntroPage
     let isCurrent: Bool
     let alertsByMail: Bool
-    let keepsMessages: Bool
+    @Environment(\.kernelHoldsKept) private var holdsKept
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
 
@@ -95,7 +93,7 @@ struct KernelIntroPageView: View {
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: scheme == .dark))
                     .accessibilityAddTraits(.isHeader)
-                Text(sentence)
+                Text(KernelIntroCopy.body(page, alertsByMail: alertsByMail, keepsMessages: holdsKept))
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize))
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
             }
@@ -113,10 +111,10 @@ struct KernelIntroPageView: View {
                 .font(MeeshyFont.relative(MeeshyFont.displaySize, weight: .bold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: scheme == .dark))
                 .accessibilityAddTraits(.isHeader)
-            Text(sentence)
+            Text(KernelIntroCopy.body(page, alertsByMail: alertsByMail, keepsMessages: holdsKept))
                 .font(MeeshyFont.relative(MeeshyFont.headlineSize))
                 .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
-            if page == .adding, height >= KernelIntroLayout.roomyHeight { KernelIntroKinds(rows: kinds) }
+            if page == .adding, height >= KernelIntroLayout.roomyHeight { KernelIntroKinds() }
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.center)
@@ -127,18 +125,13 @@ struct KernelIntroPageView: View {
     }
 
     private func sceneHeight(in height: CGFloat) -> CGFloat {
-        KernelIntroLayout.sceneHeight(in: height, isAccessibilitySize: typeSize.isAccessibilitySize, kindRows: page == .adding ? kinds.count : 0)
+        KernelIntroLayout.sceneHeight(in: height, isAccessibilitySize: typeSize.isAccessibilitySize,
+                                      kindsRows: page == .adding ? (holdsKept ? 2 : 1) : 0)
     }
-
-    private var kinds: [[KernelIntroKind]] { KernelIntroKind.rows(keepsMessages: keepsMessages) }
-    private var sentence: String { KernelIntroCopy.body(page, alertsByMail: alertsByMail, keepsMessages: keepsMessages) }
 
     @ViewBuilder private var scene: some View {
         switch page {
-        case .purpose:
-            KernelScenePlayer(beats: KernelPurposeScene.beats(keepsMessages: keepsMessages), isCurrent: isCurrent) {
-                KernelPurposeScene(beat: $0, keepsMessages: keepsMessages)
-            }
+        case .purpose: KernelScenePlayer(beats: KernelPurposeScene.beats, isCurrent: isCurrent) { KernelPurposeScene(beat: $0) }
         case .adding: KernelScenePlayer(beats: KernelAddingScene.beats, isCurrent: isCurrent) { KernelAddingScene(beat: $0) }
         case .privacy: KernelScenePlayer(beats: KernelPrivacyScene.beats, isCurrent: isCurrent) { KernelPrivacyScene(beat: $0) }
         case .defense:
@@ -153,21 +146,22 @@ struct KernelIntroPageView: View {
 nonisolated enum KernelIntroLayout {
     static let readingWidth: CGFloat = 520
     static let roomyHeight: CGFloat = 480
+    static let kindsRowHeight: CGFloat = 76
 
     static func isCompact(height: CGFloat, isAccessibilitySize: Bool) -> Bool { height < 300 && !isAccessibilitySize }
 
-    static func sceneHeight(in height: CGFloat, isAccessibilitySize: Bool, kindRows: Int) -> CGFloat {
+    /// La seconde rangée de sortes prend sa place à la scène.
+    static func sceneHeight(in height: CGFloat, isAccessibilitySize: Bool, kindsRows: Int) -> CGFloat {
         guard !isAccessibilitySize else { return 170 }
-        let share = height * (height < roomyHeight ? 0.52 : [0.52, 0.44, 0.36][min(kindRows, 2)])
-        // Deux rangées de tuiles, titre et phrase prennent 360 points : sur un petit iPhone, le dessin leur cède la place.
-        let room = kindRows > 1 && height >= roomyHeight ? height - 360 : share
-        return min(max(min(share, room), 130), 380)
+        let rows = height >= roomyHeight ? kindsRows : 0
+        let share = height * (rows > 0 ? 0.44 : 0.52) - CGFloat(max(0, rows - 1)) * kindsRowHeight
+        return min(max(share, 130), 380)
     }
 }
 
 /// Les sortes de contenu, telles que le Kernel les range.
 private struct KernelIntroKinds: View {
-    let rows: [[KernelIntroKind]]
+    @Environment(\.kernelHoldsKept) private var holdsKept
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
 
@@ -175,18 +169,27 @@ private struct KernelIntroKinds: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.sm))
             : AnyLayout(HStackLayout(alignment: .top, spacing: MeeshySpacing.sm))
-        VStack(spacing: MeeshySpacing.md) {
-            ForEach(rows, id: \.self) { row in
-                layout { ForEach(row) { tile($0) } }
+        VStack(spacing: MeeshySpacing.sm) {
+            layout {
+                ForEach(KernelCategory.allCases) { category in
+                    kind(KernelCategoryLabel.title(category), icon: KernelCategoryLabel.icon(category), tint: KernelCategoryLabel.tint(category))
+                }
+            }
+            if holdsKept {
+                layout {
+                    ForEach(KernelKeptShelf.Folder.allCases, id: \.self) { folder in
+                        kind(KernelIntroCopy.kept(folder), icon: KernelKeptLabel.icon(folder), tint: KernelKeptLabel.tint(folder))
+                    }
+                }
             }
         }
         .padding(.top, MeeshySpacing.xs)
     }
 
-    private func tile(_ kind: KernelIntroKind) -> some View {
+    private func kind(_ title: String, icon: String, tint: Color) -> some View {
         VStack(spacing: MeeshySpacing.xsPlus) {
-            MeeshyMedallion(systemImage: kind.symbol, tint: kind.tint, shape: .squircle, size: .s44, label: nil)
-            Text(kind.title)
+            MeeshyMedallion(systemImage: icon, tint: tint, shape: .squircle, size: .s44, label: nil)
+            Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                 .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
         }

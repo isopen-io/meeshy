@@ -654,7 +654,7 @@ final class KernelVaultModelTests: XCTestCase {
         thumbnails.store(image, for: "kept")
         thumbnails.store(image, for: "gone")
 
-        await model.delete(try Self.entry(id: "gone"))
+        _ = await model.deletes(try Self.entry(id: "gone"))
 
         XCTAssertNotNil(thumbnails.image(for: "kept"))
         XCTAssertNil(thumbnails.image(for: "gone"))
@@ -673,7 +673,7 @@ final class KernelVaultModelTests: XCTestCase {
 
         let listing = Task { await model.loadEntries(.image) }
         await service.untilWaiting(at: .items)
-        let deleting = Task { await model.delete(gone) }
+        let deleting = Task { await model.deletes(gone) }
         var waiting = 0
         for _ in 0..<200 where waiting < 2 {
             waiting = await service.waiting(at: .items)
@@ -687,7 +687,7 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertNil(thumbnails.image(for: "gone"))
         await service.serve(rows: [kept])
         await service.release(.items)
-        await deleting.value
+        _ = await deleting.value
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
     }
 

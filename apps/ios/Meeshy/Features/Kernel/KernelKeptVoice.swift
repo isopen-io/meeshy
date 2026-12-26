@@ -141,6 +141,49 @@ struct KernelKeptVoiceView: View {
     }
 }
 
+/// **Lire un son depuis sa ligne** (#22774) : ses octets viennent en mémoire au premier toucher, un seul son joue à la
+/// fois, et il se tait dès que la ligne s'en va : défilée, en sélection, ou le Kernel quitté.
+struct KernelSoundButton: View {
+    let bytes: @MainActor (@escaping @MainActor (Double) -> Void) async throws -> Data
+    @StateObject private var voice = KernelKeptVoice()
+    @State private var transfer: MeeshyMediaTransferState = .ready
+    @State private var reading: Task<Void, Never>?
+
+    var body: some View {
+        MeeshyMediaTransferControl(state: transfer, isPlayable: true, isPlaying: voice.isPlaying,
+                                   onPlay: { toggle() }, onRetry: { toggle() }, onCancel: { silence() })
+            .onDisappear { silence() }
+    }
+
+    private func toggle() {
+        if voice.isLoaded { return voice.toggle() }
+        transfer = .downloading(progress: nil)
+        reading = Task {
+            do {
+                let data = try await bytes { if reading != nil { transfer = .downloading(progress: $0) } }
+                guard !Task.isCancelled else { return }
+                guard voice.load(data) else {
+                    voice.unload()
+                    transfer = .failed
+                    return
+                }
+                transfer = .ready
+                voice.play()
+            } catch {
+                guard !Task.isCancelled else { return }
+                transfer = .failed
+            }
+        }
+    }
+
+    private func silence() {
+        reading?.cancel()
+        reading = nil
+        voice.unload()
+        transfer = .ready
+    }
+}
+
 /// La transcription servie et la piste qui la dit.
 struct KernelKeptTranscriptChoice: Equatable {
     let text: String?

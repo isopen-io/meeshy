@@ -15,7 +15,6 @@ struct ComposerPanelGrabHandle: View {
 
     var body: some View {
         capsule
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stage.library?.morph.measure(header: $0) }
             // Bande tactile confortable : 4 pt de haut ne s'attrapent pas.
             .contentShape(Rectangle().inset(by: -12))
             .meeshyPanelHandle(motion.handle)
@@ -30,7 +29,7 @@ struct ComposerPanelGrabHandle: View {
             .frame(maxWidth: .infinity)
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.panelHandle", defaultValue: "Poignée du panneau", bundle: .main))
-            .accessibilityValue(Self.spokenDetent(stage.detent, tabTitle: stage.grown.title))
+            .accessibilityValue(Self.spokenDetent(stage.detent, tabTitle: stage.grownTitle))
             // VoiceOver ne peut pas produire le glissé : il monte et descend d'une détente.
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -51,16 +50,6 @@ struct ComposerPanelGrabHandle: View {
     }
 }
 
-/// Ce que la poignée sait de la photothèque que la Galerie devient : son état, l'hôte qui la sert, la sélection de la
-/// grille qui y paraît cochée.
-struct ComposerPanelLibrary {
-    let morph: ComposerLibraryMorph
-    let source: ComposerInlineLibrary
-    let selection: [String]
-
-    @MainActor func mount() { morph.mount(source, selection: selection) }
-}
-
 /// **Le doigt sur la poignée, hors de la barre** (#22694). À 120 Hz, chaque
 /// image du glissé écrit ici ; la barre (2 400 lignes) et le panneau, dont le
 /// pager rejoue le constructeur de chaque onglet, ne se réévaluent pas. Seul
@@ -68,12 +57,20 @@ struct ComposerPanelLibrary {
 @MainActor
 final class ComposerPanelDrag: ObservableObject {
     @Published var track = ComposerPanelHandleTrack()
-    /// La photothèque que la Galerie devient (#26142), portée par le même doigt.
-    let library = ComposerLibraryMorph()
+    /// La forme d'avant le plein écran, hauteur comprise : redescendre y ramène.
+    private(set) var origin = ComposerPanelDetent.medium
+    private(set) var originTrack = ComposerPanelHandleTrack()
     /// Le doigt a lancé un changement de forme : il n'agit plus jusqu'au prochain toucher (#26178).
     var isLaunched = false
 
     nonisolated deinit {}
+
+    func remember(leaving detent: ComposerPanelDetent) {
+        guard detent != .whole else { return }
+        origin = detent
+        originTrack = track
+        originTrack.interrupt()
+    }
 }
 
 /// La hauteur du panneau : celle de sa détente, sous le doigt pendant le

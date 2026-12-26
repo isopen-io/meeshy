@@ -29,6 +29,7 @@ const PARTICIPANT_ID = '507f1f77bcf86cd799439033';
 const WITNESS_ID = '507f1f77bcf86cd799439044';
 /** Participant entré par lien de partage : aucune ligne `User` derrière lui. */
 const ANON_PARTICIPANT_ID = '507f1f77bcf86cd799439055';
+const STAFF_ID = '507f1f77bcf86cd799439066';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -57,6 +58,8 @@ function makePrisma(overrides: Record<string, any> = {}) {
       count: jest.fn<any>().mockResolvedValue(0),
       ...(overrides.participant ?? {}),
     },
+    // L'équipe de la plateforme, à qui l'effectif entier est dû quel que soit son rang dans le groupe.
+    user: { findMany: jest.fn<any>().mockResolvedValue([{ id: STAFF_ID, role: 'MODERATOR' }]) },
     notification: {
       // La trace des promotions, que la succession du créateur (#4058) lit
       // pour dater le rang d'administrateur. Vide par défaut : la règle
@@ -426,12 +429,12 @@ describe('POST /conversations/:id/leave — l\'effectif ENTIER pour l\'admin du 
             displayName: 'Alice',
           }),
           findMany: jest.fn<any>().mockResolvedValue([
-            { id: 'p-admin', userId: WITNESS_ID, role: 'admin', user: { role: 'USER' } },
-            ...Array.from({ length: 249 }, (_, i) => ({
+            { id: 'p-admin', userId: WITNESS_ID, role: 'admin' },
+            { id: 'p-staff', userId: STAFF_ID, role: 'member' },
+            ...Array.from({ length: 248 }, (_, i) => ({
               id: `p-big-${i}`,
               userId: null,
               role: 'member',
-              user: null,
             })),
           ]),
           update: jest.fn<any>().mockResolvedValue({}),
@@ -455,13 +458,13 @@ describe('POST /conversations/:id/leave — l\'effectif ENTIER pour l\'admin du 
     expect(delivered.get(`user:${WITNESS_ID}`).memberCountCapped).toBeUndefined();
   });
 
-  it('demande le rôle de conversation ET le rôle plateforme des restants', () => {
+  // #26473 — le rôle de plateforme se lit dans la liste de l'équipe : le demander par la relation cherchait chaque compte.
+  it('sert 250 à un modérateur de la plateforme, sans charger le compte de chaque membre', () => {
+    const delivered = roomDeliveries(socket.mockIo._sendsFor('conversation:participant-left'));
+    expect(delivered.get(`user:${STAFF_ID}`)).toMatchObject({ memberCount: 250 });
+    expect(delivered.get(`user:${STAFF_ID}`).memberCountCapped).toBeUndefined();
+
     const select = (prisma.participant.findMany as jest.MockedFunction<any>).mock.calls[0][0].select;
-    expect(select).toMatchObject({
-      id: true,
-      userId: true,
-      role: true,
-      user: { select: { role: true } },
-    });
+    expect(select).toEqual({ id: true, userId: true, role: true });
   });
 });

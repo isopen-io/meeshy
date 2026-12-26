@@ -23,7 +23,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// une langue (composer, réponse, document légal) et le disent.
     private static let compositionSites = [
         // Les stories en sont sorties : ce qui s'enregistre ou s'exporte porte ce que l'écran MONTRE (#26318).
-        "Main/Services/MoodSpotlight/MoodReplySender.swift", "Main/Services/NotificationActionHandler.swift",
+        // Les réponses à une humeur et à une notification aussi : elles partent dans la langue de l'interface (#26317).
         "Main/Views/ConversationView.swift", "Call/Views/CallDeclineSheet.swift",
         "Settings/Views/PrivacyPolicyView.swift", "Settings/Views/TermsOfServiceView.swift",
     ]
@@ -125,6 +125,9 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         "Main/Views/Bubble/CatalogueStickerArtwork.swift", "Main/Views/CommentAttachmentIntake.swift",
         "Main/Views/CommentStickerFace.swift", "Main/Views/ConversationListView.swift",
         "Main/Services/SocialTranslation.swift",
+        // N'affiche rien : lit d'avance le VISUEL d'un sticker sous la clé (référence, prisme) que la bulle et le
+        // commentaire relisent par cette même descente ; par `displayed`, vide par défaut, ils ne le retrouveraient pas (#26351).
+        "Main/Views/StickerRefWarmUp.swift",
     ]
 
     func test_whatIsDisplayed_goesThroughTheDisplayGate() throws {

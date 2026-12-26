@@ -280,6 +280,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
   // protection). Jamais la relation `sender` : un lien partagé ne nomme pas son auteur.
   'relations/sharedLinks.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #26473 — « En commun », pièces : les seuls ids des messages de la portée.
+  'relations/sharedMedia.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #25120 — mode fantôme : qui a répondu en message à une story lève son silence. Le scalaire
   // `senderId`, puis le `Participant` par son id ; jamais la relation `sender`.
   'traces/storyViewTrace.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

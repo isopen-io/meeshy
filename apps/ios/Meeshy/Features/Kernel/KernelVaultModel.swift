@@ -374,8 +374,9 @@ final class KernelVaultModel: ObservableObject {
 
     /// `warmsRecents` (#23671, #23824) : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se
     /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
-    /// `forKeeping` : le code ne sert qu'à garder.
-    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false) async -> UnlockOutcome {
+    /// `forKeeping` : le code ne sert qu'à garder. `accepted` : appelé quand la porte s'entrouvre.
+    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false,
+                accepted: () -> Void = {}) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         guard !isAway, category == nil || !isReduced else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
@@ -400,7 +401,10 @@ final class KernelVaultModel: ObservableObject {
             try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
             convertDeposits(forKeeping: forKeeping)
             let holdsTheKey = category.map { openedCategories.contains($0) } ?? (masterKey != nil)
-            if holdsTheKey { door = .ajar }
+            if holdsTheKey {
+                door = .ajar
+                accepted()
+            }
             if warmsRecents {
                 await decodeEverything(firstPagesOnly: true) { [weak self] done, total in
                     guard let self, self.epoch == startedAt else { return }
@@ -601,6 +605,8 @@ final class KernelVaultModel: ObservableObject {
 
     func session() throws -> String {
         guard let token = sessionToken, let until = sessionExpiresAt, until > Date() else {
+            // Échue à l'horloge : personne d'autre ne relira l'état, l'écran resterait en chargement.
+            if sessionToken != nil { Task { await refresh() } }
             forgetKeys(.sessionEnded)
             throw KernelServiceError.sessionRequired
         }
