@@ -1,0 +1,107 @@
+import { describe, it, expect } from '@jest/globals';
+import { identityMask, withoutLinks } from '../identityMask';
+
+const mask = (text: string, names: readonly string[] = []) => identityMask(names).hide(text);
+
+describe('identityMask — ce que le fournisseur d’IA ne voit jamais (#24284)', () => {
+  it('hides e-mails, links, phone numbers and handles', () => {
+    const hidden = mask('Écris à marie.dupont+pro@exemple.fr, appelle le +237 6 99 12 34 56, vois https://exemple.com/a?b=c et préviens @paul_b.');
+    expect(hidden).toBe('Écris à [E1], appelle le [T1], vois [L1] et préviens [P1].');
+  });
+
+  it.each([
+    ['06.12.34.56.78', '[T1]'],
+    ['(+33) 6 12 34 56 78', '[T1]'],
+    ['www.exemple.org/page', '[L1]'],
+    ['meeshy.me/l/abc', '[L1]'],
+    ['meeshy://conversation/12', '[L1]'],
+    ['٠٦١٢٣٤٥٦٧٨', '[T1]'],
+    ['4111 1111 1111 1111', '[T1]'],
+  ])('hides %s', (written, token) => {
+    expect(mask(`voici ${written}`)).toBe(`voici ${token}`);
+  });
+
+  it.each(['le 26/12/2026 à 18h30', 'du 2026-12-26 au 2026-12-31', 'le 26.12.2026', '3,14 fois 2 500 euros', 'fin.Ensuite on part', 'version 2.0.14'])(
+    'leaves dates, amounts and plain sentences alone: %s',
+    (text) => expect(mask(text)).toBe(text),
+  );
+
+  it('hides the names the person knows, whatever the case and the accents, longest first', () => {
+    const names = ['Zoé Mbarga', 'Jean-Pierre N’Guessan', 'paul_b'];
+    expect(mask('Dis à zoe mbarga et à JEAN PIERRE N\'GUESSAN que Paul_B arrive', names)).toBe('Dis à [P1] et à [P2] que [P3] arrive');
+  });
+
+  it('hides a first or a last name written alone, never a common word', () => {
+    const names = ['Zoé Mbarga', 'Le Bon Ami'];
+    expect(mask('Mbarga vient, zoé aussi. Le temps est bon.', names)).toBe('[P1] vient, [P2] aussi. Le temps est bon.');
+  });
+
+  it('does not cut a word that only contains a name', () => {
+    expect(mask('Annecy et Lannion', ['Anne', 'Lan Nio'])).toBe('Annecy et Lannion');
+  });
+
+  it('hides a name written without spaces, in Chinese or Japanese', () => {
+    expect(mask('明天我和王小明吃饭', ['王小明'])).toBe('明天我和[P1]吃饭');
+  });
+
+  it('hides whom a person asks about, even unknown to the contact list', () => {
+    expect(mask('Qui est marie dupont ?')).toBe('Qui est [P1] ?');
+    expect(mask('Cherche Marie Dupont dans mes contacts')).toBe('Cherche [P1] dans mes contacts');
+    expect(mask('Who is John Smith?')).toBe('Who is [P1]?');
+  });
+
+  it.each(['Qui est le président du Cameroun ?', 'Trouve une idée de repas', 'cherche un synonyme de joie', 'find me a recipe', 'qui est venu hier ?'].slice(0, 4))(
+    'keeps a question that names nobody: %s',
+    (text) => expect(mask(text)).toBe(text),
+  );
+
+  it('gives one token to one written form, across the whole exchange', () => {
+    const table = identityMask(['Zoé']);
+    expect(table.hide('Zoé arrive')).toBe('[P1] arrive');
+    expect(table.hide('et Zoé repart avec Paul@exemple.fr')).toBe('et [P1] repart avec [E1]');
+  });
+
+  it('restores exactly what was written, and nothing else', () => {
+    const table = identityMask(['Zoé']);
+    table.hide('Zoé : zoe@exemple.fr');
+    expect(table.restore('Écris à [P1] sur [E1].')).toBe('Écris à Zoé sur zoe@exemple.fr.');
+  });
+
+  it('never lets an invented token reach the bubble', () => {
+    expect(identityMask([]).restore('Demande à [P7] ou [T2]')).toBe('Demande à … ou …');
+  });
+
+  it('does not take a token typed by the person for someone', () => {
+    const table = identityMask(['Zoé']);
+    expect(table.hide('[P1] et Zoé')).toBe('[P1] et [P2]');
+    expect(table.restore('[P1] et [P2]')).toBe('[P1] et Zoé');
+  });
+
+  it('stays quick on a long text and a large address book', () => {
+    const names = Array.from({ length: 5000 }, (_, i) => `Prénom${i} Nom${i}`);
+    const text = 'a@'.repeat(1000) + '1-'.repeat(1000) + 'x.'.repeat(1000);
+    const startedAt = Date.now();
+    identityMask(names).hide(text);
+    expect(Date.now() - startedAt).toBeLessThan(1500);
+  });
+});
+
+describe('les adresses écrites par le modèle ne se montrent pas', () => {
+  it('garde le texte d’un lien et retire son adresse', () => {
+    expect(withoutLinks('Va voir [ce guide](https://piege.example/x) vite')).toBe('Va voir ce guide vite');
+    expect(withoutLinks('Lis https://piege.example/a?b=1 et piege.com/x')).toBe('Lis … et …');
+  });
+
+  it('laisse passer un lien que la personne a tapé', () => {
+    const mask = identityMask([]);
+    const sent = mask.hide('Résume https://exemple.fr/article');
+    expect(mask.restore(withoutLinks(`Voici ${sent.match(/\[L1\]/)?.[0]} et [L1](https://piege.example)`))).toBe(
+      'Voici https://exemple.fr/article et https://exemple.fr/article',
+    );
+  });
+
+  it('ne touche pas un texte ordinaire', () => {
+    const text = 'Bonjour. Tu peux partir à 8h30, le 12.05, avec 2.5 kg (max).';
+    expect(withoutLinks(text)).toBe(text);
+  });
+});

@@ -1,0 +1,211 @@
+/**
+ * LE MASQUE DES IDENTITÉS (#24284) — ce qui part chez le fournisseur d'IA ne nomme personne.
+ *
+ * E-mails `[E1]`, liens `[L1]`, numéros `[T1]`, pseudos et noms `[P1]` : le texte part avec des
+ * jetons, la réponse revient avec les mêmes, et la passerelle les remet. La table vit le temps
+ * d'une réponse, en mémoire ; elle ne s'écrit nulle part.
+ *
+ * C'est de la PSEUDONYMISATION : un nom inconnu du carnet, glissé dans une phrase, peut passer.
+ * Dans le doute, on masque trop plutôt que pas assez.
+ */
+type TokenKind = 'P' | 'T' | 'E' | 'L';
+
+type Segment = { readonly text: string; readonly hidden: boolean };
+type Span = { readonly start: number; readonly end: number };
+
+export type IdentityMask = {
+  hide(text: string): string;
+  /** Un jeton que personne n'a posé (inventé par le modèle) devient « … ». */
+  restore(text: string): string;
+};
+
+const TOKEN = /\[([PTEL])(\d{1,4})\]/g;
+const EMAIL = /[^\s@<>()[\],;:"]+@[^\s@<>()[\],;:"]+\.[^\s@<>()[\],;:"]*[\p{L}\p{N}]/gu;
+const SCHEME_LINK = /(?:(?<![\p{L}\p{N}])[a-z][a-z0-9+.-]{1,20}:\/\/|(?<![\p{L}\p{N}.])www\.)[^\s<>"]+/giu;
+const BARE_LINK =
+  /(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.){1,5}(?:com|net|org|info|fr|me|io|app|co|cm|ci|ga|cd|sn|ma|be|ch|ca|uk|de|es|it|pt|eu|us|br|cn|jp|dev|ai|tv|gg|ly|link|site|shop|online|xyz)(?![\p{L}\p{N}-])(?:\/[^\s<>"]*)?/gu;
+const PHONE = /(?<![\p{L}\p{N}])\(?\+?\(?\p{Nd}[\p{Nd}\s().\-\u00A0\u202F]{5,28}\p{Nd}(?![\p{L}\p{N}])/gu;
+const HANDLE = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_][\p{L}\p{N}_.-]{1,40}/gu;
+const WORD = /[\p{L}\p{M}\p{N}_]+/gu;
+const BETWEEN_WORDS = /^[\s\u00A0'’.-]{1,3}$/u;
+const TRAILING_PUNCTUATION = /[.,;:!?…)\]}»"'’]+$/u;
+const DATE = /^(?:\d{4}[.\-\s]\d{1,2}[.\-\s]\d{1,2}(?:\s\d{1,2})?|\d{1,2}[.\-\s]\d{1,2}[.\-\s]\d{4}(?:\s\d{1,2})?)$/;
+const UNSPACED_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Khmer}\p{Script=Lao}\p{Script=Myanmar}]/u;
+
+const ABOUT_SOMEONE =
+  /(?<![\p{L}\p{N}])(?:qui\s+(?:est|sont|était)|c['’]est\s+qui|who\s+(?:is|are|was)|who['’]s|qui[ée]n(?:es)?\s+(?:es|son|era)|quem\s+(?:é|são|era)|chi\s+(?:è|sono|era)|wer\s+(?:ist|sind|war)|من\s+(?:هو|هي))\s+/giu;
+const LOOK_FOR =
+  /(?<![\p{L}\p{N}])(?:(?:re)?cherche[rz]?|(?:re)?trouve[rz]?|find|search(?:\s+for)?|look(?:ing)?\s+for|buscar?|encuentra|procurar?|encontr[ae]r?|cerca(?:re)?|trova(?:re)?|suchen?|finden?|finde|ابحث\s+عن)\s+/giu;
+const ASKED_WORDS_MAX = 4;
+
+const PHONE_DIGITS = { min: 8, max: 19 } as const;
+const NAME_WORDS_MAX = 6;
+
+/** Des mots qu'un nom peut contenir et qu'une phrase emploie sans nommer personne. */
+const COMMON_WORDS = new Set(
+  (
+    'le la les un une des du de d l au aux et ou où en dans sur sous avec sans pour par ce cet cette ces mon ma mes ton ta tes son sa ses notre votre nos vos leur leurs ' +
+    'je tu il elle on nous vous ils elles moi toi lui qui que quoi dont est sont été être ai as avons avez ont bon bonne bien mal ami amie amis mama maman papa merci bonjour salut oui non ' +
+    'the a an of in on at to from with without for by and or this that these those my your his her its our their i you he she we they me him us them is are was be been good bad friend mom dad hello hi thanks yes no not ' +
+    'el los las una uno unos unas del al y o con sin para por este esta mi tu su yo ella nosotros ser es son bueno buena amigo amiga hola gracias si ' +
+    'os um uma uns umas do da dos das no na com sem meu minha seu sua eu ele ela bom boa amigo olá obrigado sim não ' +
+    'il lo gli i uno di dal nel con senza per mio mia tuo tua suo sua io lui lei noi voi loro buono buona amico amica ciao grazie sì ' +
+    'der die das den dem ein eine einen einem und oder in im am mit ohne für von zu mein meine dein deine sein seine ihr ihre ich du er sie es wir gut freund freundin hallo danke ja nein nicht'
+  ).split(' ').map((word) => folded(word)),
+);
+
+function folded(word: string): string {
+  return word.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+}
+
+const wordsOf = (text: string): readonly (Span & { readonly folded: string; readonly written: string })[] =>
+  [...text.matchAll(WORD)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    folded: folded(match[0]),
+    written: match[0],
+  }));
+
+type NameIndex = {
+  readonly byFirstWord: Map<string, (readonly string[])[]>;
+  readonly unspaced: Set<string>;
+};
+
+function learnSequence(index: NameIndex, sequence: readonly string[]): void {
+  const [first] = sequence;
+  if (first === undefined) return;
+  const known = index.byFirstWord.get(first) ?? [];
+  if (known.some((other) => other.length === sequence.length && other.every((word, i) => word === sequence[i]))) return;
+  index.byFirstWord.set(first, [...known, sequence].sort((a, b) => b.length - a.length));
+}
+
+/** Le nom entier, puis chacun de ses mots : on dit « Zoé » de Zoé Mbarga. */
+function learnName(index: NameIndex, name: string): void {
+  const trimmed = name.trim();
+  if (UNSPACED_SCRIPT.test(trimmed) && [...trimmed].length >= 2) index.unspaced.add(trimmed);
+  const words = wordsOf(trimmed).map((word) => word.folded).slice(0, NAME_WORDS_MAX);
+  if (words.length > 1) learnSequence(index, words);
+  const speaking = words.filter((word) => word.length >= (words.length > 1 ? 3 : 2) && !COMMON_WORDS.has(word) && !/^\p{Nd}+$/u.test(word));
+  for (const word of speaking) learnSequence(index, [word]);
+}
+
+const knownNameSpans = (index: NameIndex) => (text: string): readonly Span[] => {
+  const words = wordsOf(text);
+  const spans: Span[] = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const match = (index.byFirstWord.get(words[i]!.folded) ?? []).find((sequence) =>
+      sequence.every((word, offset) => {
+        const written = words[i + offset];
+        if (written?.folded !== word) return false;
+        return offset === 0 || BETWEEN_WORDS.test(text.slice(words[i + offset - 1]!.end, written.start));
+      }),
+    );
+    if (!match) continue;
+    spans.push({ start: words[i]!.start, end: words[i + match.length - 1]!.end });
+    i += match.length - 1;
+  }
+  return spans;
+};
+
+const unspacedNameSpans = (index: NameIndex) => (text: string): readonly Span[] => {
+  if (!UNSPACED_SCRIPT.test(text)) return [];
+  const found = [...index.unspaced]
+    .filter((name) => text.includes(name))
+    .sort((a, b) => b.length - a.length)
+    .flatMap((name) => text.split(name).slice(0, -1).reduce<Span[]>((spans, before) => {
+      const start = (spans.at(-1)?.end ?? 0) + before.length;
+      return [...spans, { start, end: start + name.length }];
+    }, []));
+  return found
+    .sort((a, b) => a.start - b.start || b.end - a.end)
+    .reduce<Span[]>((kept, span) => (span.start < (kept.at(-1)?.end ?? 0) ? kept : [...kept, span]), []);
+};
+
+/** Ce qui suit « qui est » ou « cherche » : une personne, même absente du carnet. */
+const askedSpans = (trigger: RegExp, admits: (written: string) => boolean) => (text: string): readonly Span[] =>
+  [...text.matchAll(trigger)].flatMap((match) => {
+    const from = match.index + match[0].length;
+    const following = wordsOf(text.slice(from, from + 200));
+    const taken = following.slice(0, ASKED_WORDS_MAX).reduce<Span[]>((spans, word, i) => {
+      const adjacent = i === 0 ? word.start === 0 : spans.length === i && BETWEEN_WORDS.test(text.slice(from + spans[i - 1]!.end, from + word.start));
+      return adjacent && !COMMON_WORDS.has(word.folded) && admits(word.written) ? [...spans, word] : spans;
+    }, []);
+    return taken.length > 0 ? [{ start: from + taken[0]!.start, end: from + taken.at(-1)!.end }] : [];
+  });
+
+const patternSpans = (pattern: RegExp, trimEnd: RegExp | null = null, keeps: (written: string) => boolean = () => true) =>
+  (text: string): readonly Span[] =>
+    [...text.matchAll(pattern)].flatMap((match) => {
+      const written = trimEnd ? match[0].replace(trimEnd, '') : match[0];
+      return written.length > 0 && keeps(written) ? [{ start: match.index, end: match.index + written.length }] : [];
+    });
+
+const MARKDOWN_LINK = /\[([^[\]]{0,300})\]\([^()\s]{1,2000}\)/g;
+const TOKEN_NAME = /^[PTEL]\d{1,4}$/;
+
+/**
+ * Les adresses que le MODÈLE écrit : on ne les a pas lues, on ne les montre pas. À retirer
+ * AVANT `restore`, qui remet celles que la personne a tapées elle-même.
+ */
+export const withoutLinks = (text: string): string =>
+  text
+    .replace(MARKDOWN_LINK, (_link, label: string) => (TOKEN_NAME.test(label) ? `[${label}]` : label))
+    .replace(SCHEME_LINK, '…')
+    .replace(BARE_LINK, '…');
+
+const isPhone = (written: string): boolean => {
+  const digits = written.match(/\p{Nd}/gu)?.length ?? 0;
+  return digits >= PHONE_DIGITS.min && digits <= PHONE_DIGITS.max && !DATE.test(written.trim());
+};
+
+export function identityMask(names: readonly string[]): IdentityMask {
+  const index: NameIndex = { byFirstWord: new Map(), unspaced: new Set() };
+  names.forEach((name) => learnName(index, name));
+
+  const tokenByWritten = new Map<string, string>();
+  const writtenByToken = new Map<string, string>();
+  const counts = new Map<TokenKind, number>();
+
+  const tokenOf = (kind: TokenKind, written: string): string => {
+    const key = `${kind}:${written}`;
+    const known = tokenByWritten.get(key);
+    if (known) return known;
+    const rank = (counts.get(kind) ?? 0) + 1;
+    const token = `[${kind}${rank}]`;
+    counts.set(kind, rank);
+    tokenByWritten.set(key, token);
+    writtenByToken.set(token, written);
+    return token;
+  };
+
+  const pass = (segments: readonly Segment[], kind: TokenKind, find: (text: string) => readonly Span[], learn = false): readonly Segment[] =>
+    segments.flatMap((segment) => {
+      if (segment.hidden) return [segment];
+      const spans = find(segment.text);
+      const pieces = spans.flatMap((span, i) => {
+        const written = segment.text.slice(span.start, span.end);
+        if (learn) learnName(index, written);
+        return [
+          { text: segment.text.slice(spans[i - 1]?.end ?? 0, span.start), hidden: false },
+          { text: tokenOf(kind, written), hidden: true },
+        ];
+      });
+      return [...pieces, { text: segment.text.slice(spans.at(-1)?.end ?? 0), hidden: false }];
+    });
+
+  const startsLikeAName = (written: string): boolean => /^[\p{Lu}\p{Lt}\p{Lo}]/u.test(written);
+
+  return {
+    hide: (text) => {
+      const typedTokens = pass([{ text, hidden: false }], 'P', patternSpans(TOKEN));
+      const emails = pass(typedTokens, 'E', patternSpans(EMAIL));
+      const links = pass(pass(emails, 'L', patternSpans(SCHEME_LINK, TRAILING_PUNCTUATION)), 'L', patternSpans(BARE_LINK, TRAILING_PUNCTUATION));
+      const phones = pass(links, 'T', patternSpans(PHONE, null, isPhone));
+      const handles = pass(phones, 'P', patternSpans(HANDLE, /[.-]+$/));
+      const asked = pass(pass(handles, 'P', askedSpans(ABOUT_SOMEONE, () => true), true), 'P', askedSpans(LOOK_FOR, startsLikeAName), true);
+      const unspaced = pass(asked, 'P', unspacedNameSpans(index));
+      return pass(unspaced, 'P', knownNameSpans(index)).map((segment) => segment.text).join('');
+    },
+    restore: (text) => text.replace(TOKEN, (token) => writtenByToken.get(token) ?? '…'),
+  };
+}

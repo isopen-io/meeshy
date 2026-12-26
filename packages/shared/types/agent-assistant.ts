@@ -73,6 +73,8 @@ export function readAgentSettings(stored: unknown): AgentSettings {
 export type AgentAssistantState = {
   /** `false` : coupé par l'administration, ou pas encore déployé. L'écran le dit, sans interrupteur mort. */
   readonly available: boolean;
+  /** Le sous-traitant d'IA qui lira les messages (`anthropic`, `openai`), dit AVANT l'accord ; `null` si inconnu. */
+  readonly provider: string | null;
   readonly granted: boolean;
   readonly grantedAt: string | null;
   /** La version de politique qu'un accord doit citer (`PUT /me/agent`). */

@@ -1,3 +1,4 @@
+import type { AgentSettings } from '@meeshy/shared/types/agent-assistant';
 import { guardedTimeout } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -143,7 +144,35 @@ export class AgentHttpClient {
   }): Promise<{ themeKey: unknown; stepPoints: unknown; copy: unknown; model?: unknown }> {
     return this.request('/api/agent/game/season-proposal', { method: 'POST', body: JSON.stringify(input), timeoutMs: 90_000 });
   }
+
+  /** L'agent privé a-t-il un fournisseur et une clé (#24284) ? Une réponse illisible vaut « non ». */
+  async assistantStatus(): Promise<{ readonly ready: boolean; readonly provider: string | null }> {
+    const status = await this.request<{ ready?: unknown; provider?: unknown } | undefined>('/api/agent/assistant/status', { timeoutMs: 1500 });
+    return { ready: status?.ready === true, provider: typeof status?.provider === 'string' ? status.provider : null };
+  }
+
+  /** La réponse de l'agent privé (#24284). Les textes remis ici sont déjà MASQUÉS (`identityMask`). */
+  async assistantReply(input: AssistantReplyInput): Promise<{ readonly text: string }> {
+    const reply = await this.request<{ text?: unknown } | undefined>('/api/agent/assistant/reply', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      timeoutMs: ASSISTANT_REPLY_TIMEOUT_MS,
+    });
+    if (typeof reply?.text !== 'string') throw new AgentUnavailableError('Agent answered without a text');
+    return { text: reply.text };
+  }
 }
+
+/** Au-delà, la personne n'attend plus : elle lit « réessaie dans un instant ». */
+const ASSISTANT_REPLY_TIMEOUT_MS = 30_000;
+
+export type AssistantReplyInput = {
+  readonly turns: readonly { readonly role: 'user' | 'assistant'; readonly text: string }[];
+  readonly settings: AgentSettings;
+  readonly language: string;
+  /** Vrai aussi quand l'âge est inconnu : la prudence d'abord. */
+  readonly minor: boolean;
+};
 
 /** Forme exacte rendue par `services/agent/src/routes/reading.ts` (G-126). */
 export type RangeSummaryResponse = {

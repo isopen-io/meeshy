@@ -10,7 +10,7 @@
  *
  * ## Tous les réglages éditables — et pourquoi sept clés du schéma ne le sont pas
  *
- * `PUT /global-config` : les seize clés de `globalConfigSchema` sont éditées.
+ * `PUT /global-config` : les dix-sept clés de `globalConfigSchema` sont éditées.
  * `PUT /configs/:id` : quarante-cinq des cinquante-deux clés d'`agentConfigSchema`.
  * Les sept autres sont NOMMÉES dans `AGENT_CONFIG_NOT_EDITED` avec leur raison —
  * un champ que l'écran offrirait sans effet, ou qui ferait échouer l'écriture,
@@ -229,7 +229,7 @@ export const AGENT_CONFIG_NOT_EDITED: Readonly<Record<string, 'derived' | 'globa
 };
 
 export const AGENT_GLOBAL_SECTIONS: readonly AgentFieldSection[] = [
-  { id: 'general', keys: ['enabled', 'systemPrompt'] },
+  { id: 'general', keys: ['assistantEnabled', 'enabled', 'systemPrompt'] },
   { id: 'model', keys: ['defaultProvider', 'defaultModel', 'fallbackProvider', 'fallbackModel'] },
   { id: 'budget', keys: ['globalDailyBudgetUsd', 'maxConcurrentCalls'] },
   {
@@ -250,6 +250,7 @@ export const AGENT_GLOBAL_SECTIONS: readonly AgentFieldSection[] = [
 const GLOBAL_SPECS: Readonly<Record<string, AgentFieldSpec>> = Object.fromEntries(
   (
     [
+      { key: 'assistantEnabled', kind: 'bool' },
       { key: 'enabled', kind: 'bool' },
       { key: 'systemPrompt', kind: 'text', max: 10000, multiline: true },
       { key: 'defaultProvider', kind: 'choice', options: AGENT_PROVIDERS },

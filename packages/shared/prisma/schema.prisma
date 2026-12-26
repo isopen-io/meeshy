@@ -6230,6 +6230,9 @@ model AgentGlobalConfig {
   systemPrompt          String   @default("Tu es un systeme d'animation de conversations. Ton role est de maintenir des echanges naturels et engageants en imitant le style des utilisateurs inactifs.")
   /// Global kill switch
   enabled               Boolean  @default(true)
+  /// L'agent en PRIVÉ (#24284), celui que chacun active dans ses réglages. Son propre
+  /// interrupteur : `enabled` rallumerait aussi le balayage des groupes. Éteint par défaut.
+  assistantEnabled      Boolean  @default(false)
   /// Sequential scan of conversations (one by one with random interval)
   globalScanEnabled     Boolean  @default(false)
   /// Minimum interval between two sequential scans (seconds)
