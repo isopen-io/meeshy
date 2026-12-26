@@ -97,6 +97,8 @@ final class KernelOpenPresenter {
     private let interruption: PlaybackInterruption
     private let top: @MainActor () -> UIViewController?
     private var closer: KernelScreenCloser?
+    /// L'ouverture qui attend qu'un autre écran ait fini de paraître ou de se fermer.
+    private var opening: Task<Void, Never>?
     private let inlineHosts = NSHashTable<AnyObject>.weakObjects()
     private let presentsSheet: (@MainActor () -> Void)?
 
@@ -125,18 +127,35 @@ final class KernelOpenPresenter {
     }
 
     func open(closedBy exit: KernelScreenCloser = KernelScreenCloser(), @ViewBuilder _ sheet: () -> some View) {
-        guard closer?.isInPlace != true, let top = top() else { return }
+        guard opening == nil, closer?.isInPlace != true, let host = top() else { return }
         let controller = KernelOpenController(rootView: sheet())
+        controller.onShown = { [interruption] in interruption.begin(by: Self.holder) }
         controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
         exit.screen = controller
         closer = exit
-        top.present(controller, animated: true)
-        // Présentation refusée par UIKit : rien n'est devant, rien ne se fige.
+        if host.isCaughtInTransition { showOnceFree(controller) } else { show(controller, on: host) }
+    }
+
+    private func showOnceFree(_ controller: UIViewController) {
+        opening = Task {
+            defer { opening = nil }
+            await UIViewController.untilNoneMoves(above: top)
+            guard !Task.isCancelled, let host = top() else { return }
+            show(controller, on: host)
+        }
+    }
+
+    private func show(_ controller: UIViewController, on host: UIViewController) {
+        host.present(controller, animated: true)
+        // Refusé par UIKit, ou remis à plus tard : rien n'est devant, rien ne se fige avant qu'il ne paraisse.
         guard controller.presentingViewController != nil else { return }
         interruption.begin(by: Self.holder)
     }
 
-    func close() { closer?.close() }
+    func close() {
+        opening?.cancel()
+        closer?.close()
+    }
 
     private static func topViewController() -> UIViewController? {
         var top = DeviceLayout.activeWindow?.rootViewController
@@ -147,18 +166,24 @@ final class KernelOpenPresenter {
     }
 }
 
-/// Dit son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte emporté. Couvert par un
-/// écran plus haut, il n'est pas parti.
+/// Dit son arrivée, même tardive, et son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte
+/// emporté. Couvert par un écran plus haut, il n'est pas parti.
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
+    var onShown: (() -> Void)?
     var onGone: (() -> Void)?
 
     nonisolated deinit {}
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        onShown?()
+    }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         guard isBeingDismissed || presentingViewController == nil else { return }
         onGone?()
-        onGone = nil
+        (onShown, onGone) = (nil, nil)
     }
 }
 

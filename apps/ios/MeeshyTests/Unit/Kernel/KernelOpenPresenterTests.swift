@@ -406,21 +406,71 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertFalse(interruption.isActive)
     }
 
-    /// Un écran que UIKit montre plus tard que demandé se ferme comme un autre.
-    func test_aKernelShownLate_stillCloses() async throws {
-        let root = Deferring()
+    /// « Ouvrir » touché pendant qu'une autre feuille se ferme : le Kernel paraît ensuite, une seule fois, et la story se fige avec lui.
+    func test_openTouched_whileAnotherSheetCloses_showsTheKernel() async throws {
+        let root = UIViewController(), other = UIViewController(), interruption = PlaybackInterruption()
         let window = try window(root)
         defer { window.isHidden = true }
-        let sut = KernelOpenPresenter(interruption: PlaybackInterruption(), top: { root })
+        root.present(other, animated: false)
+        try await wait { isShown(on: root) }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
+
+        root.dismiss(animated: true)
+        try await Task.sleep(for: .milliseconds(50))
+        sut.open { Text(verbatim: "Kernel") }
+        sut.open { Text(verbatim: "Kernel") }
+        XCTAssertFalse(interruption.isActive, "rien n'est encore devant")
+        try await wait { root.presentedViewController !== other && isShown(on: root) }
+
+        XCTAssertNotNil(root.presentedViewController)
+        XCTAssertFalse(root.presentedViewController === other)
+        XCTAssertNil(root.presentedViewController?.presentedViewController)
+        XCTAssertTrue(interruption.isActive)
+
+        sut.close()
+        try await wait { root.presentedViewController == nil && !interruption.isActive }
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
+    }
+
+    /// Le compte sort pendant que le Kernel attend sa place : il ne paraît plus.
+    func test_close_whileTheKernelWaitsForTheScreen_showsNothing() async throws {
+        let root = UIViewController(), other = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        root.present(other, animated: false)
+        try await wait { isShown(on: root) }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
+
+        root.dismiss(animated: true)
+        try await Task.sleep(for: .milliseconds(50))
+        sut.open { Text(verbatim: "Kernel") }
+        sut.close()
+        try await wait { root.presentedViewController == nil }
+        try await Task.sleep(for: .milliseconds(600))
+
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
+    }
+
+    /// Un écran que UIKit montre plus tard que demandé fige la story en paraissant, et se ferme comme un autre.
+    func test_aKernelShownLate_holdsPlayback_andStillCloses() async throws {
+        let root = Deferring(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
 
         sut.open { Text(verbatim: "Kernel") }
         XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
         try await wait { isShown(on: root) }
         XCTAssertNotNil(root.presentedViewController)
+        XCTAssertTrue(interruption.isActive, "la story ne finit pas sous le Kernel")
 
         sut.close()
-        try await wait { root.presentedViewController == nil }
+        try await wait { root.presentedViewController == nil && !interruption.isActive }
         XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
     }
 
     /// Le lot rendu attend déjà ailleurs : sa feuille tardive repart sans le montrer ni l'oublier.
