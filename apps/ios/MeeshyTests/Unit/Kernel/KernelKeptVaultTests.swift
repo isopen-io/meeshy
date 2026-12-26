@@ -38,7 +38,7 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     func loseCommitAnswer() { losesCommitAnswer = true }
     func whileCommitting(_ act: @escaping @Sendable () async -> Void) { duringCommit = act }
     func whileEnsuring(_ act: @escaping @Sendable () async -> Void) { duringEnsure = act }
-    /// Une seule fois, liste demandée et pas encore rendue.
+    /// Une seule fois, liste demandée et pas encore rendue ; la requête répond ensuite à l'annulation, comme `URLSession`.
     func whileListing(_ act: @escaping @Sendable () async -> Void) { duringListing = act }
     func whileDeleting(_ act: @escaping @Sendable () async -> Void) { duringDelete = act }
     /// Une ligne validée par un autre appareil.
@@ -73,9 +73,11 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     }
 
     func keptItems(cursor: String?, session: String) async throws -> KernelKeptRows {
-        let act = duringListing
-        duringListing = nil
-        await act?()
+        if let act = duringListing {
+            duringListing = nil
+            await act()
+            try Task.checkCancellation()
+        }
         if refusesLists { throw Cut() }
         let all = Array(rows.filter { committed.contains($0.id) }.reversed())
         if repeatsCursor { return KernelKeptRows(items: [], nextCursor: cursor) }
@@ -566,6 +568,33 @@ final class KernelKeptVaultTests: XCTestCase {
 
         XCTAssertEqual(model.keptShelf.entries?.map(\.id), ["k2", "k1", "k0"])
         XCTAssertNil(model.keptShelf.cursor)
+    }
+
+    /// Les puces partagent une lecture. Celle qui l'a demandée disparaît, page en vol, et la suivante n'en demande pas une
+    /// seconde : la page arrive quand même, la première comme les suivantes.
+    func test_shelf_theChipThatAskedDisappears_thePageStillArrives() async throws {
+        let (model, gateway) = try await openedModel(gateway: FakeKeptGateway(pageSize: 2))
+        try await fill(gateway, model: model, count: 3)
+
+        for lines in [["k2", "k1"], ["k2", "k1", "k0"]] {
+            let (asked, ask) = AsyncStream.makeStream(of: Void.self), (gone, go) = AsyncStream.makeStream(of: Void.self)
+            await gateway.whileListing {
+                ask.finish()
+                for await _ in gone {}
+            }
+            let isFirst = model.keptShelf.entries == nil
+            let chip = Task { await isFirst ? model.openShelf() : model.readShelf(fromStart: false) }
+            for await _ in asked {}
+            chip.cancel()
+            await model.openShelf()
+            await model.readShelf(fromStart: false)
+            go.finish()
+            await chip.value
+
+            XCTAssertEqual(model.keptShelf.entries?.map(\.id), lines)
+            XCTAssertFalse(model.keptShelf.isReading)
+            XCTAssertFalse(model.keptShelf.hasFailed)
+        }
     }
 
     func test_shelf_append_dropsWhatIsAlreadyThere() {

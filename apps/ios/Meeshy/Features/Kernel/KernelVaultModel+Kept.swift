@@ -217,12 +217,14 @@ extension KernelVaultModel {
         let startedAt = epoch
         keptShelf.isReading = true
         keptShelf.hasFailed = false
-        let isRead = await readShelfPage(fromStart: startsOver)
-        guard epoch == startedAt else { return }
-        keptShelf.isReading = false
-        guard isRead, shelfMissesItsKey else { return }
-        // Hors d'atteinte de l'annulation : la vue qui demandait cette page a pu disparaître avec elle.
-        await Task { await readShelf(fromStart: true) }.value
+        // Hors d'atteinte de l'annulation : la puce qui demande cette page peut disparaître, les autres l'attendent aussi.
+        await Task {
+            let isRead = await readShelfPage(fromStart: startsOver)
+            guard epoch == startedAt else { return }
+            keptShelf.isReading = false
+            guard isRead, shelfMissesItsKey else { return }
+            await readShelf(fromStart: true)
+        }.value
     }
 
     /// `false` : rien n'a été lu.
@@ -247,7 +249,7 @@ extension KernelVaultModel {
             keptShelf.append(page)
             return true
         } catch {
-            guard epoch == startedAt, !Self.isCancellation(error) else { return false }
+            guard epoch == startedAt else { return false }
             keptShelf.hasFailed = true
             if case KernelServiceError.sessionRequired = error { handle(error) }
             return false
