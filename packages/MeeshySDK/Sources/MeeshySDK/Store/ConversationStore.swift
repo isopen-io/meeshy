@@ -232,10 +232,11 @@ public actor ConversationStore {
         let turn = writeTurns.take(Self.writtenField(of: mutation, in: convId))
         let queued = await outbox.enqueue(mutation, for: convId)
         await refreshPendingCount(convId: convId)
-        await waitForTurn(turn)
+        let hasWaited = await waitForTurn(turn)
         defer { writeTurns.end(turn) }
         guard let task = queued else { return }
-        let isStillQueued = await outbox.holds(task)
+        var isStillQueued = true
+        if hasWaited { isStillQueued = await outbox.holds(task) }
         guard writeTurns.isLatest(turn) else { return writeTurns.keepRestorePoint(snapshot, for: turn) }
         // La file l'a portée pendant l'attente : la renvoyer écraserait un choix fait depuis sur un autre appareil.
         guard isStillQueued else { return }
@@ -250,9 +251,11 @@ public actor ConversationStore {
         try await settle(outcome, of: task, turn: turn, restoring: restorePoint)
     }
 
-    private func waitForTurn(_ turn: ConversationWriteTurns.Turn) async {
-        if writeTurns.begins(turn) { return }
+    /// - Returns: `true` quand un geste d'avant tenait encore ce champ.
+    private func waitForTurn(_ turn: ConversationWriteTurns.Turn) async -> Bool {
+        if writeTurns.begins(turn) { return false }
         await withCheckedContinuation { continuation in writeTurns.wait(continuation, for: turn) }
+        return true
     }
 
     /// Le champ qu'un geste écrit. Lire, supprimer et quitter partent aussitôt : chacun a le sien.
