@@ -164,10 +164,13 @@ Au démarrage, la mémoire ne change presque pas (542 Mo contre 511 Mo) : le gai
 | Mesure | `dev` | Branche |
 |---|---|---|
 | Fichiers pris dans une boucle d'imports | 41 | 9 |
-| Emplois de `any` | 581 | 442 |
+| Emplois de `any` | 581 | 440 |
 | Fonctions de 80 lignes et plus | 739 | 733 |
 | Fonctions de 400 lignes et plus | 73 | 72 |
-| `MeeshySocketIOManager.ts` | 3 515 lignes | 3 009 lignes |
+| `MeeshySocketIOManager.ts` | 3 515 lignes | 2 998 lignes |
+| `MessageTranslationService.ts` (`dev` du 26 décembre) | 2 913 lignes | 2 633 lignes |
+| `StatusService.ts` (`dev` du 26 décembre) | 588 lignes | 414 lignes |
+| `jobs/index.ts` (`dev` du 26 décembre) | 440 lignes | 313 lignes |
 | `MessageReadStatusService.ts` | 2 293 lignes | 2 163 lignes |
 | `RedisDeliveryQueue.ts` | 900 lignes | 686 lignes |
 | Scripts et documents périmés à la racine | 30 | 0 |
