@@ -400,9 +400,10 @@ final class KernelBackgroundKeep {
         }
     }
 
-    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String) {
+    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String, withoutCode: Bool = false) {
         guard let cut = rest.first else {
-            let toast = items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count)
+            var toast = items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count)
+            if withoutCode, items.contains(where: \.isPieceOnly) { toast = KernelKeepCopy.sayingPieceOnly(after: toast) }
             let originals = items.compactMap(\.photoAssetId)
             guard !originals.isEmpty, originals.count == items.count else { return announcer.kept(toast) }
             announcer.kept(KernelKeepCopy.offeringToDelete(originals.count, after: toast), originals: originals)

@@ -592,6 +592,12 @@ enum KernelKeepCopy {
         FeedbackToast(message: kept(count: count), type: .success, actionLabel: open, placement: .aboveBar)
     }
 
+    /// Sans la feuille, qui le disait avant le code, le toast est seul à dire que le message n'est pas gardé (#26551).
+    static func sayingPieceOnly(after toast: FeedbackToast) -> FeedbackToast {
+        FeedbackToast(message: "\(toast.message). \(KernelKeptCopy.pieceOnly)", type: .success, actionLabel: toast.actionLabel,
+                      placement: toast.placement)
+    }
+
     static func filedIn(_ category: KernelCategory) -> String {
         String(localized: "kernel.keep.filedIn", defaultValue: "Se range dans \(KernelCategoryLabel.title(category)).")
     }

@@ -59,6 +59,22 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         XCTAssertEqual(Set(phone.gateway.items.map(\.state)), ["DEPOSITED"])
     }
 
+    /// #26551 — sans code, aucune feuille ne s'ouvre : le toast dit que le message n'est pas gardé avec sa pièce.
+    func test_addThePieceOfAMessage_saysThatTheMessageIsNotKept() async throws {
+        let phone = try await readyPhone()
+        var piece = KernelIncoming.photo("plage.jpg")
+        piece.isPieceOnly = true
+
+        await phone.add([piece])
+        await phone.add([.photo("du-telephone.jpg")])
+
+        XCTAssertEqual(phone.asked.count, 0)
+        let kept = KernelKeepCopy.keptToast(in: .image)
+        XCTAssertEqual(phone.said.kept.map(\.message), ["\(kept.message). \(KernelKeptCopy.pieceOnly)", kept.message],
+                       "un média du téléphone n'a pas de message")
+        XCTAssertEqual(phone.said.kept.map(\.actionLabel), [KernelKeepCopy.open, KernelKeepCopy.open])
+    }
+
     /// Le serveur clôt la session (appareils déconnectés, mot de passe changé) : aucune sortie volontaire ne passe, et les clés
     /// s'effacent quand même, dans l'instant, écran refermé.
     func test_sessionClosedByTheServer_erasesTheKeysOfAnOpenKernel_andClosesItsScreen() async throws {
