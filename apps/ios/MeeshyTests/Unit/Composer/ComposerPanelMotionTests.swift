@@ -157,4 +157,31 @@ final class ComposerPanelMotionTests: XCTestCase {
         XCTAssertNotEqual(host.drag.origin, .whole)
         XCTAssertEqual(host.drag.originTrack.height(from: host.drag.origin, in: detents), 437 + 53)
     }
+
+    // MARK: - Une pièce remise à la barre
+
+    /// En plein écran la barre s'est retirée : une pièce qui la rejoint ne se verrait pas. Le panneau reprend sa forme d'avant.
+    func test_revealBar_fromWhole_returnsToTheHeightBeforeIt() {
+        let host = Host(.medium)
+        motion(host).follow(-53)
+        motion(host).release(-53)
+        motion(host).take(.whole)
+
+        motion(host).revealBar()
+
+        XCTAssertNotEqual(host.detent, .whole)
+        XCTAssertEqual(height(host), 437 + 53)
+        XCTAssertEqual(detents.barYield(height: height(host)), 0, "la barre et ses vignettes sont entières")
+        XCTAssertEqual(host.closed, 0)
+    }
+
+    func test_revealBar_whenTheBarIsThere_changesNothing() {
+        for detent in [ComposerPanelDetent.compact, .medium, .large] {
+            let host = Host(detent)
+            let before = height(host)
+            motion(host).revealBar()
+            XCTAssertEqual(host.detent, detent)
+            XCTAssertEqual(height(host), before)
+        }
+    }
 }

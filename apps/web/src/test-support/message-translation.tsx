@@ -13,6 +13,7 @@ export function translationHostOf(journal: TranslationGesture[] = [], over: Part
     isOnline: true,
     show: (message, language, members) => void journal.push(['show', message.id, language, members]),
     explore: (messageId) => void journal.push(['explore', messageId]),
+    hasAccount: true,
     ...over,
   };
 }

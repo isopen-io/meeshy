@@ -199,3 +199,66 @@ describe('performPreferenceEdit', () => {
     expect(queryClient.getQueryData<AppPreferences>(APP_PREFERENCES_QUERY_KEY)).toEqual({ ...cached, pushEnabled: false, soundEnabled: false });
   });
 });
+
+describe('le même réglage basculé deux fois vite (#26428)', () => {
+  const bench = () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, cached);
+    const sent: { readonly body: unknown; readonly answer: (value: ApiResult<unknown>) => void }[] = [];
+    const transport = {
+      request: ({ body }: HttpRequest) => {
+        const answer = deferred();
+        sent.push({ body, answer: answer.resolve });
+        return answer.promise;
+      },
+    } as unknown as HttpTransport;
+    const deps: PreferenceActionDeps = { source: 'gateway', transport, queryClient, isOnline: () => true };
+    const write = (translationDisplay: 'translated' | 'original') => performPreferenceEdit({ patch: { translationDisplay }, deps });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+    const accept = (index: number, translationDisplay: string) => sent[index]?.answer({ ok: true, data: { application: { theme: 'auto', translationDisplay } } });
+    const refuse = (index: number) => sent[index]?.answer({ ok: false, status: 403, error: 'refusé' });
+    return { sent, write, settle, accept, refuse, shown: () => queryClient.getQueryData<AppPreferences>(APP_PREFERENCES_QUERY_KEY)?.translationDisplay };
+  };
+
+  test('le dernier choix reste à l’écran, et part le dernier', async () => {
+    const { sent, write, settle, accept, shown } = bench();
+    void write('translated');
+    await settle();
+    const second = write('original');
+    await settle();
+    expect([shown(), sent.length]).toEqual(['original', 1]);
+    accept(0, 'translated');
+    await settle();
+    expect([shown(), sent.length]).toEqual(['original', 2]);
+    accept(1, 'original');
+    expect(await second).toEqual({ status: 'saved' });
+    expect(shown()).toBe('original');
+  });
+
+  test('les deux refusés : l’écran revient à ce que le compte tient, pas au premier essai', async () => {
+    const { write, settle, refuse, shown } = bench();
+    void write('translated');
+    await settle();
+    const second = write('original');
+    await settle();
+    refuse(0);
+    await settle();
+    expect(shown()).toBe('original');
+    refuse(1);
+    expect(await second).toEqual({ status: 'refused', error: 'refusé' });
+    expect(shown()).toBeUndefined();
+  });
+
+  test('le second refusé : ce que la passerelle a gardé du premier se remontre', async () => {
+    const { write, settle, accept, refuse, shown } = bench();
+    void write('translated');
+    await settle();
+    const second = write('original');
+    await settle();
+    accept(0, 'translated');
+    await settle();
+    refuse(1);
+    expect(await second).toMatchObject({ status: 'refused' });
+    expect(shown()).toBe('translated');
+  });
+});
