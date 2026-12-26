@@ -50,6 +50,13 @@ extension ConversationComposerState {
         sourcePieceLinks[attachmentId]?.hasPrefix(SourcePieceKey.scene("").rawValue) ?? false
     }
 
+    /// Ce que l'appui long de cette pièce garderait dans le Kernel (#23117) ; `nil` : il ne l'offre pas.
+    func kernelFile(of attachment: MessageAttachment, viewerIsRegistered: Bool, kernelAvailable: Bool) -> KernelLocalFile? {
+        KernelPendingKeep.file(type: attachment.type, at: pendingMediaFiles[attachment.id], originalName: attachment.originalName,
+                               mimeType: attachment.mimeType, viewerIsRegistered: viewerIsRegistered,
+                               kernelAvailable: kernelAvailable, isFromPublication: isFromPublication(attachment.id))
+    }
+
     /// Les pièces de la zone venues du média Meeshy `key`.
     func sourcePieceAttachmentIds(for key: String) -> [String] {
         let live = Set(liveAttachmentIds)

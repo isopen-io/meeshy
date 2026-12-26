@@ -27,6 +27,7 @@ struct ComposerAttachmentChip: View {
                 .font(.caption.weight(.medium))
                 .lineLimit(1)
                 .frame(maxWidth: 120)
+                .modifier(KernelPieceKeepVoice(file: attachment.kernelFile))
 
             if let size = attachment.size {
                 Text(MediaFormat.bytes(Int64(size)))

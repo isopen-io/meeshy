@@ -40,6 +40,7 @@ struct AudioPostStatusCard: View {
             .frame(height: 132)
 
             durationLabel
+                .modifier(KernelPieceKeepVoice(file: heldSound))
         }
         .padding(.vertical, MeeshySpacing.xxl)
         .padding(.horizontal, MeeshySpacing.xl)
@@ -52,8 +53,12 @@ struct AudioPostStatusCard: View {
                         .stroke(MeeshyColors.indigo300.opacity(isDark ? 0.25 : 0.4), lineWidth: 1)
                 )
         )
-        .modifier(KernelPieceKeepMenu(file: Self.kernelFile(ofSoundAt: recordedURL, mimeType: mimeType, isBorrowed: borrowedSound != nil)))
+        .modifier(KernelPieceKeepMenu(file: heldSound))
         .modifier(KernelPendingPiecesHost())
+    }
+
+    private var heldSound: KernelLocalFile? {
+        Self.kernelFile(ofSoundAt: recordedURL, mimeType: mimeType, isBorrowed: borrowedSound != nil)
     }
 
     @ViewBuilder

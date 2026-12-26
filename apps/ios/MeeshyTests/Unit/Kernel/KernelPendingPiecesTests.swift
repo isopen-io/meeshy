@@ -1,3 +1,5 @@
+import CryptoKit
+import MeeshyUI
 import SwiftUI
 import XCTest
 @testable import Meeshy
@@ -84,8 +86,12 @@ final class KernelPendingPiecesTests: XCTestCase {
 
     func test_theHost_tellsItsPieces_whetherTheKernelIsOffered() {
         let open = Seen(), closed = Seen(), mute = Seen()
-        XCTAssertEqual(offered(Probe(seen: open).modifier(KernelPendingPiecesHost(isOffered: { true })), to: open), true)
-        XCTAssertEqual(offered(Probe(seen: closed).modifier(KernelPendingPiecesHost(isOffered: { false })), to: closed), false)
+        func host(_ seen: Seen, isOffered: Bool) -> some View {
+            Probe(seen: seen).modifier(KernelPendingPiecesHost())
+                .environment(\.kernelPendingDesk, KernelPendingDesk(isOffered: { isOffered }))
+        }
+        XCTAssertEqual(offered(host(open, isOffered: true), to: open), true)
+        XCTAssertEqual(offered(host(closed, isOffered: false), to: closed), false)
         XCTAssertEqual(offered(Probe(seen: mute), to: mute), false)
     }
 
@@ -119,5 +125,252 @@ final class KernelPendingPiecesTests: XCTestCase {
             XCTAssertFalse(guest.contains(door), door)
         }
         XCTAssertFalse(KernelEntryAvailability.offersKeep(kernelAvailable: true, isRegistered: false))
+    }
+}
+
+/// #23134 — un écran par hôte, monté pour de vrai : l'appui long d'une pièce en attente offre « Ajouter au Kernel », et la
+/// feuille s'ouvre sur CETTE pièce. Le compte et le Kernel sont joués ; aucun appel ne quitte l'appareil.
+@MainActor
+final class KernelPendingPieceScreensTests: XCTestCase {
+
+    private var originalKeychain: (any KeychainStoring)!
+    private var originalActiveUserId: String?
+    private var originalBaseURL = ""
+    private var folder: URL!
+
+    override func setUp() async throws {
+        try await super.setUp()
+        originalKeychain = AuthManager.shared.keychain
+        originalActiveUserId = AuthManager.shared.activeUserId
+        originalBaseURL = MeeshyConfig.shared.apiBaseURL
+        AuthManager.shared.keychain = PerAccountKeychain()
+        AuthManager.shared.activeUserId = "compte-a"
+        MeeshyConfig.shared.apiBaseURL = "http://127.0.0.1:9/api/v1"
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-pieces-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() async throws {
+        AuthManager.shared.keychain = originalKeychain
+        AuthManager.shared.activeUserId = originalActiveUserId
+        MeeshyConfig.shared.apiBaseURL = originalBaseURL
+        try? FileManager.default.removeItem(at: folder)
+        try await super.tearDown()
+    }
+
+    // MARK: - Les commentaires
+
+    /// La même feuille au fil et sous un réel.
+    func test_commentsOfThePostOrReel_keepThePieceHeld() async throws {
+        let asked = try pdf("contrat.pdf"), other = try pdf("devis.pdf")
+        try await assertTheSheetOpens(on: asked, besides: other, from: CommentsSheetView(
+            post: post, accentColor: MeeshyColors.brandPrimaryHex, pendingPieces: [piece(other), piece(asked)]))
+    }
+
+    func test_postDetail_keepsThePieceHeld() async throws {
+        let asked = try pdf("contrat.pdf"), other = try pdf("devis.pdf")
+        try await assertTheSheetOpens(on: asked, besides: other, from: PostDetailView(
+            postId: post.id, initialPost: post, pendingPieces: [piece(other), piece(asked)]))
+    }
+
+    /// La réponse à une story ne porte qu'une pièce : celle qu'un envoi refusé vient de rendre.
+    func test_storyReply_keepsItsPiece() async throws {
+        let asked = try pdf("contrat.pdf")
+        try await assertTheSheetOpens(on: asked, from: StoryReply(piece: piece(asked)))
+    }
+
+    func test_withoutTheKernel_theCommentPieceOffersNothing() async throws {
+        let screen = try await mounted(CommentsSheetView(post: post, accentColor: MeeshyColors.brandPrimaryHex,
+                                                         pendingPieces: [piece(try pdf("contrat.pdf"))]), offersKernel: false)
+        XCTAssertTrue(screen.says("contrat.pdf"), "la pièce est à l'écran")
+        XCTAssertFalse(screen.offers(action: keep))
+        screen.dismount()
+    }
+
+    // MARK: - Écrire à quelqu'un
+
+    func test_quickMessageOfAContact_keepsThePieceHeld() async throws {
+        let asked = try pdf("contrat.pdf"), other = try pdf("devis.pdf")
+        let delivery = FakeShareDelivery()
+        let model = ProfileQuickComposerModel(userId: "u-awa", writesARequest: { _ in false }, dispatcher: { delivery })
+        await model.resolveRoute()
+        for url in [other, asked] { model.add(try XCTUnwrap(ProfileQuickPieceImport.piece(from: url))) }
+        let request = ProfileLiveRequest(userId: "u-awa", displayName: "Awa", isOnline: false, staleAge: nil, tint: .indigo, openMap: nil)
+        try await assertTheSheetOpens(on: asked, besides: other, from: ProfileQuickComposer(request: request, model: model))
+    }
+
+    func test_bringReply_keepsThePieceHeld() async throws {
+        let asked = try pdf("contrat.pdf"), other = try pdf("devis.pdf")
+        let model = BringReplyModel(bring: BringRing(bringId: "b1", fromUserId: "awa", toUserId: "moi", sentAt: "", expiresAt: ""),
+                                    words: FakeBringWords(sealed: false), share: { FakeShareDelivery() },
+                                    stop: {}, finish: {}, leave: {}, open: { _ in })
+        await model.composer.resolveRoute()
+        for url in [other, asked] { model.composer.add(try XCTUnwrap(ProfileQuickPieceImport.piece(from: url))) }
+        let incoming = BringIncoming(ring: model.bring, name: "Awa Diallo", deadline: Date().addingTimeInterval(120))
+        try await assertTheSheetOpens(on: asked, besides: other, from: BringRingView(
+            incoming: incoming, isChoosing: true, reply: model, onStop: {}, onReply: { _ in }, loadImage: { _ in nil }))
+    }
+
+    func test_conversation_keepsThePieceHeld() async throws {
+        let asked = try pdf("contrat.pdf"), other = try pdf("devis.pdf")
+        try await assertTheSheetOpens(on: asked, besides: other, from: ConversationTray(state: tray([other, asked]), isRegistered: true))
+    }
+
+    // MARK: - La publication audio
+
+    func test_soundPublication_keepsTheSoundMadeHere() async throws {
+        let screen = try await mounted(try soundCard(borrowing: nil))
+        XCTAssertTrue(screen.perform(action: keep), "\(screen.labels)")
+        let filed = KernelKeepCopy.filedIn(.audio)
+        for _ in 0..<100 where !screen.says(filed) { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(screen.says(filed), "la feuille ne montre pas le son : \(screen.labels)")
+        screen.dismount()
+    }
+
+    func test_borrowedSound_offersNothing() async throws {
+        let sound = APISound(id: "s1", title: "Balafon", fileUrl: "https://meeshy.me/s1.m4a")
+        let screen = try await mounted(try soundCard(borrowing: sound))
+        XCTAssertTrue(screen.says("0:12"), "le son est à l'écran")
+        XCTAssertFalse(screen.offers(action: keep))
+        screen.dismount()
+    }
+
+    // MARK: - Un invité
+
+    func test_guest_isOfferedNothing_inTheConversationNorInItsSheet() async throws {
+        let conversation = try await mounted(ConversationTray(state: tray([try pdf("contrat.pdf")]), isRegistered: false))
+        XCTAssertTrue(conversation.says("contrat.pdf"), "la pièce est à l'écran")
+        XCTAssertFalse(conversation.offers(action: keep))
+        conversation.dismount()
+
+        let sheet = try await mounted(GuestAttachmentSheet(conversationTitle: "Voyage", allowance: GuestAttachmentAllowance(kinds: [.pdf, .image]),
+                                                           onAccepted: { _ in }))
+        XCTAssertTrue(sheet.says(GuestAttachmentCopy.title("Voyage")), "la feuille est à l'écran")
+        XCTAssertFalse(sheet.offers(action: keep))
+        sheet.dismount()
+    }
+
+    // MARK: - Fabriques
+
+    private var keep: String { MessageActionVerb.keepInKernel.label }
+
+    private var post: FeedPost {
+        FeedPost(id: "6a0000000000000000023134", author: "Awa", authorId: "a1", content: "Bonjour", timestamp: Date())
+    }
+
+    private func pdf(_ name: String) throws -> URL {
+        let url = folder.appendingPathComponent(name)
+        try Data("%PDF-1.4 \(name)".utf8).write(to: url)
+        return url
+    }
+
+    private func piece(_ url: URL) -> ComposerAttachment {
+        ComposerAttachment(id: url.lastPathComponent, type: .file, name: url.lastPathComponent, url: url)
+    }
+
+    private func tray(_ files: [URL]) -> ConversationComposerState {
+        var state = ConversationComposerState()
+        for url in files {
+            state.appendFilePiece(ImportedFileCopy(tempURL: url, fileName: url.lastPathComponent, mimeType: "application/pdf", fileSize: 12))
+        }
+        return state
+    }
+
+    private func soundCard(borrowing sound: APISound?) throws -> AudioPostStatusCard {
+        let take = folder.appendingPathComponent("prise.m4a")
+        try Data([0, 0, 0, 0x18] + Array("ftypM4A prise".utf8)).write(to: take)
+        return AudioPostStatusCard(phase: .preview, borrowedSound: sound, recordedURL: take, mimeType: "audio/mp4", isDark: false,
+                                   formattedDuration: "0:12", spokenDuration: "12 secondes")
+    }
+
+    /// Ce que la feuille dit de la pièce qu'elle garde.
+    private func spoken(_ url: URL) throws -> String {
+        let file = KernelLocalFile(url: url, name: url.lastPathComponent, mimeType: "application/pdf")
+        return KernelKeepLine(KernelIncoming.fromLocalFile(try Data(contentsOf: url), file: file, at: Date())).spoken
+    }
+
+    private func vault() async throws -> KernelVaultModel {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(), categoryKey: KernelCrypto.randomKey())
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
+                                     keptAvailability: KernelKeptVaultTests.availability())
+        await model.refresh()
+        return model
+    }
+
+    private func mounted(_ host: some View, offersKernel: Bool = true) async throws -> RenderedScreen {
+        let vault = try await vault()
+        let screen = RenderedScreen(host
+            .environment(\.kernelPendingDesk, KernelPendingDesk(isOffered: { offersKernel }, vault: { vault }))
+            .environment(\.scenePhase, .active)
+            .environmentObject(StatusViewModel())
+            .environmentObject(StoryViewModel())
+            .environmentObject(Router()))
+        try await Task.sleep(for: .milliseconds(900))
+        return screen
+    }
+
+    private func assertTheSheetOpens(on asked: URL, besides other: URL? = nil, from host: some View,
+                                     file: StaticString = #filePath, line: UInt = #line) async throws {
+        let screen = try await mounted(host)
+        XCTAssertTrue(screen.perform(action: keep, onLabelContaining: asked.lastPathComponent),
+                      "la pièce n'offre pas l'entrée : \(screen.labels)", file: file, line: line)
+        let kept = try spoken(asked)
+        for _ in 0..<100 where !screen.says(kept) { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertTrue(screen.says(kept), "la feuille ne montre pas la pièce : \(screen.labels)", file: file, line: line)
+        if let other {
+            let left = try spoken(other)
+            XCTAssertFalse(screen.says(left), "la feuille montre l'autre pièce", file: file, line: line)
+        }
+        screen.dismount()
+    }
+
+    /// La réponse à une story, avec le brouillon que la file vient de refuser.
+    private struct StoryReply: View {
+        let piece: ComposerAttachment
+        @State private var language = "fr"
+        @State private var effects: MessageEffects = .none
+        @State private var isBlurred = false
+        @State private var isEngaged = false
+        @State private var hasContent = false
+        @State private var emoji = ""
+        @State private var focus = false
+        @State private var drafts: [String: StoryDraft] = [:]
+        @State private var answered: FeedComment?
+        @State private var isRecording = false
+
+        var body: some View {
+            StoryComposerBarView(
+                accentColor: MeeshyColors.brandPrimaryHex, storyId: "story-1", composerLanguage: $language, commentEffects: $effects,
+                commentBlurEnabled: $isBlurred, isComposerEngaged: $isEngaged, hasComposerContent: $hasContent, emojiToInject: $emoji,
+                composerFocusTrigger: $focus, storyDrafts: $drafts, replyingToStoryComment: $answered, isRecordingVoice: $isRecording,
+                sendComment: { _, _, _, _, _, _ in }
+            )
+            .onAppear { drafts["story-1"] = StoryDraft(attachments: [piece], refusedAt: Date()) }
+        }
+    }
+
+    /// La zone d'une conversation : son état, sa tuile et la porte de sa feuille.
+    private struct ConversationTray: View {
+        let state: ConversationComposerState
+        let isRegistered: Bool
+        @State private var files: [KernelLocalFile]?
+        @State private var player = AudioPlaybackManager()
+
+        var body: some View {
+            ComposerAttachmentZone(accentColor: MeeshyColors.brandPrimaryHex) {
+                ForEach(state.pendingAttachments) { attachment in
+                    ConversationPendingAttachmentTile(
+                        attachment: attachment, thumbnail: nil, fileURL: state.pendingMediaFiles[attachment.id], player: player,
+                        onTap: {}, onRemove: {},
+                        onKeepInKernel: state.kernelFile(of: attachment, viewerIsRegistered: isRegistered, kernelAvailable: true)
+                            .map { file in { files = [file] } },
+                        onToggleAudio: {})
+                }
+            }
+            .modifier(KernelLocalKeepPort(files: $files))
+        }
     }
 }

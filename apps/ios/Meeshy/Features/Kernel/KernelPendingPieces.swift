@@ -27,14 +27,31 @@ extension EnvironmentValues {
     }
 }
 
+/// Ce que les pièces en attente demandent au Kernel : s'offre-t-il ici, et quel coffre leur feuille ouvre.
+struct KernelPendingDesk {
+    var isOffered: @MainActor () -> Bool = { KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered) }
+    var vault: @MainActor () -> KernelVaultModel = { KernelVaultModel() }
+}
+
+private struct KernelPendingDeskKey: EnvironmentKey {
+    static let defaultValue = KernelPendingDesk()
+}
+
+extension EnvironmentValues {
+    var kernelPendingDesk: KernelPendingDesk {
+        get { self[KernelPendingDeskKey.self] }
+        set { self[KernelPendingDeskKey.self] = newValue }
+    }
+}
+
 /// L'hôte d'une zone de pièces en attente : l'offre, et la feuille G6 qu'elle ouvre. Une fois par hôte.
 struct KernelPendingPiecesHost: ViewModifier {
-    var isOffered: @MainActor () -> Bool = { KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered) }
+    @Environment(\.kernelPendingDesk) private var desk
     @State private var files: [KernelLocalFile]?
 
     func body(content: Content) -> some View {
         content
-            .environment(\.kernelPieceKeep, KernelPieceKeep(isOffered: isOffered(), keep: { files = [$0] }))
+            .environment(\.kernelPieceKeep, KernelPieceKeep(isOffered: desk.isOffered(), keep: { files = [$0] }))
             .modifier(KernelLocalKeepPort(files: $files))
     }
 }
@@ -46,9 +63,30 @@ struct KernelPieceKeepMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         if let action = pieceKeep.action(for: file) {
+            content.contextMenu { KernelKeepMenuButton(action: action) }
+        } else {
             content
-                .contextMenu { KernelKeepMenuButton(action: action) }
-                .accessibilityAction(named: MessageActionVerb.keepInKernel.label, action)
+        }
+    }
+}
+
+/// Le même geste dans les actions de VoiceOver, posé sur l'élément qui NOMME la pièce.
+struct KernelPieceKeepVoice: ViewModifier {
+    let file: KernelLocalFile?
+    @Environment(\.kernelPieceKeep) private var pieceKeep
+
+    func body(content: Content) -> some View {
+        content.modifier(KernelKeepVoice(action: pieceKeep.action(for: file)))
+    }
+}
+
+/// « Ajouter au Kernel » dans les actions de VoiceOver d'un élément ; `nil` : rien.
+struct KernelKeepVoice: ViewModifier {
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action {
+            content.accessibilityAction(named: MessageActionVerb.keepInKernel.label, action)
         } else {
             content
         }

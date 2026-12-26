@@ -291,7 +291,7 @@ private final class ExitWitness {
     }
 }
 
-private final class PerAccountKeychain: KeychainStoring, @unchecked Sendable {
+final class PerAccountKeychain: KeychainStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: String] = [:]
 

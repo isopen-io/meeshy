@@ -84,6 +84,8 @@ struct ComposerAttachmentTile<Control: View>: View {
     /// SŒUR du bouton d'édition, jamais dans son libellé : son toucher lui
     /// revient, celui du reste de la tuile édite. `EmptyView` ⇒ rien.
     let control: Control
+    /// « Ajouter au Kernel » dans les actions de VoiceOver (#23134) ; `nil` : absent.
+    private var keepInKernel: (() -> Void)?
 
     init(
         thumbnail: UIImage?,
@@ -111,6 +113,12 @@ struct ComposerAttachmentTile<Control: View>: View {
         self.control = control()
     }
 
+    func offeringKernel(_ action: (() -> Void)?) -> Self {
+        var tile = self
+        tile.keepInKernel = action
+        return tile
+    }
+
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -124,10 +132,12 @@ struct ComposerAttachmentTile<Control: View>: View {
                     }
                     .accessibilityLabel(tapAccessibilityLabel)
                     .accessibilityIdentifier(ComposerAttachmentRemoveTarget.tileIdentifier)
+                    .modifier(KernelKeepVoice(action: keepInKernel))
                 } else {
                     tile
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(tapAccessibilityLabel)
+                        .modifier(KernelKeepVoice(action: keepInKernel))
                 }
 
                 control

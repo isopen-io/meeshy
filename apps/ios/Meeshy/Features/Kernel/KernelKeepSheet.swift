@@ -548,10 +548,11 @@ extension EnvironmentValues {
 struct KernelLocalKeepPort: ViewModifier {
     @Binding var files: [KernelLocalFile]?
     @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
+    @Environment(\.kernelPendingDesk) private var desk
 
     func body(content: Content) -> some View {
         content
-            .mediaSaveFlow(coordinator)
+            .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: desk.vault))
             .adaptiveOnChange(of: files) { _, pending in
                 guard let pending else { return }
                 files = nil
