@@ -224,13 +224,13 @@ Construction d'index sur une collection vivante : à lancer en heure creuse, sta
 
 ## social-5 · L'aperçu de 3 commentaires par post charge tous les commentaires de tous les posts de la page.
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (113ad30714b) · **Issue** : #26460
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (3caf8136fd0) · **Issue** : #26460
 
 **Où** : `src/services/posts/postIncludes.ts:182`, `src/services/posts/postIncludes.ts:445`, `src/services/PostFeedService.ts:172`, `src/services/PostFeedService.ts:435`, `src/services/PostFeedService.ts:707`, `src/services/PostFeedService.ts:924`, `src/services/PostFeedService.ts:985`, `src/services/posts/communityFeed.ts:94`, `src/services/posts/storyHighlights.ts:120`, `src/routes/posts/hashtag.ts:145`, `src/routes/posts/nearby.ts:241`, `src/services/search/globalPostSearch.ts:97`
 
-**Vérifié dans le code** : services/gateway/src/services/posts/topComments.ts:14-60 choisit 3 commentaires par post dans la base ; utilisé par PostFeedService.ts:158, 683, 900 et 961, communityFeed.ts:95 et storyHighlights.ts:121.
+**Vérifié dans le code** : Les listes par mot-dièse, à proximité et de recherche lisent trois commentaires par publication dans la base. 20 publications de 500 commentaires : 10 000 commentaires lus avant, 60 après ; réponse inchangée.
 
-**Ce qui reste** : Quatre lectures de liste chargent encore tous les commentaires : routes/posts/hashtag.ts:145, routes/posts/nearby.ts:241 et 274, services/search/globalPostSearch.ts:97-98 ; jouer aussi la migration d'index.
+**Ce qui reste** : La recherche globale charge encore 200 publications pour balayer les traductions.
 
 ### Preuve
 
@@ -290,9 +290,9 @@ La forme servie doit rester identique (`comments` toujours présent, jamais abse
 
 **Où** : `src/services/TrackingLinkService.ts:321`, `src/services/TrackingLinkService.ts:479`, `src/services/TrackingLinkService.ts:518`, `src/services/TrackingLinkService.ts:597`, `src/services/TrackingLinkService.ts:613`, `src/services/TrackingLinkService.ts:778`, `src/services/TrackingLinkService.ts:856`, `src/services/AffiliateTrackingService.ts:114`, `../../packages/shared/prisma/schema.prisma:2953`, `../../packages/shared/prisma/schema.prisma:3017`, `../../packages/shared/prisma/schema.prisma:3104`
 
-**Vérifié dans le code** : packages/shared/prisma/schema.prisma:3061-3062 (TrackingLink), 3156 (TrackingLinkClick) et 2967 (AffiliateRelation par parrain) : les index existent, avec leur migration 2026-12-26-hot-read-indexes.mongodb.js.
+**Vérifié dans le code** : Les liens suivis d'une conversation se servent par page (1 000 par défaut, limit et offset). Un index sert la recherche d'un parrainage : 8 000 documents lus avant, 1 après.
 
-**Ce qui reste** : La recherche d'une relation par jeton et filleul (AffiliateTrackingService.ts:114) n'a toujours pas d'index, les listes de liens (TrackingLinkService.ts:598 et 614) restent sans borne, et la migration est à jouer.
+**Ce qui reste** : Jouer la migration 2026-12-26-link-and-token-indexes.mongodb.js, staging d'abord.
 
 ### Preuve
 
@@ -429,13 +429,13 @@ De nombreux doubles de test simulent `user.findMany` : ajouter `findRaw: jest.fn
 
 ## social-9 · L'export RGPD des messages est coupé à 10 000 sans le dire, et aucun paramètre ne permet d'obtenir le reste.
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (f17643aa5d8) · **Issue** : #26460
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (4f5c4853ee9) · **Issue** : #26460
 
 **Où** : `src/routes/me/export-sections.ts:306`, `src/routes/me/export-sections.ts:388`, `src/routes/me/export.ts:506`, `src/routes/me/export.ts:715`, `src/routes/me/export.ts:718`
 
-**Vérifié dans le code** : services/gateway/src/routes/me/export-sections.ts:374-412 : la section messages suit offset, compte le vrai total et annonce la suite ; les champs messagesHasMore et messagesNextOffset sont déclarés dans export.ts:508-509.
+**Vérifié dans le code** : La section contacts se lit par pages de 10 000 conversations ; la réponse gagne contactsHasMore et contactsNextOffset. Un ancien client garde sa réponse sous 10 000 conversations.
 
-**Ce qui reste** : La section contacts (export.ts:727) reste à découper en pages ; iOS et le web doivent aussi lire les pages suivantes.
+**Ce qui reste** : iOS et le web doivent lire les pages suivantes.
 
 ### Preuve
 
@@ -532,11 +532,13 @@ Le perdant d'une course reçoit la réponse « introuvable » de la route au lie
 
 ## social-11 · Le même filleul peut être compté plusieurs fois : convertir une invitation lit puis crée, sans contrainte d'unicité.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26460
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (0d6d3dea081) · **Issue** : #26460
 
 **Où** : `src/services/AffiliateTrackingService.ts:114`, `src/services/AffiliateTrackingService.ts:180`, `src/routes/auth/register.ts:147`, `src/routes/affiliate.ts:761`, `../../packages/shared/prisma/schema.prisma:2953`
 
-**Vérifié dans le code** : services/gateway/src/services/AffiliateTrackingService.ts:114 et 174 : lecture puis création, sans gestion du doublon ; packages/shared/prisma/schema.prisma:2954-2968 : aucune contrainte d'unicité sur AffiliateRelation.
+**Vérifié dans le code** : L'identifiant d'un parrainage se déduit du lien et du filleul : la base refuse le second, qui rend sa place. Prouvé sur un MongoDB réel, appels simultanés, lien limité et illimité.
+
+**Ce qui reste** : Poser un index unique après avoir compté les doublons déjà en base.
 
 ### Preuve
 
@@ -573,13 +575,13 @@ L'index unique échoue s'il reste des doublons : la migration doit s'arrêter en
 
 ## social-12 · Chaque réaction diffusée relit toutes les lignes de réaction du contenu pour n'en sortir qu'un nombre.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (350ce0a5f9f) · **Issue** : #26455
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (e9a20230463) · **Issue** : #26455
 
 **Où** : `src/services/PostReactionService.ts:295`, `src/services/PostReactionService.ts:337`, `src/services/PostReactionService.ts:409`, `src/services/CommentReactionService.ts:233`, `src/services/CommentReactionService.ts:295`
 
-**Vérifié dans le code** : services/gateway/src/services/PostReactionService.ts:297 et 329 : les totaux d'un post viennent d'un groupBy et d'un count, plus de lecture de toutes les lignes.
+**Vérifié dans le code** : Les réactions d'un commentaire se regroupent dans la base. 16 000 réactions du même émoji : 16 000 lignes lues avant, 1 après ; processeur de 47-70 ms à 6-19 ms.
 
-**Ce qui reste** : Pour un commentaire, chaque diffusion lit encore toutes les lignes de l'emoji, réduites à userId (CommentReactionService.ts:300), car la réponse sert la liste userIds.
+**Ce qui reste** : La liste complète des personnes part toujours au client : la retirer demande de changer les applications d'abord.
 
 ### Preuve
 
@@ -618,13 +620,11 @@ Doubles de test à adapter. Forme servie inchangée pour les posts.
 
 ## social-13 · Du code sans appelant reste dans le domaine, dont une copie complète de `postReplySnapshot` : ses 250 lignes de tests vérifient la copie morte, pas celle qui sert.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (373bc13bc55) · **Issue** : #26460
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (6c85fa91dfc) · **Issue** : #26460
 
 **Où** : `src/services/posts/postReplySnapshot.ts:1`, `src/services/posts/__tests__/postReplySnapshot.test.ts:8`, `src/services/engagement/EngagementCounterWrites.ts:157`, `src/services/posts/waveformSamples.ts:38`, `src/routes/me/preferences/preference-registry.ts:272`, `src/services/game/GameArchiveService.ts:31`, `src/services/game/SeasonScheduleService.ts:138`
 
-**Vérifié dans le code** : La copie posts/postReplySnapshot.ts et parseWaveformField ont disparu ; le test vit dans src/__tests__/unit/services/messaging/postReplySnapshot.test.ts et vérifie le module servi.
-
-**Ce qui reste** : Quatre fonctions restent sans appelant en production : debitEngagementCounter (EngagementCounterWrites.ts:157), resolveCompleteCategory (preference-registry.ts:272), lawSeasonCalendar (GameArchiveService.ts:31), primeSeasonSchedule (SeasonScheduleService.ts:138).
+**Vérifié dans le code** : Les quatre fonctions sans appelant sont retirées, après recherche dans apps, services, packages, scripts, infrastructure et .github.
 
 ### Preuve
 

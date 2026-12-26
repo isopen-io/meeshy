@@ -5,13 +5,48 @@ import XCTest
 import MeeshyE2EE
 @testable import MeeshySDK
 
-/// L'épingle en mémoire : le trousseau du simulateur n'entre dans aucun témoin.
-final class InMemoryDepositPins: KernelDepositPinStoring, @unchecked Sendable {
+/// Un trousseau en mémoire. `refusesWrites` : il rend encore ce qu'il tient, et n'écrit plus.
+final class InMemoryPinKeychain: KeychainStoring, @unchecked Sendable {
+    struct Refused: Error {}
+
     private let lock = NSLock()
-    private var pins: [String: KernelDepositPin] = [:]
-    func pin(for account: String) -> KernelDepositPin? { lock.withLock { pins[account] } }
-    func save(_ pin: KernelDepositPin, for account: String) throws { lock.withLock { pins[account] = pin } }
-    func erase(for account: String) { lock.withLock { pins[account] = nil } }
+    private var values: [String: String] = [:]
+    private var isRefusing = false
+
+    var refusesWrites: Bool {
+        get { lock.withLock { isRefusing } }
+        set { lock.withLock { isRefusing = newValue } }
+    }
+
+    private func name(_ key: String, _ account: String?) -> String { "\(account ?? "")|\(key)" }
+
+    func save(_ value: String, forKey key: String, account: String?) throws {
+        try lock.withLock {
+            guard !isRefusing else { throw Refused() }
+            values[name(key, account)] = value
+        }
+    }
+
+    func load(forKey key: String, account: String?) -> String? { lock.withLock { values[name(key, account)] } }
+    func delete(forKey key: String, account: String?) { lock.withLock { values[name(key, account)] = nil } }
+    func saveAsync(_ value: String, forKey key: String, account: String?) async throws { try save(value, forKey: key, account: account) }
+    func loadAsync(forKey key: String, account: String?) async -> String? { load(forKey: key, account: account) }
+}
+
+/// L'épingle telle que l'app la garde, sur un trousseau en mémoire : celui du simulateur n'entre dans aucun témoin.
+final class InMemoryDepositPins: KernelDepositPinStoring {
+    let keychain: InMemoryPinKeychain
+    private let pins: KernelDepositPinKeychain
+
+    init() {
+        let keychain = InMemoryPinKeychain()
+        self.keychain = keychain
+        pins = KernelDepositPinKeychain(keychain: keychain, unwritten: KernelDepositPinBacklog())
+    }
+
+    func pin(for account: String) -> KernelDepositPin? { pins.pin(for: account) }
+    func save(_ pin: KernelDepositPin, for account: String) throws { try pins.save(pin, for: account) }
+    func erase(for account: String) { pins.erase(for: account) }
 }
 
 /// Les routes de l'ajout sans code, tenues comme la passerelle les tient : la première paire d'un dossier reste.
@@ -29,6 +64,7 @@ actor FakeDepositGateway: KernelDepositServiceProviding {
     private var waitingRows: [KernelUnconvertedDeposit] = []
     private var pageSize = 100
     private var holdsKeys = false
+    private var holdsPages = false
     private var gates: [CheckedContinuation<Void, Never>] = []
 
     func hold(_ pair: KernelDepositPair) { pairs[pair.folder] = pair }
@@ -39,6 +75,8 @@ actor FakeDepositGateway: KernelDepositServiceProviding {
         self.pageSize = pageSize
     }
     func holdKeys() { holdsKeys = true }
+    /// Une page retenue répond à l'annulation, comme une requête `URLSession` en vol.
+    func holdPages(_ holds: Bool = true) { holdsPages = holds }
     func releaseKeys() {
         holdsKeys = false
         gates.forEach { $0.resume() }
@@ -65,6 +103,7 @@ actor FakeDepositGateway: KernelDepositServiceProviding {
 
     func unconvertedDeposits(after id: String?, session: String) async throws -> [KernelUnconvertedDeposit] {
         calls.append(.unconverted(after: id))
+        while holdsPages { try await Task.sleep(for: .milliseconds(5)) }
         return Array(waitingRows.filter { row in id.map { row.id > $0 } ?? true }.prefix(pageSize))
     }
 
@@ -87,11 +126,16 @@ final class KernelDepositBench {
     let masterKey = KernelCrypto.randomKey()
     let categoryKeys = Dictionary(uniqueKeysWithValues: KernelCategory.allCases.map { ($0, KernelCrypto.randomKey()) })
     let gateway = FakeDepositGateway()
+    let messages: FakeKeptGateway
     let pins = InMemoryDepositPins()
     let box = KernelDepositBox()
+    /// Le compte de l'app à l'instant.
+    var activeAccount: String? = KernelDepositBench.account
     private(set) var service: MockKernelService!
     private(set) var ring: KernelDepositRing!
     private(set) var model: KernelVaultModel!
+
+    init(messagesByPage pageSize: Int = 60) { messages = FakeKeptGateway(pageSize: pageSize) }
 
     var pin: KernelDepositPin? { pins.pin(for: Self.account) }
 
@@ -117,8 +161,8 @@ final class KernelDepositBench {
         ring = KernelDepositRing(service: gateway, box: box, pins: pins)
         model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
                                  thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
-                                 keptAvailability: KernelKeptVaultTests.availability(), revocations: KernelRevocations(),
-                                 deposits: ring, account: { Self.account })
+                                 keptService: messages, keptAvailability: KernelKeptVaultTests.availability(), revocations: KernelRevocations(),
+                                 deposits: ring, account: { [weak self] in self?.activeAccount })
         return model
     }
 
@@ -133,14 +177,14 @@ final class KernelDepositBench {
     }
 
     func status(requiresCode: Bool = false, version: Int = 0, unconverted: Int = 0, ownCodes: Set<KernelCategory> = [],
-                vaultId: String = KernelDepositBench.vaultId) throws -> KernelStatus {
+                vaultId: String = KernelDepositBench.vaultId, available: Bool = true) throws -> KernelStatus {
         let categories = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":0}"#
         }
         return try decoded("""
         {"state":"ACTIVE","vaultId":"\(vaultId)","epoch":1,"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
          "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"categories":[\(categories.joined(separator: ","))],
-         "deposit":{"available":true,"requiresCode":\(requiresCode),"settingVersion":\(version),"unconverted":\(unconverted),"folders":[]}}
+         "deposit":{"available":\(available),"requiresCode":\(requiresCode),"settingVersion":\(version),"unconverted":\(unconverted),"folders":[]}}
         """)
     }
 
@@ -166,16 +210,17 @@ final class KernelDepositBench {
 
     enum Shape { case waiting(KernelDepositKey), converted }
 
-    /// Une ligne ajoutée sans code. `manifestKey` : une autre clé que la sienne la rend illisible.
+    /// Une ligne ajoutée sans code. `manifestKey` : une autre clé que la sienne la rend illisible. `isMarked` : un autre appareil l'a
+    /// dite illisible.
     func row(_ id: String, _ category: KernelCategory = .image, _ shape: Shape, dek: SymmetricKey = KernelCrypto.randomKey(),
-             manifestKey: SymmetricKey? = nil) throws -> KernelItemRow {
+             manifestKey: SymmetricKey? = nil, isMarked: Bool = false) throws -> KernelItemRow {
         let clientItemId = "c-\(id)"
         let manifest = KernelManifest(name: "\(id).jpg", mimeType: "image/jpeg", plainSize: 10)
         let sealed = try KernelCrypto.sealManifest(manifest, dek: manifestKey ?? dek)
         let access: String
         switch shape {
         case .waiting(let key):
-            access = #""depositSeal":"\#(try seal(dek, for: key, clientItemId: clientItemId))","depositKeyId":"\#(key.keyId)","unreadable":false"#
+            access = #""depositSeal":"\#(try seal(dek, for: key, clientItemId: clientItemId))","depositKeyId":"\#(key.keyId)","unreadable":\#(isMarked)"#
         case .converted:
             access = #""wrappedDek":"\#(try KernelCrypto.wrapDepositedItemKey(dek, folderKey: folderKey(category), clientItemId: clientItemId))""#
         }
@@ -188,6 +233,27 @@ final class KernelDepositBench {
     func unconverted(_ id: String, for key: KernelDepositKey, dek: SymmetricKey = KernelCrypto.randomKey()) throws -> KernelUnconvertedDeposit {
         KernelUnconvertedDeposit(id: id, folder: key.folder, clientItemId: "c-\(id)", depositSeal: try seal(dek, for: key, clientItemId: "c-\(id)"),
                                  depositKeyId: key.keyId, unreadable: false)
+    }
+
+    /// Le dossier des messages gardés, posé par un autre appareil avec sa clé d'ajout. Ici, elle n'est prouvée qu'au retour des clés.
+    func foundMessagesElsewhere() async throws -> KernelDepositKey {
+        let folderKey = KernelCrypto.randomKey()
+        _ = await messages.ensureKeptFolder(wrappedKey: try KernelCrypto.wrapCategoryKey(folderKey, with: masterKey, category: KernelKept.folder),
+                                            session: "elsewhere")
+        let made = try KernelDepositKey.generated(for: KernelKept.folder, in: vault(), folderKey: folderKey, box: box)
+        await gateway.hold(made.pair)
+        await gateway.holdKeys()
+        return made.key
+    }
+
+    /// Un message gardé sans code, scellé pour `key`.
+    func keepMessage(_ id: String, for key: KernelDepositKey) async throws {
+        let draft = try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message(id)).draft
+        let body = try XCTUnwrap(draft.body)
+        await messages.hold(KernelKeptRow(
+            id: id, clientItemId: draft.clientItemId, partCount: KernelCrypto.partCount(plainSize: body.content.size),
+            encryptedManifest: try KernelCrypto.sealManifestJSON(body.manifestJSON, dek: body.itemKey), wrappedDek: nil, createdAt: Date(),
+            origin: "deposit", depositSeal: try seal(body.itemKey, for: key, clientItemId: draft.clientItemId), depositKeyId: key.keyId))
     }
 
     private func seal(_ dek: SymmetricKey, for key: KernelDepositKey, clientItemId: String) throws -> String {

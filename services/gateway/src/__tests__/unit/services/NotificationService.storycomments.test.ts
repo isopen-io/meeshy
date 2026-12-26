@@ -153,7 +153,7 @@ describe('NotificationService — Phase 1D: story comment fan-out', () => {
       emit: jest.fn(),
     };
 
-    service.setSocketIO(mockIO as any, new Map());
+    service.setSocketIO(mockIO as any);
 
     prisma.userPreferences.findUnique.mockImplementation(authorEntourageFriend);
     friendships = sharedFriendships(prisma.friendRequest.findMany, AUTHOR_ID, COMMENTER_ID);

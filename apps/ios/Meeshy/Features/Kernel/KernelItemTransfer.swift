@@ -1,0 +1,79 @@
+import CryptoKit
+import Foundation
+import MeeshySDK
+
+/// Les octets d'UN élément entre l'appareil et la passerelle, part après part : scellés ici avant de partir (N11), ouverts ici
+/// en arrivant (N10), hors du fil principal. Il ignore tout du coffre : à chaque part, l'appelant dit s'il faut continuer.
+nonisolated struct KernelItemTransfer: Sendable {
+    let itemId: String
+    let partCount: Int
+    let dek: SymmetricKey
+    let service: any KernelServiceProviding
+    let session: String
+
+    // MARK: - Envoyer
+
+    /// Chaque part, scellée puis envoyée à son tour. Un nouvel essai sur un élément en attente renvoie toutes ses parts : la
+    /// passerelle les remplace, scellées sous la même DEK. `goOn` est consulté avant chaque part, avant son envoi et à la fin.
+    @MainActor func send(_ data: Data, goOn: @MainActor () throws -> Void) async throws {
+        for index in 0..<partCount {
+            try goOn()
+            let part = try await sealed(data, part: index)
+            try goOn()
+            let upload = KernelSignpost.begin(.upload)
+            defer { KernelSignpost.end(upload) }
+            try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: session)
+        }
+        try goOn()
+    }
+
+    /// Une part à la fois, hors du fil principal : une vidéo de réel projetée
+    /// depuis son fichier ne tient jamais plus d'une part scellée en mémoire.
+    @concurrent private func sealed(_ data: Data, part: Int) async throws -> Data {
+        let interval = KernelSignpost.begin(.seal)
+        defer { KernelSignpost.end(interval) }
+        return try KernelCrypto.sealPart(data, part: part, dek: dek)
+    }
+
+    // MARK: - Lire
+
+    /// Le contenu, ses parts lues `KernelReading.width` à la fois, chacune ouverte par la tâche qui l'a lue puis rangée
+    /// à son rang. `received` est consulté à chaque part : `false` (on a quitté le Kernel) arrête tout. Une taille
+    /// scellée qui ne répond pas au nombre de parts servi est refusée.
+    @concurrent func read(plainSize: Int, received: @escaping @MainActor (Int) -> Bool) async throws -> Data {
+        var content = try KernelContentAssembler(plainSize: plainSize)
+        guard content.partCount == partCount else { throw KernelCrypto.Failure.malformed }
+        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+            var launched = 0
+            var done = 0
+            func launch(_ index: Int) {
+                group.addTask { (index, try await self.openedPart(index)) }
+            }
+            while launched < min(KernelReading.width, partCount) {
+                launch(launched)
+                launched += 1
+            }
+            while let part = try await group.next() {
+                try content.place(part.1, part: part.0)
+                done += 1
+                guard await received(done) else {
+                    group.cancelAll()
+                    throw CancellationError()
+                }
+                if launched < partCount {
+                    launch(launched)
+                    launched += 1
+                }
+            }
+        }
+        return try content.finish()
+    }
+
+    /// Une part lue puis ouverte seule : sa forme scellée ne survit pas à la tâche.
+    @concurrent private func openedPart(_ index: Int) async throws -> Data {
+        let sealed = try await service.downloadPart(itemId: itemId, index: index, session: session)
+        let interval = KernelSignpost.begin(.openPart)
+        defer { KernelSignpost.end(interval) }
+        return try KernelCrypto.openPart(sealed, part: index, partCount: partCount, dek: dek)
+    }
+}

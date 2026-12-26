@@ -117,7 +117,7 @@ function PackStickerRefView({
   if (revision === undefined) return <>{pending}</>;
   const art = revision === null ? null : packStickerArtOf({ revision, ref: reference, prism: languages });
   if (art === null) return <>{fallback}</>;
-  return <PackArtView art={art} side={side} alt={alt} fallback={fallback} pending={pending} />;
+  return <PackArtView art={art} side={side} alt={art.name === '' ? alt : `Sticker ${art.name}`} fallback={fallback} pending={pending} />;
 }
 
 function PackArtView({ art, side, alt, fallback, pending }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode; readonly pending: ReactNode }) {

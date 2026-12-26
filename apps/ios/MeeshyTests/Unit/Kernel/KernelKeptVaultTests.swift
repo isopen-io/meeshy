@@ -20,6 +20,9 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     private var duringCommit: (@Sendable () async -> Void)?
     private var duringEnsure: (@Sendable () async -> Void)?
     private var served: @Sendable (KernelKeptRow) -> KernelKeptRow = { $0 }
+    private var duringListing: (@Sendable () async -> Void)?
+    private var duringDelete: (@Sendable () async -> Void)?
+    private var refusesLists = false
     private var refusesDeletes = false
     private var refusesStatus = false
     private var repeatsCursor = false
@@ -28,12 +31,21 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     init(pageSize: Int = 60) { self.pageSize = pageSize }
 
     func failUploads(_ count: Int) { failingUploads = count }
+    func failLists(_ fails: Bool = true) { refusesLists = fails }
     func failDeletes() { refusesDeletes = true }
     func failStatus() { refusesStatus = true }
     func repeatCursor() { repeatsCursor = true }
     func loseCommitAnswer() { losesCommitAnswer = true }
     func whileCommitting(_ act: @escaping @Sendable () async -> Void) { duringCommit = act }
     func whileEnsuring(_ act: @escaping @Sendable () async -> Void) { duringEnsure = act }
+    /// Une seule fois, liste demandée et pas encore rendue ; la requête répond ensuite à l'annulation, comme `URLSession`.
+    func whileListing(_ act: @escaping @Sendable () async -> Void) { duringListing = act }
+    func whileDeleting(_ act: @escaping @Sendable () async -> Void) { duringDelete = act }
+    /// Une ligne validée par un autre appareil.
+    func hold(_ row: KernelKeptRow) {
+        rows.append(row)
+        committed.insert(row.id)
+    }
     func serve(_ change: @escaping @Sendable (KernelKeptRow) -> KernelKeptRow) { served = change }
     func forgetDownloads() { downloads = [] }
 
@@ -60,7 +72,13 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return KernelKeptCreated(id: row.id, isCommitted: committed.contains(row.id), wrappedDek: row.wrappedDek)
     }
 
-    func keptItems(cursor: String?, session: String) -> KernelKeptRows {
+    func keptItems(cursor: String?, session: String) async throws -> KernelKeptRows {
+        if let act = duringListing {
+            duringListing = nil
+            await act()
+            try Task.checkCancellation()
+        }
+        if refusesLists { throw Cut() }
         let all = Array(rows.filter { committed.contains($0.id) }.reversed())
         if repeatsCursor { return KernelKeptRows(items: [], nextCursor: cursor) }
         let from = cursor.flatMap(Int.init) ?? 0
@@ -90,7 +108,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
         return part
     }
 
-    func deleteItem(itemId: String, session: String) throws {
+    func deleteItem(itemId: String, session: String) async throws {
+        await duringDelete?()
         if refusesDeletes { throw Cut() }
         guard rows.contains(where: { $0.id == itemId }) else { throw KernelServiceError.itemNotFound }
         rows.removeAll { $0.id == itemId }
@@ -551,6 +570,33 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertNil(model.keptShelf.cursor)
     }
 
+    /// Les puces partagent une lecture. Celle qui l'a demandée disparaît, page en vol, et la suivante n'en demande pas une
+    /// seconde : la page arrive quand même, la première comme les suivantes.
+    func test_shelf_theChipThatAskedDisappears_thePageStillArrives() async throws {
+        let (model, gateway) = try await openedModel(gateway: FakeKeptGateway(pageSize: 2))
+        try await fill(gateway, model: model, count: 3)
+
+        for lines in [["k2", "k1"], ["k2", "k1", "k0"]] {
+            let (asked, ask) = AsyncStream.makeStream(of: Void.self), (gone, go) = AsyncStream.makeStream(of: Void.self)
+            await gateway.whileListing {
+                ask.finish()
+                for await _ in gone {}
+            }
+            let isFirst = model.keptShelf.entries == nil
+            let chip = Task { await isFirst ? model.openShelf() : model.readShelf(fromStart: false) }
+            for await _ in asked {}
+            chip.cancel()
+            await model.openShelf()
+            await model.readShelf(fromStart: false)
+            go.finish()
+            await chip.value
+
+            XCTAssertEqual(model.keptShelf.entries?.map(\.id), lines)
+            XCTAssertFalse(model.keptShelf.isReading)
+            XCTAssertFalse(model.keptShelf.hasFailed)
+        }
+    }
+
     func test_shelf_append_dropsWhatIsAlreadyThere() {
         let entry = KernelKeptEntry(id: "k1", createdAt: Date(), summary: .unreadable, clientItemId: "c1")
         var shelf = KernelKeptShelf(entries: [entry])
@@ -835,6 +881,7 @@ final class KernelKeptVaultTests: XCTestCase {
         var toasts: [FeedbackToast] = []
         var stops: [() -> Void] = []
         var refusals: [String] = []
+        func adding() {}
         func kept(_ toast: FeedbackToast) { toasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append(retry) }
         func refused(_ message: String) { refusals.append(message) }

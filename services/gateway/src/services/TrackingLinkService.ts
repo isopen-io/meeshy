@@ -591,36 +591,14 @@ export class TrackingLinkService {
     };
   }
 
-  /**
-   * Récupère tous les liens de tracking d'un utilisateur
-   */
-  async getUserTrackingLinks(userId: string): Promise<TrackingLink[]> {
-    const links = await this.prisma.trackingLink.findMany({
-      where: {
-        createdBy: userId
-      },
-      orderBy: {
-        createdAt: 'desc'
-      }
-    });
-
-    return links as TrackingLink[];
-  }
-
-  /**
-   * Récupère tous les liens de tracking d'une conversation
-   */
-  async getConversationTrackingLinks(conversationId: string): Promise<TrackingLink[]> {
-    const links = await this.prisma.trackingLink.findMany({
-      where: {
-        conversationId
-      },
-      orderBy: {
-        createdAt: 'desc'
-      }
-    });
-
-    return links as TrackingLink[];
+  /** Une page des liens suivis d'une conversation, du plus récent au plus ancien, et leur nombre. `id` départage deux liens de la même date. */
+  async getConversationTrackingLinks(conversationId: string, page: { readonly limit: number; readonly offset: number }): Promise<{ readonly links: TrackingLink[]; readonly total: number }> {
+    const where = { conversationId };
+    const [links, total] = await Promise.all([
+      this.prisma.trackingLink.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: page.offset, take: page.limit }),
+      this.prisma.trackingLink.count({ where }),
+    ]);
+    return { links: links as TrackingLink[], total };
   }
 
   /**

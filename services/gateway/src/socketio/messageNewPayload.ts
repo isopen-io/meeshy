@@ -41,23 +41,10 @@ import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '
  * un destinataire recevait en temps réel une bulle **vide**, sans même le
  * drapeau qui lui aurait dit qu'elle était chiffrée.
  *
- * Les champs GARDÉS hors de cette unité sont ceux dont la forme diffère
- * délibérément d'un transport à l'autre — ils restent des paramètres, avec leur
- * raison écrite au site d'appel :
- *
- * - `replyTo` : passthrough BRUT côté socket, sender RECONSTRUIT et APLATI côté
- *   REST. Les fusionner changerait la forme consommée par un client sans
- *   certitude sur lequel des deux en dépend.
- * - `translations` : chaque chemin les obtient par sa propre voie (relecture
- *   Mongo côté socket, transformation directe côté REST).
- *
- * `attachments` a QUITTÉ cette liste (#7070) : les deux appelants le
- * construisent désormais par la MÊME fonction (`serializeMessageAttachmentsForSocket`,
- * `serializeAttachmentForSocket.ts`), sur le MÊME argument (`message.attachments`)
- * — le chemin socket tenait jusque-là une boucle privée jumelle, supprimée par
- * ce lot. Il reste un PARAMÈTRE plutôt qu'un champ de cette unité, et c'est
- * une dette assumée : l'absorber ici retirerait à `MessageHandler.handleMessageEdit`
- * la seule voie qui lui conserve le type Prisma exact de son `select` (#7028).
+ * Depuis #26466, les deux émetteurs passent par `newMessage/buildNewMessagePayload.ts`, qui compose pour eux la
+ * citation, les pièces et ce qui demande une lecture (provenance, mentions, post cité). `replyTo` et `attachments`
+ * restent ici des paramètres pour les avis système, qui n'en portent pas. `translations` aussi : chaque chemin les
+ * obtient par sa propre voie (relecture Mongo côté socket, transformation directe côté REST).
  *
  * Toute famille de champs DÉRIVÉE DE LA LIGNE MESSAGE appartient à cette unité,
  * jamais au site d'appel : c'est la seule disposition où « ajouter un champ »
@@ -70,9 +57,8 @@ export type MessageNewPayloadInputs = {
   readonly conversationId: string;
   /** Tableau au format API (`MessageTranslation[]`), jamais la carte Mongo. */
   readonly translations: unknown;
-  /** Forme propre au transport (cf. en-tête). */
   readonly attachments: unknown;
-  /** Forme propre au transport (cf. en-tête). */
+  /** La citation composée par l'appelant ; ce qu'elle a le droit de dire est décidé ici. */
   readonly replyTo: unknown;
 };
 

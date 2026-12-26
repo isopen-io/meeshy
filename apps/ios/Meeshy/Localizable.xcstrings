@@ -5183,6 +5183,53 @@
         }
       }
     },
+    "kernel.intro.purpose.body.kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احتفظ بالصور والفيديوهات والأصوات والمستندات والرسائل والمنشورات والمجتمعات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre Fotos, Videos, Audio, Dokumente, Nachrichten, Beiträge und Communities auf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep photos, videos, sounds, documents, messages, posts and communities."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda fotos, vídeos, sonidos, documentos, mensajes, publicaciones y comunidades."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde photos, vidéos, sons, documents, messages, publications et communautés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserva foto, video, audio, documenti, messaggi, post e community."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarde fotos, vídeos, sons, documentos, mensagens, publicações e comunidades."
+          }
+        }
+      }
+    },
     "kernel.intro.privacy.body": {
       "extractionState": "manual",
       "localizations": {
@@ -8949,43 +8996,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اضغط مطوّلًا على رسالة أو وسائط أو ملف، ثم اختر «%@»."
+            "value": "رسالة أو ملف: ضغط مطوّل. منشور أو مجتمع: القائمة. ثم «%@»."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte eine Nachricht, ein Medium oder eine Datei gedrückt und wähle „%@“."
+            "value": "Nachricht oder Datei: gedrückt halten. Beitrag, Community: Menü. Dann „%@“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touch and hold a message, media or a file, then choose “%@”."
+            "value": "Message or file: touch and hold. Post or community: menu. Then “%@”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantén pulsado un mensaje, un contenido multimedia o un archivo y elige «%@»."
+            "value": "Mensaje o archivo: mantén pulsado. Publicación, comunidad: menú. Luego «%@»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appui long sur un message, un média ou un fichier, puis « %@ »."
+            "value": "Message ou fichier : appui long. Publication, communauté : menu. Puis « %@ »."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni premuto un messaggio, un contenuto multimediale o un file, poi scegli «%@»."
+            "value": "Messaggio o file: tieni premuto. Post, community: menu. Poi «%@»."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque e segure uma mensagem, uma mídia ou um arquivo e escolha “%@”."
+            "value": "Mensagem ou arquivo: toque e segure. Publicação, comunidade: menu. Depois “%@”."
           }
         }
       }
@@ -18998,7 +19045,6 @@
         }
       }
     },
-
     "Bio (optionnel)": {
       "extractionState": "stale",
       "localizations": {
@@ -34646,6 +34692,53 @@
         }
       }
     },
+    "kernel.keep.adding": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ الإضافة إلى Kernel…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird zum Kernel hinzugefügt…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding to Kernel…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadiendo al Kernel…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajout au Kernel en cours…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunta al Kernel in corso…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionando ao Kernel…"
+          }
+        }
+      }
+    },
     "kernel.keep.action": {
       "extractionState": "manual",
       "localizations": {
@@ -34830,53 +34923,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "A publicação · suas %lld mídias"
-          }
-        }
-      }
-    },
-    "kernel.keep.codeOnce": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einmal auf diesem Gerät, danach nicht mehr zum Hinzufügen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Once on this device, then never again to add."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una vez en este dispositivo; después, ya no para añadir."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Une fois sur cet appareil, puis plus pour ajouter."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una volta su questo dispositivo, poi non più per aggiungere."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uma vez neste aparelho; depois, não mais para adicionar."
           }
         }
       }
@@ -35630,7 +35676,6 @@
         }
       }
     },
-
     "Meeshy utilise les bibliotheques open source suivantes.": {
       "extractionState": "stale",
       "localizations": {
@@ -73517,7 +73562,6 @@
         }
       }
     },
-
     "Vos donnees, votre controle": {
       "extractionState": "stale",
       "localizations": {
@@ -168257,6 +168301,53 @@
         }
       }
     },
+    "kernel.kept.messageGone": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد هذه الرسالة في المحادثة. نسختك باقية في Kernel."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Nachricht ist nicht mehr in der Unterhaltung. Deine Kopie bleibt im Kernel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message is no longer in the conversation. Your copy stays in the Kernel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mensaje ya no está en la conversación. Tu copia sigue en el Kernel."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce message n'est plus dans la conversation. Ta copie reste dans le Kernel."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo messaggio non è più nella conversazione. La tua copia resta nel Kernel."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta mensagem não está mais na conversa. Sua cópia continua no Kernel."
+          }
+        }
+      }
+    },
     "kernel.kept.conversationGone": {
       "extractionState": "manual",
       "localizations": {
@@ -168441,6 +168532,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Imediatamente"
+          }
+        }
+      }
+    },
+    "kernel.stay.open": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما زال Kernel مفتوحًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kernel noch offen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kernel still open"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kernel aún abierto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kernel encore ouvert"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kernel ancora aperto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kernel ainda aberto"
           }
         }
       }
@@ -168817,6 +168955,147 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seu Kernel está cheio. Remova itens antes de adicionar outros."
+          }
+        }
+      }
+    },
+    "kernel.error.attemptPending": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تنتهِ عملية فتح سابقة بعد. أعد المحاولة بعد %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein früherer Öffnungsvorgang ist noch nicht beendet. Versuche es erneut in: %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A previous opening hasn't finished. Try again in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una apertura anterior no ha terminado. Inténtalo de nuevo en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ouverture précédente n'est pas terminée. Réessaie dans %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un'apertura precedente non è terminata. Riprova tra %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma abertura anterior não terminou. Tente novamente em %@."
+          }
+        }
+      }
+    },
+    "kernel.error.attemptPending.later": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تنتهِ عملية فتح سابقة بعد. أعد المحاولة بعد قليل."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein früherer Öffnungsvorgang ist noch nicht beendet. Versuche es etwas später erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A previous opening hasn't finished. Try again a little later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una apertura anterior no ha terminado. Vuelve a intentarlo un poco más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ouverture précédente n'est pas terminée. Réessaie un peu plus tard."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un'apertura precedente non è terminata. Riprova un po' più tardi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma abertura anterior não terminou. Tente novamente um pouco mais tarde."
+          }
+        }
+      }
+    },
+    "kernel.error.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقطعت عدة محاولات فتح. أعد المحاولة بعد %@."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Öffnen wurde mehrmals unterbrochen. Versuche es erneut in: %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several openings were interrupted. Try again in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se interrumpieron varias aperturas. Inténtalo de nuevo en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs ouvertures ont été interrompues. Réessaie dans %@."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diverse aperture sono state interrotte. Riprova tra %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Várias aberturas foram interrompidas. Tente novamente em %@."
           }
         }
       }
@@ -169240,6 +169519,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bloquear"
+          }
+        }
+      }
+    },
+    "kernel.pause.interrupted": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انقطعت عدة محاولات فتح. لا يتغير عدد محاولاتك المتبقية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Öffnen wurde mehrmals unterbrochen. Deine verbleibenden Versuche ändern sich nicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several openings were interrupted. Your remaining attempts have not changed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se interrumpieron varias aperturas. Tus intentos restantes no cambian."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs ouvertures ont été interrompues. Tes essais restants ne changent pas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diverse aperture sono state interrotte. I tentativi rimasti non cambiano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Várias aberturas foram interrompidas. Suas tentativas restantes não mudam."
           }
         }
       }
@@ -170437,45 +170763,153 @@
       "extractionState": "manual",
       "localizations": {
         "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تبقّى %lld محاولة قبل تدمير الـ Kernel."
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم تبقَّ أي محاولة قبل تدمير الـ Kernel."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت محاولة واحدة قبل تدمير الـ Kernel."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت محاولتان قبل تدمير الـ Kernel."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت %lld محاولات قبل تدمير الـ Kernel."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت %lld محاولة قبل تدمير الـ Kernel."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت %lld محاولة قبل تدمير الـ Kernel."
+                }
+              }
+            }
           }
         },
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch %lld Versuch(e), bevor der Kernel zerstört wird."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Noch %lld Versuch, bevor der Kernel zerstört wird."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Noch %lld Versuche, bevor der Kernel zerstört wird."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld more attempt(s) before the Kernel is destroyed."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more attempt before the Kernel is destroyed."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more attempts before the Kernel is destroyed."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld intento(s) más antes de que se destruya el Kernel."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld intento más antes de que se destruya el Kernel."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld intentos más antes de que se destruya el Kernel."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encore %lld essai(s) avant la destruction du Kernel."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld essai avant la destruction du Kernel."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %lld essais avant la destruction du Kernel."
+                }
+              }
+            }
           }
         },
         "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ancora %lld tentativo/i prima che il Kernel venga distrutto."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ancora %lld tentativo prima che il Kernel venga distrutto."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ancora %lld tentativi prima che il Kernel venga distrutto."
+                }
+              }
+            }
           }
         },
         "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mais %lld tentativa(s) antes que o Kernel seja destruído."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mais %lld tentativa antes que o Kernel seja destruído."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mais %lld tentativas antes que o Kernel seja destruído."
+                }
+              }
+            }
           }
         }
       }
@@ -170484,45 +170918,153 @@
       "extractionState": "manual",
       "localizations": {
         "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تبقّى %1$lld محاولة قبل توقف لمدة %2$@."
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "لم تبقَّ أي محاولة قبل توقف لمدة %2$@."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت محاولة واحدة قبل توقف لمدة %2$@."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت محاولتان قبل توقف لمدة %2$@."
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت %1$lld محاولات قبل توقف لمدة %2$@."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت %1$lld محاولة قبل توقف لمدة %2$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "تبقّت %1$lld محاولة قبل توقف لمدة %2$@."
+                }
+              }
+            }
           }
         },
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch %1$lld Versuch(e), bevor eine Pause von %2$@ beginnt."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Noch %1$lld Versuch, bevor eine Pause von %2$@ beginnt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Noch %1$lld Versuche, bevor eine Pause von %2$@ beginnt."
+                }
+              }
+            }
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld more attempt(s) before a pause of %2$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld more attempt before a pause of %2$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld more attempts before a pause of %2$@."
+                }
+              }
+            }
           }
         },
         "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$lld intento(s) más antes de una pausa de %2$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld intento más antes de una pausa de %2$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld intentos más antes de una pausa de %2$@."
+                }
+              }
+            }
           }
         },
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Encore %1$lld essai(s) avant une pause de %2$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %1$lld essai avant une pause de %2$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Encore %1$lld essais avant une pause de %2$@."
+                }
+              }
+            }
           }
         },
         "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ancora %1$lld tentativo/i prima di una pausa di %2$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ancora %1$lld tentativo prima di una pausa di %2$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ancora %1$lld tentativi prima di una pausa di %2$@."
+                }
+              }
+            }
           }
         },
         "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mais %1$lld tentativa(s) antes de uma pausa de %2$@."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mais %1$lld tentativa antes de uma pausa de %2$@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Mais %1$lld tentativas antes de uma pausa de %2$@."
+                }
+              }
+            }
           }
         }
       }
@@ -170852,6 +171394,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Visualização não disponível para este tipo de arquivo"
+          }
+        }
+      }
+    },
+    "kernel.viewer.zip.cut": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُعرض أول %lld ملف فقط."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die ersten %lld Dateien werden angezeigt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the first %lld files are shown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se muestran los primeros %lld archivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls les %lld premiers fichiers sont affichés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono mostrati solo i primi %lld file."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apenas os primeiros %lld arquivos são exibidos."
+          }
+        }
+      }
+    },
+    "kernel.viewer.zip.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملف zip هذا فارغ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Zip-Datei ist leer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This zip is empty"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este zip está vacío"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce zip est vide"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo zip è vuoto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este zip está vazio"
           }
         }
       }
@@ -421197,53 +421833,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolher da fototeca mesmo assim"
-          }
-        }
-      }
-    },
-    "kernel.home.addHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "للإضافة: اضغط مطولًا على صورة أو ملف أو منشور، ثم «أضف إلى الـ Kernel»."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Hinzufügen: Foto, Datei oder Beitrag lange drücken, dann „Zum Kernel hinzufügen“."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To add: long-press a photo, a file or a post, then “Add to Kernel”."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para añadir: mantén pulsada una foto, un archivo o una publicación y elige «Añadir al Kernel»."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour ajouter : appui long sur une photo, un fichier ou une publication, puis « Ajouter au Kernel »."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per aggiungere: tieni premuto su una foto, un file o un post, poi «Aggiungi al Kernel»."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para adicionar: toque e segure uma foto, um arquivo ou uma publicação e escolha “Adicionar ao Kernel”."
           }
         }
       }

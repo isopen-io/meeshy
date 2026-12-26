@@ -98,7 +98,7 @@ struct StoryViewerSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
         .environment(\.storyKernelKeep, { keepInKernel($0) })
-        .mediaSaveFlow(kernelKeep)
+        .mediaSaveFlow(kernelKeep, accentColor: currentGroup?.avatarColor)
         .adaptiveOnChange(of: kernelKeep.kernelBatch?.id) { previous, current in
             if previous != nil, current == nil { resumeTimer() }
         }

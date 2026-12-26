@@ -96,14 +96,13 @@ describe('PostService.recordView — course P2002 + observabilité', () => {
     expect(mockLog.error).not.toHaveBeenCalled();
   });
 
-  it('panne DB réelle (non-P2002) → false ET loggée (jamais avalée en silence)', async () => {
+  it('panne DB réelle (non-P2002) → remonte ET loggée (jamais avalée, #26475)', async () => {
     const { prisma, postView } = buildPrisma();
     postView.create.mockRejectedValue(new Error('MongoServerSelectionError: connection timed out'));
     const svc = makeService(prisma);
 
-    const counted = await svc.recordView(POST_A, 'viewer-1');
-
-    expect(counted).toBe(false);
+    await expect(svc.recordView(POST_A, 'viewer-1')).rejects.toThrow('connection timed out');
+    expect(viewCredits(prisma)).toEqual([]);
     expect(mockLog.warn).toHaveBeenCalled();
   });
 

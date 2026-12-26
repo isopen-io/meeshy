@@ -84,6 +84,8 @@ struct FocalNonMediaBlock: View, Equatable {
             && lhs.contactCardScope == rhs.contactCardScope
             && lhs.accentHex == rhs.accentHex
             && lhs.isMe == rhs.isMe
+            && lhs.sentAt == rhs.sentAt
+            && lhs.locationSender == rhs.locationSender
     }
 
     /// Libellé « lieu » de la loi partagée — sert de label d'accessibilité
@@ -136,7 +138,8 @@ struct FocalNonMediaBlock: View, Equatable {
                         ))
                     },
                     contactCardScope: contactCardScope,
-                    messageDeliveryStatus: messageDeliveryStatus
+                    messageDeliveryStatus: messageDeliveryStatus,
+                    provenance: sentAt.map { KernelProvenance(author: locationSender?.name, date: $0) }
                 )
                 .modifier(zoomAnchor(latitude: attachment.latitude, longitude: attachment.longitude))
             }

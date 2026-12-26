@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { MagicLinkService } from '../services/MagicLinkService';
 import { getCacheStore } from '../services/CacheStore';
 import { EmailService } from '../services/EmailService';
-import { GeoIPService, getRequestContext } from '../services/GeoIPService';
+import { getRequestContext } from '../services/GeoIPService';
 import { initSessionService, markSessionTrusted } from '../services/SessionService';
 import { rememberPendingDeviceTrust } from './auth/pending-device-trust';
 import { loadOwnProfileDecor, ownProfileDecorJsonSchemaProperties } from './me/own-profile-decor';
@@ -58,17 +58,11 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
   // Use shared singleton instance to avoid multiple Redis connections
   const cacheStore = getCacheStore();
   const emailService = new EmailService();
-  const geoIPService = new GeoIPService();
 
   // Initialize session service for the routes
   initSessionService(fastify.prisma);
 
-  const magicLinkService = new MagicLinkService(
-    fastify.prisma,
-    cacheStore,
-    emailService,
-    geoIPService
-  );
+  const magicLinkService = new MagicLinkService(fastify.prisma, cacheStore);
 
   // #8033 — la porte « e-mail seul » passe par la fonction UNIQUE que partage
   // `POST /auth/login` : code + lien `/auth/verify-email`, compte créé si

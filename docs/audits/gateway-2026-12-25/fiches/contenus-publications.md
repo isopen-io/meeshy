@@ -4,11 +4,11 @@
 
 ## contenus-publications-1 · Une vue dont l'écriture échoue est perdue pour toujours : le serveur répond « enregistré » et garde le reçu qui bloque le renvoi
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (66083574ed7) · **Issue** : #26475
 
 **Où** : `src/services/posts/postReach.ts:255-271`, `src/routes/social/events.ts:228-236`, `src/routes/social/events.ts:545-558`, `src/services/posts/anonymousReach.ts:147-163`, `src/routes/social/events.ts:612-625`
 
-**Vérifié dans le code** : services/gateway/src/services/posts/postReach.ts:266-270 : recordView avale toujours l'erreur et rend false ; routes/social/events.ts:235-236 compte la vue quand même ; anonymousReach.ts garde aussi son catch par vue.
+**Vérifié dans le code** : L'échec remonte et le reçu est rendu : une panne puis le renvoi du même événement comptent 1 vue au lieu de 0. Les anciens clients reçoivent un `recorded` plus bas.
 
 ### Preuve
 
@@ -89,11 +89,11 @@ Isoler le crédit de la racine dans son propre try/catch (journal, sans relancer
 
 ## contenus-publications-3 · Une vue coûte environ 44 commandes MongoDB, dont 21 pour relire tout le détail du post afin d'y prendre trois champs
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (57f4d1c57d5) · **Issue** : #26475
 
 **Où** : `src/routes/social/events.ts:228-252`, `src/routes/social/events.ts:282-283`, `src/services/posts/postReach.ts:172`, `src/services/PostService.ts:607`
 
-**Vérifié dans le code** : services/gateway/src/routes/social/events.ts:282 appelle toujours getPostById pour chaque vue, et postReach.ts:172 recalcule le filtre de visibilité à chaque événement.
+**Vérifié dans le code** : L'audience du lecteur se lit une fois par lot, et le post n'est plus relu en entier. Dix vues de posts : 443 commandes avant, 135 après.
 
 ### Preuve
 
@@ -155,11 +155,11 @@ Dans src/__tests__/unit/routes/social/events.test.ts : pour un post de type POST
 
 ## contenus-publications-7 · Au-delà de 50 séances de lecture dans un lot, les suivantes disparaissent sans être signalées, alors que la porte en accepte 200
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (62b1f22e18f) · **Issue** : #26475
 
 **Où** : `src/services/posts/postReach.ts:341`, `src/routes/social/events.ts:679-692`, `src/routes/social/eventsSchemas.ts:81`
 
-**Vérifié dans le code** : services/gateway/src/services/posts/postReach.ts:341 : sessions.slice(0, 50) coupe toujours le lot sans le dire.
+**Vérifié dans le code** : 60 séances envoyées : 50 lignes avant, 60 après, au même coût par séance.
 
 ### Preuve
 
@@ -199,11 +199,11 @@ La boucle est en série : un lot de 200 séances dure plus longtemps qu'aujourd'
 
 ## contenus-publications-8 · Si une impression échoue, les ouvertures du même lot peuvent être comptées deux fois
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (768a0e018fc) · **Issue** : #26475
 
 **Où** : `src/routes/social/events.ts:524-529`, `src/routes/social/events.ts:545-558`
 
-**Vérifié dans le code** : services/gateway/src/routes/social/events.ts:524-529 : Promise.all rejette toujours au premier échec, sans attendre les autres effets avant de rendre les reçus.
+**Vérifié dans le code** : Un échec attend la fin des autres effets, et les compteurs d'un lot partent en une commande : une ouverture dont le lot est renvoyé comptait 2, elle compte 1.
 
 ### Preuve
 
@@ -249,11 +249,11 @@ En cas d'échec, la réponse attend la fin des autres effets. Aucun changement d
 
 ## contenus-publications-9 · Afficher les compteurs d'un son lit toutes ses utilisations et toutes les publications liées, sans borne et à chaque affichage
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (a02f222cae5) · **Issue** : #26475
 
 **Où** : `src/services/posts/soundStats.ts:100-140`, `src/routes/posts/sounds.ts:330`, `src/routes/posts/sounds.ts:367`, `src/routes/posts/sounds.ts:404`, `src/routes/posts/sounds.ts:459`, `src/routes/posts/audio.ts:100`
 
-**Vérifié dans le code** : services/gateway/src/services/posts/soundStats.ts:108-133 : toutes les utilisations puis tous les posts liés sont lus, sans borne ni cache.
+**Vérifié dans le code** : Les deux nombres d'un son se gardent 60 secondes. Un son utilisé 2 000 fois : 4 000 documents lus à chaque appel avant, 0 pendant une minute après le premier.
 
 ### Preuve
 
@@ -304,11 +304,11 @@ Compteurs en retard d'une minute au plus. Le cache mémoire est partagé entre t
 
 ## contenus-publications-10 · Une lens dont les images ne s'enregistrent pas reste en attente sans images et bloque son nom
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (f1045ba5c29) · **Issue** : #26475
 
 **Où** : `src/services/packs/LensPacks.ts:380-406`, `src/services/packs/LensPacks.ts:353-354`, `src/services/packs/LensPacks.ts:608-611`
 
-**Vérifié dans le code** : services/gateway/src/services/packs/LensPacks.ts:380-406 : si l'enregistrement des images échoue, la lens créée n'est pas retirée ; au renvoi, la ligne 354 répond slug-taken.
+**Vérifié dans le code** : Deux fichiers identiques ne s'écrivent qu'une fois ; une proposition dont les fichiers ne s'écrivent pas est retirée.
 
 ### Preuve
 
@@ -351,11 +351,11 @@ Garder l'annulation proposée (discard, l.608-611) ET dédoublonner les fichiers
 
 ## contenus-publications-11 · Un compteur de débit dont l'expiration échoue une fois refuse ce visiteur sans fin
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26475
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (79c9a723dc0) · **Issue** : #26475
 
 **Où** : `src/routes/social/anonymousReader.ts:142-150`, `src/routes/social/anonymousReader.ts:178-181`
 
-**Vérifié dans le code** : services/gateway/src/routes/social/anonymousReader.ts:144-145 : l'expiration n'est posée qu'au premier ajout et son échec est avalé.
+**Vérifié dans le code** : L'échéance du compteur se pose à chaque événement, sans prolonger celle qui existe.
 
 ### Preuve
 

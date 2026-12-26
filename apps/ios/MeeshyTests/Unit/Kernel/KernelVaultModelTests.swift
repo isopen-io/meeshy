@@ -442,7 +442,7 @@ final class KernelVaultModelTests: XCTestCase {
         await service.untilWaiting(at: .items)
         await model.leave().value
         await service.release(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertTrue(model.entries.isEmpty)
         XCTAssertNil(thumbnails.image(for: "photo"))
@@ -654,7 +654,7 @@ final class KernelVaultModelTests: XCTestCase {
         thumbnails.store(image, for: "kept")
         thumbnails.store(image, for: "gone")
 
-        await model.delete(try Self.entry(id: "gone"))
+        _ = await model.deletes(try Self.entry(id: "gone"))
 
         XCTAssertNotNil(thumbnails.image(for: "kept"))
         XCTAssertNil(thumbnails.image(for: "gone"))
@@ -673,7 +673,7 @@ final class KernelVaultModelTests: XCTestCase {
 
         let listing = Task { await model.loadEntries(.image) }
         await service.untilWaiting(at: .items)
-        let deleting = Task { await model.delete(gone) }
+        let deleting = Task { await model.deletes(gone) }
         var waiting = 0
         for _ in 0..<200 where waiting < 2 {
             waiting = await service.waiting(at: .items)
@@ -681,13 +681,13 @@ final class KernelVaultModelTests: XCTestCase {
         }
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"], "retiré sans attendre la relecture")
         await service.releaseOne(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
         XCTAssertNil(thumbnails.image(for: "gone"))
         await service.serve(rows: [kept])
         await service.release(.items)
-        await deleting.value
+        _ = await deleting.value
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
     }
 
@@ -728,7 +728,7 @@ final class KernelVaultModelTests: XCTestCase {
         let after = await service.itemRequests.count
         XCTAssertEqual(after, before, "aucune relecture par élément")
         let shown = try XCTUnwrap(model.entries[.image]?.first)
-        XCTAssertEqual(try KernelVaultModel.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
+        XCTAssertEqual(try KernelOpenedPage.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
                        "la ligne montrée s'ouvre comme celle que servira la passerelle")
     }
 
@@ -1068,18 +1068,19 @@ actor MockKernelService: KernelServiceProviding {
 
     func status() async throws -> KernelStatus {
         await pass(.status)
-        if statusReadsFail { throw URLError(.notConnectedToInternet) }
+        if let statusFailure { throw statusFailure }
         return currentStatus
     }
-    /// La relecture de l'état échoue (réseau) tant que ce drapeau tient.
-    private var statusReadsFail = false
-    func failStatusReads(_ failing: Bool = true) { statusReadsFail = failing }
+    /// La relecture de l'état échoue, faute de réseau si rien d'autre n'est dit, tant que cette erreur tient.
+    private var statusFailure: (any Error)?
+    func failStatusReads(_ failing: Bool = true, with error: any Error = URLError(.notConnectedToInternet)) { statusFailure = failing ? error : nil }
     func serveStatus(_ status: KernelStatus) { currentStatus = status }
     /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
-    private var unlockRejection: KernelUnlockFailure?
+    private var unlockRejection: KernelServiceError?
     /// Les essais menés jusqu'au bout, avec leur session.
     private(set) var finishes: [(session: String?, isCancelled: Bool)] = []
-    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
+    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = .wrongCode(failure) }
+    func refuseNextUnlock(with error: KernelServiceError) { unlockRejection = error }
     /// Une époque par début de création ; `nil` : une passerelle qui ne la dit pas encore.
     private var setupEpochs: [Int?] = []
     private(set) var finishedEpochs: [Int?] = []
@@ -1147,8 +1148,7 @@ actor MockKernelService: KernelServiceProviding {
         finishes.append((session, Task.isCancelled))
         await pass(.unlockFinish)
         if let rejection = unlockRejection {
-            unlockRejection = nil
-            throw KernelServiceError.wrongCode(rejection)
+            unlockRejection = nil; throw rejection
         }
         if session != nil, let categoryGrant { return categoryGrant }
         guard let grant else { throw KernelServiceError.server(status: 500) }
@@ -1156,7 +1156,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock, codeFinish }
+    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, delete, lock, codeFinish }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -1285,7 +1285,10 @@ actor MockKernelService: KernelServiceProviding {
         await pass(.downloadPart)
         return partsByIndex.indices.contains(index) ? partsByIndex[index] : partBytes
     }
-    func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
+    func deleteItem(itemId: String, session: String) async throws {
+        await pass(.delete)
+        deleted.append(itemId)
+    }
     func attempts(session: String) async throws -> [KernelAttemptRow] { [] }
 
     private(set) var erasePasswords: [String] = []

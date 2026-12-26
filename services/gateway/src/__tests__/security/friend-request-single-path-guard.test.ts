@@ -36,7 +36,14 @@ const RACINE = path.resolve(__dirname, '../../routes');
  * Aucun alias ne le sert : il n'existe qu'à l'adresse `directory`.
  */
 const MODULE_AUTORISE = 'directory/friend-requests-core.ts';
-const MODULES_EXTRAITS = ['directory/friend-request-answer.ts', 'directory/friend-request-remind.ts'] as const;
+const MODULES_EXTRAITS = [
+  'directory/friend-request-answer.ts',
+  'directory/friend-request-remind.ts',
+  'directory/friend-request-withdraw.ts',
+] as const;
+
+/** Les écritures GARDÉES (`updateMany`, `deleteMany`) comptent autant que les nues : ce sont elles que la famille emploie. */
+const ECRIT_UNE_DEMANDE = /friendRequest\.(create|update|delete)(Many)?\s*\(/;
 
 /**
  * L'exception, NOMMÉE et bornée : la MODÉRATION.
@@ -77,14 +84,14 @@ describe('Un seul module écrit une demande d’amitié', () => {
     expect(fichiers.some((f) => f.endsWith(MODULE_AUTORISE))).toBe(true);
   });
 
-  it('aucun autre fichier n’appelle `friendRequest.create`, `.update` ou `.delete`', () => {
+  it('aucun autre fichier n’appelle `friendRequest.create`, `.update`, `.delete` ni leurs formes `…Many`', () => {
     const ecrivains = fichiersTs(RACINE)
       .filter((f) => !f.endsWith(MODULE_AUTORISE))
       .filter((f) => !MODULES_EXTRAITS.some((extrait) => f.endsWith(extrait)))
       .filter((f) => !SOUS_ADMINISTRATION.some((admin) => f.endsWith(admin)))
       .flatMap((f) =>
         lignesDeCode(fs.readFileSync(f, 'utf8'))
-          .filter(({ ligne }) => /friendRequest\.(create|update|delete)\s*\(/.test(ligne))
+          .filter(({ ligne }) => ECRIT_UNE_DEMANDE.test(ligne))
           .map(({ numero, ligne }) => `${path.relative(RACINE, f)}:${numero}  ${ligne}`)
       );
 
@@ -96,7 +103,7 @@ describe('Un seul module écrit une demande d’amitié', () => {
     for (const extrait of MODULES_EXTRAITS) {
       const complet = path.join(RACINE, extrait);
       expect(fs.existsSync(complet)).toBe(true);
-      expect(fs.readFileSync(complet, 'utf8')).toMatch(/friendRequest\.(create|update|delete)\s*\(/);
+      expect(fs.readFileSync(complet, 'utf8')).toMatch(ECRIT_UNE_DEMANDE);
       expect(coeur).toContain(`./${path.basename(extrait, '.ts')}'`);
     }
   });
@@ -109,7 +116,7 @@ describe('Un seul module écrit une demande d’amitié', () => {
     for (const admin of SOUS_ADMINISTRATION) {
       const complet = path.join(RACINE, admin);
       expect(fs.existsSync(complet)).toBe(true);
-      expect(fs.readFileSync(complet, 'utf8')).toMatch(/friendRequest\.(create|update|delete)\s*\(/);
+      expect(fs.readFileSync(complet, 'utf8')).toMatch(ECRIT_UNE_DEMANDE);
     }
   });
 

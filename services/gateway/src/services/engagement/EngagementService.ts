@@ -67,54 +67,15 @@ import { gameRevisionColumn, gameRevisionValue, nextGameRevision } from '../game
 
 import type { EngagementActivityOptions, EngagementLinkVisit } from './engagementActivityTypes';
 import { EngagementStreaks } from './EngagementStreaks';
+import { elanInputsCacheFor, type ElanInputs, type ElanInputsCache } from './elanInputsCache';
 import { ENGAGEMENT_ROUTE } from './engagementRoute';
 import type { ActStreakView, EngagementStreakPostType } from '@meeshy/shared/types/engagement-act-streaks';
 
 const log = enhancedLogger.child({ module: 'EngagementService' });
 
-/**
- * Durée de validité du cache d'entrées d'élan (#5749).
- *
- * L'élan demande deux lectures — les familles actives sur la fenêtre glissante,
- * et l'assise permanente. `recordActivity` s'exécute sur CHAQUE message : les
- * payer à chaque geste ajouterait deux allers-retours à la voie chaude, ce que
- * la dimension 2 interdit (« une lenteur est un BUG »).
- *
- * Une minute de péremption est sans conséquence : la fenêtre glissante est de
- * sept JOURS et l'assise ne bouge qu'au franchissement d'un palier. Le pire cas
- * est un compte qui vient de débloquer son dixième succès et crédite au facteur
- * précédent pendant moins d'une minute — l'élan est un bonus, jamais une
- * propriété de correction.
- */
-const ELAN_CACHE_TTL_MS = 60 * 1000;
+/** Prouver une coordonnée ouvre les gros poids en entier : ces gestes ne se créditent jamais sur une lecture d'avant la preuve. */
+const CONTACT_PROOFS: ReadonlySet<EngagementOperationKey> = new Set(['profile.email_verified', 'profile.phone_verified']);
 
-/** Au-delà, le cache est purgé de ses entrées périmées — borne la mémoire d'un processus long. */
-const ELAN_CACHE_MAX_ENTRIES = 10_000;
-
-/**
- * Les entrées de l'élan, BRUTES : les seuils de badge et non leur décompte, pour
- * que le seuil « badge élevé » du barème s'applique à la lecture — un barème
- * réglé entre deux gestes ne sert pas un décompte calculé sous l'ancien.
- * `engagementScore` fixe le NIVEAU, donc le plafond de facteur (`levelCaps`) ;
- * `timezone` fixe le jour civil de l'état par conversation.
- */
-type ElanInputs = {
-  readonly recentFamilies: readonly EngagementAxisFamily[];
-  readonly achievementCount: number;
-  readonly badgeThresholds: readonly number[];
-  /** Les étincelles en POCHE, la base du niveau (#10892, `levelSparksOf`) — la frappe le fait baisser. */
-  readonly engagementScore: number;
-  /** Le plus haut niveau du cycle (#9377) ; `null` pour un compte antérieur au jeu. */
-  readonly levelRecord: number | null;
-  /** Le niveau max à vie (#10846), qui survit au prestige ; `null` avant son premier relevé. */
-  readonly levelMaxLifetime: number | null;
-  readonly timezone: string | null;
-  /** Un e-mail ou un téléphone vérifié — ce qui ouvre les gros poids en entier. */
-  readonly verified: boolean;
-  /** Le crédité est un COMPTE — la clé de participant d'un invité de lien n'en est pas un (#9569). */
-  readonly isAccount: boolean;
-  readonly expiresAt: number;
-};
 
 /** Prisma signale une violation d'index unique par le code `P2002`. */
 function isP2002(err: unknown): boolean {
@@ -143,8 +104,7 @@ export type EngagementServiceDeps = {
 };
 
 export class EngagementService {
-  /** Cache par compte des ENTRÉES de l'élan — voir `ELAN_CACHE_TTL_MS`. */
-  private readonly elanCache = new Map<string, ElanInputs>();
+  private readonly elanCache: ElanInputsCache;
 
   private readonly scale: EngagementScaleSource;
 
@@ -167,6 +127,7 @@ export class EngagementService {
     deps: EngagementServiceDeps = {},
   ) {
     this.scale = deps.scale ?? engagementScaleServiceFor(prisma);
+    this.elanCache = elanInputsCacheFor(prisma);
     this.conversationRecorder = new ConversationEngagementRecorder(prisma, deps.emitIO ?? getEngagementEmitIO);
     this.postRecorder = new PostPointsRecorder(prisma, deps.emitIO ?? getEngagementEmitIO);
     this.quotas = new EngagementQuotas(prisma);
@@ -190,8 +151,9 @@ export class EngagementService {
    * Les entrées de l'élan pour `userId` : les familles actives sur la fenêtre
    * glissante de `windowDays` (réglée par le barème), l'assise permanente, et
    * le score et le fuseau du compte. Trois lectures indexées, mises en cache
-   * une minute (`ELAN_CACHE_TTL_MS`) par (compte, fenêtre) : le score servant
-   * au plafond de niveau peut donc retarder d'une minute sur un palier franchi.
+   * une minute par (compte, fenêtre) et partagées par tous les modules
+   * (`elanInputsCacheFor`) : le score servant au plafond de niveau peut donc
+   * retarder d'une minute sur un palier franchi.
    *
    * `EngagementCounter.updatedAt` suffit à dire qu'une famille est active :
    * la SEULE écriture sur ce modèle est l'incrément d'activité, donc la date
@@ -200,9 +162,8 @@ export class EngagementService {
    */
   private async loadElanInputs(userId: string, windowDays: number): Promise<ElanInputs> {
     const maintenant = Date.now();
-    const cleCache = `${userId}:${windowDays}`;
-    const enCache = this.elanCache.get(cleCache);
-    if (enCache && enCache.expiresAt > maintenant) return enCache;
+    const enCache = this.elanCache.get(userId, windowDays, maintenant);
+    if (enCache !== null) return enCache;
 
     const depuis = new Date(maintenant - windowDays * ONE_DAY_MS);
     const [compteursRecents, paliers, compte] = await Promise.all([
@@ -248,15 +209,8 @@ export class EngagementService {
       timezone: typeof compte?.timezone === 'string' ? compte.timezone : null,
       verified: Boolean(compte?.emailVerifiedAt ?? compte?.phoneVerifiedAt),
       isAccount: Boolean(compte),
-      expiresAt: maintenant + ELAN_CACHE_TTL_MS,
     };
-
-    if (this.elanCache.size >= ELAN_CACHE_MAX_ENTRIES) {
-      for (const [cle, valeur] of this.elanCache) {
-        if (valeur.expiresAt <= maintenant) this.elanCache.delete(cle);
-      }
-    }
-    this.elanCache.set(cleCache, entree);
+    this.elanCache.set(userId, windowDays, entree, maintenant);
     return entree;
   }
 
@@ -308,6 +262,7 @@ export class EngagementService {
     // variante), multipliés par l'élan si l'opération l'est, l'élan lui-même
     // borné par le plafond du niveau du compte.
     const scale = await this.scale.current();
+    if (CONTACT_PROOFS.has(operationKey)) this.elanCache.forget(userId);
     const inputs = await this.loadElanInputs(userId, scale.multiplier.windowDays);
     const operation = ENGAGEMENT_OPERATION_CATALOG[operationKey];
     const rule = scale.operations[operationKey];
@@ -452,6 +407,7 @@ export class EngagementService {
       }),
     );
     if (written === null) return;
+    this.elanCache.noteFamily(userId, engagementAxisFamily(axisKey));
     await this.afterScore(userId, points, written).catch((error: unknown) =>
       log.warn('game points credited, level follow-up failed', {
         userId,
@@ -504,6 +460,7 @@ export class EngagementService {
     actorId?: string,
   ): Promise<void> {
     const counter = await creditEngagementCounter(this.prisma, { userId, axisKey: operationKey, points, count: 1 });
+    this.elanCache.noteFamily(userId, ENGAGEMENT_OPERATION_CATALOG[operationKey].family);
     const written = await writeEngagementScore(this.prisma, userId, points);
 
     await this.followCredit(scale, userId, operationKey, counter.count, day, actorId).catch((error: unknown) =>
@@ -712,6 +669,7 @@ export class EngagementService {
           milestoneKey: badgeMilestoneKey(axisKey, threshold),
         },
       });
+      this.elanCache.forget(userId);
     } catch (err) {
       if (isP2002(err)) return;
       throw err;
@@ -833,6 +791,7 @@ export class EngagementService {
           milestoneKey: achievementKey,
         },
       });
+      this.elanCache.forget(userId);
     } catch (err) {
       if (isP2002(err)) return;
       throw err;

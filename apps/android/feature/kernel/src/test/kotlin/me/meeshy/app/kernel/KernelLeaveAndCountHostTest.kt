@@ -123,7 +123,7 @@ class KernelLeaveAndCountHostTest {
         home(info(failures = 4, before = 2, pauseMs = 12 * HOUR_MS), Taps())
 
         compose.onNodeWithText("Enter the code for the Images folder").assertExists()
-        compose.onNodeWithText("2 more attempt(s) before a pause of 12 h.").assertExists()
+        compose.onNodeWithText("2 more attempts before a pause of 12 h.").assertExists()
     }
 
     @Test
@@ -133,7 +133,7 @@ class KernelLeaveAndCountHostTest {
 
         type("135792")
 
-        settle { shows("1 more attempt(s) before a pause of 12 h.") }
+        settle { shows("1 more attempt before a pause of 12 h.") }
         assertThat(taps.tried).containsExactly(KernelCategory.IMAGE)
         assertThat(shows("Incorrect code.")).isTrue()
     }

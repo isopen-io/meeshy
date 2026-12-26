@@ -112,7 +112,7 @@ describe('NotificationService — push de révocation des bannières déjà livr
     service = new NotificationService(prisma);
 
     mockIO = { to: jest.fn().mockReturnThis(), emit: jest.fn() };
-    service.setSocketIO(mockIO, new Map());
+    service.setSocketIO(mockIO);
     sendToUser = jest.fn<any>().mockResolvedValue([]);
     service.setPushNotificationService({ sendToUser } as never);
 
@@ -424,7 +424,7 @@ describe('NotificationService — push de révocation des bannières déjà livr
 
     it('un service sans transport câblé retire et annonce quand même', async () => {
       const offline = new NotificationService(prisma);
-      offline.setSocketIO(mockIO, new Map());
+      offline.setSocketIO(mockIO);
       prisma.notification.findMany.mockResolvedValue([
         { id: 'n-mention', userId: MENTIONED_ID, context: {} },
       ]);

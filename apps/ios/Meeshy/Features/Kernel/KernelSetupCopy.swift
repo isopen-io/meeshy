@@ -28,7 +28,7 @@ enum KernelSetupCopy {
         [kindName(kind), kind == .alphanumeric ? recommended : nil, kindDetail(kind),
          kind == .alphanumeric ? ruleLength : nil,
          "\(strength), \(strengthLabel(kind.sampleStrength))"]
-            .compactMap { $0 }.joined(separator: ". ")
+            .compactMap { $0?.trimmingCharacters(in: CharacterSet(charactersIn: ".")) }.joined(separator: ". ")
     }
 
     static var recommended: String { String(localized: "kernel.setup.recommended", defaultValue: "Recommandé") }

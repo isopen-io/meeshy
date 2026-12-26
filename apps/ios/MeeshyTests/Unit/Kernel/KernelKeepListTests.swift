@@ -107,6 +107,42 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertEqual(coordinator.kernelBatch?.items.first?.provenance, KernelProvenance(author: "Awa", date: sent))
     }
 
+    /// Un fichier déjà passé par Meeshy et un média de mes conversations : ce que leur ligne dit, la feuille le dit aussi.
+    func test_provenance_ofAFileOfMeeshy_andOfAConversationMedia_reachesTheSheet() async throws {
+        let sent = Date(timeIntervalSince1970: 1_000)
+        let passed = ShareableFileAttachment(attachmentId: "a", conversationId: "c", senderId: "s", senderName: "Awa", name: "Billet.pdf",
+                                             mimeType: "application/pdf", fileUrl: "/a", fileSize: 1, kind: .document, passedAt: sent)
+        let media = ConversationSourceView.Item(id: "b", originalName: nil, mimeType: "application/pdf", fileUrl: "/b", thumbnailUrl: nil,
+                                                thumbHash: nil, uploadedBy: "s", createdAt: "1970-01-01T00:16:40.000Z",
+                                                senderName: "Awa", conversationTitle: nil)
+        for (named, name) in [(passed.kernelFile(at:), "Billet.pdf"), (media.kernelFile(at:), "b")] {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("provenance-\(UUID().uuidString).pdf")
+            try Data("%PDF".utf8).write(to: copy)
+            let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
+            await coordinator.keepInKernel(fetching: { named(copy) }, piece: "a1")
+            let kept = try XCTUnwrap(coordinator.kernelBatch?.items.first, name)
+            XCTAssertEqual(kept.name, name)
+            XCTAssertEqual(kept.provenance, KernelProvenance(author: "Awa", date: sent), name)
+        }
+    }
+
+    /// Un message ou une publication gardés : la date se lit avant l'extrait, qui se coupe s'il est long.
+    func test_line_ofAMessageOrAPublication_saysWhen() throws {
+        let sent = Date().addingTimeInterval(-7_200)
+        let when = KernelProvenance(author: nil, date: sent).line()
+        var message = try KernelKeptVaultTests.parcel()
+        XCTAssertFalse(KernelKeepLine(message).spoken.contains(when), "rien de déclaré, rien d'affiché")
+        message.date = sent
+        let mark = KernelPublicationMark(postId: "p1", type: "POST", author: "Awa", excerpt: "Trois souvenirs", date: sent)
+        guard case .ready(let publication) = KernelKeptPreparer.prepare(mark, account: "u1") else { return XCTFail("prêt") }
+        for parcel in [message, publication] {
+            let line = KernelKeepLine(parcel)
+            XCTAssertTrue(try XCTUnwrap(line.subtitle).hasPrefix(when))
+            XCTAssertTrue(line.spoken.contains(when))
+        }
+        XCTAssertEqual(KernelKeepLine(publication).subtitle, "\(when) · Trois souvenirs")
+    }
+
     // MARK: - L'écran
 
     func test_sheet_oneFiveTwenty_theListIsUnderTheKeys_andTheVaultStays() async throws {
@@ -149,8 +185,8 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertNotNil(screen.frame(labeled: KernelVaultDoor.closed.spoken), "le coffre absorbe la place, il ne disparaît pas")
     }
 
-    /// Le premier ajout d'un appareil neuf : la phrase de plus tient au-dessus des points, touches et liste restent.
-    func test_sheet_onANewDevice_saysTheCodeServesOnce_andKeepsItsPlace() async throws {
+    /// Le premier ajout d'un appareil neuf ne dit que la phrase du code (#26179), touches et liste restent.
+    func test_sheet_onANewDevice_saysOnePhrase_andKeepsItsPlace() async throws {
         let gateway = KernelGatewayDouble()
         for look in Look.all {
             for count in [1, 5] {
@@ -159,9 +195,12 @@ final class KernelKeepListTests: XCTestCase {
                 let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count), owner: nil), model: model), look: look)
                 await model.refresh()
                 try await settle()
-                try check(screen, "une fois \(count)\(look.suffix)", look: look)
-                XCTAssertTrue(screen.says(KernelKeepCopy.codeOnce), "\(count)\(look.suffix)")
-                photograph(screen, "une-fois-\(count)", look)
+                try check(screen, "appareil neuf \(count)\(look.suffix)", look: look)
+                let phrase = try XCTUnwrap(screen.frame(labeled: KernelUnlockView.title(category: nil)))
+                let key = try XCTUnwrap(screen.frame(labeled: "1"))
+                let below = screen.nodes.filter { $0.label != nil && $0.frame.minY >= phrase.maxY - 1 && $0.frame.maxY <= key.minY }
+                XCTAssertEqual(Set(below.compactMap(\.label)), [KernelPinPad.countLabel(0)], "\(count)\(look.suffix)")
+                photograph(screen, "appareil-neuf-\(count)", look)
                 screen.dismount()
             }
         }
@@ -290,7 +329,44 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
+    /// #23088 — le code se remplit à la couleur de l'écran qui ouvre la feuille : l'accent de la conversation, ou celui de
+    /// la publication.
+    func test_sheet_fillsItsCodeWithTheColourOfItsHost() async throws {
+        for isPublication in [false, true] {
+            let model = try await closed()
+            let coordinator = MediaSaveCoordinator(exitGate: .open)
+            coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: nil)
+            let screen = RenderedScreen(MeeshyColors.backgroundPrimary(isDark: false).ignoresSafeArea()
+                .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }, accentColor: isPublication ? "E11D48" : nil))
+                .environment(\.composerPanelTint, isPublication ? nil : Color(hex: "E11D48"))
+                .environment(\.scenePhase, .active))
+            defer { screen.dismount() }
+            try await settle()
+            let empty = try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen)
+            XCTAssertTrue(screen.activate(labeled: "1"))
+            try await settle()
+            XCTAssertGreaterThan(try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen), empty + 40, "le point saisi garde la marque (\(isPublication))")
+        }
+    }
+
     // MARK: - Fabriques
+
+    private static func pixels(red: Int, green: Int, blue: Int, in screen: RenderedScreen) throws -> Int {
+        let image = try XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))?.cgImage)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let (width, height) = (image.width, image.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = bytes.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        XCTAssertTrue(drawn)
+        return stride(from: 0, to: bytes.count, by: 4).filter { at in
+            abs(Int(bytes[at]) - red) < 10 && abs(Int(bytes[at + 1]) - green) < 10 && abs(Int(bytes[at + 2]) - blue) < 10
+        }.count
+    }
 
     /// Les touches entières au-dessus de la liste, le coffre au texte normal, et la liste lue avant le code.
     private func check(_ screen: RenderedScreen, _ name: String, look: Look) throws {

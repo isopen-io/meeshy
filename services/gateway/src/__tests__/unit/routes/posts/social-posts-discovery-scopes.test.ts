@@ -140,6 +140,7 @@ function makePrismaDouble(opts: {
     },
     post: {
       findMany: jest.fn(async ({ where }: any) => posts.filter((p) => matchesWhere(p, where))),
+      aggregateRaw: jest.fn(async () => []),
     },
     // L'état du lecteur (#7396) : aucun scénario de ce fichier n'aime ni
     // n'enregistre — `hashtag-viewer-state.test.ts` porte ces témoins.

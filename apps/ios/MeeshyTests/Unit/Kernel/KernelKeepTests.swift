@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 private final class StubKeepResolver: MediaSaveSourceResolving, @unchecked Sendable {
@@ -513,7 +514,7 @@ final class KernelKeepTests: XCTestCase {
     func test_galleryKeep_photoBytes_areFiledInImages_andTheOriginalStaysInThePhotoLibrary() async throws {
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(jpeg))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(jpeg))], for: KernelKeptVaultTests.account)
         let incoming = try XCTUnwrap(coordinator.kernelIncoming)
         XCTAssertEqual(incoming.category, .image)
         XCTAssertEqual(incoming.mimeType, "image/jpeg")
@@ -527,7 +528,7 @@ final class KernelKeepTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
         try Data([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74]).write(to: file)
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V1", payload: .video(file))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V1", payload: .video(file))], for: KernelKeptVaultTests.account)
         XCTAssertEqual(coordinator.kernelIncoming?.category, .video)
         XCTAssertEqual(coordinator.kernelIncoming?.mimeType, "video/quicktime")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
@@ -539,7 +540,7 @@ final class KernelKeepTests: XCTestCase {
         let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])
         let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0])
         await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(png)),
-                                                       RecentMediaAsset(assetId: "B", payload: .imageData(jpeg))])
+                                                       RecentMediaAsset(assetId: "B", payload: .imageData(jpeg))], for: KernelKeptVaultTests.account)
         XCTAssertEqual(coordinator.kernelBatch?.items.map(\.mimeType), ["image/png", "image/jpeg"])
     }
 
@@ -670,11 +671,11 @@ final class KernelKeepTests: XCTestCase {
     /// sa vidéo ne reste pas en clair dans `tmp` pour autant.
     func test_galleryKeep_refusedWhileASheetIsOpen_stillRemovesTheVideoCopy() async throws {
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))], for: KernelKeptVaultTests.account)
         XCTAssertNotNil(coordinator.kernelBatch)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("recent_\(UUID().uuidString).mov")
         try Data([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70]).write(to: file)
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V", payload: .video(file))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "V", payload: .video(file))], for: KernelKeptVaultTests.account)
         XCTAssertEqual(coordinator.kernelBatch?.items.count, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
@@ -810,7 +811,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
 
         await coordinator.keepInKernel(shared: ShareIncoming(
             media: [ShareIncomingMedia(id: "s/0.pdf", mimeType: "application/pdf", bytes: 8, fileURL: file, originalName: "contrat.pdf")],
-            text: link))
+            text: link), for: KernelKeptVaultTests.account)
 
         let items = try XCTUnwrap(coordinator.kernelBatch).items
         XCTAssertEqual(items.map(\.name), ["contrat.pdf", "meeshy.me blog.txt"])
@@ -831,7 +832,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
         try Data([1, 2, 3]).write(to: temporary)
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
 
-        await coordinator.keepInKernel(fetching: { KernelLocalFile(url: temporary, name: "son.m4a", mimeType: "audio/mp4") })
+        await coordinator.keepInKernel(fetching: { KernelLocalFile(url: temporary, name: "son.m4a", mimeType: "audio/mp4") }, piece: "a1")
 
         XCTAssertEqual(coordinator.kernelBatch?.items.map(\.category), [.audio])
         XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), "la copie téléchargée ne reste pas en clair")
@@ -839,7 +840,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
 
     func test_coordinator_aFetchThatFails_opensNothing_andSaysIt() async {
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
-        await coordinator.keepInKernel(fetching: { nil })
+        await coordinator.keepInKernel(fetching: { nil }, piece: "a1")
         XCTAssertNil(coordinator.kernelBatch)
         XCTAssertNotNil(coordinator.lastOutcome)
     }
@@ -862,11 +863,50 @@ final class KernelKeepEverywhereTests: XCTestCase {
             ("Features/Main/Components/ComposerFilesPage.swift", "KernelKeepMenuButton("),
             ("Features/Main/Views/ConversationPendingAttachmentTile.swift", "KernelKeepMenuButton(action: onKeepInKernel)"),
             ("Features/Main/Views/ConversationView+ComposerAttachments.swift", "onKeepInKernel:"),
+            ("Features/Main/Views/Bubble/BubbleAttachmentView.swift", "KernelKeepableDocument("),
+            ("Features/Main/Components/MediaHub/ConversationMediaHubView.swift", "KernelKeepableDocument("),
         ]
         for (path, marker) in surfaces {
             let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
             XCTAssertTrue(source.contains(marker), "\(path) n'offre pas « Ajouter au Kernel »")
         }
+    }
+
+    /// #23088 — chaque écran d'une conversation ou d'une publication, et le compositeur, donnent leur couleur à la feuille du code.
+    func test_hostSurfaces_giveTheirColourToTheCode() throws {
+        let surfaces = [
+            ("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift", ".environment(\\.composerPanelTint, Color(hex: accentColor))"),
+            ("Features/Main/Views/ConversationMediaGalleryView+Menu.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, Color(hex: accentColor))"),
+            ("Features/Main/Views/AudioFullscreenPage.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, accent)"),
+            ("Features/Kernel/KernelKeepSheet.swift", ".mediaSaveFlow(coordinator).environment(\\.composerPanelTint, Color(hex: sheet.accentColor))"),
+            ("Features/Composer/MeeshyComposerHost+Pickers.swift", "accentColor: ComposerAddPanelSeed.accentColor(of: selectedFormat"),
+            ("Features/Main/Views/FeedPostCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),
+            ("Features/Main/Views/ReelFeedCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentHex)"),
+            ("Features/Main/Views/PostDetailView+Presentations.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),
+            ("Features/Main/Views/ReelsPlayerView.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: currentReel?.authorColor)"),
+            ("Features/Stories/Views/StoryViewerSheets.swift", ".mediaSaveFlow(kernelKeep, accentColor: currentGroup?.avatarColor)"),
+        ]
+        for (path, marker) in surfaces {
+            let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(source.contains(marker), "\(path) laisse la marque au code")
+        }
+    }
+
+    /// #22602 — la fiche plein écran d'un document offre « Ajouter au Kernel », sous le verdict du « ⋯ ».
+    func test_documentFullSheet_keepsWhatTheMenuKeeps_withItsAuthorAndDate() {
+        let sentAt = Date(timeIntervalSince1970: 1_796_000_000)
+        func kept(isBlurred: Bool = false, isRegistered: Bool = true, served: Bool = true, fileUrl: String = "https://staging.meeshy.me/note.pdf") -> MediaSaveRequest? {
+            let document = MessageAttachment(id: "d1", messageId: "m1", fileName: "note.pdf", mimeType: "application/pdf", fileUrl: fileUrl, isBlurred: isBlurred)
+            return KernelKeepableDocument(sheet: DocumentFullSheet(attachment: document, docType: .detect(from: document), accentColor: "6366F1"),
+                                          provenance: KernelProvenance(author: "Awa", date: sentAt),
+                                          context: KernelKeepContext(isRegistered: isRegistered), kernelAvailable: served).request
+        }
+        XCTAssertEqual(kept()?.attachmentId, "d1")
+        XCTAssertEqual(kept()?.provenance, KernelProvenance(author: "Awa", date: sentAt))
+        XCTAssertNil(kept(isBlurred: true), "une pièce protégée ne se garde pas")
+        XCTAssertNil(kept(isRegistered: false), "un invité n'a pas de Kernel")
+        XCTAssertNil(kept(served: false))
+        XCTAssertNil(kept(fileUrl: ""), "rien à copier")
     }
 
     /// Une scène se garde quel que soit son genre : publication, réel, story passent par la même porte.

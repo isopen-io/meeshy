@@ -112,13 +112,13 @@ L'ordre d'envoi passe de la date de création à l'identifiant (presque identiqu
 
 ## jeu-travaux-planifies-3 · Une diffusion interrompue par un redémarrage reste « en cours d'envoi » pour toujours, et deux clics rapprochés envoient l'e-mail deux fois à tout le monde
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (d7e4849eac0) · **Issue** : #26478
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (7150aeb7362) · **Issue** : #26478
 
 **Où** : `src/routes/admin/broadcasts.ts:511`, `src/routes/admin/broadcasts.ts:516`, `src/routes/admin/broadcasts.ts:542`, `src/routes/admin/broadcasts.ts:572`, `src/routes/admin/broadcasts.ts:576`, `src/routes/admin/broadcasts.ts:595`, `src/jobs/broadcast-sender.ts:57`, `src/jobs/broadcast-inapp-sender.ts:88`, `src/jobs/broadcast-inapp-sender.ts:120`
 
-**Vérifié dans le code** : Même correction que administration-portes-4 ; la progression s'écrit après chaque e-mail (5d8965fe9f7).
+**Vérifié dans le code** : Une diffusion coupée par un redémarrage reprend là où elle s'était arrêtée. Envois tués à un moment quelconque puis repris, 200 personnes, aucun doublon : 200 atteintes quatre fois sur quatre dans l'application ; par e-mail, 200 cinq fois sur sept et 199 les deux autres. Une base illisible un instant n'efface plus le compte et n'arrête plus la diffusion.
 
-**Ce qui reste** : Reprendre une diffusion là où elle s'est arrêtée (deux champs à ajouter au schéma).
+**Ce qui reste** : Au plus une personne par coupure peut ne pas recevoir l'e-mail ; l'état de la diffusion le dit.
 
 ### Preuve
 
@@ -165,13 +165,13 @@ schema.prisma est touché par la PR #26450 : faire l'étape 2 après sa fusion. 
 
 ## jeu-travaux-planifies-5 · Chaque gain de points recalcule le bloc de jeu en 40 requêtes, dont 9 sur la collection des comptes, même quand aucun appareil n'est connecté
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (0fffa98bb07) · **Issue** : #26477
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (ab10e508e7b) · **Issue** : #26477
 
 **Où** : `src/services/game/GameBlockExtrasService.ts:116`, `src/services/game/GameBlockService.ts:77`, `src/services/game/LeagueService.ts:172`, `src/services/game/LeagueService.ts:190`, `src/services/game/LeagueService.ts:252`, `src/services/game/LeagueService.ts:256`, `src/services/game/LeagueService.ts:260`, `src/services/game/GameStateBroadcast.ts:149`, `src/services/engagement/EngagementService.ts:880`
 
-**Vérifié dans le code** : Sans appareil connecté, aucun bloc de jeu n'est calculé, avec ou sans Redis : 600 requêtes avant pour 20 gains, 0 après. Un bloc de joueur classé : 40 requêtes avant, 37 après.
+**Vérifié dans le code** : Le compte se lit une fois par bloc. Joueur classé, 20 amis, duo et mission personnelle : 41 requêtes avant, 33 après ; médiane de 66 à 50 ms ; bloc identique.
 
-**Ce qui reste** : Regrouper les lectures des missions, du duo et de la saison dans le même bloc.
+**Ce qui reste** : La fiche vise environ 25 requêtes : regrouper les lectures du profil de jeu, de la saison et des points de la semaine.
 
 ### Preuve
 
@@ -218,13 +218,11 @@ src/services/game/__tests__/GameStateBroadcast.test.ts : `listeners: () => 0`, `
 
 ## jeu-travaux-planifies-6 · Le résumé quotidien charge en mémoire toutes les notifications non lues de la plateforme, puis réécrit leur état de livraison avec une copie ancienne et efface « push envoyé »
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (a5e7676aec6) · **Issue** : #26478
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (bec08d64d61) · **Issue** : #26478
 
 **Où** : `src/jobs/notification-digest.ts:97`, `src/jobs/notification-digest.ts:134`, `src/jobs/notification-digest.ts:206`, `src/jobs/notification-digest.ts:247`, `src/services/notifications/NotificationService.ts:3407`
 
-**Vérifié dans le code** : Un compte à la fois, par pages de 100 : plus grosse réponse 1 286 113 octets avant, 12 613 après. Un push livré n'est plus effacé, un résumé interrompu reprend.
-
-**Ce qui reste** : services/notifications/NotificationService.ts, markPushDelivered : relit puis réécrit encore l'état de livraison entier ; employer jobs/notification-delivery.ts.
+**Vérifié dans le code** : Noter un push livré est une écriture atomique qui n'ajoute que ses champs (jobs/notification-delivery.ts).
 
 ### Preuve
 
@@ -369,11 +367,11 @@ Garder les trois points, avec une borne : ne sauter la fermeture que si weekKey 
 
 ## jeu-travaux-planifies-9 · Le rattrapage des cercles rejuge toutes les paires actives toutes les 15 minutes, à 4 requêtes par paire, et deux passages peuvent se chevaucher
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (a3281a53865) · **Issue** : #26477
 
 **Où** : `src/jobs/relation-weekly.ts:19`, `src/jobs/relation-weekly.ts:38`, `src/services/relations/relationCatchUp.ts:41`, `src/services/relations/relationCatchUp.ts:105`, `src/services/relations/relationCatchUp.ts:114`, `src/services/relations/relationCatchUp.ts:120`
 
-**Vérifié dans le code** : Le pas est toujours de 15 minutes sans drapeau « en cours » (src/jobs/relation-weekly.ts:19 et runNow), et chaque paire non réglée est encore rejugée une par une (boucle de runRelationCatchUp dans src/services/relations/relationCatchUp.ts).
+**Vérifié dans le code** : Le rattrapage passe toutes les heures, et deux passes ne se chevauchent plus dans un même processus.
 
 ### Preuve
 
@@ -417,11 +415,11 @@ Garder 1 (intervalle d'1 h) et 2 (drapeau `running`, patron de game-league.ts `r
 
 ## jeu-travaux-planifies-10 · Quatre méthodes publiques sans aucun appelant en production, dont une censée vider les pastilles en attente à l'arrêt et une qui détruirait des curseurs de lecture
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (7bc78f4bb03) · **Issue** : #26477
 
 **Où** : `src/services/notifications/NotificationService.ts:2703`, `src/services/notifications/NotificationService.ts:2742`, `src/services/notifications/NotificationService.ts:3469`, `src/services/MessageReadStatusService.ts:2240`, `src/services/MessageReadStatusService.ts:2246`, `src/server.ts:1248`
 
-**Vérifié dans le code** : Les méthodes sans appelant sont toujours là (src/services/notifications/NotificationService.ts:2703, 2742 et 3469, src/services/MessageReadStatusService.ts:2240 et 2246), et closeServices n'appelle pas flushPendingRevocations (src/server.ts:1247-1338).
+**Vérifié dans le code** : L'avatar de l'auteur est relu à chaque page (services/notifications/liveActorAvatars.ts), les pastilles et bannières en attente partent à l'arrêt du serveur (flushAtShutdown.ts, c896e401d79), et quatre méthodes sans appelant sont retirées (e0b998024a5).
 
 ### Preuve
 

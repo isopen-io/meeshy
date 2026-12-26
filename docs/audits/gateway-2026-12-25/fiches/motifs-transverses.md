@@ -140,11 +140,11 @@ Faible. Si l'incrément échoue, `shareCount` retarde d'un. `withRetry` attend a
 
 ## motifs-transverses-5 · Ouvrir la galerie d'une conversation, chercher une pièce jointe ou voir les médias partagés parcourt toutes les pièces jointes de la plateforme
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (4f324101445) · **Issue** : #26474
 
 **Où** : `src/services/attachments/AttachmentService.ts:698`, `src/routes/attachments/metadata.ts:782`, `src/routes/attachments/search.ts:288`, `src/services/relations/sharedMedia.ts:348`, `src/services/relations/sharedMedia.ts:354`
 
-**Vérifié dans le code** : services/attachments/AttachmentService.ts:677, routes/attachments/search.ts:295 et services/relations/sharedMedia.ts:335 filtrent toujours par la relation `message` ; `MessageAttachment` n'a ni conversationId ni index sur createdAt seul (schema.prisma:1781-1791).
+**Vérifié dans le code** : La galerie et la recherche de pièces partent des messages du lecteur, puis relisent les candidates sous leur garde complète. 27 565 pièces : galerie 1 534 à 1 743 ms avant, 16 à 245 ms après ; recherche 1 564 à 1 879 ms avant, 153 à 221 ms après.
 
 ### Preuve
 
@@ -266,11 +266,11 @@ Garder les points 1 à 3. Pour obsoleteConversation, parcourir les messages par 
 
 ## motifs-transverses-7 · Afficher une page de messages qui contient une mention parcourt tous les comptes
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (a74f7ac4e36) · **Issue** : #26474
 
 **Où** : `src/services/MentionService.ts:192`, `src/services/MentionService.ts:721`, `src/services/MentionService.ts:765`, `src/routes/conversations/messages-list.ts:905`, `src/socketio/handlers/MessageHandler.ts:1346`
 
-**Vérifié dans le code** : services/MentionService.ts:197, 724 et 768 gardent l'égalité insensible à la casse, sans index adapté. 8e84ef64745 n'a touché que les suggestions après « @ ».
+**Vérifié dans le code** : Les pseudos se cherchent sous une collation, par un index (services/mentions/userIdsByHandle.ts). 10 000 comptes : 130 mentions 2 019 à 2 056 ms avant, 3 à 4 ms après ; 11 à 20 ms sans l'index.
 
 ### Preuve
 
@@ -393,11 +393,11 @@ Les 100 lignes retenues peuvent ne plus être les mêmes pour un auteur très en
 
 ## motifs-transverses-9 · Le rattrapage des réactions et la liste des réactions d'une conversation parcourent toutes les réactions
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (c86c95505c7) · **Issue** : #26474
 
 **Où** : `src/routes/conversations/messages-advanced-reads.ts:149`, `src/routes/conversations/messages-advanced-reads.ts:166`, `src/routes/sync/reactions.ts:142`
 
-**Vérifié dans le code** : routes/conversations/messages-advanced-reads.ts:130 et routes/sync/reactions.ts:144 filtrent toujours par la relation `message` ; le modèle Reaction n'a pas d'index sur updatedAt (schema.prisma:2101-2105), et la migration n'en crée pas.
+**Vérifié dans le code** : La liste part des messages de la conversation ; le rattrapage reçoit son index (updatedAt, _id) par la migration 2026-12-26-mention-and-reaction-indexes. 19 762 réactions : 1 666 à 1 925 ms avant, 13 à 208 ms après.
 
 ### Preuve
 
@@ -454,11 +454,11 @@ Garder l'index Reaction_updatedAt_id_idx. Pour la route par conversation, mesure
 
 ## motifs-transverses-10 · Une recherche de messages charge tous les membres de chaque conversation trouvée pour en garder cinq
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (f18214cf671) · **Issue** : #26474
 
 **Où** : `src/services/search/globalMessageSearch.ts:295`
 
-**Vérifié dans le code** : services/search/globalMessageSearch.ts:295-303 garde `participants` avec un `take` imbriqué pour toutes les conversations trouvées.
+**Vérifié dans le code** : Les membres ne se lisent que pour les conversations qu'ils servent à nommer. Trois conversations, dont un salon de 4 000 membres : 9 720 documents et 320 Ko avant, 11 documents et 1 Ko par conversation après ; réponse identique sur 20 résultats.
 
 ### Preuve
 

@@ -190,6 +190,14 @@ export function mediaMirrorSources(prisma: PrismaClient): readonly MirrorRowSour
   ];
 }
 
+/**
+ * Ce que le balayage lit : tout ce qui nomme un objet du seau, recopié par ce
+ * miroir ou non. Un écrivain du magasin absent d'ici voit ses copies effacées.
+ */
+export function bucketSweepSources(prisma: PrismaClient): readonly MirrorRowSource[] {
+  return [...mediaMirrorSources(prisma), prismaSource('kernelItem', prisma.kernelItem as unknown as PageDelegate, { storageKey: true })];
+}
+
 async function sweepOnce(
   sources: readonly MirrorRowSource[],
   mirror: S3ObjectStore,
@@ -229,7 +237,7 @@ export async function runMediaMirrorCli(argv: readonly string[], env: Readonly<R
       return runMediaMirror({ sources, local: stores.local, mirror, uploadRoot, stateFile, options: parsed, log, ...(startAfter === undefined ? {} : { startAfter }) });
     };
     const reports = await run();
-    const sweep = parsed.sweep ? await sweepOnce(sources, mirror, uploadRoot, { apply: parsed.apply, allowMassRemoval: parsed.allowMassRemoval }, log) : null;
+    const sweep = parsed.sweep ? await sweepOnce(bucketSweepSources(prisma), mirror, uploadRoot, { apply: parsed.apply, allowMassRemoval: parsed.allowMassRemoval }, log) : null;
     if (sweep?.kind === 'refused') return 2;
     if (!parsed.follow) return failedCount(reports) > 0 || (sweep?.kind === 'swept' && sweep.counts.failed > 0) ? 4 : 0;
     const intervalMs = Number(env.MEDIA_MIRROR_INTERVAL_MS) > 0 ? Number(env.MEDIA_MIRROR_INTERVAL_MS) : 60_000;

@@ -8,9 +8,10 @@
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ensureReferralCode, REFERRAL_CODE_PREFIX } from '../../../services/ReferralCodeService';
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 
 function makePrisma(overrides: {
-  user?: { id: string; referralCode: string | null } | null;
+  user?: { id: string; referralCode?: string | null } | null;
   takenCodes?: Set<string>;
 }) {
   const { user = null, takenCodes = new Set<string>() } = overrides;
@@ -27,9 +28,10 @@ function makePrisma(overrides: {
         }
         return null;
       }),
-      update: jest.fn(async (args: any) => {
-        stored = { id: args.where.id, referralCode: args.data.referralCode };
-        return { referralCode: args.data.referralCode };
+      updateMany: jest.fn(async (args: any) => {
+        if (!stored || !matchesMongoWhere(stored, args.where)) return { count: 0 };
+        stored = { ...stored, ...args.data };
+        return { count: 1 };
       }),
     },
   };
@@ -42,7 +44,7 @@ describe('ensureReferralCode', () => {
     const code = await ensureReferralCode(prisma, 'u1');
 
     expect(code.startsWith(REFERRAL_CODE_PREFIX)).toBe(true);
-    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('est idempotent — un second appel rend le MÊME code, sans écrire', async () => {
@@ -52,7 +54,7 @@ describe('ensureReferralCode', () => {
     const second = await ensureReferralCode(prisma, 'u1');
 
     expect(second).toBe(first);
-    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('rend directement le code déjà enregistré, sans jamais générer', async () => {
@@ -61,7 +63,38 @@ describe('ensureReferralCode', () => {
     const code = await ensureReferralCode(prisma, 'u1');
 
     expect(code).toBe('ref_existant');
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['un compte ancien, sans la clé', { id: 'u1' }],
+    ['un compte dont le code est nul', { id: 'u1', referralCode: null }],
+  ])('deux premières lectures simultanées rendent le même code, celui qui est enregistré (%s)', async (_label, user) => {
+    const prisma = makePrisma({ user });
+
+    const [phone, tablet] = await Promise.all([ensureReferralCode(prisma, 'u1'), ensureReferralCode(prisma, 'u1')]);
+
+    expect(tablet).toBe(phone);
+    expect(await prisma.user.findUnique({ where: { id: 'u1' } })).toEqual({ id: 'u1', referralCode: phone });
+  });
+
+  it('une première lecture restée en route n’écrase pas le code déjà rendu', async () => {
+    const prisma = makePrisma({ user: { id: 'u1', referralCode: null } });
+    const read = prisma.user.findUnique.getMockImplementation()!;
+    let resume = () => {};
+    const heldBack = new Promise<void>((resolve) => { resume = resolve; });
+    prisma.user.findUnique.mockImplementationOnce(async (args) => {
+      const withoutCode = await read(args);
+      await heldBack;
+      return withoutCode;
+    });
+
+    const tablet = ensureReferralCode(prisma, 'u1');
+    const phone = await ensureReferralCode(prisma, 'u1');
+    resume();
+
+    expect(await tablet).toBe(phone);
+    expect(await prisma.user.findUnique({ where: { id: 'u1' } })).toEqual({ id: 'u1', referralCode: phone });
   });
 
   it('réessaie sous collision jusqu’à trouver un code libre', async () => {
@@ -71,13 +104,13 @@ describe('ensureReferralCode', () => {
     });
     // Force une collision sur la PREMIÈRE tentative, quelle que soit sa valeur.
     let calls = 0;
+    const readById = prisma.user.findUnique.getMockImplementation()!;
     prisma.user.findUnique.mockImplementation(async (args: any) => {
-      if (args.where.id) return { id: 'u1', referralCode: null };
       if (args.where.referralCode) {
         calls += 1;
         return calls === 1 ? { id: 'someone-else' } : null;
       }
-      return null;
+      return readById(args);
     });
 
     const code = await ensureReferralCode(prisma, 'u1');

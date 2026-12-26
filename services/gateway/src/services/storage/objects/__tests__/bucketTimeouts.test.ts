@@ -9,8 +9,11 @@
  * @jest-environment node
  */
 import { describe, it, expect } from '@jest/globals';
+import { createServer, type AddressInfo } from 'node:net';
+import { S3Client } from '@aws-sdk/client-s3';
 import { s3ClientOptions } from '../mediaObjectStoreFactory';
 import { eraseMirroredCopy } from '../mirroredErasure';
+import { S3ObjectStore } from '../S3ObjectStore';
 
 const CONFIG = {
   kind: 'mirror' as const,
@@ -41,6 +44,46 @@ describe('s3ClientOptions — le client S3 n’attend jamais sans fin', () => {
       forcePathStyle: true,
       credentials: { accessKeyId: 'gw', secretAccessKey: 'secret' },
     });
+  });
+});
+
+describe('un seau qui accepte la connexion sans répondre (#26476)', () => {
+  const withMuteBucket = async <T>(run: (endpoint: string) => Promise<T>): Promise<T> => {
+    const sockets = new Set<{ destroy(): void }>();
+    const server = createServer((socket) => { sockets.add(socket.on('error', () => undefined)); });
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    try {
+      return await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+    } finally {
+      sockets.forEach((socket) => socket.destroy());
+      await new Promise((resolve) => { server.close(resolve); });
+    }
+  };
+
+  it('fait ÉCHOUER la lecture au bout du délai, au lieu de la laisser pendante', async () => {
+    const outcome = await withMuteBucket(async (endpoint) => {
+      const options = s3ClientOptions({ ...CONFIG, endpoint });
+      const client = new S3Client({ ...options, requestHandler: { ...(options.requestHandler as object), requestTimeout: 100 } });
+      const pending = new Promise<string>((resolve) => { setTimeout(() => resolve('pendante'), 2_000).unref(); });
+      const answer = new S3ObjectStore({ client, bucket: CONFIG.bucket }).head('2026/10/a.jpg').then(() => 'rendue', (error: Error) => error.name);
+      return Promise.race([answer, pending]).finally(() => client.destroy());
+    });
+
+    expect(outcome).toBe('TimeoutError');
+  });
+
+  it('laisse à un dépôt le temps de sa taille : le délai couvre l’envoi du corps', async () => {
+    const timeouts: Array<number | undefined> = [];
+    const client = { send: async (_command: unknown, options?: { requestTimeout?: number }) => { timeouts.push(options?.requestTimeout); return {}; } };
+    const store = new S3ObjectStore({ client, bucket: CONFIG.bucket });
+    const megabyte = 1024 * 1024;
+    for (const size of [1, 100 * megabyte, 1024 * megabyte]) await store.write('2026/10/a.mp4', { body: Buffer.from('x'), size });
+
+    const usual = (s3ClientOptions(CONFIG).requestHandler as { requestTimeout: number }).requestTimeout;
+    const [small, medium, large] = timeouts as [number, number, number];
+    expect(small).toBeGreaterThan(usual);
+    expect(medium).toBeGreaterThanOrEqual(small + 100_000);
+    expect(large).toBeGreaterThanOrEqual(small + 1_024_000);
   });
 });
 

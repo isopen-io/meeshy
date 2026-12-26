@@ -1,9 +1,11 @@
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { RICH_TEXT_CONVERSATION, RICH_TEXT_DIRECT } from '@/lib/api/fixtures-rich-text';
+import { RELATION_LINKS_QUERY_KEY } from '@/lib/api/friends-keys';
+import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message, Participant } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import { sessionStore } from '@/lib/api/session';
@@ -38,6 +40,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await releaseHappyDomIfRegistered();
+});
+
+afterEach(() => {
+  appQueryClient.clear();
 });
 
 const AMINA: Participant = {
@@ -282,5 +288,101 @@ describe('un visiteur sans compte n’ouvre aucune fiche (#10205, directive port
     } finally {
       reset();
     }
+  });
+});
+
+/* Rendu CLIENT avec un tour de boucle laissé passer : le cercle se lit dans le
+   cache « Mes cercles », observé (`enabled: false`), jamais demandé. */
+const renderClientSettled = async (node: ReactNode): Promise<{ html: string; avatarWidth: number | null; circle: string | null }> => {
+  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => root.render(node));
+  for (let i = 0; i < 10; i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+  const avatar = host.querySelector<HTMLElement>('.avatar-root');
+  const badge = host.querySelector<HTMLElement>('[data-avatar-circle]');
+  const measured = {
+    html: host.innerHTML,
+    avatarWidth: avatar === null ? null : Number.parseFloat(avatar.style.width),
+    circle: badge?.getAttribute('data-avatar-circle') ?? null,
+  };
+  act(() => root.unmount());
+  host.remove();
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  return measured;
+};
+
+const serveCircle = (userId: string) =>
+  appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [{ userId, effectiveLevel: 'CLOSE', grantedByMe: 'CLOSE' }]);
+
+describe('le cercle ne se porte que dans une conversation à plusieurs, pour autrui identifié (#24836)', () => {
+  test('groupe : la pastille de cercle se peint, sur un avatar porté au seuil de 28 px', async () => {
+    serveCircle('u-amina');
+    const measured = await renderClientSettled(
+      <FocalRow mode="focal" place={placeOf(messageOf())} languages={['fr']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} group />,
+    );
+
+    expect(measured.circle).toBe('CLOSE');
+    expect(measured.avatarWidth).not.toBeNull();
+    expect(measured.avatarWidth ?? 0).toBeGreaterThanOrEqual(28);
+  });
+
+  test('bulles en groupe : la pastille de cercle se peint aussi', async () => {
+    serveCircle('u-amina');
+    const measured = await renderClientSettled(
+      <Bubble place={placeOf(messageOf())} languages={['fr']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />,
+    );
+
+    expect(measured.circle).toBe('CLOSE');
+  });
+
+  test('en DIRECTE, rien : ni pastille, même avec le lien servi en cache', async () => {
+    serveCircle('u-amina');
+    const measured = await renderClientSettled(
+      <FocalRow mode="focal" place={placeOf(messageOf())} languages={['fr']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} />,
+    );
+
+    expect(measured.circle).toBeNull();
+  });
+
+  test('sur mon propre message, rien : jamais le cercle de soi', async () => {
+    serveCircle('u-viewer');
+    const measured = await renderClientSettled(
+      <FocalRow
+        mode="focal"
+        place={placeOf(messageOf({ senderId: 'u-viewer', sender: { ...AMINA, userId: 'u-viewer' } }))}
+        languages={['fr']}
+        viewerId="u-viewer"
+        ephemeralDeadline={{ state: 'none' }}
+        onJumpToMessage={() => {}}
+        group
+      />,
+    );
+
+    expect(measured.circle).toBeNull();
+  });
+
+  test('un expéditeur anonyme ne porte pas de cercle', async () => {
+    const anonymous: Participant = { ...AMINA, id: 'p-anon', userId: 'u-anon', type: 'anonymous', user: undefined };
+    serveCircle('u-anon');
+    const measured = await renderClientSettled(
+      <FocalRow
+        mode="focal"
+        place={placeOf(messageOf({ senderId: 'u-anon', sender: anonymous }))}
+        languages={['fr']}
+        viewerId="u-viewer"
+        ephemeralDeadline={{ state: 'none' }}
+        onJumpToMessage={() => {}}
+        group
+      />,
+    );
+
+    expect(measured.circle).toBeNull();
   });
 });

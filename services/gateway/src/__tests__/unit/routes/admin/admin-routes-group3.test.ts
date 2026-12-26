@@ -65,6 +65,7 @@ jest.mock('../../../../services/posts/postIncludes', () => ({
 
 import { broadcastRoutes } from '../../../../routes/admin/broadcasts';
 import { adminPostRoutes } from '../../../../routes/admin/posts';
+import { withRawBroadcastWrites } from '../../../helpers/broadcast-raw-writes';
 
 // ---------------------------------------------------------------------------
 // Prisma mock
@@ -118,7 +119,7 @@ const mockNotificationService = { createSystemNotification: jest.fn<any>() };
 
 function buildBroadcastApp(role = 'ADMIN'): FastifyInstance {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', mockPrisma);
+  app.decorate('prisma', withRawBroadcastWrites(mockPrisma));
   app.decorate('notificationService', mockNotificationService);
   app.decorate('authenticate', async (request: any) => {
     request.authContext = makeAuthContext(role);
@@ -129,7 +130,7 @@ function buildBroadcastApp(role = 'ADMIN'): FastifyInstance {
 
 function buildBroadcastAppNoAuth(): FastifyInstance {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', mockPrisma);
+  app.decorate('prisma', withRawBroadcastWrites(mockPrisma));
   app.decorate('notificationService', mockNotificationService);
   app.decorate('authenticate', async (request: any) => {
     // no authContext set → simulates unauthenticated
@@ -141,7 +142,7 @@ function buildBroadcastAppNoAuth(): FastifyInstance {
 
 function buildPostApp(role = 'ADMIN'): FastifyInstance {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', mockPrisma);
+  app.decorate('prisma', withRawBroadcastWrites(mockPrisma));
   app.decorate('authenticate', async (request: any) => {
     request.authContext = makeAuthContext(role);
   });
@@ -151,7 +152,7 @@ function buildPostApp(role = 'ADMIN'): FastifyInstance {
 
 function buildPostAppNoAuth(): FastifyInstance {
   const app = Fastify({ logger: false });
-  app.decorate('prisma', mockPrisma);
+  app.decorate('prisma', withRawBroadcastWrites(mockPrisma));
   app.decorate('authenticate', async (request: any) => {
     request.authContext = null;
   });
@@ -772,7 +773,7 @@ describe('broadcastRoutes', () => {
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({ action: 'SEND_BROADCAST_INAPP', entityId: VALID_ID }),
       }));
-      expect(mockInAppJobExecute).toHaveBeenCalledWith(VALID_ID);
+      expect(mockInAppJobExecute).toHaveBeenCalledWith(VALID_ID, expect.any(String));
     });
 
     it('returns 500 when the update throws', async () => {

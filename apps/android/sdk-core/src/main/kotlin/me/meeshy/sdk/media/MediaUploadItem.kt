@@ -17,6 +17,9 @@ import java.io.File
  * [durationMs] is the length of a video or audio, probed once at intake (#13606): it rides with the item so an
  * offline publication can publish the duration of a media the server has not yet measured. `null` = unknown.
  *
+ * [memoryOnly] marks a piece taken out of the Kernel (#24584): its octets never reach a file or a cache in the clear —
+ * neither the cleaned copy, nor a preview, nor the adoption that follows the upload.
+ *
  * Plain class (not a `data class`): the type is never compared by value.
  */
 public class MediaUploadItem(
@@ -24,9 +27,10 @@ public class MediaUploadItem(
     public val fileName: String,
     public val mimeType: String,
     public val durationMs: Long? = null,
+    public val memoryOnly: Boolean = false,
 ) {
-    public constructor(bytes: ByteArray, fileName: String, mimeType: String, durationMs: Long? = null) :
-        this(MediaUploadSource.InMemory(bytes), fileName, mimeType, durationMs)
+    public constructor(bytes: ByteArray, fileName: String, mimeType: String, durationMs: Long? = null, memoryOnly: Boolean = false) :
+        this(MediaUploadSource.InMemory(bytes), fileName, mimeType, durationMs, memoryOnly)
 
     /** The exact number of octets that leave — known without reading the media. */
     public val sizeBytes: Long get() = source.size

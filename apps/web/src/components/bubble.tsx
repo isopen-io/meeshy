@@ -234,7 +234,7 @@ export function Bubble({
         <ProtectionNotice kind={kind} surface="bubble" isMine={isMine} />
         {keepsIdentity ? (
           <div data-identity className="flex items-center gap-2 pt-1">
-            <BubbleSenderAvatar message={message} photo={participantAvatarOf(message.sender)} presence={senderPresence} storyRing={senderStoryRing} />
+            <BubbleSenderAvatar message={message} photo={participantAvatarOf(message.sender)} presence={senderPresence} storyRing={senderStoryRing} isSelf={isMine} />
             <BubbleSenderName message={message} storyRing={senderStoryRing} />
           </div>
         ) : null}
@@ -623,7 +623,7 @@ export function Bubble({
               className={`flex items-start gap-2 ${showsIdentity ? 'pt-2' : 'pt-1'}`}
               style={{ color: isMine ? 'var(--color-meta-mine)' : 'var(--color-meta)' }}
             >
-              {showsIdentity ? <BubbleSenderAvatar message={message} photo={senderPhoto} presence={senderPresence} storyRing={senderStoryRing} /> : null}
+              {showsIdentity ? <BubbleSenderAvatar message={message} photo={senderPhoto} presence={senderPresence} storyRing={senderStoryRing} isSelf={isMine} /> : null}
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 {showsIdentity ? <BubbleSenderName message={message} storyRing={senderStoryRing} /> : null}
                 <div className="flex items-center gap-1">
@@ -696,12 +696,17 @@ type SenderIdentityProps = {
 };
 
 /** L'AVATAR DE LA SUITE — celui de la bulle de queue, et du tombstone qui la remplace (#24664). */
-function BubbleSenderAvatar({ message, storyRing, photo, presence }: SenderIdentityProps & { readonly photo: string | undefined; readonly presence: ReturnType<typeof usePresence> }) {
+function BubbleSenderAvatar({ message, storyRing, photo, presence, isSelf }: SenderIdentityProps & { readonly photo: string | undefined; readonly presence: ReturnType<typeof usePresence>; readonly isSelf: boolean }) {
   return (
     <AuthorAvatar
       authorId={hereKeyOf(message.sender)}
       sender={message.sender}
       participant={{ id: message.senderId, name: message.sender?.displayName ?? '' }}
+      /* L'identité de la bulle ne se montre qu'en groupe : jamais de cercle
+         en directe, jamais soi, jamais anonyme (#24836). */
+      isDirect={false}
+      isSelf={isSelf}
+      isAnonymous={message.sender?.type === 'anonymous'}
       initials={initialsOf(message.sender?.displayName ?? '')}
       color="var(--accent)"
       size={32}

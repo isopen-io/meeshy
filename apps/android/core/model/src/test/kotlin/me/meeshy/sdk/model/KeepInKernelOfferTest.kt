@@ -59,6 +59,31 @@ class KeepInKernelOfferTest {
         assertThat(MessageMenuEntries.offers(facts(Piece.IMAGE).copy(isLive = false))).doesNotContain(Entry.KEEP_IN_KERNEL)
     }
 
+    private val whole = Facts(hasText = true, keepsWholeMessage = true)
+
+    @Test
+    fun `a message is kept whole when the server keeps messages, a text or an album alike`() {
+        val album = Facts(pieces = listOf(Piece.IMAGE, Piece.FILE), keepsWholeMessage = true)
+
+        listOf(whole, album).forEach { assertThat(MessageMenuEntries.offers(it)).contains(Entry.KEEP_IN_KERNEL) }
+    }
+
+    @Test
+    fun `a whole message that is protected, gone or unknown to the server is not kept`() {
+        listOf(
+            whole.copy(isViewOnce = true), whole.copy(isBlurred = true, exits = blurred()), whole.copy(exits = ephemeral()),
+            whole.copy(exits = flame()), whole.copy(isSealed = true), whole.copy(isGone = true), whole.copy(isLive = false),
+        ).forEach { assertThat(MessageMenuEntries.offers(it)).doesNotContain(Entry.KEEP_IN_KERNEL) }
+    }
+
+    @Test
+    fun `a whole message gives way to the everyday gestures, an only piece keeps its place`() {
+        assertThat(MessageMenuEntries.kernelYields(whole)).isTrue()
+        assertThat(MessageMenuEntries.kernelYields(facts(Piece.IMAGE))).isFalse()
+        assertThat(MessageMenuEntries.kernelYields(facts(Piece.IMAGE).copy(keepsWholeMessage = true))).isFalse()
+        assertThat(MessageMenuEntries.kernelYields(Facts(hasText = true))).isFalse()
+    }
+
     /**
      * La loi du MENU ne relit pas le régime : « la pièce a-t-elle une adresse en clair ? » arrive par [Facts.offersKernel],
      * que l'hôte pose avec [PieceClearAddress] (témoins ci-dessous). Ce témoin ne dit PAS que toute pièce d'une conversation

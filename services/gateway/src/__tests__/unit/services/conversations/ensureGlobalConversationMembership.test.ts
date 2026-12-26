@@ -371,6 +371,24 @@ describe('ensureGlobalConversationMembership', () => {
     expect(rooms).not.toContain(`user:${USER_ID}`);
   });
 
+  // Sous le plafond et au-dessus : une ligne encore active mais bannie ne reçoit pas l'arrivée.
+  it.each([['sous', 3], ['au-dessus du', 50_000]])('%s plafond, n\'adresse pas l\'arrivée à une participation close', async (_side, memberCount) => {
+    const { io, broadcast } = makeIo();
+    h = harness({ memberCount });
+    h.prisma.participant.findMany.mockImplementation(findManyIn([
+      { id: 'p-admin', conversationId: GLOBAL_CONV.id, isActive: true, userId: 'user-admin', role: 'admin' },
+      { id: 'p-lifted', conversationId: GLOBAL_CONV.id, isActive: true, bannedAt: null, userId: 'user-lifted', role: 'admin' },
+      { id: 'p-banned', conversationId: GLOBAL_CONV.id, isActive: true, bannedAt: new Date('2026-01-01'), userId: 'user-banned', role: 'admin' },
+    ]).findMany as never);
+    const resolveSocketManager = () => ({ broadcastMessage: async () => undefined, getIO: () => io }) as unknown as GlobalMembershipSocketManager;
+
+    await ensureGlobalConversationMembership({ prisma: h.prisma as never, resolveSocketManager }, baseInput);
+
+    const rooms = [...io.to.mock.calls, ...broadcast.to.mock.calls].flat(2);
+    expect(rooms).toEqual(expect.arrayContaining(['user:user-admin', 'user:user-lifted']));
+    expect(rooms).not.toContain('user:user-banned');
+  });
+
   it('AVALE une panne de l\'effectif temps réel — accessoire, jamais une condition de l\'ajout', async () => {
     const { io } = makeIo();
     h.prisma.participant.count.mockRejectedValue(new Error('mongo down'));

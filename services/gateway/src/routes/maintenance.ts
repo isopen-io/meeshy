@@ -6,7 +6,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { MaintenanceService } from '../services/MaintenanceService';
 import { AttachmentService } from '../services/attachments';
-import { StatusService } from '../services/StatusService';
+import { statusServiceFor } from '../services/StatusService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
@@ -32,7 +32,7 @@ export async function maintenanceRoutes(fastify: FastifyInstance) {
     resolveIO: () => fastify.socketIOHandler?.getManager()?.getIO(),
     resolveManager: () => fastify.socketIOHandler?.getManager(),
   });
-  const statusService = new StatusService(prisma);
+  const statusService = statusServiceFor(prisma);
 
   // Route pour obtenir les statistiques de maintenance
   fastify.get('/stats', {

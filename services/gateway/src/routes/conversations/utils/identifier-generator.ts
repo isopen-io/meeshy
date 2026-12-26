@@ -71,12 +71,3 @@ export async function ensureUniqueConversationIdentifier(prisma: PrismaClient, b
   // Si par une chance extrême le hex existe aussi, régénérer récursivement
   return ensureUniqueConversationIdentifier(prisma, baseWithoutSuffix);
 }
-
-/**
- * Fonction utilitaire pour prédire le type de modèle
- */
-export function getPredictedModelType(textLength: number): 'basic' | 'medium' | 'premium' {
-  if (textLength < 20) return 'basic';
-  if (textLength <= 100) return 'medium';
-  return 'premium';
-}

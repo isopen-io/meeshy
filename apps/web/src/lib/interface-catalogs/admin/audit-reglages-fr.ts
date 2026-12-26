@@ -61,6 +61,15 @@ const f = {
   'admin.audit.target.Agent': 'Agent',
   'admin.audit.target.EngagementScaleConfig': 'Barème de points',
   'admin.audit.target.TranslationDisplayConfig': 'Langues traduites par défaut',
+  'admin.audit.target.Message': 'Message',
+  'admin.audit.target.Comment': 'Commentaire',
+  'admin.audit.target.Sound': 'Son',
+  'admin.audit.target.Participant': 'Participant',
+  'admin.audit.target.GameSeason': 'Saison du Jeu',
+  'admin.audit.target.LensPack': 'Lens',
+  'admin.audit.target.PackRegistryEntry': 'Pack du registre',
+  'admin.audit.target.PartnerProfile': 'Profil partenaire',
+  'admin.audit.target.Server': 'Serveur',
   'admin.audit.target.unknown': 'Élément',
 
   // ── Journal d’audit : le vocabulaire des actions ───────────────────────────

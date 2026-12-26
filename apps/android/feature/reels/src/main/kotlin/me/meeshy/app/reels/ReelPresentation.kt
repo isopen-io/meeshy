@@ -1,6 +1,5 @@
 package me.meeshy.app.reels
 
-import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.app.feed.SocialTexts
 import me.meeshy.app.feed.SocialTranslationRow
 import me.meeshy.app.feed.versionOf
@@ -19,9 +18,7 @@ import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.PublicationKeepingPermission
-import me.meeshy.sdk.model.RenderedKeepWork
-import me.meeshy.sdk.model.renderedKeep
-import me.meeshy.sdk.model.PublicationKernelKeep
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
 import me.meeshy.sdk.model.FeedMediaType
@@ -85,18 +82,13 @@ data class ReelPresentation(
     val commentsDisabled: Boolean = false,
     /** Fermés par ce réel ou par celui qu'il republie : la feuille se lit, son composeur cède la place au bandeau. */
     val commentsClosed: Boolean = false,
-    /** Ce que le réel laisse entrer dans le Kernel de ce lecteur (#24654), et le média qu'il montre quand il n'y en a qu'un à l'image. */
-    val kernelKeep: PublicationKernelKeep? = null,
     /** Mon œuvre composée porte la coche « Autoriser à garder dans le Kernel » (#22821), avec l'état servi. */
     val offersKeepingPermission: Boolean = false,
     val allowsKeeping: Boolean = false,
-    /** L'auteur laisse garder le RENDU : l'offre quand les fichiers ne se gardent pas. */
-    val renderedKeep: RenderedKeepWork? = null,
-    /** De qui vient l'œuvre, et de quand : dit sous le rendu avant de le garder (#24654). */
-    val kernelProvenance: KeepProvenance? = null,
-    /** Les identifiants des images de [imageUrls], au même rang : la page montrée dit lequel est « ce média ». */
-    val imageIds: List<String> = emptyList(),
 ) {
+    /** Le lien que « Ajouter au Kernel » garde du réel (#26059), sa légende dans la version lue. */
+    val kernelMark: KernelLinkMark? get() = KernelLinkMark.publication(id, "REEL", authorName, caption)
+
     /** Le réel après un geste sur ses commentaires : la fermeture héritée de la source reste. */
     fun withCommentsDisabled(disabled: Boolean): ReelPresentation =
         copy(commentsDisabled = disabled, commentsClosed = disabled || repostOf?.commentsDisabled == true)
@@ -155,7 +147,6 @@ object ReelBuilder {
                     posterThumbHash = (video?.thumbHash ?: feedMedia.firstOrNull()?.thumbHash)?.takeIf { it.isNotBlank() },
                     layout = layout,
                     imageUrls = images.mapNotNull { it.url?.let(resolve) },
-                    imageIds = images.map { it.id },
                     audioUrl = audio,
                     username = post.author?.username?.takeIf { it.isNotBlank() },
                     authorId = post.author?.id,
@@ -185,9 +176,6 @@ object ReelBuilder {
                     commentsClosed = post.commentsClosed,
                     offersKeepingPermission = PublicationKeepingPermission.isOffered(post, viewerId),
                     allowsKeeping = post.allowKeeping,
-                    renderedKeep = post.renderedKeep,
-                    kernelProvenance = KeepProvenance.of(post),
-                    kernelKeep = PublicationKernelKeep.of(post, viewerId, resolve)?.showing(video?.id),
                 )
             }
             .toList()

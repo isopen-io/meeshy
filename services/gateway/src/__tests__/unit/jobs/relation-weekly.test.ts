@@ -40,6 +40,21 @@ describe('RelationWeeklyJob', () => {
     await expect(job.runNow(NOW)).resolves.toBeNull();
   });
 
+  it('une passe qui dure ne se double pas ; la suivante repart, même après un échec', async () => {
+    const s = store();
+    const job = new RelationWeeklyJob(s.prisma as never);
+
+    const [first, second] = await Promise.all([job.runNow(NOW), job.runNow(NOW)]);
+
+    expect(first).toMatchObject({ pairs: 1, created: 1 });
+    expect(second).toBeNull();
+
+    const read = jest.spyOn(s.prisma.pairInteractionDay, 'findMany').mockRejectedValueOnce(new Error('down') as never);
+    expect(await job.runNow(NOW)).toBeNull();
+    read.mockRestore();
+    expect(await job.runNow(NOW)).toMatchObject({ failed: 0 });
+  });
+
   it('start arme un minuteur gardé et unref ; stop le désarme ; start deux fois n’en arme qu’un', () => {
     jest.useFakeTimers();
     try {
@@ -52,6 +67,6 @@ describe('RelationWeeklyJob', () => {
     } finally {
       jest.useRealTimers();
     }
-    expect(RELATION_WEEKLY_CHECK_MS).toBeLessThanOrEqual(60 * 60 * 1000);
+    expect(RELATION_WEEKLY_CHECK_MS).toBe(60 * 60 * 1000);
   });
 });

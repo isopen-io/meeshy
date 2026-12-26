@@ -300,6 +300,16 @@ final class SourcesCacheFirstTests: XCTestCase {
         XCTAssertEqual(restored?.map(\.id), ["s"], "la liste gardée revient du disque chiffré")
     }
 
+    /// #22601 — l'échec d'une route que ce serveur n'a pas n'est pas une panne : un vrai échec, lui, se relance.
+    func test_scenes_failure_isAnAbsence_onlyWhenTheServerLacksTheRoute() async {
+        for (offered, expected) in [(true, SourcesPhase<KernelService.SceneMedia>.failed(isOffline: false)), (false, .absent)] {
+            let model = SceneSourceModel(page: { _, _, _ in throw KernelServiceError.unavailable },
+                                         cache: SceneMediaCache(), owner: { "me" }, isOffered: { offered })
+            await model.show([.story])
+            XCTAssertEqual(model.phase, expected)
+        }
+    }
+
     func test_scenes_loadMore_appendsTheNextPage_andKeepsItInTheCache() async throws {
         let cache = SceneMediaCache()
         let first = [try media("a", post: "p1", day: 9)]

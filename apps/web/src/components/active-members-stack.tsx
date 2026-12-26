@@ -22,8 +22,9 @@ import { AvatarMenuTrigger } from './avatar-menu';
  * LES GESTES, RÈGLE COMMUNE AU WEB ET À iOS (#7831, l'issue jumelle) : le
  * TOUCHER ouvre la story quand elle n'a pas encore été vue, sinon le profil
  * (`identityTarget`) ; l'APPUI LONG ouvre le menu
- * d'avatar (#7828) : Voir le profil · Voir la story (vue ou non) · Détails
- * de la conversation.
+ * d'avatar (#7828), dans l'ordre de la loi : Voir la story (vue ou non) ·
+ * Voir le profil · Détails de la conversation. Jamais « Écrire » : cette
+ * pile ne porte aucune porte `onWrite`.
  *
  * Le chevauchement ne rogne pas les cibles : chaque lien d'avatar garde sa
  * boîte de 44 px (`.avatar-profile-link`, marges négatives), le premier
@@ -60,7 +61,7 @@ export function ActiveMembersStack({
         const ring = storyRingOf?.(member.id);
         const mood = moodOf(member.id);
         const moodPostId = moodOf.postOf?.(member.id);
-        const entries = avatarMenuEntries({ username: member.username, storyRing: ring, details: onOpenDetails !== undefined });
+        const entries = avatarMenuEntries({ username: member.username, storyRing: ring, details: onOpenDetails !== undefined, hasWriteDoor: false });
         return (
           <li
             key={member.id}

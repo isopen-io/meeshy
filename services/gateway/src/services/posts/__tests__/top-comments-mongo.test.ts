@@ -9,6 +9,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PostFeedService } from '../../PostFeedService';
 import { commentsPreviewInclude } from '../postIncludes';
 import { readStoryHighlights } from '../storyHighlights';
+import { chargerPostsParHashtag } from '../../../routes/posts/hashtag';
+import { chargerPostsProches } from '../../../routes/posts/nearby';
+import { searchPostsForViewer } from '../../search/globalPostSearch';
 
 jest.setTimeout(120_000);
 
@@ -19,6 +22,10 @@ const id = (n: number): string => n.toString(16).padStart(24, '0');
 const at = (ms: number) => ({ $date: new Date(NOW - ms).toISOString() });
 const [READER, AUTHOR, COMMUNITY] = [id(1), id(2), id(3)];
 const [TALKED, QUIET, REEL, STORY, QUIET_REEL, QUIET_STORY] = [id(10), id(11), id(12), id(13), id(14), id(15)];
+const [PLACED, QUIET_PLACED, HASHTAG] = [id(16), id(17), id(4)];
+const PARIS = { lat: 48.85, lng: 2.35 };
+const discoverable = { geoPoint: { type: 'Point', coordinates: [PARIS.lng, PARIS.lat] }, geoPrecision: 'NEIGHBORHOOD' };
+const placed = { visibility: 'FRIENDS', communityId: null, metadata: { location: { latitude: PARIS.lat, longitude: PARIS.lng } } };
 
 const post = (postId: string, type: string, extra: Record<string, unknown> = {}) => ({
   _id: { $oid: postId }, authorId: { $oid: AUTHOR }, communityId: { $oid: COMMUNITY }, type, visibility: 'PUBLIC', createdAt: at(HOUR), updatedAt: at(HOUR), ...extra,
@@ -59,12 +66,16 @@ describeWithMongod('l’aperçu de commentaires des listes de publications, sur 
     }
     await prisma.community.create({ data: { id: COMMUNITY, identifier: 'mshy_c', name: 'C', isPrivate: false, createdBy: AUTHOR } });
     await prisma.$runCommandRaw({ insert: 'Post', documents: [
-      ...[TALKED, QUIET].map((postId) => post(postId, 'POST')),
+      ...[TALKED, QUIET].map((postId) => post(postId, 'POST', { ...discoverable, content: 'le mot cherché', translations: { en: { text: 'the wanted word' } } })),
+      ...[PLACED, QUIET_PLACED].map((postId) => post(postId, 'POST', placed)),
       ...[REEL, QUIET_REEL].map((postId) => post(postId, 'REEL')),
       ...[STORY, QUIET_STORY].map((postId) => post(postId, 'STORY', { expiresAt: at(-HOUR) })),
     ] });
-    await prisma.$runCommandRaw({ insert: 'PostComment', documents: [TALKED, REEL, STORY].flatMap(commentsOf) });
+    await prisma.$runCommandRaw({ insert: 'PostComment', documents: [TALKED, REEL, STORY, PLACED].flatMap(commentsOf) });
     await prisma.$runCommandRaw({ createIndexes: 'PostComment', indexes: [{ key: { postId: 1, createdAt: 1 }, name: 'postId_createdAt' }] });
+    await prisma.$runCommandRaw({ createIndexes: 'Post', indexes: [{ key: { geoPoint: '2dsphere' }, name: 'geoPoint' }] });
+    await prisma.hashtag.create({ data: { id: HASHTAG, tag: 'voyage' } });
+    for (const postId of [TALKED, QUIET]) await prisma.postHashtag.create({ data: { postId, hashtagId: HASHTAG, display: 'Voyage' } });
     for (const postId of [TALKED, QUIET]) await prisma.postBookmark.create({ data: { postId, userId: READER } });
     await prisma.storyHighlight.create({ data: { ownerId: AUTHOR, title: 'Voyages', glyph: 'map-pin', storyIds: [STORY, QUIET_STORY] } });
   });
@@ -86,6 +97,10 @@ describeWithMongod('l’aperçu de commentaires des listes de publications, sur 
 
   const service = () => new PostFeedService(prisma);
   const items = (page: { readonly items: readonly unknown[] }) => page.items as readonly Listed[];
+  const data = (page: { readonly data: readonly unknown[] }) => page.data as readonly Listed[];
+  const page = { cursor: 0, limit: 20 };
+  const nearby = (viewerUserId: string) => chargerPostsProches(prisma, { ...PARIS, ...page, radiusKm: 5, viewerUserId }, {});
+  const search = (query: string) => searchPostsForViewer(prisma, { viewerId: READER, query, types: ['POST'], limit: 20, reader: {} });
 
   it.each<[string, string, () => Promise<readonly Listed[]>]>([
     ['le fil', TALKED, async () => items(await service().getFeed(READER))],
@@ -95,6 +110,11 @@ describeWithMongod('l’aperçu de commentaires des listes de publications, sur 
     ['les favoris', TALKED, async () => items(await service().getBookmarks(READER))],
     ['les stories', STORY, async () => items(await service().getStories(READER))],
     ['les stories à la une', STORY, async () => (await readStoryHighlights(prisma, { ownerId: AUTHOR, viewerId: READER, keepEmpty: false })).flatMap((album) => album.stories as readonly Listed[])],
+    ['un mot-dièse', TALKED, async () => data(await chargerPostsParHashtag(prisma, 'voyage', READER, page, {}))],
+    ['autour d’un lieu', TALKED, async () => data(await nearby(READER))],
+    ['autour d’un lieu, ses propres publications posées', PLACED, async () => data(await nearby(AUTHOR))],
+    ['la recherche, par le texte', TALKED, async () => data(await search('cherché'))],
+    ['la recherche, par une traduction', TALKED, async () => data(await search('wanted'))],
   ])('%s : trois commentaires servis par publication, sans charger les autres', async (_label, talked, read) => {
     const { result, returned } = await commentsReturned(read);
     const served = result.find((entry) => entry.id === talked)?.comments ?? [];

@@ -10,13 +10,15 @@ import me.meeshy.ui.component.bubble.DeliveryStatus
 /**
  * What [MessageMenuEntries] reads of a bubble: the reader's facts, never a rule. [offersKernel] is the Kernel being
  * there to keep (#24445); the bubble adds that its only piece has an address in clear ([onlyKernelKeepRequest], which asks
- * `PieceClearAddress`, the one rule the piece preview asks too).
+ * `PieceClearAddress`, the one rule the piece preview asks too). [keepsWholeMessage] is the thread's word that this message
+ * can be kept whole (#26055, [ChatKernelKeepController]).
  */
 internal fun BubbleContent.menuEntryFacts(
     hasThread: Boolean,
     conversationIsEndToEnd: Boolean,
     nowMillis: Long,
     offersKernel: Boolean = false,
+    keepsWholeMessage: Boolean = false,
 ): MessageMenuEntries.Facts {
     val source = originalText ?: text
     return MessageMenuEntries.Facts(
@@ -34,6 +36,7 @@ internal fun BubbleContent.menuEntryFacts(
         pieces = menuPieces,
         exits = exitOffer,
         offersKernel = offersKernel && onlyKernelKeepRequest(conversationIsEndToEnd) != null,
+        keepsWholeMessage = offersKernel && keepsWholeMessage,
     )
 }
 

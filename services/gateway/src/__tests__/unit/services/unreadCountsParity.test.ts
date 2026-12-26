@@ -12,6 +12,10 @@
  * compte — puis prouve, sur le module partagé `unreadCountsCore`, que c'est
  * bien UNE seule implémentation qui répond aux deux.
  *
+ * Depuis #26453, la liste compte par LOT dans la base (`unreadCountsAcross.ts`)
+ * et ne rend au module partagé que ce qu'une borne ne dit pas. La parité des
+ * deux est prouvée sur base réelle : `unreadCountsAcross.mongo.test.ts`.
+ *
  * Fichier NEUF (et non un ajout à `MessageReadStatusService.test.ts`, déjà
  * hors budget à 5264 lignes) — cadrage #7199.
  */
@@ -22,11 +26,12 @@ import {
   unreadFloorFor,
 } from '../../../services/unreadCountsCore';
 import { NO_PERSONAL_HIDING } from '../../../services/personalHistoryFilter';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 const mockPrisma: any = {
   conversationReadCursor: { findMany: jest.fn() },
   participant: { findMany: jest.fn() },
-  message: { findMany: jest.fn(), count: jest.fn() },
+  message: { findMany: jest.fn(), aggregateRaw: jest.fn(), count: jest.fn() },
   userConversationPreferences: { findMany: jest.fn() },
   userMessageDeletion: { findMany: jest.fn() },
 };
@@ -51,6 +56,7 @@ describe('unread counts — parité getUnreadCountsForParticipants / getUnreadCo
     jest.resetAllMocks();
     mockPrisma.userConversationPreferences.findMany.mockResolvedValue([]);
     mockPrisma.userMessageDeletion.findMany.mockResolvedValue([]);
+    mockPrisma.message.aggregateRaw.mockImplementation(aggregateUnreadOver(mockPrisma.message.findMany));
     service = new MessageReadStatusService(mockPrisma);
   });
 
@@ -181,10 +187,8 @@ describe('unread counts — parité getUnreadCountsForParticipants / getUnreadCo
   // Déplacé de `MessageReadStatusService.test.ts` (#7199) : le plancher du chemin
   // batch est la position CHRONOLOGIQUE du curseur, pas l'horloge murale
   // `lastReadAt` — sinon le badge d'une conversation ouverte en préfixe partiel
-  // tombe à 0 (design lecture-exacte §3). Depuis l'unification, c'est une
-  // propriété du calcul PARTAGÉ : elle se relit donc ici, avec la requête que ce
-  // calcul produit (plus de filtre `senderId` côté base — l'exclusion du message
-  // propre se fait en mémoire).
+  // tombe à 0 (design lecture-exacte §3). Elle se
+  // relit donc ici, avec la requête que le compte par lot produit.
   it('plancher sur la position du curseur (lastReadMessageCreatedAt), jamais sur lastReadAt', async () => {
     const lastReadMessageCreatedAt = new Date('2024-01-01T10:00:00Z');
     const lastReadAt = new Date('2024-01-01T18:00:00Z');
@@ -203,16 +207,17 @@ describe('unread counts — parité getUnreadCountsForParticipants / getUnreadCo
     const counts = await service.getUnreadCountsForUser(USER_ID, [CONVERSATION_ID]);
 
     expect(counts.get(CONVERSATION_ID)).toBe(2);
-    expect(mockPrisma.message.findMany).toHaveBeenCalledWith({
-      where: { conversationId: CONVERSATION_ID, deletedAt: null, createdAt: { gt: lastReadMessageCreatedAt } },
-      select: { id: true, createdAt: true, senderId: true, messageSource: true, messageType: true, expiresAt: true },
-      orderBy: { createdAt: 'asc' },
-      take: 200,
-    });
+    const [{ pipeline: [{ $match }] }] = mockPrisma.message.aggregateRaw.mock.calls[0];
+    expect($match.$or).toEqual([{
+      conversationId: { $oid: CONVERSATION_ID },
+      deletedAt: { $eq: null, $exists: true },
+      createdAt: { $gt: { $date: lastReadMessageCreatedAt.toISOString() } },
+      senderId: { $ne: { $oid: PARTICIPANT_ID } },
+    }]);
   });
 
   // Une fenêtre LONGUE se compte dans la base (#26457) : `unread-lone-reader-on-mongod.test.ts`.
-  it('les deux chemins passent par UN SEUL `message.findMany`, jamais par `message.count` sur une fenêtre courte (implémentation partagée)', async () => {
+  it('chaque chemin lit les messages UNE fois, jamais par `message.count` sur une fenêtre courte', async () => {
     mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
     mockPrisma.message.findMany.mockResolvedValue([]);
     mockPrisma.participant.findMany.mockResolvedValueOnce([participantRow()]);
@@ -221,10 +226,11 @@ describe('unread counts — parité getUnreadCountsForParticipants / getUnreadCo
       [{ id: PARTICIPANT_ID, userId: USER_ID, joinedAt: new Date('2024-01-01T00:00:00Z') }],
       CONVERSATION_ID
     );
+    expect(mockPrisma.message.findMany).toHaveBeenCalledTimes(1);
     await service.getUnreadCountsForUser(USER_ID, [CONVERSATION_ID]);
 
     expect(mockPrisma.message.count).not.toHaveBeenCalled();
-    expect(mockPrisma.message.findMany).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.message.aggregateRaw).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -78,7 +80,7 @@ private const val RESERVED_LINE = "\u00A0"
 /**
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
- * d'état ([KernelUnlockLaw.lockLine]). [hint] : ce que l'hôte dit du code tant qu'aucun avertissement n'en prend la place.
+ * d'état ([KernelUnlockLaw.lockLine]).
  * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  */
 @Composable
@@ -93,7 +95,6 @@ internal fun KernelUnlockGate(
     door: KernelDoorState = KernelDoorState(),
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
-    hint: String? = null,
     codeKind: KernelCodeKind? = null,
     onShown: suspend () -> Unit = {},
 ) {
@@ -113,7 +114,6 @@ internal fun KernelUnlockGate(
     }
     val subtitle = remainingLine(KernelUnlockLaw.remaining(line))
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
-        ?: hint
         ?: RESERVED_LINE
     // Une porte laissée ouverte par l'ouverture précédente ne se montre pas au-dessus d'un nouveau code à saisir.
     var hasSubmitted by remember { mutableStateOf(false) }
@@ -160,8 +160,8 @@ internal fun KernelUnlockGate(
 @Composable
 private fun remainingLine(remaining: KernelRemaining?): String? = when (remaining) {
     null -> null
-    is KernelRemaining.BeforeDestroy -> stringResource(R.string.kernel_unlock_beforeDestroy, remaining.attempts)
-    is KernelRemaining.BeforePause -> stringResource(R.string.kernel_unlock_beforePause, remaining.attempts, pauseLabel(remaining.pauseMs))
+    is KernelRemaining.BeforeDestroy -> pluralStringResource(R.plurals.kernel_unlock_beforeDestroy, remaining.attempts, remaining.attempts)
+    is KernelRemaining.BeforePause -> pluralStringResource(R.plurals.kernel_unlock_beforePause, remaining.attempts, remaining.attempts, pauseLabel(remaining.pauseMs))
 }
 
 @Composable
@@ -331,7 +331,9 @@ internal fun KernelDestroyed(atEpochMs: Long?, cause: KernelDestroyCause, onRecr
 /**
  * N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. Le retour système referme
  * la confirmation (la feuille d'iOS) ; pendant l'envoi, il est intercepté sans effet. Un compte sans mot de passe est
- * mené à en créer un (#26091).
+ * mené à en créer un (#26091) : [accountHasPassword] se lit à l'ouverture, puis au retour devant — la feuille de création
+ * se pose au-dessus de cet écran, qui reste composé. `null` : inconnu, l'écran demande le mot de passe et la passerelle
+ * tranche.
  */
 @Composable
 internal fun KernelDestroyConfirm(
@@ -340,6 +342,7 @@ internal fun KernelDestroyConfirm(
     onDestroy: suspend (String) -> Boolean,
     onCreatePassword: () -> Unit,
     onClose: () -> Unit,
+    accountHasPassword: suspend () -> Boolean? = { null },
 ) {
     val scope = rememberCoroutineScope()
     val expected = stringResource(R.string.kernel_destroy_word)
@@ -347,12 +350,18 @@ internal fun KernelDestroyConfirm(
     var password by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
+    var hasPassword by remember { mutableStateOf<Boolean?>(null) }
+    val inFront = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(inFront) {
+        if (inFront || hasPassword == null) accountHasPassword()?.let { hasPassword = it }
+    }
+    val refusedWithout = failed && problem == KernelProblem.PASSWORD_NOT_SET
     val mayDestroy = KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)
     BackHandler { if (!submitting && !isWorking) onClose() }
-    if (failed && problem == KernelProblem.PASSWORD_NOT_SET) {
+    if (hasPassword == false || (hasPassword == null && refusedWithout)) {
         GateColumn {
             GateTitle(stringResource(R.string.kernel_destroy_title))
-            GateBody(problemLine(problem))
+            GateBody(problemLine(KernelProblem.PASSWORD_NOT_SET))
             MeeshyButton(title = stringResource(R.string.kernel_destroy_create_password), onClick = onCreatePassword, width = MeeshyButtonWidth.Fill)
             MeeshyButton(title = stringResource(R.string.kernel_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
         }
@@ -372,7 +381,7 @@ internal fun KernelDestroyConfirm(
             placeholder = stringResource(R.string.kernel_destroy_password),
             role = MeeshyPasswordRole.Current,
         )
-        if (failed) GateBody(problemLine(problem ?: KernelProblem.GENERIC), color = MeeshyPalette.Error)
+        if (failed && !refusedWithout) GateBody(problemLine(problem ?: KernelProblem.GENERIC), color = MeeshyPalette.Error)
         MeeshyButton(
             title = stringResource(R.string.kernel_destroy_confirm),
             onClick = {
@@ -380,7 +389,12 @@ internal fun KernelDestroyConfirm(
                     submitting = true
                     scope.launch {
                         try {
-                            if (onDestroy(password)) onClose() else failed = true
+                            if (onDestroy(password)) {
+                                onClose()
+                            } else {
+                                hasPassword = null
+                                failed = true
+                            }
                         } finally {
                             submitting = false
                         }

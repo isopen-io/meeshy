@@ -117,7 +117,7 @@ describe('NotificationService — une troncature de fan-out est nommée et consi
 
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
 
     prisma.userPreferences.findUnique.mockImplementation(({ where }: { where: { userId: string } }) =>
       Promise.resolve(where.userId === AUTHOR_ID ? ENTOURAGE_FRIEND : null)

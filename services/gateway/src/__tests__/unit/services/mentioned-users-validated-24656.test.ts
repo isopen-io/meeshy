@@ -16,7 +16,10 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Message } from '@meeshy/shared/types/index';
 import { resolveMentionedUsers } from '../../../services/MentionService';
+import { buildNewMessagePayload } from '../../../socketio/newMessage/buildNewMessagePayload';
+import { accountsByHandle } from '../../helpers/accounts-by-handle';
 
 type FakeUser = { id: string; username: string; displayName: string | null; avatar: string | null };
 
@@ -24,12 +27,11 @@ const alice: FakeUser = { id: 'u-alice', username: 'Alice_B', displayName: 'Alic
 const bob: FakeUser = { id: 'u-bob', username: 'bob', displayName: 'Bob Caché', avatar: 'bob.png' };
 
 const prismaOver = (db: readonly FakeUser[]) => {
-  const findMany = jest.fn(async ({ where }: { where: { OR: { username: { equals: string } }[] } }) =>
-    db
-      .filter((u) => where.OR.some((c) => c.username.equals.toLowerCase() === u.username.toLowerCase()))
-      .map((u) => ({ ...u, firstName: null, lastName: null }))
+  const findMany = jest.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+    db.filter((u) => where.id.in.includes(u.id)).map((u) => ({ ...u, firstName: null, lastName: null }))
   );
-  return { prisma: { user: { findMany } } as never, findMany };
+  const aggregateRaw = jest.fn(accountsByHandle(() => db));
+  return { prisma: { user: { findMany, aggregateRaw } } as never, aggregateRaw };
 };
 
 describe('resolveMentionedUsers — restreint aux mentions validées (#24656)', () => {
@@ -43,12 +45,12 @@ describe('resolveMentionedUsers — restreint aux mentions validées (#24656)', 
   });
 
   it('aucune mention validée ⇒ aucune lecture de la collection User', async () => {
-    const { prisma, findMany } = prismaOver([bob]);
+    const { prisma, aggregateRaw } = prismaOver([bob]);
 
     const served = await resolveMentionedUsers(prisma, ['coucou @bob'], { validated: [] });
 
     expect(served).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(aggregateRaw).not.toHaveBeenCalled();
   });
 
   it('l’intersection ignore la casse, comme la résolution', async () => {
@@ -60,12 +62,32 @@ describe('resolveMentionedUsers — restreint aux mentions validées (#24656)', 
   });
 
   it('un pseudo validé absent du texte n’est pas servi (le texte reste ce qui est rendu)', async () => {
-    const { prisma, findMany } = prismaOver([alice, bob]);
+    const { prisma, aggregateRaw } = prismaOver([alice, bob]);
 
     const served = await resolveMentionedUsers(prisma, ['pas de pseudo ici'], { validated: ['bob'] });
 
     expect(served).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(aggregateRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('message:new ne nomme que les personnes retenues par la validation (#24656)', () => {
+  const sent = (validatedMentions: readonly string[] | null): Message => ({
+    id: 'm-1', conversationId: 'c-1', senderId: 'p-1', content: 'salut @Alice_B et @bob', originalLanguage: 'fr', messageType: 'text',
+    validatedMentions, attachments: [], metadata: null, createdAt: new Date('2026-12-20T10:00:00.000Z'),
+  }) as unknown as Message;
+
+  it.each([
+    ['une seule retenue', ['Alice_B'], ['u-alice']],
+    ['aucune retenue', [], []],
+    ['une ligne ancienne, sans liste', null, []],
+  ])('%s', async (_name, validated, expected) => {
+    const { prisma } = prismaOver([alice, bob]);
+
+    const payload = await buildNewMessagePayload(prisma, sent(validated), { conversationId: 'c-1', translations: [] });
+
+    expect(('mentionedUsers' in payload ? payload.mentionedUsers ?? [] : []).map(({ userId }) => userId)).toEqual(expected);
+    expect(JSON.stringify(payload)).not.toContain('Bob Caché');
   });
 });
 
@@ -77,7 +99,7 @@ describe('les deux chemins de messages passent la liste validée (#24656)', () =
   };
 
   it.each([
-    ['socketio/handlers/MessageHandler.ts', 'message:new'],
+    ['socketio/newMessage/buildNewMessagePayload.ts', 'message:new'],
     ['routes/conversations/messages-list.ts', 'GET /conversations/:id/messages'],
   ])('%s (%s) ne résout jamais le texte brut seul', (relative) => {
     const calls = callsIn(relative);

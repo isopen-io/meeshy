@@ -134,7 +134,7 @@ final class FeedbackToastWindowPresenter {
 }
 
 /// Une fenêtre posée au-dessus prend la main sur la barre d'état : elle rend celle de l'écran d'en dessous.
-final class FeedbackToastWindowController: UIHostingController<FeedbackToastWindowRoot> {
+final class FeedbackToastWindowController<Root: View>: UIHostingController<Root> {
     nonisolated deinit {}
 
     private var appOwner: UIViewController? {
@@ -156,19 +156,21 @@ struct FeedbackToastWindowRoot: View {
     @State private var shown: FeedbackToast?
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Color.clear
-            if let toast = shown {
-                switch toast.placement {
-                case .top:
-                    pill(toast)
-                        .transition(.feedbackToastReveal(pull: pull))
-                        .padding(.top, MeeshySpacing.xxl)
-                case .aboveBar:
-                    pill(toast)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .padding(.bottom, bars.inset)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
+        GeometryReader { room in
+            ZStack(alignment: .top) {
+                Color.clear
+                if let toast = shown {
+                    switch FeedbackToastBars.place(toast.placement, inset: bars.inset, within: room.size.height) {
+                    case .top:
+                        pill(toast)
+                            .transition(.feedbackToastReveal(pull: pull))
+                            .padding(.top, MeeshySpacing.xxl)
+                    case .aboveBar:
+                        pill(toast)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .padding(.bottom, bars.inset)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
                 }
             }
         }
@@ -203,6 +205,14 @@ final class FeedbackToastBars: ObservableObject {
 
     /// Sans barre annoncée : la place d'une barre du bas, comme la planche G7 (110 pt du bord, zone sûre comprise).
     static let restingInset: CGFloat = 76
+    /// Ce qu'une pilule sur trois lignes et sa marge demandent au-dessus de la barre.
+    static let roomAboveBar: CGFloat = 120
+
+    /// La galerie tirée en plein écran compte comme barre : sans place au-dessus d'elle, la pilule se posait sur l'heure,
+    /// écrasée sur une ligne. Elle sort alors du haut, sous la zone sûre (#26542).
+    static func place(_ wanted: FeedbackToast.Placement, inset: CGFloat, within height: CGFloat) -> FeedbackToast.Placement {
+        height - inset < roomAboveBar ? .top : wanted
+    }
 
     @Published private var heights: [UUID: CGFloat] = [:]
 

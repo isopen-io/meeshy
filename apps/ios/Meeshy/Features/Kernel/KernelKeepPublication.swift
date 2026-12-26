@@ -76,9 +76,9 @@ extension KernelKeepCopy {
         String(localized: "kernel.keep.unconfirmed", defaultValue: "Impossible de vérifier si le média est gardé. Regarde dans ton Kernel.")
     }
 
-    /// Sous la phrase du code, la fois où il sert à ne plus le demander.
-    static var codeOnce: String {
-        String(localized: "kernel.keep.codeOnce", defaultValue: "Une fois sur cet appareil, puis plus pour ajouter.")
+    /// Un ajout sans code vient de partir, ou part déjà.
+    static var adding: String {
+        String(localized: "kernel.keep.adding", defaultValue: "Ajout au Kernel en cours…")
     }
 
     static func reason(lastError: String?) -> String {

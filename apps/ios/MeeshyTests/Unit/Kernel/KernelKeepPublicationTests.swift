@@ -94,8 +94,10 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertEqual(mark.postId, "6aa868a7d5f0ce06898b8301")
         XCTAssertEqual(mark.type, "POST")
         XCTAssertEqual(mark.excerpt, "Trois souvenirs")
-        XCTAssertEqual(KernelPublicationMark(story(), in: StoryGroup(id: "u1", username: "auteur", avatarColor: "000000", stories: [])),
-                       KernelPublicationMark(postId: "s1", type: "STORY", author: "auteur", excerpt: "Coucher"))
+        XCTAssertEqual(mark.date, threeMediaPost.timestamp)
+        let story = story()
+        XCTAssertEqual(KernelPublicationMark(story, in: StoryGroup(id: "u1", username: "auteur", avatarColor: "000000", stories: [])),
+                       KernelPublicationMark(postId: "s1", type: "STORY", author: "auteur", excerpt: "Coucher", date: story.createdAt))
     }
 
     /// Le brouillon porte le lien et la date, aucun fichier ; l'auteur et l'extrait ne servent qu'à la feuille.
@@ -114,7 +116,8 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_keep_theSealedManifest_carriesNeitherTheAuthorNorTheExcerpt() async throws {
         let gateway = FakeKeptGateway(), folderKey = KernelCrypto.randomKey()
         let folder = KernelKeptFolder(account: "u1", key: folderKey, session: "s", service: gateway, isInside: { true })
-        let mark = KernelPublicationMark(postId: "6aa868a7d5f0ce06898b8301", type: "REEL", author: "Awa Témoin", excerpt: "Trois souvenirs")
+        let mark = KernelPublicationMark(postId: "6aa868a7d5f0ce06898b8301", type: "REEL", author: "Awa Témoin", excerpt: "Trois souvenirs",
+                                         date: Date(timeIntervalSince1970: 1_000))
         guard case .ready(let parcel) = KernelKeptPreparer.prepare(mark, account: "u1") else { return XCTFail("prêt") }
         guard case .kept = try await folder.keep(parcel.draft, recheck: { nil }) else { return XCTFail("gardé") }
 

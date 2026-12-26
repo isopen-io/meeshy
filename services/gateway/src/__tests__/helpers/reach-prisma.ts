@@ -84,6 +84,10 @@ export type ReachWorld = {
 const idOf = (value: unknown): string =>
   typeof value === 'object' && value !== null && '$oid' in value ? String((value as { $oid: unknown }).$oid) : String(value);
 
+const bareIds = (row: Row): Row => ({
+  ...row, postId: idOf(row.postId), ...(row.userId === undefined ? {} : { userId: idOf(row.userId) }),
+});
+
 const KEYED_COLLECTIONS = new Set(['ContentEvent', 'PostImpression']);
 
 export function makeReachPrisma(posts: readonly ReachPost[], guests: readonly ReachGuest[] = [], world: ReachWorld = {}) {
@@ -181,6 +185,13 @@ export function makeReachPrisma(posts: readonly ReachPost[], guests: readonly Re
         targets.forEach((target) => Object.assign(target, args.data));
         return { count: targets.length };
       }),
+      deleteMany: jest.fn(async (args: { where: Row }) => {
+        record('anonymousPostOpen', 'deleteMany', args);
+        const kept = opens.filter((o) => !matchesWhere(o as Row, args.where));
+        const count = opens.length - kept.length;
+        opens.splice(0, opens.length, ...kept);
+        return { count };
+      }),
     },
     postView: {
       findUnique: jest.fn(async ({ where }: { where: { postId_userId: { postId: string; userId: string } } }) =>
@@ -201,6 +212,13 @@ export function makeReachPrisma(posts: readonly ReachPost[], guests: readonly Re
         postViews[index] = { ...postViews[index], ...args.data };
         return postViews[index];
       }),
+      deleteMany: jest.fn(async (args: { where: Row }) => {
+        record('postView', 'deleteMany', args);
+        const kept = postViews.filter((view) => !matchesWhere(view as Row, args.where));
+        const count = postViews.length - kept.length;
+        postViews.splice(0, postViews.length, ...kept);
+        return { count };
+      }),
     },
     postImpression: {
       createMany: jest.fn(async (args: { data: Record<string, unknown>[] }) => {
@@ -210,13 +228,12 @@ export function makeReachPrisma(posts: readonly ReachPost[], guests: readonly Re
       }),
       // Les lignes à clé arrivent par `$runCommandRaw` en JSON étendu (`{ $oid }`) :
       // une ligne se compare sur ses identifiants NUS, quelle que soit sa voie d'écriture.
-      findFirst: jest.fn(async ({ where }: { where: { postId: string; userId: string } }) =>
-        impressions.find((row) => idOf(row.postId) === where.postId && idOf(row.userId) === where.userId) ?? null),
-      findMany: jest.fn(async ({ where }: { where: { userId: string; postId: { in: string[] }; source?: string } }) =>
+      findFirst: jest.fn(async ({ where }: { where: Row }) =>
+        impressions.find((row) => matchesWhere(bareIds(row), where)) ?? null),
+      findMany: jest.fn(async ({ where }: { where: Row }) =>
         impressions
           .map((row, index) => ({ row, index }))
-          .filter(({ row }) => idOf(row.userId) === where.userId && where.postId.in.includes(idOf(row.postId))
-            && (where.source === undefined || row.source === where.source))
+          .filter(({ row }) => matchesWhere(bareIds(row), where))
           .map(({ row, index }) => ({ id: String(row.id ?? `impression-${index}`), postId: idOf(row.postId) }))),
       deleteMany: jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => {
         record('postImpression', 'deleteMany', { where });
@@ -233,7 +250,7 @@ export function makeReachPrisma(posts: readonly ReachPost[], guests: readonly Re
       }),
     },
     friendRequest: { findFirst: jest.fn(async () => null) },
-    postMention: { findFirst: jest.fn(async () => null) },
+    postMention: { findFirst: jest.fn(async () => null), findUnique: jest.fn(async () => null) },
     user: {
       // La porte de consommation lit la séparation par blocage (#20717) : sans
       // ses trois méthodes, le crédit d'une vue ou d'une impression se refuse

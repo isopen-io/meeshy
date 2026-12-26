@@ -306,7 +306,7 @@ describe('E2E: Preferences Security', () => {
 
       const response = await authenticatedApp.inject({
         method: 'GET',
-        url: '/me/preferences/categories/other-user-category-id'
+        url: '/me/preferences/categories/507f1f77bcf86cd7994390ff'
       });
 
       expect(response.statusCode).toBe(404);
@@ -320,7 +320,7 @@ describe('E2E: Preferences Security', () => {
 
       const response = await authenticatedApp.inject({
         method: 'PATCH',
-        url: '/me/preferences/categories/other-user-category-id',
+        url: '/me/preferences/categories/507f1f77bcf86cd7994390ff',
         payload: { name: 'Hacked' }
       });
 
@@ -332,7 +332,7 @@ describe('E2E: Preferences Security', () => {
 
       const response = await authenticatedApp.inject({
         method: 'DELETE',
-        url: '/me/preferences/categories/other-user-category-id'
+        url: '/me/preferences/categories/507f1f77bcf86cd7994390ff'
       });
 
       expect(response.statusCode).toBe(404);

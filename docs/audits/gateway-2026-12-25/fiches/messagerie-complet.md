@@ -269,11 +269,11 @@ Prendre la version de social-complet#2, qui est complète : ajouter `'$runComman
 
 ## messagerie-complet-7 · Les suggestions d'amis lisent toutes les participations de chaque candidat puis tous leurs messages directs, seulement pour savoir s'il en existe un
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (3c0708b21f5) · **Issue** : #26473
 
 **Où** : `src/services/conversations/directExchange.ts:16`, `src/services/conversations/directExchange.ts:28`, `src/services/friendSuggestions/FriendSuggestionService.ts:442`, `src/services/friendSuggestions/FriendSuggestionService.ts:58`
 
-**Vérifié dans le code** : services/conversations/directExchange.ts:16 part encore de toutes les participations des candidats, et la ligne 28 regroupe tous les messages échangés.
+**Vérifié dans le code** : La recherche part des têtes-à-têtes du lecteur et ne lit que les participants cherchés (services/conversations/directExchange.ts). 20 candidats : 1 440,9 ms et 8 000 messages lus avant, 16,4 ms et 0 message après.
 
 ### Preuve
 
@@ -330,11 +330,11 @@ Faible. Les doubles de FriendSuggestionService.test.ts qui répondent à message
 
 ## messagerie-complet-8 · getPredictedModelType est exportée par les conversations sans aucun appelant ; la copie utilisée vit dans la route de traduction
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26462
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (85242dc6e5c) · **Issue** : #26462
 
 **Où** : `src/routes/conversations/utils/identifier-generator.ts:78`, `src/routes/translation.ts:43`, `src/__tests__/unit/routes/identifier-generator.test.ts:182`
 
-**Vérifié dans le code** : routes/conversations/utils/identifier-generator.ts:78 exporte toujours `getPredictedModelType`, importée seulement par son test ; la production utilise la copie de routes/translation.ts:43.
+**Vérifié dans le code** : La copie sans appelant est retirée de identifier-generator.ts.
 
 ### Preuve
 

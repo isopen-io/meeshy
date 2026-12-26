@@ -9,7 +9,8 @@ nonisolated enum KernelPhase: Equatable {
     case unavailable
     case intro
     case locked(KernelLockInfo)
-    case pausedUntil(Date, failures: Int)
+    /// `interrupted` : des ouvertures interrompues, aucun code faux (#26535).
+    case pausedUntil(Date, failures: Int, interrupted: Bool = false)
     case destroyed(at: Date?, cause: KernelErasureCause)
     case open
     case failed(String)
@@ -34,6 +35,44 @@ nonisolated struct KernelLockInfo: Equatable {
     var nextConsequenceIsDestroy: Bool
     var nextPause: TimeInterval
     var nextFailureDestroys: Bool
+}
+
+/// Ce que le pavé dit d'un essai refusé par la passerelle.
+enum KernelUnlockVerdict {
+    static func outcome(of error: KernelServiceError) -> KernelVaultModel.UnlockOutcome {
+        switch error {
+        case .wrongCode(let failure):
+            if failure.destroyed { return .destroyed }
+            if let until = failure.lockedUntil, until > Date() { return .paused(until) }
+            return .wrong(KernelLockInfo(failure))
+        case .locked(let until, _):
+            return .paused(until ?? Date().addingTimeInterval(3_600))
+        case .destroyed:
+            return .destroyed
+        default:
+            return .error(KernelVaultModel.message(for: error))
+        }
+    }
+}
+
+private extension KernelSessionGrant {
+    /// Les clés des dossiers qui héritent du code du coffre.
+    func inheritedKeys(under masterKey: SymmetricKey) throws -> [KernelCategory: SymmetricKey] {
+        var keys: [KernelCategory: SymmetricKey] = [:]
+        for key in categories ?? [] {
+            guard key.mode == .inherited, let wrapped = key.wrappedKey else { continue }
+            keys[key.category] = try KernelCrypto.unwrapCategoryKey(wrapped, with: masterKey, category: key.category.rawValue)
+        }
+        return keys
+    }
+}
+
+private extension KernelLockInfo {
+    init(_ failure: KernelUnlockFailure) {
+        let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: failure.consecutiveFailures)
+        self.init(failures: failure.consecutiveFailures, attemptsBeforeNextConsequence: failure.attemptsBeforeNextConsequence,
+                  nextConsequenceIsDestroy: plan.consequence == .destroy, nextPause: plan.lockFor, nextFailureDestroys: failure.nextFailureDestroys)
+    }
 }
 
 /// Une catégorie à code propre pas encore ouverte dans cette session : on
@@ -69,8 +108,8 @@ struct KernelEntry: Identifiable, Equatable {
 /// Les clés (MK, clés de catégorie) vivent EN MÉMOIRE seulement, et
 /// s'effacent sur-le-champ quand on SORT du Kernel (feuille fermée, passage en
 /// arrière-plan, verrouillage manuel) ou à tout `kernel:state` venu d'un autre
-/// appareil ; la session serveur est révoquée dans la foulée. Il n'y a pas de
-/// délai de verrouillage (§ 16 de la conception).
+/// appareil ; la session serveur est révoquée dans la foulée. Seul délai : celui
+/// qu'on règle pour aller dans les Chats, sans clé maîtresse (`reduce`, D7).
 @MainActor
 final class KernelVaultModel: ObservableObject {
     @Published private(set) var phase: KernelPhase = .loading { didSet { KernelTrace.note(.phase(from: oldValue, to: phase), epoch: epoch) } }
@@ -135,6 +174,8 @@ final class KernelVaultModel: ObservableObject {
     let thumbnails: KernelThumbnailCache
     let deposits: KernelDepositRing
     private var masterKey: SymmetricKey?
+    /// Quitté vers les Chats pour un temps (D7) : ouvert SANS clé maîtresse, jusqu'à cette échéance s'il reste dehors.
+    @Published private var reducedUntil: ContinuousClock.Instant?
     private var categoryKeys: [KernelCategory: SymmetricKey] = [:]
     /// La clé du dossier des messages gardés : il s'ouvre avec le coffre et n'a jamais de code propre.
     private var keptKey: SymmetricKey?
@@ -181,6 +222,7 @@ final class KernelVaultModel: ObservableObject {
         self.account = account
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
+        deposits.proved = { [weak self] in self?.depositKeyProved(for: $0) }
         revocations.enroll(self)
     }
 
@@ -189,6 +231,9 @@ final class KernelVaultModel: ObservableObject {
 
     var isAvailable: Bool { opaque != nil }
     var isOpen: Bool { phase == .open }
+    /// Rouvert sans son code : on lit et on garde ; réglages, codes et dossiers à code propre le redemandent.
+    var isReduced: Bool { reducedUntil != nil }
+    private var holdsKeys: Bool { (masterKey != nil || isReduced) && sessionToken != nil }
 
     func mode(of category: KernelCategory) -> KernelCategoryMode {
         status?.categories?.first { $0.category == category }?.mode ?? .inherited
@@ -210,17 +255,23 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - État
 
-    /// `true` : l'état a été relu.
+    /// `true` : l'état a été relu. Demandé sous un compte qui a changé depuis, il ne dit rien de sûr, ni de l'un ni de l'autre : rien
+    /// ne s'en écrit.
     @discardableResult
     func refresh() async -> Bool {
         guard opaque != nil else { phase = .unavailable; return false }
+        let owner = account()
         do {
             let status = try await service.status()
-            deposits.read(status, account: account())
+            guard account() == owner else {
+                if case .loading = phase { phase = .failed(Self.message(for: CancellationError())) }
+                return false
+            }
+            deposits.read(status, account: owner)
             self.status = status
-            phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
+            phase = Self.phase(for: status, isOpen: holdsKeys)
             return true
-        } catch KernelServiceError.unavailable {
+        } catch KernelServiceError.unavailable where account() == owner {
             phase = .unavailable
         } catch {
             if case .loading = phase { phase = .failed(Self.message(for: error)) }
@@ -232,7 +283,7 @@ final class KernelVaultModel: ObservableObject {
     /// suit garde le dernier mot : une pause prolongée ailleurs reste une pause.
     func pauseElapsed(now: Date = Date()) async {
         if case .pausedUntil = phase, let status {
-            phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil, now: now)
+            phase = Self.phase(for: status, isOpen: holdsKeys, now: now)
         }
         await refresh()
     }
@@ -331,10 +382,11 @@ final class KernelVaultModel: ObservableObject {
 
     /// `warmsRecents` (#23671, #23824) : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se
     /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
-    /// `forKeeping` : le code ne sert qu'à garder.
-    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false) async -> UnlockOutcome {
+    /// `forKeeping` : le code ne sert qu'à garder. `accepted` : appelé quand la porte s'entrouvre.
+    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false,
+                accepted: () -> Void = {}) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
-        guard !isAway else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
+        guard !isAway, category == nil || !isReduced else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
         doorTarget = category
         door = .checking
@@ -344,6 +396,7 @@ final class KernelVaultModel: ObservableObject {
             if !isOpened { door = .closed }
         }
         let startedAt = epoch
+        let owner = account()
         let session = category == nil ? nil : sessionToken
         do {
             let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
@@ -357,7 +410,10 @@ final class KernelVaultModel: ObservableObject {
             try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
             convertDeposits(forKeeping: forKeeping)
             let holdsTheKey = category.map { openedCategories.contains($0) } ?? (masterKey != nil)
-            if holdsTheKey { door = .ajar }
+            if holdsTheKey {
+                door = .ajar
+                accepted()
+            }
             if warmsRecents {
                 await decodeEverything(firstPagesOnly: true) { [weak self] done, total in
                     guard let self, self.epoch == startedAt else { return }
@@ -375,7 +431,7 @@ final class KernelVaultModel: ObservableObject {
         } catch {
             if epoch != startedAt, let session { await revokeLeftBehind(session) }
             guard let error = error as? KernelServiceError else { return .error(Self.message(for: error)) }
-            return await outcome(of: error)
+            return await outcome(of: error, under: owner)
         }
     }
 
@@ -410,26 +466,10 @@ final class KernelVaultModel: ObservableObject {
         return try await check.value
     }
 
-    private func outcome(of error: KernelServiceError) async -> UnlockOutcome {
-        if await !refresh(), let paused = KernelPhase.served(by: error) { phase = paused }
-        switch error {
-        case .wrongCode(let failure):
-            if failure.destroyed { return .destroyed }
-            if let until = failure.lockedUntil, until > Date() { return .paused(until) }
-            let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: failure.consecutiveFailures)
-            return .wrong(KernelLockInfo(
-                failures: failure.consecutiveFailures,
-                attemptsBeforeNextConsequence: failure.attemptsBeforeNextConsequence,
-                nextConsequenceIsDestroy: plan.consequence == .destroy,
-                nextPause: plan.lockFor,
-                nextFailureDestroys: failure.nextFailureDestroys))
-        case .locked(let until, _):
-            return .paused(until ?? Date().addingTimeInterval(3_600))
-        case .destroyed:
-            return .destroyed
-        default:
-            return .error(Self.message(for: error))
-        }
+    /// `owner` : le compte de l'essai. Sa pause ne se montre pas sous un autre.
+    private func outcome(of error: KernelServiceError, under owner: String?) async -> UnlockOutcome {
+        if await !refresh(), account() == owner, let paused = KernelPhase.served(by: error, isOpen: holdsKeys) { phase = paused }
+        return KernelUnlockVerdict.outcome(of: error)
     }
 
     private func open(grant: KernelSessionGrant, exportKey: Data, category: KernelCategory?, announces: Bool = true) throws {
@@ -444,12 +484,7 @@ final class KernelVaultModel: ObservableObject {
         }
         guard let wrappedMk = grant.wrappedMasterKey else { return }
         let mk = try KernelCrypto.unwrapMasterKey(wrappedMk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
-        var keys: [KernelCategory: SymmetricKey] = [:]
-        for key in grant.categories ?? [] {
-            guard key.mode == .inherited, let wrapped = key.wrappedKey else { continue }
-            keys[key.category] = try KernelCrypto.unwrapCategoryKey(wrapped, with: mk, category: key.category.rawValue)
-        }
-        adopt(grant: grant, masterKey: mk, categoryKeys: keys, announces: announces)
+        adopt(grant: grant, masterKey: mk, categoryKeys: try grant.inheritedKeys(under: mk), announces: announces)
     }
 
     /// `announces: false` garde la phase : l'appelant dit le coffre ouvert une fois son préchargement fait.
@@ -458,6 +493,7 @@ final class KernelVaultModel: ObservableObject {
         // Une session encore tenue (une garde réduite à ses dossiers) ne reste jamais orpheline côté serveur.
         if let previous = sessionToken, previous != grant.sessionToken { _ = revoke(previous) }
         self.masterKey = masterKey
+        reducedUntil = nil
         self.categoryKeys = categoryKeys
         self.keptKey = KernelKeptFolder.key(in: grant, masterKey: masterKey)
         self.sessionToken = grant.sessionToken
@@ -542,6 +578,7 @@ final class KernelVaultModel: ObservableObject {
         epoch += 1
         door = .closed
         masterKey = nil
+        reducedUntil = nil
         categoryKeys = [:]
         keptKey = nil
         keptShelf = KernelKeptShelf()
@@ -578,6 +615,8 @@ final class KernelVaultModel: ObservableObject {
 
     func session() throws -> String {
         guard let token = sessionToken, let until = sessionExpiresAt, until > Date() else {
+            // Échue à l'horloge : personne d'autre ne relira l'état, l'écran resterait en chargement.
+            if sessionToken != nil { Task { await refresh() } }
             forgetKeys(.sessionEnded)
             throw KernelServiceError.sessionRequired
         }
@@ -636,6 +675,16 @@ final class KernelVaultModel: ObservableObject {
         if isListing { listing.insert(category) } else { listing.remove(category) }
     }
 
+    /// Sortir vers les Chats pour un temps (D7) : la clé maîtresse s'efface, restent celles des dossiers. Rend l'échéance.
+    /// Un Kernel rouvert sans son code garde la première : aller et venir ne la repousse pas. `nil` : rien n'est ouvert.
+    func reduce(until deadline: ContinuousClock.Instant, now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
+        guard isOpen, sessionToken != nil else { return nil }
+        ownCodeFoldersLeft(now: now)
+        masterKey = nil
+        reducedUntil = min(reducedUntil ?? deadline, deadline)
+        return reducedUntil
+    }
+
     /// Moindre privilège (#23671) : une garde sans écran ne tient que les clés des dossiers qu'elle remplit.
     /// La clé maîtresse et les autres dossiers s'effacent ; la session reste, l'envoi en a besoin.
     func narrowKeys(to categories: Set<KernelCategory>, keepsMessages: Bool = false) {
@@ -662,35 +711,7 @@ final class KernelVaultModel: ObservableObject {
         handle(error)
     }
 
-    static func message(for error: Error) -> String {
-        switch error {
-        case KernelServiceError.unavailable:
-            return String(localized: "kernel.error.unavailable", defaultValue: "My Kernel n'est pas disponible pour le moment.")
-        case KernelServiceError.sessionRequired:
-            return String(localized: "kernel.error.locked", defaultValue: "Ton Kernel s'est verrouillé. Ouvre-le à nouveau.")
-        case KernelServiceError.invalidPassword:
-            return String(localized: "kernel.error.password", defaultValue: "Mot de passe du compte incorrect.")
-        case is KernelCodeNotProven:
-            return String(localized: "kernel.error.codeNotProven", defaultValue: "Ce code n'a pas pu être vérifié. Rien n'a changé : réessaie.")
-        case is KernelCategoryClosed:
-            return String(localized: "kernel.error.categoryClosed", defaultValue: "Cette catégorie a son propre code.")
-        case KernelServiceError.tooManyPasswordAttempts(let retryAfter?) where retryAfter > 0:
-            let wait = MediaFormat.duration(retryAfter, style: .approximate)
-            return String(localized: "kernel.error.passwordAttempts", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie dans \(wait).")
-        case KernelServiceError.tooManyPasswordAttempts:
-            return String(localized: "kernel.error.passwordAttempts.later", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie plus tard.")
-        case KernelServiceError.tooManyCodeChanges:
-            return String(localized: "kernel.error.codeChanges", defaultValue: "Trop de changements de code. Rien n'a changé. Réessaie plus tard.")
-        case KernelServiceError.destroyUnavailable:
-            return String(localized: "kernel.error.destroyUnavailable", defaultValue: "Rien n'a été effacé. Réessaie dans quelques minutes.")
-        case KernelServiceError.quotaExceeded:
-            return String(localized: "kernel.error.full", defaultValue: "Ton Kernel est plein. Retire des éléments avant d'en ajouter.")
-        case KernelServiceError.destroyed:
-            return String(localized: "kernel.error.destroyed", defaultValue: "Ce Kernel a été détruit.")
-        default:
-            return String(localized: "kernel.error.generic", defaultValue: "Une erreur est survenue. Réessaie.")
-        }
-    }
+    static func message(for error: Error) -> String { KernelErrorWords.message(for: error) }
 }
 
 /// Attendre une tâche, mais pas plus que le temps donné, ni après une annulation. La tâche, elle, continue.

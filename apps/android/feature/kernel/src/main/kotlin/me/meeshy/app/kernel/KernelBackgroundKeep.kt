@@ -16,23 +16,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelKeepOutcome
 import me.meeshy.core.kernel.vault.KernelKeepPermit
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** Le compte qui garde : l'identifiant d'un compte INSCRIT, `null` pour un invité ou personne — un invité n'a pas de Kernel. */
 interface KernelKeepAccount {
     val owners: Flow<String?>
 
     fun current(): String?
+
+    /** Ses langues de lecture, dans l'ordre. */
+    fun readerLanguages(): List<String> = emptyList()
 }
 
 class SessionKernelKeepAccount @Inject constructor(private val session: SessionRepository) : KernelKeepAccount {
     override val owners: Flow<String?> = session.currentUser.map { it?.takeIf { user -> user.isAnonymous != true }?.id }.distinctUntilChanged()
 
     override fun current(): String? = session.currentUser.value?.takeIf { it.isAnonymous != true }?.id
+
+    override fun readerLanguages(): List<String> = ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE)
 }
 
 /** Ce que la garde dit à sa fin, par les toasts du kit : le vert d'un média gardé, l'échec et de quoi reprendre, un refus. */
@@ -139,6 +149,40 @@ class KernelBackgroundKeep @Inject constructor(
                     val problem = vault.state.value.lastError ?: KernelProblem.GENERIC.takeIf { isUnread }
                     vault.leave()
                     finish(vault, run, items, done, refused, problem, retry)
+                }
+            }
+        }
+        synchronized(lock) { run.job = job }
+        return job
+    }
+
+    /**
+     * Garde le LIEN de [parcel] (#26059) : la clé du dossier se pose, puis [vault] ne tient plus qu'elle. [finished] reçoit
+     * l'issue, `null` si l'on est sorti du Kernel, et si la garde se tait (le compte sort) ; un brouillon échoué reste à celui
+     * qui l'a remis.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun keep(parcel: KernelKeptParcel, vault: KernelVault, owner: String, finished: (outcome: KernelKeepOutcome?, isSilenced: Boolean) -> Unit): Job {
+        watchForeground()
+        val run = synchronized(lock) {
+            runs[vault]?.job?.let { return it }
+            Run(owner).also { runs[vault] = it }
+        }
+        vault.clearError()
+        val job = appScope.launch(start = CoroutineStart.ATOMIC) {
+            var outcome: KernelKeepOutcome? = null
+            try {
+                if (!isActive || account.current() != owner) return@launch
+                val isReady = vault.kept.prepare()
+                vault.narrowKeys(emptySet(), keepsKept = true)
+                outcome = if (isReady) vault.kept.keep(parcel, owner) else KernelKeepOutcome.Failed(vault.state.value.lastError ?: KernelProblem.GENERIC)
+                vault.deposits.settled()
+            } finally {
+                withContext(NonCancellable) {
+                    vault.kept.release(parcel.draft)
+                    vault.leave()
+                    synchronized(lock) { if (runs[vault] === run) runs.remove(vault) }
+                    finished(outcome, run.silenced)
                 }
             }
         }

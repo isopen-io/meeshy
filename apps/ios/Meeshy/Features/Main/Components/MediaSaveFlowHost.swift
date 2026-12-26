@@ -15,6 +15,8 @@ struct MediaSaveFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
     var kernelModel: @MainActor () -> KernelVaultModel = { KernelVaultModel() }
     var keeper: KernelBackgroundKeep = .shared
+    /// La couleur d'une publication, pour le code du Kernel (#23088) ; sans elle, celle de l'écran.
+    var accentColor: String? = nil
 
     private struct StagedFile: Identifiable {
         let url: URL
@@ -65,7 +67,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                 ShareSheet(activityItems: [staged.url])
                     .ignoresSafeArea()
             }
-            .modifier(KernelKeepFlowModifier(coordinator: coordinator, model: kernelModel, keeper: keeper))
+            .modifier(KernelKeepFlowModifier(coordinator: coordinator, model: kernelModel, keeper: keeper, accentColor: accentColor))
             .modifier(AlreadyInPhoneFlowModifier(coordinator: coordinator))
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
@@ -112,7 +114,10 @@ private struct KernelKeepFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
     let model: @MainActor () -> KernelVaultModel
     let keeper: KernelBackgroundKeep
+    let accentColor: String?
     @Environment(\.colorScheme) private var colorScheme
+    /// La couleur de l'écran qui l'ouvre : le pavé du code la prend (#23088).
+    @Environment(\.composerPanelTint) private var tint
 
     func body(content: Content) -> some View {
         content
@@ -120,6 +125,7 @@ private struct KernelKeepFlowModifier: ViewModifier {
                 KernelKeepSheet(batch: batch, model: model(), keeper: keeper,
                                 isStillAsked: { [weak coordinator] in coordinator?.kernelBatch?.id == batch.id })
                     .preferredColorScheme(colorScheme)
+                    .environment(\.composerPanelTint, accentColor.map { accentColor in Color(hex: accentColor) } ?? tint)
             }
     }
 }
@@ -156,8 +162,8 @@ private struct MediaSavePreparingIndicator: View {
 extension View {
     /// Attache le flux unifié « Enregistrer en local » à un écran hôte.
     /// Déclencher via `coordinator.requestSave(MediaSaveRequest(...))`.
-    func mediaSaveFlow(_ coordinator: MediaSaveCoordinator) -> some View {
-        modifier(MediaSaveFlowModifier(coordinator: coordinator))
+    func mediaSaveFlow(_ coordinator: MediaSaveCoordinator, accentColor: String? = nil) -> some View {
+        modifier(MediaSaveFlowModifier(coordinator: coordinator, accentColor: accentColor))
     }
 }
 

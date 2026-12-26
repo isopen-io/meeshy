@@ -10,6 +10,7 @@
  * d'en réécrire une : c'est le même besoin que le jeton d'affiliation et le
  * lien de partage.
  */
+import { unsetOrNull, type UnsetOrNull } from '../utils/prisma-unset';
 import { generateUniquePublicIdentifier } from '../utils/public-identifier';
 
 /** Préfixe de famille — distingue un code de parrainage d'un jeton d'affiliation (`aff_`) à l'œil. */
@@ -21,17 +22,18 @@ type ReferralCodePrisma = {
       where: { id?: string; referralCode?: string };
       select?: { referralCode?: boolean; id?: boolean };
     }) => Promise<{ id?: string; referralCode?: string | null } | null>;
-    update: (args: {
-      where: { id: string };
+    updateMany: (args: {
+      where: { id: string } & UnsetOrNull<'referralCode'>;
       data: { referralCode: string };
-      select: { referralCode: boolean };
-    }) => Promise<{ referralCode: string | null }>;
+    }) => Promise<{ count: number }>;
   };
 };
 
 /**
  * Rend le code de parrainage du compte, le générant s'il n'en a pas encore.
- * Idempotent : un appel répété sur le même compte rend toujours le MÊME code.
+ * Idempotent : un appel répété sur le même compte rend toujours le MÊME code,
+ * deux premiers appels simultanés compris — la base garde le premier écrit, et
+ * chacun rend ce qu'elle a gardé.
  */
 export async function ensureReferralCode(prisma: ReferralCodePrisma, userId: string): Promise<string> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { referralCode: true } });
@@ -49,10 +51,13 @@ export async function ensureReferralCode(prisma: ReferralCodePrisma, userId: str
     },
   });
 
-  const updated = await prisma.user.update({
-    where: { id: userId },
+  await prisma.user.updateMany({
+    where: { id: userId, ...unsetOrNull('referralCode') },
     data: { referralCode: code },
-    select: { referralCode: true },
   });
-  return updated.referralCode ?? code;
+  const stored = await prisma.user.findUnique({ where: { id: userId }, select: { referralCode: true } });
+  if (!stored?.referralCode) {
+    throw new Error(`ensureReferralCode: code not stored (${userId})`);
+  }
+  return stored.referralCode;
 }

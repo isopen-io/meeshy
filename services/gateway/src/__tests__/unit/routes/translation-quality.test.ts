@@ -100,7 +100,7 @@ describe('la part d’une personne', () => {
     const counts = new Map<string, number>();
     const redis = {
       incr: jest.fn(async (key: string) => { counts.set(key, (counts.get(key) ?? 0) + 1); return counts.get(key) ?? 0; }),
-      pexpire: jest.fn(async () => 1),
+      pexpire: jest.fn(async (_key: string, _ms: number, _mode?: string) => 1),
       pttl: jest.fn(async () => 1000),
     };
     mockNativeClient.mockReturnValue(redis);
@@ -111,7 +111,9 @@ describe('la part d’une personne', () => {
     expect((await report(app, REPORT)).json()).toMatchObject({ success: true, data: { counted: false } });
     expect((await report(app, { ...REPORT, targetLanguage: 'es' })).json()).toMatchObject({ data: { counted: true } });
     expect([...counts.keys()].join()).not.toContain(READER);
-    expect(redis.pexpire).toHaveBeenCalledTimes(2);
+    // Deux paires, deux fenêtres : reposée à chaque geste, `NX` interdit de repousser celle qui court.
+    expect(new Set(redis.pexpire.mock.calls.map(([key]) => key)).size).toBe(2);
+    expect(redis.pexpire.mock.calls.every(([, , mode]) => mode === 'NX')).toBe(true);
   });
 });
 

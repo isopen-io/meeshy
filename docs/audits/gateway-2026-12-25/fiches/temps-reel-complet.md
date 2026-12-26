@@ -389,11 +389,13 @@ Faible. Un double de test qui compte les appels dans un ordre précis peut deman
 
 ## temps-reel-complet-6 · Les liens de partage et les jetons de parrainage n'ont pas d'index sur les champs par lesquels on les cherche
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26461
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (19565fdd538) · **Issue** : #26461
 
 **Où** : `src/services/conversations/shareLinkClosure.ts:28-36`, `src/services/conversations/orphanedSalonLinks.ts:22`, `src/socketio/deleteShareLinksRevokingGuests.ts:39`, `src/routes/links/user.ts:78-81`, `src/services/referrals/referralFunnel.ts:92`
 
-**Vérifié dans le code** : packages/shared/prisma/schema.prisma:1069 : le modèle ConversationShareLink n'a aucun @@index, AffiliateToken non plus ; la migration 2026-12-26-hot-read-indexes.mongodb.js ne cite ni l'un ni l'autre.
+**Vérifié dans le code** : Trois index servent les liens d'une conversation, mes liens et mes jetons. 8 000 lignes par collection : 8 000 documents lus avant, 4 après.
+
+**Ce qui reste** : Jouer la migration 2026-12-26-link-and-token-indexes.mongodb.js, staging d'abord.
 
 ### Preuve
 
@@ -446,11 +448,11 @@ Ajouter au schéma `@@index([conversationId, isActive])` et `@@index([createdBy,
 
 ## temps-reel-complet-7 · Une panne en créditant un participant d'un appel prive de crédit tous les participants suivants
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (8b03e4b0805) · **Issue** : #26477
 
 **Où** : `src/services/calls/callEngagementCredits.ts:133-141`, `src/services/calls/callEngagementCredits.ts:148-161`
 
-**Vérifié dans le code** : services/gateway/src/services/calls/callEngagementCredits.ts:135-141 : la boucle des crédits n'a toujours aucun try/catch par personne ; la première erreur arrête les suivantes.
+**Vérifié dans le code** : Chaque crédit de fin d'appel est isolé ; la première erreur est relancée pour rester visible.
 
 ### Preuve
 
@@ -501,11 +503,11 @@ Très faible : l'ordre et les montants ne changent pas, et l'erreur remonte touj
 
 ## temps-reel-complet-8 · Un participant qui quitte l'appel pendant qu'il enregistre son écran reste en mémoire jusqu'au redémarrage du serveur
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26465
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (f13aac27cd2) · **Issue** : #26465
 
 **Où** : `src/socketio/call-screenshot-end.ts:29-36`, `src/socketio/call-client-reports.ts:260-268`
 
-**Vérifié dans le code** : services/gateway/src/socketio/call-screenshot-end.ts:29-35 : openRecordings est toujours un Set, vidé seulement par la fin d'enregistrement du même participant.
+**Vérifié dans le code** : Un enregistrement jamais terminé s'oublie après 12 heures (socketio/call-screenshot-end.ts).
 
 ### Preuve
 
@@ -560,11 +562,11 @@ Un enregistrement continu de plus de 12 h pourrait voir son alerte éteinte chez
 
 ## temps-reel-complet-9 · Un compteur de qualité de traduction peut être perdu quand plusieurs signalements tombent en même temps
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (f067dc3d041) · **Issue** : #26467
 
 **Où** : `src/services/translation-quality/TranslationQualityCounters.ts:104-125`
 
-**Vérifié dans le code** : services/gateway/src/services/translation-quality/TranslationQualityCounters.ts:119 : seule la violation d'unicité est rejouée ; un conflit d'écriture part encore dans onError et l'incrément est perdu.
+**Vérifié dans le code** : L'écriture est rejouée en cas de conflit : deux mesures qui se croisent comptent toutes les deux.
 
 ### Preuve
 

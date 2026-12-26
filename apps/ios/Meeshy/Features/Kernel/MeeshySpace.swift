@@ -77,11 +77,11 @@ nonisolated enum MeeshySpaceFilter: String, CaseIterable, Sendable {
         }
     }
 
-    /// Ce qui ne peut pas agir n'apparaît pas (loi 3).
+    /// Ce qui ne peut pas agir n'apparaît pas (loi 3) : mes scènes attendent que le serveur les SERVE (#22601).
     static func available(mediaLibrary: GatewayCapabilityVerdict) -> [MeeshySpaceFilter] {
         allCases.filter { filter in
             switch filter {
-            case .scenes, .stories, .reels, .posts: return mediaLibrary != .absent
+            case .scenes, .stories, .reels, .posts: return mediaLibrary == .served
             case .conversations, .media, .audios, .documents, .links: return true
             }
         }

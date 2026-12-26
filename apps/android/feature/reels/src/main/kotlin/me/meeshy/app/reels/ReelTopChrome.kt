@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import me.meeshy.app.stories.StoryVideoExportMenuEntries
 import me.meeshy.app.feed.LocalPostCardImager
-import me.meeshy.app.stories.rememberRenderedKernelKeep
 import me.meeshy.app.stories.rememberSceneVideoExport
 import me.meeshy.feature.reels.R
 import me.meeshy.feature.feed.R as FeedR
@@ -31,7 +30,7 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.icon
 import me.meeshy.ui.component.kernel.rememberKeepingPermission
-import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -91,9 +90,7 @@ private fun ReelMenuButton(
     // Le réel ENTIER, scène ou vidéo, sort par le moteur d'export des stories (#13896).
     val export = rememberSceneVideoExport { listOfNotNull(reel.export) }
     val cardImager = LocalPostCardImager.current
-    val keeper = rememberPublicationKernelKeeper()
-    val keepsFiles = keeper.offers(reel.kernelKeep)
-    val keepRender = rememberRenderedKernelKeep()
+    val keepLink = rememberKernelLinkKeep(reel.kernelMark)
     val permission = rememberKeepingPermission(reel.id, reel.allowsKeeping, offered = reel.offersKeepingPermission)
     if (reporting) ReelReportDialog(
         onDismiss = { reporting = false },
@@ -118,7 +115,7 @@ private fun ReelMenuButton(
                 commentsDisabled = reel.commentsDisabled,
                 viewerRole = viewModel.viewerRole,
                 canToggleComments = viewModel.canToggleComments,
-                canKeepInKernel = keepsFiles || (reel.renderedKeep != null && reel.export != null && keeper.offersRendered),
+                canKeepInKernel = keepLink != null,
                 canAllowKeeping = permission != null,
             ).forEach { action ->
                 if (action == ReelMenu.Action.EXPORT) {
@@ -149,11 +146,7 @@ private fun ReelMenuButton(
                         }
                         ReelMenu.Action.KEEP_IN_KERNEL -> {
                             haptics.light()
-                            if (keepsFiles) {
-                                reel.kernelKeep?.let { keeper.tap(viewModel.shownMedia.choosing(it)) }
-                            } else {
-                                reel.renderedKeep?.let { export.renderWhole(onRendered = keepRender(it, reel.kernelProvenance)) }
-                            }
+                            keepLink?.invoke()
                         }
                         ReelMenu.Action.PIN -> {
                             haptics.light()

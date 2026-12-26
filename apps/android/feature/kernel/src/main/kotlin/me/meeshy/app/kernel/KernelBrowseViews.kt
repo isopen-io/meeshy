@@ -314,7 +314,7 @@ internal fun KernelEntryList(
 /** Le balayage ne supprime rien : la ligne revient en place et la question se pose. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
     val ask by rememberUpdatedState(onDelete)
     val swipe = rememberSwipeToDismissBoxState(
         confirmValueChange = { target ->

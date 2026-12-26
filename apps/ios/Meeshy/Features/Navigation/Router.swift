@@ -307,6 +307,9 @@ final class Router: ObservableObject {
     /// iPad two-column mode: called when pop/popToRoot is requested.
     var onPopRequested: (() -> Void)?
 
+    /// iPad en deux colonnes : la conversation posée dans la colonne de détail, qui n'entre jamais dans `path`.
+    var detailConversationId: (() -> String?)?
+
     static let logger = MeeshyLog.logger(.router)
 
     var currentRoute: Route? { path.last }
@@ -734,6 +737,11 @@ final class Router: ObservableObject {
             guard case .conversation(let stacked) = route else { return false }
             return stacked.id == conversationId
         }
+    }
+
+    /// Ouverte dans la pile, ou dans la colonne de détail de l'iPad.
+    func isShown(_ conversationId: String) -> Bool {
+        isStacked(conversationId) || detailConversationId?() == conversationId
     }
 
     private func showConversation(_ conversation: Conversation, highlightMessageId: String?,
