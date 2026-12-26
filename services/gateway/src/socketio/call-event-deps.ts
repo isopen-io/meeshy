@@ -7,6 +7,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallEndedEvent, CallSignalEvent } from '@meeshy/shared/types/video-call';
 import type { CallAlreadyEndedError, CallService } from '../services/CallService';
+import type { NotificationService } from '../services/notifications/NotificationService';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import type { SocketRateLimiter } from '../utils/socket-rate-limiter';
 import type { CallSocketAuth } from './call-client-reports';
@@ -57,9 +58,12 @@ export type CallEventDeps = {
   readonly qualityDegradedStreaks: Map<string, { streak: number; lastAt: number }>;
   /** Posé après la construction : relu à chaque usage. */
   readonly pushService: () => PushNotificationService | null;
+  /** Posé après la construction : relu à chaque usage. */
+  readonly notificationService: () => NotificationService | null;
   readonly isShuttingDown: () => boolean;
   readonly participantResolverDependencies: () => CallParticipantResolverDeps;
   readonly transcriptionRelayDependencies: () => CallTranscriptionRelayDeps;
+  readonly resolveParticipantId: (userId: string, conversationId: string) => Promise<string | null>;
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
   readonly resolveActiveCallParticipantDetailed: (userId: string, callId: string) => ReturnType<typeof resolveActiveCallParticipantDetailed>;
   readonly resolvePreJoinDeclineParticipantId: (userId: string, callId: string) => Promise<string | null>;
@@ -70,6 +74,8 @@ export type CallEventDeps = {
   /** Vide TOUTES les places de l'appel ; pour un seul départ, `clearBufferedOfferFor`. */
   readonly clearBufferedOffer: (callId: string) => void;
   readonly clearBufferedOfferFor: (callId: string, ...participantIdentities: readonly (string | null | undefined)[]) => void;
+  readonly buildRingingTimeoutHandler: (io: SocketIOServer, callId: string) => () => Promise<void>;
+  readonly postLiveCallMessage: (callId: string) => Promise<void>;
   readonly postCallSummary: (callId: string) => Promise<void>;
   readonly handleMissedCall: (callId: string) => Promise<void>;
   readonly broadcastCallEnded: (io: SocketIOServer, callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void>;
