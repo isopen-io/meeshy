@@ -45,6 +45,8 @@ struct FocalProtectedContent<Content: View>: View {
             .transformEnvironment(\.stickerSheetOpens) { $0 = $0 && !isMasked }
             .blur(radius: isMasked ? 18 : 0)
             .allowsHitTesting(!isMasked)
+            // La rangée fusionne ses enfants : ce qui est voilé n'y laisse ni nom ni action.
+            .accessibilityHidden(isMasked)
             .overlay {
                 if reveal.fogOpacity > 0 {
                     RoundedRectangle(cornerRadius: FocalMetrics.FocusCard.radius)

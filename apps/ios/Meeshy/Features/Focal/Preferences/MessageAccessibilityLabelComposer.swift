@@ -33,6 +33,10 @@ import MeeshyUI
 /// jamais avoir à traverser d'acteur.
 enum MessageAccessibilityLabelComposer {
 
+    static func isVeiled(_ content: BubbleContent) -> Bool {
+        content.isBlurred || content.requiresVeil
+    }
+
     static func compose(_ content: BubbleContent) -> String {
         var parts: [String] = []
 
@@ -53,11 +57,11 @@ enum MessageAccessibilityLabelComposer {
             return parts.joined(separator: ", ")
         }
 
-        if let replyLabel = replyAccessibilityLabel(content.reply) {
+        if let replyLabel = replyAccessibilityLabel(content.reply?.reference, isVeiled: isVeiled(content)) {
             parts.append(replyLabel)
         }
 
-        if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
+        if let raw = content.text?.raw, !raw.isEmpty, !isVeiled(content) {
             parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
         }
 
@@ -80,7 +84,8 @@ enum MessageAccessibilityLabelComposer {
 
         parts.append(contentsOf: nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
-            nonMedia: nonMediaAttachments(content.attachments)
+            nonMedia: nonMediaAttachments(content.attachments),
+            isVeiled: isVeiled(content)
         ))
 
         parts.append(content.meta.timeString)
@@ -138,15 +143,16 @@ enum MessageAccessibilityLabelComposer {
 
     // MARK: - Segments composés — mêmes règles que `BubbleStandardLayout`
 
-    private static func replyAccessibilityLabel(_ reply: BubbleContent.Reply?) -> String? {
-        guard let reference = reply?.reference else { return nil }
+    /// Sous un voile, la citation est voilée avec le reste : son auteur se dit, pas son extrait.
+    static func replyAccessibilityLabel(_ reference: ReplyReference?, isVeiled: Bool) -> String? {
+        guard let reference else { return nil }
         let author: String = reference.isMe
             ? String(localized: "a11y.bubble.replyTo.you", bundle: .main)
             : (reference.authorName.isEmpty
                 ? String(localized: "a11y.bubble.replyTo.unknown", bundle: .main)
                 : reference.authorName)
         let excerpt = reference.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excerpt.isEmpty {
+        if excerpt.isEmpty || isVeiled {
             return String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), author)
         }
         return String(format: String(localized: "a11y.bubble.replyTo.excerpt", bundle: .main), author, excerpt)
@@ -164,7 +170,8 @@ enum MessageAccessibilityLabelComposer {
     /// point d'accès légal à cette loi pour tout consommateur du chantier.
     static func nonMediaAccessibilityParts(
         hasSharedPlace: Bool,
-        nonMedia: [MeeshyMessageAttachment]
+        nonMedia: [MeeshyMessageAttachment],
+        isVeiled: Bool = false
     ) -> [String] {
         var parts: [String] = []
         if hasSharedPlace {
@@ -173,6 +180,8 @@ enum MessageAccessibilityLabelComposer {
         for attachment in nonMedia {
             if attachment.type == .location {
                 parts.append(String(localized: "a11y.message.location", bundle: .main))
+            } else if isVeiled || attachment.declaresBlur || attachment.declaresViewOnce {
+                parts.append(MediaKindLabel.name(.file))
             } else if attachment.isContactCard {
                 // #8142 — une carte de visite se dit par le contact, jamais par
                 // son fichier : la même phrase que la carte elle-même.

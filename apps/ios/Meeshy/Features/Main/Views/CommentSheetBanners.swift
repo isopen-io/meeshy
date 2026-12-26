@@ -57,7 +57,7 @@ struct CommentReplyBanner: View {
                     .foregroundStyle(Color(hex: reply.authorColor))
 
                 MessageTextRenderer.render(
-                    reply.displayContent,
+                    CommentVeilRules.quoted(reply),
                     fontSize: 12,
                     color: theme.textSecondary,
                     mentionColor: MeeshyColors.mentionColor(isDark: isDark),
