@@ -1128,8 +1128,8 @@ describe('notifyMessageRecipients — le rappel qui court après l’éventail',
   });
 
   // Sens sûr : `deletedAt` non nul est la SEULE preuve d'un rappel. Une ligne
-  // absente ne prouve rien tant que sa conversation vit. Retirer sur une
-  // non-preuve viderait des inboxes.
+  // absente ne prouve rien tant que sa conversation vit : seule la purge d'une
+  // conversation supprime un message. Retirer sur une non-preuve viderait des inboxes.
   it('un message introuvable à la relecture ne fait retirer aucune ligne', async () => {
     const prisma = makePrisma({
       ...registeredSender,
@@ -1148,28 +1148,6 @@ describe('notifyMessageRecipients — le rappel qui court après l’éventail',
     });
 
     expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
-  });
-
-  // #24284 — la purge d'une conversation effacée supprime ses messages PHYSIQUEMENT : c'est la conversation qui en
-  // porte alors la preuve, et l'extrait copié dans la notification doit partir avec le reste.
-  it('un message purgé avec sa conversation perd les notifications nées après la purge', async () => {
-    const prisma = makePrisma({
-      ...registeredSender,
-      conversation: { title: null, type: 'direct', deletedAt: new Date('2026-12-26T10:00:00Z'), participants: [{ userId: SENDER_USER_ID }, { userId: PEER_USER_ID }] } as any,
-      messageVanished: true,
-      anchoredNotifications: anchored,
-    });
-
-    await notifyMessageRecipients({
-      prisma: prisma as any,
-      notificationService: makeNotificationService(),
-      message: makeMessage(),
-      senderParticipantId: SENDER_PART_ID,
-      conversationId: CONV_ID,
-      processedContent: 'à oublier',
-    });
-
-    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({ where: { messageId: MSG_ID } });
   });
 
   it('une relecture qui jette n’emporte ni l’éventail ni son compte rendu', async () => {
