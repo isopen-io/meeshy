@@ -101,7 +101,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
   if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} said={keptText(text, { total, last, already, isMessage })} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
-    <div className="kernel-keep px-4 pb-2 max-[240px]:px-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? (left.some(hasOwnCode) ? 'own-code' : '') : undefined} style={{ '--lines': left.length } as CSSProperties}>
+    <div className="kernel-keep px-4 pb-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? (left.some(hasOwnCode) ? 'own-code' : '') : undefined} style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">
         <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
           {() => {

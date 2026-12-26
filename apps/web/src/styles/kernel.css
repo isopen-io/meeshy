@@ -153,6 +153,12 @@
 }
 
 /* Un téléphone couché, ou un écran à 200 % : une liste à demeure ne laisserait pas sa place au code. Tout défile ensemble. */
+@media (max-width: 240px) {
+  .kernel-keep {
+    padding-inline: 0.5rem;
+  }
+}
+
 @media (max-height: 30em) {
   .kernel-keep {
     overflow-y: auto;
