@@ -69,6 +69,12 @@ public class KernelKeepRequest(
 }
 
 /**
+ * La pièce d'un message, gardée sans lui (#26551) : l'hôte l'a déclarée venue d'une conversation, et le message entier ne peut
+ * pas être gardé, ou l'on n'a choisi que cette pièce. La feuille le dit avant le code.
+ */
+public val KernelIncoming.isPieceOnly: Boolean get() = origin == KernelKeepSource.CONVERSATION.wire
+
+/**
  * Un texte ou un lien reçu d'une autre app (#26192, miroir de `KernelIncomingName.text` d'iOS) : il se range en document
  * texte, sous sa première ligne — sans protocole, sans caractère qu'un nom de fichier refuse. `null` : rien de lisible, la
  * garde donne alors son nom de document.

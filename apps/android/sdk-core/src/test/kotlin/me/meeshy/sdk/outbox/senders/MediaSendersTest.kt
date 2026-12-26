@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.model.media.TusUploadContext
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.MediaUploadPayload
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxPlaintextAdmission
@@ -46,7 +47,7 @@ class MediaSendersTest {
 
     private val regimes = InMemoryEndToEndRegimeLedger()
 
-    private fun handler() = UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes)
+    private fun handler() = UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, network = InMemoryNetworkMonitor())
 
     private fun chatRow(conversationId: String = "c-1") =
         row(senderJson.encodeToString(MediaUploadPayload.serializer(), MediaUploadPayload(conversationId = conversationId)))
@@ -82,7 +83,7 @@ class MediaSendersTest {
         coEvery { mediaRepository.upload(listOf(item), "c-1", any(), any()) } returns NetworkResult.Success(listOf(uploaded))
         val acknowledged = UploadedAttachmentIds()
 
-        UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, acknowledged).send(chatRow())
+        UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, acknowledged, network = InMemoryNetworkMonitor()).send(chatRow())
 
         assertThat(acknowledged.serverIdOf("cmid-1")).isEqualTo("media-9")
     }
@@ -94,7 +95,7 @@ class MediaSendersTest {
             NetworkResult.Failure(ApiError("down", code = "HTTP_503", httpStatus = 503))
         val acknowledged = UploadedAttachmentIds()
 
-        UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, acknowledged).send(chatRow())
+        UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, acknowledged, network = InMemoryNetworkMonitor()).send(chatRow())
 
         assertThat(acknowledged.serverIdOf("cmid-1")).isNull()
     }
@@ -312,7 +313,7 @@ class MediaSendersTest {
             }
         }
 
-        UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, acknowledged).send(chatRow())
+        UploadMediaHandler(mediaBlobStore, mediaRepository, tusUploadRepository, senderJson, ledger, regimes, acknowledged, network = InMemoryNetworkMonitor()).send(chatRow())
 
         assertThat(landedWhenCleared).containsExactly("media-9")
     }

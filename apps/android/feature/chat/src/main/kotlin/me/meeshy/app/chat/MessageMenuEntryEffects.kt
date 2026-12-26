@@ -50,20 +50,28 @@ internal fun rememberSaveMessageMedia(): (BubbleContent) -> Unit {
     return remember(saveToGallery) { { bubble -> saveToGallery(bubble.onlyGallerySource) } }
 }
 
+/** Dit le sort d'un geste : le toast du kit et son haptique ; sans pile de toasts, celui du système. */
+@Composable
+internal fun rememberFeedbackAnnouncer(): (message: String, kind: FeedbackToastKind) -> Unit {
+    val context = LocalContext.current
+    val toasts = LocalFeedbackToastCenter.current
+    val haptics = rememberMeeshyHaptics()
+    return remember(context, toasts, haptics) {
+        { message, kind ->
+            if (kind == FeedbackToastKind.SUCCESS) haptics.success() else haptics.error()
+            if (toasts != null) toasts.show(message, kind) else Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 /** Range [GallerySource] dans la galerie et le dit par le toast du kit et son haptique ; `null` : un échec, dit de même. */
 @Composable
 internal fun rememberSaveToGallery(): (GallerySource?) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val toasts = LocalFeedbackToastCenter.current
-    val haptics = rememberMeeshyHaptics()
-    return remember(context, scope, toasts, haptics) {
-        val announce = { saved: Boolean ->
-            val feedback = SaveMediaFeedback.of(saved)
-            if (saved) haptics.success() else haptics.error()
-            val message = context.getString(feedback.message)
-            if (toasts != null) toasts.show(message, feedback.kind) else Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        }
+    val say = rememberFeedbackAnnouncer()
+    return remember(context, scope, say) {
+        val announce = { saved: Boolean -> SaveMediaFeedback.of(saved).let { say(context.getString(it.message), it.kind) } }
         { source ->
             if (source == null || !GalleryImageSaver.isSupported) {
                 announce(false)

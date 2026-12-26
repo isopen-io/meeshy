@@ -59,6 +59,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/notification-toast.tsx', combien: 1, pourquoi: `l’acteur d’une notification — ${NON_SERVI}` },
   { fichier: 'components/publication-viewers-sheet.tsx', combien: 1, pourquoi: `la liste des vues d’une publication — ${NON_SERVI}` },
   { fichier: 'components/message-reactors.tsx', combien: 1, pourquoi: `les réacteurs d’un message (\`Reactor\`) — ${NON_SERVI}` },
+  { fichier: 'components/kernel/kernel-kept-reader.tsx', combien: 1, pourquoi: 'l’auteur d’un message GARDÉ : la copie scellée porte son nom et son portrait, aucun décor, et la relire ne demande rien au serveur (#26550)' },
   { fichier: 'components/message-receipts-sheet.tsx', combien: 3, pourquoi: `les accusés d’un message, rangés par participant — ${NON_SERVI}` },
   { fichier: 'components/contact-card-account.tsx', combien: 1, pourquoi: `le compte d’une fiche contact (\`POST /contacts/resolve\`) — ${NON_SERVI}` },
   { fichier: 'routes/onboarding-cards.tsx', combien: 1, pourquoi: `les suggestions de l’arrivée — ${NON_SERVI}` },

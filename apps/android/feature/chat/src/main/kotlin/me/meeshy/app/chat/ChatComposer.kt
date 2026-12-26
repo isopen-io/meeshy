@@ -688,7 +688,7 @@ internal fun ChatComposer(
                         recentMedia = recentStrip,
                         emoji = { ComposerEmojiPage(emojiSearch, accentColor, onSelect = { interact(); insertEmoji(it) }) },
                         kernel = kernelPage?.let { page ->
-                            composerKernelTab(page, panelSearches, accentColor, isOpen = attachmentTrayOpen) { onKernelPick?.invoke(it) }
+                            composerKernelTab(page, panelSearches, accentColor, isOpen = attachmentTrayOpen, onClosePanel = dock::closePanels) { onKernelPick?.invoke(it) }
                         },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },

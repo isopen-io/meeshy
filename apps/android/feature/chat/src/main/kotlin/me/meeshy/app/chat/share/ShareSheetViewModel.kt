@@ -25,7 +25,6 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.BlockedListRepository
 import me.meeshy.sdk.friend.FriendListRepository
-import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -120,14 +119,11 @@ internal class ShareSheetViewModel @Inject constructor(
 
     private var conversations: List<ApiConversation> = emptyList()
     private var friends: List<me.meeshy.sdk.model.FriendRequestUser> = emptyList()
-    private var incomingItems: List<MediaUploadItem> = emptyList()
+    private val copies = ShownCopies()
     private var loadJob: Job? = null
     private var linkJob: Job? = null
     private var bound: ShareSubject? = null
     private val inFlight = mutableSetOf<String>()
-    private var activeSends = 0
-    private var cleared = false
-    private val releaseWhenIdle = mutableListOf<MediaUploadItem>()
 
     init {
         viewModelScope.launch {
@@ -149,7 +145,7 @@ internal class ShareSheetViewModel @Inject constructor(
     /** Pose le sujet (la porte) et charge les destinataires. Rappeler avec le même sujet ne change rien. */
     fun bind(subject: ShareSubject) {
         if (bound == subject && _state.value.subject != null) return
-        incomingItems = emptyList()
+        copies.returnAll()
         open(subject, lines = linesOf(subject))
         bound = subject
         mintTrackedLink(subject)
@@ -169,14 +165,19 @@ internal class ShareSheetViewModel @Inject constructor(
     /**
      * La porte « autre app » : [items] sont les fichiers déjà copiés dans le cache privé (jugés par
      * [me.meeshy.app.composer.inbound.InboundShareIntake] côté activité). Un partage sans texte ni fichier ne
-     * s'ouvre pas : la feuille n'a rien à envoyer.
+     * s'ouvre pas : la feuille n'a rien à envoyer. [owner] : à qui les copies reviennent.
      */
-    fun bindIncoming(text: String?, items: List<MediaUploadItem>, notices: List<String> = emptyList()) {
+    fun bindIncoming(
+        text: String?,
+        items: List<MediaUploadItem>,
+        notices: List<String> = emptyList(),
+        owner: ShareCopies = ShareCopies.Owned,
+    ) {
         val media = items.mapIndexed { index, item ->
             ShareMedia(id = "incoming:$index", mimeType = item.mimeType, bytes = item.sizeBytes)
         }
         val request = ShareRequest.incoming(text, media) ?: return
-        bind(request, items, notices)
+        bind(request, items, notices, owner)
     }
 
     /** Le texte et les fichiers reçus que la feuille montre encore, dans l'ordre choisi — ce que l'utilisateur a retiré n'y est plus. */
@@ -186,9 +187,13 @@ internal class ShareSheetViewModel @Inject constructor(
     }
 
     /** La porte unique (#15688) : une [ShareRequest] ; [items] sont les fichiers déjà copiés, numérotés `incoming:<rang>`. */
-    fun bind(request: ShareRequest, items: List<MediaUploadItem> = emptyList(), notices: List<String> = emptyList()) {
-        release(incomingItems.filterNot { it in items })
-        incomingItems = items
+    fun bind(
+        request: ShareRequest,
+        items: List<MediaUploadItem> = emptyList(),
+        notices: List<String> = emptyList(),
+        owner: ShareCopies = ShareCopies.Owned,
+    ) {
+        copies.show(items, owner)
         val subject = request.subject
         val lines = when (subject) {
             is ShareSubject.Incoming -> listOfNotNull(subject.text) + items.map { it.fileName }
@@ -208,6 +213,13 @@ internal class ShareSheetViewModel @Inject constructor(
         bound = null
         inFlight.clear()
         _state.update { it.copy(subject = null, sheet = ShareSheetState(), contentLines = emptyList(), notices = emptyList()) }
+    }
+
+    /** La feuille d'un hôte qui garde ses copies se ferme : elles lui reviennent, après le dernier envoi qui les lit. */
+    fun closeIncoming(owner: ShareCopies) {
+        if (owner === ShareCopies.Owned) return
+        copies.returnBorrowed()
+        reset()
     }
 
     private fun open(subject: ShareSubject, lines: List<String>, notices: List<String> = emptyList()) {
@@ -300,34 +312,46 @@ internal class ShareSheetViewModel @Inject constructor(
             pending.forEach { mark(it, ShareDelivery.Failed(built.failure)) }
             return
         }
-        val posts = (built as ShareOutgoingResult.Ready).messages
+        val load = ShareLoad(
+            subject = subject,
+            posts = (built as ShareOutgoingResult.Ready).messages,
+            files = (subject as? ShareSubject.Incoming)?.let(::orderedFiles).orEmpty(),
+            caption = state.sheet.caption,
+            sender = user,
+        )
         autoCloseArmed = true
         pending.forEach { inFlight += it.id; mark(it, ShareDelivery.Sending) }
         // #13558 : le partage appartient au compte qui a touché « Envoyer ».
         val gesture = mediaUploadQueue.ticket()
-        activeSends += 1
+        copies.startReading()
         // Fermer la feuille juste après « Envoyer » n'interrompt pas l'envoi : chaque destinataire coché part,
-        // et la copie reçue n'est libérée qu'une fois le dernier mis en file.
+        // et la copie reçue n'est rendue qu'une fois le dernier mis en file.
         viewModelScope.launch(gesture.asCoroutineContext() + NonCancellable) {
             try {
-                deliverAll(pending, subject, posts, state.sheet.caption, user)
+                deliverAll(pending, load)
             } finally {
-                activeSends -= 1
-                if (activeSends == 0) {
-                    release(releaseWhenIdle.toList())
-                    releaseWhenIdle.clear()
-                    if (cleared) release(incomingItems)
-                }
+                copies.stopReading()
             }
         }
     }
 
-    private suspend fun deliverAll(pending: List<ShareRecipient>, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser) {
-        if (durable.isAvailable && travelsDurably(subject, posts)) return deliverDurably(pending, subject, posts, caption, user)
-        val destinations = pending.associateWith { destinationOf(it, user) }
+    /** Ce qu'un geste « Envoyer » emporte, figé au toucher : la feuille peut montrer autre chose avant qu'il finisse. */
+    private class ShareLoad(
+        val subject: ShareSubject,
+        val posts: List<OutgoingShare>,
+        val files: List<MediaUploadItem>,
+        val caption: String,
+        val sender: MeeshyUser,
+    ) {
+        val incoming: ShareSubject.Incoming? get() = subject as? ShareSubject.Incoming
+    }
+
+    private suspend fun deliverAll(pending: List<ShareRecipient>, load: ShareLoad) {
+        if (durable.isAvailable && travelsDurably(load.subject, load.posts)) return deliverDurably(pending, load)
+        val destinations = pending.associateWith { destinationOf(it, load.sender) }
         val admissions = admissionsOf(destinations.values.filterIsInstance<Destination.Ready>().map { it.conversationId })
         pending.forEach { recipient ->
-            val outcome = deliver(destinations.getValue(recipient), admissions, subject, posts, caption, user)
+            val outcome = deliver(destinations.getValue(recipient), admissions, load)
             inFlight -= recipient.id
             when (outcome) {
                 is Outcome.Served -> _state.update { it.copy(sheet = it.sheet.served(recipient, outcome.conversationId, outcome.queued)) }
@@ -347,13 +371,12 @@ internal class ShareSheetViewModel @Inject constructor(
      * L'envoi durable (#15791) : la fiche s'écrit avant le premier octet, les pièces partent une fois et les autres
      * destinataires les copient côté serveur ; une cible non servie est reprise par le travail, app fermée ou réseau coupé.
      */
-    private suspend fun deliverDurably(pending: List<ShareRecipient>, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser) {
-        val incoming = subject as? ShareSubject.Incoming
+    private suspend fun deliverDurably(pending: List<ShareRecipient>, load: ShareLoad) {
         val request = ShareDurableRequest(
             shareId = java.util.UUID.randomUUID().toString(),
-            content = incoming?.composedText(caption) ?: posts.firstOrNull()?.content,
-            files = incoming?.let { orderedFiles(it) }.orEmpty(),
-            sender = user,
+            content = load.incoming?.composedText(load.caption) ?: load.posts.firstOrNull()?.content,
+            files = load.files,
+            sender = load.sender,
             previews = previews,
         )
         try {
@@ -399,10 +422,7 @@ internal class ShareSheetViewModel @Inject constructor(
     private suspend fun deliver(
         target: Destination,
         admissions: Map<String, OutOfThreadAdmission>,
-        subject: ShareSubject,
-        posts: List<OutgoingShare>,
-        caption: String,
-        user: MeeshyUser,
+        load: ShareLoad,
     ): Outcome = try {
         when (target) {
             is Destination.Refused -> Outcome.Refused(target.failure)
@@ -411,7 +431,7 @@ internal class ShareSheetViewModel @Inject constructor(
                 OutOfThreadAdmission.END_TO_END -> Outcome.Refused(ShareFailure.SEALED_DESTINATION)
                 OutOfThreadAdmission.UNREACHABLE -> Outcome.Refused(ShareFailure.UNREACHABLE)
                 OutOfThreadAdmission.SEND, OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN -> {
-                    post(target.conversationId, subject, posts, caption, user)
+                    post(target.conversationId, load)
                     val waits = admission == OutOfThreadAdmission.QUEUE_UNTIL_MODE_KNOWN
                     Outcome.Served(target.conversationId, queued = _state.value.isOffline || waits)
                 }
@@ -457,19 +477,18 @@ internal class ShareSheetViewModel @Inject constructor(
 
     private fun isBlocked(userId: String?): Boolean = userId != null && blockCache.isBlocked(userId)
 
-    private suspend fun post(conversationId: String, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser) {
+    private suspend fun post(conversationId: String, load: ShareLoad) {
         val language = ComposerLanguage.current()
-        val incoming = subject as? ShareSubject.Incoming
-        if (incoming != null && incomingItems.isNotEmpty()) {
-            postFiles(conversationId, incoming.composedText(caption).orEmpty(), language, user, orderedFiles(incoming))
+        if (load.files.isNotEmpty()) {
+            postFiles(conversationId, load.incoming?.composedText(load.caption).orEmpty(), language, load.sender, load.files)
             return
         }
-        posts.forEach { post ->
+        load.posts.forEach { post ->
             messageRepository.sendOptimistic(
                 conversationId = conversationId,
                 content = post.content,
                 originalLanguage = post.originalLanguage ?: language,
-                sender = user,
+                sender = load.sender,
                 forwardedFromId = post.forwardedFromId,
                 forwardedFromConversationId = post.forwardedFromConversationId,
                 forwardedAttachmentIds = post.forwardedAttachmentIds,
@@ -515,12 +534,12 @@ internal class ShareSheetViewModel @Inject constructor(
 
     /** Le fichier d'une pièce entrante, pour sa vignette ; nul si la copie n'est pas sur disque. */
     fun thumbnailFile(media: ShareMedia): java.io.File? =
-        media.id?.removePrefix("incoming:")?.toIntOrNull()?.let(incomingItems::getOrNull)
+        media.id?.removePrefix("incoming:")?.toIntOrNull()?.let(copies.items::getOrNull)
             ?.let { (it.source as? me.meeshy.sdk.media.MediaUploadSource.OnDisk)?.file }
 
     /** Les fichiers copiés, dans l'ordre que la bande a laissé (retirés écartés, réordonnés suivis) : la clé `incoming:<rang>` les retrouve. */
     private fun orderedFiles(subject: ShareSubject.Incoming): List<MediaUploadItem> =
-        subject.media.mapNotNull { media -> media.id?.removePrefix("incoming:")?.toIntOrNull()?.let(incomingItems::getOrNull) }
+        subject.media.mapNotNull { media -> media.id?.removePrefix("incoming:")?.toIntOrNull()?.let(copies.items::getOrNull) }
 
     /** Tout est servi sans échec : la feuille peut se refermer d'elle-même, une fois par envoi. */
     private fun settle() {
@@ -530,16 +549,8 @@ internal class ShareSheetViewModel @Inject constructor(
         }
     }
 
-    /** La copie en clair du média reçu ne survit pas à la feuille. */
-    override fun onCleared() {
-        cleared = true
-        if (activeSends == 0) release(incomingItems)
-    }
-
-    /** Une copie qu'un envoi en cours lit encore attend la fin de cet envoi. */
-    private fun release(items: List<MediaUploadItem>) {
-        if (activeSends > 0) releaseWhenIdle += items else items.forEach(MediaIntake::release)
-    }
+    /** La copie en clair du média reçu ne survit pas à la feuille, sauf chez l'hôte qui la garde ; un envoi en cours finit de la lire. */
+    override fun onCleared() = copies.returnAll()
 
     // --- Dérivation -------------------------------------------------------------------------------------
 

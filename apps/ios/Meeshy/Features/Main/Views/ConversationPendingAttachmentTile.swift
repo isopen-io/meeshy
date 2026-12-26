@@ -46,6 +46,7 @@ struct ConversationPendingAttachmentTile: View {
                 PendingAudioPlayControl(attachmentId: attachment.id, player: player, onToggle: onToggleAudio)
             }
         }
+        .offeringKernel(onKeepInKernel)
         // Appui long → aperçu plein cadre (image agrandie, vidéo en lecture),
         // le même motif que la bande des médias récents. Le fichier est déjà
         // sur l'appareil : aucune résolution PHAsset.

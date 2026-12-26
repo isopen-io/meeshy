@@ -14,11 +14,15 @@ import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.media.MediaAdoption
+import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.PendingMediaPreviewing
+import me.meeshy.sdk.media.MediaDeadEnd
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.model.ConversationWriteRestriction
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
@@ -64,6 +68,8 @@ internal class MessageSendCoordinator(
     private val previews: PendingMediaPreviewing? = null,
     /** L'aperçu de la liste suit mon envoi : posé à l'envoi optimiste, recalculé quand la bulle est retirée. */
     listPreviews: SendPreviewSink? = null,
+    /** #26580 — les octets scellés des pièces d'une bulle retirée partent avec elle. */
+    private val blobs: MediaBlobStore? = null,
 ) {
     private val stager = OptimisticMessageStager(database, messageDao, listPreviews)
     private val settlement = AcknowledgedBubbleMedia(adoption, previews)
@@ -301,13 +307,14 @@ internal class MessageSendCoordinator(
     /**
      * The outbox exhausted its retries — surface the bubble as retryable. A send refused because a media's
      * location cannot be removed ([MediaLocationRefusal], #13550), or whose media was lost on the device ([MediaLoss], #13554),
-     * keeps that reason on the bubble, which says it. So does a send refused for its attachment right ([AttachmentRightRefusal],
-     * #16053) or a Kernel piece cut on its way ([MediaOnlineOnly], #26549) — but those bubbles stay retryable by hand: the
-     * right may come, the network too.
+     * or whose Kernel piece the server refuses ([MediaRefusal], #26580), keeps that reason on the bubble, which says it. So
+     * does a send refused for its attachment right ([AttachmentRightRefusal], #16053), a Kernel piece cut on its way
+     * ([MediaOnlineOnly], #26549) or not taken by the server ([MediaServerUnavailable], #26580) — but those bubbles stay
+     * retryable by hand: the right may come, the network and the server too.
      */
     suspend fun markSendFailed(cmid: String, reason: String? = null) {
         val row = messageDao.find(cmid)
-        if (row == null || !(isDefinitive(reason) || AttachmentRightRefusal.isReason(reason) || MediaOnlineOnly.isReason(reason))) {
+        if (row == null || !isSaid(reason)) {
             messageDao.updateSendState(cmid, LocalSendState.FAILED.name)
             return
         }
@@ -317,16 +324,16 @@ internal class MessageSendCoordinator(
     /**
      * User-initiated retry of a failed bubble: flips it back to `SENDING` and
      * revives its outbox row (or re-enqueues from the cached payload when the
-     * row is gone). A bubble refused for its location, or whose media was lost (#13554), is never retried — the same bytes would be refused
-     * again: the tap REMOVES it (bubble and outbox row), so the author can pick another file (#13550). Its exhausted uploads are
-     * revived with it (#13820): a bubble that gave up waiting for its conversation's mode resends its kept bytes. The new try
-     * forgets why the last one failed: the bubble never gives an old reason for a new failure.
+     * row is gone). A bubble refused for its location or by the server, or whose media was lost (#13554), is never retried — the
+     * same bytes would be refused again: the tap REMOVES it (bubble, outbox row, uploads and their bytes), so the author can
+     * pick another file (#13550). Its exhausted uploads are revived with it (#13820): a bubble that gave up waiting for its
+     * conversation's mode resends its kept bytes. The new try forgets why the last one failed: the bubble never gives an old
+     * reason for a new failure.
      */
     suspend fun retrySend(cmid: String) {
         val row = messageDao.find(cmid) ?: return
         if (isDefinitive(row.lastError)) {
-            outboxRepository.discard(cmid)
-            dropBubble(cmid)
+            clearSendMessageRow(cmid)
             return
         }
         messageDao.recordSendAttempt(cmid, LocalSendState.SENDING.name, row.retryCount, null)
@@ -478,18 +485,29 @@ internal class MessageSendCoordinator(
      * parti (en vol) n'est pas annulé — sa bulle reste.
      */
     suspend fun cancelPendingSend(cmid: String) {
-        if (outboxRepository.cancelPendingSend(cmid)) dropBubble(cmid)
+        if (outboxRepository.cancelPendingSend(cmid, ::dropBytes)) dropBubble(cmid)
     }
 
-    /** Retire la ligne d'outbox d'un envoi échoué (quel que soit son état sauf en vol) et sa bulle optimiste. */
-    suspend fun clearSendMessageRow(cmid: String) {
-        if (outboxRepository.row(cmid)?.state == OutboxState.INFLIGHT.name) return
-        outboxRepository.clearSendMessageRow(cmid)
+    /**
+     * Retire la bulle d'un envoi échoué, sa ligne d'outbox (quel que soit son état sauf en vol), ses téléversements et leurs
+     * octets scellés, tout de suite (#26580) : quitter la conversation aussitôt n'en laisse rien à moitié.
+     */
+    suspend fun clearSendMessageRow(cmid: String) = withContext(NonCancellable) {
+        if (outboxRepository.row(cmid)?.state == OutboxState.INFLIGHT.name) return@withContext
+        outboxRepository.clearSendMessageRow(cmid, ::dropBytes)
         dropBubble(cmid)
     }
 
+    private suspend fun dropBytes(upload: String) {
+        blobs?.remove(upload)
+    }
+
+    /** La bulle garde la raison qu'elle sait dire ; les autres échecs n'en disent aucune. */
+    private fun isSaid(reason: String?): Boolean =
+        isDefinitive(reason) || AttachmentRightRefusal.isReason(reason) || MediaOnlineOnly.isReason(reason) || MediaServerUnavailable.isReason(reason)
+
     private fun isDefinitive(reason: String?): Boolean =
-        MediaLocationRefusal.isReason(reason) || MediaLoss.isReason(reason) || OutgoingAttachmentRules.isDefinitiveReason(reason) || ConversationWriteRestriction.fromReason(reason) != null
+        MediaDeadEnd.isReason(reason) || OutgoingAttachmentRules.isDefinitiveReason(reason) || ConversationWriteRestriction.fromReason(reason) != null
 
     private companion object {
         val PIECE_TYPES = setOf("image", "video", "audio", "file")

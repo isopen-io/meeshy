@@ -6,7 +6,7 @@ import type { KernelDepositRing } from './kernel-deposit-ring';
 import { cipherSize, KernelCryptoError, MAX_PLAIN_SIZE, openManifestText, openPart, partCount, readPart, sealManifest, sealPlainPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
 import { contentDigestOf, isHeld, type KernelIncoming } from './kernel-incoming';
-import { KernelLeftDuringOperation, KernelTooLarge, type KernelProblem } from './kernel-laws';
+import { KernelLeftDuringOperation, KernelMessageRefused, KernelTooLarge, type KernelProblem } from './kernel-laws';
 import { identified, type KernelIdentified, type KernelLookup } from './kernel-lookup';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
@@ -210,6 +210,23 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     return kernelContentDigest(digests);
   };
 
+  /**
+   * Le portillon se relit juste avant la validation, et quand on apprend que l'élément était déjà gardé (#26055) : le
+   * message a pu être supprimé pendant l'envoi. Refusé, il se retire ; seul un élément DÉJÀ gardé qu'on n'a pas pu retirer
+   * laisse un nouvel essai.
+   */
+  const ensureKeepable = async ({ message, provenance }: KernelIncoming, item: { readonly id: string; readonly kept: boolean }, session: string): Promise<void> => {
+    const reason = message?.recheck() ?? null;
+    if (reason === null) return;
+    try {
+      await service.deleteItem(item.id, session);
+      provenance.settles();
+    } catch (error) {
+      if (item.kept) throw error;
+    }
+    throw new KernelMessageRefused(reason);
+  };
+
   /** `upTo` : seulement ses premières parts. */
   const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal, upTo = Infinity): Promise<Blob> => {
     const session = host.session();
@@ -243,9 +260,12 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
 
   /** Est-il déjà là ? Il se cherche à chaque essai, tant que sa validation n'a pas pu partir. */
   const seek = async (incoming: KernelIncoming, adding: Adding): Promise<Sought> => {
-    const { source, category, provenance } = incoming;
+    const { source, category, provenance, message } = incoming;
     const { startedAt, signal, check } = adding;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
+    // Commencé, il a laissé une ligne à retirer : `ensureKeepable` s'en charge.
+    const refusal = provenance.current().kind === 'none' ? (message?.recheck() ?? null) : null;
+    if (refusal !== null) throw new KernelMessageRefused(refusal);
     if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
     check();
     const { manifest, contentDigest, lookup } = await identified(incoming, host.now(), check);
@@ -271,9 +291,13 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const promised = provenance.startsWithCode(contentDigest);
     const sealed = { clientItemId, category, encryptedManifest, wrappedDek, partCount: partCount(source.size) };
     const created = await service.createItem({ ...sealed, cipherSize: cipherSize(source.size) }, session);
-    // Déjà validée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
-    if (created.kept && (contentDigest === null || contentDigest !== promised)) throw new Error('kernel: the file changed since it was kept');
-    if (!created.kept) {
+    if (created.kept) {
+      await ensureKeepable(incoming, created, session);
+      // Déjà validée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
+      if (contentDigest === null || contentDigest !== promised) throw new Error('kernel: the file changed since it was kept');
+    } else {
+      // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+      provenance.settles();
       const digest = await sendParts({ source, dek, itemId: created.id, session, check, progress });
       check();
       if (promised !== null && digest !== promised) {
@@ -282,6 +306,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         provenance.restarts();
         throw new Error('kernel: the file changed while it was read');
       }
+      await ensureKeepable(incoming, created, session);
       provenance.validates(digest);
       await service.commitItem(created.id, session);
     }
@@ -319,8 +344,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
      * « Garder ces octets » : chiffre ici, envoie les parts scellées une à une, valide. Un échec laisse `incoming` intact,
      * et le reprendre ne crée pas de second élément. `signal` l'arrête avant sa validation, comme quitter le Kernel.
      */
-    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelAddOutcome> =>
-      host.working(async () => {
+    async add(incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelAddOutcome> {
+      const outcome = await host.working(async (): Promise<KernelAddOutcome> => {
         const startedAt = host.epoch();
         const check = (): void => {
           stillInside(startedAt);
@@ -344,7 +369,11 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         incoming.release();
         if (host.epoch() === startedAt) await Promise.all([row === null ? loadEntries(incoming.category) : show(row, startedAt), host.refresh()]);
         return { kept: true };
-      }),
+      });
+      // Seulement une fois la réponse rendue : verrouillé pendant que la liste se relit, l'élément est gardé quand même.
+      if (outcome.kept) incoming.provenance.settles();
+      return outcome;
+    },
 
     /** Le contenu en clair, EN MÉMOIRE. Quitter le Kernel pendant la lecture la rend vaine et l'efface. */
     async content(entry: KernelEntry, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelContent> {

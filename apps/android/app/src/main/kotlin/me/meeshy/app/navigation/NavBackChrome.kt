@@ -160,6 +160,7 @@ internal object NavBackChrome {
         arrow("ProfileRoutes.OWN", ProfileRoutes.OWN, profile("OwnProfileScreen.kt")),
         sheet("ProfileRoutes.STATS", ProfileRoutes.STATS, IosPresentation.SHEET, profile("UserStatsScreen.kt")),
         sheet("ProfileRoutes.DECOR", ProfileRoutes.DECOR, IosPresentation.SHEET, profile("ProfileDecorSheet.kt")),
+        sheet("ProfileRoutes.SPACE", ProfileRoutes.SPACE, IosPresentation.COVER, "$FEATURE/chat/src/main/kotlin/me/meeshy/app/chat/space/MeeshySpaceScreen.kt"),
         // La route n'a plus d'écran : elle ouvre la fiche (`UserProfileSheet`, une feuille Material) par l'ouvreur global, puis se retire.
         modal("Routes.PROFILE_USER", Routes.PROFILE_USER, IosPresentation.SHEET, profile("UserProfileSheet.kt")),
         sheet("Routes.USER_POSTS", Routes.USER_POSTS, IosPresentation.SHEET, feed("UserPostsScreen.kt")),

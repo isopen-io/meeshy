@@ -36,8 +36,20 @@
         },
         {
           "catalog": "app",
+          "iosKey": "kernel.journal.interruptedNotice",
+          "androidName": "kernel_journal_interruptedNotice",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "kernel.journal.folderCodeChanged",
           "androidName": "kernel_journal_folderCodeChanged",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.depositSettingChanged",
+          "androidName": "kernel_journal_depositSettingChanged",
           "status": "adopted"
         },
         {

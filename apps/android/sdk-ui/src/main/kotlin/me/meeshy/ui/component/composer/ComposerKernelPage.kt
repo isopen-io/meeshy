@@ -15,12 +15,14 @@ public typealias ComposerKernelDelivery = (KernelPickEvent) -> Unit
 /**
  * My Kernel dans son onglet du panneau d'ajout (#24444, iOS `MyKernelPage`) : l'application fournit la page, qu'aucun
  * module de conversation ne connaît. `current` : la page est à l'écran ; dès qu'elle ne l'est plus, le coffre se verrouille.
- * `accent` est celui de la conversation ; `onLeave` (« Sortir ») rend l'onglet d'avant, le panneau restant ouvert.
+ * `accent` est celui de la conversation ; `onLeave` (« Sortir ») rend l'onglet d'avant, le panneau restant ouvert ;
+ * `onClosePanel` le referme quand la page mène à une autre conversation.
  */
 public typealias ComposerKernelPage = @Composable (
     current: Boolean,
     accent: Color,
     onLeave: () -> Unit,
+    onClosePanel: () -> Unit,
     onPick: ComposerKernelDelivery,
 ) -> Unit
 

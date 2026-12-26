@@ -109,4 +109,15 @@ class InboundMediaPolicyTest {
         assertThat(refused(jpeg, total = InboundMediaPolicy.MAX_BYTES + 1)).isEqualTo(InboundMediaRefusal.TOO_LARGE)
         assertThat(InboundMediaPolicy.judge(jpeg, InboundMediaPolicy.MAX_BYTES, null)).isInstanceOf(InboundMediaVerdict.Admitted::class.java)
     }
+
+    @Test
+    fun `the studio is only offered a type it will admit once the bytes are read`() {
+        listOf("image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "video/mp4", "video/quicktime", "video/webm", "video/3gpp", " IMAGE/JPEG; q=1").forEach {
+            assertThat(InboundMediaPolicy.admitsMime(it)).isTrue()
+        }
+        listOf("image/avif", "image/svg+xml", "audio/mpeg", "application/pdf", "image/*", "", null).forEach {
+            assertThat(InboundMediaPolicy.admitsMime(it)).isFalse()
+        }
+        assertThat(InboundMediaPolicy.admitsMime(admitted(jpeg).mimeType)).isTrue()
+    }
 }

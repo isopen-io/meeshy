@@ -257,10 +257,10 @@ class MessageActionMenuTest {
     }
 
     @Test
-    fun a_failed_send_offers_only_copy_and_pin() {
+    fun a_failed_send_offers_copy_pin_and_its_own_removal() {
         assertThat(
             MessageActionMenu.actions(ctx(isFailed = true, isOutgoing = true, canDeleteForEveryone = true)),
-        ).containsExactly(MessageAction.Copy, MessageAction.Pin).inOrder()
+        ).containsExactly(MessageAction.Copy, MessageAction.Pin, MessageAction.DeleteForMe).inOrder()
     }
 
     @Test

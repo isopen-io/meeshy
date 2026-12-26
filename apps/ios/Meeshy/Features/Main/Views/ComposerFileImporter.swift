@@ -92,7 +92,7 @@ nonisolated enum ComposerFileImporter {
 
     /// Un élément sorti du Kernel est écrit UNE fois, là où vit
     /// la pièce jointe qui part, protégé tant que l'appareil est verrouillé —
-    /// jamais dans un dossier intermédiaire.
+    /// jamais dans un dossier intermédiaire, et jamais au-delà de ce lancement.
     static func importKernelExits(_ items: [KernelPickedItem],
                                   byteCount: (KernelPickedItem) -> Int = { $0.data.count }) -> FileImportReport {
         let outcomes = items.map { item -> Result<ImportedFileCopy, Refusal> in
@@ -100,8 +100,10 @@ nonisolated enum ComposerFileImporter {
             if case .refused(let maxMB) = AttachmentSizeCeiling.verdict(mimeType: item.mimeType, byteCount: size) {
                 return .failure(Refusal(value: .tooLarge(fileName: item.name, maxMB: maxMB)))
             }
-            let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(ImportedCopyName.copyName(of: item.name, through: .conversationFile))
+            let name = ImportedCopyName.copyName(of: item.name, through: .conversationFile)
+            let tempURL: URL
             do {
+                tempURL = try KernelExitFile.home().appendingPathComponent(name)
                 try item.data.write(to: tempURL, options: [.atomic, .completeFileProtection])
             } catch {
                 return .failure(Refusal(value: .unreadable(fileName: item.name)))

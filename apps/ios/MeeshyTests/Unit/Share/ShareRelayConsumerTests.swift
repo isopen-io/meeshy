@@ -177,6 +177,32 @@ final class ShareRelayConsumerTests: XCTestCase {
         }
     }
 
+    /// Le compte change, la feuille du Kernel ouverte : elle se ferme sans que personne y ait renoncé, et le partage attend son compte.
+    func test_aKernelSheetClosedByAnAccountSwitch_keepsTheShareForItsAccount() async throws {
+        final class Session { var user: String? = "alice" }
+        let session = Session(), dir = try directory(), media = try directory()
+        try ShareRelayHandoff(shareId: "cid_k", createdAt: Date(timeIntervalSince1970: 1_000), text: "note", media: [],
+                              conversationIds: [], ownerUserId: "alice", destination: .kernel).write(in: dir)
+        let sut = ShareRelayConsumer(directory: { dir }, mediaRoot: { media }, pendingSends: { nil },
+                                     now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { session.user },
+                                     kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { "alice" }))
+        sut.consumeNext()
+        let relay = try XCTUnwrap(sut.presentable())
+        sut.markPresented(relay.shareId)
+        await sut.openInKernel(relay)
+        XCTAssertNotNil(sut.kernelKeep.kernelBatch)
+
+        session.user = "bob"
+        sut.kernelKeep.kernelBatch = nil
+        sut.kernelClosed()
+
+        XCTAssertNil(sut.pending, "rien n'en paraît sous l'autre compte")
+        XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: dir), ["cid_k"])
+        session.user = "alice"
+        sut.consumeNext()
+        XCTAssertEqual(sut.pending?.shareId, "cid_k")
+    }
+
     /// #26230 — chaque pièce gardée quitte la fiche et le disque ; ce qui manque reste, et la dernière solde tout.
     func test_aKeptPiece_leavesTheRelay_andTheRestStays() throws {
         let dir = try directory(), media = try directory()

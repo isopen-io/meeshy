@@ -245,7 +245,7 @@ extension ConversationView {
         let bubbles = batch.mediaGroupSends.map(\.tempId)
         composerState.uploads.begin(upload, mediaIds: Set(batch.mediaFiles.keys))
         let runner = AttachmentSendRunner(host: viewModel, callbacks: .reporting(
-            to: viewModel.collaborators.uploadProgress,
+            to: viewModel.collaborators.uploadProgress, unsent: viewModel.collaborators.unsentPieces,
             libraryAssetLinks: composerState.libraryAssetLinks,
             restorePlace: { place, sent in restorePlaceTile(place, sent: sent) },
             abortUpload: { settleUpload(upload, bubbles: bubbles) }

@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { isHeld, type KernelIncoming } from './kernel-incoming';
 import type { KernelKeepItem } from './kernel-keep-run';
+import type { KernelKeepLoss } from './kernel-laws';
 
 /** Les médias qu'un lot a pris : personne d'autre ne les envoie tant qu'il ne les a pas rendus. */
 export type KernelKeepClaim = {
@@ -20,7 +21,8 @@ export type KernelLeftover = {
   /** Les identifiants des médias en route. */
   readonly underWay: StoreApi<ReadonlySet<string>>;
   claim(items: readonly KernelKeepItem[]): KernelKeepClaim;
-  put(items: readonly KernelKeepItem[]): void;
+  /** Rend ce qui n'est pas resté : le brouillon d'un message ne s'attarde pas derrière un onglet masqué. */
+  put(items: readonly KernelKeepItem[]): KernelKeepLoss | null;
   /** Ce qui reste à reprendre de ces médias-là. */
   among(ids: readonly string[]): readonly KernelKeepItem[];
   /** Tenu ici : qui s'en sert ne le relâche pas. */
@@ -30,8 +32,19 @@ export type KernelLeftover = {
   landed(incoming: KernelIncoming): void;
   /** Écarté : ce qui était en train d'être repris s'arrête. */
   clear(): void;
+  /** On quitte le Kernel, ou l'onglet : un message en attente d'un nouvel essai s'oublie, comme sur iPhone et Android (#26055). */
+  forgetMessages(): void;
   /** Le compte change : tout s'arrête et s'oublie. */
   forget(): void;
+};
+
+export const isMessage = ({ message }: KernelKeepItem): boolean => message !== undefined;
+
+/** Ce qu'on perd en oubliant ces messages ; `null` : il n'y en a aucun. */
+export const lossOf = (items: readonly KernelKeepItem[]): KernelKeepLoss | null => {
+  const messages = items.filter(isMessage);
+  if (messages.length === 0) return null;
+  return messages.some(({ held }) => held?.incoming.provenance.isUnconfirmed() === true) ? 'unconfirmed' : 'not-kept';
 };
 
 /** Le MÊME élément pour l'essai suivant ; relâché entre-temps, il se relit, et c'en est un autre. */
@@ -52,7 +65,7 @@ const hasBegun = ({ held }: KernelKeepItem): boolean => held !== undefined && he
  * l'élément dont l'envoi a commencé garde son contenu et sa clé. En mémoire de l'onglet, jusqu'à ce qu'on le garde, qu'on
  * l'écarte ou qu'un autre compte prenne la place : sa clé s'efface alors.
  */
-export function createKernelLeftover(): KernelLeftover {
+export function createKernelLeftover(isAway: () => boolean = () => false): KernelLeftover {
   const store = createStore<readonly KernelKeepItem[]>(() => []);
   const underWay = createStore<ReadonlySet<string>>(() => new Set());
   const lots = new Map<string, AbortController>();
@@ -99,7 +112,13 @@ export function createKernelLeftover(): KernelLeftover {
         stop: () => halt(stillMine([...mine.keys()])),
       };
     },
-    put: (items) => become([...without(items.map(({ id }) => id)), ...items.map((item) => (hasBegun(item) ? item : (item.held?.item ?? item)))]),
+    put(items) {
+      const forgotten = isAway() ? items.filter(isMessage) : [];
+      become([...without(items.map(({ id }) => id)), ...items.filter((item) => !forgotten.includes(item)).map((item) => (hasBegun(item) ? item : (item.held?.item ?? item)))]);
+      const loss = lossOf(forgotten);
+      forgotten.forEach(({ held }) => held?.incoming.release());
+      return loss;
+    },
     settle: (id) => become(without([id])),
     landed(incoming) {
       const ids = store.getState().flatMap(({ id, held }) => (held?.incoming === incoming ? [id] : []));
@@ -110,6 +129,12 @@ export function createKernelLeftover(): KernelLeftover {
     clear() {
       const ids = store.getState().map(({ id }) => id);
       become([]);
+      halt(ids);
+    },
+    forgetMessages() {
+      const ids = store.getState().filter(isMessage).map(({ id }) => id);
+      if (ids.length === 0) return;
+      become(without(ids));
       halt(ids);
     },
     forget() {

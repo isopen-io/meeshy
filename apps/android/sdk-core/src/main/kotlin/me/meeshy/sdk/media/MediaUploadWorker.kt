@@ -68,7 +68,7 @@ class MediaUploadWorker @AssistedInject constructor(
             outbox.recoverInflight()
             return Result.retry()
         }
-        if (report.delivered + report.exhausted > 0) scheduler.flushNow()
+        if (report.delivered + report.exhausted > 0 || report.superseded) scheduler.flushNow()
         return if (report.stoppedOnTransientFailure) Result.retry() else Result.success()
     }
 

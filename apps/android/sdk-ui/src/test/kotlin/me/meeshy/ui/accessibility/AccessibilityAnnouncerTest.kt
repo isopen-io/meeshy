@@ -23,6 +23,10 @@ class AccessibilityAnnouncerTest {
         assertThat(received).containsExactly("Échec" to AnnouncementPriority.ASSERTIVE)
     }
 
+    @Test fun `il dit si un lecteur d ecran ecoute`() {
+        assertThat(listOf(announcer(true), announcer(false)).map { it.isListening }).containsExactly(true, false).inOrder()
+    }
+
     @Test fun `un texte vide n est pas annonce`() {
         announcer(true).announce("  ")
         assertThat(received).isEmpty()

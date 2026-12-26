@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import { sessionStore } from '@/lib/api/session';
+import { setInterfaceLanguage } from '@/lib/interface-language';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -40,6 +41,31 @@ describe('la tuile « Meeshy » du panneau d’ajout (#21489)', () => {
     expect([await shown('authenticated'), await shown('anonymous')]).toEqual(['offerte', 'absente']);
     mediaLibraryAvailability.learnAbsent();
     expect(await shown('authenticated')).toBe('offerte');
+  });
+
+  test('le panneau parle la langue du moment, ouvert ou rouvert', async () => {
+    const rendre = stubGlobal(globalThis, 'fetch', async () => Response.json({ success: true, data: [] }));
+    sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u1' } } as never });
+    const opened = async (): Promise<() => string | null | undefined> => {
+      const host = await mounter.mount(<Panel />);
+      await mounter.click(host.querySelector('button'));
+      return () => host.querySelector('[data-kernel-action="own-media-back"]')?.getAttribute('aria-label');
+    };
+    const speaks = async (name: () => string | null | undefined, expected: string): Promise<void> => {
+      for (let turn = 0; turn < 200 && name() !== expected; turn += 1) await act(() => settle(5));
+      expect(name()).toBe(expected);
+    };
+    try {
+      const name = await opened();
+      await speaks(name, 'Retour');
+      await act(() => setInterfaceLanguage('de'));
+      await speaks(name, 'Zurück');
+      await mounter.unmountAll();
+      await speaks(await opened(), 'Zurück');
+    } finally {
+      await act(() => setInterfaceLanguage('fr'));
+      rendre();
+    }
   });
 
   test('revenir du panneau rend le focus à sa tuile', async () => {

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "guestAttach.server.kindClosed", "androidName": "bubble_failed_media_refused", "status": "adopted" },
+        { "catalog": "app", "iosKey": "attachment.import.too_large.title", "androidName": "bubble_failed_media_too_large", "status": "adopted" }
+      ]
+    }
+  }
+}

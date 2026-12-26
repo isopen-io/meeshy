@@ -49,6 +49,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.keep.isPieceOnly
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.model.KeepProvenance
@@ -71,16 +72,25 @@ private const val PICTURE_EDGE = 128
 private const val PICTURE_MAX_BYTES = 16L * 1024 * 1024
 private const val STACKS_FROM = 1.3f
 
-/** Ce que la liste garde toujours à l'écran : l'élément seul, ou son nombre et une rangée et demie, qu'on voit défiler. */
+/**
+ * Ce que la liste garde toujours à l'écran : l'élément seul, plus haut quand un grand texte empile ce qu'il dit de la pièce
+ * d'un message, ou le nombre et une rangée et demie, qu'on voit défiler.
+ */
 @Composable
-internal fun keepListFloor(count: Int): Dp {
+internal fun keepListFloor(items: List<KernelIncoming>): Dp {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    return if (count <= 1) ROW * scale else COUNT * scale + ROW * scale * 1.6f
+    val tall = ROW * scale * 1.6f
+    return when {
+        items.size > 1 -> COUNT * scale + tall
+        scale > STACKS_FROM && items.any { it.isPieceOnly } -> tall
+        else -> ROW * scale
+    }
 }
 
 /**
  * **Ce qu'on ajoute, sous le code** (#26100, miroir de `KernelKeepList` d'iOS) : vignette, nom, dossier d'arrivée, et tout
- * à droite la croix qui retire l'élément de l'ajout, sans toucher à l'original. Un appui long en montre l'aperçu.
+ * à droite la croix qui retire l'élément de l'ajout, sans toucher à l'original. Un appui long en montre l'aperçu. La pièce
+ * d'un message gardée sans lui le dit, sous son nom et au lecteur d'écran (#26551).
  */
 @Composable
 internal fun KernelKeepList(items: List<KernelIncoming>, onPreview: (KernelIncoming) -> Unit, onRemove: (KernelIncoming) -> Unit, modifier: Modifier = Modifier) {
@@ -105,7 +115,9 @@ private fun KeepLine(item: KernelIncoming, onPreview: () -> Unit, onRemove: () -
     val preview by rememberUpdatedState(onPreview)
     val folder = categoryTitle(item.category)
     val provenance = item.cameFrom?.let { keepProvenanceLine(it) }
-    val spoken = "${listOfNotNull(item.name, provenance).joinToString(", ")}. ${stringResource(R.string.kernel_keep_filedIn, folder)}"
+    val limit = if (item.isPieceOnly) stringResource(R.string.kernel_kept_goes_pieceOnly) else null
+    val named = "${listOfNotNull(item.name, provenance).joinToString(", ")}."
+    val spoken = listOfNotNull(named, limit, stringResource(R.string.kernel_keep_filedIn, folder)).joinToString(" ")
     val previewLabel = stringResource(R.string.kernel_keep_line_preview)
     val removeLabel = stringResource(R.string.kernel_keep_line_remove)
     val removeNamed = stringResource(R.string.kernel_keep_line_removeNamed, item.name)
@@ -142,6 +154,7 @@ private fun KeepLine(item: KernelIncoming, onPreview: () -> Unit, onRemove: () -
                     overflow = TextOverflow.Ellipsis,
                 )
                 provenance?.let { KeepDetail(it) }
+                limit?.let { KeepDetail(it, maxLines = Int.MAX_VALUE) }
                 if (stacked) KeepDetail(folder)
             }
             if (!stacked) KeepDetail(folder)
@@ -163,8 +176,8 @@ private fun keepProvenanceLine(provenance: KeepProvenance): String {
 }
 
 @Composable
-private fun KeepDetail(text: String) {
-    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun KeepDetail(text: String, maxLines: Int = 1) {
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
 /** La vignette se tire des octets déjà lus en mémoire, et ses pixels s'effacent avec la rangée. */

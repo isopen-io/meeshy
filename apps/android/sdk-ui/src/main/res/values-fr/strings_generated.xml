@@ -111,6 +111,8 @@
     <string name="bubble_edited">modifié</string>
     <string name="bubble_ephemeral_expires_a11y">Message éphémère, disparaît dans %1$s</string>
     <string name="bubble_failed_kernel_online_only">Une pièce de ton Kernel ne part qu\'avec du réseau : elle n\'attend jamais sur l\'appareil. Réessaie une fois connecté.</string>
+    <string name="bubble_failed_media_refused">Ce fichier n\'est pas accepté ici.</string>
+    <string name="bubble_failed_media_too_large">Fichier trop lourd</string>
     <string name="bubble_forwarded">Transféré</string>
     <string name="bubble_forwarded_from">Transféré depuis %1$s</string>
     <string name="bubble_forwarded_from_person">Transf. de %1$s</string>

@@ -39,6 +39,12 @@ android {
 // témoin resterait vert sans l'avoir relue — une suite sautée est verte (#21126, relecture de la PR #24478).
 apply(from = rootProject.file("gradle/source-guard-inputs.gradle.kts"))
 
+// KernelNameInSevenLanguagesTest lit les textes de deux autres modules (#26175) : même raison, leurs ressources sont des entrées.
+tasks.withType<Test>().configureEach {
+    inputs.files(listOf("feature/settings", "sdk-ui").map { module -> rootProject.fileTree("$module/src/main/res") { include("values*/*.xml") } })
+        .withPropertyName("kernelWrittenWords").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))
@@ -67,6 +73,8 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.truth)
     testImplementation(libs.okhttp.mockwebserver)
+    // Le refus d'une page de messages se joue avec l'exception que Retrofit lève (#26055).
+    testImplementation(libs.retrofit)
     testImplementation(libs.mockk)
     // Le sceau d'un ajout sans code (#25158) s'exécute dans ces tests : même natif de bureau que `:core:kernel`.
     testImplementation(libs.libsignal.client)

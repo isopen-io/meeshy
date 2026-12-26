@@ -76,6 +76,22 @@ class KernelPinPadKindTest {
         assertThat(hasKeys()).isTrue()
     }
 
+    /** #26100 — la feuille d'ajout se fait d'abord entendre : son champ attend qu'on vienne à lui. */
+    @Test
+    fun `a letter code read after something else does not take the focus, until its keyboard is asked for`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true, LocalKernelReadsFirst provides true) {
+                MeeshyTheme { KernelPinPad(title = "Code", onSubmit = { _, _ -> }, kind = KernelCodeKind.ALPHANUMERIC) }
+            }
+        }
+
+        assertThat(hasField()).isTrue()
+        compose.onNode(isFocused()).assertDoesNotExist()
+        compose.onNodeWithText(TO_DIGITS).performScrollTo().performClick()
+        compose.onNodeWithText(TO_LETTERS).performScrollTo().performClick()
+        compose.onNode(isFocused()).assertExists()
+    }
+
     @Test
     fun `an unknown kind keeps the switch`() {
         pad(null)

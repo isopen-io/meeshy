@@ -37,9 +37,10 @@ internal fun composerKernelTab(
     searches: ComposerPanelSearches,
     tint: Color,
     isOpen: Boolean,
+    onClosePanel: () -> Unit,
     onPick: ComposerKernelDelivery,
 ): @Composable (current: Boolean, onLeave: () -> Unit) -> Unit = { current, onLeave ->
-    Searched(searches, ComposerDrawerTab.Kernel, tint) { page(current && isOpen, tint, onLeave, onPick) }
+    Searched(searches, ComposerDrawerTab.Kernel, tint) { page(current && isOpen, tint, onLeave, onClosePanel, onPick) }
 }
 
 @Composable

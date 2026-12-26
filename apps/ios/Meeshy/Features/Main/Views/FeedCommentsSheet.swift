@@ -131,7 +131,8 @@ struct CommentsSheetView: View {
         targetParentCommentId: String? = nil,
         onCommentSent: ((_ postId: String) -> Void)? = nil,
         initialReplyTarget: FeedComment? = nil,
-        entity: CommentThreadEntity? = nil
+        entity: CommentThreadEntity? = nil,
+        pendingPieces: [ComposerAttachment] = []
     ) {
         self.post = post
         self.accentColor = accentColor
@@ -144,6 +145,7 @@ struct CommentsSheetView: View {
         ))
         _thread = StateObject(wrappedValue: CommentThreadViewModel(entity: entity ?? .post(post.id), embedded: post.comments))
         _closure = State(initialValue: CommentsClosureState(served: post.commentsClosed))
+        _commentAttachments = State(initialValue: pendingPieces)
     }
 
     var comments: [FeedComment] { thread.roots }

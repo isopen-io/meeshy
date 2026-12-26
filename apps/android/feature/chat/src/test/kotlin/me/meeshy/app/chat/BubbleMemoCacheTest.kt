@@ -9,6 +9,8 @@ import me.meeshy.sdk.e2ee.libsignal.EndToEndDeviceLimit
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaRefusal
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MeeshyUser
 import org.junit.Test
@@ -202,6 +204,33 @@ class BubbleMemoCacheTest {
         assertThat(buildArgs(memo, cut, currentUser = me).isMediaLost).isFalse()
         assertThat(buildArgs(memo, sending, currentUser = me).isOnlineOnly).isFalse()
         assertThat(buildArgs(memo, plain, currentUser = me).isOnlineOnly).isFalse()
+    }
+
+    @Test
+    fun `#26580 a Kernel piece the server never took speaks of the server, never of the network, on its failed bubble only`() {
+        val me = MeeshyUser(id = "me", username = "me")
+        val silent = message("k", senderId = "me").copy(sendState = LocalSendState.FAILED, lastError = MediaServerUnavailable.REASON)
+        val sending = message("s", senderId = "me").copy(sendState = LocalSendState.SENDING, lastError = MediaServerUnavailable.REASON)
+        val memo = BubbleMemoCache()
+
+        assertThat(buildArgs(memo, silent, currentUser = me).isServerUnavailable).isTrue()
+        assertThat(buildArgs(memo, silent, currentUser = me).isOnlineOnly).isFalse()
+        assertThat(buildArgs(memo, sending, currentUser = me).isServerUnavailable).isFalse()
+    }
+
+    @Test
+    fun `#26580 a Kernel piece the server refuses says why on its failed bubble only`() {
+        val me = MeeshyUser(id = "me", username = "me")
+        val failed = message("k", senderId = "me").copy(sendState = LocalSendState.FAILED, lastError = MediaRefusal.REASON)
+        val heavy = message("h", senderId = "me").copy(sendState = LocalSendState.FAILED, lastError = MediaRefusal.TOO_LARGE)
+        val sending = message("s", senderId = "me").copy(sendState = LocalSendState.SENDING, lastError = MediaRefusal.TOO_LARGE)
+        val memo = BubbleMemoCache()
+
+        assertThat(buildArgs(memo, failed, currentUser = me).isMediaRefused).isTrue()
+        assertThat(buildArgs(memo, failed, currentUser = me).isMediaTooLarge).isFalse()
+        assertThat(buildArgs(memo, heavy, currentUser = me).isMediaTooLarge).isTrue()
+        assertThat(buildArgs(memo, heavy, currentUser = me).isMediaRefused).isFalse()
+        assertThat(buildArgs(memo, sending, currentUser = me).isMediaTooLarge).isFalse()
     }
 
     @Test

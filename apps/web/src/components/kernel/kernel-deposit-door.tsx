@@ -2,7 +2,7 @@ import { depositObstacleOf } from '@/lib/kernel/kernel-deposit-sender';
 import type { KernelDepositor } from '@/lib/kernel/kernel-depositor';
 import { contentDigestOf, isHeld, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
-import { problemOf } from '@/lib/kernel/kernel-laws';
+import { isFinalProblem, problemOf, type KernelKeepLoss } from '@/lib/kernel/kernel-laws';
 import { holding, type KernelKeepClaim } from '@/lib/kernel/kernel-leftover';
 import { mayHaveBeenApplied } from '@/lib/kernel/kernel-refusal';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
@@ -17,8 +17,8 @@ export type KernelDepositLot = {
   readonly onEnd: (end: KernelKeepEnd) => void;
   /** Un autre lot envoie déjà tout ceci. */
   readonly onBusy: () => void;
-  /** Un refus : la feuille du code reprend ce qui reste, sans message d'erreur ; elle sait ce qui est déjà gardé. */
-  readonly onCode: (rest: readonly KernelKeepItem[], kept: readonly KernelFolder[]) => void;
+  /** Un refus : la feuille du code reprend ce qui reste, sans message d'erreur ; elle sait ce qui est déjà gardé, et si c'est un message. */
+  readonly onCode: (rest: readonly KernelKeepItem[], kept: readonly KernelFolder[], isMessage: boolean) => void;
 };
 
 /** Sans ce qu'on a écarté depuis. */
@@ -50,7 +50,7 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
     if (decision.kind === 'code') {
       claim.end();
       if (wanted.length === items.length) return false;
-      onCode(wanted, []);
+      onCode(wanted, [], false);
       return true;
     }
     claim.end(items.filter((item) => !wanted.includes(item)).map(({ id }) => id));
@@ -63,9 +63,9 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
 }
 
 /** Le contenu et le dossier d'un média ; `null` pour ce qui n'a pas de jumeau à écarter. */
-const contentOf = async ({ category, link, source }: KernelIncoming, signal: AbortSignal): Promise<string | null> => {
-  // Le contenu d'un lien n'est qu'un palier de zéros : tous se ressemblent.
-  if (link !== undefined) return null;
+const contentOf = async ({ category, source }: KernelIncoming, signal: AbortSignal): Promise<string | null> => {
+  // Le contenu d'un lien, ou d'un message sans pièce, n'est qu'un palier de zéros : tous se ressemblent.
+  if (category === 'KEPT') return null;
   return contentDigestOf(source, () => signal.throwIfAborted()).then((digest) => `${category}:${digest}`).catch(() => null);
 };
 
@@ -74,18 +74,21 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
   const stopWatching = session.watchAccount((account) => (account === owner ? undefined : claim.stop()));
   const kept: KernelFolder[] = [];
   const sent = new Set<string>();
+  let isMessage = false;
+  let loss: KernelKeepLoss | null = null;
   const finish = (reason: KernelKeepEnd['reason'], left: readonly KernelKeepItem[]): void => {
-    const rest = stillWanted(claim, left);
-    session.leftover.put(rest);
+    const wanted = stillWanted(claim, left);
+    loss = session.leftover.put(wanted) ?? loss;
+    const rest = session.leftover.among(wanted.map(({ id }) => id));
     claim.end();
-    if (kept.length + rest.length > 0) onEnd({ reason: rest.length === 0 ? 'kept' : reason, kept, rest });
+    if (kept.length + rest.length > 0 || loss !== null) onEnd({ reason: rest.length === 0 ? 'kept' : reason, kept, rest, ...(isMessage ? { isMessage } : {}), ...(loss === null ? {} : { loss }) });
   };
   /** `isDoubtful` : la passerelle l'a peut-être gardé. Le reliquat le tient, feuille du code fermée ou non. */
   const askCode = (left: readonly KernelKeepItem[], isDoubtful: boolean): void => {
     const rest = stillWanted(claim, left);
     if (kept.length > 0 || isDoubtful) session.leftover.put(rest);
     claim.end();
-    onCode(rest, kept);
+    onCode(rest, kept, isMessage);
   };
   try {
     for (const [at, item] of items.entries()) {
@@ -96,6 +99,10 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
       const content = typeof read === 'string' || items.length === 1 ? null : await contentOf(read, signal);
       if (signal.aborted) {
         if (typeof read !== 'string') read.release();
+        continue;
+      }
+      if (typeof read === 'string' && isFinalProblem(read)) {
+        loss = read;
         continue;
       }
       if (typeof read === 'string') return finish(read, [item, ...others]);
@@ -114,13 +121,21 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
           read.release();
           continue;
         }
+        const problem = problemOf(error);
+        if (isFinalProblem(problem)) {
+          session.leftover.settle(item.id);
+          read.release();
+          loss = problem;
+          continue;
+        }
         const obstacle = depositObstacleOf(error);
-        return obstacle === 'needs-code' || obstacle === 'code-required' ? askCode(rest, mayHaveBeenApplied(error)) : finish(problemOf(error), rest);
+        return obstacle === 'needs-code' || obstacle === 'code-required' ? askCode(rest, mayHaveBeenApplied(error)) : finish(problem, rest);
       }
       // Validé avant qu'on l'écarte, il est gardé, et se dit gardé.
       claim.end([item.id]);
       session.leftover.settle(item.id);
       kept.push(read.category);
+      isMessage = read.message !== undefined;
       if (content !== null) sent.add(content);
     }
     if (session.account() === owner) finish('kept', []);

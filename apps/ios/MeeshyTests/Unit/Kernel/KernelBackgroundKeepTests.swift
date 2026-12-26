@@ -77,6 +77,8 @@ final class KernelBackgroundKeepTests: XCTestCase {
         announcer.stops.first?.retry()
         XCTAssertEqual(retried.batches.first?.map(\.clientItemId), items.map(\.clientItemId),
                        "réessayer reprend ce qui reste, sous les mêmes identifiants : rien ne se double")
+        announcer.stops.first?.retry()
+        XCTAssertEqual(retried.batches.count, 1, "deux touchers n'en font qu'un essai")
     }
 
     /// #26073 — un lot coupé n'attend plus dès que le Kernel ou le compte se ferme : ni en mémoire, ni au toucher du toast.

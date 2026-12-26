@@ -646,6 +646,11 @@
     <string name="media_hub_tile_video">Video di %1$s, %2$s</string>
     <string name="media_hub_title">Media, link e documenti</string>
     <string name="media_reply_placeholder">Rispondi a questo allegato…</string>
+    <string name="meeshy_space_choose">Scegli</string>
+    <string name="meeshy_space_publish">Pubblica</string>
+    <string name="meeshy_space_saved_to_files">Salvato in File</string>
+    <string name="meeshy_space_title">Il mio spazio Meeshy</string>
+    <string name="meeshy_space_touch_to_choose">Tocca gli elementi da scegliere</string>
     <string name="member_management_action_ban">Banna</string>
     <string name="member_management_action_demote_member">Retrocedi a membro</string>
     <string name="member_management_action_expel">Espelli</string>

@@ -20,6 +20,7 @@ import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.PostApi
 import me.meeshy.sdk.net.api.ReactionApi
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxKindHandler
 import me.meeshy.sdk.outbox.OutboxLanes
@@ -51,7 +52,7 @@ class ExhaustionHandlersTest {
 
     @Test
     fun `an exhausted media upload drops its stored bytes`() = runTest {
-        val handler = UploadMediaHandler(mediaBlobStore, mockk<MediaRepository>(), mockk<TusUploadRepository>(), senderJson, me.meeshy.sdk.media.MediaUploadProgressLedger())
+        val handler = UploadMediaHandler(mediaBlobStore, mockk<MediaRepository>(), mockk<TusUploadRepository>(), senderJson, me.meeshy.sdk.media.MediaUploadProgressLedger(), network = InMemoryNetworkMonitor())
 
         handler.onExhausted(outboxRow(OutboxKind.UPLOAD_MEDIA, cmid = "cmid-7"))
 

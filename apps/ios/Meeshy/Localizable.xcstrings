@@ -7157,6 +7157,53 @@
         }
       }
     },
+    "kernel.kept.goes.pieceOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المرفق فقط، وليس الرسالة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur der Anhang, nicht die Nachricht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the attachment, not the message."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo el archivo adjunto, no el mensaje."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seulement la pièce, pas le message."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo l’allegato, non il messaggio."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só o anexo, não a mensagem."
+          }
+        }
+      }
+    },
     "kernel.kept.opensWithKernelCode": {
       "extractionState": "manual",
       "localizations": {
@@ -420282,6 +420329,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Um arquivo do seu Kernel só sai com conexão: ele nunca fica esperando no aparelho. Tente de novo quando estiver online."
+          }
+        }
+      }
+    },
+    "kernel.piece.lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُرسَل: الوسائط غير موجودة على هذا الجهاز. انقر لإزالتها، ثم اخترها من جديد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gesendet: Medium auf diesem Gerät nicht gefunden. Tippe zum Entfernen und wähle es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not sent: media not on this device. Tap to remove it, then choose it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No enviado: archivo no encontrado en este dispositivo. Toca para quitarlo y vuelve a elegirlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non envoyé : média absent de cet appareil. Touchez pour le retirer, puis rechoisissez-le."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non inviato: file non trovato su questo dispositivo. Tocca per rimuoverlo, poi sceglilo di nuovo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não enviado: mídia não encontrada neste aparelho. Toque para removê-la e escolha-a novamente."
           }
         }
       }

@@ -8,7 +8,7 @@ import type { KernelDepositProvenance } from './kernel-deposit-provenance';
 import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import type { KernelDepositSending } from './kernel-deposit-service';
 import type { KernelIncoming } from './kernel-incoming';
-import { KernelTooLarge } from './kernel-laws';
+import { KernelMessageRefused, KernelTooLarge } from './kernel-laws';
 import { identified } from './kernel-lookup';
 import type { KernelFolder, KernelStatus } from './kernel-wire';
 
@@ -52,7 +52,7 @@ export function createKernelDepositor(params: {
   };
 
   const jobOf = async (incoming: KernelIncoming, pin: KernelDepositPin, dek: Bytes, signal: AbortSignal) => {
-    const { source, category, clientItemId, provenance } = incoming;
+    const { source, category, clientItemId, provenance, message } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     // La marque, sans rien chercher : elle ne sort pas du manifeste scellé, et réunira plus tard deux copies (#26487).
     const { manifest, contentDigest } = await identified(incoming, now(), () => {
@@ -64,7 +64,11 @@ export function createKernelDepositor(params: {
     return {
       body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: partCount(source.size) },
       sealPart: (index: number) => sealPart(source, index, dek),
-      validates: () => provenance.validates(),
+      validates: () => {
+        const refusal = message?.recheck() ?? null;
+        if (refusal !== null) throw new KernelMessageRefused(refusal);
+        provenance.validates();
+      },
     };
   };
 

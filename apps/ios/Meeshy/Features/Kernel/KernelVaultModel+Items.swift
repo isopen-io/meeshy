@@ -57,6 +57,8 @@ nonisolated struct KernelIncoming: Identifiable {
     var photoAssetId: String?
     /// De qui et de quand : pour la feuille seulement, jamais dans le manifeste.
     var provenance: KernelProvenance?
+    /// La pièce d'un message, gardée sans lui (#26551) : la feuille le dit.
+    var isPieceOnly = false
     /// L'empreinte de ces octets (#26486), scellée au manifeste. `nil` : personne n'a cherché s'ils étaient déjà gardés.
     private(set) var object: KernelObject?
 

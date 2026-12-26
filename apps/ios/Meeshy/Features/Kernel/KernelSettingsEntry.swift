@@ -49,9 +49,14 @@ struct KernelSettingsEntry: View {
 /// le toast « Gardé dans … · Ouvrir » la montent.
 struct KernelSettingsSheet: View {
     /// Montée par UIKit (`KernelOpenPresenter`), la feuille se referme par lui.
-    var onClose: (() -> Void)?
-    @StateObject private var model = KernelVaultModel.forNewScreen()
+    private let onClose: (() -> Void)?
+    @StateObject private var model: KernelVaultModel
     @Environment(\.dismiss) private var dismiss
+
+    init(model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel.forNewScreen(), onClose: (() -> Void)? = nil) {
+        _model = StateObject(wrappedValue: model())
+        self.onClose = onClose
+    }
 
     var body: some View {
         NavigationStack {
@@ -91,7 +96,9 @@ final class KernelOpenPresenter {
 
     private let interruption: PlaybackInterruption
     private let top: @MainActor () -> UIViewController?
-    private weak var host: UIViewController?
+    private var closer: KernelScreenCloser?
+    /// L'ouverture qui attend qu'un autre écran ait fini de paraître ou de se fermer.
+    private var opening: Task<Void, Never>?
     private let inlineHosts = NSHashTable<AnyObject>.weakObjects()
     private let presentsSheet: (@MainActor () -> Void)?
 
@@ -113,27 +120,41 @@ final class KernelOpenPresenter {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
         if let inline { return inline.openKernel() }
         guard let presentsSheet else {
-            return open { KernelHostedScenePhase { KernelSettingsSheet(onClose: { [weak self] in self?.close() }) } }
+            let exit = KernelScreenCloser()
+            return open(closedBy: exit) { KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) } }
         }
         presentsSheet()
     }
 
-    func open(@ViewBuilder _ sheet: () -> some View) {
-        guard host?.presentingViewController == nil || host?.isBeingDismissed == true, let top = top() else { return }
+    func open(closedBy exit: KernelScreenCloser = KernelScreenCloser(), @ViewBuilder _ sheet: () -> some View) {
+        guard opening == nil, closer?.isInPlace != true, let host = top() else { return }
         let controller = KernelOpenController(rootView: sheet())
+        controller.onShown = { [interruption] in interruption.begin(by: Self.holder) }
         controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
-        top.present(controller, animated: true)
-        // Présentation refusée par UIKit : rien n'est devant, rien ne se fige.
+        exit.screen = controller
+        closer = exit
+        if host.isCaughtInTransition { showOnceFree(controller) } else { show(controller, on: host) }
+    }
+
+    private func showOnceFree(_ controller: UIViewController) {
+        opening = Task {
+            defer { opening = nil }
+            await UIViewController.untilNoneMoves(above: top)
+            guard !Task.isCancelled, let host = top() else { return }
+            show(controller, on: host)
+        }
+    }
+
+    private func show(_ controller: UIViewController, on host: UIViewController) {
+        host.present(controller, animated: true)
+        // Refusé par UIKit, ou remis à plus tard : rien n'est devant, rien ne se fige avant qu'il ne paraisse.
         guard controller.presentingViewController != nil else { return }
-        host = controller
         interruption.begin(by: Self.holder)
     }
 
-    /// Referme aussi ce que le Kernel a présenté : `host.dismiss` n'aurait fermé que l'écran du dessus.
-    /// Déjà en train de partir, un second « Fermer » emporterait l'écran du dessous.
     func close() {
-        guard let host, !host.isBeingDismissed else { return }
-        host.presentingViewController?.dismiss(animated: true)
+        opening?.cancel()
+        closer?.close()
     }
 
     private static func topViewController() -> UIViewController? {
@@ -145,18 +166,87 @@ final class KernelOpenPresenter {
     }
 }
 
-/// Dit son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte emporté. Couvert par un
-/// écran plus haut, il n'est pas parti.
+/// Dit son arrivée, même tardive, et son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte
+/// emporté. Couvert par un écran plus haut, il n'est pas parti.
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
+    var onShown: (() -> Void)?
     var onGone: (() -> Void)?
 
     nonisolated deinit {}
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        onShown?()
+    }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         guard isBeingDismissed || presentingViewController == nil else { return }
         onGone?()
-        onGone = nil
+        (onShown, onGone) = (nil, nil)
+    }
+}
+
+/// **« Fermer » d'un écran du Kernel présenté par UIKit** (#26521) : il agit sur l'écran lui-même, jamais sur ce que l'app a
+/// cru présenter. UIKit refuse de fermer pendant une animation : la fermeture attend qu'elle finisse. Demandée deux fois, elle
+/// n'emporte pas l'écran du dessous.
+@MainActor
+final class KernelScreenCloser {
+    nonisolated deinit {}
+    /// Tenu par UIKit tant qu'il est à l'écran.
+    weak var screen: UIViewController?
+    private var isAsked = false
+    private var hasBeenShown = false
+    /// Fermé par la fin de la session : personne n'a renoncé à ce que l'écran montrait.
+    private(set) var isSessionOver = false
+
+    /// Devant, même couvert, et pas en train de partir.
+    var isInPlace: Bool {
+        guard let screen else { return false }
+        return screen.presentingViewController != nil && !screen.isBeingDismissed
+    }
+
+    var isStillAsked: Bool { isInPlace && !isAsked }
+
+    /// « Fermer » touché juste avant garde son sens.
+    func closeForSessionEnd() {
+        if !isAsked { isSessionOver = true }
+        close()
+    }
+
+    func close() {
+        guard !isAsked else { return }
+        isAsked = true
+        guard !hasLeft() else { return }
+        Task {
+            for _ in 0..<100 {
+                guard await cancellableSleep(for: .milliseconds(50)), !hasLeft() else { return }
+            }
+            isAsked = false
+        }
+    }
+
+    /// Le présentateur referme aussi ce que cet écran a présenté ; `screen.dismiss` n'aurait fermé que l'écran du dessus.
+    private func hasLeft() -> Bool {
+        guard let screen else { return true }
+        guard let presenter = screen.presentingViewController else { return hasBeenShown }
+        hasBeenShown = true
+        if !screen.isCaughtInTransition { presenter.dismiss(animated: true) }
+        return false
+    }
+}
+
+extension UIViewController {
+    /// Un écran paraît ou s'en va, ici ou au-dessus : UIKit refuse alors d'en présenter ou d'en fermer un autre.
+    var isCaughtInTransition: Bool {
+        sequence(first: self as UIViewController) { $0.presentedViewController }.contains { $0.isBeingPresented || $0.isBeingDismissed }
+    }
+
+    /// Un écran qui paraît ou se ferme encore laisse d'abord la place, deux secondes au plus.
+    static func untilNoneMoves(above top: @MainActor () -> UIViewController?) async {
+        for _ in 0..<40 {
+            guard top()?.isCaughtInTransition == true, await cancellableSleep(for: .milliseconds(50)) else { return }
+        }
     }
 }
 

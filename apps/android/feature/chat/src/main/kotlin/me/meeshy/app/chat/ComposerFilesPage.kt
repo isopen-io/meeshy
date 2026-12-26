@@ -84,6 +84,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * L'onglet Meeshy du panneau d'ajout (#23090, iOS `ComposerFilesPage`, écran P3) : les documents et les sons déjà passés par
  * Meeshy, selon la puce et la recherche, avec la poignée par mois. Un toucher joint le fichier, un second le retire, et le
  * panneau reste ouvert. Rien n'est lu avant que l'onglet soit montré ([current]). [rank] : la place d'un fichier déjà joint.
+ * [onBrowse] : « Parcourir… » les fichiers du téléphone ; `null` dans l'espace Meeshy en plein écran (#24442), qui n'a que les siens.
  */
 @Composable
 internal fun ComposerFilesPage(
@@ -92,7 +93,7 @@ internal fun ComposerFilesPage(
     state: ComposerFilesState,
     rank: (ShareableFile) -> Int?,
     onToggle: (ShareableFile) -> Unit,
-    onBrowse: () -> Unit,
+    onBrowse: (() -> Unit)?,
     onKeep: ((ShareableFile) -> Unit)? = null,
 ) {
     val scenes = state.scenes
@@ -114,13 +115,18 @@ internal fun ComposerFilesPage(
     }
 }
 
+/** « Parcourir… » d'une page vide, quand son hôte sait ouvrir les fichiers du téléphone. */
 @Composable
-private fun NoFile(filter: ComposerFilesFilter, accent: Color, onBrowse: () -> Unit) {
+internal fun browseAction(onBrowse: (() -> Unit)?): MeeshyStateBlockAction? =
+    onBrowse?.let { MeeshyStateBlockAction(title = stringResource(R.string.composer_files_browse), perform = it) }
+
+@Composable
+private fun NoFile(filter: ComposerFilesFilter, accent: Color, onBrowse: (() -> Unit)?) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         MeeshyStateBlock(
             kind = MeeshyStateBlockKind.Empty,
             title = stringResource(if (filter == ComposerFilesFilter.RECENTS) R.string.composer_files_empty else R.string.composer_files_empty_type),
-            primary = MeeshyStateBlockAction(title = stringResource(R.string.composer_files_browse), perform = onBrowse),
+            primary = browseAction(onBrowse),
             art = MeeshyStateArt.Glyph,
             glyph = MeeshyIcons.Document,
             tint = accent,

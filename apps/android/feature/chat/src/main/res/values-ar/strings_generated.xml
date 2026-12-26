@@ -667,6 +667,11 @@
     <string name="media_hub_tile_video">فيديو من %1$s، %2$s</string>
     <string name="media_hub_title">الوسائط والروابط والمستندات</string>
     <string name="media_reply_placeholder">الرد على هذا المرفق…</string>
+    <string name="meeshy_space_choose">اختيار</string>
+    <string name="meeshy_space_publish">نشر</string>
+    <string name="meeshy_space_saved_to_files">حُفظ في الملفات</string>
+    <string name="meeshy_space_title">مساحتي في Meeshy</string>
+    <string name="meeshy_space_touch_to_choose">المس العناصر لاختيارها</string>
     <string name="member_management_action_ban">حظر نهائي</string>
     <string name="member_management_action_demote_member">خفض إلى عضو</string>
     <string name="member_management_action_expel">طرد</string>

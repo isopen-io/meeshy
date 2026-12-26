@@ -60,6 +60,12 @@ object InboundMediaPolicy {
         "com.android.calendar", "calendar", "user_dictionary", "com.android.voicemail", "com.android.blockednumber",
     )
 
+    /**
+     * Un hôte peut-il proposer ce média au studio ? [judge] tranche sur les octets ; ceci évite seulement d'offrir un geste
+     * qui finirait toujours en refus. Un type générique ou absent ne promet rien.
+     */
+    fun admitsMime(mimeType: String?): Boolean = mimeType?.substringBefore(';')?.trim()?.lowercase() in ADMITTED_MIMES
+
     fun judge(header: ByteArray, totalBytes: Long, declaredMime: String?): InboundMediaVerdict {
         if (totalBytes <= 0L) return InboundMediaVerdict.Refused(InboundMediaRefusal.EMPTY)
         if (totalBytes > MAX_BYTES) return InboundMediaVerdict.Refused(InboundMediaRefusal.TOO_LARGE)
@@ -114,6 +120,9 @@ object InboundMediaPolicy {
     private fun ByteArray.startsWith(vararg expected: Int) = at(0, *expected)
 
     private const val FTYP_END = 12
+    private val ADMITTED_MIMES = setOf(
+        "image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "video/mp4", "video/quicktime", "video/webm", "video/3gpp",
+    )
     private val UNREWRITABLE_BRANDS = setOf("avif", "avis")
     private val IMAGE_BRANDS = setOf("heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1")
     private val VIDEO_BRANDS = setOf("isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ", "M4VH", "M4VP", "dash", "MSNV", "f4v ")

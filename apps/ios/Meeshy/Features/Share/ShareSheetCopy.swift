@@ -18,7 +18,10 @@ enum ShareSheetCopy {
     static var close: String { String(localized: "common.close", defaultValue: "Fermer", bundle: .meeshyShare) }
 
     /// Le verbe et l'icône de l'app (`MessageActionVerb.keepInKernel`), que l'extension lit dans le même catalogue (#26192).
-    static var keepInKernel: String { String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: .meeshyShare) }
+    static var keepInKernel: String { keepInKernelLabel(in: .meeshyShare) }
+    static func keepInKernelLabel(in catalog: Bundle) -> String {
+        String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: catalog)
+    }
     static let keepInKernelSymbol = "lock.square.stack"
 
     // MARK: Ce qui part

@@ -13,6 +13,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.auth.GuestJoinViewModel
 import me.meeshy.app.chat.ChatViewModel
 import me.meeshy.app.navigation.graph.CommunityRoutes
+import me.meeshy.sdk.chat.ChatRouterBus
+import me.meeshy.sdk.model.navigation.ChatRouterRequests
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,6 +53,8 @@ class StackGuardTest {
 
     private fun NavHostController.routes() = currentBackStack.value.mapNotNull { it.destination.route }.filter { it != graph.route }
 
+    private val chats = ChatRouterBus()
+
     private fun NavHostController.navigator(): AppNavigator {
         val tracker = RouteTracker()
         addOnDestinationChangedListener(
@@ -59,7 +63,7 @@ class StackGuardTest {
                 tracker.onDestinationChanged(entryId, destination.route) { name -> arguments?.getString(name) }
             },
         )
-        return AppNavigator(this, tracker, PresentedSurfaceRegistry(), NavigationRequests())
+        return AppNavigator(this, tracker, PresentedSurfaceRegistry(), NavigationRequests(), chats)
     }
 
     @Test
@@ -183,6 +187,33 @@ class StackGuardTest {
         assertThat(nav.routes()).containsExactly(Routes.CONVERSATIONS, Routes.CHAT, Routes.CHAT).inOrder()
         assertThat(nav.top().arguments?.getString(ChatViewModel.CONVERSATION_ID_ARG)).isEqualTo("b")
         assertThat(nav.previousBackStackEntry?.arguments?.getString(ChatViewModel.CONVERSATION_ID_ARG)).isEqualTo("a")
+    }
+
+    /** #26055 — « Voir dans la conversation » depuis la conversation elle-même : l'écran ouvert rejoint le message. */
+    @Test
+    fun `a message of the open conversation is reached in place, even the one it was opened on`() {
+        listOf(null, "m1").forEach { openedOn ->
+            val nav = controller()
+            val navigator = nav.navigator()
+            navigator.openConversation("a", openedOn)
+
+            navigator.openConversation("a", "m1")
+
+            assertThat(nav.routes()).containsExactly(Routes.CONVERSATIONS, Routes.CHAT).inOrder()
+            assertThat(chats.consume("a").highlightMessageId).isEqualTo("m1")
+        }
+    }
+
+    @Test
+    fun `a message of another conversation opens it, and asks nothing of the open one`() {
+        val nav = controller()
+        val navigator = nav.navigator()
+        navigator.openConversation("a")
+
+        navigator.openConversation("b", "m1")
+
+        assertThat(nav.top().arguments?.getString(ChatRouteArgs.HIGHLIGHT_MESSAGE_ID)).isEqualTo("m1")
+        assertThat(chats.state.value).isEqualTo(ChatRouterRequests())
     }
 
     @Test

@@ -27,6 +27,12 @@ object ProfileRoutes {
     /** Le décor de ma page (iOS `ProfileDecorSheet`, présenté en feuille depuis ma page) : contour, bannière, cadre. */
     const val DECOR: String = "profile/decor"
 
+    /**
+     * L'espace Meeshy en plein écran (iOS `MeeshySpaceScreen`, #24442), présenté en couverture depuis ma page. Sous
+     * [OWN], pour ne jamais se confondre avec la page d'une personne dont ce serait le pseudo.
+     */
+    const val SPACE: String = "profile/me/space"
+
     /** La route du profil de [userId] vue par la session ([selfId], [selfUsername]) ; `null` pour un id vide. */
     fun profileFor(userId: String, selfId: String?, selfUsername: String? = null): String? {
         val handle = userId.trim()

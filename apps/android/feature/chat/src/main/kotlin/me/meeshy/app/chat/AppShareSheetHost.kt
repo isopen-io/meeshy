@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import me.meeshy.app.chat.share.ShareCopies
 import me.meeshy.app.chat.share.ShareSheetEffect
 import me.meeshy.app.chat.share.ShareSheetHostCallbacks
 import me.meeshy.app.chat.share.ShareSheetScreen
@@ -72,13 +73,16 @@ fun IncomingShareSheetHost(
     onEditInStudio: (() -> Unit)? = null,
     notices: List<String> = emptyList(),
     announce: ((Context, String) -> Unit)? = { context, message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
+    /** À qui reviennent [items] : à la feuille, ou à un hôte qui les garde après elle et les lui prête. */
+    copies: ShareCopies = ShareCopies.Owned,
     /** Un envoi a été tenté depuis la feuille : l'hôte ne doit plus effacer les copies qu'il a préparées (Annuler n'a plus de sens). */
     onSendAttempted: () -> Unit = {},
     /** « Ajouter au Kernel » le texte et les fichiers encore montrés (#26192) ; absent, rien n'est offert. */
     onKeepInKernel: ((text: String?, items: List<MediaUploadItem>) -> Unit)? = null,
 ) {
     val viewModel: ShareSheetViewModel = hiltViewModel()
-    LaunchedEffect(text, items, notices) { viewModel.bindIncoming(text, items, notices) }
+    LaunchedEffect(text, items, notices) { viewModel.bindIncoming(text, items, notices, copies) }
+    DisposableEffect(viewModel, copies) { onDispose { viewModel.closeIncoming(copies) } }
     ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, onEditInStudio, announce, onSendAttempted, onKeepInKernel)
 }
 

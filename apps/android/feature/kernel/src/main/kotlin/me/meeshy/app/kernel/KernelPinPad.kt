@@ -97,6 +97,12 @@ private val PAD_INSET = MeeshySpacing.xxl
 /** L'accent de la surface qui accueille le pavé (iOS `composerPanelTint`) ; nul, c'est la marque. */
 val LocalKernelHostTint = staticCompositionLocalOf<Color?> { null }
 
+/**
+ * L'écran du pavé se lit avant son code (#26100) : le champ d'un code à lettres n'y prend pas le focus de lui-même, sinon un
+ * lecteur d'écran demanderait le code avant d'avoir dit pour quoi.
+ */
+internal val LocalKernelReadsFirst = staticCompositionLocalOf { false }
+
 @Composable
 private fun padAccent(): Color = LocalKernelHostTint.current ?: MeeshyPalette.Indigo500
 
@@ -115,6 +121,9 @@ private class PinPadState(private val scope: CoroutineScope) {
     fun shown(served: KernelCodeKind?): KernelCodeKind = chosen ?: served ?: KernelCodeKind.DIGITS
 
     val isBeating: Boolean get() = beat != null
+
+    /** Le clavier montré est celui que la personne a demandé, pas la forme servie. */
+    val hasChosen: Boolean get() = chosen != null
 
     fun type(text: String) {
         chosen = KernelCodeKind.ALPHANUMERIC
@@ -225,7 +234,8 @@ private fun PinEntryArea(
     val holding = state.isBeating || isWorking
     if (shown == KernelCodeKind.ALPHANUMERIC) {
         val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        val readsFirst = LocalKernelReadsFirst.current
+        LaunchedEffect(Unit) { if (state.hasChosen || !readsFirst) focus.requestFocus() }
         MeeshyPasswordField(
             value = state.entry.code,
             onValueChange = { if (!holding) state.type(it) },

@@ -14,6 +14,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.media.MediaAdoption
+import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.model.ApiMessage
@@ -84,13 +85,17 @@ class MessageRepository internal constructor(
         mediaIndex: ConversationMediaHubIndex? = null,
         /** #19049 — la fenêtre n'envoie son validateur que tant que la socket a tenu ses accusés depuis sa dernière lecture entière. */
         receipts: LiveReceiptsContinuity? = null,
+        /** #26580 — les octets scellés des pièces d'une bulle retirée partent avec elle. */
+        blobs: MediaBlobStore? = null,
     ) : this(
         history = MessageHistoryReader(
             messageApi, database, messageDao, syncMetaDao, clock, fence, regime, events, erasures, TranslationLayer.of(database),
             media = AcknowledgedBubbleMedia(adoption, previews, AcknowledgedBubbleMedia.ORIGIN_PAGE),
             receipts = receipts,
         ),
-        sends = MessageSendCoordinator(database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews),
+        sends = MessageSendCoordinator(
+            database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews, blobs = blobs,
+        ),
         mutations = MessageMutationWriter(
             CachedMessageUpdater(database, messageDao, fence),
             outboxRepository,
@@ -281,6 +286,9 @@ class MessageRepository internal constructor(
 
     /** User-initiated retry of a failed bubble: back to `SENDING`, its outbox row revived. */
     suspend fun retrySend(cmid: String) = sends.retrySend(cmid)
+
+    /** #26580 — « Supprimer » sur la bulle [cmid] en échec : elle part tout de suite, avec ses téléversements et leurs octets. */
+    suspend fun withdrawFailedSend(cmid: String) = sends.clearSendMessageRow(cmid)
 
     override suspend fun resume(cid: String): Boolean = sends.resumeOrphanedUploads(cid)
 

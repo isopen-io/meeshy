@@ -12,6 +12,7 @@ import me.meeshy.sdk.media.MediaUploadProgressLedger
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.ConversationModeRead
 import me.meeshy.sdk.outbox.EndToEndOutboxAdmission
 import me.meeshy.sdk.outbox.MediaUploadPayload
@@ -45,7 +46,7 @@ class ModeWaitRetryTest {
         MessageSendCoordinator(database, database.messageDao(), outbox, clock)
 
     private fun MessageCollaboratorHarness.drainer(coordinator: MessageSendCoordinator, sent: MutableList<String>): OutboxDrainer {
-        val uploads = UploadMediaHandler(blobs, mockk(), mockk(), MeeshyApi.json, MediaUploadProgressLedger(), ledger)
+        val uploads = UploadMediaHandler(blobs, mockk(), mockk(), MeeshyApi.json, MediaUploadProgressLedger(), ledger, network = InMemoryNetworkMonitor())
         return OutboxDrainer(
             outbox = outbox,
             senders = OutboxKind.entries.associateWith { MutationSender { row -> sent += row.cmid; SendResult.Success } },
