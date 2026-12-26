@@ -189,7 +189,7 @@ const appelsInterditsDans = (tranche: string, decalage: number, source: string):
  */
 export const refusDuGestionnaireDeJointure = (fichier: string): RefusDeJointure => {
   const source = readFileSync(fichier, 'utf8');
-  const handler = decoupe(source, 'socket.on(CALL_EVENTS.JOIN,', 'socket.on(CALL_EVENTS.LEAVE,');
+  const handler = decoupe(source, 'socket.on(CALL_EVENTS.JOIN,', 'registerCallLeaveEvents(');
   const decalage = source.indexOf('socket.on(CALL_EVENTS.JOIN,');
   const ecriture = handler.indexOf('this.callService.joinCall(');
   if (ecriture < 0) throw new Error('appel à joinCall introuvable dans le gestionnaire');

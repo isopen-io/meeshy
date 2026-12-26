@@ -36,8 +36,8 @@ import * as path from 'path';
 
 const SRC = path.resolve(__dirname, '../../..');
 
-/** Les deux fichiers qui décident, pour un transport. */
-const PORTEE = ['socketio/CallEventsHandler.ts', 'services/CallService.ts'] as const;
+/** Les fichiers qui décident, pour un transport : le découpage du gestionnaire (#26465) garde ses modules dans la portée. */
+const PORTEE = ['socketio/CallEventsHandler.ts', 'socketio/call-leave-events.ts', 'services/CallService.ts'] as const;
 
 const DECISION = /===\s*(?:'missed'|"missed"|CallStatus\.missed)/;
 /** Une comparaison qui cite aussi `'ended'` teste la TERMINALITÉ, pas la décision. */
@@ -55,7 +55,7 @@ const decisionsEcritesDansLaPortee = (): readonly string[] =>
   );
 
 describe('la décision « fin `missed` ⇒ notification » a un site UNIQUE (#23583)', () => {
-  it('le balayage lit bien les deux fichiers de la portée', () => {
+  it('le balayage lit bien les fichiers de la portée', () => {
     for (const relatif of PORTEE) {
       expect(fs.readFileSync(path.join(SRC, relatif), 'utf8').length).toBeGreaterThan(10_000);
     }

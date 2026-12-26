@@ -5,14 +5,24 @@
  * retenues, délais de grâce, minuteurs) reste au gestionnaire : une fonction le relit à chaque appel.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { CallService } from '../services/CallService';
+import type { CallEndedEvent } from '@meeshy/shared/types/video-call';
+import type { CallAlreadyEndedError, CallService } from '../services/CallService';
 import type { SocketRateLimiter } from '../utils/socket-rate-limiter';
 import type { CallSocketAuth } from './call-client-reports';
 import type { CallDeviceHolders } from './call-device-holders';
 import type { CallParticipantResolverDeps } from './call-participants';
 import type { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
-import type { MeeshyIOServer as SocketIOServer } from './typed-socket';
+import type { MeeshyIOServer as SocketIOServer, MeeshySocket as Socket } from './typed-socket';
+
+/** Un départ qui a levé : qui partait, de quel appel, et ce qui a échoué. */
+export type FailedDeparture = {
+  callId?: string;
+  userId?: string;
+  error: unknown;
+  reason?: string;
+  declines?: boolean;
+};
 
 /** La participation active lue à la coupure d'une socket, et le statut de son appel. */
 export type DisconnectParticipation = {
@@ -43,6 +53,13 @@ export type CallEventDeps = {
   readonly participantResolverDependencies: () => CallParticipantResolverDeps;
   readonly transcriptionRelayDependencies: () => CallTranscriptionRelayDeps;
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
+  readonly invalidateSignalSession: (callId: string) => void;
+  readonly clearBufferedOfferFor: (callId: string, ...participantIdentities: readonly (string | null | undefined)[]) => void;
+  readonly postCallSummary: (callId: string) => Promise<void>;
+  readonly handleMissedCall: (callId: string) => Promise<void>;
+  readonly broadcastCallEnded: (io: SocketIOServer, callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void>;
+  readonly absorbAlreadyEndedLeave: (io: SocketIOServer, callId: string, error: CallAlreadyEndedError) => Promise<void>;
+  readonly recoverDeparture: (io: SocketIOServer, socket: Socket, departure: FailedDeparture) => Promise<void>;
   readonly armDisconnectGrace: (opts: DisconnectGrace, delayMs: number) => void;
   readonly refreshLateCallSummary: (callId: string) => Promise<void>;
 };
