@@ -23,8 +23,16 @@ final class ConversationStoreWriteTurnsTests: XCTestCase {
             answers.removeFirst().resume(returning: APIConversationPreferences(version: version, translationDisplay: display))
         }
 
+        func acceptLatest(version: Int, display: String?) {
+            answers.removeLast().resume(returning: APIConversationPreferences(version: version, translationDisplay: display))
+        }
+
         func refuse() {
             answers.removeFirst().resume(throwing: MeeshyError.server(statusCode: 403, message: "refusé"))
+        }
+
+        func loseConnection() {
+            answers.removeFirst().resume(throwing: URLError(.timedOut))
         }
     }
 
@@ -42,12 +50,16 @@ final class ConversationStoreWriteTurnsTests: XCTestCase {
             preferenceService: writer, conversationService: MockLifecycleWriter(), outbox: outbox,
             translationDisplays: TranslationDisplayStore(suiteName: "meeshy.tests.turns.\(UUID().uuidString)")
         )
+        await store.hydrate(conversation(display: display))
+        return Setup(store: store, writer: writer, outbox: outbox)
+    }
+
+    private func conversation(display: String?) -> MeeshyConversation {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
-        await store.hydrate(MeeshyConversation(
+        return MeeshyConversation(
             id: "conv-1", identifier: "conv-1", type: .group, lastMessageAt: date, createdAt: date, updatedAt: date,
             userState: ConversationUserState(translationDisplay: display, version: 5)
-        ))
-        return Setup(store: store, writer: writer, outbox: outbox)
+        )
     }
 
     private func choose(_ display: String, in setup: Setup) -> Task<Bool, Never> {
@@ -184,5 +196,103 @@ final class ConversationStoreWriteTurnsTests: XCTestCase {
         _ = await (first.value, second.value)
         let final = await shown(setup)
         XCTAssertEqual(final, "translated")
+    }
+
+    // MARK: - Le retour du réseau, qui vide la file sans attendre son tour
+
+    /// Le premier envoi traîne sur une connexion morte ; la file porte le second choix au retour du réseau. Le renvoyer
+    /// quand le premier expire enfin écraserait un choix fait entre-temps sur un autre appareil.
+    func test_choiceAlreadyCarriedByTheQueue_isNotSentAgain() async {
+        let setup = await makeSetup()
+        let first = choose("translated", in: setup)
+        await wait("le premier envoi") { await setup.writer.asked.count == 1 }
+        _ = choose("original", in: setup)
+        await wait("le second choix en file") { await setup.outbox.allPending().map(\.mutation) == [.setTranslationDisplay("original")] }
+
+        let store = setup.store
+        let flush = Task { await store.flushOutbox() }
+        await wait("l’envoi de la file") { await setup.writer.asked.count == 2 }
+        await setup.writer.acceptLatest(version: 6, display: "original")
+        await flush.value
+        await setup.writer.loseConnection()
+        _ = await first.value
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        let asked = await setup.writer.asked
+        XCTAssertEqual(asked, ["translated", "original"])
+        let final = await shown(setup)
+        XCTAssertEqual(final, "original")
+        let pending = await setup.outbox.pendingCount(for: "conv-1")
+        XCTAssertEqual(pending, 0)
+    }
+
+    /// La réponse de la file à l'ancien choix ne remontre pas ce choix par-dessus celui qu'on vient de faire.
+    func test_queueAnswer_doesNotCoverAChoiceMadeMeanwhile() async {
+        let setup = await makeSetup()
+        let first = choose("translated", in: setup)
+        await wait("le premier envoi") { await setup.writer.asked.count == 1 }
+        await setup.writer.loseConnection()
+        _ = await first.value
+
+        let store = setup.store
+        let flush = Task { await store.flushOutbox() }
+        await wait("l’envoi de la file") { await setup.writer.asked.count == 2 }
+        let second = choose("original", in: setup)
+        await wait("le second envoi") { await setup.writer.asked.count == 3 }
+        await setup.writer.accept(version: 40, display: "translated")
+        await flush.value
+
+        let afterQueueAnswer = await shown(setup)
+        XCTAssertEqual(afterQueueAnswer, "original")
+        await setup.writer.accept(version: 41, display: "original")
+        _ = await second.value
+        let pending = await setup.outbox.pendingCount(for: "conv-1")
+        XCTAssertEqual(pending, 0)
+    }
+
+    // MARK: - La déconnexion au milieu d'un envoi
+
+    /// La même conversation, ouverte par le compte suivant : son geste part aussitôt, et l'envoi du compte d'avant ne lui
+    /// laisse ni sa réponse, ni sa version, ni l'état où revenir.
+    func test_nextAccount_neitherWaitsForThePreviousOne_norReceivesItsAnswer() async {
+        let setup = await makeSetup()
+        let previous = choose("translated", in: setup)
+        await wait("l’envoi du compte d’avant") { await setup.writer.asked.count == 1 }
+        await setup.store.reset()
+        await setup.store.hydrate(conversation(display: "original"))
+
+        let next = choose("inherit", in: setup)
+        await wait("l’envoi du compte suivant") { await setup.writer.asked.count == 2 }
+        await setup.writer.accept(version: 40, display: "translated")
+        _ = await previous.value
+
+        let state = await setup.store.conversation(id: "conv-1")?.userState
+        XCTAssertEqual(state?.translationDisplay, "inherit")
+        XCTAssertEqual(state?.version, 6)
+
+        await setup.writer.refuse()
+        let isKept = await next.value
+        XCTAssertFalse(isKept)
+        let final = await shown(setup)
+        XCTAssertEqual(final, "original")
+    }
+
+    /// Les autres préférences suivent la même règle, chacune sur son champ : épingler n'attend pas la traduction.
+    func test_anotherSetting_doesNotWaitForThisOne() async throws {
+        let setup = await makeSetup()
+        let first = choose("translated", in: setup)
+        await wait("le premier envoi") { await setup.writer.asked.count == 1 }
+
+        let store = setup.store
+        let pin = Task { try await store.apply(.setPinned(true), for: "conv-1") }
+        await wait("l’épingle partie") { await setup.writer.asked.count == 2 }
+        await setup.writer.acceptLatest(version: 6, display: nil)
+        try await pin.value
+
+        let state = await setup.store.conversation(id: "conv-1")?.userState
+        XCTAssertEqual(state?.isPinned, true)
+        XCTAssertEqual(state?.translationDisplay, "translated")
+        await setup.writer.accept(version: 7, display: "translated")
+        _ = await first.value
     }
 }

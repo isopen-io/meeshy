@@ -245,4 +245,19 @@ final class ConversationTranslationVisitTests: XCTestCase {
         XCTAssertFalse(memory.wasShown("c0", to: "alice"))
         XCTAssertTrue(memory.wasShown("c\(ConversationTranslationOfferMemory.capacity)", to: "alice"))
     }
+
+    /// Comme les autres mémoires locales de l'app : la déconnexion n'en laisse rien sur l'appareil.
+    func test_memory_leavesWithTheSession() throws {
+        let defaults = try makeDefaults()
+        let memory = ConversationTranslationOfferMemory(defaults: defaults)
+        memory.remember("c1", for: "alice")
+        memory.remember("c2", for: "bob")
+        defaults.set(["c1"], forKey: ConversationComposerFoldMemory.storageKey)
+
+        ConversationTranslationOfferMemory.purgeAll(in: defaults)
+
+        XCTAssertFalse(memory.wasShown("c1", to: "alice"))
+        XCTAssertFalse(memory.wasShown("c2", to: "bob"))
+        XCTAssertEqual(defaults.stringArray(forKey: ConversationComposerFoldMemory.storageKey), ["c1"])
+    }
 }
