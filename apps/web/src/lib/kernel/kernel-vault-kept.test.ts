@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { CODE, kernelBench } from '@/test-support/kernel-bench';
 
-import { randomKey, sealKey } from './kernel-crypto';
+import { randomKey, sealKey, sealText } from './kernel-crypto';
 import { kernelLink } from './kernel-incoming';
 import { linkOf, type KernelLinkTarget } from './kernel-kept';
 
@@ -74,7 +74,7 @@ describe('une publication, une story, un réel ou une communauté se garde par s
     const { vault, gateway } = await opened();
     await vault.library.add(kernelLink(POST, TITLE));
     const link = kernelLink(POST, TITLE);
-    link.provenance.startsWithCode();
+    link.provenance.validates();
     expect(await vault.library.add(link)).toEqual({ kept: true });
     expect(gateway.items.size).toBe(2);
   });
@@ -124,5 +124,19 @@ describe('le dossier des éléments gardés, à l’ouverture', () => {
     const [entry] = vault.store.getState().library.entries.KEPT ?? [];
     expect(entry?.kept).toEqual({ state: 'unreadable' });
     expect(await vault.library.remove(entry!)).toBeNull();
+  });
+
+  test('un élément gardé dont le texte n’est pas de l’UTF-8 se voit aussi, et se retire (#26489)', async () => {
+    const { vault, gateway } = await opened();
+    const link = kernelLink(POST, TITLE);
+    const dek = link.itemKey()!;
+    await vault.library.add(link);
+    const row = [...gateway.items.values()][0]!;
+    gateway.items.set(row.id, { ...row, json: { ...row.json, encryptedManifest: await sealText(new Uint8Array([0x7b, 0xff, 0x7d]), dek, 'manifest:v1') } });
+    await vault.library.loadEntries('KEPT');
+    const [entry] = vault.store.getState().library.entries.KEPT ?? [];
+    expect(entry?.kept).toEqual({ state: 'unreadable' });
+    expect(await vault.library.remove(entry!)).toBeNull();
+    expect(gateway.items.size).toBe(0);
   });
 });

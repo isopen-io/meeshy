@@ -168,6 +168,14 @@ async function refusal(response: Response): Promise<ApiFailure> {
   return failure(response.status, (await textOf(response)) || `Erreur ${response.status}`);
 }
 
+/** #26629 — ouvrir un envoi ne cherche rien : un 404 sans objet JSON vient du proxy, pendant que la passerelle
+ * redémarre. C'est une absence, que l'appelant rejoue, jamais un refus. */
+async function creationRefusal(response: Response): Promise<ApiFailure> {
+  const text = await textOf(response);
+  const absent = response.status === 404 && !text.startsWith('{');
+  return absent ? failure(503, 'Erreur 503') : failure(response.status, text || `Erreur ${response.status}`);
+}
+
 function offsetOf(response: Response): number | null {
   const raw = response.headers.get('Upload-Offset');
   const parsed = raw === null || raw === '' ? Number.NaN : Number(raw);
@@ -206,7 +214,7 @@ async function createUpload(params: TusParams, credential: Credential): Promise<
     params,
   );
   if (created.kind === 'failure') return created.failure;
-  if (created.response.status !== 201) return refusal(created.response);
+  if (created.response.status !== 201) return creationRefusal(created.response);
   const location = created.response.headers.get('Location');
   if (location === null || location === '') return failure(201, 'Réponse de téléversement sans Location', 'TUS_NO_LOCATION');
   return resolvedLocation(location, params.base);
@@ -332,9 +340,21 @@ async function resumedSession(
     await checkpoints.remove(fingerprint);
     return null;
   }
-  if (!isDefinitiveRefusal(response.status)) return refusal(response);
-  await checkpoints.remove(fingerprint);
-  return null;
+  /* Le repère d'une session refusée n'est pas purgé ici : la suivante l'écrase, et si le refus venait du proxy
+     pendant un redémarrage, la session d'origine existe encore. */
+  return isDefinitiveRefusal(response.status) ? null : refusal(response);
+}
+
+/** #26630 — la tranche a été coupée en route : le proxy ferme un corps qui met plus de 60 s à arriver. */
+const isCut = (answer: Exchange): boolean =>
+  answer.kind === 'failure' ? answer.failure.code === 'NETWORK' : answer.response.status === 502 || answer.response.status === 504;
+
+/** L'offset que la passerelle tient pour cette session, `null` si elle ne le dit pas. */
+async function heldOffset(location: string, params: TusParams): Promise<number | null> {
+  const live = params.credential();
+  if (live === null) return null;
+  const head = await exchange(location, { method: 'HEAD', headers: { ...credentialHeaders(live), 'Tus-Resumable': TUS_RESUMABLE } }, params);
+  return head.kind === 'response' && head.response.status === 200 ? offsetOf(head.response) : null;
 }
 
 async function transmit(
@@ -380,6 +400,16 @@ async function transmit(
       },
       params,
     );
+    if (isCut(patched)) {
+      /* Des octets sont passés : l'envoi repart du dernier reçu. Sans progrès, l'échec se rend, ce qui borne la reprise. */
+      const held = await heldOffset(location, params);
+      if (held !== null && held > offset) {
+        offset = held;
+        params.onProgress?.(Math.min(1, offset / total));
+        await remember(location, offset);
+        continue;
+      }
+    }
     if (patched.kind === 'failure') return patched.failure;
     const { response } = patched;
 

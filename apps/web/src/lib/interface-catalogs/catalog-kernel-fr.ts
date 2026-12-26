@@ -94,6 +94,7 @@ const frKernel = {
   'kernel.bookmark.unreachable': 'Impossible de charger',
   'kernel.bookmark.signedOut': 'Reconnecte-toi pour la voir',
   'kernel.kept.already': 'Déjà dans ton Kernel',
+  'kernel.keep.already.count': 'Déjà dans ton Kernel : {0}',
   'kernel.kept.newer': 'Mets Meeshy à jour pour le lire',
   'kernel.kept.unreadable': 'Message illisible',
   'kernel.kept.delete.question': 'Supprimer définitivement ce message du Kernel ? Sans récupération possible.',
