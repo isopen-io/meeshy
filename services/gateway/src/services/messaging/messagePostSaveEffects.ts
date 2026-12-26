@@ -386,7 +386,8 @@ export function runMessagePostSaveEffects(params: {
         message.content,
         message.attachmentMimeTypes.map(resolveAttachmentType),
         originalLanguage,
-        message.messageType
+        message.messageType,
+        message.id
       )
     )
     .catch(report('messageStats'));

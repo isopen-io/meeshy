@@ -3443,6 +3443,7 @@ model CallSession {
   @@index([status])
   @@index([startedAt])
   @@index([conversationId, status, startedAt]) // Optimisation: active call lookup par conversation
+  @@index([invitedUserIds]) // le journal d'une personne invitée (lecture brute de `callHistoryList.ts`)
 }
 
 /// Call Participant - Represents a user participating in a call

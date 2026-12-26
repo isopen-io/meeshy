@@ -121,6 +121,9 @@ function setup(scenario: Scenario = {}) {
     rooms: new Set([key === TYPER ? SOCKET : `s-${key}`, ROOMS.user(key), ROOMS.conversation(CONV)]),
   }));
   const io = { in: (room: string) => ({ fetchSockets: async () => roomSockets.filter((s) => s.rooms.has(room)) }) };
+  const occupying = (key: string) => roomSockets.filter((s) => s.id === `s-${key}`).map((s) => s.rooms);
+  const leave = (key: string) => occupying(key).forEach((rooms) => rooms.delete(ROOMS.conversation(CONV)));
+  const enter = (key: string) => occupying(key).forEach((rooms) => rooms.add(ROOMS.conversation(CONV)));
 
   const deliveries: Delivery[] = [];
   const target = (to: readonly string[], except: readonly string[]) => ({
@@ -154,7 +157,7 @@ function setup(scenario: Scenario = {}) {
     preferences.rows.splice(0, preferences.rows.length, ...(withholds ? [{ userId: TYPER, privacy: { showTypingIndicator: false } }] : []));
     privacy.invalidateCache(TYPER);
   };
-  return { handler, prisma, socket, deliveries, reads, start, stop, toggleWithholding };
+  return { handler, prisma, socket, deliveries, reads, start, stop, toggleWithholding, leave, enter };
 }
 
 const toBlood = (isTyping: boolean, readers: readonly string[] = [SANG]): Delivery => ({
@@ -253,6 +256,20 @@ describe('#25240 — le typing:stop d\'une frappe retenue est SYMÉTRIQUE', () =
     await world.start();
     await world.stop();
     expect(world.deliveries).toEqual([toRoom(true), toRoom(false)]);
+  });
+
+  it('un Sang arrivé après la coupure n\'a vu que le début retenu : la fin l\'atteint, et l\'arrivé qui n\'a rien vu en est exclu (#26558)', async () => {
+    const world = setup({ participants: [SANG, MEMBRE, SANG_HORS] });
+    world.leave(SANG_HORS);
+    world.leave(MEMBRE);
+    await world.start();
+    world.toggleWithholding(true);
+    world.enter(SANG_HORS);
+    world.enter(MEMBRE);
+    world.handler.clearTypingThrottle(TYPER);
+    await world.start();
+    await world.stop();
+    expect(world.deliveries).toEqual([toRoom(true), toBlood(true, [SANG, SANG_HORS]), toRoom(false, [MEMBRE])]);
   });
 
   it('une rafale retenue puis montrée en cours de route se rétracte dans la ROOM : la portée la plus large l\'emporte', async () => {
