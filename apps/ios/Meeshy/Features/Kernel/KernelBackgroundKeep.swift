@@ -124,9 +124,12 @@ final class KernelBackgroundKeep {
         for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in await self?.endBeforeSignOut() } }
     }
 
-    /// Le compte de la session, à chaque changement : `nil` à la déconnexion, un autre identifiant à la bascule.
+    /// Le compte de la session, à chaque changement : `nil` à la déconnexion, un autre identifiant à la bascule. Lu là où
+    /// l'ajout lit le sien (`activeAccountId`) : au lancement, le compte est actif avant que son profil soit lu (#26517).
     static func activeAccounts() -> AnyPublisher<String?, Never> {
-        AuthManager.shared.$currentUser.map { $0?.id }.removeDuplicates().eraseToAnyPublisher()
+        let auth = AuthManager.shared
+        return Publishers.Merge(auth.$currentUser.map { _ in auth.activeAccountId }, auth.$isAuthenticated.map { _ in auth.activeAccountId })
+            .removeDuplicates().eraseToAnyPublisher()
     }
 
     /// Des gardes en vol : leur modèle tient encore des clés.

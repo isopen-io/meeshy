@@ -316,7 +316,7 @@ final class KernelKeepRemovalTests: XCTestCase {
     func test_presentedByItsHost_whileAnotherSheetCloses_keepsEverythingOnceOpened() async throws {
         for delay in [0, 100, 300] {
             // L'hôte ne nomme aucun compte : la feuille suit celui de `KernelBackgroundKeep.activeAccounts()`, lu ici à la même source.
-            let owner = AuthManager.shared.currentUser?.id
+            let owner = AuthManager.shared.activeAccountId
             let bench = try await bench(owner: owner)
             let host = Hosted()
             let coordinator = MediaSaveCoordinator()
