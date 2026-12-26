@@ -220,10 +220,11 @@ export class KernelDepositService {
     });
   }
 
-  /** Le coffre tel qu'il est au moment d'accepter : ouvert à un ajout sans code, à cette époque. */
+  /** Le coffre tel qu'il est au moment d'accepter, la file passée : ouvert à un ajout sans code, sans pause, à cette époque. */
   private async requireStillOpen({ userId, vault }: Asking): Promise<void> {
     const current = await this.options.vaults.activeVault(userId);
     requireNoCode(current);
+    await this.requireNotPaused(current.id);
     if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
   }
 
@@ -249,7 +250,8 @@ export class KernelDepositService {
     const live = this.isLive(item);
     const settled = live && !waiting;
     const rooms = () => (waiting ? this.depositRooms(vault) : this.inboxRooms(vault));
-    if (!settled) await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
+    if (settled) await this.requireStillOpen(asking);
+    else await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
     await asking.spendToken();
     const token = newKernelToken();
     const tokenHash = hashKernelToken(token);

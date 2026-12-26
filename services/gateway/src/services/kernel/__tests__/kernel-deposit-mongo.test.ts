@@ -458,6 +458,30 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     });
   });
 
+  describe('la pause du coffre se relit au moment d’accepter (#26565)', () => {
+    const paused = { status: 423, code: 'KERNEL_LOCKED' };
+    const pause = (w: World) => w.prisma.kernelAttemptLedger.create({ data: { vaultId: w.vaultId, consecutiveFailures: 5, lockedUntil: new Date(w.now().getTime() + 60_000) } });
+
+    it('posée pendant qu’un dépôt neuf attend : il est refusé, et rien ne reste', async () => {
+      const writing: Writing = { line: writeAsUsual };
+      const w = await world({ writing });
+      onceWritten(writing, () => pause(w));
+      expect(await w.start('un')).toMatchObject(paused);
+      expect(await w.items()).toEqual([]);
+    });
+
+    it('posée pendant que des dépôts font la queue : aucun de ceux qui suivent n’est accepté', async () => {
+      const writing: Writing = { line: writeAsUsual };
+      const w = await world({ writing });
+      const { data } = await w.start('repris');
+      onceWritten(writing, () => pause(w));
+      const replies = await Promise.all(['un', 'deux', 'repris'].map((name) => w.start(name)));
+      expect(replies).toEqual(Array(3).fill(expect.objectContaining(paused)));
+      expect((await w.items()).map(({ id }) => id)).toEqual([data.id]);
+      expect((await w.part(data.id, data.depositToken)).status).toBe(200);
+    });
+  });
+
   it('une file de 300 demandes par coffre : la suivante lit « réessaie », et la file se vide ensuite (#26565)', async () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });

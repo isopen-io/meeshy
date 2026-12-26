@@ -222,7 +222,7 @@ Toutes les lectures actuelles filtrent `state: 'COMMITTED'` [lu `kernel-kept-sto
 
 **Quelle ligne fait foi.** Une fonction unique, `depositKeyRow(vaultId, folder, epoch)`, sert TOUS les sites (statut, grant, routes A, C, E) : elle lit les lignes `KernelCategoryKey` de ce coffre, de ce dossier et de cette époque (`findMany`, `take: 2`). **Exactement une : c'est elle. Zéro ou plusieurs : le dossier n'a pas de dépôt** (`409 KERNEL_DEPOSIT_NOT_READY`, aucune paire servie, on journalise, il reste sur le code). L'unicité exigée en § 6.1 rend « plusieurs » impossible ; la règle reste, parce qu'elle échoue du bon côté si l'index venait à manquer. Une base à doublons n'a donc jamais de dépôt dans ces dossiers, et un changement de code qui n'écrirait qu'une des lignes [lu `finishCodeChange`, `findFirst`] ne peut rendre aucun dépôt inaccessible.
 
-**Une demande de place à la fois par coffre** (`kernel-turns.ts`). Dans une passerelle, les créations d'un même coffre passent l'une après l'autre : une file pour les dépôts (route C), une autre pour les ajouts avec code, qui n'attendent donc jamais derrière des dépôts. Un tour dure cinq secondes au plus ; ensuite la demande suivante commence, et la première finit de son côté. Deux coffres ne s'attendent pas. **Aucun plafond ne dépend de cette file** : elle épargne la base. Entre deux passerelles, c'est le recompte de § 6.6 qui départage.
+**Une demande de place à la fois par coffre** (`kernel-turns.ts`). Dans une passerelle, les créations d'un même coffre passent l'une après l'autre : une file pour les dépôts (route C), une autre pour les ajouts avec code, qui n'attendent donc jamais derrière des dépôts. Un tour dure cinq secondes au plus ; ensuite la demande suivante commence, et la première finit de son côté. Deux coffres ne s'attendent pas. **La file a une longueur maximale : 300 demandes sans réponse par coffre**, ce qu'un compte peut commencer de dépôts en une heure (§ 6.6), celles qui ont dépassé leur tour comprises. Au-delà : `503 KERNEL_UNAVAILABLE` + `Retry-After: 2`, sans rien lire ni écrire de plus (#26565). **Aucun plafond ne dépend de cette file** : elle épargne la base. Entre deux passerelles, c'est le recompte de § 6.6 qui départage.
 
 **Interrupteur : `KERNEL_DEPOSIT_ENABLED`** (sans guillemets dans les composes, plus le gabarit `.env` de staging). **Il coupe la création de dépôts, jamais leur lecture.**
 
@@ -299,11 +299,11 @@ Réponse 200 : `{ id, state, partCount, depositToken?, depositExpiresAt? }`. **J
 | Situation | Réponse |
 |---|---|
 | Fonction coupée, ou index unique absent (§ 6.2) | `503 KERNEL_UNAVAILABLE`, sans `Retry-After` |
-| La ligne a changé cinq fois de suite pendant la demande, l'attente a trop duré (§ 6.6), ou les conflits d'écriture n'ont pas cessé | `503 KERNEL_UNAVAILABLE` + `Retry-After: 2` : redemander, avec le même sceau |
+| La ligne a changé cinq fois de suite pendant la demande, l'attente a trop duré (§ 6.6), la file du coffre est pleine (§ 6.2), ou les conflits d'écriture n'ont pas cessé | `503 KERNEL_UNAVAILABLE` + `Retry-After: 2` : redemander, avec le même sceau |
 | Réglage « code exigé » | `403 KERNEL_DEPOSIT_CODE_REQUIRED` |
 | `epoch` ≠ époque du coffre, ou `keyId` ≠ `depositKeyId` de la ligne qui fait foi | `409 KERNEL_DEPOSIT_KEY_MISMATCH` |
 | Dossier sans paire, ou `KEPT` pas prêt | `409 KERNEL_DEPOSIT_NOT_READY` |
-| Coffre en pause après des échecs | `423 KERNEL_LOCKED` |
+| Coffre en pause après des échecs, au début de la demande ou au moment d'accepter | `423 KERNEL_LOCKED` |
 | Pas de coffre / détruit | `404 KERNEL_NO_VAULT` / `410 KERNEL_VAULT_DESTROYED` |
 | Plafonds de § 6.6 | `429 KERNEL_DEPOSIT_BUDGET_EXCEEDED` + `Retry-After` (budget de jetons, ou vingt dépôts en cours), `409 KERNEL_DEPOSIT_INBOX_FULL` (boîte), ou `409 KERNEL_QUOTA_EXCEEDED` (quota) |
 | `clientItemId` neuf | crée `PENDING`, rend un jeton. La ligne naît avec un `_id` tiré d'avance et son `storageKey` (`kernel/<vaultId>/<id>`) dans la MÊME écriture — jamais en deux temps comme `createItem` aujourd'hui [lu], où une panne entre les deux laisse un `storageKey` vide. Deux créations simultanées : l'unicité tranche, le perdant relit la gagnante et retombe sur une ligne ci-dessous |
@@ -314,7 +314,18 @@ Réponse 200 : `{ id, state, partCount, depositToken?, depositExpiresAt? }`. **J
 | Existe, `DEPOSITED` ou `COMMITTED`, même dossier | `200 { id, state }` sans jeton : déjà gardé |
 | Existe, autre dossier | `400 KERNEL_INVALID_INPUT` |
 
-**Le remplacement d'une ligne de dépôt en cours.** Dans UNE transaction : supprimer la ligne (filtre `{ id, vaultId, state: 'PENDING', depositSeal: <la chaîne lue> }`), puis créer la ligne nouvelle sous le même `clientItemId`. Elle a un `_id` neuf, tiré d'avance, donc un préfixe de stockage neuf, et son `storageKey` est posé dans la même écriture. Elle attend sa place comme toute création (§ 6.6), et l'ancienne ne compte pas contre elle. Suppression au compte nul : la transaction s'arrête là (§ 6.2, règle 5). Après la transaction seulement, les parts de l'ancienne ligne sont retirées (règle 6). Pour la route C, le filtre porte EN PLUS `depositTokenHash` et `depositExpiresAt` lus : une reprise au même sceau, passée entre la lecture et la suppression, garde sa ligne et son jeton. Conséquences voulues : l'ancien écrivain, qui tient l'ancien `id` et l'ancien jeton, ne trouve plus rien ; une écriture en vol ne peut pas se poser sous le nouveau préfixe ; un élément validé ne mêle jamais deux DEK. Compte nul (la ligne a changé entre-temps) : on relit et on répond selon la table.
+**Le remplacement d'une ligne de dépôt en cours.** L'ancienne ligne ne s'efface qu'au moment où la nouvelle est acceptée, dans la même transaction (#26565).
+
+1. *Écrire la nouvelle ligne, en attente* (§ 6.6). Elle a un `_id` neuf, tiré d'avance, donc un préfixe de stockage neuf, et son `storageKey` est posé dans la même écriture. L'ancienne garde le `clientItemId`, que l'index unique ne laisse porter qu'à une ligne ; la nouvelle porte un identifiant provisoire (`attente:<_id>`) qu'aucun appareil ne peut demander : un `clientItemId` n'a pas de deux-points.
+2. *Attendre sa place*, comme toute création. L'ancienne ne compte pas contre elle.
+3. *Accepter, dans UNE transaction* : relire que la nouvelle attend toujours ; supprimer l'ancienne (filtre `{ id, vaultId, state: 'PENDING', depositSeal: <la chaîne lue> }`) ; puis donner à la nouvelle son `clientItemId` et l'empreinte de son jeton. Suppression au compte nul : la transaction s'arrête là (§ 6.2, règle 5), la nouvelle ligne est retirée, et on relit pour répondre selon la table.
+4. *Après la transaction seulement*, retirer les parts de l'ancienne ligne (règle 6). Un échec ici va au journal du serveur : l'élément est accepté.
+
+Pour la route C, le filtre porte EN PLUS `depositTokenHash` et `depositExpiresAt` lus : une reprise au même sceau, passée entre la lecture et l'acceptation, garde sa ligne et son jeton.
+
+**Refusée, ou arrêtée en chemin, la nouvelle ligne n'a rien coûté** : l'ancienne garde ses parts et son jeton, et se finit ou se reprend au même sceau sans rien renvoyer. Une ligne restée en attente ne se trouve par aucun appareil et part au balayage.
+
+Conséquences voulues : une fois la nouvelle acceptée, l'ancien écrivain, qui tient l'ancien `id` et l'ancien jeton, ne trouve plus rien ; une écriture en vol ne peut pas se poser sous le nouveau préfixe ; un élément validé ne mêle jamais deux DEK.
 
 Un seul écrivain vivant par élément. Le client garde le `depositSeal` qu'il a calculé à côté de la DEK, en mémoire, pour ses nouveaux essais (HPKE est aléatoire : resceller donne un autre sceau).
 
@@ -357,7 +368,7 @@ Corps : `{ ids }`, 100 au plus. Ne retire QUE des lignes `DEPOSITED` non convert
 | Appel (sous session) | Ligne trouvée | Ce que fait la passerelle |
 |---|---|---|
 | `POST /me/kernel/items` (`createItem`) | Aucune, ou ajout avec code (`PENDING` ou `COMMITTED`) | Inchangé pour l'appareil. Une ligne neuve attend sa place (§ 6.6). Redemandée pendant ce temps, elle rejoint la même décision ; après dix secondes, elle est retirée et une neuve la remplace. Refus : `409 KERNEL_QUOTA_EXCEEDED`, ou `503 KERNEL_UNAVAILABLE` + `Retry-After: 2` |
-| | **Dépôt en cours** | **Remplacement**, comme ci-dessus : la ligne du dépôt est supprimée et une ligne de session est créée dans la même transaction, avec le `wrappedDek`, le manifeste, la taille et le nombre de parts REÇUS, un `_id` tiré d'avance et son `storageKey`. Réponse identique à une création : `{ id (neuf), state: "PENDING", partCount, wrappedDek }`. Compte nul → relire : devenue `DEPOSITED` entre-temps → ligne suivante |
+| | **Dépôt en cours** | **Remplacement**, comme ci-dessus : une ligne de session est créée en attente, et la ligne du dépôt ne s'efface qu'avec son acceptation. Elle porte le `wrappedDek`, le manifeste, la taille et le nombre de parts REÇUS, un `_id` tiré d'avance et son `storageKey`. Réponse identique à une création : `{ id (neuf), state: "PENDING", partCount, wrappedDek }`. Compte nul → relire : devenue `DEPOSITED` entre-temps → ligne suivante |
 | | **`DEPOSITED`**, même dossier | Aucune écriture. « Déjà gardé ». Client à jour (en-tête présent) : `{ id, state: "DEPOSITED", partCount, wrappedDek: "" }`. Client sans l'en-tête : `{ id, state: "COMMITTED", partCount, wrappedDek: "" }` — le seul mot que ce client lit comme « rien à envoyer » [lu : `isCommitted = state == "COMMITTED"`, et aucun client n'ouvre `wrappedDek` d'une ligne validée]. La ligne reste `DEPOSITED` en base |
 | | Autre dossier | `400 KERNEL_INVALID_INPUT`, inchangé |
 | `PUT /me/kernel/items/:id/parts/:n` (`itemForWrite`) | Ajout avec code `PENDING` | Inchangé |
@@ -406,7 +417,7 @@ Le serveur ne voit que du chiffré. La ligne ne garde que le PALIER de la taille
 
 1. *Compter.* Ce qui ne tiendrait pas à côté de ce qui est admis est refusé, sans rien écrire. Si seules des lignes en attente prennent la place, on attend leur décision.
 2. *Écrire la ligne EN ATTENTE.* `depositTokenHash` porte `attente:<date en millisecondes>:<empreinte du jeton, ou identifiant de la ligne>`. Ce n'est l'empreinte d'aucun jeton : la ligne n'ouvre rien, et l'appareil n'a encore reçu aucune réponse.
-3. *Recompter, elle comprise*, et relire que le coffre accepte encore cette ligne (état, époque, et pour un dépôt le réglage). Tout tient : elle est admise, l'attente laisse place à l'empreinte du jeton, ou à rien pour un ajout avec code. La dernière admise a donc vu toutes les autres.
+3. *Recompter, elle comprise*, et relire que le coffre accepte encore cette ligne (état, époque, et pour un dépôt le réglage et la pause). Tout tient : elle est admise, l'attente laisse place à l'empreinte du jeton, ou à rien pour un ajout avec code. La dernière admise a donc vu toutes les autres.
 
 **Seul ce qui est admis fait refuser** : une ligne en attente peut se retirer l'instant d'après. Entre lignes en attente, l'ordre des `_id` départage, le même pour toutes les passerelles. Une ligne qui tient dans cet ordre attend la décision des autres ; une ligne devancée se retire et redemande. Une place libre trouve donc preneur. Chacune des deux attentes, avant d'écrire puis après, relit à intervalles croissants, onze fois au plus, soit environ trois secondes. **« Plein » ne se dit que si ce qui est admis remplit le plafond** : une place que des lignes en attente occupent encore après ces trois secondes se répond `503 KERNEL_UNAVAILABLE` + `Retry-After: 2`, et la demande recommence (#26564).
 
@@ -638,6 +649,8 @@ Clés iOS (`Localizable.xcstrings`) ; Android : `apps/android/i18n/manifest/kern
 - Interrupteur à `false` : création refusée ; grant, listes, conversion, retrait groupé inchangés.
 - Ancien client : jamais de ligne `DEPOSITED` ; compte servi = lignes servies, avec et sans en-tête ; la notification part une fois ; témoin de PROJECTION et témoin de VALEUR à travers le sérialiseur.
 - Plafonds : chaque ligne de § 6.6, Redis muet compris ; la reprise au même sceau compte dans le budget ; un illisible sort de la boîte et reste dans le quota. Époque : dépôt d'une ancienne époque → `409`, rien n'arrive dans le nouveau coffre ; l'effacement emporte paires et dépôts.
+- Remplacement, file et pause (#26565), sur un MongoDB réel (`kernel-deposit-mongo.test.ts`) : refusé au moment d'accepter, par le code comme par un autre dépôt → l'ancien garde parts et jeton et se finit sans rien renvoyer ; arrêté en chemin → l'ancien reste entier, le balayage efface l'autre ; huit remplacements par deux passerelles → un seul accepté ; 305 demandes tenues en suspens → cinq `503` + `Retry-After`, puis la file se vide ; pause posée pendant l'attente ou la file → `423`, aucune ligne.
+- La vraie raison (#26564), panne simulée : dernière place occupée par une attente qui dure → `503`, jamais « plein » ; retrait qui échoue → le refus d'origine, et une ligne au journal (`kernel-room.test.ts`).
 - Balayage (lot 0) : la tâche planifiée appelle `sweepKernel` (témoin qui rougit si l'appelant disparaît) ; un élément validé entre la lecture et l'effacement reste entier ; un dépôt dont le jeton est renouvelé entre les deux reste entier.
 - Cliquets : manifeste des routes, catalogues, budget de taille, `tsc` des tests (`gates-transverses.mjs gateway`).
 
