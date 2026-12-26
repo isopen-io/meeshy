@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
@@ -135,8 +136,8 @@ class KernelViewModel @Inject constructor(
 
     suspend fun create(code: String, kind: KernelCodeKind?): KernelCreateOutcome = vault?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
-    suspend fun unlock(code: String, category: KernelCategory?, warmsRecents: Boolean): KernelUnlockOutcome? =
-        vault?.unlock(code, category, warmsRecents)
+    internal suspend fun unlock(attempt: KernelCodeTry, category: KernelCategory?): KernelUnlockOutcome? =
+        vault?.unlock(attempt.code, category, KernelUnlockLaw.warmsRecents(category), attempt.lastTryAccepted)
 
     suspend fun decodeEverything() {
         vault?.library?.decodeEverything()

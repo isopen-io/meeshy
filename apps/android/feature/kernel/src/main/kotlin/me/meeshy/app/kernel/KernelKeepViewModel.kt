@@ -163,8 +163,8 @@ class KernelKeepViewModel @Inject constructor(
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code
      * parti se vérifie jusqu'au bout, même la feuille fermée : laissé en plan, ce serait une ouverture interrompue.
      */
-    suspend fun unlock(code: String, category: KernelCategory?): KernelUnlockOutcome? = withContext(NonCancellable) {
-        mine?.unlock(code, category, warmsRecents = false)
+    suspend fun unlock(code: String, category: KernelCategory?, lastTryAccepted: Boolean = false): KernelUnlockOutcome? = withContext(NonCancellable) {
+        mine?.unlock(code, category, warmsRecents = false, lastTryAccepted)
     }
 
     /** La croix, avant la garde : sortir, les clés s'effacent avant que la feuille ne parte. */

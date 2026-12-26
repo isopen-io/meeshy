@@ -4,11 +4,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -243,8 +245,10 @@ public class KernelVault(
     /**
      * `warmsRecents` : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se dire ouvert — le
      * pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
+     * `lastTryAccepted` : l'avertissement du dernier essai vient d'être accepté ; sans lui, cet essai-là ne part pas
+     * ([KernelUnlockOutcome.LastTry]).
      */
-    public suspend fun unlock(code: String, category: KernelCategory? = null, warmsRecents: Boolean = false): KernelUnlockOutcome {
+    public suspend fun unlock(code: String, category: KernelCategory? = null, warmsRecents: Boolean = false, lastTryAccepted: Boolean = false): KernelUnlockOutcome {
         val opaque = opaque ?: return KernelUnlockOutcome.Failed(KernelProblem.UNAVAILABLE)
         if (isAway) return KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
         return working {
@@ -256,8 +260,15 @@ public class KernelVault(
             var opened = false
             moveDoor(KernelVaultDoor.Checking, category)
             try {
-                val position = alertPosition()
-                val login = opaque.startLogin(code)
+                // L'état se relit pendant le calcul du code : une lecture par ouverture, et rien ne part avant sa réponse.
+                val (held, login) = coroutineScope {
+                    val reading = async(start = CoroutineStart.UNDISPATCHED) { heldBack(lastTryAccepted) }
+                    val login = opaque.startLogin(code)
+                    reading.await() to login
+                }
+                val position = if (held == null) alertPosition() else null
+                if (epoch != startedAt || isAway || !depositPins.isCurrent) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
+                if (held != null) return@working held
                 val started = service.unlockStart(target, login.request, session)
                 val done = opaque.finishLogin(code, login.state, started.loginResponse)
                     ?: return@working outcome(service.unlockAbort(started.loginId, position))
@@ -274,9 +285,10 @@ public class KernelVault(
                     }
                     if (epoch != startedAt) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
                 }
-                opened = publishIfInside(startedAt) { moveDoor(KernelVaultDoor.reading(1, 1), category) }
-                refresh()
-                if (ring.isOpen() && state.value.phase is KernelPhase.Locked) mutable.update { it.copy(phase = KernelPhase.Open) }
+                opened = publishIfInside(startedAt) {
+                    moveDoor(KernelVaultDoor.reading(1, 1), category)
+                    mutable.update(::afterRightCode)
+                }
                 KernelUnlockOutcome.Opened
             } catch (error: KernelServiceError) {
                 outcome(error)
@@ -290,6 +302,18 @@ public class KernelVault(
                 if (!opened) moveDoor(KernelVaultDoor.Closed, category)
             }
         }
+    }
+
+    /** L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais (#26547). */
+    private suspend fun heldBack(lastTryAccepted: Boolean): KernelUnlockOutcome? {
+        val isRead = reread()
+        return KernelPhases.heldBack(state.value, isRead, lastTryAccepted)
+    }
+
+    /** Un code juste a remis les essais à zéro : l'état lu juste avant l'envoi vaut toujours, rien ne se relit. */
+    private fun afterRightCode(state: KernelVaultState): KernelVaultState {
+        val status = state.status?.afterRightCode() ?: return state
+        return state.copy(status = status, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
     }
 
     /** Ce que l'alerte de cet essai portera : rien sans l'accord du propriétaire, et une position illisible n'arrête jamais un essai. */
@@ -325,9 +349,11 @@ public class KernelVault(
         return KernelUnlockOutcome.Failed(problem)
     }
 
-    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587) ; jamais sous un autre compte. */
+    /** La pause ou l'effacement qu'un refus vient de servir se montre même si la relecture échoue (#24587) ; jamais sous un autre compte. */
     private suspend fun outcome(error: KernelServiceError): KernelUnlockOutcome {
-        if (!reread() && depositPins.isCurrent) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
+        if (!reread() && depositPins.isCurrent) {
+            KernelPhases.served(error, ring.isOpen(), clock())?.let { served -> mutable.update { it.copy(phase = served) } }
+        }
         return when (error) {
             is KernelServiceError.WrongCode -> {
                 val failure = error.failure

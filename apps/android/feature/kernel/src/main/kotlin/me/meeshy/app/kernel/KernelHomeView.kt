@@ -84,7 +84,7 @@ internal data class KernelHomeKept(val state: KernelKeptState, val live: KernelL
 internal class KernelHomeActions(
     val decodeEverything: suspend () -> Unit,
     val read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?,
-    val unlockCategory: suspend (String, KernelCategory) -> KernelUnlockOutcome?,
+    val unlockCategory: suspend (KernelCodeTry, KernelCategory) -> KernelUnlockOutcome?,
     val delete: (List<KernelEntry>) -> Unit,
     val categoryEntered: (KernelCategory) -> Unit,
     val categoryLeft: (KernelCategory) -> Unit,
@@ -387,7 +387,7 @@ private fun CategoryContent(
             isWorking = facts.isWorking,
             createdWhileLeaving = false,
             creationUnconfirmed = false,
-            onUnlock = { code -> actions.unlockCategory(code, category) },
+            onUnlock = { attempt -> actions.unlockCategory(attempt, category) },
             onCancel = onBack,
             door = facts.door,
             category = category,

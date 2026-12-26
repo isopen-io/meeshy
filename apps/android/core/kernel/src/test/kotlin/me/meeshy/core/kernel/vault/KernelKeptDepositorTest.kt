@@ -214,7 +214,7 @@ class KernelKeptDepositorTest {
         val rig = closed()
         rig.device.pins.update { it.owing(KernelOwedWithdrawal("c", "it9")) }
 
-        rig.device.vault(isPanel = false).whenOpened(this, rig.gateway) { it.narrowKeys(emptySet()) }
+        rig.device.vault(isPanel = false).whenOpened(this) { it.narrowKeys(emptySet()) }
 
         assertThat(rig.owed).isEmpty()
     }

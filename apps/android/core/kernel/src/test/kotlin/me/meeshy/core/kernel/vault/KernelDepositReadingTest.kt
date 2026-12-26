@@ -384,7 +384,7 @@ class KernelDepositReadingTest {
     fun `la feuille d'ajout convertit aussi, avec les cles d'avant leur reduction`() = runTest {
         val gateway = ready()
         gateway.deposit("VIDEO", photo)
-        KernelDepositDevice(this, gateway).vault(isPanel = false).whenOpened(this, gateway) { it.narrowKeys(setOf(image)) }
+        KernelDepositDevice(this, gateway).vault(isPanel = false).whenOpened(this) { it.narrowKeys(setOf(image)) }
         assertThat(gateway.items.single().isConverted).isTrue()
     }
 

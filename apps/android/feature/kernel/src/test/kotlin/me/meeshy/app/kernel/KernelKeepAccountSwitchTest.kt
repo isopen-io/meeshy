@@ -213,10 +213,10 @@ class KernelKeepAccountSwitchTest {
     @Test
     fun `l'ecran du Kernel dont l'etat revient apres le changement de compte se relit pour le second, et l'epingle du premier reste`() = runBlocking<Unit> {
         val served = DepositKeepGateway(gateway).apply { statusHold = CompletableDeferred() }
-        val (held, pin) = pinned(served)
-        val reads = served.statuses.get()
+        // L'écran a sa passerelle à lui : la lecture attendue est la sienne, jamais celle d'un autre hôte du compte.
+        val (held, pin) = pinned(DepositKeepGateway(gateway))
         val screen = KernelViewModel(served, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), held.pins, held.account)
-        until { served.statuses.get() > reads }
+        until { served.statuses.get() > 0 }
 
         assertThePinStays(served, held, pin, checkNotNull(served.statusHold))
 
