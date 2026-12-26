@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.deposit.KernelAccountChanged
 import me.meeshy.core.kernel.deposit.KernelCodeReason
 import me.meeshy.core.kernel.deposit.KernelDepositBox
 import me.meeshy.core.kernel.deposit.KernelDepositDecision
@@ -661,15 +663,16 @@ class KernelDepositFlowTest {
         val pins = pinned()
         val account = FakeKeepAccount()
         val before = pins.of("me").read()
-        val reading = appScope.launch { KernelDepositRouter(gateway, pins, account, SilentStateEvents, { 1_000 }, appScope).read("me") }
+        val router = KernelDepositRouter(gateway, pins, account, SilentStateEvents, { 1_000 }, appScope)
+        val reading = appScope.async { runCatching { router.read("me") } }
         until { gateway.statuses.get() == 1 }
 
         account.state.value = "elle"
         gateway.vaultId = "f".repeat(24)
         gateway.requiresCode = true
         gateway.statusGate?.complete(Unit)
-        reading.join()
 
+        assertThat(reading.await().exceptionOrNull()).isInstanceOf(KernelAccountChanged::class.java)
         assertThat(pins.of("me").read()).isEqualTo(before)
     }
 
