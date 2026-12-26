@@ -26,6 +26,7 @@ const ar = {
   'sendSheet.state.failed': 'فشل',
   'sendSheet.state.retry': 'إعادة المحاولة',
   'sendSheet.state.waitingNetwork': 'في انتظار الشبكة',
+  'sendSheet.shareAgain': 'الملف جاهز: اضغط على «مشاركة» مرة أخرى',
   'sendSheet.failure.download': 'تعذّر الحصول على الملف',
   'sendSheet.failure.refused': 'تم رفض الإرسال',
   'sendSheet.duration.title': 'يختفي بعد',

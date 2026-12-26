@@ -26,6 +26,7 @@ const en = {
   'sendSheet.state.failed': 'Failed',
   'sendSheet.state.retry': 'Try again',
   'sendSheet.state.waitingNetwork': 'Waiting for network',
+  'sendSheet.shareAgain': 'The file is ready: tap “Share” again',
   'sendSheet.failure.download': 'Couldn’t get the file',
   'sendSheet.failure.refused': 'The send was declined',
   'sendSheet.duration.title': 'Disappears after',

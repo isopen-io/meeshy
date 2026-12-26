@@ -35,6 +35,7 @@ const fr = {
   'sendSheet.state.failed': 'Échec',
   'sendSheet.state.retry': 'Réessayer',
   'sendSheet.state.waitingNetwork': 'En attente de réseau',
+  'sendSheet.shareAgain': 'Le fichier est prêt : touchez de nouveau « Partager »',
   'sendSheet.failure.download': 'Impossible de récupérer le fichier',
   'sendSheet.failure.refused': 'L’envoi a été refusé',
   'sendSheet.duration.title': 'Disparaît après',

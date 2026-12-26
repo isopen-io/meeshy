@@ -26,7 +26,6 @@ import { readDefaultMessageCardFormat } from '@/lib/export/message-card-format';
 import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { openPollResults } from '@/lib/polls/poll-results-store';
 import { stickerAddable } from '@/lib/stickers/received';
 import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
@@ -54,7 +53,7 @@ import { useDeviceTranslationCapability } from '@/lib/device-translation/use-dev
 import { menuViewerRegistered, messageActionsOf, webRepliesToMessage, webSendsHere, type ActionScope } from './message-action-scope';
 import { contentExitOf, exitOffers } from './content-exit';
 import { doubleTapReactable } from './double-tap';
-import { admitForward, forwardRefusalOf, forwardRequestOf, type ForwardRefusal } from './forward';
+import { admitForward, forwardRefusalOf, type ForwardRefusal } from './forward';
 import { useLongPress, type LongPressAnchor } from './long-press';
 import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { PIECE_ATTRIBUTE, pieceIdAt, soleSaveablePieceOf, targetedPieceOf } from './message-piece';
@@ -66,6 +65,7 @@ import { editOffered } from './message-edit';
 import { useDoubleTap, type DoubleTap } from './use-double-tap';
 import { SELECTION_CAP, copyTextOf, orderedIds, selectionReducer, type SelectionState } from './selection';
 import { useMessageDelete } from './use-message-delete';
+import { useMessageExits } from './use-message-exits';
 import { useMessagePin, type MessagePinEntry } from './use-message-pin';
 import { useMessageReport } from './use-message-report';
 import { useMessageStar, type MessageStarEntry } from './use-message-star';
@@ -310,11 +310,6 @@ export function useMessageMenu(params: {
   const starEntryOf = useMessageStar({ enabled: registered, announce });
   const starOf = useCallback((messageId: string): MessageStarEntry | null => starEntryOf(messageOf(messageId)), [starEntryOf, messageOf]);
 
-  /** « AJOUTER AU KERNEL » (#26055) — le message entier, ou `null`. */
-  const keepOf = useCallback(
-    (messageId: string) => kernelOffer.messages()?.messageKeepOf({ client, transport, conversationId, scope, messageOf, failedOf, readerLanguages: shownLanguages }, announce, messageId) ?? null,
-    [client, transport, conversationId, scope, messageOf, failedOf, shownLanguages, announce],
-  );
   /** Le texte SERVI d'UN message, `displayLanguage` inséré au rang 0 du
    * Prisme (D-14, un SEUL résolveur — jamais une seconde loi ici). */
   const servedOf = useCallback(
@@ -332,6 +327,8 @@ export function useMessageMenu(params: {
     },
     [messageOf, displayLanguages, shownLanguages],
   );
+  const exits = useMessageExits({ client, transport, conversationId, scope, messageOf, failedOf, readerLanguages: shownLanguages, announce, onPieceAction, textOf: useCallback((id: string) => servedOf(id)?.text, [servedOf]), sourceEncrypted });
+  const { keepOf } = exits;
   /** Le sticker qu'on peut construire de ce message (#22985) — jamais dans une conversation chiffrée de bout en bout. */
   const buildSubjectOf = useCallback(
     (message: Message) =>
@@ -708,7 +705,7 @@ export function useMessageMenu(params: {
           announce(translate(currentInterfaceLanguage(), FORWARD_REFUSAL_KEY[refusal ?? 'unavailable']));
           return;
         }
-        openSendSheet(forwardRequestOf({ conversationId, messages: [message], now, sourceEncrypted: sourceEncrypted() }));
+        exits.send([message], now);
         return;
       }
       if (id === 'select') {
@@ -736,15 +733,8 @@ export function useMessageMenu(params: {
         );
         return;
       }
-      if (id === 'keep' && !kernelOffer.keepsPieceOnly()) return keepOf(messageId)?.();
-      /* « ENREGISTRER » (#10599) — la pièce unique, par la porte du menu d'une
-         pièce (`pieceSave`) : une seule écriture du téléchargement. */
-      if (id === 'save' || id === 'keep') {
-        const message = messageOf(messageId);
-        const sole = message === undefined ? null : soleSaveablePieceOf(message, Date.now());
-        if (sole !== null) onPieceAction(messageId, sole.id, id === 'keep' ? 'pieceKeep' : 'pieceSave');
-        return;
-      }
+      if (id === 'keep') return exits.keepGestureOf(messageId)?.();
+      if (id === 'save') return exits.onSolePiece(messageId, 'pieceSave')?.();
       if (id === 'export' || id === 'exportQuick' || id === 'exportDiscussion') {
         const message = messageOf(messageId);
         if (message === undefined || !imageableOf(menuContextOf(message))) return;
@@ -756,7 +746,7 @@ export function useMessageMenu(params: {
       // `translate` ne passe jamais ici — `MessageMenu` l'intercepte en
       // interne et bascule sur son sous-menu (`onPickLanguage`).
     },
-    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf, keepOf],
+    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf, exits.keepGestureOf, exits.onSolePiece, exits.send],
   );
 
   /** Le tap d'une rangée EN MODE SÉLECTION — bascule la coche ; le 101ᵉ id
@@ -827,9 +817,9 @@ export function useMessageMenu(params: {
         return;
       }
       setSelection(null);
-      openSendSheet(forwardRequestOf({ conversationId, messages: candidates, now, sourceEncrypted: sourceEncrypted() }));
+      exits.send(candidates, now);
     },
-    [selection, messageOf, announce, conversationId, sourceEncrypted, forwardCandidatesOf],
+    [selection, messageOf, announce, exits.send, forwardCandidatesOf],
   );
 
   /**

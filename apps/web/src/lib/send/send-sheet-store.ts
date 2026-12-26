@@ -1,7 +1,8 @@
 import type { ShareDestination } from '@/lib/api/social-events-v2-types';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import type { NoticeKey } from '@/lib/media/save-piece';
+import type { Message } from '@/lib/api/types';
+import type { NoticeKey, SavableMedia } from '@/lib/media/save-piece';
 
 import type { SendPayload } from './send-sheet-plan';
 
@@ -18,6 +19,15 @@ import type { SendPayload } from './send-sheet-plan';
  * « Transférer » pour un message, « Envoyer » pour le reste (#21307).
  */
 export type SendSheetIntent = 'forward' | 'share';
+
+/** Le message ou sa pièce : la feuille en tire « Partager » hors de Meeshy et « Enregistrer » (`source-exits.ts`). */
+export type SendSheetSource = {
+  readonly message?: Message;
+  /** La pièce choisie : elle seule sort, sans le texte du message. */
+  readonly piece?: SavableMedia;
+  /** Le texte que la bulle AFFICHE, dans la langue choisie par le lecteur. */
+  readonly text?: string | undefined;
+};
 
 export type SendSheetRequest = {
   readonly payload: SendPayload;
@@ -47,6 +57,10 @@ export type SendSheetRequest = {
    * ce geste à la place de la feuille du système sur le lien, puis se ferme.
    */
   readonly shareOut?: () => void;
+  /** Ce qui part d'un message (#25346). Absent d'une sélection : la feuille partage alors son propre texte. */
+  readonly source?: SendSheetSource;
+  /** « Ajouter au Kernel » (#26192), posé par l'entrée qui l'offre déjà à son menu : même offre, même geste. */
+  readonly keep?: { readonly label: string; readonly run: () => void } | undefined;
 };
 
 export type SendSheetState = {

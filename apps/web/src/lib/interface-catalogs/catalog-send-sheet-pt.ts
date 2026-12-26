@@ -26,6 +26,7 @@ const pt = {
   'sendSheet.state.failed': 'Falhou',
   'sendSheet.state.retry': 'Tentar novamente',
   'sendSheet.state.waitingNetwork': 'Aguardando rede',
+  'sendSheet.shareAgain': 'O arquivo está pronto: toque em “Compartilhar” de novo',
   'sendSheet.failure.download': 'Não foi possível obter o arquivo',
   'sendSheet.failure.refused': 'O envio foi recusado',
   'sendSheet.duration.title': 'Desaparece após',

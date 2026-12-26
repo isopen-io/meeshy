@@ -191,10 +191,30 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     act(() => {
       item.click();
     });
-    /* La vue d'envoi porte aussi « Enregistrer » quand la page l'offre (#21307). */
+    /* La vue d'envoi porte aussi « Enregistrer » (#21307) et « Partager » (#25346) quand la page l'offre : elle les tire de la pièce. */
     const sent = sendSheetStore.getState().request;
     expect(sent).toMatchObject(forward);
-    expect(typeof sent?.save).toBe('function');
+    expect(sent?.source).toEqual({ piece: items[0]! });
+    expect(sent?.keep).toBe(undefined);
+  });
+
+  test('la feuille « Envoyer » ouverte d’ici offre « Ajouter au Kernel » comme le rail (#26192)', async () => {
+    const { isOffered } = kernelOffer;
+    kernelOffer.isOffered = () => true;
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const items = photos(['a']);
+      const forward: SendSheetRequest = {
+        intent: 'forward',
+        payload: { kind: 'attachment', conversationId: 'c-a', messageId: 'm-a', attachmentId: 'a', mime: 'image/jpeg', previewUrl: '/uploads/a.jpg', exit: { id: 'm-a', pieces: [{ id: 'a', mimeType: 'image/jpeg' }] } },
+      };
+      mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, { ...ALL, share: true }, () => {}, forward) });
+      await settle();
+      act(() => dialog().querySelector<HTMLElement>('[data-viewer-action="share"]')!.click());
+      expect(sendSheetStore.getState().request?.keep?.label).toBe('Ajouter au Kernel');
+    } finally {
+      kernelOffer.isOffered = isOffered;
+    }
   });
 
   test('« Imager » d’un média nu (#13881) : la baguette du rail, après Envoyer, lance la composition de l’hôte', async () => {

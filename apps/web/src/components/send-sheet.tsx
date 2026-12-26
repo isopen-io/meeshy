@@ -11,9 +11,11 @@ import type { SendQueue } from '@/lib/send/send-queue';
 import { sendQueue } from '@/lib/send/send-queue-instance';
 import { MAX_SEND_CAPTION, planSend, publishOffered, targetKeyOf, type PublishFormat, type SendGrouping, type SendPayload, type SendTarget } from '@/lib/send/send-sheet-plan';
 import { failedKeysOf, pendingKeysOf, queuedKeysOf, type SendRun, type SendRunState, type SendSheetPorts } from '@/lib/send/send-sheet-run';
+import { browserFileDeliveryHost, type FileDeliveryHost } from '@/lib/media/file-delivery-host';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { shareDestinationOf } from '@/lib/send/share-destination';
 import { sharePlanOf } from '@/lib/send/share-entry';
+import { sourceExits, type ShareOutOutcome } from '@/lib/send/source-exits';
 import { studioSeedOfShare } from '@/lib/share-incoming/compose-from-share';
 import { offerStudioSeedOf } from '@/lib/stories/studio-seed';
 import { portailDuNavigateur } from '@/lib/view/invitation';
@@ -62,6 +64,8 @@ const NOTICE_MS = 2500;
 export type SendSheetPlatform = {
   readonly share?: (data: ShareData) => Promise<void>;
   readonly copy?: (text: string) => Promise<void>;
+  /** La feuille du système avec un FICHIER (#25346). */
+  readonly files?: Pick<FileDeliveryHost, 'canShareFiles' | 'shareFiles'>;
 };
 
 /** Le portail des invitations (#9023) : `navigator.share`, sinon le pont `MeeshyShare` de la coque Android ; la copie avec son repli. */
@@ -70,6 +74,7 @@ function browserPlatform(): SendSheetPlatform {
   return {
     ...(share === undefined ? {} : { share: (data: ShareData) => share({ title: data.title ?? '', text: data.text ?? '', url: data.url ?? '' }) }),
     ...(copier === undefined ? {} : { copy: copier }),
+    files: browserFileDeliveryHost(),
   };
 }
 
@@ -175,6 +180,7 @@ export function SendSheet({
   const [labels, setLabels] = useState<Readonly<Record<string, string>>>({});
   const [planError, setPlanError] = useState<MessageRef | null>(null);
   const [notice, setNotice] = useState('');
+  const [sharingOut, setSharingOut] = useState(false);
   const counted = useRef(false);
   const launched = useRef(false);
 
@@ -300,20 +306,36 @@ export function SendSheet({
       () => undefined,
     );
   };
-  const shareOut = (): void => {
-    if (request.shareOut !== undefined) {
-      request.shareOut();
-      frame.current?.dismiss();
-      return;
-    }
-    if (host.share !== undefined) {
-      void host.share(url === undefined ? {} : { url }).then(() => reportShared('native_sheet'), () => undefined);
-      return;
-    }
-    if (url !== undefined) copy(url, 'sendSheet.linkCopied', 'copy_link');
+  const systemShare = (data: ShareData): void => void host.share?.(data).then(() => reportShared('native_sheet'), () => undefined);
+  /* CE QUI PART D'UN MESSAGE (#25346) : le texte affiché, ou le fichier et sa légende. */
+  const exits = useMemo(() => (request.source === undefined ? null : sourceExits(request.source, { share: host.share, files: host.files ?? {} })), [request, host]);
+  const text = copyableTextOf(payload, plan.kept);
+  const leave = async (sharing: () => Promise<ShareOutOutcome>): Promise<void> => {
+    setSharingOut(true);
+    const outcome = await sharing().catch(() => 'failed' as const);
+    setSharingOut(false);
+    if (outcome === 'again') setNotice(say('sendSheet.shareAgain'));
+    if (outcome === 'offline') setNotice(translate(language, 'media.viewer.offline'));
+    if (outcome === 'failed') setNotice(say('sendSheet.failure.download'));
   };
+  const shareOut = ((): (() => void) | null => {
+    const composed = request.shareOut;
+    if (composed !== undefined) {
+      return () => {
+        composed();
+        frame.current?.dismiss();
+      };
+    }
+    if (exits !== null) {
+      const sharing = exits.shareOut;
+      return sharing === null ? null : () => void leave(sharing);
+    }
+    if (url !== undefined) return () => (host.share === undefined ? copy(url, 'sendSheet.linkCopied', 'copy_link') : systemShare({ url }));
+    if (request.moreOptions !== undefined) return () => systemShare({});
+    return text === '' || host.share === undefined ? null : () => systemShare({ text });
+  })();
 
-  const saving = request.save;
+  const saving = request.save ?? exits?.save ?? undefined;
   const saveMedia =
     saving === undefined
       ? undefined
@@ -337,10 +359,22 @@ export function SendSheet({
     const list: ActionButton[] = [];
     /* « PARTAGER » EN TÊTE (#21307, directive porteur du 2026-12-02) : le seul
        chemin hors Meeshy, plein et bien visible ; à côté, l'enregistrement et la copie. */
-    if (plan.actions.includes('share-out') && (url !== undefined || request.moreOptions !== undefined || request.shareOut !== undefined)) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, prominent: true });
+    if (plan.actions.includes('share-out') && shareOut !== null) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, busy: sharingOut, prominent: true });
+    /* « AJOUTER AU KERNEL » (#26192) : la feuille se ferme, puis celle du Kernel s'ouvre — la place et le geste de l'iPhone. */
+    const { keep } = request;
+    if (keep !== undefined && plan.flame === null && !plan.blurInherited) {
+      list.push({
+        id: 'keep',
+        label: keep.label,
+        glyph: 'keep',
+        onPress: () => {
+          onClose();
+          keep.run();
+        },
+      });
+    }
     if (saveMedia !== undefined && plan.actions.includes('save')) list.push({ id: 'save', label: say('sendSheet.action.save'), glyph: 'save', onPress: saveMedia });
     if (composeSeed !== null) list.push({ id: 'studio', label: say('sendSheet.compose'), glyph: 'studio', onPress: compose });
-    const text = copyableTextOf(payload, plan.kept);
     if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
     if (plan.actions.includes('copy-link') && url !== undefined && host.copy !== undefined) list.push({ id: 'copy-link', label: say('sendSheet.copyLink'), glyph: 'copy', onPress: () => copy(url, 'sendSheet.linkCopied', 'copy_link') });
     return list;

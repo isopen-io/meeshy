@@ -143,11 +143,11 @@ function useComposePiece(page: MediaViewerPage, announce: (key: NoticeKey) => vo
   };
 }
 
-const sendOf = (page: MediaViewerPage): (() => void) | undefined => {
+const sendOf = (page: MediaViewerPage, { label, run }: ReturnType<typeof useKeepPiece>): (() => void) | undefined => {
   const { share } = page;
   if (!page.offers.share || share === undefined) return undefined;
-  /* La vue d'envoi porte aussi l'enregistrement (#21307) quand la page le permet. */
-  return () => openSendSheet(page.offers.save ? { ...share, save: () => savePiece(page.attachment) } : share);
+  /* La vue d'envoi porte aussi l'enregistrement (#21307), « Partager » (#25346) et le Kernel (#26192) quand la page les permet. */
+  return () => openSendSheet(page.offers.save ? { ...share, source: { piece: page.attachment }, keep: run === undefined ? undefined : { label, run } } : share);
 };
 
 /** Ce que le rail a REPLIÉ sur un plateau court — jamais ce qu'il rend encore. */
@@ -285,7 +285,7 @@ function ActionRail({
       action: 'share',
       label: share === undefined ? '' : sendVerbOf(language, share),
       glyph: <GlyphSvg glyph={forwards ? THREAD_MENU_GLYPHS.arrowBendUpRight : FEED_GLYPHS.paperPlaneTilt} size={GLYPH_SIZE.lg} />,
-      onPress: sendOf(page),
+      onPress: sendOf(page, keep),
     },
     /* LA BAGUETTE IMAGE LA PIÈCE (#16333) : le message et sa pièce, ou le média
        nu, en carte image. Repliée sur un plateau court, elle garde dans le

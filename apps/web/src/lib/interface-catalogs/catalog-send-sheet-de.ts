@@ -26,6 +26,7 @@ const de = {
   'sendSheet.state.failed': 'Fehlgeschlagen',
   'sendSheet.state.retry': 'Erneut versuchen',
   'sendSheet.state.waitingNetwork': 'Warten auf Netzwerk',
+  'sendSheet.shareAgain': 'Die Datei ist bereit: Tippe erneut auf „Teilen“',
   'sendSheet.failure.download': 'Die Datei konnte nicht abgerufen werden',
   'sendSheet.failure.refused': 'Das Senden wurde abgelehnt',
   'sendSheet.duration.title': 'Verschwindet nach',
