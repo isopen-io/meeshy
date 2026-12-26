@@ -144,6 +144,21 @@ describe('un message se fige avec ses fichiers (#26055)', () => {
     expect(await prepare(source({ messageType: 'poll' }))).toBe('generic');
   });
 
+  for (const [label, change] of [
+    ['une photo dont la pièce n’est plus là', { messageType: 'image' }],
+    ['une épingle sans lieu', { messageType: 'location', attachments: [{ ...attachment('pin'), mimeType: 'application/x-location' }] }],
+    ['un lieu sans sa fiche', { messageType: 'location' }],
+    ['un sticker dont rien ne dit l’image', { messageType: 'sticker', sticker: { stickerId: 's1' } }],
+  ] as readonly (readonly [string, Readonly<Record<string, unknown>>])[]) {
+    test(`${label}, sans un mot à côté : rien ne se garde, plutôt qu’une copie vide`, async () => {
+      expect(await prepare(source({ content: ' ', ...change }))).toBe('kept:gone');
+    });
+  }
+
+  test('sa pièce retirée, une photo qui avait une légende garde ce que le fil montre encore', async () => {
+    expect(bodyOf(ready(await prepare(source({ messageType: 'image', content: 'La plage' })))).text?.content).toBe('La plage');
+  });
+
   test('ce que l’écran montre déjà d’un sondage ne se redemande pas', async () => {
     const readPoll = async (): Promise<never> => Promise.reject(new Error('redemandé'));
     expect(bodyOf(ready(await prepare(source({ messageType: 'poll' }, { poll, readPoll })))).poll?.question).toBe('On mange où ?');

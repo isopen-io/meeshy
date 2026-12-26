@@ -45,6 +45,10 @@ async function withPoll(source: KernelKeptSource, signal: AbortSignal): Promise<
   return typeof read === 'string' ? read : { ...source, poll: read };
 }
 
+/** Ni texte, ni pièce, ni lieu, ni sondage, ni sticker : pour le fil aussi, ce message n'existe plus (`attachment:deleted`). */
+const isBare = ({ text, pieces, place, poll, sticker = {} }: KeptBodyDraft): boolean =>
+  text === undefined && pieces.length === 0 && place === undefined && poll === undefined && Object.keys(sticker).length === 0;
+
 type Pictures = { readonly files: readonly KeptFile[]; readonly portrait: Bytes | undefined };
 
 const placed = (draft: KeptBodyDraft, { files, portrait }: Pictures, withPreviews: boolean): KernelKeptMessageBody => {
@@ -91,6 +95,7 @@ export async function prepareKept(source: KernelKeptSource, read: KeptReaders, s
   const whole = await withPoll(source, signal);
   if (typeof whole === 'string') return whole;
   const { body: draft, media } = composeKept(whole);
+  if (isBare(draft)) return 'kept:gone';
   const address = participantAvatarOf(source.message.sender);
   const portrait = address === undefined ? undefined : await read.portrait(address);
   const files = await readAll(media, read.file, signal);
