@@ -110,6 +110,8 @@ class KernelKeepToasts @Inject constructor(
 
     private val offered = KernelRetryToast(toasts, appScope)
 
+    override fun adding() = toasts.show(context.getString(R.string.kernel_keep_adding), FeedbackToastKind.INFO)
+
     override fun kept(items: List<KernelIncoming>) {
         val message = items.singleOrNull()
             ?.let { context.getString(R.string.kernel_keep_done, context.getString(categoryTitleRes(it.category))) }

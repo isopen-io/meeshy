@@ -163,7 +163,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
     val flow = remember(viewModel) {
         KernelFlowActions(
             create = viewModel::create,
-            unlock = { code -> viewModel.unlock(code, null) },
+            unlock = { attempt -> viewModel.unlock(attempt.code, null, attempt.lastTryAccepted) },
             destroy = viewModel::destroy,
             createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
@@ -182,7 +182,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             isWorking = state.isWorking,
             createdWhileLeaving = state.createdWhileLeaving,
             creationUnconfirmed = state.creationUnconfirmed,
-            onUnlock = { code -> viewModel.unlock(code, stage.category) },
+            onUnlock = { attempt -> viewModel.unlock(attempt.code, stage.category, attempt.lastTryAccepted) },
             onCancel = leave,
             door = state.door,
             category = stage.category,

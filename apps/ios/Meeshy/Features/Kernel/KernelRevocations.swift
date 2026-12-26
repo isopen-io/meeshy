@@ -92,3 +92,40 @@ extension KernelVaultModel {
         for await working in $isWorking.values where !working { return }
     }
 }
+
+/// Les sessions serveur d'UN Kernel, à fermer : chacune se révoque une fois, sous une tâche d'arrière-plan bornée.
+@MainActor
+final class KernelSessionCloser {
+    nonisolated deinit {}
+    private let service: any KernelServiceProviding
+    private let backgroundTasks: any BackgroundTaskScheduling
+    private let revocations: KernelRevocations
+    /// Celles dont la révocation est partie ou attend son tour.
+    private var closing: Set<String> = []
+
+    init(service: any KernelServiceProviding, backgroundTasks: any BackgroundTaskScheduling, revocations: KernelRevocations) {
+        self.service = service
+        self.backgroundTasks = backgroundTasks
+        self.revocations = revocations
+    }
+
+    func isClosing(_ token: String) -> Bool { closing.contains(token) }
+
+    /// Une fois fini l'essai qui se sert de la session, ou passée `limit`. `last` : ce qui se fait encore sous cette session.
+    /// La déconnexion écourte l'attente (`KernelRevocations`).
+    func close(_ token: String, after verification: Task<Void, Never>? = nil, atMost limit: Duration = .seconds(15),
+               last: (@MainActor () async -> Void)? = nil) -> Task<Void, Never> {
+        let patience = KernelPatience()
+        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.lock")
+        closing.insert(token)
+        let revocation = Task {
+            await last?()
+            if let verification { await patience.wait(for: verification, atMost: limit) }
+            await service.lock(session: token)
+            closing.remove(token)
+            lease.end()
+        }
+        revocations.follow(revocation, waitingWith: patience)
+        return revocation
+    }
+}
