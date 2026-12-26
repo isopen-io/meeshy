@@ -9,9 +9,9 @@
  *
  * ## La PORTÉE, et sa raison
  *
- * Deux fichiers : `socketio/CallEventsHandler.ts` et `services/CallService.ts`
- * — les deux seuls qui DÉCIDENT, pour un transport, qu'une fin classée `missed`
- * doit prévenir. Le reste du dépôt compare un statut à `missed` pour d'autres
+ * `socketio/CallEventsHandler.ts`, ses modules d'événements et
+ * `services/CallService.ts` — les seuls qui DÉCIDENT, pour un transport, qu'une
+ * fin classée `missed` doit prévenir. Le reste du dépôt compare un statut à `missed` pour d'autres
  * questions parfaitement légitimes (composer un résumé d'appel, filtrer un
  * journal, rendre une liste), et les faire entrer ici rendrait le cliquet
  * bruyant sans rien garder de plus.
@@ -36,8 +36,14 @@ import * as path from 'path';
 
 const SRC = path.resolve(__dirname, '../../..');
 
-/** Les fichiers qui décident, pour un transport : le découpage du gestionnaire (#26465) garde ses modules dans la portée. */
-const PORTEE = ['socketio/CallEventsHandler.ts', 'socketio/call-end-event.ts', 'socketio/call-leave-events.ts', 'services/CallService.ts'] as const;
+/** Le gestionnaire d'appel et TOUS ses modules d'événements (#26465), relevés sur le disque : un module de plus y entre seul. */
+const MODULES_D_EVENEMENTS = fs
+  .readdirSync(path.join(SRC, 'socketio'))
+  .filter((nom) => /^call-[a-z-]+-events?\.ts$/.test(nom))
+  .map((nom) => `socketio/${nom}`);
+
+/** Les fichiers qui décident, pour un transport. */
+const PORTEE: readonly string[] = ['socketio/CallEventsHandler.ts', 'services/CallService.ts', ...MODULES_D_EVENEMENTS];
 
 const DECISION = /===\s*(?:'missed'|"missed"|CallStatus\.missed)/;
 /** Une comparaison qui cite aussi `'ended'` teste la TERMINALITÉ, pas la décision. */
@@ -56,9 +62,12 @@ const decisionsEcritesDansLaPortee = (): readonly string[] =>
 
 describe('la décision « fin `missed` ⇒ notification » a un site UNIQUE (#23583)', () => {
   it('le balayage lit bien les fichiers de la portée', () => {
-    for (const relatif of PORTEE) {
-      expect(fs.readFileSync(path.join(SRC, relatif), 'utf8').length).toBeGreaterThan(10_000);
-    }
+    const lus = PORTEE.map((relatif) => fs.readFileSync(path.join(SRC, relatif), 'utf8'));
+    expect(lus.join('').length).toBeGreaterThan(250_000);
+    // Chaque écoute du gestionnaire vit dans un module de la portée : un module oublié rougit ici, pas en silence.
+    const importes = [...(lus[0] ?? '').matchAll(/from '\.\/(call-[a-z-]+-events?)'/g)].map(([, nom]) => `socketio/${nom}.ts`);
+    expect(importes).toContain('socketio/call-disconnect-event.ts');
+    expect(importes.filter((relatif) => !PORTEE.includes(relatif))).toEqual([]);
   });
 
   it('les trois comparaisons de TERMINALITÉ subsistent, et elles sont distinguées', () => {
