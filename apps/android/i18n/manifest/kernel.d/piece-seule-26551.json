@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        { "androidName": "kernel_kept_goes_pieceOnly", "status": "android-only" }
+      ]
+    }
+  }
+}
