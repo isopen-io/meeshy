@@ -9,7 +9,10 @@ import './standing-language';
 
 const story = { id: 'story-1', originalLanguage: 'es', languages: [] };
 const target = { kind: 'post', id: 'story-1' } as const;
-const judged = (chosen: string | undefined) => choiceJudgeStore.getState().judge(story, chosen);
+const judged = (chosen: string | undefined) => {
+  const { judge } = choiceJudgeStore.getState();
+  return judge(story, chosen);
+};
 
 describe('la règle branchée sur les écrans ouverts avant tout geste (#26433)', () => {
   beforeEach(() => translationRequestStore.bind('u1'));
