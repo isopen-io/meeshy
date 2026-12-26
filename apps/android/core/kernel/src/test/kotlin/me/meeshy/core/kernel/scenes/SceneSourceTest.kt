@@ -135,6 +135,41 @@ class SceneSourceTest {
     }
 
     @Test
+    fun `un serveur sans la route n'est pas une panne, il se retient, et une reponse le fait oublier`() = runTest {
+        val memory = InMemorySceneLibraryMemory()
+        val scenes = FakeScenes().apply { SceneKind.entries.forEach { failures[it] = SceneLibraryAbsent } }
+        fun source() = SceneSource(scenes, SceneMediaCache(), owner = { "me" }, memory = memory)
+        val source = source()
+        assertThat(source.state.value.isServed).isTrue()
+
+        source.show(SceneKind.entries)
+
+        assertThat(source.state.value.isServed).isFalse()
+        assertThat(source.state.value.phase).isNotInstanceOf(ScenePhase.Failed::class.java)
+        val reopened = source()
+        assertThat(reopened.state.value.isServed).isFalse()
+
+        scenes.failures.clear()
+        reopened.show(SceneKind.entries)
+
+        assertThat(reopened.state.value.isServed).isTrue()
+        assertThat(memory.isAbsent()).isFalse()
+    }
+
+    @Test
+    fun `une panne n'apprend rien du serveur`() = runTest {
+        listOf(IOException("réseau"), KernelServiceError.Unavailable, KernelServiceError.Server(500)).forEach { failure ->
+            val memory = InMemorySceneLibraryMemory()
+            val source = SceneSource(FakeScenes().apply { failures[SceneKind.REEL] = failure }, SceneMediaCache(), owner = { "me" }, memory = memory)
+
+            source.show(listOf(SceneKind.REEL))
+
+            assertThat(source.state.value.isServed).isTrue()
+            assertThat(memory.isAbsent()).isFalse()
+        }
+    }
+
+    @Test
     fun `un genre en echec n'empeche pas les autres d'etre servis`() = runTest {
         val scenes = FakeScenes().apply {
             pages[SceneKind.STORY to null] = ScenePage(listOf(story1), null)

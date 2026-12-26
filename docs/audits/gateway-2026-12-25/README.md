@@ -17,9 +17,9 @@ Aucune réécriture n'est nécessaire. Les corrections se font une par une, sans
 | Gravité | Corrigées | En partie | À faire | Total |
 |---|---:|---:|---:|---:|
 | critique | 13 | 0 | 1 | 14 |
-| majeur | 86 | 9 | 1 | 96 |
-| mineur | 55 | 10 | 7 | 72 |
-| **Total** | **154** | **19** | **9** | **182** |
+| majeur | 87 | 8 | 1 | 96 |
+| mineur | 62 | 10 | 0 | 72 |
+| **Total** | **162** | **18** | **2** | **182** |
 
 Les plus visibles pour une personne qui utilise Meeshy :
 
@@ -35,7 +35,7 @@ Mesures avant et après : `mesures.md`.
 
 ## Ce qui reste, dans l'ordre
 
-11 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 17 mineures. Les critiques d'abord :
+10 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 10 mineures. Les critiques d'abord :
 
 - [social-2](fiches/social.md) (#10021) : Une étape de purge d'un compte supprimé qui échoue n'est jamais rejouée
 

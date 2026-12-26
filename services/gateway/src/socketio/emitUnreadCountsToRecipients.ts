@@ -1,4 +1,4 @@
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';

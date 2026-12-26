@@ -66,8 +66,10 @@ internal class ComposerFilesState(
     sceneSource: SceneSource? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    var chosen by mutableStateOf(ComposerFilesFilter.RECENTS)
-        private set
+    private var picked by mutableStateOf(ComposerFilesFilter.RECENTS)
+
+    /** La puce montrée : celle qu'on a touchée, ou Récents quand le serveur ne la sert pas (iOS `MeeshySpaceFilter.shown`). */
+    val chosen: ComposerFilesFilter get() = picked.takeIf { offers(it) } ?: ComposerFilesFilter.RECENTS
     private var files by mutableStateOf<List<ShareableFile>>(emptyList())
     private var isRead by mutableStateOf(false)
 
@@ -97,8 +99,10 @@ internal class ComposerFilesState(
     /** Un invité ne cherche pas dans ses conversations : ces puces n'existent pas pour lui. */
     val filters: List<ComposerFilesFilter> get() = ComposerFilesFilter.entries.filter { filter ->
         val isMember = source?.searchesConversations == true
-        (!filter.isServed || isMember) && (filter.scenes.isEmpty() || (isMember && scenes != null))
+        (!filter.isServed || isMember) && (filter.scenes.isEmpty() || (isMember && offers(filter)))
     }
+
+    private fun offers(filter: ComposerFilesFilter): Boolean = filter.scenes.isEmpty() || scenes?.isServed == true
 
     /** Ce que la puce choisie demande au serveur ; `null` pour une puce que l'appareil sert seul. */
     val ask: SharedMediaAsk? by derivedStateOf { SharedMediaAsk.of(chosen, searches.text(TAB)) }
@@ -129,7 +133,7 @@ internal class ComposerFilesState(
     }
 
     fun choose(filter: ComposerFilesFilter) {
-        chosen = filter
+        picked = filter
     }
 
     /** Récents les contient tous : chercher partout y mène, le texte gardé. */

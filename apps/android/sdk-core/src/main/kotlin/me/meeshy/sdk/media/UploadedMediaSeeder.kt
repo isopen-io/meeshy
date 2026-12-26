@@ -20,7 +20,8 @@ import javax.inject.Singleton
  *
  * Les images, les sons et les vidéos s'adoptent ; un document, non. Un fichier dont le serveur annonce une autre
  * taille que celle envoyée n'est pas adopté : le serveur l'a réécrit (métadonnées retirées, image recompressée, piste
- * extraite), et ce sont SES octets que les lectures doivent servir. Une adoption qui échoue ne fait jamais échouer
+ * extraite), et ce sont SES octets que les lectures doivent servir. Une pièce sortie du Kernel n'y entre jamais (#24584).
+ * Une adoption qui échoue ne fait jamais échouer
  * l'envoi : la première lecture repasse alors par le réseau, comme avant.
  */
 @Singleton
@@ -34,6 +35,7 @@ public class UploadedMediaSeeder internal constructor(
 
     /** Adopte les octets [sent] comme la ressource de [uploaded] : une image, un son ou une vidéo gardé tel quel. */
     public suspend fun seed(sent: MediaUploadItem, uploaded: UploadedMedia) {
+        if (sent.memoryOnly) return
         val category = categoryOf(uploaded.mimeType) ?: return
         val length = sent.sizeBytes
         if (length <= 0L || uploaded.fileSize != length) return

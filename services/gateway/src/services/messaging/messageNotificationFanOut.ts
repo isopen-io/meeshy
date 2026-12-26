@@ -34,7 +34,7 @@ import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFa
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
 import { listeningRegularRecipients } from './listeningRegularRecipients';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 
 

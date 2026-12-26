@@ -19,7 +19,7 @@ import {
   resolveParticipantDisplayName
 } from '@meeshy/shared/utils/participant-helpers';
 import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control.js';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { isConversationClosed } from './messaging/conversationWriteAdmission.js';
 import { assertValidObjectId } from '../utils/object-id.js';
 import { notePairInteraction } from './relations/pairInteractionRecorder.js';

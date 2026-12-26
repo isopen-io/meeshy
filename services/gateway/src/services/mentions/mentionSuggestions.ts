@@ -39,7 +39,7 @@ import { unsetOrNull } from '../../utils/prisma-unset';
 import { readByIds } from '../../utils/read-by-ids';
 import { jetonRecherche } from '../../utils/search-tokens';
 import { conversationMentionScope, SALON_COMMUNITY_SELECT, scopeIsClosed, type MentionableScope } from './mentionableScope';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { readerAdmittedToConversation } from '../conversations/conversationReaderAdmission';
 import { keepDiscoverable } from '../profile-discoverability';
 import { getBlockRelatedUserIds } from '../../utils/blocking';

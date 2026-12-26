@@ -48,6 +48,9 @@ public data class KernelKeptState(
 public sealed interface KernelKeepOutcome {
     public data class Kept(val id: String) : KernelKeepOutcome
 
+    /** Un signet désigne déjà cette publication ou cette communauté : rien n'est parti (#26059). */
+    public data object AlreadyKept : KernelKeepOutcome
+
     /** Le portillon a refusé ; le message n'est pas gardé. Un dépôt non validé peut rester scellé sur la passerelle (#21490). */
     public data class Refused(val refusal: KernelKeptRefusal) : KernelKeepOutcome
 

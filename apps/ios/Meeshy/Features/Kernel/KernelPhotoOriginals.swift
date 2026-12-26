@@ -5,6 +5,7 @@ extension KernelIncoming {
     nonisolated func coming(from asset: RecentMediaAsset) -> KernelIncoming {
         var incoming = self
         incoming.photoAssetId = asset.assetId
+        incoming.piece = asset.assetId
         return incoming
     }
 }

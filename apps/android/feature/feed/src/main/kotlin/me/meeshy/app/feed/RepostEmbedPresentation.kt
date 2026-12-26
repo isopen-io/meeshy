@@ -8,7 +8,7 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.FeedReelKind
-import me.meeshy.sdk.model.PublicationKernelKeep
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
@@ -84,8 +84,8 @@ data class RepostEmbedPresentation(
     val expiresAtIso: String? = null,
     /** L'original du post cité quand lui-même est une republication (iOS `originalRepostOfId`). */
     val originalRepostOfId: String? = null,
-    /** Ce que la publication citée laisse entrer dans le Kernel du lecteur (#24654). */
-    val kernelKeep: PublicationKernelKeep? = null,
+    /** Le lien que la galerie de la publication citée garde au Kernel (#26059). */
+    val kernelMark: KernelLinkMark? = null,
 )
 
 /** Ce que la bande d'un réel republié montre et jouera (iOS `ReelRepostEmbedCell.reelKind`) : la vidéo, sinon l'audio, sinon l'image. */
@@ -118,9 +118,8 @@ object RepostEmbedBuilder {
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
         nowEpochMillis: Long = System.currentTimeMillis(),
-        viewerId: String? = null,
     ): RepostEmbedPresentation? {
-        val quoted = build(post.repostOf, preferences, mediaBaseUrl, nowEpochMillis, viewerId) ?: return unavailable(post)
+        val quoted = build(post.repostOf, preferences, mediaBaseUrl, nowEpochMillis) ?: return unavailable(post)
         return if (quoted.isStory) quoted.copy(storyItem = post.toStoryItem()) else quoted
     }
 
@@ -157,16 +156,16 @@ object RepostEmbedBuilder {
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
         nowEpochMillis: Long = System.currentTimeMillis(),
-        viewerId: String? = null,
     ): RepostEmbedPresentation? {
         repost ?: return null
         val expired = !repost.type.equals("story", ignoreCase = true) &&
             repost.expiresAt?.let(::isoToEpochMillisOrNull)?.let { it <= nowEpochMillis } == true
         val mediaCount = repost.media?.size ?: 0
+        val content = repost.displayContent(preferences)
         return RepostEmbedPresentation(
             id = repost.id,
             isUnavailable = expired,
-            kernelKeep = if (expired) null else PublicationKernelKeep.of(repost, viewerId) { resolveFeedMediaUrl(it, mediaBaseUrl) },
+            kernelMark = if (expired) null else KernelLinkMark.of(repost, shown = content),
             authorId = repost.author?.id?.takeIf { it.isNotBlank() },
             authorUsername = repost.author?.username?.takeIf { it.isNotBlank() },
             authorName = authorLabel(repost),
@@ -174,7 +173,7 @@ object RepostEmbedBuilder {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { resolveFeedMediaUrl(it, mediaBaseUrl) },
             createdAtIso = repost.createdAt,
-            content = repost.displayContent(preferences),
+            content = content,
             previewImageUrl = repost.media
                 ?.firstOrNull()
                 ?.let { it.thumbnailUrl ?: it.fileUrl }

@@ -5,6 +5,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -123,6 +125,63 @@ class KernelConfirmGatesTest {
         compose.onNodeWithText("Create a password").performClick()
         compose.waitForIdle()
         assertThat(asked).isEqualTo(1)
+    }
+
+    @Test
+    fun `an account known to have no password is led to create one without being asked for it`() {
+        var asked = 0
+        compose.setContent {
+            MeeshyTheme {
+                KernelDestroyConfirm(
+                    isWorking = false,
+                    problem = null,
+                    onDestroy = { true },
+                    onCreatePassword = { asked++ },
+                    onClose = {},
+                    accountHasPassword = { false },
+                )
+            }
+        }
+
+        assertThat(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes()).isEmpty()
+        assertThat(compose.onAllNodesWithText("Destroy my Kernel").fetchSemanticsNodes()).isEmpty()
+        compose.onNodeWithText("Create a password").performClick()
+        assertThat(asked).isEqualTo(1)
+    }
+
+    @Test
+    fun `once the missing password is created, the destruction asks for it`() {
+        var hasPassword: Boolean? = null
+        val window = object : WindowInfo {
+            override var isWindowFocused by mutableStateOf(true)
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                MeeshyTheme {
+                    KernelDestroyConfirm(
+                        isWorking = false,
+                        problem = KernelProblem.PASSWORD_NOT_SET,
+                        onDestroy = { false },
+                        onCreatePassword = { window.isWindowFocused = false },
+                        onClose = {},
+                        accountHasPassword = { hasPassword },
+                    )
+                }
+            }
+        }
+        typeWord("delete")
+        typePassword("anything")
+        compose.onNodeWithText("Destroy my Kernel").performClick()
+        compose.onNodeWithText("Create a password").performClick()
+        compose.waitForIdle()
+
+        hasPassword = true
+        window.isWindowFocused = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Create a password").assertDoesNotExist()
+        compose.onNodeWithText("has no password yet", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Destroy my Kernel").assertExists()
     }
 
     @Test

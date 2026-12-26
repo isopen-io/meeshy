@@ -103,7 +103,7 @@ async function buildApp(monde: ReturnType<typeof world>) {
   const app = Fastify();
   registerNearbyRoutes(
     app,
-    { user: monde.user, $runCommandRaw: monde.runCommandRaw, post: { findMany: monde.postFindMany } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,
+    { user: monde.user, $runCommandRaw: monde.runCommandRaw, post: { findMany: monde.postFindMany, aggregateRaw: jest.fn(async () => []) } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,
     auth(VIEWER),
   );
   await app.ready();

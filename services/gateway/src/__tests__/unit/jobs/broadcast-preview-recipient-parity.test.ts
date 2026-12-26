@@ -41,6 +41,7 @@ jest.mock('../../../services/admin/broadcast-translation.service', () => ({
 import { broadcastRoutes } from '../../../routes/admin/broadcasts';
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import { matchesWhere, type MongoDoc, type WhereShape } from '../../../services/posts/__tests__/helpers/mongoWhereMatcher';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 /** `BroadcastIdParamSchema` exige un ObjectId — la route refuse toute autre forme en 400. */
 const BROADCAST_ID = '6581000000000000000065b1';
@@ -126,7 +127,7 @@ async function adressesEcrites(prisma: ReturnType<typeof makePrisma>): Promise<s
       return { success: true };
     }),
   };
-  await new BroadcastSenderJob(prisma as never, emailService as never).execute(BROADCAST_ID);
+  await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, emailService as never).execute(BROADCAST_ID);
   return sent.sort();
 }
 

@@ -1,7 +1,6 @@
 package me.meeshy.ui.component.viewer
 
 import me.meeshy.ui.component.kernel.LocalKernelKeep
-import me.meeshy.core.kernel.keep.KernelKeepSource
 import androidx.compose.runtime.CompositionLocalProvider
 import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.keep.KernelKeepRequest
@@ -26,6 +25,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.GalleryAttribution
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.SocialMediaGallery
 import me.meeshy.ui.component.video.VIDEO_SCRUB_TRACK_TAG
 import me.meeshy.ui.theme.MeeshyPalette
@@ -139,20 +139,23 @@ class MeeshyMediaViewerTest {
     private class RecordingKeep(available: Boolean = true) : KernelKeeping {
         override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
         override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
-        val kept = mutableListOf<List<String>>()
-        override fun keep(requests: List<KernelKeepRequest>) { kept += requests.map { it.url } }
+        override val servesKept: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
+        val marked = mutableListOf<KernelLinkMark>()
+        override fun keep(requests: List<KernelKeepRequest>) = error("une publication ne se copie jamais")
+        override fun keep(mark: KernelLinkMark) { marked += mark }
     }
 
     @Test
-    fun `le menu garde la page dans le Kernel juste apres Enregistrer puis ferme, et rien sans demande`() {
+    fun `le menu garde le lien de la publication dans le Kernel puis ferme`() {
         val keeping = RecordingKeep()
+        val post = KernelLinkMark.publication("p", "POST", "Ana", null)!!
         var closed = 0
         compose.setContent {
             MeeshyTheme {
                 CompositionLocalProvider(LocalKernelKeep provides keeping) {
                     MediaViewerContent(
                         gallery = gallery, initialIndex = 0, accent = MeeshyPalette.White, onDismiss = { closed++ },
-                        kernelKeep = { page -> KernelKeepRequest(page.url.orEmpty(), KernelKeepSource.PUBLICATION) },
+                        kernelMark = { page -> post.takeIf { page.postMediaId != null } },
                     )
                 }
             }
@@ -160,12 +163,12 @@ class MeeshyMediaViewerTest {
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Add to Kernel").performClick()
         compose.waitForIdle()
-        assertThat(keeping.kept).containsExactly(listOf("https://m/a"))
+        assertThat(keeping.marked).containsExactly(post)
         assertThat(closed).isEqualTo(1)
     }
 
     @Test
-    fun `une page que la publication retient n offre pas le Kernel`() {
+    fun `une page sans lien de publication n offre pas le Kernel`() {
         compose.setContent {
             MeeshyTheme {
                 CompositionLocalProvider(LocalKernelKeep provides RecordingKeep()) {

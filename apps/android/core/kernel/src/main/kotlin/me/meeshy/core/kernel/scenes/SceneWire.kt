@@ -39,9 +39,6 @@ public data class SceneMedia(
         /** La première ligne du texte de la publication (écran P4) ; absente d'une copie ou d'une passerelle plus ancienne. */
         val excerpt: String? = null,
     )
-
-    /** Les fichiers ne sont pas mon œuvre : le Kernel ne les prend pas. */
-    public val copiesAnotherOnesWork: Boolean get() = origin.copiesEphemeralSource == true
 }
 
 /** Une page d'un genre, et le curseur de la suivante (`null` : c'est la dernière). */

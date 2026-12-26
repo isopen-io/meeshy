@@ -1,4 +1,5 @@
 import CryptoKit
+import SwiftUI
 import XCTest
 @testable import Meeshy
 @testable import MeeshySDK
@@ -23,6 +24,40 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(bench.ring.keys.keys.sorted(), open)
         let served = await bench.gateway.pairs
         XCTAssertEqual(bench.pin?.keys, served.mapValues(\.publicKey))
+    }
+
+    /// L'ajout sans code est coupé : l'ouverture n'offre rien. Annoncé coffre ouvert, il reçoit ses clés sans rouvrir.
+    func test_theFeatureIsOff_theOpeningOffersNoKey_untilItIsAnnounced() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel()
+        await bench.service.serveStatus(try bench.status(available: false))
+        await model.refresh()
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        await bench.settled()
+        let quiet = await bench.gateway.calls
+        XCTAssertEqual(quiet, [])
+
+        await bench.service.serveStatus(try bench.status())
+        await model.refresh()
+        await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier, dès l'annonce")
+        let calls = await bench.gateway.calls
+        XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
+    }
+
+    /// Aucun état n'a pu se lire, comme après une création sur un réseau faible : les paires partent quand même, une seule fois.
+    func test_theVaultOpensBeforeItsStatusIsRead_offersItsKeysOnce() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel()
+        await bench.service.failStatusReads()
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier")
+        await bench.service.failStatusReads(false)
+        await model.refresh()
+        await bench.settled()
+        let calls = await bench.gateway.calls
+        XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
     }
 
     func test_theRouteFails_theOpeningAndTheKeepSucceed() async throws {
@@ -108,6 +143,20 @@ final class KernelDepositVaultTests: XCTestCase {
         await bench.settled()
 
         XCTAssertEqual(bench.pin?.keys.count, Self.folders.count)
+        let calls = await bench.gateway.calls
+        XCTAssertEqual(calls, [])
+    }
+
+    /// Ce que le trousseau refuse d'écrire ne vaut pas : le code se demande, et aucune autre paire ne part.
+    func test_aPinTheKeychainRefuses_asksForTheCode_andOffersNoKey() async throws {
+        let bench = KernelDepositBench()
+        bench.pins.keychain.refusesWrites = true
+
+        let model = try await bench.open(keys: [try bench.pair(.image).pair])
+        await bench.settled()
+
+        XCTAssertEqual(bench.pin?.keys, [:])
+        XCTAssertTrue(model.asksCodeOnAdd)
         let calls = await bench.gateway.calls
         XCTAssertEqual(calls, [])
     }
@@ -238,6 +287,23 @@ final class KernelDepositVaultTests: XCTestCase {
         }
     }
 
+    /// La passe tient des clés de dossier : fermer le coffre la coupe, sans attendre la réponse en vol.
+    func test_closingTheVault_cutsTheConversionUnderWay() async throws {
+        let bench = KernelDepositBench()
+        let model = try await bench.open(keys: [try bench.pair(.image).pair])
+        await bench.gateway.holdPages()
+        let pass = try XCTUnwrap(bench.ring.convert())
+        await bench.until({ await bench.gateway.calls.contains(.unconverted(after: nil)) }, "la première page, demandée")
+        var isOver = false
+        let watch = Task { await pass.value; isOver = true }
+
+        await model.leave().value
+
+        await bench.until({ isOver }, "la fin de la passe")
+        await bench.gateway.holdPages(false)
+        await watch.value
+    }
+
     // MARK: - Retirer
 
     func test_unreadableDeposits_areRemovedInOneGesture() async throws {
@@ -279,7 +345,7 @@ final class KernelDepositVaultTests: XCTestCase {
         await bench.until({ await bench.gateway.calls.contains(.discard(["e1"])) }, "le retrait")
         await bench.until({ await bench.service.waiting(at: .items) == 2 }, "la relecture après le retrait")
         await bench.service.releaseOne(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertEqual(model.unreadableDeposits[.image], [])
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["lisible"])
@@ -300,6 +366,256 @@ final class KernelDepositVaultTests: XCTestCase {
 
         XCTAssertEqual(model.unreadableDeposits[.image]?.count, 1)
         XCTAssertEqual(model.removableDeposits(in: .image), [])
+    }
+
+    /// Un autre appareil a offert la clé du dossier IMAGE : elle n'est prouvée ici qu'au retour des clés.
+    private func openedBeforeItsKey(_ bench: KernelDepositBench, _ rows: (KernelDepositKey) throws -> [KernelItemRow]) async throws -> KernelVaultModel {
+        let elsewhere = try bench.pair(.image)
+        await bench.gateway.hold(elsewhere.pair)
+        await bench.gateway.holdKeys()
+        let model = try await bench.open()
+        await bench.service.serve(rows: try rows(elsewhere.key))
+        return model
+    }
+
+    /// Une liste lue avant que la clé du dossier soit prouvée ne juge rien : la relecture échoue, rien ne s'efface.
+    func test_theRereadFails_afterAKeyWasAdopted_nothingIsMarkedNorErased() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) { [try bench.row("recente", .image, .waiting($0))] }
+        await model.loadEntries(.image)
+        XCTAssertEqual(model.unreadableDeposits[.image]?.map(\.id), ["recente"])
+        await bench.service.failItems(of: .image, with: URLError(.notConnectedToInternet))
+        await bench.gateway.releaseKeys()
+        await bench.until({ bench.ring.keys["IMAGE"] != nil }, "la clé d'un autre appareil, prouvée")
+
+        await model.removeUnreadableDeposits(in: .image)
+        await bench.settled()
+
+        let calls = await bench.gateway.calls.filter { if case .key = $0 { false } else { true } }
+        XCTAssertEqual(calls, [])
+        let deleted = await bench.service.deleted
+        XCTAssertEqual(deleted, [])
+        XCTAssertNotNil(model.lastError)
+    }
+
+    func test_aKeyProvedAfterTheListing_relistsTheFolder() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) { [try bench.row("recente", .image, .waiting($0))] }
+        await model.loadEntries(.image)
+        XCTAssertEqual(model.entries[.image]?.count, 0)
+
+        await bench.gateway.releaseKeys()
+
+        await bench.until({ model.entries[.image]?.map(\.id) == ["recente"] }, "l'ajout, lisible")
+        XCTAssertEqual(model.unreadableDeposits[.image]?.count, 0)
+    }
+
+    func test_aKeyProvedDuringTheListing_isUsedByIt() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) { [try bench.row("recente", .image, .waiting($0))] }
+        await bench.service.hold(.items)
+        let listing = Task { await model.loadEntries(.image) }
+        await bench.service.untilWaiting(at: .items)
+
+        await bench.gateway.releaseKeys()
+        await bench.until({ bench.ring.keys["IMAGE"] != nil }, "la clé, prouvée")
+        await bench.service.release(.items)
+        _ = await listing.value
+
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["recente"])
+        XCTAssertEqual(model.unreadableDeposits[.image]?.count, 0)
+    }
+
+    /// Un autre appareil l'a dite illisible ; la clé d'ici l'ouvre juste avant l'effacement : elle reste.
+    func test_aRowThatOpensJustBeforeItsRemoval_isKept() async throws {
+        let bench = KernelDepositBench()
+        let model = try await openedBeforeItsKey(bench) {
+            [try bench.row("abimee", .image, .converted, manifestKey: KernelCrypto.randomKey()),
+             try bench.row("recente", .image, .waiting($0), isMarked: true)]
+        }
+        await bench.service.hold(.delete)
+        let removal = Task { await model.removeUnreadableDeposits(in: .image) }
+        await bench.service.untilWaiting(at: .delete)
+
+        await bench.gateway.releaseKeys()
+        await bench.until({ bench.ring.keys["IMAGE"] != nil }, "la clé, prouvée")
+        await bench.service.release(.delete)
+        await removal.value
+
+        let deleted = await bench.service.deleted
+        XCTAssertEqual(deleted, ["abimee"])
+        let calls = await bench.gateway.calls.filter { if case .key = $0 { false } else { true } }
+        XCTAssertEqual(calls, [])
+        XCTAssertNil(model.lastError)
+    }
+
+    // MARK: - Messages gardés
+
+    private static func texts(_ model: KernelVaultModel) -> [String?]? {
+        model.keptShelf.entries?.map {
+            if case .message(_, _, _, let excerpt, _, _, _) = $0.summary { excerpt } else { nil }
+        }
+    }
+
+    /// L'étagère lue avant que la clé du dossier soit prouvée ici.
+    private func shelfReadBeforeItsKey(_ bench: KernelDepositBench, messages: [String]) async throws -> KernelVaultModel {
+        let elsewhere = try await bench.foundMessagesElsewhere()
+        for id in messages { try await bench.keepMessage(id, for: elsewhere) }
+        let model = try await bench.open()
+        await model.openShelf()
+        return model
+    }
+
+    func test_messages_aKeyProvedAfterTheReading_rereadsThemFromTheStart() async throws {
+        let bench = KernelDepositBench(messagesByPage: 1)
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["m1", "m2"])
+        await model.readShelf(fromStart: false)
+        XCTAssertEqual(Self.texts(model), [nil, nil])
+
+        await bench.gateway.releaseKeys()
+
+        await bench.until({ Self.texts(model) == ["m2"] }, "la première page, lisible")
+        await model.readShelf(fromStart: false)
+        XCTAssertEqual(Self.texts(model), ["m2", "m1"])
+    }
+
+    func test_messages_aKeyProvedDuringTheReading_isUsedByIt() async throws {
+        let bench = KernelDepositBench()
+        let elsewhere = try await bench.foundMessagesElsewhere()
+        try await bench.keepMessage("m1", for: elsewhere)
+        let model = try await bench.open()
+        await bench.messages.whileListing { [gateway = bench.gateway] in
+            await gateway.releaseKeys()
+            await bench.until({ bench.ring.keys[KernelKept.folder] != nil }, "la clé, prouvée")
+        }
+
+        await model.openShelf()
+
+        XCTAssertEqual(Self.texts(model), ["m1"])
+        XCTAssertFalse(model.keptShelf.isReading)
+    }
+
+    func test_messages_aKeyProvedDuringTheNextPage_rereadsThemFromTheStart() async throws {
+        let bench = KernelDepositBench(messagesByPage: 1)
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["m1", "m2"])
+        await bench.messages.whileListing { [gateway = bench.gateway] in
+            await gateway.releaseKeys()
+            await bench.until({ bench.ring.keys[KernelKept.folder] != nil }, "la clé, prouvée")
+        }
+
+        await model.readShelf(fromStart: false)
+
+        XCTAssertEqual(Self.texts(model), ["m2"])
+        await model.readShelf(fromStart: false)
+        XCTAssertEqual(Self.texts(model), ["m2", "m1"])
+    }
+
+    /// La clé se prouve pendant la première page, qui se relit et finit sur la MÊME suite : une puce sans ligne la demande quand
+    /// même, jusqu'à pouvoir se dire vide.
+    func test_messages_aRereadOfTheSamePage_doesNotLeaveAChipWithoutLinesWaiting() async throws {
+        let bench = KernelDepositBench(messagesByPage: 1)
+        let elsewhere = try await bench.foundMessagesElsewhere()
+        for id in ["m1", "m2"] { try await bench.keepMessage(id, for: elsewhere) }
+        let model = try await bench.open()
+        await bench.messages.whileListing { [gateway = bench.gateway, messages = bench.messages] in
+            await gateway.releaseKeys()
+            await bench.until({ bench.ring.keys[KernelKept.folder] != nil }, "la clé, prouvée")
+            // La relecture dure assez pour que l'écran se redessine avant sa fin.
+            await messages.whileListing { try? await Task.sleep(for: .milliseconds(200)) }
+        }
+
+        let screen = RenderedScreen(KernelKeptShelfView(model: model, folder: .publications, emptySymbol: "link", empty: "vide") { _ in EmptyView() })
+        defer { screen.dismount() }
+
+        await bench.until({ model.keptShelf.isKnownEmpty(.publications) }, "tout est lu, la puce se dit vide")
+        XCTAssertEqual(Self.texts(model), ["m2", "m1"])
+    }
+
+    /// La relecture a échoué : la ligne se dit encore illisible, et s'ouvre avec la clé d'ici. Elle reste.
+    func test_messages_aLineThatOpensNow_isNotDeleted() async throws {
+        let bench = KernelDepositBench()
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["m1"])
+        let line = try XCTUnwrap(model.keptShelf.entries?.first)
+        await bench.messages.failLists()
+        await bench.gateway.releaseKeys()
+        await bench.until({ model.keptShelf.hasFailed }, "la relecture, ratée")
+        XCTAssertEqual(model.keptShelf.entries, [line])
+        await bench.messages.failLists(false)
+
+        await model.deleteKept(line)
+
+        let held = await bench.messages.rows.map(\.id)
+        XCTAssertEqual(held, ["m1"])
+        XCTAssertEqual(Self.texts(model), ["m1"])
+        XCTAssertNil(model.lastError)
+    }
+
+    func test_messages_aFailedReread_isTriedAgainFromTheStart() async throws {
+        let bench = KernelDepositBench()
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["m1"])
+        await bench.messages.failLists()
+        await bench.gateway.releaseKeys()
+        await bench.until({ model.keptShelf.hasFailed }, "la relecture, ratée")
+        await bench.messages.failLists(false)
+
+        await model.readShelf(fromStart: false)
+
+        XCTAssertEqual(Self.texts(model), ["m1"])
+    }
+
+    /// Sans la clé, l'appareil ne sait pas : la ligne se dit, elle ne se supprime pas d'ici.
+    func test_messages_aLineThisDeviceCannotJudge_isShown_butNotDeleted() async throws {
+        let bench = KernelDepositBench()
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["m1"])
+        let line = try XCTUnwrap(model.keptShelf.entries?.first)
+        XCTAssertFalse(model.canDeleteKept(line))
+
+        await model.deleteKept(line)
+
+        let held = await bench.messages.rows.map(\.id)
+        XCTAssertEqual(held, ["m1"])
+        XCTAssertEqual(model.keptShelf.entries, [line])
+    }
+
+    func test_messages_aLineItsKeyDoesNotOpen_isDeleted() async throws {
+        let bench = KernelDepositBench()
+        let stranger = try KernelDepositKey.generated(for: KernelKept.folder, in: bench.vault(), folderKey: KernelCrypto.randomKey(), box: bench.box).key
+        _ = try await bench.foundMessagesElsewhere()
+        try await bench.keepMessage("m1", for: stranger)
+        await bench.gateway.releaseKeys()
+        let model = try await bench.open()
+        await model.openShelf()
+        await bench.until({ bench.ring.keys[KernelKept.folder] != nil }, "la clé, prouvée")
+        await bench.settled()
+        let line = try XCTUnwrap(model.keptShelf.entries?.first)
+        XCTAssertTrue(model.canDeleteKept(line))
+
+        await model.deleteKept(line)
+
+        let held = await bench.messages.rows
+        XCTAssertEqual(held, [])
+        XCTAssertEqual(model.keptShelf.entries, [])
+        XCTAssertNil(model.lastError)
+    }
+
+    /// La relecture que la clé déclenche croise une suppression : la ligne supprimée ne revient pas.
+    func test_messages_aRereadDuringADeletion_doesNotBringTheLineBack() async throws {
+        let bench = KernelDepositBench()
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["m1"])
+        let master = try XCTUnwrap(model.masterKeyIfOpen)
+        let own = KernelKeptFolder(account: KernelDepositBench.account, key: try await KernelKeptFolder.ensureKey(
+            masterKey: master, session: "s", service: bench.messages, isInside: { true }), session: "s", service: bench.messages, isInside: { true })
+        _ = try await own.keep(try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message("avec le code")).draft, recheck: { nil })
+        await model.readShelf(fromStart: true)
+        XCTAssertEqual(Self.texts(model), ["avec le code", nil])
+        await bench.messages.whileDeleting { [gateway = bench.gateway] in
+            await gateway.releaseKeys()
+            await bench.until({ await Self.texts(model) == ["m1"] }, "la relecture, pendant la suppression")
+        }
+
+        await model.deleteKept(try XCTUnwrap(model.keptShelf.entries?.first))
+
+        XCTAssertEqual(Self.texts(model), ["m1"])
     }
 
     // MARK: - Régler
@@ -349,6 +665,69 @@ final class KernelDepositVaultTests: XCTestCase {
         await bench.service.serveStatus(try bench.status())
         await model.refresh()
         XCTAssertTrue(model.asksCodeOnAdd, "seule une ouverture relâche, sceau à l'appui")
+    }
+
+    /// L'état demandé sous un compte ne juge pas l'épingle du suivant, ni la sienne une fois ce compte parti.
+    func test_theAccountChangesWhileTheStatusIsRead_neitherPinMoves() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel(requiresCode: true, version: 1)
+        for (account, vaultId) in [(KernelDepositBench.account, "abcdef0123456789abcdef01"), ("compte-b", "bbbbbbbbbbbbbbbbbbbbbbbb")] {
+            var pin = KernelDepositPin()
+            pin.pin("cle-de-\(account)", of: "IMAGE", in: try bench.vault(vaultId))
+            try bench.pins.save(pin, for: account)
+        }
+        let accounts = [KernelDepositBench.account, "compte-b"]
+        let before = accounts.map(bench.pins.pin(for:))
+        await bench.service.hold(.status)
+        let reading = Task { await model.refresh() }
+        await bench.service.untilWaiting(at: .status)
+
+        bench.activeAccount = "compte-b"
+        await bench.service.release(.status)
+        _ = await reading.value
+
+        XCTAssertEqual(accounts.map(bench.pins.pin(for:)), before)
+        XCTAssertFalse(model.asksCodeOnAdd, "le réglage d'un compte ne vaut pas pour l'autre")
+        if case .failed = model.phase {} else { XCTFail("l'écran offre « Réessayer », il ne charge pas sans fin : \(model.phase)") }
+    }
+
+    /// « Indisponible » pour un compte ne se dit pas du suivant : l'écran offre « Réessayer », que cette réponse ôterait.
+    func test_theAccountChangesWhileTheStatusIsRead_anUnavailableKernelIsNotTheNextOne() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel()
+        await bench.service.failStatusReads(with: KernelServiceError.unavailable)
+        await bench.service.hold(.status)
+        let reading = Task { await model.refresh() }
+        await bench.service.untilWaiting(at: .status)
+
+        bench.activeAccount = "compte-b"
+        await bench.service.release(.status)
+        _ = await reading.value
+
+        if case .failed = model.phase {} else { XCTFail("l'écran offre « Réessayer » : \(model.phase)") }
+    }
+
+    /// La pause servie au premier compte ne se montre pas au second, arrivé pendant l'essai ou pendant la relecture qui le suit.
+    func test_theAccountChangesDuringARefusedCode_itsPauseIsNotShownToTheNext() async throws {
+        let moments: [(step: MockKernelService.Step, readingFails: Bool)] = [(.unlockFinish, true), (.status, false), (.status, true)]
+        for (step, readingFails) in moments {
+            let bench = KernelDepositBench()
+            let model = try bench.makeModel()
+            await model.refresh()
+            let before = model.phase
+            await bench.service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: Date().addingTimeInterval(3_600),
+                                                                           destroyed: false, attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
+            await bench.service.failStatusReads(readingFails)
+            await bench.service.hold(step)
+            let attempt = Task { await model.unlock(code: "code-du-kernel-1") }
+            await bench.service.untilWaiting(at: step)
+
+            bench.activeAccount = "compte-b"
+            await bench.service.release(step)
+            _ = await attempt.value
+
+            XCTAssertEqual(model.phase, before, "\(step), relecture en échec : \(readingFails)")
+        }
     }
 
     func test_aServerWithoutDeposits_offersNoSetting_andReceivesNothingNew() async throws {

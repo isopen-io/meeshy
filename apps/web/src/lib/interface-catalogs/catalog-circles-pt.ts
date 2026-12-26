@@ -143,7 +143,7 @@ const pt = {
   'talkie.send.offline': 'Offline: o walkie-talkie não pôde ser enviado.',
   'talkie.send.failed': 'O walkie-talkie não pôde ser enviado.',
   'talkie.send.micDenied': 'Permita o microfone para usar o walkie-talkie.',
-  'talkie.send.limit': 'Trinta segundos no máximo: a fala parou.',
+  'talkie.send.limit': 'Quinze segundos no máximo: sua voz saiu.',
   'talkie.header.badge.live': 'Ao vivo',
   'talkie.header.badge.relayed': 'Sem conexão',
   'talkie.header.badge.recorded': 'Gravado',

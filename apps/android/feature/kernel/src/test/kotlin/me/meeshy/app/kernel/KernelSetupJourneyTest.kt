@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelSetupFlow
 import me.meeshy.core.kernel.screen.KernelSetupStep
@@ -32,6 +33,7 @@ import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.After
 import org.junit.Rule
@@ -55,7 +57,12 @@ class KernelSetupJourneyTest {
         appScope.cancel()
     }
 
-    private fun show(gateway: HostGateway = HostGateway(), owner: KernelSetupOwner = KernelSetupOwner(), at: (KernelSetupFlow) -> KernelSetupFlow = { it }): KernelVault {
+    private fun show(
+        gateway: HostGateway = HostGateway(),
+        owner: KernelSetupOwner = KernelSetupOwner(),
+        keeping: KernelKeeping = KernelKeeping.Absent,
+        at: (KernelSetupFlow) -> KernelSetupFlow = { it },
+    ): KernelVault {
         val vault = KernelVault(gateway, HostOpaque(), appScope)
         vault.setup.update(at)
         val actions = KernelFlowActions(
@@ -68,7 +75,7 @@ class KernelSetupJourneyTest {
             leave = { left += 1 },
         )
         compose.setContent {
-            CompositionLocalProvider(LocalReduceMotion provides true, LocalKernelSetupOwner provides owner) {
+            CompositionLocalProvider(LocalReduceMotion provides true, LocalKernelSetupOwner provides owner, LocalKernelKeep provides keeping) {
                 val state by vault.state.collectAsState()
                 MeeshyTheme { KernelSetup(vault.setup, state, actions) }
             }
@@ -116,6 +123,23 @@ class KernelSetupJourneyTest {
         assertThat(shows("Force it and it self-destructs")).isTrue()
         tapText("Create my Kernel")
         assertThat(vault.step).isEqualTo(KernelSetupStep.CodeKind)
+    }
+
+    @Test
+    fun `the presentation names what the server keeps, and only that`() {
+        val keeping = KeptServing(false)
+        show(keeping = keeping) { it.continueIntro() }
+        val kept = listOf("Conversations", "Posts", "Communities")
+        assertThat(shows("Touch and hold a photo, video, sound or file")).isTrue()
+        assertThat(shows("Documents")).isTrue()
+        assertThat(kept.filter(::shows)).isEmpty()
+
+        keeping.servesKept.value = true
+        compose.waitForIdle()
+
+        assertThat(shows("Message or file: touch and hold. Post or community: menu.")).isTrue()
+        assertThat(shows("Documents")).isTrue()
+        assertThat(kept.filter(::shows)).isEqualTo(kept)
     }
 
     @Test
@@ -291,6 +315,15 @@ class KernelSetupJourneyTest {
         tapCode("735195")
         vault.waitForStep(KernelSetupStep.CategoryCode(KernelCategory.VIDEO))
         waitFor("The two codes don't match")
+    }
+
+    @Test
+    fun `Ready says how to add a message too, once the server keeps them`() {
+        show(keeping = KeptServing(true), at = ::toCreating)
+
+        waitFor("Your Kernel is ready")
+
+        assertThat(shows("Message or file: touch and hold. Post or community: menu.")).isTrue()
     }
 
     @Test

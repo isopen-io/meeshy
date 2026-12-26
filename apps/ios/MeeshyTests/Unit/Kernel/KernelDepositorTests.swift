@@ -117,4 +117,21 @@ final class KernelDepositorTests: XCTestCase {
 
         XCTAssertEqual(ready.gateway.tape + never.gateway.tape, [])
     }
+
+    /// Le trousseau refuse d'écrire : l'ancienne épingle ne sert plus, même avec un état récent, et rien de dû ne s'oublie.
+    func test_aPinTheKeychainRefuses_leadsToTheCode_andKeepsWhatIsDue() async throws {
+        let phone = try await readyPhone()
+        let before = await phone.depositor.decide(Self.batch)
+        XCTAssertTrue(isDeposit(before))
+        phone.pins.edit(KernelKeptVaultTests.account) { $0.owesWithdrawal(of: "message-1") }
+
+        phone.pins.keychain.refusesWrites = true
+        phone.pins.edit(KernelKeptVaultTests.account) { $0.owesWithdrawal(of: "message-2") }
+        let refused = await phone.depositor.decide(Self.batch)
+
+        XCTAssertEqual(refused, .code(.codeRequired))
+        XCTAssertEqual(phone.pin?.keys, [:])
+        XCTAssertEqual(phone.pin?.dueWithdrawals, ["message-1", "message-2"])
+        XCTAssertEqual(phone.gateway.tape, Self.status)
+    }
 }

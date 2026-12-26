@@ -120,6 +120,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             thumbnailUrls = gallery.thumbnailUrls,
             altTexts = gallery.altTexts,
             exportable = gallery.exportable,
+            keepable = gallery.keepable,
             secure = gallery.shieldsCapture,
             actions = galleryActions,
             onImageSaved = { result ->
@@ -138,6 +139,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     val saveMessageMedia = rememberSaveMessageMedia()
     val kernelKeep = LocalKernelKeep.current
     val kernelOffered = kernelKeepOffered()
+    val threadKeep = LocalChatKernelKeep.current
+    val keepsWhole = keepsWholeMessage(actionTarget?.messageId, kernelOffered, state)
     if (actionTarget != null) {
         val nowMillis = System.currentTimeMillis()
         val createdAtMillis = isoToEpochMillisOrNull(actionTarget.createdAtIso)
@@ -213,7 +216,11 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onThread = { actions.openReplyThread(actionTarget.messageId) },
             onSaveMedia = { saveMessageMedia(actionTarget) },
             offersKernel = kernelOffered,
-            onKeepInKernel = { actionTarget.onlyKernelKeepRequest(state.isEndToEnd)?.let { kernelKeep.keep(listOf(it)) } },
+            keepsWholeMessage = keepsWhole,
+            onKeepInKernel = {
+                val whole = if (keepsWhole) threadKeep?.source(actionTarget.messageId) else null
+                kernelKeep.keepMessage(whole, actionTarget.onlyKernelKeepRequest(state.isEndToEnd))
+            },
             onSharePiece = { pieceId -> actions.onFileAttachmentShare(actionTarget.messageId, pieceId) },
             onTranscription = { localRoute.open(MessageDetailRoute.Transcription(actionTarget.messageId)) },
             onReactions = { actions.openReactionDetails(actionTarget.messageId) },
@@ -238,8 +245,10 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     var fileViewer by remember { mutableStateOf<FileViewerRequest?>(null) }
     var hubContactSeeds by remember { mutableStateOf(emptyMap<String, ContactCardResolutionScope>()) }
+    var hubDocuments by remember { mutableStateOf(emptyMap<String, HubDocument>()) }
     val openHubFile: (ApiMessage, ApiMessageAttachment) -> Unit = { carrier, attachment ->
         hubContactSeeds = hubContactSeeds + (attachment.id to hubContactSeed(carrier, attachment))
+        hubDocuments = hubDocuments + (attachment.id to HubDocument(carrier, attachment.fileUrl))
         actions.onHubFileOpen(carrier.id, attachment)
     }
     val contactGate = LocalChatContactCardScope.current
@@ -247,7 +256,12 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         request = fileViewer,
         accent = accentColor,
         onOpenConversation = host.navigation.onOpenConversation,
-        onKeepInKernel = rememberDocumentKernelKeep(fileViewer, state) { fileViewer = null },
+        onKeepInKernel = rememberDocumentKernelKeep(
+            opened = fileViewer,
+            state = state,
+            hub = hubDocuments[fileViewer?.attachmentId],
+            gone = threadKeep?.gone ?: NOTHING_GONE,
+        ) { fileViewer = null },
     ) { fileViewer = null }
     FileAttachmentDownloadOverlay(
         download = state.fileDownload,
@@ -509,6 +523,12 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         val keepRequest = remember(kernelOffered, forward, state.messages, state.isEndToEnd) {
             if (kernelOffered) forward.kernelKeepRequest(state.messages, state.isEndToEnd, System.currentTimeMillis()) else null
         }
+        val keepsForwarded = keepsWholeMessage(forward.wholeMessageId, kernelOffered, state)
+        val keepForwarded = {
+            val whole = if (keepsForwarded) threadKeep?.source(forward.sourceMessageId) else null
+            actions.closeForward()
+            kernelKeep.keepMessage(whole, keepRequest)
+        }
         val discussionEnd = remember(forward, state.messages) { CardDiscussion.offeredEnd(forward, state.messages, System.currentTimeMillis()) }
         ModalBottomSheet(
             onDismissRequest = actions.closeForward,
@@ -525,7 +545,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onSend = actions.sendForward,
                     onDismiss = actions.closeForward,
                     onImageDiscussion = discussionEnd?.let { id -> { actions.closeForward(); discussionEndingAt = id } },
-                    onKeepInKernel = keepRequest?.let { request -> { actions.closeForward(); kernelKeep.keep(listOf(request)) } },
+                    onKeepInKernel = keepForwarded.takeIf { keepsForwarded || keepRequest != null },
                 ),
                 modifier = Modifier.navigationBarsPadding(),
             )

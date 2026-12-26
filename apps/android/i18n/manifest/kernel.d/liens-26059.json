@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "kernel.bookmark.folder", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.linkOnly", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.done", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.notKept", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.community.notKept", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.maybeKept", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.inProgress", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.unconfirmed", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.empty", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.community.empty", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.delete.question", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.community.delete.question", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.open", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.deleted", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.unavailable", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.community.unavailable", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.unreachable", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.bookmark.signedOut", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.kept.already", "status": "adopted" },
+        { "catalog": "app", "iosKey": "route.title.communities", "status": "adopted" },
+        { "catalog": "app", "iosKey": "route.title.community", "status": "adopted" },
+        { "catalog": "app", "iosKey": "content.kind.post", "status": "adopted" },
+        { "catalog": "app", "iosKey": "content.kind.reel", "status": "adopted" },
+        { "catalog": "app", "iosKey": "content.kind.story", "status": "adopted" },
+        { "catalog": "app", "iosKey": "content.kind.mood", "status": "adopted" }
+      ]
+    }
+  }
+}

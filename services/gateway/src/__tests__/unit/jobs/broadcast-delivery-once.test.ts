@@ -13,7 +13,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import { BroadcastInAppSenderJob } from '../../../jobs/broadcast-inapp-sender';
-import { closeInterruptedBroadcasts } from '../../../jobs/broadcast-lifecycle';
+import { takeOverInterruptedBroadcasts } from '../../../jobs/broadcast-lifecycle';
 import { BROADCAST_ID, broadcastRow, broadcastWorld, sleepingAccount } from '../../helpers/broadcast-world';
 
 const MINUTE = 60_000;
@@ -90,8 +90,13 @@ describe('le désabonnement est lu avant d’écrire', () => {
   });
 });
 
-describe('une diffusion interrompue', () => {
+describe('une diffusion interrompue, partie avant les reprises', () => {
   const later = (minutes: number) => new Date(Date.now() + minutes * MINUTE);
+  const closeInterruptedBroadcasts = async (prisma: never, now?: Date) => {
+    const { closed, resumed } = await takeOverInterruptedBroadcasts(prisma, now);
+    expect(resumed).toEqual([]);
+    return closed;
+  };
 
   it('un arrêt au 60e e-mail se dit dans l’état, avec le compte de ceux qui sont partis', async () => {
     const world = broadcastWorld({ accounts: people(120) });

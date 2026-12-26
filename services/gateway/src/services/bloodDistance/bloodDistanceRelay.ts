@@ -24,6 +24,7 @@ import { sameServedDistance } from '@meeshy/shared/utils/blood-distance';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { bloodPositionOpenTo, noteMapConsultations } from '../bloodLocation/bloodLocationMap';
 import type { BloodLocationDeps } from '../bloodLocation/bloodLocationTypes';
+import { safely } from '../deviceState/relayKit';
 import { bloodDistanceFormerPeersOf, bloodDistancePeersOf, judgeBloodDistancePair } from './bloodDistanceAccess';
 import { readBloodDistance, storeBloodDistance, withBloodDistanceLock, type BloodDistanceCache } from './bloodDistanceStore';
 
@@ -35,14 +36,6 @@ export type BloodDistanceDeps = {
 };
 
 const MINUTE_MS = 60_000;
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'état est déjà rangé */
-  }
-};
 
 const emitUpdated = (deps: BloodDistanceDeps, readerId: string, state: BloodDistanceState): void =>
   safely(() => deps.io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.BLOOD_DISTANCE_UPDATED, { userId: state.userId, state }));

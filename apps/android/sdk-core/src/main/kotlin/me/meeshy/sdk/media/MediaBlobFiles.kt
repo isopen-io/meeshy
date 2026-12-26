@@ -18,6 +18,8 @@ import java.security.MessageDigest
  * - Each file is bound to its `cmid` AND to the account that queued it (associated data, #13555): a file moved under
  *   another `cmid`, or opened for another account, does not open. A file sealed before the account was bound (`v1`,
  *   `cmid` only) still opens, so an upload queued by the previous build is not lost; its row's author guard still holds.
+ * - A piece taken out of the Kernel ([MediaUploadItem.memoryOnly], #24584) is sealed under its own domain: the mark is
+ *   authenticated with the octets, so no reader gets them back without it.
  * - A file is written beside its final name then renamed: a crash never leaves a half-written blob under a real name.
  */
 internal class MediaBlobFiles(
@@ -26,13 +28,17 @@ internal class MediaBlobFiles(
 ) {
     private val seal by lazy(LazyThreadSafetyMode.SYNCHRONIZED, seal)
 
+    /** What a sealed file gives back: its octets, and whether they may ever be written in the clear. */
+    class Held(val source: MediaUploadSource, val memoryOnly: Boolean)
+
     /** Seals [source] under [cmid] for [ownerId]'s account, replacing any previous blob for it. */
-    fun write(cmid: String, source: MediaUploadSource, ownerId: String?) {
+    fun write(cmid: String, source: MediaUploadSource, ownerId: String?, memoryOnly: Boolean = false) {
         directory.mkdirs()
         val target = fileOf(cmid)
         val part = File(directory, target.name + PART_SUFFIX)
         try {
-            seal.sealing(SyncedOutput(FileOutputStream(part)), associatedData(cmid, ownerId)).use { sealed ->
+            val associated = if (memoryOnly) memoryOnlyAssociatedData(cmid, ownerId) else associatedData(cmid, ownerId)
+            seal.sealing(SyncedOutput(FileOutputStream(part)), associated).use { sealed ->
                 source.open().use { input -> input.copyTo(sealed, COPY_BUFFER_BYTES) }
             }
             check(part.renameTo(target)) { "The sealed blob could not take its name" }
@@ -47,12 +53,18 @@ internal class MediaBlobFiles(
      * The plaintext of [cmid]'s blob for [ownerId]'s account, streamed; `null` when no file is held or it does not open
      * (lost key, altered, moved, another account's). Opening reads and authenticates the first segment.
      */
-    fun source(cmid: String, ownerId: String?): MediaUploadSource? {
+    fun source(cmid: String, ownerId: String?): MediaUploadSource? = held(cmid, ownerId)?.source
+
+    /** [source], with the mark its file was sealed under. */
+    fun held(cmid: String, ownerId: String?): Held? {
         val file = fileOf(cmid).takeIf { it.isFile } ?: return null
-        return listOf(associatedData(cmid, ownerId), legacyAssociatedData(cmid)).firstNotNullOfOrNull { associated ->
-            runCatching { seal.openSeekable(file, associated).use { it.size() } }.getOrNull()?.let { Sealed(file, associated, it) }
-        }
+        return listOf(associatedData(cmid, ownerId), legacyAssociatedData(cmid)).firstNotNullOfOrNull { sealedUnder(file, it) }
+            ?.let { Held(it, memoryOnly = false) }
+            ?: sealedUnder(file, memoryOnlyAssociatedData(cmid, ownerId))?.let { Held(it, memoryOnly = true) }
     }
+
+    private fun sealedUnder(file: File, associated: ByteArray): MediaUploadSource? =
+        runCatching { seal.openSeekable(file, associated).use { it.size() } }.getOrNull()?.let { Sealed(file, associated, it) }
 
     fun exists(cmid: String): Boolean = fileOf(cmid).isFile
 
@@ -112,9 +124,14 @@ internal class MediaBlobFiles(
         const val COPY_BUFFER_BYTES = 64 * 1024
         const val LEGACY_DOMAIN = "meeshy.media-blob.v1:"
         const val DOMAIN = "meeshy.media-blob.v2:"
+        const val MEMORY_ONLY_DOMAIN = "meeshy.media-blob.memory-only.v1:"
 
-        fun associatedData(cmid: String, ownerId: String?): ByteArray =
-            (DOMAIN + ownerId.orEmpty().length + ":" + ownerId.orEmpty() + ":" + cmid).toByteArray(Charsets.UTF_8)
+        fun associatedData(cmid: String, ownerId: String?): ByteArray = ownedData(DOMAIN, cmid, ownerId)
+
+        fun memoryOnlyAssociatedData(cmid: String, ownerId: String?): ByteArray = ownedData(MEMORY_ONLY_DOMAIN, cmid, ownerId)
+
+        fun ownedData(domain: String, cmid: String, ownerId: String?): ByteArray =
+            (domain + ownerId.orEmpty().length + ":" + ownerId.orEmpty() + ":" + cmid).toByteArray(Charsets.UTF_8)
 
         fun legacyAssociatedData(cmid: String): ByteArray = (LEGACY_DOMAIN + cmid).toByteArray(Charsets.UTF_8)
 

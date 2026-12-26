@@ -4,6 +4,7 @@
  * une page toute faite ne peut montrer ni un destinataire sauté, ni une
  * réservation prise deux fois.
  */
+import { withRawBroadcastWrites } from './broadcast-raw-writes';
 import { matchesMongoWhere, type MongoDocument } from './mongo-where';
 
 export const DAY_MS = 86_400_000;
@@ -18,7 +19,7 @@ const roundTrip = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function table(rows: MongoDocument[], options: { readonly touch?: boolean } = {}) {
   const found = (args: Args) => rows.filter((row) => matchesMongoWhere(row, args.where));
-  const write = (row: MongoDocument, data: MongoDocument) => Object.assign(row, data, options.touch ? { updatedAt: new Date() } : {});
+  const write = (row: MongoDocument, data: MongoDocument) => Object.assign(row, options.touch ? { updatedAt: new Date() } : {}, data);
   return {
     findUnique: async (args: Args) => { await roundTrip(); const row = found(args)[0]; return row ? { ...row } : null; },
     findMany: async (args: Args) => {
@@ -57,13 +58,13 @@ export function broadcastRow(over: MongoDocument = {}): MongoDocument {
   };
 }
 
-export function broadcastWorld(input: { readonly accounts?: MongoDocument[]; readonly broadcast?: MongoDocument; readonly preferences?: MongoDocument[] } = {}) {
+export function broadcastWorld(input: { readonly accounts?: MongoDocument[]; readonly broadcast?: MongoDocument; readonly preferences?: MongoDocument[]; readonly notifications?: MongoDocument[] } = {}) {
   const accounts = input.accounts ?? [];
   const broadcasts = [input.broadcast ?? broadcastRow()];
   const audits: MongoDocument[] = [];
-  const prisma = {
+  const prisma = withRawBroadcastWrites({
     user: table(accounts), adminBroadcast: table(broadcasts, { touch: true }),
-    userPreferences: table(input.preferences ?? []), adminAuditLog: table(audits),
-  };
+    userPreferences: table(input.preferences ?? []), adminAuditLog: table(audits), notification: table(input.notifications ?? []),
+  }, () => broadcasts);
   return { prisma, accounts, broadcasts, audits, broadcast: () => broadcasts[0] };
 }

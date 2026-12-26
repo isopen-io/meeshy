@@ -63,8 +63,14 @@ data class ApiMessageAttachment(
     val duration: Int? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
-    /** Author-authored accessibility description (`MessageAttachment.alt`, #6813). Bare pass-through, no Prisme translation. */
+    /** La description écrite par l'auteur (`MessageAttachment.alt`, #6813), dans sa langue d'origine. */
     val alt: String? = null,
+    /** La langue de [alt] (#12333) ; `null` : elle n'est pas déclarée. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val altLanguage: String? = null,
+    /** Les traductions de [alt], par langue (#12333). */
+    @Serializable(with = TolerantAltTranslationsSerializer::class)
+    val altTranslations: Map<String, ApiAltTranslation>? = null,
     /**
      * Blob du Prisme Linguistique : un worker peut l'écrire à moitié pendant
      * l'enrichissement, une entrée malformée vaut `null` et ne coûte pas la pièce.
@@ -171,6 +177,15 @@ internal object TolerantAttachmentTranscriptionSerializer :
 internal object TolerantAttachmentTranslationsSerializer :
     KSerializer<Map<String, ApiAttachmentTranslation>?> by TolerantSerializer(
         MapSerializer(String.serializer(), ApiAttachmentTranslation.serializer()),
+    )
+
+/** Une traduction de la description d'une pièce ; `text` manque quand le worker l'a écrite à moitié. */
+@Serializable
+data class ApiAltTranslation(val text: String? = null)
+
+internal object TolerantAltTranslationsSerializer :
+    KSerializer<Map<String, ApiAltTranslation>?> by TolerantSerializer(
+        MapSerializer(String.serializer(), ApiAltTranslation.serializer()),
     )
 
 internal object TolerantReactionSummarySerializer :

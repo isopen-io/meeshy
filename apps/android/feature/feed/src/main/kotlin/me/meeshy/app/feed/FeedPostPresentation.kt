@@ -7,7 +7,7 @@ import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.theme.authorAccentHex
 import me.meeshy.sdk.theme.storyAccentHex
 import me.meeshy.sdk.model.ApiPost
-import me.meeshy.sdk.model.PublicationKernelKeep
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.commentsClosed
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.MosaicLayoutMode
@@ -153,9 +153,9 @@ data class FeedPostPresentation(
     val commentsClosed: Boolean = false,
     /** Le rôle de plateforme du LECTEUR : la modération (MODERATOR, ADMIN, BIGBOSS) ferme les commentaires d'autrui. */
     val viewerRole: String? = null,
-    /** Ce que le post laisse entrer dans le Kernel de CE lecteur (#24654) ; `null` : la scène d'un autre, ou aucun média. */
-    val kernelKeep: PublicationKernelKeep? = null,
-    /** La garde du RENDU (#22821) : la coche de l'auteur, ou l'offre faite aux autres. */
+    /** Le lien que « Ajouter au Kernel » garde du post (#26059) ; `null` : pas encore envoyé, il n'a pas d'adresse. */
+    val kernelMark: KernelLinkMark? = null,
+    /** La coche de l'auteur, « Autoriser à garder dans le Kernel » (#22821). */
     val keeping: FeedPostKeeping? = null,
 ) {
     /**
@@ -232,7 +232,7 @@ object FeedPostBuilder {
             post.mentions.orEmpty().filter { it.display.isPubliclyVisible && it.username.isNotBlank() }.map { Triple(it.username, it.userId, it.displayName) }
         val composedReel = if (isReel) post.toStoryItem().takeIf { it.storyEffects.composesScene() } else null
         val support = CommentCardReading.support(post, content, preferences)
-        val repostEmbed = RepostEmbedBuilder.forPost(post, preferences, mediaBaseUrl, viewerId = currentUserId)
+        val repostEmbed = RepostEmbedBuilder.forPost(post, preferences, mediaBaseUrl)
         return FeedPostPresentation(
             id = post.id,
             authorId = post.author?.id,
@@ -282,8 +282,7 @@ object FeedPostBuilder {
             commentsClosed = post.commentsClosed,
             viewerRole = viewerRole,
             keeping = FeedPostKeeping.of(post, currentUserId),
-            kernelKeep = PublicationKernelKeep.of(post, currentUserId) { resolveFeedMediaUrl(it, mediaBaseUrl) }
-                .takeUnless { media.isEmpty() && repostEmbed?.isUnavailable == true },
+            kernelMark = KernelLinkMark.of(post, shown = content),
         )
     }
 }

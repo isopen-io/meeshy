@@ -62,7 +62,7 @@ class MediaBlobStore internal constructor(
 
     suspend fun put(cmid: String, item: MediaUploadItem, ticket: AccountTicket?) {
         try {
-            withContext(io) { files.write(cmid, item.source, ticket?.ownerId) }
+            withContext(io) { files.write(cmid, item.source, ticket?.ownerId, item.memoryOnly) }
         } catch (failure: Exception) {
             if (failure is CancellationException || ticket == null || fence?.isCurrent(ticket) != false) throw failure
             withContext(NonCancellable + io) { files.delete(cmid) }
@@ -85,10 +85,10 @@ class MediaBlobStore internal constructor(
      */
     suspend fun get(cmid: String, ownerId: String? = currentOwner()): MediaUploadItem? {
         val row = mediaBlobDao.meta(cmid) ?: return null
-        val source = withContext(io) { files.source(cmid, ownerId) }
-            ?: legacySource(cmid)
+        val held = withContext(io) { files.held(cmid, ownerId) }
+            ?: legacySource(cmid)?.let { MediaBlobFiles.Held(it, memoryOnly = false) }
             ?: return null
-        return MediaUploadItem(source = source, fileName = row.fileName, mimeType = row.mimeType)
+        return MediaUploadItem(source = held.source, fileName = row.fileName, mimeType = row.mimeType, memoryOnly = held.memoryOnly)
     }
 
     /** A row written before the sealed files still holds its octets in the BLOB: streamed in slices, never read whole. */

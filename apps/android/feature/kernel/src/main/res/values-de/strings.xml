@@ -11,4 +11,5 @@
     <string name="kernel_error_interrupted">Das Öffnen wurde unterbrochen. Versuche es etwas später erneut.</string>
     <string name="kernel_error_in_progress">Es läuft bereits ein anderer Öffnungsvorgang. Versuche es etwas später erneut.</string>
     <string name="kernel_error_full">Dein Kernel ist voll. Entferne Einträge, bevor du weitere hinzufügst.</string>
+    <string name="kernel_viewer_too_heavy">Diese Datei ist zu groß für dieses Telefon. In deinem Kernel bleibt sie unversehrt.</string>
 </resources>

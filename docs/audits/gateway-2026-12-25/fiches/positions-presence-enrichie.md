@@ -559,11 +559,13 @@ Un compteur de `prisma.user.findMany` dans le témoin du relais : un point servi
 
 ## positions-presence-enrichie-9 · Douze états de téléphone recopient le même relais, le même stockage et les mêmes réglages : la même correction a déjà divergé en quatre balayages différents
 
-**Gravité** : mineur · **Effort** : L · **État au 2026-12-25** : à faire · **Issue** : #26479
+**Gravité** : mineur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (585a6600fbb) · **Issue** : #26479
 
 **Où** : `src/services/sleep/sleepRelay.ts:1`, `src/services/motion/motionRelay.ts:1`, `src/services/unwell/unwellRelay.ts:1`, `src/services/activity/activityRelay.ts:1`, `src/services/callAvailability/callAvailabilityRelay.ts:1`, `src/services/battery/batteryRelay.ts:470`, `src/services/phoneReachability/phoneReachabilityStore.ts:115`
 
-**Vérifié dans le code** : Aucun balayage commun (boundedSweep, sweepEach) dans services/gateway/src ; services/phoneReachability/phoneReachabilityRelay.ts:292-300, batteryRelay.ts, inactivityRelay.ts et sosRelay.ts gardent quatre boucles différentes.
+**Vérifié dans le code** : Sommeil, déplacement et pas du jour passent par un relais commun (src/services/deviceState/registeredState.ts) : 208, 204 et 201 lignes avant, 136, 131 et 132 après. L'envoi qui ne lève jamais et le silence au verrou pris ont un seul site (relayKit.ts).
+
+**Ce qui reste** : Les autres relais gardent leur forme : ils partagent moins d'un quart de leurs lignes (batterie 13 %, SOS 21 %), le gain ne vaut pas le risque.
 
 ### Preuve
 

@@ -2,6 +2,8 @@ package me.meeshy.app.kernel
 
 import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection.HTTP_CLIENT_TIMEOUT
+import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -23,6 +25,7 @@ import me.meeshy.sdk.net.HttpClientContributor
 import me.meeshy.sdk.net.MediaHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /** Ce que la lecture d'un média rend : ses octets EN MÉMOIRE, ou pourquoi la garde ne part pas. */
 sealed interface KernelKeepFetch {
@@ -164,8 +167,8 @@ object KernelKeepReader {
 
 /**
  * Le média par le réseau, comme « Enregistrer » le télécharge (`GalleryMediaSaver`) mais sans fichier : aucun cache HTTP,
- * aucune adresse autre que HTTPS ou HTTP, aucune identité. Une réponse en échec se dit « illisible » ; une coupure,
- * « injoignable », qui se réessaie. [totalMs] borne TOUTE la lecture, qu'un serveur au compte-gouttes tiendrait ouverte sans
+ * aucune adresse autre que HTTPS ou HTTP, aucune identité. Une réponse en échec se dit « illisible » ; une coupure ou une panne
+ * passagère, « injoignable », qui se réessaie. [totalMs] borne TOUTE la lecture, qu'un serveur au compte-gouttes tiendrait ouverte sans
  * fin ; annulée — le compte est sorti —, elle COUPE sa connexion. `HttpURLConnection` ne le savait pas : fermer son flux
  * confie le reste du corps à un nettoyeur qui le lit en tenant le verrou, et notre propre fermeture l'attendait jusqu'au bout.
  */
@@ -196,6 +199,7 @@ class KernelKeepHttpFetcher internal constructor(
             try {
                 call.execute().use { response ->
                     val body = response.body
+                    if (response.failsForNow()) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
                     if (!response.isSuccessful || body == null) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
                     val length = body.contentLength().takeIf { it >= 0 }
                     StoppableStream(body.byteStream(), coroutineContext::ensureActive).use { KernelKeepReader.read(it, length) }
@@ -213,6 +217,9 @@ class KernelKeepHttpFetcher internal constructor(
         }
     }
 
+    /** Une panne passagère du serveur de fichiers, ou trop de demandes : le média n'a pas disparu. */
+    private fun Response.failsForNow(): Boolean = code == HTTP_CLIENT_TIMEOUT || code == HTTP_TOO_MANY_REQUESTS || code >= HTTP_INTERNAL_ERROR
+
     /** Un flux bloquant qui demande, avant chaque bloc, si sa lecture vaut encore. */
     private class StoppableStream(private val input: InputStream, private val goOn: () -> Unit) : InputStream() {
         override fun read(): Int = goOn().let { input.read() }
@@ -225,6 +232,7 @@ class KernelKeepHttpFetcher internal constructor(
     private companion object {
         const val TIMEOUT_MS = 30_000L
         const val TOTAL_MS = 600_000L
+        const val HTTP_TOO_MANY_REQUESTS = 429
     }
 }
 

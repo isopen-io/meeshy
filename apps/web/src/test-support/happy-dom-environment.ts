@@ -1,5 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
+import { unmountForgottenRoots } from './mounted-roots';
+
 /**
  * LE POINT UNIQUE d'enregistrement du DOM global pour `bun test` (#5888).
  *
@@ -129,6 +131,8 @@ export const releaseHappyDomIfRegistered = async (): Promise<void> => {
   if (!GlobalRegistrator.isRegistered) return;
   claims = Math.max(0, claims - 1);
   await letSchedulerRun();
+  if (claims !== 0 || !GlobalRegistrator.isRegistered) return;
+  if (unmountForgottenRoots() > 0) await letSchedulerRun();
   if (claims === 0 && GlobalRegistrator.isRegistered) {
     await GlobalRegistrator.unregister();
   }
