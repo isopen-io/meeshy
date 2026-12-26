@@ -13,8 +13,8 @@ import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
 
 /**
- * La colonne posée AU-DESSUS de la bulle, sur le fond de conversation, alignée du côté de la bulle : épingle puis
- * « Transféré ». Un message supprimé n'en porte aucun. Emplacement unique du chrome de protection et de la carte
+ * La colonne posée AU-DESSUS de la bulle, sur le fond de conversation, alignée du côté de la bulle : épingle,
+ * « Généré par IA », puis « Transféré ». Un message supprimé n'en porte aucun. Emplacement unique du chrome de protection et de la carte
  * de story à venir.
  */
 @Composable
@@ -25,6 +25,7 @@ internal fun BubbleTopChrome(content: BubbleContent, modifier: Modifier = Modifi
         modifier = modifier,
     ) {
         AnimatedPinBadge(pinned = badges.pinned)
+        if (badges.agentGenerated) AgentGeneratedLabel()
         if (badges.forwarded) BubbleForwardBadge(content.forwardAttribution)
     }
 }
@@ -42,12 +43,13 @@ internal fun AnimatedPinBadge(pinned: Boolean, modifier: Modifier = Modifier) {
     ) { BubblePinBadge() }
 }
 
-/** Quels badges la colonne montre, dans cet ordre : épingle, puis transfert ; aucun sur un message supprimé. */
-internal data class BubbleTopBadges(val pinned: Boolean, val forwarded: Boolean) {
+/** Quels badges la colonne montre, dans cet ordre : épingle, intelligence artificielle, transfert ; aucun sur un message supprimé. */
+internal data class BubbleTopBadges(val pinned: Boolean, val forwarded: Boolean, val agentGenerated: Boolean = false) {
     companion object {
         fun of(content: BubbleContent): BubbleTopBadges = BubbleTopBadges(
             pinned = content.pinnedAtIso != null && !content.isDeleted,
             forwarded = content.isForwarded && !content.isDeleted,
+            agentGenerated = content.isAgentGenerated,
         )
     }
 }

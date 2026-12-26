@@ -24,6 +24,7 @@ import me.meeshy.ui.component.bubble.EmojiDetector
 import me.meeshy.ui.component.bubble.ReplyMediaKind
 import me.meeshy.ui.component.river.riverRendersAttachments
 import me.meeshy.ui.component.bubble.drawnSticker
+import me.meeshy.ui.component.bubble.isAgentGenerated
 import me.meeshy.ui.format.bubbleClockLabel
 
 /** La citation d'une réponse, sur UNE ligne (iOS `RiverReplyPreview`). */
@@ -71,6 +72,8 @@ internal data class RiverBubbleContent(
     val replyPreview: RiverReplyPreview?,
     val groupPosition: RiverGroupPosition,
     val identity: RiverBubbleIdentity?,
+    /** « Généré par IA » (`AgentGeneratedLabel`, #24282). */
+    val isAgentGenerated: Boolean = false,
     val isForwarded: Boolean,
     val forwardAttribution: ForwardAttribution,
     val blurReveal: BubbleBlurRevealSpec?,
@@ -177,6 +180,7 @@ internal object RiverRenderingBuilder {
                 conversationId = source.viewingConversationId,
                 avatarRing = source.senderRing,
             ),
+            isAgentGenerated = source.isAgentGenerated,
             isForwarded = source.isForwarded,
             forwardAttribution = source.forwardAttribution,
             blurReveal = source.blurReveal,

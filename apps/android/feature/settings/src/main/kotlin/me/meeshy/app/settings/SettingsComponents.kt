@@ -39,6 +39,7 @@ internal fun SettingsChevronRow(
     heavyHaptic: Boolean = false,
     chevronTint: Color = MeeshyTheme.tokens.textMuted,
     subtitle: String? = null,
+    onClickLabel: String? = null,
 ) {
     val haptics = rememberMeeshyHaptics()
     SettingsRow(
@@ -47,7 +48,7 @@ internal fun SettingsChevronRow(
         color = color,
         subtitle = subtitle,
         value = value,
-        modifier = Modifier.clickable(role = Role.Button) {
+        modifier = Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel) {
             if (heavyHaptic) haptics.heavy() else haptics.light()
             onClick()
         },

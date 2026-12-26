@@ -24,6 +24,22 @@ internal fun SettingsNotificationsSection(rows: List<SettingsHubRow>, onOpenNoti
     }
 }
 
+/** Agent Meeshy (iOS bloc `.agent`, #24284) : UNE rangée qui ouvre l'écran de l'agent, activé ou non. */
+@Composable
+internal fun SettingsAgentSection(rows: List<SettingsHubRow>, onOpenAgent: () -> Unit) {
+    val tint = MeeshyPalette.Indigo500
+    SettingsGroup(stringResource(R.string.agent_title), MeeshyIcons.Sparkles, tint) {
+        SettingsRows(rows, tint) { row ->
+            if (row.id == SettingsHubRowId.AGENT) {
+                SettingsChevronRow(
+                    MeeshyIcons.Sparkles, stringResource(R.string.agent_title), tint, onOpenAgent,
+                    onClickLabel = stringResource(R.string.agent_a11y_row_hint),
+                )
+            }
+        }
+    }
+}
+
 /** Médias (iOS bloc `.media`) : la politique de téléchargement des médias. */
 @Composable
 internal fun SettingsMediaSection(rows: List<SettingsHubRow>, onOpenAutoDownload: () -> Unit) {

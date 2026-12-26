@@ -21,9 +21,11 @@ import me.meeshy.app.BuildConfig
 import me.meeshy.app.auth.AuthViewModel
 import me.meeshy.app.navigation.ProfileRoutes
 import me.meeshy.app.navigation.Routes
+import me.meeshy.app.navigation.navigateClosingSheet
 import me.meeshy.app.settings.AboutScreen
 import me.meeshy.app.settings.AccountDeletionScreen
 import me.meeshy.app.settings.ActiveSessionsScreen
+import me.meeshy.app.settings.AgentSettingsScreen
 import me.meeshy.app.settings.ChangePasswordScreen
 import me.meeshy.app.settings.CrashReportScreen
 import me.meeshy.app.settings.DataExportScreen
@@ -59,6 +61,12 @@ internal fun NavGraphBuilder.settingsNavGraph(
     }
     sheetComposable(Routes.NOTIFICATION_SETTINGS, navController) { _, dismiss ->
         NotificationSettingsScreen(onBack = dismiss)
+    }
+    sheetComposable(Routes.AGENT_SETTINGS, navController) { entry, dismiss ->
+        AgentSettingsScreen(
+            onBack = dismiss,
+            onOpenConversation = { conversationId -> navController.navigateClosingSheet(entry, Routes.chat(conversationId)) },
+        )
     }
     sheetComposable(Routes.CHANGE_PASSWORD, navController) { _, dismiss ->
         ChangePasswordScreen(onBack = dismiss)
@@ -194,6 +202,7 @@ private fun SettingsHub(
         onOpenProfile = { userId -> ProfileRoutes.own(userId)?.let { navController.pushFrom(entry, it) } },
         onOpenSecurity = { navController.pushFrom(entry, Routes.SECURITY) },
         onOpenNotificationSettings = { navController.pushFrom(entry, Routes.NOTIFICATION_SETTINGS) },
+        onOpenAgent = { navController.pushFrom(entry, Routes.AGENT_SETTINGS) },
         onOpenAutoDownload = { navController.pushFrom(entry, Routes.MEDIA_DOWNLOAD) },
         onOpenMediaCache = { navController.pushFrom(entry, Routes.MEDIA_CACHE) },
         onOpenPacks = { navController.pushFrom(entry, Routes.packShop()) },

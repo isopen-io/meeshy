@@ -136,6 +136,7 @@ object Routes {
     const val ACCOUNT_CONTACT = "settings/account-contact"
     const val SECURITY = "settings/security"
     const val NOTIFICATION_SETTINGS = "settings/notifications"
+    const val AGENT_SETTINGS = "settings/agent"
     const val MEDIA_DOWNLOAD = "settings/media-download"
     const val MEDIA_CACHE = "settings/media-cache"
     /** Réglages › Packs et téléchargements : la Boutique, ouvrable sur un domaine (`?domain=`) et un pack (`?pack=`). */
