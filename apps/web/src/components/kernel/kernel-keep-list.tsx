@@ -2,8 +2,10 @@ import { GlyphSvg } from '@/components/glyph';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { placeOf } from '@/lib/kernel/kernel-kept';
+import type { KernelKeptPreview } from '@/lib/kernel/kernel-kept-preview';
 
-import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, TAB_NAMES, useKernelText, useThumbnailUrl } from './kernel-parts';
+import { dayOf, kindOf } from './kernel-kept-list';
+import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, TAB_NAMES, useKernelText, useThumbnailUrl } from './kernel-parts';
 
 type LineProps = { readonly item: KernelKeepItem; /** Le média, une fois lu : sa vignette, son nom et son dossier ont le dernier mot. */ readonly incoming: KernelIncoming | null };
 
@@ -13,6 +15,38 @@ function Picture({ item, incoming }: LineProps) {
     <span aria-hidden="true" className="kernel-thumb grid size-9 shrink-0 place-items-center overflow-hidden rounded-field" style={{ ...CARD, ...INK_2 }}>
       {url === null ? <GlyphSvg glyph={CATEGORY_GLYPHS[placeOf(incoming ?? item)]} size={18} /> : <img src={url} alt="" draggable={false} />}
     </span>
+  );
+}
+
+const GOES = {
+  text: 'kernel.kept.goes.text',
+  photo: 'kernel.kept.goes.photo',
+  video: 'kernel.kept.goes.video',
+  voice: 'kernel.kept.goes.voice',
+  file: 'kernel.kept.goes.file',
+  several: 'kernel.kept.goes.several',
+} as const;
+
+/** Un message (#26055) : qui, quand, quoi, et tout ce qui se range avec lui ; dit d'emblée, sans attendre ses fichiers. */
+function MessageLine({ message }: { readonly message: KernelKeptPreview }) {
+  const text = useKernelText();
+  const { glyph, name } = kindOf(text, message.messageType);
+  const day = dayOf(text, message.sentAt);
+  return (
+    <>
+      <span aria-hidden="true" className="kernel-thumb grid size-9 shrink-0 place-items-center rounded-field" style={{ ...CARD, ...INK_2 }}>
+        <GlyphSvg glyph={glyph} size={18} />
+      </span>
+      <span className="grid min-w-0 flex-1">
+        <span data-kernel-keep-name dir="auto" className="truncate text-body font-medium" style={INK}>
+          {message.author || text.say('kernel.kept.author.unknown')}
+        </span>
+        {message.excerpt === null ? <DetailLine facts={`${day} · ${name}`} /> : <DetailLine facts={day} excerpt={message.excerpt} />}
+        <span className="text-caption" style={INK_2}>
+          {text.say(GOES[message.shape], message.pieces)}
+        </span>
+      </span>
+    </>
   );
 }
 
@@ -57,7 +91,7 @@ export function KernelKeepList({ items, incoming, kept, summaryId }: { readonly 
       <ul className={`kernel-keep-lines ${FOCUS}`} style={{ outlineColor: 'var(--color-ios-brand)' }} {...(isMany ? { tabIndex: 0, 'aria-labelledby': summaryId } : { id: summaryId })}>
         {items.map((item, index) => (
           <li key={item.id} data-kernel-keep-line={item.id} className="kernel-keep-line">
-            <Line item={item} incoming={index === 0 ? incoming : null} />
+            {item.message === undefined ? <Line item={item} incoming={index === 0 ? incoming : null} /> : <MessageLine message={item.message} />}
           </li>
         ))}
       </ul>

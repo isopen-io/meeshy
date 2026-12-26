@@ -5,6 +5,7 @@ import type { PollViewerResults } from '@meeshy/shared/types/poll';
 import type { Message } from '@/lib/api/types';
 
 import { composeKept } from './kernel-kept-compose';
+import { previewOf } from './kernel-kept-preview';
 import type { KernelKeptSource } from './kernel-kept-source';
 
 const message = (change: Readonly<Record<string, unknown>> = {}): Message =>
@@ -240,4 +241,33 @@ describe('ce que le message cite', () => {
   });
 
   test('sans citation, rien', () => expect('quote' in body()).toBe(false));
+});
+
+describe('ce que la feuille dit du message avant d’avoir lu un seul fichier (#26055)', () => {
+  const translations = [{ targetLanguage: 'fr', translatedContent: 'Bonjour' }];
+
+  test('l’extrait se lit dans la langue de la bulle, l’original à défaut', () => {
+    const excerpts = [['fr'], ['en'], []].map((languages) => previewOf(source({ translations }, { languages })).excerpt);
+    expect(excerpts).toEqual(['Bonjour', 'Hello', 'Hello']);
+    expect(previewOf(source({ content: 'a'.repeat(5000) })).excerpt).toHaveLength(200);
+  });
+
+  test('sans texte, aucun extrait : son genre le dit', () => {
+    expect(previewOf(source({ content: ' ', messageType: 'image', attachments: [attachment('p1')] }))).toEqual({ author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: null, shape: 'photo', pieces: 1 });
+  });
+
+  const kinds: readonly (readonly [string, readonly string[], number])[] = [
+    ['text', [], 0],
+    ['photo', ['image/heic'], 1],
+    ['video', ['video/mp4'], 1],
+    ['voice', ['audio/webm'], 1],
+    ['file', ['application/pdf'], 1],
+    ['several', ['image/jpeg', 'application/pdf'], 2],
+  ];
+  for (const [shape, types, pieces] of kinds) {
+    test(`${pieces} fichier(s) : ${shape}`, () => {
+      const said = previewOf(source({ attachments: types.map((mimeType, index) => attachment(`p${index}`, { mimeType })) }));
+      expect([said.shape, said.pieces]).toEqual([shape, pieces]);
+    });
+  }
 });

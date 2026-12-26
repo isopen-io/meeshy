@@ -2,6 +2,7 @@ import type { KernelDepositCreateBody } from '@meeshy/shared/types/kernel-deposi
 
 import type { Bytes } from './bytes';
 import type { KernelDepositSending, KernelDepositTicket } from './kernel-deposit-service';
+import { KernelMessageRefused } from './kernel-laws';
 import { KernelRefused } from './kernel-refusal';
 
 /** L'ajout a été arrêté ici : rien n'a été refusé. */
@@ -33,7 +34,12 @@ export function depositObstacleOf(error: unknown): KernelDepositObstacle {
   }
 }
 
-export type KernelDepositJob = { readonly body: KernelDepositCreateBody; readonly sealPart: (index: number) => Promise<Bytes> };
+export type KernelDepositJob = {
+  readonly body: KernelDepositCreateBody;
+  readonly sealPart: (index: number) => Promise<Bytes>;
+  /** Le portillon d'un message, relu juste avant la validation (#26055) : il lève si le message ne se garde plus. */
+  readonly beforeCommit?: () => void;
+};
 
 /**
  * L'ajout d'UN élément, de la première ligne à la validation. Il ne tient ni session ni clé du coffre. Rejouer le même élément
@@ -56,10 +62,12 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
         await service.uploadPart(id, index, part, token, signal);
       }
       check();
+      job.beforeCommit?.();
     } catch (error) {
-      if (!signal.aborted) throw error;
+      const isRefused = error instanceof KernelMessageRefused;
+      if (!signal.aborted && !isRefused) throw error;
       await service.abandon(id, token).catch(() => undefined);
-      throw new KernelDepositStopped();
+      throw isRefused ? error : new KernelDepositStopped();
     }
     await service.commit(id, token);
   };

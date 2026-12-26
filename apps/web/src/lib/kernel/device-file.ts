@@ -57,19 +57,27 @@ const mediaFacts = async (file: Blob, tag: 'video' | 'audio'): Promise<Facts> =>
   }
 };
 
-const factsOf = (file: File): Promise<Facts> => {
+const decoded = (file: Blob): Promise<Facts> => {
   const family = file.type.split('/')[0];
   if (family === 'image') return imageFacts(file);
   return family === 'video' || family === 'audio' ? mediaFacts(file, family) : Promise.resolve({});
 };
 
-/** Un fichier de l'appareil, prêt à ranger. Un média que le navigateur ne décode pas se garde sans vignette ni durée. */
-export async function deviceFile(file: File, origin?: string): Promise<KernelIncoming> {
+/** Un média que le navigateur ne décode pas, ou pas à temps, n'a ni vignette ni durée. */
+async function factsOf(file: Blob): Promise<Facts> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Facts>((done) => {
     timer = setTimeout(() => done({}), READING_MS);
   });
-  const facts = await Promise.race([factsOf(file).catch((): Facts => ({})), late]);
+  const facts = await Promise.race([decoded(file).catch((): Facts => ({})), late]);
   clearTimeout(timer);
+  return facts;
+}
+
+export const thumbnailOf = async (file: Blob): Promise<Bytes | undefined> => (await factsOf(file)).thumbnail;
+
+/** Un fichier de l'appareil, prêt à ranger. */
+export async function deviceFile(file: File, origin?: string): Promise<KernelIncoming> {
+  const facts = await factsOf(file);
   return kernelIncoming({ source: file, name: file.name, mimeType: file.type === '' ? 'application/octet-stream' : file.type, ...facts, ...(origin === undefined ? {} : { origin }) });
 }

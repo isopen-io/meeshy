@@ -6,6 +6,7 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { Sheet } from '@/components/sheet';
 import type { KernelText } from '@/lib/i18n-kernel';
+import { isFinalProblem } from '@/lib/kernel/kernel-laws';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem, type KernelKeepRun } from '@/lib/kernel/kernel-keep-run';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
@@ -87,7 +88,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   const text = useKernelText();
   const { vault } = run;
   const threshold = useKernelThreshold(vault);
-  const { kept, already, incoming, problem } = useStore(run.store);
+  const { kept, already, isMessage, incoming, problem } = useStore(run.store);
   const isReadable = useStore(vault.store, () => incoming !== null && vault.mayKeep(incoming.category));
   useEffect(() => run.allow(threshold.isOpen), [run, threshold.isOpen]);
   const left = run.left();
@@ -96,18 +97,24 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   // Un autre lot envoie déjà tout ceci, ou l'a gardé : rien à montrer deux fois.
   const isEmpty = left.length === 0 && last === undefined;
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
-  if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} said={keptText(text, { total, last, already })} onClose={onClose} onOpenKernel={onOpenKernel} />;
+  if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} said={keptText(text, { total, last, already, isMessage })} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
-    <div className="kernel-keep px-4 pb-2" style={{ '--lines': left.length } as CSSProperties}>
+    <div className="kernel-keep px-4 pb-2" data-kernel-keep-whole={left.some(({ message }) => message !== undefined) ? '' : undefined} style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">
         <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
           {() => {
             if (problem !== null)
               return (
                 <KernelNoticeView glyph={GLYPHS.warningCircle} title={problemText(text, problem)}>
-                  <ActionButton onClick={run.retry} data={{ 'data-kernel-action': 'keep-retry' }}>
-                    {text.say('kernel.retry')}
-                  </ActionButton>
+                  {isFinalProblem(problem) ? (
+                    <ActionButton onClick={onClose} data={{ 'data-kernel-action': 'keep-close' }}>
+                      {text.say('kernel.close')}
+                    </ActionButton>
+                  ) : (
+                    <ActionButton onClick={run.retry} data={{ 'data-kernel-action': 'keep-retry' }}>
+                      {text.say('kernel.retry')}
+                    </ActionButton>
+                  )}
                 </KernelNoticeView>
               );
             if (incoming !== null && incoming.category !== 'KEPT' && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;

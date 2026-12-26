@@ -1,0 +1,226 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+
+import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
+import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
+import type { KernelKeptPreview } from '@/lib/kernel/kernel-kept-preview';
+import { lossOf } from '@/lib/kernel/kernel-leftover';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { CODE, settle } from '@/test-support/kernel-bench';
+import { keepSheetBench, type KeepRead } from '@/test-support/kernel-keep-sheet-bench';
+import { frozenMessage } from '@/test-support/kernel-kept-parcel';
+
+import { keepEndPill } from './kernel-keep-door';
+
+const ITEMS = '/api/v1/me/kernel/items';
+const mounter = createActMounter();
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  await loadKernelCatalog('fr');
+});
+afterEach(async () => {
+  await mounter.unmountAll();
+  see('visible');
+});
+afterAll(() => releaseHappyDomIfRegistered());
+
+/** L'onglet passe derrière un autre, ou revient. */
+const see = (state: DocumentVisibilityState): void => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+const PREVIEW: KernelKeptPreview = { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: 'Rendez-vous à 8 h', shape: 'several', pieces: 3 };
+const bench = keepSheetBench(mounter);
+const messageItem = (read: KeepRead, change: Partial<KernelKeptPreview> = {}): KernelKeepItem => ({ id: 'message:m-1', name: 'Awa', category: 'KEPT', message: { ...PREVIEW, ...change }, read });
+const messageSheet = (read: KeepRead, change?: Partial<KernelKeptPreview>) => bench(read, undefined, 'u:lea', [], 'fr', [], messageItem(read, change));
+type Sheet = Awaited<ReturnType<typeof messageSheet>>;
+
+const text = () => kernelTextOf('fr');
+const pills = (s: Sheet) => s.seen.ends.map((end) => keepEndPill(end, text(), () => undefined)).map((pill) => ({ kind: pill.kind, message: pill.message, retries: pill.action !== undefined }));
+const waiting = (s: Sheet): readonly string[] => s.session.leftover.store.getState().map(({ id }) => id);
+/** Un message dont la lecture attend qu'on la laisse finir. */
+const slow = () => {
+  const { incoming, refuse } = frozenMessage();
+  const seen: { arrive: () => void; signal?: AbortSignal } = { arrive: () => undefined };
+  const gate = new Promise<void>((resolve) => (seen.arrive = resolve));
+  const read: KeepRead = (signal) => {
+    seen.signal = signal;
+    return gate.then((): KernelIncoming => incoming);
+  };
+  return { incoming, refuse, read, seen };
+};
+/** Le premier pas nommé échoue, après que la passerelle l'a fait. */
+const losing = ({ bench: { gateway } }: Sheet, step: string): void =>
+  gateway.answer(ITEMS, () => {
+    const request = gateway.seen.at(-1)!;
+    const response = gateway.respond(request);
+    if (request.method === 'POST')
+      gateway.answer(`${ITEMS}/${[...gateway.items.keys()].at(-1)}/${step}`, () => {
+        gateway.respond(gateway.seen.at(-1)!);
+        return gateway.refuse(500, 'INTERNAL_ERROR');
+      });
+    return response;
+  });
+
+describe('« Ajouter au Kernel » sur un message (#26055)', () => {
+  test('la feuille dit d’emblée qui, quoi et combien de fichiers partent avec lui, sans attendre de les lire', async () => {
+    const s = await messageSheet(slow().read);
+    await s.shows('[data-kernel-code-form]');
+    const line = s.host.querySelector('[data-kernel-keep-line]');
+    ['Awa', 'Rendez-vous à 8 h', 'Le message et ses fichiers (3) se rangent ensemble dans Conversations.'].forEach((words) => expect(line?.textContent).toContain(words));
+    const summary = document.getElementById(s.host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '');
+    expect(summary?.textContent).toContain('se rangent ensemble dans Conversations.');
+  });
+
+  const shapes: readonly (readonly [KernelKeptPreview['shape'], string])[] = [
+    ['text', 'Le message entier se range dans Conversations.'],
+    ['photo', 'Le message et sa photo se rangent ensemble dans Conversations.'],
+    ['video', 'Le message et sa vidéo se rangent ensemble dans Conversations.'],
+    ['voice', 'Le vocal et sa transcription se rangent ensemble dans Conversations.'],
+    ['file', 'Le message et son fichier se rangent ensemble dans Conversations.'],
+  ];
+  for (const [shape, words] of shapes) test(`« ${words} »`, async () => (await messageSheet(slow().read, { shape, excerpt: null })).says(words));
+
+  test('le code, puis le message se garde et la feuille le dit ; rien ne se pose dans le navigateur', async () => {
+    const s = await messageSheet(async () => frozenMessage().incoming);
+    await s.typeCode(CODE);
+    await s.says('Message gardé dans le Kernel');
+    expect([...s.bench.gateway.items.values()].map(({ json, state }) => [json.category, state])).toEqual([['KEPT', 'COMMITTED']]);
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+    await mounter.unmountAll();
+    expect(s.seen.ends).toEqual([]);
+  });
+
+  test('refusé au dernier moment : la feuille dit pourquoi, sans « Réessayer », et rien n’en reste', async () => {
+    const { incoming, refuse } = frozenMessage();
+    refuse('gone');
+    const s = await messageSheet(async () => incoming);
+    await s.typeCode(CODE);
+    await s.says('Ce message n’est plus disponible.');
+    expect(s.host.querySelector('[data-kernel-action="keep-retry"]')).toBeNull();
+    await mounter.unmountAll();
+    expect([incoming.itemKey(), s.bench.gateway.items.size, waiting(s), s.seen.ends]).toEqual([null, 0, [], []]);
+  });
+
+  test('la feuille fermée en route, il finit seul et le dit', async () => {
+    const late = slow();
+    const s = await messageSheet(late.read);
+    await s.typeCode(CODE);
+    await s.says('Chiffrement et envoi');
+    await mounter.unmountAll();
+    late.seen.arrive();
+    await s.until('la fin', () => s.seen.ends.length === 1);
+    expect(pills(s)).toEqual([{ kind: 'success', message: 'Message gardé dans le Kernel', retries: false }]);
+  });
+
+  test('la feuille fermée en route, puis refusé : la pastille dit pourquoi, sans « Réessayer »', async () => {
+    const late = slow();
+    const s = await messageSheet(late.read);
+    await s.typeCode(CODE);
+    await s.says('Chiffrement et envoi');
+    await mounter.unmountAll();
+    late.refuse('protected');
+    late.seen.arrive();
+    await s.until('la fin', () => s.seen.ends.length === 1);
+    expect(pills(s)).toEqual([{ kind: 'warning', message: 'Ce message disparaît ou se masque : il ne se garde pas.', retries: false }]);
+    expect(waiting(s)).toEqual([]);
+  });
+});
+
+describe('le brouillon d’un message ne survit pas à la sortie (#26055)', () => {
+  const EXITS: readonly (readonly [string, (s: Sheet) => unknown])[] = [
+    ['verrouiller', (s) => s.bench.vault.lock()],
+    ['quitter l’onglet', () => see('hidden')],
+  ];
+  for (const [name, exit] of EXITS) {
+    test(`${name} pendant la lecture : le téléchargement s’arrête, la feuille se ferme, et on le dit`, async () => {
+      const late = slow();
+      const s = await messageSheet(late.read);
+      await s.typeCode(CODE);
+      await s.says('Chiffrement et envoi');
+      await act(async () => void (await exit(s)));
+      expect([late.seen.signal?.aborted, s.seen.closed > 0]).toEqual([true, true]);
+      await mounter.unmountAll();
+      late.seen.arrive();
+      await act(() => settle(20));
+      expect([late.incoming.itemKey(), waiting(s), s.bench.gateway.items.size]).toEqual([null, [], 0]);
+      expect(pills(s)).toEqual([{ kind: 'warning', message: 'Message non gardé. Recommence depuis la conversation.', retries: false }]);
+    });
+  }
+
+  test('changer de compte efface tout, sans un mot', async () => {
+    const { incoming } = frozenMessage();
+    const s = await messageSheet(async () => incoming);
+    await act(() => settle(10));
+    await s.become('u:tom');
+    await mounter.unmountAll();
+    expect([incoming.itemKey(), waiting(s), s.seen.ends]).toEqual([null, [], []]);
+  });
+
+  test('taper le code ailleurs que dans l’onglet reste possible : tant que le Kernel n’est pas ouvert, la feuille attend', async () => {
+    const s = await messageSheet(async () => frozenMessage().incoming);
+    await s.shows('[data-kernel-code-form]');
+    await act(async () => see('hidden'));
+    await act(async () => see('visible'));
+    expect(s.seen.closed).toBe(0);
+    await s.typeCode(CODE);
+    await s.says('Message gardé dans le Kernel');
+  });
+});
+
+describe('un envoi coupé se reprend, jamais deux copies (#26055)', () => {
+  test('« Réessayer » dans la feuille repart du même élément', async () => {
+    let reads = 0;
+    const { incoming } = frozenMessage();
+    const s = await messageSheet(async () => ((reads += 1), incoming));
+    losing(s, 'parts/0');
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-action="keep-retry"]');
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="keep-retry"]');
+    await s.says('Message gardé dans le Kernel');
+    expect([reads, [...s.bench.gateway.items.values()].map(({ json, state }) => [json.clientItemId, state])]).toEqual([1, [[incoming.clientItemId, 'COMMITTED']]]);
+  });
+
+  const doubtful = async () => {
+    const { incoming } = frozenMessage();
+    const s = await messageSheet(async () => incoming);
+    losing(s, 'commit');
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-action="keep-retry"]');
+    await mounter.unmountAll();
+    s.bench.gateway.restore();
+    return { s, incoming };
+  };
+
+  test('sa réponse perdue et la feuille fermée : il est peut-être gardé, on le dit, et le reprendre ne le double pas', async () => {
+    const { s, incoming } = await doubtful();
+    expect(pills(s)).toEqual([{ kind: 'warning', message: 'Ce message est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.', retries: true }]);
+    const [held] = s.session.leftover.store.getState();
+    expect([held?.held?.incoming === incoming, incoming.itemKey() !== null]).toEqual([true, true]);
+    const { vault, exit } = s.session.enter();
+    expect((await vault.unlock(CODE)).kind).toBe('opened');
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect(s.bench.gateway.items.size).toBe(1);
+    await act(async () => exit());
+  });
+
+  test('l’onglet quitté, ce brouillon s’efface aussi ; reste à regarder dans le Kernel', async () => {
+    const { s, incoming } = await doubtful();
+    expect(lossOf(s.session.leftover.store.getState())).toBe('unconfirmed');
+    await act(async () => see('hidden'));
+    expect([waiting(s), incoming.itemKey()]).toEqual([[], null]);
+  });
+
+  test('ce qui échoue onglet masqué ne s’attarde pas : la fin dit qu’il n’est pas gardé', async () => {
+    const { s, incoming } = await doubtful();
+    await act(async () => see('hidden'));
+    const again = frozenMessage().incoming;
+    expect(s.session.leftover.put([{ ...messageItem(async () => again), held: { incoming: again, item: messageItem(async () => again) } }])).toBe('not-kept');
+    expect([again.itemKey(), incoming.itemKey(), waiting(s)]).toEqual([null, null, []]);
+  });
+});

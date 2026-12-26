@@ -6,12 +6,13 @@ import type { SavableMedia } from '../media/save-piece';
 
 import { createKernelAvailability } from './kernel-availability';
 import type { KernelLinkTarget } from './kernel-kept';
+import type { KernelKeptSource } from './kernel-kept-source';
 
 export type KernelOfferDeps = {
   /** Le compte INSCRIT, ou `null` : un invité n'a pas de Kernel. */
   readonly account: () => string | null;
   readonly canHold: () => boolean;
-  /** `keepsLinks` : cette passerelle sait garder le lien d'une publication ou d'une communauté. */
+  /** `keepsLinks` : cette passerelle a le dossier des éléments gardés, donc des messages entiers et des liens. */
   readonly ask: () => Promise<{ readonly ok: boolean; readonly status?: number | undefined; readonly keepsLinks?: boolean }>;
   readonly now?: () => number;
 };
@@ -63,8 +64,8 @@ export const kernelOffer = createKernelOffer({
   },
 });
 
-/** Un média, ou le lien d'une publication ou d'une communauté (#26059). */
-export type KernelKeepRequest = { readonly media: SavableMedia } | { readonly link: KernelLinkTarget; readonly title: string };
+/** Un média, un message entier (#26055), ou le lien d'une publication ou d'une communauté (#26059). */
+export type KernelKeepRequest = { readonly media: SavableMedia } | { readonly message: KernelKeptSource } | { readonly link: KernelLinkTarget; readonly title: string };
 
 /** Ouvre la feuille « Ajouter au Kernel ». Le compte se relève AU GESTE : un compte changé pendant le chargement n'en reçoit rien. */
 export const keepInKernel = async (asked: KernelKeepRequest): Promise<void> => {
