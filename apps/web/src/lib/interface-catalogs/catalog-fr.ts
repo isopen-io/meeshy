@@ -97,7 +97,6 @@ const fr = {
   'reels.offline.cold': 'Les réels se chargeront dès le retour du réseau.',
   'reels.action.like': 'J’aime',
   'reels.action.bookmark': 'Enregistrer',
-  'reels.action.share': 'Envoyer',
   'reels.sound.on': 'Activer le son',
   'reels.sound.off': 'Couper le son',
   'reels.play': 'Lire le réel',

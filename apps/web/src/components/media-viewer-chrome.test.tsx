@@ -289,7 +289,7 @@ describe('MediaViewer — une vidéo en plein écran (#9577)', () => {
     const restore = stubPlayback();
     try {
       const dialog = await mount({ offers: { ...ALL, share: true }, items: [clip('v')], onReply: () => {} });
-      expect(actionsOf(dialog)).toEqual(['react', 'reply', 'compose', 'save', 'mute', 'more']);
+      expect(actionsOf(dialog)).toEqual(['react', 'reply', 'save', 'compose', 'mute', 'more']);
       expect(actionsOf(dialog)[0]).toBe('react');
     } finally {
       restore();
@@ -399,11 +399,11 @@ describe('MediaViewer — le chrome commun des plein écrans (#8879)', () => {
     expect(dialog.querySelector('[data-viewer-action="reply"]')).toBeNull();
   });
 
-  test('Réagir, Répondre, Créer et Enregistrer forment la colonne verticale au bord de fin de la scène, dans l’ordre d’iOS (#12424, #12420)', async () => {
+  test('Réagir, Répondre, Enregistrer et Post it forment la colonne verticale au bord de fin de la scène, dans l’ordre d’iOS (#12424, #12420)', async () => {
     const dialog = await mount({ offers: ALL, onReply: () => {} });
     const rail = dialog.querySelector('[data-viewer-stage-rail] [data-viewer-rail]')!;
     const actions = Array.from(rail.querySelectorAll('[data-viewer-action]')).map((el) => el.getAttribute('data-viewer-action'));
-    expect(actions).toEqual(['react', 'reply', 'compose', 'save']);
+    expect(actions).toEqual(['react', 'reply', 'save', 'compose']);
     expect(rail.getAttribute('aria-label')).toBe('Réagir');
   });
 

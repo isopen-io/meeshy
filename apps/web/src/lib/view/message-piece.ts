@@ -1,9 +1,9 @@
 import type { MessageActionVerdicts } from '@meeshy/shared/utils/message-action-policy';
 
 import type { Attachment, Message } from '@/lib/api/types';
-import type { MessagePiecesCatalogKey } from '@/lib/i18n-message-pieces-catalog';
 
 import { contentExitOf, exitOffers, pieceIsOpen, type ExitMessage } from './content-exit';
+import { inMediaOrder, MEDIA_ACTIONS } from './media-actions';
 import { partitionAttachments } from './media-grid-layout';
 import { mediaPageOffers, type MediaPageOffers, type ProtectableMessage } from './viewer-page-offers';
 
@@ -94,31 +94,23 @@ export function soleSaveablePieceOf(message: ProtectableMessage & Pick<Message, 
   return mediaPageOffers({ attachment: sole, message, capabilities: SAVE_ONLY, now }).save ? sole : null;
 }
 
-export type PieceActionId = 'pieceReply' | 'pieceSave' | 'pieceKeep' | 'pieceForward' | 'pieceDelete' | 'wholeMessage';
+/** Les actes d'une pièce sont ceux de tout média (`media-actions.ts`, #25205) ; deux entrées n'existent qu'ici. */
+const PIECE_ITEMS = {
+  reply: { id: 'pieceReply', ...MEDIA_ACTIONS.reply },
+  forward: { id: 'pieceForward', ...MEDIA_ACTIONS.forward },
+  save: { id: 'pieceSave', ...MEDIA_ACTIONS.save },
+  keep: { id: 'pieceKeep', ...MEDIA_ACTIONS.keep },
+  remove: { id: 'pieceDelete', catalog: 'pieces', labelKey: 'message.piece.delete', glyph: 'trash' },
+  whole: { id: 'wholeMessage', catalog: 'pieces', labelKey: 'message.piece.whole', glyph: 'chatText' },
+} as const;
 
-export type PieceMenuGlyph = 'arrowUUpLeft' | 'downloadSimple' | 'lockSimple' | 'arrowBendUpRight' | 'trash' | 'chatText';
-
-const PIECE_LABEL_KEYS = {
-  pieceReply: 'message.piece.reply',
-  pieceSave: 'message.piece.save',
-  pieceKeep: 'message.menu.keep',
-  pieceForward: 'message.piece.forward',
-  pieceDelete: 'message.piece.delete',
-  wholeMessage: 'message.piece.whole',
-} as const satisfies Readonly<Record<PieceActionId, MessagePiecesCatalogKey>>;
-
-export type PieceMenuItem = {
-  readonly id: PieceActionId;
-  readonly labelKey: (typeof PIECE_LABEL_KEYS)[PieceActionId];
-  readonly glyph: PieceMenuGlyph;
-};
-
-const item = (id: PieceActionId, glyph: PieceMenuGlyph): PieceMenuItem => ({ id, labelKey: PIECE_LABEL_KEYS[id], glyph });
+export type PieceMenuItem = (typeof PIECE_ITEMS)[keyof typeof PIECE_ITEMS];
+export type PieceActionId = PieceMenuItem['id'];
 
 /**
- * LE MENU D'UNE PIÈCE (#9908) — répondre à elle, l'enregistrer, la
- * transférer, la supprimer, puis « Tout le message », qui rend le menu du
- * message entier. Réagir passe par le rail, au-dessus.
+ * LE MENU D'UNE PIÈCE (#9908) — répondre à elle, la transférer, l'enregistrer,
+ * la garder au Kernel, la supprimer, puis « Tout le message », qui rend le menu
+ * du message entier. Réagir passe par le rail, au-dessus.
  *
  * Les offres sont celles de la visionneuse (`mediaPageOffers`) : une pièce
  * protégée n'offre ni enregistrement ni transfert, et le bouton n'existe pas
@@ -128,14 +120,13 @@ const item = (id: PieceActionId, glyph: PieceMenuGlyph): PieceMenuItem => ({ id,
  */
 export function pieceMenuItems(input: { readonly offers: MediaPageOffers; readonly deletable: boolean; /** Le Kernel est servi à ce lecteur (#22603) : ce qui s'enregistre s'y garde. */ readonly keeps?: boolean }): readonly PieceMenuItem[] {
   const { offers, deletable, keeps = false } = input;
-  return [
-    ...(offers.reply ? [item('pieceReply', 'arrowUUpLeft')] : []),
-    ...(offers.save ? [item('pieceSave', 'downloadSimple')] : []),
-    ...(offers.save && keeps ? [item('pieceKeep', 'lockSimple')] : []),
-    ...(offers.share ? [item('pieceForward', 'arrowBendUpRight')] : []),
-    ...(deletable ? [item('pieceDelete', 'trash')] : []),
-    item('wholeMessage', 'chatText'),
-  ];
+  const acts = inMediaOrder<PieceMenuItem>({
+    reply: offers.reply ? PIECE_ITEMS.reply : undefined,
+    forward: offers.share ? PIECE_ITEMS.forward : undefined,
+    save: offers.save ? PIECE_ITEMS.save : undefined,
+    keep: offers.save && keeps ? PIECE_ITEMS.keep : undefined,
+  });
+  return [...acts, ...(deletable ? [PIECE_ITEMS.remove] : []), PIECE_ITEMS.whole];
 }
 
 /**

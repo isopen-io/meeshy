@@ -46,7 +46,7 @@ void loadTransport().catch(() => undefined);
 export type ViewerVideoSlots = {
   /** La barre de progression, sur toute la largeur, sous la scène. */
   readonly transport: HTMLElement | null;
-  /** Le muet et « ⋯ », dans la colonne d'actions, sous « Composer ». */
+  /** Le muet et « ⋯ », dans la colonne d'actions, sous « Post it ». */
   readonly rail: HTMLElement | null;
   /** La ligne d'informations « cotes · poids · durée ». */
   readonly info: HTMLElement | null;

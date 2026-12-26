@@ -13,7 +13,7 @@ import { quotedIsProtected } from './quoted-protection';
 /**
  * CE QUE LA VISIONNEUSE OFFRE SUR UNE PAGE (#6303) — miroir de la colonne
  * d'actions d'iOS (`ConversationMediaGalleryView.mediaActions`, `+Menu.swift`) :
- * Enregistrer, Réagir, Répondre, Créer avec ce média — et, depuis #8884,
+ * Enregistrer, Réagir, Répondre, Post it — et, depuis #8884,
  * PARTAGER : la pièce part vers une personne, plusieurs, un groupe, ou se
  * publie (feuille d'envoi commune, `openSendSheet`).
  *

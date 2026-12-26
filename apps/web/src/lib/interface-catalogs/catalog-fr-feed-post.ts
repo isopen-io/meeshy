@@ -15,7 +15,6 @@ const frFeedPost = {
   'feed.post.action.comment': 'Commenter',
   'feed.post.action.repost': 'Repartager',
   'feed.post.action.bookmark': 'Enregistrer',
-  'feed.post.action.share': 'Envoyer',
   'feed.post.media.video': 'Vidéo',
   'feed.post.media.audio': 'Audio',
   'feed.post.media.previous': 'Média précédent',

@@ -43,7 +43,7 @@ describe('chaque langue porte toutes les clés du français, et rien d’autre',
     const french = await loadMessagePiecesCatalog('fr');
     for (const [language, catalog] of await loadAll()) {
       if (language === 'fr') continue;
-      for (const key of ['message.piece.reply', 'message.piece.delete', 'message.piece.whole', 'message.piece.next'] as const) {
+      for (const key of ['message.menu.keep', 'message.piece.delete', 'message.piece.whole', 'message.piece.next'] as const) {
         expect({ language, key, copied: catalog[key] === french[key] }).toEqual({ language, key, copied: false });
       }
     }

@@ -666,7 +666,7 @@ export default function StoryScreen() {
   /* LE RAIL D'ACTIONS, CÔTÉ HÔTE — le GEL et les GESTIONNAIRES vivent dans
      `use-story-action-rail.ts` (§ budget, #7114) ; ce lecteur BRANCHE ce
      qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus. */
-  /* « Créer avec ce média » (#9953) : au menu « … » seul, sur la story d'autrui, comme iOS (#25787). */
+  /* « Post it » (#9953) : au menu « … » seul, sur la story d'autrui, comme iOS (#25787). */
   const onCompose = useMemo(() => {
     const compose = group?.isMine === true ? undefined : storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
     return compose === undefined ? undefined : () => void compose();

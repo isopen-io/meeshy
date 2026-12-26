@@ -325,7 +325,7 @@ describe('la grille dit la durée d’une vidéo et répond au doigt, comme iOS'
 
 /**
  * #8180 — OUVERTE DEPUIS L'ÉCRAN DES MÉDIAS, la visionneuse offre ce qu'elle
- * sait FAIRE sans le fil : Enregistrer, Réagir, Créer avec ce média. Pas
+ * sait FAIRE sans le fil : Réagir, Enregistrer, Post it. Pas
  * « Répondre » : l'écran ne tient pas le composeur (iOS `MediaHubGalleryCover`
  * non plus). La réaction se relit dans l'index d'où la visionneuse est ouverte.
  */
@@ -364,7 +364,7 @@ describe('les actions de la visionneuse ouverte depuis l’écran (#8180)', () =
     });
   });
 
-  test('Enregistrer, Réagir et Créer avec ce média sont offerts ; Répondre ne l’est pas', async () => {
+  test('Réagir, Enregistrer et Post it sont offerts ; Répondre ne l’est pas', async () => {
     await openFirst([photoMessage('m2'), photoMessage('m1')]);
     await until(() => $('[data-viewer-action="compose"]') !== null);
     expect($('[data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
@@ -395,7 +395,7 @@ describe('les actions de la visionneuse ouverte depuis l’écran (#8180)', () =
     expect(hubPieceOf(client, 'm1')?.currentUserReactions).toBeUndefined();
   });
 
-  test('Créer avec ce média dépose la pièce dans le studio et y mène', async () => {
+  test('Post it dépose la pièce dans le studio et y mène', async () => {
     const realFetch = globalThis.fetch;
     const asked: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
