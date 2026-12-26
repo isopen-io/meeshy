@@ -182,3 +182,22 @@ describe('ce que la passerelle sert devient une carte', () => {
     expect(await reader({ ok: false, status: 403, error: 'x' }).read({ kind: 'community', id: 'c1' })).toEqual({ state: 'unavailable' });
   });
 });
+
+describe('l’image d’un lien gardé', () => {
+  const picture = (body: BlobPart, type: string) => {
+    const links = createKernelLinkReader({ source: 'gateway', transport: {} as never, viewerId: () => null, fetchImpl: (async () => new Response(new Blob([body]), { headers: { 'content-type': type } })) as unknown as typeof fetch });
+    return links.picture({ ...PICTURE, fileUrl: 'https://media.invalid/m1' }, new AbortController().signal);
+  };
+
+  test('une image servie se montre, sous son type', async () => {
+    expect((await picture('octets', 'image/png'))?.type).toBe('image/png');
+  });
+
+  test('ce qui n’est pas une image ne se montre pas, ni un dessin qui peut agir', async () => {
+    expect([await picture('<p>', 'text/html'), await picture('<svg/>', 'image/svg+xml')]).toEqual([null, null]);
+  });
+
+  test('trop lourde pour rester en mémoire, comme sur iOS : elle ne se montre pas', async () => {
+    expect(await picture(new Uint8Array((32 << 20) + 1), 'image/png')).toBeNull();
+  });
+});

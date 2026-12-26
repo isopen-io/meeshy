@@ -10,6 +10,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 
 import type { KernelLinkTarget } from './kernel-kept';
+import { shownType } from './kernel-library';
 import { endOf, refusedState, type KernelLinkCard } from './kernel-live-links';
 
 export type KernelLinkReader = {
@@ -27,9 +28,20 @@ const refused = (failure: ApiFailure): KernelLinkCard => ({ state: refusedState(
 const oneLine = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim();
 const pictureOf = (id: string, fileUrl: string | null | undefined): SavableMedia | null => (fileUrl == null || fileUrl === '' ? null : { id, fileUrl, mimeType: '', originalName: '' });
 
+/** Une image de carte plus lourde ne se tient pas en mémoire (`KernelLivePostReader.imageCeiling` d'iOS). */
+const PICTURE_CEILING = 32 << 20;
+
+/** Le type vient du serveur : ce qui n'est pas une image ne se montre pas. */
+const shownPicture = (blob: Blob): Blob | null => {
+  const type = shownType(blob.type);
+  return type.startsWith('image/') && blob.size <= PICTURE_CEILING ? blob.slice(0, blob.size, type) : null;
+};
+
 type Served = FeedPost & { readonly referenceAccess?: string | null };
 
-export function createKernelLinkReader({ source, transport, viewerId, now = Date.now }: PublicationDeps & { readonly viewerId: () => string | null; readonly now?: () => number }): KernelLinkReader {
+type ReaderDeps = PublicationDeps & { readonly viewerId: () => string | null; readonly now?: () => number; readonly fetchImpl?: typeof fetch };
+
+export function createKernelLinkReader({ source, transport, viewerId, now = Date.now, fetchImpl = (input, init) => fetch(input, init) }: ReaderDeps): KernelLinkReader {
   const deps = { source, transport: unstored(transport) };
 
   const postCard = (answer: ApiResult<Served>, languages: readonly string[]): KernelLinkCard => {
@@ -51,8 +63,8 @@ export function createKernelLinkReader({ source, transport, viewerId, now = Date
       return { state: 'shown', title: oneLine(name), excerpt: oneLine(description), picture: pictureOf(id, avatar ?? banner), ends: null };
     },
     picture: async (media, signal) => {
-      const read = await fetchPiece(media, { signal, cache: 'no-store', deps: { fetchImpl: (input, init) => fetch(input, init), credential: currentCredential } });
-      return read.status === 'ready' ? read.blob : null;
+      const read = await fetchPiece(media, { signal, cache: 'no-store', deps: { fetchImpl, credential: currentCredential } });
+      return read.status === 'ready' ? shownPicture(read.blob) : null;
     },
   };
 }
