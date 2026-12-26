@@ -49,7 +49,8 @@ final class KernelTapeGateway: @unchecked Sendable {
         let api = APIClient(urlSession: URLSession(configuration: configuration))
         api.setTokens(auth: "jeton-du-compte", anonymous: nil)
         let defaults = UserDefaults(suiteName: "kernel-tape-\(UUID().uuidString)") ?? .standard
-        return KernelService(api: api, capabilities: GatewayCapabilityMemory(defaults: defaults))
+        // Son propre lancement : partagé, « première ouverture » dépendrait des suites passées avant celle-ci.
+        return KernelService(api: api, capabilities: GatewayCapabilityMemory(defaults: defaults), openings: KernelOpenings())
     }
 
     private func locked<T>(_ body: () throws -> T) rethrows -> T {
