@@ -48,8 +48,38 @@ class LocalModelSuggestedReplyEngineTest {
         }
     }
 
-    private fun TestScope.engine(open: () -> LocalPromptSession) =
-        LocalModelSuggestedReplyEngine(engineName = "test", openSession = open, dispatcher = StandardTestDispatcher(testScheduler))
+    private fun TestScope.engine(languages: Set<String> = setOf("fr"), open: () -> LocalPromptSession) =
+        LocalModelSuggestedReplyEngine(
+            engineName = "test",
+            languages = languages,
+            openSession = open,
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+
+    @Test
+    fun `a reply language outside the measured list never opens a session`() = runTest {
+        var opened = 0
+        val session = FakeSession { answer }
+
+        val proposed = engine(languages = setOf("en")) { opened += 1; session }.propose(context, "fr")
+
+        assertThat(proposed).isEmpty()
+        assertThat(opened).isEqualTo(0)
+    }
+
+    @Test
+    fun `a regional reply language is allowed by its base language`() = runTest {
+        val session = FakeSession { answer }
+
+        val proposed = engine(languages = setOf("pt")) { session }.propose(context, "pt-BR")
+
+        assertThat(proposed).hasSize(2)
+    }
+
+    @Test
+    fun `Gemini Nano opens only the languages Google has validated, and none of the others before measurement`() {
+        assertThat(GEMINI_NANO_SUGGESTED_REPLY_LANGUAGES).containsExactly("en")
+    }
 
     @Test
     fun `an unavailable model is never asked, and its session is closed`() = runTest {

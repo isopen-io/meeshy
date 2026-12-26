@@ -39,12 +39,13 @@ internal interface LocalPromptSession {
 }
 
 /**
- * Le moteur d'un modèle local derrière [LocalPromptSession] : une inférence à la fois, seulement si le modèle est
- * disponible, la session fermée quoi qu'il arrive, la réponse TEXTE lue par `SuggestedReplyPrompt.parse`. Les instructions
- * fixes précèdent la conversation. Rien n'est journalisé.
+ * Le moteur d'un modèle local derrière [LocalPromptSession] : une inférence à la fois, seulement dans une langue de
+ * [languages] et si le modèle est disponible, la session fermée quoi qu'il arrive, la réponse TEXTE lue par
+ * `SuggestedReplyPrompt.parse`. Les instructions fixes précèdent la conversation. Rien n'est journalisé.
  */
 internal class LocalModelSuggestedReplyEngine(
     override val engineName: String,
+    private val languages: Set<String>,
     private val openSession: () -> LocalPromptSession,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : SuggestedReplyEngine {
@@ -53,6 +54,7 @@ internal class LocalModelSuggestedReplyEngine(
 
     override suspend fun propose(context: SuggestedReplyContext, replyLanguage: String): List<SuggestedReplyCandidate> {
         if (context.entries.isEmpty()) return emptyList()
+        if (suggestedReplyBaseLanguage(replyLanguage) !in languages) return emptyList()
         return single.withLock { withContext(dispatcher) { proposeOnce(context, replyLanguage) } }
     }
 
