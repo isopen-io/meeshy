@@ -34,7 +34,7 @@ afterAll(async () => {
 });
 afterEach(() => {
   mounter.unmountAll();
-  for (const restore of restores.splice(0)) restore();
+  for (const restore of restores.splice(0).reverse()) restore();
   installHapticsDriver(null);
   appQueryClient.clear();
 });
@@ -100,6 +100,10 @@ describe('l’interrupteur « Actif » vibre au toucher, et à l’échec', () =
       const cues = cuesHeard();
       await flip(host);
       expect(cues).toEqual(['light']);
+      mounter.unmountAll();
+      const reopened = await open(path);
+      await flip(reopened);
+      expect(reopened.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked')).toBe('true');
     });
 
     test(`${path} : léger puis avertissement quand la bascule échoue`, async () => {
