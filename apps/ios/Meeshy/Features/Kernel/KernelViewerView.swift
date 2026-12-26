@@ -30,7 +30,7 @@ struct KernelViewerView: View {
                 else { transfer }
             }
             .modifier(KernelDepositMention(isDeposit: entry.row.isDeposit))
-            .navigationTitle(entry.manifest.name)
+            .navigationTitle(entry.manifest.shownName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

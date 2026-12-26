@@ -300,6 +300,8 @@ describe('les données locales d’un compte déconnecté', () => {
       'meeshy.call-journal.u_b2': '[]',
       'meeshy.composer-wand.u_a1.c1': '[]',
       'meeshy.composer-wand.u_b2.c1': '[]',
+      'meeshy.translation-offer.u_a1': '[]',
+      'meeshy.translation-offer.u_b2': '[]',
       'meeshy.scheme': 'dark',
     });
 
@@ -311,6 +313,7 @@ describe('les données locales d’un compte déconnecté', () => {
       'meeshy.draft.story.b2',
       'meeshy.draft.u_b2.c1',
       'meeshy.scheme',
+      'meeshy.translation-offer.u_b2',
     ]);
   });
 

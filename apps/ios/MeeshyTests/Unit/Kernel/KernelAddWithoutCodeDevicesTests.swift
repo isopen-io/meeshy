@@ -87,7 +87,10 @@ final class KernelAddWithoutCodeDevicesTests: XCTestCase {
         let gateway = KernelGatewayDouble()
         let phone = KernelPhone(gateway)
         // Le dossier des messages naît avec le premier message, gardé avec le code.
-        await phone.add(try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message("Le premier")))
+        // Un autre message que ceux des tests : le même serait reconnu et ne se garderait pas deux fois (#26486).
+        var first = KernelKeptVaultTests.message("Le premier")
+        first.ref = KernelKeptOrigin(conversationId: "c1", messageId: "m0", wasE2EE: false)
+        await phone.add(try KernelKeptVaultTests.parcel(first))
         try await phone.answerWithTheCode()
         XCTAssertNotNil(phone.pin?.keys[KernelKept.folder])
         gateway.forgetTape()

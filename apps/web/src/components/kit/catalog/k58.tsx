@@ -24,6 +24,8 @@ export const entryK58 = kitCatalogEntry({
     kitCatalogState({ id: 'appareil', backdrop: 'light' }),
     kitCatalogState({ id: 'hors-ligne', backdrop: 'light' }),
     kitCatalogState({ id: 'chiffre', backdrop: 'light' }),
+    kitCatalogState({ id: 'reglage-conversation', backdrop: 'light', isTouchable: true }),
+    kitCatalogState({ id: 'reglage-compte', backdrop: 'light', isTouchable: true }),
     kitCatalogState({ id: 'chargement', backdrop: 'light' }),
     kitCatalogState({ id: 'sur-media', backdrop: 'media', isTouchable: true }),
   ],
@@ -57,7 +59,9 @@ const SAMPLES: Readonly<Record<string, Partial<TranslationSheetInput>>> = {
   appareil: { engine: { use: 'device', asksDownload: false, keepsResult: true } },
   'hors-ligne': { ...READY, engine: { use: 'none', reason: 'offline' } },
   chiffre: { engine: { use: 'none', reason: 'encrypted' } },
-  'sur-media': READY,
+  'reglage-conversation': { setting: { scope: 'conversation', hasAccount: true, conversationDisplay: 'inherit', accountDisplay: 'original' } },
+  'reglage-compte': { ...READY, setting: { scope: 'account', hasAccount: true, accountDisplay: 'translated' } },
+  'sur-media': { ...READY, setting: { scope: 'account', hasAccount: true, accountDisplay: 'translated' } },
 };
 
 const noop = (): void => {};
@@ -75,6 +79,7 @@ const Sample = ({ state }: { readonly state: MeeshyKitCatalogState }) => {
         onDisplay={noop}
         onRequest={noop}
         onReport={noop}
+        onSettingChange={noop}
         tone={state.backdrop === 'media' ? 'deep' : 'theme'}
         {...(state.id === 'voix' ? { onTranscribe: noop, onCorrectSpokenLanguage: noop } : {})}
       />

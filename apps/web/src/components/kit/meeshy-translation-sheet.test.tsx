@@ -125,6 +125,50 @@ describe('MeeshyTranslationSheet — ce qui n’apparaît que s’il sert', () =
   });
 });
 
+describe('MeeshyTranslationSheet — la rangée de réglage (#26428)', () => {
+  const conversation = (over: Record<string, unknown> = {}) => ({ setting: { scope: 'conversation', hasAccount: true, ...over } }) as Partial<TranslationSheetInput>;
+  const account = (over: Record<string, unknown> = {}) => ({ setting: { scope: 'account', hasAccount: true, ...over } }) as Partial<TranslationSheetInput>;
+  const settingOf = (container: HTMLElement) => container.querySelector<HTMLButtonElement>('[data-translation-setting]');
+
+  test('en tête de la feuille, sous le contenu d’une conversation : un interrupteur nommé, qui dit son état', () => {
+    const { container } = setup(conversation(), { onSettingChange: () => {} });
+    const row = settingOf(container);
+    expect(row?.getAttribute('role')).toBe('switch');
+    expect(row?.getAttribute('aria-label')).toBe('Toujours traduire cette conversation');
+    expect(row?.getAttribute('aria-checked')).toBe('false');
+    expect(container.querySelector('.kit-translate')?.firstElementChild?.contains(row)).toBe(true);
+    expect(settingOf(setup(conversation({ conversationDisplay: 'translated' }), { onSettingChange: () => {} }).container)?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('sous une publication, il nomme la langue de l’interface', () => {
+    const { container } = setup(account(), { onSettingChange: () => {} });
+    expect(settingOf(container)?.getAttribute('aria-label')).toBe('Traduire automatiquement en français');
+    expect(settingOf(container)?.dataset.translationSetting).toBe('account');
+  });
+
+  test('un toucher prévient l’hôte, une fois ; il ne montre ni ne demande aucune langue', () => {
+    const touched: string[] = [];
+    const { container, calls } = setup(conversation(), { onSettingChange: () => touched.push('réglage') });
+    press(settingOf(container));
+    expect(touched).toEqual(['réglage']);
+    expect(calls).toEqual([]);
+  });
+
+  test('retenu par l’hôte, il reste lisible et ne répond pas', () => {
+    const touched: string[] = [];
+    const { container } = setup(account(), { onSettingChange: () => touched.push('réglage'), isSettingDisabled: true });
+    expect(settingOf(container)?.disabled).toBe(true);
+    press(settingOf(container));
+    expect(touched).toEqual([]);
+  });
+
+  test('aucune rangée sans réglage rendu par la loi, ni sans hôte pour l’écrire', () => {
+    expect(settingOf(setup({}, { onSettingChange: () => {} }).container)).toBeNull();
+    expect(settingOf(setup(conversation({ hasAccount: false }), { onSettingChange: () => {} }).container)).toBeNull();
+    expect(settingOf(setup(conversation()).container)).toBeNull();
+  });
+});
+
 describe('MeeshyTranslationSheet — la recherche', () => {
   const type = (container: HTMLElement, text: string): void => {
     const input = container.querySelector('input');
