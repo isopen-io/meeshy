@@ -24,7 +24,7 @@ enum FailedMessageReplay {
         )
     }
 
-    private static func protection(of failed: Message) -> MessageProtectionIntent {
+    static func protection(of failed: Message) -> MessageProtectionIntent {
         let flags = failed.effects.flags
         return MessageProtectionIntent(
             ephemeralDurationSeconds: failed.effects.ephemeralDuration,
@@ -113,8 +113,8 @@ struct EndToEndPieceReplay {
 }
 
 /// **« Réessayer » sous une bulle de pièces en clair** (#26581). Ce que la file durable ne tient pas (une pièce du Kernel, un
-/// envoi annulé) repart avec les mêmes fichiers et le même identifiant, tant que le fil les tient. Sinon la file reprend sa
-/// ligne. Sans l'un ni l'autre, la personne est invitée à choisir la pièce de nouveau.
+/// envoi annulé ou refusé) repart avec les mêmes fichiers et le même identifiant, tant que le fil les tient. Sinon la file
+/// reprend sa ligne, ou la bulle repart des fichiers restés sur l'appareil. Sans eux, il faut choisir la pièce de nouveau.
 @MainActor
 struct PlainPieceReplay {
     let thread: ConversationViewModel
@@ -157,7 +157,9 @@ struct PlainPieceReplay {
         } catch OfflineQueueError.itemInFlight {
             await thread.sendCoordinator.markRetrying(localId: failed.id) // #16749
         } catch OfflineQueueError.itemNotFound where failed.attachments.contains(where: { $0.fileUrl.hasPrefix("file://") }) {
-            await sayLost(failed)
+            guard let batch = AttachmentSendBatch.replaying(failed, currentUserId: thread.currentUserId) else { return await sayLost(failed) }
+            guard thread.collaborators.unsentPieces.claim(failed.id) else { return }
+            await send(batch, as: failed.id)
         } catch {
             Logger.messages.error("retryMessage outbox reset failed: \(error.localizedDescription)")
         }
@@ -198,6 +200,9 @@ final class UnsentPieces {
         leaving.insert(tempId)
         return .batch(batch)
     }
+
+    /// Un envoi que rien ne tenait repart ; `false` : il repart déjà.
+    func claim(_ tempId: String) -> Bool { leaving.insert(tempId).inserted }
 
     func settle(_ tempId: String) { leaving.remove(tempId) }
 

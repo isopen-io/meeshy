@@ -652,11 +652,12 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
     @MainActor
     private final class RunnerSpy: AttachmentSendRunning {
         nonisolated deinit {}
-        private(set) var ran: [[String]] = []
+        private(set) var batches: [AttachmentSendBatch] = []
+        var ran: [[String]] { batches.map { $0.mediaGroupSends.map(\.tempId) } }
         var whileRunning: @MainActor () async -> Void = {}
 
         func run(_ batch: AttachmentSendBatch) async {
-            ran.append(batch.mediaGroupSends.map(\.tempId))
+            batches.append(batch)
             await whileRunning()
         }
     }
@@ -698,6 +699,7 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         let (runner, toast) = (RunnerSpy(), MockFeedbackToast())
         let replay = PlainPieceReplay(thread: fx.sut, toast: toast, runner: { _, _ in runner })
         runner.whileRunning = { await replay.resend(failed) }
+        defer { runner.whileRunning = {} }
 
         await replay.resend(failed)
 
@@ -712,7 +714,9 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
     func test_retry_pieceNoLongerHeld_asksToChooseItAgain_andItsToastRemovesTheBubble() async throws {
         let fx = try await makeFixture(isOnline: true)
         await fx.offlineQueue.setRetryError(OfflineQueueError.itemNotFound)
-        let failed = try await failedPiece("m_kernel_gone", file: try pieceFile(), fixture: fx)
+        let file = try pieceFile()
+        let failed = try await failedPiece("m_kernel_gone", file: file, fixture: fx)
+        try FileManager.default.removeItem(at: file)
         let (runner, toast) = (RunnerSpy(), MockFeedbackToast())
 
         await PlainPieceReplay(thread: fx.sut, toast: toast, runner: { _, _ in runner }).resend(failed)
@@ -722,6 +726,31 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         try XCTUnwrap(toast.errorTapActions.first)()
         let removed = await MessageStoreObservationHelper.awaitRecord(localId: "m_kernel_gone", from: fx.persistencePool) { $0.deletedAt != nil }
         XCTAssertNotNil(removed, "toucher le bandeau retire la bulle, comme il le dit")
+    }
+
+    /// L'app a redémarré, rien ne tient plus l'envoi, mais le fichier est là : la bulle repart, et ne se dit pas « absent ».
+    func test_retry_pieceNoLongerHeld_butStillOnTheDevice_leavesAgain() async throws {
+        let fx = try await makeFixture(isOnline: true)
+        await fx.offlineQueue.setRetryError(OfflineQueueError.itemNotFound)
+        let kernelCopy = try KernelExitFile.home().appendingPathComponent("\(UUID().uuidString).jpg")
+        try Data([1, 2, 3]).write(to: kernelCopy)
+        addTeardownBlock { try? FileManager.default.removeItem(at: kernelCopy) }
+        let ordinary = try pieceFile()
+        for (id, file, fromKernel) in [("m_left", ordinary, false), ("m_left_kernel", kernelCopy, true)] {
+            let failed = try await failedPiece(id, file: file, fixture: fx)
+            let (runner, toast) = (RunnerSpy(), MockFeedbackToast())
+            let replay = PlainPieceReplay(thread: fx.sut, toast: toast, runner: { _, _ in runner })
+            runner.whileRunning = { await replay.resend(failed) }
+            defer { runner.whileRunning = {} }
+
+            await replay.resend(failed)
+
+            XCTAssertEqual(runner.ran, [[id]], "un second toucher pendant le renvoi n'envoie rien de plus")
+            XCTAssertEqual(runner.batches.first?.mediaFiles.mapValues(\.path), ["k": file.path])
+            XCTAssertEqual(runner.batches.first?.mediaGroupSends.first?.carriesKernelPiece, fromKernel,
+                           "une pièce du Kernel ne rejoint jamais la file durable")
+            XCTAssertTrue(toast.errorMessages.isEmpty)
+        }
     }
 
     func test_removeFailedMessage_erasesTheHeldPieceAtOnce() async throws {

@@ -70,6 +70,30 @@ struct AttachmentSendBatch {
         )
     }
 
+    /// Le même envoi, relu sur sa bulle en échec quand plus rien ne le tient : l'app a redémarré, ou le fil s'est rouvert
+    /// (#26581). `nil` dès qu'un de ses fichiers manque sur l'appareil.
+    static func replaying(_ failed: Message, currentUserId: String) -> AttachmentSendBatch? {
+        let files = failed.attachments.reduce(into: [String: URL]()) { files, piece in
+            if let url = URL(string: piece.fileUrl), url.isFileURL { files[piece.id] = url }
+        }
+        let group = MultiAttachmentSendPlanner.PlannedMessage(
+            kind: failed.attachments.allSatisfy { $0.type == .audio } ? .audio : .visual,
+            attachments: failed.attachments, text: failed.content, carriesReply: true
+        )
+        let batch = AttachmentSendBatch(
+            plan: [group],
+            mediaGroupSends: [OutgoingMediaGroup(group: group, tempId: failed.id, locals: failed.attachments,
+                                                 carriesKernelPiece: files.values.contains { KernelExitFile.holds($0) })],
+            mediaFiles: files, thumbnails: [:], textGroup: nil, textTempId: nil, place: nil,
+            relation: .legacy(replyToId: failed.replyToId, storyReplyToId: failed.storyReplyToId, storyReference: nil,
+                              forwardedFromId: failed.forwardedFromId,
+                              forwardedFromConversationId: failed.forwardedFromConversationId, attachmentReplyTo: nil),
+            replyToId: failed.replyToId, protection: FailedMessageReplay.protection(of: failed),
+            language: failed.originalLanguage, currentUserId: currentUserId, guestAllowedKinds: nil
+        )
+        return files.count == failed.attachments.count && batch.stillHasItsFiles ? batch : nil
+    }
+
     var stillHasItsFiles: Bool {
         !mediaFiles.isEmpty && mediaFiles.values.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }

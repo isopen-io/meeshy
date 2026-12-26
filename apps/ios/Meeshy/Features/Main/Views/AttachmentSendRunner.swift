@@ -112,6 +112,8 @@ final class AttachmentSendRunner: AttachmentSendRunning {
     /// Les groupes remis à « Réessayer » : leurs fichiers attendent tant que la bulle les montre (#26581).
     private var unsent: Set<String> = []
     private var refusalToast: String?
+    /// L'envoi refusé a déjà dit pourquoi (« réessaie dans 30 s ») : le message d'échec général ne le recouvre pas.
+    private var reasonWasSaid = false
     /// Le chiffrement sur l'appareil des pièces d'une conversation chiffrée de
     /// bout en bout (#10789) ; `nil` sans session.
     let endToEndPieces: @MainActor () -> (any EndToEndPieceSealing)?
@@ -219,10 +221,15 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         await failUnqueued(send, in: batch, reason: PieceTransferCopy.sendCancelled)
     }
 
-    /// Un échec sans ligne dans la file durable : le groupe se garde AVANT que la bulle ne propose de le renvoyer.
-    private func failUnqueued(_ send: OutgoingMediaGroup, in batch: AttachmentSendBatch, reason: String) async -> Bool {
+    /// Aucune ligne de la file durable ne tient ce groupe : « Réessayer » le renverra, et ses fichiers l'attendent.
+    private func hold(_ send: OutgoingMediaGroup, in batch: AttachmentSendBatch) {
         unsent.insert(send.tempId)
         callbacks.keepForRetry(batch.alone(send))
+    }
+
+    /// Un échec sans ligne dans la file durable : le groupe se garde AVANT que la bulle ne propose de le renvoyer.
+    private func failUnqueued(_ send: OutgoingMediaGroup, in batch: AttachmentSendBatch, reason: String) async -> Bool {
+        hold(send, in: batch)
         await host.markOptimisticMediaFailed(tempId: send.tempId, reason: reason)
         return false
     }
@@ -265,12 +272,13 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         if withdrawn.contains(send.tempId) { return await settleWithdrawn(send, in: batch) }
         if !network.isOnline {
             guard !send.carriesKernelPiece else { return await refuseKernelPieceOffline(send, in: batch) }
-            return await outbox.enqueueOffline(send, mediaFiles: batch.mediaFiles)
+            if await outbox.enqueueOffline(send, mediaFiles: batch.mediaFiles) { return true }
+            return await failUnqueued(send, in: batch, reason: Self.failureToast)
         }
         do {
             let uploaded = try await cancellableUpload(send, in: batch, session: session)
             linkOrigins(of: send.tempId, uploaded: uploaded)
-            return await host.send(OutgoingMessage(
+            let sent = await host.send(OutgoingMessage(
                 conversationId: ConversationID(host.conversationId),
                 content: send.group.messageContent,
                 relation: send.group.carriesReply ? batch.relation : .none,
@@ -282,7 +290,12 @@ final class AttachmentSendRunner: AttachmentSendRunning {
                 originalLanguage: batch.language,
                 reusedClientMessageId: MessageID(send.tempId),
                 origin: batch.textOrigin
-            )).isAccepted
+            ))
+            if case .failure(let refusal) = sent {
+                if refusal.leavesPiecesUnqueued { hold(send, in: batch) }
+                if refusal.saysItsReason { reasonWasSaid = true }
+            }
+            return sent.isAccepted
         } catch {
             if withdrawn.contains(send.tempId) { return await settleWithdrawn(send, in: batch) }
             return await handleGroupFailure(error, send: send, in: batch, outbox: outbox)
@@ -350,11 +363,10 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             Logger.messages.info("Group upload failed online — requeued to durable outbox \(send.tempId)")
             return true
         }
-        await host.markOptimisticMediaFailed(
-            tempId: send.tempId,
+        return await failUnqueued(
+            send, in: batch,
             reason: OutgoingAttachmentRules.uploadFailureReason(error: error, attachmentCount: send.group.attachments.count)
         )
-        return false
     }
 
     /// Une pièce du Kernel ne s'écrit jamais dans l'outbox durable (#22449) : sans réseau,
@@ -393,7 +405,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         }
         guard !wasOnlyWithdrawn(batch) else { return }
         feedback.sendFailed()
-        feedback.showError(refusalToast ?? Self.failureToast)
+        if let toast = refusalToast ?? (reasonWasSaid ? nil : Self.failureToast) { feedback.showError(toast) }
     }
 
     func cleanUp(_ batch: AttachmentSendBatch) {
@@ -421,6 +433,29 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         Task {
             _ = await cancellableSleep(for: AttachmentSendRunner.audioRetention)
             for url in urls { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+}
+
+nonisolated extension SendFailure {
+    /// Refusé alors que ses pièces étaient déjà téléversées, sans ligne durable pour les renvoyer (#26581). La bulle dit déjà
+    /// pourquoi. Un message retiré du fil ou repris par la file n'a rien à garder.
+    var leavesPiecesUnqueued: Bool {
+        switch self {
+        case .queuedForRetry, .writeRestricted, .stickerReferenceRefused:
+            false
+        case .ineligible, .offlineEnqueueFailed, .slowMode, .recipientBlocked, .retryEnqueueFailed, .endToEndUnsealed, .attachmentRightRefused:
+            true
+        }
+    }
+
+    /// `SendFailureRecovery` a montré le motif au moment du refus.
+    var saysItsReason: Bool {
+        switch self {
+        case .slowMode, .recipientBlocked, .endToEndUnsealed, .attachmentRightRefused, .stickerReferenceRefused:
+            true
+        case .ineligible, .offlineEnqueueFailed, .writeRestricted, .queuedForRetry, .retryEnqueueFailed:
+            false
         }
     }
 }

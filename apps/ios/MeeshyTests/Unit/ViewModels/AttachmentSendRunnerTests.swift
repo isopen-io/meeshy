@@ -21,6 +21,7 @@ private final class MockAttachmentSendHost: AttachmentSendHosting {
     var sent: [OutgoingMessage] = []
     var rekeyedWhenSending: [Bool] = []
     var acceptsSend: (OutgoingMessage) -> Bool = { _ in true }
+    var refusal = SendFailure.ineligible
     var endToEndPieceRefusal: EndToEndSendRefusal?
     var rowsPointingToLocalFile: Set<String> = []
     var endToEndSealsPieces = false
@@ -35,7 +36,7 @@ private final class MockAttachmentSendHost: AttachmentSendHosting {
         sent.append(outgoing)
         rekeyedWhenSending.append(messageTranscriptionsByAttachment["srv_voice"] != nil)
         journal.add("send:\(outgoing.reusedClientMessageId?.rawValue ?? "-")")
-        guard acceptsSend(outgoing) else { return .failure(.ineligible) }
+        guard acceptsSend(outgoing) else { return .failure(refusal) }
         return .success(SentMessageReceipt(clientMessageId: outgoing.reusedClientMessageId ?? MessageID("cid_none"), delivery: .queuedOffline))
     }
 
@@ -902,6 +903,82 @@ extension AttachmentSendRunnerTests {
         fx.host.rowsPointingToLocalFile = []
         let removed = await waitUntilGone(url)
         XCTAssertTrue(removed, "la bulle partie, son fichier part aussi")
+    }
+
+    /// Les pièces sont téléversées, puis le serveur refuse le message sans que la file durable ne le reprenne.
+    func test_run_sendRefusedAfterUpload_keepsTheGroup_andLeavesItsReasonAlone() async throws {
+        let refusals: [SendFailure] = [
+            .slowMode(NewcomerSlowMode(retryAfterSeconds: 30)), .attachmentRightRefused, .recipientBlocked,
+            .retryEnqueueFailed(reason: "disque plein"),
+        ]
+        for refusal in refusals {
+            let fx = makeSUT()
+            fx.host.rowsPointingToLocalFile = ["t1"]
+            fx.host.acceptsSend = { _ in false }
+            fx.host.refusal = refusal
+            let url = try realFile("photo")
+
+            await fx.runner.run(batch(pointing: url, tempId: "t1", attachmentId: "a1"))
+
+            XCTAssertEqual(held(fx.unsent.take("t1"))?.mediaFiles, ["a1": url], "\(refusal)")
+            XCTAssertFalse(fx.journal.entries.contains { $0.hasPrefix("markFailed:") }, "le motif posé par l'envoi reste : \(refusal)")
+        }
+    }
+
+    /// « Réessaie dans 30 s » se lit : le message d'échec général ne vient pas le remplacer.
+    func test_run_sendRefusedWithItsOwnReason_isNotCoveredByTheGeneralFailure() async {
+        let fx = makeSUT()
+        fx.host.acceptsSend = { _ in false }
+        fx.host.refusal = .slowMode(NewcomerSlowMode(retryAfterSeconds: 30))
+
+        await fx.runner.run(makeBatch(sends: [send("t1", attachmentIds: ["a"])]))
+
+        XCTAssertEqual(fx.journal.entries.last, "failed")
+    }
+
+    func test_run_sendTakenOverByTheOutbox_keepsNothing() async throws {
+        let fx = makeSUT()
+        fx.host.rowsPointingToLocalFile = ["t1"]
+        fx.host.acceptsSend = { _ in false }
+        fx.host.refusal = .queuedForRetry(reason: "délai dépassé")
+
+        await fx.runner.run(batch(pointing: try realFile("photo"), tempId: "t1", attachmentId: "a1"))
+
+        guard case .gone = fx.unsent.take("t1") else { return XCTFail("la file durable la renvoie déjà") }
+    }
+
+    /// Un vocal refusé suit sa bulle, pas l'horloge des vocaux partis : la bulle l'offre encore à « Réessayer ».
+    func test_run_refusedVoice_keepsItsFileWhileItsBubbleShowsIt() async throws {
+        let fx = makeSUT(localFilePoll: .milliseconds(10))
+        fx.host.rowsPointingToLocalFile = ["t1"]
+        fx.host.acceptsSend = { $0.reusedClientMessageId?.rawValue != "t1" }
+        fx.host.refusal = .slowMode(NewcomerSlowMode(retryAfterSeconds: 30))
+        let url = try realFile("voice")
+
+        await fx.runner.run(kernelBatch(url, kind: .audio))
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        fx.host.rowsPointingToLocalFile = []
+        let removed = await waitUntilGone(url)
+        XCTAssertTrue(removed, "le fichier suit la bulle, et non les dix secondes d'un vocal parti")
+    }
+
+    /// La file durable refuse le groupe (disque plein) : « Réessayer » le tient, en ligne comme hors ligne.
+    func test_run_queueRefusesTheGroup_keepsItForRetry() async throws {
+        for online in [true, false] {
+            let fx = makeSUT(online: online)
+            fx.host.rowsPointingToLocalFile = ["t1"]
+            fx.uploader.failures["t1"] = UploadBoom()
+            fx.queue.requeueResult = false
+            fx.queue.offlineResult = false
+            let url = try realFile("photo")
+
+            await fx.runner.run(batch(pointing: url, tempId: "t1", attachmentId: "a1"))
+
+            XCTAssertEqual(held(fx.unsent.take("t1"))?.mediaFiles, ["a1": url], "en ligne : \(online)")
+            XCTAssertEqual(fx.journal.entries.filter { $0.hasPrefix("markFailed:t1") }.count, 1, "en ligne : \(online)")
+        }
     }
 
     func test_unsentPieces_forgetsTheFileWithItsBubble() async throws {
