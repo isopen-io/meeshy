@@ -22,7 +22,7 @@ const PHONE = 'socket-phone';
 const LAPTOP = 'socket-laptop';
 
 function scene() {
-  const state = { occupants: [USER_ID, FRIEND, OTHER, STRANGER, GUEST], blockers: [] as string[] };
+  const state = { occupants: [USER_ID, FRIEND, OTHER, STRANGER, GUEST], blockers: [] as string[], showsTyping: true };
   const heard: Array<{ reader: string; event: string }> = [];
   const everyone = [USER_ID, FRIEND, OTHER, STRANGER];
   const table = (rows: () => MongoDocument[]) =>
@@ -69,7 +69,8 @@ function scene() {
   });
   const sockets = { [PHONE]: device(PHONE), [LAPTOP]: device(LAPTOP) };
   const handler = makeHandler({
-    prisma, io, connectedUsers: makeConnectedUsers(), privacyPreferencesService: makePrivacyService(),
+    prisma, io, connectedUsers: makeConnectedUsers(),
+    privacyPreferencesService: { ...makePrivacyService(), shouldShowTypingIndicator: jest.fn(async () => state.showsTyping) },
     socketToUser: new Map([[PHONE, USER_ID], [LAPTOP, USER_ID]]), userSockets: new Map([[USER_ID, new Set([PHONE, LAPTOP])]]),
   });
   const heardBy = (key: string) => heard.filter((one) => one.reader === key).map((one) => one.event);
@@ -152,5 +153,77 @@ describe('deux appareils d’une même personne n’ont qu’une pastille', () =
     expect(s.heardBy(OTHER)).toEqual([]);
     expect(s.heardBy(STRANGER)).toEqual([]);
     expect(s.sees(GUEST)).toBe(false);
+  });
+
+  describe('l’indicateur de frappe se coupe ou se rallume pendant que la personne écrit', () => {
+    const order = [
+      ['l’appareil qui avait annoncé sa frappe s’arrête en dernier', LAPTOP, PHONE],
+      ['l’appareil dont la frappe est retenue s’arrête en dernier', PHONE, LAPTOP],
+    ] as const;
+
+    it.each(order)('coupé sur le second appareil : la fin éteint la pastille chez ceux qui l’ont vue, et n’apprend rien aux autres — %s', async (_when, first, last) => {
+      const s = scene();
+      s.leaves(OTHER);
+      await s.start(PHONE);
+      s.state.showsTyping = false;
+      later(3_000);
+      await s.start(LAPTOP);
+      await s.stop(first);
+      s.returns(OTHER);
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([true, true]);
+      await s.stop(last);
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([false, false]);
+      expect([OTHER, STRANGER].flatMap(s.heardBy)).toEqual([]);
+    });
+
+    it.each(order)('rallumé sur le premier appareil : la fin éteint la pastille chez ceux qui l’ont vue, et n’apprend rien aux autres — %s', async (_when, first, last) => {
+      const s = scene();
+      s.leaves(OTHER);
+      s.state.showsTyping = false;
+      await s.start(LAPTOP);
+      s.state.showsTyping = true;
+      later(3_000);
+      await s.start(PHONE);
+      await s.stop(first);
+      s.returns(OTHER);
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([true, true]);
+      await s.stop(last);
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([false, false]);
+      expect([OTHER, STRANGER].flatMap(s.heardBy)).toEqual([]);
+    });
+
+    it('un seul appareil : la même loi', async () => {
+      const s = scene();
+      s.leaves(OTHER);
+      await s.start(PHONE);
+      s.state.showsTyping = false;
+      later(3_000);
+      await s.start(PHONE);
+      s.returns(OTHER);
+      await s.stop(PHONE);
+      expect([FRIEND, GUEST].map(s.sees)).toEqual([false, false]);
+      expect([OTHER, STRANGER].flatMap(s.heardBy)).toEqual([]);
+    });
+
+    it('coupé du début à la fin sur les deux appareils : personne n’apprend rien', async () => {
+      const s = scene();
+      s.state.showsTyping = false;
+      await s.start(PHONE);
+      later(3_000);
+      await s.start(LAPTOP);
+      await s.stop(PHONE);
+      await s.stop(LAPTOP);
+      expect([FRIEND, OTHER, STRANGER, GUEST].flatMap(s.heardBy)).toEqual([]);
+    });
+  });
+
+  it('seul avec un invité au premier début : le compte arrivé ensuite n’apprend rien de la fin', async () => {
+    const s = scene();
+    [FRIEND, OTHER, STRANGER].forEach(s.leaves);
+    await s.start(PHONE);
+    s.returns(FRIEND);
+    await s.stop(PHONE);
+    expect(s.heardBy(GUEST)).toEqual([SERVER_EVENTS.TYPING_START, SERVER_EVENTS.TYPING_STOP]);
+    expect(s.heardBy(FRIEND)).toEqual([]);
   });
 });
