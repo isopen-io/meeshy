@@ -80,7 +80,7 @@ final class KernelBackgroundKeep {
     let released: @MainActor (KernelIncoming) -> Void
     /// Les « Réessayer » touchés, encore en chemin vers la porte ou vers leur feuille.
     let onTheirWay: @MainActor () -> [KernelKeepBatch]
-    private let revocations: KernelRevocations
+    let revocations: KernelRevocations
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
     /// Les messages dont la validation est partie sans réponse. Le toast disparu, ils restent tenus jusqu'à la sortie :
@@ -165,7 +165,7 @@ final class KernelBackgroundKeep {
     func keep(_ items: [KernelIncoming], from kept: Int, with model: KernelVaultModel) -> Task<Void, Never> {
         let key = ObjectIdentifier(model)
         if let running = runs[key]?.task { return running }
-        items.forEach { doubts[$0.id.uuidString] = nil }
+        let items = takeUp(items)
         model.narrowKeys(to: Set(items.map(\.category)))
         model.lastError = nil
         runs[key] = Run(model: model, owner: owner(), items: items)
@@ -266,6 +266,33 @@ final class KernelBackgroundKeep {
             announcer.retryWithdrawn()
         }
         if saysDoubts, !lost.isEmpty { announcer.refused(lost.sorted().joined(separator: "\n")) }
+    }
+
+    // MARK: - Une pièce redemandée
+
+    /// Les mêmes pièces ; celle qui est peut-être déjà gardée revient telle quelle, et repartira sous le même élément (#26581).
+    func resuming(_ items: [KernelIncoming]) -> [KernelIncoming] {
+        let doubtful = doubts.values.flatMap(\.items).filter { $0.mayBeKept && $0.piece != nil }
+        return items.map { item in doubtful.first { $0.piece == item.piece } ?? item }
+    }
+
+    /// Un nouveau geste garde ces pièces : « Réessayer » ne propose plus que les autres, ou s'en va.
+    func takeUp(_ items: [KernelIncoming]) -> [KernelIncoming] {
+        let taken = resuming(items)
+        let ids = Set(items.map(\.id)), pieces = Set(items.compactMap(\.piece))
+        let isTaken: (KernelIncoming) -> Bool = { ids.contains($0.id) || ($0.piece.map(pieces.contains) ?? false) }
+        for (id, held) in doubts where held.parcel == nil {
+            held.items.removeAll(where: isTaken)
+            if held.items.first?.mayBeKept != true { doubts[id] = nil }
+        }
+        guard let held = waiting, held.parcel == nil else { return taken }
+        let before = held.items.count
+        held.items.removeAll(where: isTaken)
+        if held.items.isEmpty, before > 0 {
+            waiting = nil
+            announcer.retryWithdrawn()
+        }
+        return taken
     }
 
     // MARK: - Un message dont on ignore le sort

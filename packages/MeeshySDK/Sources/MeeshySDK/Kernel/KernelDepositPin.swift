@@ -134,7 +134,7 @@ public enum KernelDepositSettingRule {
 }
 
 /// `pin(for:)` rend ce qui FAIT FOI. Après un `save` qui lève, ce n'est plus l'ancienne épingle : aucune clé, le code exigé, les
-/// retraits dus gardés, et l'écriture se retente.
+/// retraits dus gardés, et l'écriture se retente. L'ancienne quitte l'appareil, sauf si un retrait y est encore dû.
 public protocol KernelDepositPinStoring: Sendable {
     func pin(for account: String) -> KernelDepositPin?
     func save(_ pin: KernelDepositPin, for account: String) throws
@@ -183,12 +183,19 @@ public struct KernelDepositPinKeychain: KernelDepositPinStoring {
             unwritten[account] = nil
         } catch {
             unwritten[account] = pin.strict
+            dropOutdated(for: account, whenReplacedBy: pin)
             throw error
         }
     }
 
     public func erase(for account: String) {
         unwritten[account] = nil
+        keychain.delete(forKey: Self.key, account: account)
+    }
+
+    /// L'ancien enregistrement resservirait au prochain lancement (#26581). Un retrait dû ne vit que là : il l'y garde.
+    private func dropOutdated(for account: String, whenReplacedBy pin: KernelDepositPin) {
+        guard pin.dueWithdrawals.isEmpty, read(for: account)?.dueWithdrawals.isEmpty != false else { return }
         keychain.delete(forKey: Self.key, account: account)
     }
 

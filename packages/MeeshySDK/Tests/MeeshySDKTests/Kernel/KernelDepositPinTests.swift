@@ -123,13 +123,37 @@ struct KernelDepositPinTests {
         try store(keychain, unwritten).save(pin, for: "compte-a")
         keychain.refusesWrites = true
         #expect(throws: Refused.self) { try store(keychain, unwritten).save(pin, for: "compte-a") }
-        #expect(store(keychain).pin(for: "compte-a") == pin, "le trousseau tient encore l'ancienne")
-
         keychain.refusesWrites = false
         let held = store(keychain, unwritten).pin(for: "compte-a")
 
         #expect(held?.keys.isEmpty == true)
         #expect(store(keychain).pin(for: "compte-a") == held, "un prochain lancement ne lit plus l'ancienne")
+    }
+
+    @Test func aRefusedWrite_leavesNoOldPinForTheNextLaunch() throws {
+        let keychain = Keychain()
+        var pin = try pinned()
+        try store(keychain).save(pin, for: "compte-a")
+        try store(keychain).save(pin, for: "compte-b")
+        keychain.refusesWrites = true
+        pin.harden()
+        #expect(throws: Refused.self) { try store(keychain).save(pin, for: "compte-a") }
+
+        #expect(store(keychain).pin(for: "compte-a") == nil, "au prochain lancement, aucune clé : le code se demande")
+        #expect(store(keychain).pin(for: "compte-b") != nil, "l'autre compte garde la sienne")
+    }
+
+    /// Le trousseau est le seul à nommer ce message : l'effacer le laisserait dans le Kernel.
+    @Test func whileAWithdrawalIsDue_aRefusedWriteErasesNothing() throws {
+        let keychain = Keychain()
+        var pin = try pinned()
+        pin.owesWithdrawal(of: "message-1")
+        try store(keychain).save(pin, for: "compte-a")
+        keychain.refusesWrites = true
+        var hardened = pin
+        hardened.harden()
+        #expect(throws: Refused.self) { try store(keychain).save(hardened, for: "compte-a") }
+        #expect(store(keychain).pin(for: "compte-a") == pin)
     }
 
     @Test func aPinWrittenAfterARefusal_isTheOneThatCounts() throws {

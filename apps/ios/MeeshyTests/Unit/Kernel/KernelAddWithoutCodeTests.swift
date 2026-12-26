@@ -202,6 +202,49 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         XCTAssertEqual(read, ["plage.jpg": photo.data])
     }
 
+    // MARK: - La même pièce, redemandée au lieu de « Réessayer » (#26581)
+
+    func test_aPieceThatMayBeKept_askedAgain_leavesAsTheSameItem() async throws {
+        let phone = try await readyPhone()
+        phone.gateway.cut(Self.commit, afterActing: true)
+        await phone.add([.photo("plage.jpg", piece: "1")])
+        XCTAssertEqual(phone.said.stops.count, 1)
+
+        await phone.add([.photo("plage.jpg", piece: "1")])
+
+        XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"], "un seul exemplaire")
+        XCTAssertEqual(phone.said.kept.count, 1)
+        XCTAssertNil(phone.said.retry, "« Réessayer » n'a plus rien à proposer")
+        phone.keeper.forgetRetries()
+        XCTAssertEqual(phone.said.refusals, [], "aucun doute ne reste")
+    }
+
+    func test_aPieceThatMayBeKept_askedAgain_thenFinishedByTheCode_staysTheSameItem() async throws {
+        let phone = try await readyPhone()
+        phone.gateway.cut(Self.commit, afterActing: true)
+        await phone.add([.photo("plage.jpg", piece: "1")])
+        try phone.gateway.requireCode()
+
+        await phone.add([.photo("plage.jpg", piece: "1")])
+        XCTAssertEqual(phone.asked.count, 1)
+        try await phone.answerWithTheCode()
+
+        XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"], "un seul exemplaire")
+        XCTAssertEqual(phone.said.kept.count, 1)
+    }
+
+    func test_ofAWaitingBatch_onlyThePieceAskedAgainLeaves_andRetryTakesTheOthers() async throws {
+        let phone = try await readyPhone()
+        phone.gateway.cut(Self.commit, afterActing: true)
+        await phone.add([.photo("un.jpg", piece: "1"), .photo("deux.jpg", piece: "2")])
+
+        await phone.add([.photo("deux.jpg", piece: "2")])
+        XCTAssertEqual(phone.gateway.items.count, 2)
+        try await phone.retry()
+
+        XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED", "DEPOSITED"], "chaque pièce une seule fois")
+    }
+
     // MARK: - Aucun refus sans sortie
 
     func test_everyRefusal_opensTheCodePad_onWhatIsNotKept() async throws {
@@ -292,6 +335,32 @@ final class KernelAddWithoutCodeTests: XCTestCase {
     }
 
     // MARK: - La sortie, l'arrière-plan
+
+    /// La passerelle refuse pendant que le compte sort : rien ne s'ouvre, rien ne s'affiche (#26581).
+    func test_aRefusalWhileTheAccountLeaves_opensNoPad_andSaysNothing() async throws {
+        for (status, code) in [(409, "KERNEL_DEPOSIT_KEY_MISMATCH"), (409, "KERNEL_QUOTA_EXCEEDED")] {
+            let phone = try await readyPhone()
+            let answer = DispatchSemaphore(value: 0)
+            phone.gateway.refuse(Self.start, status, code)
+            phone.gateway.during(Self.start) { _ = answer.wait(timeout: .now() + 5) }
+            let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [.photo("plage.jpg")], owner: KernelKeptVaultTests.account))
+            XCTAssertTrue(isTaken, code)
+            for _ in 0..<400 where !phone.gateway.tape.contains(Self.start) { try await Task.sleep(for: .milliseconds(5)) }
+            let slowRevocation = Task<Void, Never> { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) } }
+            phone.keeper.revocations.follow(slowRevocation, waitingWith: KernelPatience())
+            let leaving = Task { await phone.keeper.revocations.leaveAll() }
+            for _ in 0..<400 where !phone.keeper.revocations.isLeavingAll { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertTrue(phone.keeper.revocations.isLeavingAll, code)
+
+            answer.signal()
+            await phone.depositsAreOver()
+
+            XCTAssertEqual(phone.asked.count, 0, code)
+            XCTAssertEqual(phone.said.stops + phone.said.refusals, [], code)
+            slowRevocation.cancel()
+            await leaving.value
+        }
+    }
 
     func test_theAccountLeaves_theAddStops_withoutAWord() async throws {
         let phone = try await readyPhone()
