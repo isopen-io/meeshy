@@ -33,7 +33,7 @@ export function depositObstacleOf(error: unknown): KernelDepositObstacle {
   }
 }
 
-export type KernelDepositJob = { readonly body: KernelDepositCreateBody; readonly sealPart: (index: number) => Promise<Bytes> };
+export type KernelDepositJob = { readonly body: KernelDepositCreateBody; readonly sealPart: (index: number) => Promise<Bytes>; /** Dit que la validation part. */ readonly validates: () => void };
 
 /**
  * L'ajout d'UN élément, de la première ligne à la validation. Il ne tient ni session ni clé du coffre. Rejouer le même élément
@@ -61,6 +61,7 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
       await service.abandon(id, token).catch(() => undefined);
       throw new KernelDepositStopped();
     }
+    job.validates();
     await service.commit(id, token);
   };
 

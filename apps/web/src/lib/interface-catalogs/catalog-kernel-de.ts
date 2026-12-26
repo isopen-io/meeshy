@@ -96,6 +96,7 @@ const deKernel = {
   'kernel.bookmark.unreachable': 'Laden nicht möglich',
   'kernel.bookmark.signedOut': 'Melde dich erneut an, um ihn zu sehen',
   'kernel.kept.already': 'Schon in deinem Kernel',
+  'kernel.keep.already.count': 'Schon in deinem Kernel: {0}',
   'kernel.kept.newer': 'Aktualisiere Meeshy, um sie zu lesen',
   'kernel.kept.unreadable': 'Nachricht nicht lesbar',
   'kernel.kept.delete.question': 'Diese Nachricht endgültig aus dem Kernel löschen? Sie lässt sich nicht wiederherstellen.',

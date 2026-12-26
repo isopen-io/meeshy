@@ -21,6 +21,8 @@ export type KernelManifest = {
   readonly thumbnail?: Bytes;
   readonly addedAtMs: number;
   readonly source?: string;
+  /** La marque de son contenu (#26489), pour reconnaître le même objet. Scellée ici, elle ne sort jamais ailleurs. */
+  readonly object?: string;
   /** Présent, le manifeste EST l'élément : le relire passe par `readKernelKept`. */
   readonly kept?: KernelKeptDraft;
 };
@@ -63,7 +65,7 @@ export function decodeManifest(json: string): KernelManifest | null {
   }
   if (typeof raw !== 'object' || raw === null) return null;
   const value = raw as Record<string, unknown>;
-  const { name, mimeType, addedAt, thumbnail, source } = value;
+  const { name, mimeType, addedAt, thumbnail, source, object } = value;
   const plainSize = numberAt(value, 'plainSize');
   if (typeof name !== 'string' || typeof mimeType !== 'string' || typeof addedAt !== 'number') return null;
   if (plainSize === undefined || !Number.isSafeInteger(plainSize)) return null;
@@ -77,5 +79,6 @@ export function decodeManifest(json: string): KernelManifest | null {
     ...optional('durationMs', numberAt(value, 'durationMs')),
     ...optional('thumbnail', typeof thumbnail === 'string' ? decodeBase64(thumbnail) : null),
     ...optional('source', typeof source === 'string' ? source : null),
+    ...optional('object', typeof object === 'string' ? object : null),
   };
 }

@@ -100,7 +100,9 @@ export const unwrapItemKey = (wrapped: string, categoryKey: Bytes, clientItemId:
 
 export const sealManifest = (manifest: KernelManifest, dek: Bytes): Promise<string> => sealText(utf8(encodeManifest(manifest)), dek, 'manifest:v1');
 
-export const openManifestText = async (sealed: string, dek: Bytes): Promise<string> => new TextDecoder().decode(await openText(sealed, dek, 'manifest:v1'));
+/** Strict (#26489) : un octet remplacé en silence donnerait un objet à une ligne que l'iPhone n'ouvre pas. */
+export const openManifestText = async (sealed: string, dek: Bytes): Promise<string> =>
+  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await openText(sealed, dek, 'manifest:v1'));
 
 export async function openManifest(sealed: string, dek: Bytes): Promise<KernelManifest> {
   const manifest = decodeManifest(await openManifestText(sealed, dek));
@@ -123,21 +125,24 @@ const segmentsOf = (part: number, plainSize: number) => {
   return { count, indexes: Array.from({ length }, (_, at) => first + at) };
 };
 
-/** Scelle UNE part : la mémoire reste bornée à elle, quelle que soit la taille de la source. */
-export async function sealPart(source: Blob, part: number, dek: Bytes): Promise<Bytes> {
-  const { count, indexes } = segmentsOf(part, source.size);
+/** Lit UNE part : la mémoire reste bornée à elle, quelle que soit la taille de la source. */
+export const readPart = async (source: Blob, part: number): Promise<Bytes> =>
+  new Uint8Array(await source.slice(part * SEGMENTS_PER_PART * SEGMENT_SIZE, (part + 1) * SEGMENTS_PER_PART * SEGMENT_SIZE).arrayBuffer());
+
+/** Scelle une part déjà lue d'un contenu de `plainSize` octets. */
+export async function sealPlainPart(plain: Bytes, part: number, plainSize: number, dek: Bytes): Promise<Bytes> {
+  const { count, indexes } = segmentsOf(part, plainSize);
   const key = await aesKey(dek, 'encrypt');
-  const sealed = await Promise.all(
-    indexes.map(async (index) => {
-      const plain = new Uint8Array(await source.slice(index * SEGMENT_SIZE, (index + 1) * SEGMENT_SIZE).arrayBuffer());
-      try {
-        return await sealWith(key, plain, segmentAad(index, count));
-      } finally {
-        wipe(plain);
-      }
-    }),
-  );
-  return concatBytes(...sealed);
+  return concatBytes(...(await Promise.all(indexes.map((index, at) => sealWith(key, plain.subarray(at * SEGMENT_SIZE, (at + 1) * SEGMENT_SIZE), segmentAad(index, count))))));
+}
+
+export async function sealPart(source: Blob, part: number, dek: Bytes): Promise<Bytes> {
+  const plain = await readPart(source, part);
+  try {
+    return await sealPlainPart(plain, part, source.size, dek);
+  } finally {
+    wipe(plain);
+  }
 }
 
 /**
