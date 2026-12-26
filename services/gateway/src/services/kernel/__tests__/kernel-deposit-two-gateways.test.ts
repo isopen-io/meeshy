@@ -59,3 +59,55 @@ describe('une demande qui échoue ne retire que sa propre attente', () => {
     expect(await w.items()).toEqual([]);
   });
 });
+
+describe('le jeton rendu à la demande la plus récente reste le sien', () => {
+  const inProgress = { status: 409, code: 'KERNEL_DEPOSIT_IN_PROGRESS' };
+  type Started = { id: string; depositToken: string };
+  /** Joue `meanwhile` juste avant la prochaine écriture de la base, une seule fois. */
+  const beforeNextWrite = (w: World, table: { [name: string]: any }, method: string, meanwhile: () => Promise<unknown>) => {
+    const write = table[method];
+    table[method] = async (...args: unknown[]) => {
+      table[method] = write;
+      await meanwhile();
+      return write(...args);
+    };
+  };
+
+  it.each<[string, (w: World, meanwhile: () => Promise<unknown>) => Promise<unknown>]>([
+    ['pendant que la première attend sa place', async (w, meanwhile) => whileItWaits(w, meanwhile)],
+    ['pendant que la première écrit sa ligne', async (w, meanwhile) => beforeNextWrite(w, w.prisma.kernelItem, 'create', meanwhile)],
+    ['pendant que la première renouvelle un jeton vivant', async (w, meanwhile) => {
+      await w.start('un');
+      beforeNextWrite(w, w.prisma, '$transaction', meanwhile);
+    }],
+  ])('%s : la première s’arrête là, l’autre écrit et valide', async (_when, arrange) => {
+    const w = await kernelWorld();
+    const other = await w.otherGateway();
+    const latest: Started[] = [];
+    await arrange(w, async () => { latest.push((await other.start('un')).data); });
+    expect(await w.start('un')).toMatchObject(inProgress);
+    const [{ id, depositToken }] = latest as [Started];
+    expect((await other.part(id, depositToken)).status).toBe(200);
+    expect((await other.commit(id, depositToken)).data).toEqual({ id, state: 'DEPOSITED' });
+  });
+
+  it('déjà gardé par l’autre : la première le dit', async () => {
+    const w = await kernelWorld();
+    const other = await w.otherGateway();
+    whileItWaits(w, async () => {
+      const { id, depositToken } = (await other.start('un')).data;
+      await other.part(id, depositToken);
+      await other.commit(id, depositToken);
+    });
+    expect(await w.start('un')).toMatchObject({ status: 200, data: { state: 'DEPOSITED' } });
+  });
+
+  it('redemander ensuite rend un jeton neuf, comme toujours', async () => {
+    const w = await kernelWorld();
+    const other = await w.otherGateway();
+    whileItWaits(w, () => other.start('un'));
+    expect(await w.start('un')).toMatchObject(inProgress);
+    const { id, depositToken } = (await w.start('un')).data;
+    expect((await w.part(id, depositToken)).status).toBe(200);
+  });
+});

@@ -63,6 +63,17 @@ type Options = {
   readonly now?: () => Date;
 };
 
+/** Une demande de dépôt, et ce qu'elle garde d'une relecture à l'autre. */
+type Asking = {
+  readonly userId: string;
+  readonly vault: VaultEpoch;
+  readonly body: KernelDepositCreateBody;
+  /** Un jeton par demande, quel que soit le nombre de relectures. */
+  readonly spendToken: () => Promise<void>;
+  /** Les empreintes qu'elle a trouvées en commençant, ou écrites. Toute autre est celle d'une demande plus récente. */
+  readonly known: Set<string | null>;
+};
+
 /** Une ligne écrite, qui attend sa place : ce qu'elle porte, les plafonds à tenir, et comment la défaire. */
 type Placed = {
   readonly item: KernelItem;
@@ -157,7 +168,6 @@ export class KernelDepositService {
     if (!pair) throw new KernelServiceError('DEPOSIT_NOT_READY');
     if (pair.keyId !== body.keyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
     if (!partsMatchCipherSize(body.partCount, body.cipherSize)) throw invalid('cipherSize');
-    // Un jeton par appel, quel que soit le nombre de relectures.
     let paid = false;
     const spendToken = async () => {
       if (paid) return;
@@ -165,22 +175,27 @@ export class KernelDepositService {
       const wait = await this.options.budget.spendToken(userId);
       if (wait) throw overBudget(wait);
     };
-    return this.turns(vault.id, () => untilSettled(() => this.placeDeposit(userId, scopeOf(vault), body, spendToken)));
+    const asking: Asking = { userId, vault: scopeOf(vault), body, spendToken, known: new Set() };
+    return this.turns(vault.id, () => untilSettled(() => this.placeDeposit(asking)));
   }
 
   /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */
-  private async placeDeposit(userId: string, vault: VaultEpoch, body: KernelDepositCreateBody, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+  private async placeDeposit(asking: Asking): Promise<KernelDepositCreateReply | null> {
+    const { vault, body, known } = asking;
     const existing = await this.prisma.kernelItem.findFirst({ where: { vaultId: vault.vaultId, clientItemId: body.clientItemId } });
+    const found = existing?.depositTokenHash ?? null;
+    if (known.size === 0) known.add(found);
     if (existing && existing.category !== body.folder) throw invalid('clientItemId');
     if (existing && existing.state !== 'PENDING') return { id: existing.id, state: existing.state as KernelItemState, partCount: existing.partCount };
     if (existing && !isPendingDeposit(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
     const ours = existing?.epoch === vault.epoch;
-    if (ours && existing.depositSeal === body.depositSeal) return this.renewToken(userId, vault, existing, spendToken);
-    if (ours && this.isLive(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
+    const sameSeal = ours && existing.depositSeal === body.depositSeal;
+    if (ours && this.isLive(existing) && !(sameSeal && known.has(found))) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
+    if (sameSeal) return this.renewToken(asking, existing);
 
     const cipherSize = kernelSizeBucket(body.cipherSize);
     await requireRoom(this.prisma, this.depositRooms(vault), cipherSize, existing?.id);
-    await spendToken();
+    await asking.spendToken();
     const token = newKernelToken();
     const item = await placeItem(this.prisma, {
       ...vault,
@@ -201,11 +216,12 @@ export class KernelDepositService {
       replacing: existing && { item: existing, sameLease: true },
       removeFiles: this.removeFiles,
     });
-    return item && this.admit(userId, vault, { item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
+    return item && this.admit(asking, { item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
   }
 
   /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu : encore ouvert à un ajout sans code, à cette époque. */
-  private async admit(userId: string, vault: VaultEpoch, { item, token, rooms, withdraw }: Placed): Promise<KernelDepositCreateReply | null> {
+  private async admit({ userId, vault, known }: Asking, { item, token, rooms, withdraw }: Placed): Promise<KernelDepositCreateReply | null> {
+    known.add(item.depositTokenHash);
     const openRooms = async () => {
       const current = await this.options.vaults.activeVault(userId);
       requireNoCode(current);
@@ -221,19 +237,20 @@ export class KernelDepositService {
    * jeton meurt. Expiré, il ne comptait plus parmi les dépôts en cours : il y
    * reprend une place, ou redevient tel qu'il était. Le quota ne l'arrête plus.
    */
-  private async renewToken(userId: string, vault: VaultEpoch, item: KernelItem, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+  private async renewToken(asking: Asking, item: KernelItem): Promise<KernelDepositCreateReply | null> {
+    const { vault } = asking;
     const waiting = isAwaitingRoom(item);
     const live = this.isLive(item);
     const settled = live && !waiting;
     const rooms = () => (waiting ? this.depositRooms(vault) : this.inboxRooms(vault));
     if (!settled) await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
-    await spendToken();
+    await asking.spendToken();
     const token = newKernelToken();
     const tokenHash = hashKernelToken(token);
     const renewed = { ...item, depositTokenHash: settled ? tokenHash : awaitingHash(tokenHash), depositExpiresAt: this.leaseEnd(), storageKey: kernelStorageKey(item.vaultId, item.id) };
     if (!(await this.swapLease(item, renewed, { live }))) return null;
     if (settled) return this.started(renewed, token);
-    return this.admit(userId, vault, { item: renewed, token, rooms, withdraw: () => this.swapLease(renewed, item) });
+    return this.admit(asking, { item: renewed, token, rooms, withdraw: () => this.swapLease(renewed, item) });
   }
 
   /** Change le jeton d'un dépôt en cours tel qu'il a été LU ; `live` : s'il vit encore. Faux : un autre appel, ou l'échéance, est passé avant. */
