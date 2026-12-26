@@ -73,7 +73,8 @@ export function createKernelLiveLinks({ now, card: readCard, picture: readPictur
     const card = await readCard(link, signal).catch((): KernelLinkCard => ({ state: 'unreachable' }));
     if (signal.aborted) return;
     underWay.delete(key);
-    if (card.state === 'unreachable') return before?.card == null ? put(key, { card, picture: null }) : undefined;
+    // « Réessayer » a pu effacer la carte pendant la lecture : c'est celle de l'écran qui compte.
+    if (card.state === 'unreachable') return store.getState()[key]?.card == null ? put(key, { card, picture: null }) : undefined;
     readAt.set(key, now());
     const isSamePicture = before?.picture != null && pictureIdOf(before.card) === pictureIdOf(card);
     put(key, { card, picture: isSamePicture ? before.picture : null });

@@ -82,6 +82,19 @@ describe('la lecture en direct d’un lien gardé', () => {
     expect(r.cardOf()?.card).toEqual(shown());
   });
 
+  test('« Réessayer » touché pendant une relecture qui échoue : la panne se dit encore', async () => {
+    const r = reading([{ state: 'unreachable' }, { state: 'unreachable' }, shown()]);
+    r.links.see(POST);
+    await settle();
+    r.links.see(POST);
+    r.links.retry(POST);
+    await settle();
+    expect(r.cardOf()?.card).toEqual({ state: 'unreachable' });
+    r.links.retry(POST);
+    await settle();
+    expect(r.cardOf()?.card).toEqual(shown());
+  });
+
   test('l’image suit la carte ; manquée, la carte se relit à sa prochaine apparition', async () => {
     const image = new Blob(['octets']);
     const r = reading([shown({ picture: PICTURE }), shown({ picture: PICTURE }), shown({ picture: PICTURE })], [null, image]);
