@@ -47,9 +47,12 @@ final class BubbleBlurRevealController: ObservableObject {
 
     /// La mémoire de la session : un flou levé une fois y reste noté, même quand il revient (#22947).
     private let reveals: BlurRevealMemory
+    private let witness: BlurRevealWitness
+    private var witnessedId: String?
 
-    init(reveals: BlurRevealMemory = .shared) {
+    init(reveals: BlurRevealMemory = .shared, witness: BlurRevealWitness = .shared) {
         self.reveals = reveals
+        self.witness = witness
     }
 
     private var revealTask: Task<Void, Never>?
@@ -87,6 +90,7 @@ final class BubbleBlurRevealController: ObservableObject {
         self.reduceMotion = reduceMotion
         guard request.requiresConsume else {
             reveals.note(request.messageId)
+            witnessReveal(of: request.messageId)
             scheduleReveal()
             return
         }
@@ -113,6 +117,21 @@ final class BubbleBlurRevealController: ObservableObject {
         revealTask?.cancel()
         revealTask = nil
         fogOpacity = 0
+        forgetWitness()
+    }
+
+    /// Le témoin des flous levés à l'écran (`BlurRevealWitness`) : retenu au geste, oublié quand le voile revient
+    /// ou que la bulle s'en va.
+    private func witnessReveal(of messageId: String) {
+        forgetWitness()
+        witness.noteRevealed(messageId)
+        witnessedId = messageId
+    }
+
+    private func forgetWitness() {
+        guard let witnessedId else { return }
+        witness.noteVeiled(witnessedId)
+        self.witnessedId = nil
     }
 
     private func scheduleReveal() {
@@ -135,6 +154,7 @@ final class BubbleBlurRevealController: ObservableObject {
             withAnimation(.easeOut(duration: BubbleBlurRevealLifecycle.Phase.blurApply.duration)) {
                 self.isRevealed = false
             }
+            self.forgetWitness()
             guard await cancellableSleep(for: .seconds(BubbleBlurRevealLifecycle.Phase.blurApply.duration + 0.05)), !Task.isCancelled else { return }
 
             // Phase 3: Fog dissipates
