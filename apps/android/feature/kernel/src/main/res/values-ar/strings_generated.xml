@@ -131,6 +131,7 @@
     <string name="kernel_kept_forwarded_from">أُعيد توجيهها من %1$s</string>
     <string name="kernel_kept_goes_file">تُحفظ الرسالة وملفها معًا في «المحادثات».</string>
     <string name="kernel_kept_goes_photo">تُحفظ الرسالة وصورتها معًا في «المحادثات».</string>
+    <string name="kernel_kept_goes_pieceOnly">المرفق فقط، وليس الرسالة.</string>
     <string name="kernel_kept_goes_several">تُحفظ الرسالة وملفاتها (%1$d) معًا في «المحادثات».</string>
     <string name="kernel_kept_goes_text">تُحفظ الرسالة كاملة في «المحادثات».</string>
     <string name="kernel_kept_goes_video">تُحفظ الرسالة ومقطع الفيديو معًا في «المحادثات».</string>

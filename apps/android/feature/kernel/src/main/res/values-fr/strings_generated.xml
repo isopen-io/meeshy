@@ -131,6 +131,7 @@
     <string name="kernel_kept_forwarded_from">Transféré de %1$s</string>
     <string name="kernel_kept_goes_file">Le message et son fichier se rangent ensemble dans Conversations.</string>
     <string name="kernel_kept_goes_photo">Le message et sa photo se rangent ensemble dans Conversations.</string>
+    <string name="kernel_kept_goes_pieceOnly">Seulement la pièce, pas le message.</string>
     <string name="kernel_kept_goes_several">Le message et ses fichiers (%1$d) se rangent ensemble dans Conversations.</string>
     <string name="kernel_kept_goes_text">Le message entier se range dans Conversations.</string>
     <string name="kernel_kept_goes_video">Le message et sa vidéo se rangent ensemble dans Conversations.</string>

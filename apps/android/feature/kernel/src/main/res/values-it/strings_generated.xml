@@ -131,6 +131,7 @@
     <string name="kernel_kept_forwarded_from">Inoltrato da %1$s</string>
     <string name="kernel_kept_goes_file">Il messaggio e il suo file vanno insieme in Conversazioni.</string>
     <string name="kernel_kept_goes_photo">Il messaggio e la sua foto vanno insieme in Conversazioni.</string>
+    <string name="kernel_kept_goes_pieceOnly">Solo l’allegato, non il messaggio.</string>
     <string name="kernel_kept_goes_several">Il messaggio e i suoi file (%1$d) vanno insieme in Conversazioni.</string>
     <string name="kernel_kept_goes_text">Il messaggio intero va in Conversazioni.</string>
     <string name="kernel_kept_goes_video">Il messaggio e il suo video vanno insieme in Conversazioni.</string>

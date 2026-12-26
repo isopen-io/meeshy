@@ -131,6 +131,7 @@
     <string name="kernel_kept_forwarded_from">Reenviado de %1$s</string>
     <string name="kernel_kept_goes_file">El mensaje y su archivo se guardan juntos en Conversaciones.</string>
     <string name="kernel_kept_goes_photo">El mensaje y su foto se guardan juntos en Conversaciones.</string>
+    <string name="kernel_kept_goes_pieceOnly">Solo el archivo adjunto, no el mensaje.</string>
     <string name="kernel_kept_goes_several">El mensaje y sus archivos (%1$d) se guardan juntos en Conversaciones.</string>
     <string name="kernel_kept_goes_text">El mensaje completo se guarda en Conversaciones.</string>
     <string name="kernel_kept_goes_video">El mensaje y su vídeo se guardan juntos en Conversaciones.</string>

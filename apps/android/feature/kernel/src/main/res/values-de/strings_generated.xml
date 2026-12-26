@@ -131,6 +131,7 @@
     <string name="kernel_kept_forwarded_from">Weitergeleitet von %1$s</string>
     <string name="kernel_kept_goes_file">Die Nachricht und ihre Datei kommen zusammen in „Unterhaltungen“.</string>
     <string name="kernel_kept_goes_photo">Die Nachricht und ihr Foto kommen zusammen in „Unterhaltungen“.</string>
+    <string name="kernel_kept_goes_pieceOnly">Nur der Anhang, nicht die Nachricht.</string>
     <string name="kernel_kept_goes_several">Die Nachricht und ihre Dateien (%1$d) kommen zusammen in „Unterhaltungen“.</string>
     <string name="kernel_kept_goes_text">Die ganze Nachricht kommt in „Unterhaltungen“.</string>
     <string name="kernel_kept_goes_video">Die Nachricht und ihr Video kommen zusammen in „Unterhaltungen“.</string>

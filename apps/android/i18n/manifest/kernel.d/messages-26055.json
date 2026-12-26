@@ -13,6 +13,7 @@
         { "catalog": "app", "iosKey": "kernel.kept.goes.voice", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.goes.file", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.goes.several", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.kept.goes.pieceOnly", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.opensWithKernelCode", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.done", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.tooLarge", "status": "adopted" },

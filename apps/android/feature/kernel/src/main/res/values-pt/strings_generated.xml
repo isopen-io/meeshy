@@ -131,6 +131,7 @@
     <string name="kernel_kept_forwarded_from">Encaminhada de %1$s</string>
     <string name="kernel_kept_goes_file">A mensagem e o arquivo vão juntos para Conversas.</string>
     <string name="kernel_kept_goes_photo">A mensagem e a foto vão juntas para Conversas.</string>
+    <string name="kernel_kept_goes_pieceOnly">Só o anexo, não a mensagem.</string>
     <string name="kernel_kept_goes_several">A mensagem e os arquivos (%1$d) vão juntos para Conversas.</string>
     <string name="kernel_kept_goes_text">A mensagem inteira vai para Conversas.</string>
     <string name="kernel_kept_goes_video">A mensagem e o vídeo vão juntos para Conversas.</string>
