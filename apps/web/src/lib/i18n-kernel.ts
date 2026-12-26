@@ -29,6 +29,9 @@ export async function loadKernelCatalog(language: InterfaceLanguage): Promise<Ke
   return catalog;
 }
 
+/** Cette langue si ses phrases sont là, sinon une langue déjà chargée. */
+export const kernelLanguageAtHand = (language: InterfaceLanguage): InterfaceLanguage => (loaded.has(language) ? language : ([...loaded.keys()].at(-1) ?? language));
+
 const fill = (text: string, values: readonly string[]): string => text.replace(/\{(\d+)\}/g, (whole, index: string) => values[Number(index)] ?? whole);
 
 export type KernelText = {

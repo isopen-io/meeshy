@@ -8,7 +8,7 @@ import type { KernelDepositProvenance } from './kernel-deposit-provenance';
 import { depositObstacleOf, sendDeposit } from './kernel-deposit-sender';
 import type { KernelDepositSending } from './kernel-deposit-service';
 import { manifestOf, type KernelIncoming } from './kernel-incoming';
-import { KernelTooLarge } from './kernel-laws';
+import { KernelMessageRefused, KernelTooLarge } from './kernel-laws';
 import type { KernelFolder, KernelStatus } from './kernel-wire';
 
 export type KernelDepositor = {
@@ -51,7 +51,7 @@ export function createKernelDepositor(params: {
   };
 
   const jobOf = async (incoming: KernelIncoming, pin: KernelDepositPin, dek: Bytes) => {
-    const { source, category, clientItemId, provenance } = incoming;
+    const { source, category, clientItemId, provenance, validation, message } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     const encryptedManifest = await sealManifest(manifestOf(incoming, now()), dek);
     const seal = await sealUnder(await box(), pin, { dek, folder: category, clientItemId, known: provenance.current() });
@@ -59,6 +59,11 @@ export function createKernelDepositor(params: {
     return {
       body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: partCount(source.size) },
       sealPart: (index: number) => sealPart(source, index, dek),
+      beforeCommit: () => {
+        const refusal = message?.recheck() ?? null;
+        if (refusal !== null) throw new KernelMessageRefused(refusal);
+        validation.sent();
+      },
     };
   };
 

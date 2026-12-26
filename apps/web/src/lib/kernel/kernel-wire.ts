@@ -24,6 +24,8 @@ export type KernelStatus = {
   readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly itemCount: number }[];
   /** Le dossier des éléments gardés (#26055) ; `null` : cette passerelle ne le sert pas. */
   readonly kept: { readonly ready: boolean; readonly itemCount: number } | null;
+  /** Cette passerelle garde les messages, les publications et les communautés : elle le dit avant même que le coffre existe. */
+  readonly keepsMessages: boolean;
   readonly destroyedAt: number | null;
   readonly destroyedByFailures: boolean;
   /** Absente d'une passerelle plus ancienne ou d'un coffre d'avant #22929 : le pavé garde sa bascule. */
@@ -86,7 +88,9 @@ export type KernelItemRow = {
 };
 
 export type KernelAttemptRow = {
-  readonly outcome: 'success' | 'failure' | 'interrupted';
+  /** Le type que la passerelle a écrit ; vide si elle ne le dit pas. */
+  readonly kind: string;
+  readonly succeeded: boolean;
   readonly at: number;
   readonly device: string | null;
   readonly location: string | null;
@@ -195,6 +199,7 @@ export function decodeStatus(value: unknown): KernelStatus {
     nextFailureDestroys: s.nextFailureDestroys === true,
     categories: knownRows(s.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
     kept: kept === null ? null : { ready: kept.ready === true, itemCount: countOf(kept.itemCount) },
+    keepsMessages: Array.isArray(s.supportedFolders) && s.supportedFolders.includes(KERNEL_KEPT_FOLDER),
     destroyedAt: dateOf(s.destroyedAt),
     destroyedByFailures: s.reason === 'FAILURES',
     codeKind: kindOf(s.codeKind),
@@ -249,7 +254,8 @@ export const decodeAttempts = (value: unknown): readonly KernelAttemptRow[] =>
   listOf(value).map((entry) => {
     const row = fieldsOf(entry);
     return {
-      outcome: row.kind === 'KERNEL_UNLOCK_INTERRUPTED' ? 'interrupted' : row.success === true ? 'success' : 'failure',
+      kind: optionalText(row.kind) ?? '',
+      succeeded: row.success === true,
       at: dateOf(row.at) ?? 0,
       device: optionalText(row.device),
       location: optionalText(row.location),

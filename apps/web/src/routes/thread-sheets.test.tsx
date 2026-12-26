@@ -118,6 +118,7 @@ const menuOf = (overrides: Partial<ThreadSheetsMenu> = {}): ThreadSheetsMenu => 
   servedOf: () => undefined,
   starOf: () => null,
   editOf: () => null,
+  keepOf: () => null,
   deleteOf: () => null,
   deleteRequest: null,
   onDismissDelete: () => {},
@@ -429,18 +430,20 @@ describe('ThreadMessageSheets — le dialogue de suppression (#10582)', () => {
 describe('ThreadMessageSheets — épingler et signaler (#7558)', () => {
   const theirs = () => ownMessage({ senderId: 'u-autre' });
 
-  test('« Plus… » remet l’épingle et le signalement du contrôleur à la fiche', async () => {
+  test('« Plus… » remet l’épingle, la garde au Kernel et le signalement du contrôleur à la fiche', async () => {
     const journal: string[] = [];
     const host = await mountSheets(
       menuOf({
         detailFor: SERVER_MESSAGE_ID,
         pinOf: () => ({ action: 'pin', onToggle: () => journal.push('pin') }),
+        keepOf: (id) => () => journal.push(`keep ${id}`),
         reportOf: () => () => journal.push('report'),
       }),
       [theirs()],
     );
     await mounter.click(host.querySelector('[data-message-act="pin"]'));
-    expect(journal).toEqual(['pin']);
+    await mounter.click(host.querySelector('[data-message-act="keep"]'));
+    expect(journal).toEqual(['pin', `keep ${SERVER_MESSAGE_ID}`]);
     expect(has(host, '[data-message-act="report"]')).toBe(true);
   });
 
