@@ -108,14 +108,27 @@ struct KernelNothingFound: View {
     var body: some View { block.modifier(reading) }
 }
 
-/// La lecture coupée, à la place des résultats.
+/// La lecture coupée, à la place des résultats. Clavier ouvert, l'image cède sa place à « Réessayer ».
 struct KernelSearchFailureBlock: View {
     let title: String
     let retry: () -> Void
 
     var body: some View {
+        ViewThatFits(in: .vertical) {
+            block(showsImage: true)
+            ScrollView(.vertical, showsIndicators: false) { block(showsImage: false) }
+        }
+        // Dite une fois : le clavier qui va et vient change la forme du bloc, pas l'erreur.
+        .onAppear {
+            HapticFeedback.error()
+            AdaptiveAccessibility.announce(title, priority: .high)
+        }
+    }
+
+    private func block(showsImage: Bool) -> some View {
         MeeshyStateBlock(kind: .error, title: title, primary: MeeshyStateBlockAction(title: KernelKeepCopy.retry, perform: retry),
-                         art: .none, announces: true)
+                         art: .none, isOverContent: !showsImage, announces: false)
+            .padding(.vertical, MeeshySpacing.sm)
     }
 }
 

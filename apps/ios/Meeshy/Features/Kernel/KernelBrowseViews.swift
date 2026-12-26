@@ -83,11 +83,7 @@ struct KernelEntryList<More: View>: View {
             }
             .listRowBackground(Color.clear)
             .task { await model.readShown(entry) }
-            .swipeActions(allowsFullSwipe: false) {
-                Button(role: .destructive) { pendingDelete = entry } label: {
-                    Label(KernelHomeCopy.delete, systemImage: "trash")
-                }
-            }
+            .modifier(KernelSwipeDelete { pendingDelete = entry })
         }
     }
 
@@ -127,6 +123,20 @@ extension KernelEntryList where More == EmptyView {
     init(model: KernelVaultModel, entries: [KernelEntry], selection: KernelSelection,
          onTouch: @escaping (KernelEntry) -> Void, onHold: @escaping (KernelEntry) -> Void) {
         self.init(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold) { EmptyView() }
+    }
+}
+
+/// Glisser une ligne pour la supprimer. La question vient d'abord : le bouton n'a pas le rôle destructif, qui retire la
+/// ligne dès le toucher, et « Annuler » ne la ramenait pas.
+struct KernelSwipeDelete: ViewModifier {
+    let onDelete: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content.swipeActions(allowsFullSwipe: false) {
+            if let onDelete {
+                Button(action: onDelete) { Label(KernelHomeCopy.delete, systemImage: "trash") }.tint(MeeshyColors.error)
+            }
+        }
     }
 }
 

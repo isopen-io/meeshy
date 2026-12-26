@@ -49,12 +49,14 @@ struct KernelHomeView: View {
                     .padding(.top, MeeshySpacing.sm)
             }
             content.frame(maxHeight: .infinity)
-                .scrollDismissesKeyboard(.interactively)
+                .scrollDismissesKeyboard(.immediately)
                 .modifier(KernelSearchReading(model: model, bookmarks: bookmarks,
                                               isNeeded: query?.isSearching == true && (current.isKept || searchesEverywhere)))
             bottomBar
         }
         .frame(maxHeight: .infinity)
+        // Tirer les résultats vers le bas fermait la feuille, et le Kernel avec elle : « Fermer » reste là pour sortir.
+        .interactiveDismissDisabled(panelQuery == nil && query?.isSearching == true)
         .sheet(isPresented: $settings) { NavigationStack { KernelSettingsDoor(model: model) } }
         .sheet(item: $viewing) { entry in
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))

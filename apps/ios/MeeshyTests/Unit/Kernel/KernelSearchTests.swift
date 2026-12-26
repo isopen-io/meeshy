@@ -148,6 +148,64 @@ final class KernelSearchTests: XCTestCase {
         XCTAssertTrue(KernelEraseTests.fields(in: screen.root).isEmpty)
     }
 
+    /// Une recherche en cours tient la feuille : tirer les résultats vers le bas fermait le Kernel, code à retaper.
+    /// Le clavier, lui, se range dès qu'on défile.
+    func test_sheet_searching_cannotBePulledAway_andScrollingPutsTheKeyboardAway() async throws {
+        let model = try await openedModel()
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}, hostOwnsExit: true), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+        await waitUntil { !KernelEraseTests.fields(in: screen.root).isEmpty }
+        let host = try XCTUnwrap(screen.root.window?.rootViewController)
+        XCTAssertFalse(host.isModalInPresentation, "sans recherche, la feuille se tire comme les autres")
+
+        let field = try XCTUnwrap(KernelEraseTests.fields(in: screen.root).first)
+        XCTAssertTrue(field.becomeFirstResponder())
+        field.insertText("photo")
+        await waitUntil { host.isModalInPresentation && screen.says("secret-photo") }
+        let atOnce: [UIScrollView.KeyboardDismissMode] = [.onDrag, .onDragWithAccessory]
+        let modes = Self.scrollers(in: screen.root).map(\.keyboardDismissMode)
+        XCTAssertEqual(modes.filter(atOnce.contains).count, 1, "les résultats, et eux seuls, rangent le clavier : \(modes.map(\.rawValue))")
+    }
+
+    // MARK: - La place que laisse le clavier
+
+    /// En sombre, le halo allongeait le bloc : le bouton finissait sous les onglets du panneau, et le doigt fermait le Kernel.
+    func test_blocks_keepTheirButtonWhole_inTheRoomTheKeyboardLeaves_lightAndDark() throws {
+        let nothing = ComposerPanelNothingFound(outcome: .elsewhere, filterName: KernelKeptCopy.folder, tint: .blue, onEverywhere: {}, onClear: {})
+        let failure = KernelSearchFailureBlock(title: KernelKeptCopy.listFailed, retry: {})
+        for scheme in [ColorScheme.light, .dark] {
+            for height in [220.0, 140.0] {
+                try assertWhole(nothing, button: nothing.action.title, height: height, scheme)
+                try assertWhole(failure, button: KernelKeepCopy.retry, height: height, scheme)
+            }
+        }
+    }
+
+    private func assertWhole(_ block: some View, button: String, height: CGFloat, _ scheme: ColorScheme, line: UInt = #line) throws {
+        let screen = RenderedScreen(block.environment(\.colorScheme, scheme), size: CGSize(width: 402, height: height), hostSafeArea: false)
+        defer { screen.dismount() }
+        let frame = try XCTUnwrap(screen.frame(labeled: button), "\(button) absent, \(scheme), \(height)", line: line)
+        XCTAssertGreaterThanOrEqual(frame.minY, 0, "\(button), \(scheme), \(height)", line: line)
+        XCTAssertLessThanOrEqual(frame.maxY, height, "\(button), \(scheme), \(height)", line: line)
+    }
+
+    /// Une ligne dont on demande d'abord si elle se supprime reste là : le rôle destructif la retire dès le toucher, et
+    /// « Annuler » ne la ramenait pas.
+    func test_swipeToDelete_asksFirst_soItNeverTakesTheRowAway() throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Kernel")
+        let swipes = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+            .flatMap { try String(contentsOf: $0, encoding: .utf8).components(separatedBy: ".swipeActions(").dropFirst() }
+        XCTAssertFalse(swipes.isEmpty)
+        for swipe in swipes { XCTAssertFalse(swipe.prefix(300).contains("role: .destructive"), String(swipe.prefix(300))) }
+    }
+
+    private static func scrollers(in view: UIView) -> [UIScrollView] {
+        [view as? UIScrollView].compactMap(\.self) + view.subviews.flatMap(scrollers)
+    }
+
     private func openedWithMessages(_ texts: [String], pageSize: Int = 60, gateway: FakeKeptGateway? = nil) async throws -> KernelVaultModel {
         let (model, gateway) = try await KernelKeptVaultTests().openedModel(gateway: gateway ?? FakeKeptGateway(pageSize: pageSize))
         guard !texts.isEmpty else { return model }

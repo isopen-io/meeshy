@@ -40,11 +40,27 @@ struct ComposerPanelNothingFound: View {
         }
     }
 
+    /// Clavier ouvert, la place manque : l'image cède la sienne au bouton, qui reste entier au-dessus des onglets.
     private var found: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            MeeshyStateBlock(kind: .empty, title: title, primary: action, art: .none, tint: tint, announces: false,
-                             systemImage: "magnifyingglass")
-                .padding(.vertical, MeeshySpacing.lg)
+        ViewThatFits(in: .vertical) {
+            block(showsImage: true)
+            block(showsImage: false)
+        }
+    }
+
+    private func block(showsImage: Bool) -> some View {
+        let room = showsImage ? MeeshySpacing.lg : MeeshySpacing.sm
+        return ScrollView(.vertical, showsIndicators: false) {
+            MeeshyStateBlock(kind: .empty, title: title, primary: action, art: .none, tint: tint, isOverContent: !showsImage,
+                             announces: false, systemImage: "magnifyingglass")
+                .padding(.vertical, room)
+        }
+        // La lueur de l'image déborde de la marge : elle s'y éteint, au lieu d'être coupée net sous les puces.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: room)
+                Color.black
+            }
         }
     }
 

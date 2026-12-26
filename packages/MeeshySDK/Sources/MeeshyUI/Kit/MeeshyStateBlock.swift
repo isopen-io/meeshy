@@ -159,18 +159,19 @@ public struct MeeshyStateBlock<Glyph: View>: View {
 
     @ViewBuilder
     private func artView(_ recipe: MeeshyStateBlockRecipe, color: Color) -> some View {
-        ZStack {
+        VStack(spacing: MeeshySpacing.md) {
+            switch art {
+            case .ghost(let template, let count): ghosts(template, count: MeeshyStateBlockRecipe.ghostCount(count))
+            case .ghostTiles(let tiles): ghostTiles(MeeshyStateBlockRecipe.shownGhostTiles(tiles), color: color)
+            case .glyph: glyph
+            case .none: EmptyView()
+            }
+            glyphDisc(recipe, color: color)
+        }
+        // Une lueur derrière l'image, jamais une place : dans la pile, elle allongeait le bloc de 60 pt en sombre (#26246).
+        .background {
             if recipe.showsHalo {
                 Circle().fill(color.opacity(MeeshyOpacity.medium)).frame(width: 120, height: 120).blur(radius: 28)
-            }
-            VStack(spacing: MeeshySpacing.md) {
-                switch art {
-                case .ghost(let template, let count): ghosts(template, count: MeeshyStateBlockRecipe.ghostCount(count))
-                case .ghostTiles(let tiles): ghostTiles(MeeshyStateBlockRecipe.shownGhostTiles(tiles), color: color)
-                case .glyph: glyph
-                case .none: EmptyView()
-                }
-                glyphDisc(recipe, color: color)
             }
         }
         .frame(maxHeight: CGFloat(MeeshyStateBlockRecipe.artMaxHeight) + 80)

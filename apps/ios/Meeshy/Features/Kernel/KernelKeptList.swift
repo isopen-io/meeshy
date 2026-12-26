@@ -158,11 +158,7 @@ struct KernelKeptRowActions: ViewModifier {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .swipeActions(allowsFullSwipe: false) {
-                if let onDelete {
-                    Button(role: .destructive, action: onDelete) { Label(KernelHomeCopy.delete, systemImage: "trash") }
-                }
-            }
+            .modifier(KernelSwipeDelete(onDelete: onDelete))
             .accessibilityActions {
                 if let onDelete { Button(KernelHomeCopy.delete, action: onDelete) }
             }
