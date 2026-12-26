@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import me.meeshy.app.chat.fileviewer.FileViewerRequest
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
@@ -47,8 +48,10 @@ class ChatDocumentKernelKeepTest {
         showSenderName = false, isEdited = false, isDeleted = isDeleted, createdAtIso = null,
     )
 
+    private val gone = MutableStateFlow(emptySet<String>())
+
     private fun verb(hub: HubDocument?, messages: List<BubbleContent> = emptyList(), endToEnd: Boolean = false) =
-        messages.openedDocumentKernelKeepRequest("a2", hub, conversationIsEndToEnd = endToEnd, nowMillis = 0L)
+        messages.openedDocumentKernelKeepRequest("a2", hub, conversationIsEndToEnd = endToEnd, nowMillis = 0L, gone)
 
     @Test
     fun `the document of a message the thread has not loaded is kept, at the address the hub resolved`() {
@@ -89,6 +92,40 @@ class ChatDocumentKernelKeepTest {
         assertThat(verb(HubDocument(carrier(), url = null))).isNull()
         assertThat(verb(hub = null)).isNull()
         assertThat(verb(HubDocument(carrier(), address))).isNotNull()
+    }
+
+    @Test
+    fun `a carrier removed while its document is read offers nothing more, and what was leaving is not kept`() = runTest {
+        val leaving = checkNotNull(verb(HubDocument(carrier(), address)))
+        assertThat(leaving.isStillPermitted?.invoke()).isTrue()
+
+        gone.value = setOf("m-ancien")
+
+        assertThat(verb(HubDocument(carrier(), address))).isNull()
+        assertThat(leaving.isStillPermitted?.invoke()).isFalse()
+    }
+
+    @Test
+    fun `the open document loses its verb the moment its carrier is removed`() {
+        val keeping = Keeping()
+        var keep: (() -> Unit)? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalKernelKeep provides keeping) {
+                keep = rememberDocumentKernelKeep(
+                    opened = FileViewerRequest("contrat.pdf", "application/pdf", "content://local/contrat.pdf", attachmentId = "a2"),
+                    state = ChatUiState(conversationId = "c1"),
+                    hub = HubDocument(carrier(), address),
+                    gone = gone,
+                ) {}
+            }
+        }
+        compose.waitForIdle()
+        assertThat(keep).isNotNull()
+
+        gone.value = setOf("m-ancien")
+        compose.waitForIdle()
+
+        assertThat(keep).isNull()
     }
 
     @Test

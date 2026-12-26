@@ -256,7 +256,12 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         request = fileViewer,
         accent = accentColor,
         onOpenConversation = host.navigation.onOpenConversation,
-        onKeepInKernel = rememberDocumentKernelKeep(fileViewer, state, hubDocuments[fileViewer?.attachmentId]) { fileViewer = null },
+        onKeepInKernel = rememberDocumentKernelKeep(
+            opened = fileViewer,
+            state = state,
+            hub = hubDocuments[fileViewer?.attachmentId],
+            gone = threadKeep?.gone ?: NOTHING_GONE,
+        ) { fileViewer = null },
     ) { fileViewer = null }
     FileAttachmentDownloadOverlay(
         download = state.fileDownload,

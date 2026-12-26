@@ -7,7 +7,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import android.widget.Toast
+import me.meeshy.app.chat.LocalChatKernelKeep
 import me.meeshy.app.chat.LocalChatVoicePlayback
+import me.meeshy.app.chat.NOTHING_GONE
 import me.meeshy.app.chat.ChatVideoViewer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,15 +277,20 @@ internal fun ConversationMediaHubContent(
         }
     }
 
+    val gone = LocalChatKernelKeep.current?.gone ?: NOTHING_GONE
+    val removed by gone.collectAsStateWithLifecycle()
+
     video?.let { opened ->
         val v = opened.launch
-        val videoActions = remember(opened, isEndToEnd) { mediaHubViewerActions(listOf(opened.item), { v.url }, viewModel, isEndToEnd) }
+        val videoActions = remember(opened, isEndToEnd, gone, removed) { mediaHubViewerActions(listOf(opened.item), { v.url }, viewModel, isEndToEnd, gone) }
         ChatVideoViewer(mediaUrl = v.url, secure = v.shieldsCapture, mayLeave = v.mayLeave, onDismiss = { video = null }, actions = videoActions)
     }
 
     val index = viewerIndex
     if (index != null && photos.isNotEmpty()) {
-        val photoActions = remember(photos, isEndToEnd) { mediaHubViewerActions(photos, { it.attachment?.url }, viewModel, isEndToEnd) }
+        val photoActions = remember(photos, isEndToEnd, gone, removed) {
+            mediaHubViewerActions(photos, { it.attachment?.url }, viewModel, isEndToEnd, gone)
+        }
         MeeshyImageViewer(
             imageUrls = photos.map { it.attachment?.url.orEmpty() },
             initialIndex = index,

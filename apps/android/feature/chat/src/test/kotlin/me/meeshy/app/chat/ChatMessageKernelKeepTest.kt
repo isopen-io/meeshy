@@ -5,9 +5,11 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
@@ -24,11 +26,14 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.MessageDeletedEvent
+import me.meeshy.sdk.model.MessageExpiredEvent
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.poll.PollGateway
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleImage
 import org.junit.Test
@@ -107,21 +112,30 @@ class ChatMessageKernelKeepTest {
         createdAt = "2026-12-24T10:00:00.000Z", sender = awa,
     ).change()
 
-    private class FakeHost(override val messages: StateFlow<List<LocalMessage>>) : ChatControllerHost {
+    private class FakeHost(
+        override val messages: StateFlow<List<LocalMessage>>,
+        override val scope: CoroutineScope,
+    ) : ChatControllerHost {
         override val conversationId = "c1"
-        override val scope: CoroutineScope = TestScope()
         override val uiState: StateFlow<ChatUiState> = MutableStateFlow(ChatUiState(conversationId = "c1", conversationTitle = "Voyage"))
         override fun reportError(message: String?) = Unit
     }
 
     private val hidden = InMemoryLocallyHiddenMessagesStore()
     private val stored = mockk<RoomStarredSource>()
+    private val deleted = MutableSharedFlow<MessageDeletedEvent>(extraBufferCapacity = 8)
+    private val expired = MutableSharedFlow<MessageExpiredEvent>(extraBufferCapacity = 8)
+    private val socket = mockk<MessageSocketManager> {
+        every { messageDeleted } returns deleted
+        every { messageExpired } returns expired
+    }
     private val conversation = ApiConversation(id = "c1", type = "group", title = "Voyage")
 
     private fun thread(
         vararg messages: ApiMessage,
         sendState: LocalSendState = LocalSendState.SYNCED,
         polls: Map<String, PollResults> = emptyMap(),
+        scope: CoroutineScope = TestScope(),
     ): ChatKernelKeepController {
         coEvery { stored.message(id) } returns messages.firstOrNull { it.id == id }
         coEvery { stored.conversation("c1") } returns conversation
@@ -130,8 +144,8 @@ class ChatMessageKernelKeepTest {
         val gateway = mockk<PollGateway>()
         every { gateway.polls } returns MutableStateFlow(polls)
         val opening = ConversationOpeningMemory().also { it.rememberConversation(conversation) }
-        return ChatKernelKeepController(stored, hidden, opening, session, gateway, MeeshyConfig()).also {
-            it.attach(FakeHost(MutableStateFlow(messages.map { served -> LocalMessage(served, sendState) })))
+        return ChatKernelKeepController(stored, hidden, opening, session, gateway, MeeshyConfig(), socket).also {
+            it.attach(FakeHost(MutableStateFlow(messages.map { served -> LocalMessage(served, sendState) }), scope))
         }
     }
 
@@ -150,6 +164,20 @@ class ChatMessageKernelKeepTest {
         assertThat(source.conversationTitle).isEqualTo("Voyage")
         assertThat(source.conversationType).isEqualTo("group")
         assertThat(source.wasE2EE).isFalse()
+    }
+
+    /** Un document du hub vient d'un message que le fil n'a pas chargé : seul le direct dit qu'il est retiré. */
+    @Test
+    fun `a message removed or expired live is known gone, even one the thread never loaded`() = runTest {
+        val controller = thread(scope = backgroundScope)
+        runCurrent()
+
+        deleted.emit(MessageDeletedEvent(messageId = "m-ancien", conversationId = "c1"))
+        expired.emit(MessageExpiredEvent(messageId = "m-flamme", conversationId = "c1"))
+        deleted.emit(MessageDeletedEvent(messageId = "m-ailleurs", conversationId = "c2"))
+        runCurrent()
+
+        assertThat(controller.gone.value).containsExactly("m-ancien", "m-flamme")
     }
 
     @Test

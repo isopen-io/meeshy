@@ -8,6 +8,11 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.kept.KernelKeptFacts
 import me.meeshy.core.kernel.kept.KernelKeptGate
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
@@ -27,6 +32,7 @@ import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.poll.PollGateway
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.util.resolveMediaUrl
 
@@ -42,6 +48,7 @@ class ChatKernelKeepController @Inject constructor(
     private val session: SessionRepository,
     private val polls: PollGateway,
     private val config: MeeshyConfig,
+    private val messageSocketManager: MessageSocketManager,
 ) : ChatController {
 
     internal var nowMillis: () -> Long = { System.currentTimeMillis() }
@@ -51,10 +58,22 @@ class ChatKernelKeepController @Inject constructor(
         runCatching { LocalMediaCaches.open(url, AUDIO_KIND)?.use { true } }.getOrNull() ?: false
     }
 
+    private val _gone = MutableStateFlow(emptySet<String>())
+
+    /** Les messages de cette conversation retirés ou échus depuis l'ouverture du fil, qu'il les ait chargés ou non. */
+    val gone: StateFlow<Set<String>> = _gone.asStateFlow()
+
     private var host: ChatControllerHost? = null
 
     override fun attach(host: ChatControllerHost) {
         this.host = host
+        val conversationId = host.conversationId
+        host.scope.launch {
+            messageSocketManager.messageDeleted.collect { if (it.conversationId == conversationId) _gone.update { known -> known + it.messageId } }
+        }
+        host.scope.launch {
+            messageSocketManager.messageExpired.collect { if (it.conversationId == conversationId) _gone.update { known -> known + it.messageId } }
+        }
     }
 
     /**

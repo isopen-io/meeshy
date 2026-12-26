@@ -53,6 +53,10 @@ public class KernelKeepRequest(
     public fun from(provenance: KeepProvenance?): KernelKeepRequest =
         KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance, isStillPermitted)
 
+    /** Le même média, gardé seulement si l'hôte le permet encore une fois ses octets lus. */
+    public fun permittedWhile(isPermitted: suspend () -> Boolean): KernelKeepRequest =
+        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance, isPermitted)
+
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
 }
