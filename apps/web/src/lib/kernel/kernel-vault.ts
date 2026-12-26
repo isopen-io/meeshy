@@ -563,7 +563,14 @@ export function createKernelVault(params: { readonly service: KernelService; rea
           if (!(error instanceof KernelRefused) || error.refusal.kind !== 'deposit-setting-conflict') throw error;
         }
       }),
-    setAlertPosition: async (enabled) => (enabled && !(await alertPosition.authorize()) ? 'position-refused' : attempt(async () => service.setAlertPosition(enabled, session()))),
+    async setAlertPosition(enabled) {
+      if (enabled && !(await alertPosition.authorize())) return 'position-refused';
+      return attempt(async () => {
+        await service.setAlertPosition(enabled, session());
+        // La passerelle l'a accepté : ce choix vaut, que la relecture revienne ou non.
+        store.setState(({ status }) => (status === null ? {} : { status: { ...status, alertPosition: enabled } }));
+      });
+    },
     refusesPosition: alertPosition.isRefused,
     prepareAttempt() {
       if (sharesPosition()) void alertPosition.prepare().catch(() => undefined);

@@ -107,6 +107,14 @@ describe('la position dans les alertes (#26500)', () => {
     expect([await on.vault.setAlertPosition(false), told(on), denied.seen.measures]).toEqual([null, [{ enabled: false }], 0]);
   });
 
+  test('éteinte, elle l’est aussitôt : une relecture qui échoue ne la rallume pas', async () => {
+    const { source } = browser('granted');
+    const bench = await vaultOf(true, source);
+    await bench.vault.unlock(CODE);
+    bench.gateway.answer(meEndpoints.kernel, () => bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    expect([await bench.vault.setAlertPosition(false), bench.vault.store.getState().status?.alertPosition]).toEqual([null, false]);
+  });
+
   test('une position accordée mais introuvable à l’instant n’est pas un refus', async () => {
     const { source } = browser('granted', { fix: null });
     expect([await source.authorize(), source.known(), await source.isRefused(), await browser('denied').source.isRefused()]).toEqual([true, null, false, true]);
