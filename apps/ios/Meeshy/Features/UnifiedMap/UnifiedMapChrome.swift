@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
@@ -88,12 +89,9 @@ nonisolated enum UnifiedMapChrome {
 nonisolated enum UnifiedMapSizing {
     /// Les boutons ronds du chrome : 36 pt dessinés (44 avant), glyphe de 18.
     static let chromeButton: MeeshyGlassButtonSize = .s36
-    /// Le disque d'une action de fiche : 36 pt (56 à 60 avant), son mot en 11 pt dessous.
-    static let actionDisc: MeeshyGlassButtonSize = .s36
-    static let actionLabelSize: CGFloat = 11
-    static let actionLabelGap: CGFloat = 4
-    /// La hauteur d'une action de fiche : au moins la cible, 56 pt en pratique (88 avant).
-    static let actionMinHeight: CGFloat = 56
+    /// Les actions d'une fiche : l'action libellée du kit à sa taille DENSE (K32, #26589) — disque de 36 pt, mot en
+    /// 11 pt dessous, cible de 44 × 56 (88 avant).
+    static let action: MeeshyLabeledActionSize = .s36
     /// L'avatar d'une fiche : 40 pt (48 avant).
     static let cardAvatar: CGFloat = 40
     /// Une rangée de personne (les personnes d'une zone) : la rangée compacte du kit, 52 pt de haut (64 avant) autour
@@ -114,5 +112,16 @@ nonisolated enum UnifiedMapSizing {
 nonisolated enum UnifiedMapGlass {
     static func isClear(over style: UnifiedMapStyle) -> Bool {
         style != .satellite
+    }
+}
+
+/// LE ⋯ D'UNE FICHE (#26589) : le disque de verre du kit (K02) à la taille du chrome, libellé d'un `Menu` qui
+/// s'habille comme un bouton ; la cible reste de 44 pt. L'hôte pose le nom VoiceOver sur le `Menu`.
+struct UnifiedMapMoreFace: View {
+    var body: some View {
+        MeeshyGlassButtonFace(systemImage: "ellipsis", size: UnifiedMapSizing.chromeButton, tone: .theme,
+                              glyphTint: ThemeManager.shared.textSecondary)
+            .frame(width: UnifiedMapSizing.target, height: UnifiedMapSizing.target)
+            .contentShape(Rectangle())
     }
 }

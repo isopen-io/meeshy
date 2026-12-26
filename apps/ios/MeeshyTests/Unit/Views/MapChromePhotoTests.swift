@@ -143,11 +143,11 @@ final class MapChromePhotoTests: XCTestCase {
         let last = BringRemainingBadge.resolve(remainingToday: 1).text(locale: Locale(identifier: "fr"))
         let several = BringRemainingBadge.resolve(remainingToday: 2).text(locale: Locale(identifier: "fr"))
         return VStack(spacing: MeeshySpacing.xxl) {
-            HStack(alignment: .top, spacing: MeeshySpacing.sm) {
-                UnifiedMapCompactAction(title: ProfileBringWording.action, systemImage: "bell.and.waves.left.and.right",
-                                        badge: last, tint: MeeshyColors.brandPrimary, action: {})
-                UnifiedMapCompactAction(title: ProfileBringWording.action, systemImage: "bell.and.waves.left.and.right",
-                                        badge: several, tint: MeeshyColors.brandPrimary, action: {})
+            MeeshyActionGrid(columns: .row, size: UnifiedMapSizing.action) {
+                MeeshyLabeledAction(title: ProfileBringWording.action, systemImage: "bell.and.waves.left.and.right",
+                                    badge: last, tint: MeeshyColors.brandPrimary, action: {})
+                MeeshyLabeledAction(title: ProfileBringWording.action, systemImage: "bell.and.waves.left.and.right",
+                                    badge: several, tint: MeeshyColors.brandPrimary, action: {})
             }
             MeeshyActionGrid(columns: .fixed(2)) {
                 MeeshyLabeledAction(title: ProfileBringWording.action, systemImage: "bell.and.waves.left.and.right",
