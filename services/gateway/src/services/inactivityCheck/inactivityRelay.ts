@@ -34,6 +34,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed, type OwedAlert } from '../relations/alertResend';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
 import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
@@ -84,14 +85,6 @@ export type InactivityRelayDeps = {
 
 const logger = enhancedLogger.child({ module: 'inactivityRelay' });
 const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : 'unknown');
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'état est déjà rangé */
-  }
-};
 
 const iso = (deps: InactivityRelayDeps): string => new Date(deps.now()).toISOString();
 

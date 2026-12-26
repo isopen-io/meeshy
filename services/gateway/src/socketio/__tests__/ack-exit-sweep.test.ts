@@ -69,15 +69,15 @@ const TRANSCRIPTION_SEGMENT =
  * attente client (cf. l'en-tête). À TRANCHER, pas à faire grossir.
  */
 const FROZEN_SILENT_EXITS: ReadonlyArray<{ file: string; handler: string; exit: string }> = [
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!userId) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!rateLimitPassed) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!validation.success) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!participantId) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'catch' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'if (!userId) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'if (!rateLimitPassed) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'if (!validation.success) return;' },
-  { file: 'socketio/CallEventsHandler.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'catch' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!userId) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!rateLimitPassed) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!validation.success) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'if (!participantId) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_ACTIVE, exit: 'catch' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'if (!userId) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'if (!rateLimitPassed) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'if (!validation.success) return;' },
+  { file: 'socketio/call-captions-events.ts', handler: TRANSCRIPTION_SEGMENT, exit: 'catch' },
   {
     file: 'socketio/call-transcription-segment.ts',
     handler: "readonly ack?: AckOf<typeof CLIENT_EVENTS.CALL_TRANSCRIPTION_SEGMENT>;",

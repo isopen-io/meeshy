@@ -53,6 +53,7 @@ import {
 } from '../relations/relationConsent';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, isUsableTeamAccount } from '../relations/usableAccount';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import {
   clearNowPlaying,
   readNowPlaying,
@@ -133,14 +134,6 @@ async function usableAccounts(prisma: NowPlayingDb, ids: readonly string[]): Pro
 }
 
 /** Un lecteur injoignable n'arrête pas l'éventail. */
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : la publication est déjà rangée */
-  }
-};
-
 const serve = (io: NowPlayingIo | undefined, readerId: string, data: NowPlayingChangedEventData): void =>
   safely(() => io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.NOW_PLAYING_CHANGED, data));
 

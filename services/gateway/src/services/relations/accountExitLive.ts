@@ -21,45 +21,21 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { captureNowPlayingAudience, clearNowPlayingFor, hasNowPlaying, type NowPlayingRelayDeps } from '../nowPlaying/nowPlayingRelay';
 import { nowPlayingRelayDepsOf } from '../nowPlaying/nowPlayingDeps';
-import { forgetBatteryOf, reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
+import { forgetBatteryOf } from '../battery/batteryRelay';
 import { deviceStateRelaysOf } from '../deviceState/deviceStateRelays';
+import { deviceStateReconciliations, type DeviceStateRelays } from '../deviceState/deviceStates';
 import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
-import { forgetPhoneReachabilityOf, reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } from '../phoneReachability/phoneReachabilityRelay';
-import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
-import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
-import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fallRelay';
-import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTime/localTimeRelay';
-import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRelay';
-import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motionRelay';
-import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
-import { reconcileUnwellOfAccount, type UnwellRelayDeps } from '../unwell/unwellRelay';
-import { reconcileActivityOfAccount, type ActivityRelayDeps } from '../activity/activityRelay';
+import { forgetPhoneReachabilityOf } from '../phoneReachability/phoneReachabilityRelay';
 import { redisLocationKnownKv } from '../locationAsk/locationAskDeps';
 import { forgetKnownPositionsOf, type LocationKnownKv } from '../locationAsk/locationKnownStore';
-import { forgetCallAvailabilityOf, reconcileCallAvailabilityOfAccount, type CallAvailabilityRelayDeps } from '../callAvailability/callAvailabilityRelay';
+import { forgetCallAvailabilityOf } from '../callAvailability/callAvailabilityRelay';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 
-export type AccountExitDeps = {
+type AlwaysAtExit = 'battery' | 'phoneReachability' | 'inactivity' | 'phoneCall' | 'fall';
+
+/** Les relais de la table des états de téléphone ; un état dont le relais n'est pas remis n'efface rien de son côté. */
+export type AccountExitDeps = Pick<DeviceStateRelays, AlwaysAtExit> & Partial<Omit<DeviceStateRelays, AlwaysAtExit>> & {
   readonly nowPlaying: NowPlayingRelayDeps;
-  readonly battery: BatteryRelayDeps;
-  readonly phoneReachability: PhoneReachabilityRelayDeps;
-  readonly inactivity: InactivityRelayDeps;
-  readonly phoneCall: PhoneCallRelayDeps;
-  readonly fall: FallRelayDeps;
-  /** L'heure locale (#18739) ; absente, rien ne s'efface de ce côté. */
-  readonly localTime?: LocalTimeRelayDeps;
-  /** Le sommeil déduit (#18740) ; absent, rien ne s'efface de ce côté. */
-  readonly sleep?: SleepRelayDeps;
-  /** Le mode de déplacement (#18742) ; absent, rien ne s'efface de ce côté. */
-  readonly motion?: MotionRelayDeps;
-  /** La distance d'un Sang (#18752) ; absente, rien ne s'efface de ce côté. */
-  readonly bloodDistance?: BloodDistanceDeps;
-  /** Le malaise déclaré (#18749) ; absent, rien ne s'efface de ce côté. */
-  readonly unwell?: UnwellRelayDeps;
-  /** Les pas du jour (#18750) ; absents, rien ne s'efface de ce côté. */
-  readonly activity?: ActivityRelayDeps;
-  /** « Dispo pour un appel » (#18743) ; absent, rien ne s'efface de ce côté. */
-  readonly callAvailability?: CallAvailabilityRelayDeps;
   /** La dernière position connue de « Tu es où ? » (#23174) ; absente, rien ne s'efface de ce côté. */
   readonly locationKnown?: LocationKnownKv;
   readonly report: (error: unknown) => void;
@@ -93,34 +69,19 @@ export async function prepareAccountExit(deps: AccountExitDeps, userId: string):
   });
   return async ({ forget, formerEmitters }) => {
     await attempt(deps, () => clearNowPlayingFor(deps.nowPlaying, userId, { readerIds, hadListening }));
-    // #20973 — une seule énumération des émetteurs possibles, partagée par les cinq relais.
     const shared = { formerEmitters: formerEmitters ?? sharedFormerEmitters(deps.battery.prisma, userId) };
-    await attempt(deps, () => reconcileBatteryOfAccount(deps.battery, userId, shared));
-    const reachabilitySettled = await attempt(deps, () => reconcilePhoneReachabilityOfAccount(deps.phoneReachability, userId, shared));
-    await attempt(deps, () => reconcileInactivityOfAccount(deps.inactivity, userId, shared));
-    await attempt(deps, () => reconcilePhoneCallOfAccount(deps.phoneCall, userId, shared));
-    await attempt(deps, () => reconcileFallOfAccount(deps.fall, userId, shared));
-    const localTime = deps.localTime;
-    if (localTime) await attempt(deps, () => reconcileLocalTimeOfAccount(localTime, userId));
-    const sleep = deps.sleep;
-    if (sleep) await attempt(deps, () => reconcileSleepOfAccount(sleep, userId));
-    const motion = deps.motion;
-    if (motion) await attempt(deps, () => reconcileMotionOfAccount(motion, userId));
-    const bloodDistance = deps.bloodDistance;
-    if (bloodDistance) await attempt(deps, () => reconcileBloodDistancesOfAccount(bloodDistance, userId));
-    const unwell = deps.unwell;
-    if (unwell) await attempt(deps, () => reconcileUnwellOfAccount(unwell, userId, shared));
-    const activity = deps.activity;
-    if (activity) await attempt(deps, () => reconcileActivityOfAccount(activity, userId, shared));
-    const callAvailability = deps.callAvailability;
-    if (callAvailability) await attempt(deps, () => reconcileCallAvailabilityOfAccount(callAvailability, userId));
+    const unsettled = new Set<string>();
+    for (const { name, run } of deviceStateReconciliations(deps, userId, shared)) {
+      if (!(await attempt(deps, run))) unsettled.add(name);
+    }
     if (!forget) return;
     await attempt(deps, () => forgetBatteryOf(deps.battery, userId));
+    const callAvailability = deps.callAvailability;
     if (callAvailability) await attempt(deps, () => forgetCallAvailabilityOf(callAvailability, userId));
     const locationKnown = deps.locationKnown;
     if (locationKnown) await attempt(deps, () => forgetKnownPositionsOf(locationKnown, userId));
     // Une réconciliation ratée garde le registre et la surveillance : le balayage soldera les lecteurs.
-    if (reachabilitySettled) await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
+    if (!unsettled.has('phoneReachability')) await attempt(deps, () => forgetPhoneReachabilityOf(deps.phoneReachability, userId));
   };
 }
 
@@ -143,21 +104,9 @@ export async function withAccountExit<T>(
 }
 
 export function accountExitDepsOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void }): AccountExitDeps {
-  const relays = deviceStateRelaysOf({ prisma: params.prisma, io: params.io });
   return {
+    ...deviceStateRelaysOf({ prisma: params.prisma, io: params.io }),
     nowPlaying: nowPlayingRelayDepsOf({ prisma: params.prisma, io: params.io }),
-    battery: relays.battery,
-    phoneReachability: relays.phoneReachability,
-    inactivity: relays.inactivity,
-    phoneCall: relays.phoneCall,
-    fall: relays.fall,
-    localTime: relays.localTime,
-    sleep: relays.sleep,
-    motion: relays.motion,
-    bloodDistance: relays.bloodDistance,
-    unwell: relays.unwell,
-    activity: relays.activity,
-    callAvailability: relays.callAvailability,
     locationKnown: redisLocationKnownKv,
     report: params.report,
   };

@@ -124,7 +124,7 @@ import type { LinkMessageQueueParams } from './broadcastLinkMessage';
 import { replayOfflineQueue, type ReplayConnection } from './offlineReplay';
 import { ReplayTurns } from './replayTurns';
 import { socketStillAlive } from './utils/socketStillAlive';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { syncConversationListOnNewMessage } from './postMessageSyncFanOut';
 import { wireCallMessageBroadcasters } from './callMessageBroadcasters';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from './redis-adapter';

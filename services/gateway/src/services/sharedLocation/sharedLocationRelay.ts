@@ -55,6 +55,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { comptesAuMoins } from '../friendship';
 import { pairAccessAmong } from '../relations/pairAccess';
 import { teamPeerCandidates } from '../relations/teamPeers';
+import { safely } from '../deviceState/relayKit';
 import {
   advanceSharedLocationGeneration,
   currentSharedLocationSession,
@@ -277,14 +278,6 @@ async function accessOf(
 }
 
 /** Un destinataire injoignable n'arrête pas l'éventail. */
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : la position est déjà rangée */
-  }
-};
-
 const serve = (io: SharedLocationIo | undefined, readerId: string, data: SharedLocationChangedEventData): void =>
   safely(() => io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.SHARED_LOCATION_CHANGED, data));
 
