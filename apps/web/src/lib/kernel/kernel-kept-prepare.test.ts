@@ -5,7 +5,7 @@ import type { Message } from '@/lib/api/types';
 
 import { bytesOf } from './bytes';
 import { manifestOf, type KernelIncoming } from './kernel-incoming';
-import { prepareKept, type KeptFileReader } from './kernel-kept-prepare';
+import { prepareKept, type KeptFileReader, type KeptReaders } from './kernel-kept-prepare';
 import type { KernelKeptSource } from './kernel-kept-source';
 import type { KernelProblem } from './kernel-laws';
 import { encodeManifest } from './kernel-manifest';
@@ -41,7 +41,7 @@ const served = (files: Readonly<Record<string, readonly number[]>>): { readonly 
   };
 };
 
-const prepare = (from: KernelKeptSource, read: KeptFileReader = served({}).read) => prepareKept(from, read, new AbortController().signal);
+const prepare = (from: KernelKeptSource, file: KeptFileReader = served({}).read, portrait: KeptReaders['portrait'] = async () => undefined) => prepareKept(from, { file, portrait }, new AbortController().signal);
 const ready = (result: KernelIncoming | KernelProblem): KernelIncoming => {
   if (typeof result === 'string') throw new Error(result);
   return result;
@@ -98,6 +98,31 @@ describe('un message se fige avec ses fichiers (#26055)', () => {
     const incoming = ready(await prepare(source({ content: text, attachments: [attachment('a')] }), heavy));
     expect(incoming.message?.body.text?.content).toBe(text);
     expect(incoming.message?.body.pieces.map((piece) => 'preview' in piece)).toEqual([false]);
+  });
+
+  test('le visage de l’auteur part avec la copie, celui que la conversation montre (#26550)', async () => {
+    const asked: string[] = [];
+    const portrait: KeptReaders['portrait'] = async (address) => {
+      asked.push(address);
+      return bytesOf([0xfb, 0xff, 0xfe]);
+    };
+    const sender = { type: 'user', userId: 'u-awa', avatar: ' ', user: { id: 'u-awa', username: 'awa', avatar: '/f/awa.jpg' } };
+    expect(bodyOf(ready(await prepare(source({ sender }), undefined, portrait))).author).toEqual({ displayName: 'Awa', userId: 'u-awa', username: 'awa', avatar: '+//+' });
+    expect(bodyOf(ready(await prepare(source(), undefined, portrait))).author).toEqual({ displayName: 'Awa' });
+    expect(asked).toEqual(['/f/awa.jpg']);
+  });
+
+  test('sans visage sous la main, le message se garde quand même', async () => {
+    const author = { displayName: 'Awa', userId: 'u-awa' };
+    const sender = { type: 'user', userId: 'u-awa', avatar: '/f/awa.jpg' };
+    expect(bodyOf(ready(await prepare(source({ sender })))).author).toEqual(author);
+  });
+
+  test('le visage part avant qu’un long texte soit refusé', async () => {
+    const text = 'a'.repeat(KERNEL_LIMITS.maxManifestJsonBytes - 2_000);
+    const heavy: KeptReaders['portrait'] = async () => bytesOf(Array.from({ length: 3_000 }, () => 7));
+    const { author, text: kept } = bodyOf(ready(await prepare(source({ content: text, sender: { type: 'user', userId: 'u-awa', avatar: '/f/awa.jpg' } }), undefined, heavy)));
+    expect([author.avatar, kept?.content]).toEqual([undefined, text]);
   });
 
   test('un texte qui ne tient pas se refuse, jamais coupé', async () => {

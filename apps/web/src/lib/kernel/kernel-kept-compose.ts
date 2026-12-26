@@ -12,6 +12,7 @@ import { forwardAttributionOf } from '@/lib/view/message-badges';
 import { moodCitationOf, placeOf, postCitationAuthorOf, stickerOf, storyCitationOf } from '@/lib/view/message-body';
 import { metadataOf } from '@/lib/view/message-metadata';
 
+import { linkRestorer } from './kernel-kept-links';
 import type { KernelKeptSource } from './kernel-kept-source';
 import { optional } from './kernel-manifest';
 
@@ -33,13 +34,6 @@ const translationsOf = (texts: Readonly<Record<string, string>>): readonly Trans
     .filter(([, text]) => filled(text) !== undefined)
     .map(([language, text]) => ({ language, text }))
     .toSorted((a, b) => (a.language < b.language ? -1 : 1));
-
-/** `m+jeton` et `…/l/jeton` disent à Meeshy qui ouvre quoi : la copie porte l'adresse d'origine ; un jeton inconnu reste écrit. */
-const TRACKED = /(?:https?:\/\/[^\s/()[\]]+\/l\/|\bm\+)([A-Za-z0-9_-]+)/g;
-const linkRestorer = (message: Message): ((text: string) => string) => {
-  const addresses = new Map((message.trackingLinks ?? []).map(({ token, url }) => [token, url]));
-  return (text) => (addresses.size === 0 ? text : text.replace(TRACKED, (link, token: string) => addresses.get(token) ?? link));
-};
 
 type Restore = (text: string) => string;
 

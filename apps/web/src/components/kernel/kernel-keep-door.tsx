@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { currentCredential } from '@/lib/api/client';
 import { kernelTextOf, loadKernelCatalog, type KernelText } from '@/lib/i18n-kernel';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { deviceFile, thumbnailOf } from '@/lib/kernel/device-file';
+import { deviceFile, portraitShown, thumbnailOf } from '@/lib/kernel/device-file';
 import { kernelDepositorOf, kernelSession } from '@/lib/kernel/kernel';
 import { kernelCategoryOf, kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
@@ -87,7 +87,7 @@ export const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
   }
   if ('message' in asked) {
     const { message: source } = asked;
-    return { id: `message:${source.message.id}`, name: source.authorName, category: 'KEPT', message: previewOf(source), read: (signal) => prepareKept(source, readKeptFile, signal) };
+    return { id: `message:${source.message.id}`, name: source.authorName, category: 'KEPT', message: previewOf(source), read: (signal) => prepareKept(source, { file: readKeptFile, portrait: portraitShown }, signal) };
   }
   const { link, title } = asked;
   return { id: `link:${link.kind}:${link.id}`, name: title, category: 'KEPT', link, read: async () => kernelLink(link, title) };

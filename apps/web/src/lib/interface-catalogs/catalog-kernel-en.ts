@@ -127,6 +127,7 @@ const enKernel = {
   'kernel.kept.kind.location': 'Place',
   'kernel.kept.kind.poll': 'Poll',
   'kernel.kept.kind.sticker': 'Sticker',
+  'kernel.kept.loadSticker': 'Show image',
   'kernel.kept.sentOn': 'Sent on {0}',
   'kernel.kept.editedOn': 'Edited on {0}',
   'kernel.kept.keptOn': 'Copy kept on {0}',

@@ -127,6 +127,7 @@ const esKernel = {
   'kernel.kept.kind.location': 'Lugar',
   'kernel.kept.kind.poll': 'Encuesta',
   'kernel.kept.kind.sticker': 'Sticker',
+  'kernel.kept.loadSticker': 'Mostrar imagen',
   'kernel.kept.sentOn': 'Enviado el {0}',
   'kernel.kept.editedOn': 'Editado el {0}',
   'kernel.kept.keptOn': 'Copia guardada el {0}',

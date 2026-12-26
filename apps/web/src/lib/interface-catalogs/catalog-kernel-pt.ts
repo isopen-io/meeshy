@@ -127,6 +127,7 @@ const ptKernel = {
   'kernel.kept.kind.location': 'Lugar',
   'kernel.kept.kind.poll': 'Enquete',
   'kernel.kept.kind.sticker': 'Figurinha',
+  'kernel.kept.loadSticker': 'Mostrar imagem',
   'kernel.kept.sentOn': 'Enviada em {0}',
   'kernel.kept.editedOn': 'Editada em {0}',
   'kernel.kept.keptOn': 'Cópia guardada em {0}',

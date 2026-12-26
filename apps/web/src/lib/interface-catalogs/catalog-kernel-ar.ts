@@ -156,6 +156,7 @@ const arKernel = {
   'kernel.kept.kind.location': 'مكان',
   'kernel.kept.kind.poll': 'استطلاع',
   'kernel.kept.kind.sticker': 'ملصق',
+  'kernel.kept.loadSticker': 'عرض الصورة',
   'kernel.kept.sentOn': 'أُرسلت في {0}',
   'kernel.kept.editedOn': 'عُدّلت في {0}',
   'kernel.kept.keptOn': 'نسخة محفوظة في {0}',

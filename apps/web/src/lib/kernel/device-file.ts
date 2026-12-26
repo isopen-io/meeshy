@@ -1,16 +1,20 @@
+import { attachmentSrc } from '@/lib/api/media-url';
+import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
+
 import type { Bytes } from './bytes';
 import { kernelIncoming, type KernelIncoming } from './kernel-incoming';
 
 /** Même côté que les apps : la vignette vit dans le manifeste, scellée avec le nom. */
 const SIDE = 256;
+const PORTRAIT_SIDE = 96;
 const QUALITY = 0.7;
 const READING_MS = 8_000;
 
 type Facts = { readonly width?: number; readonly height?: number; readonly durationMs?: number; readonly thumbnail?: Bytes };
 
-const drawn = async (source: CanvasImageSource, width: number, height: number): Promise<Bytes | undefined> => {
+const drawn = async (source: CanvasImageSource, width: number, height: number, side = SIDE): Promise<Bytes | undefined> => {
   if (width === 0 || height === 0) return undefined;
-  const scale = Math.min(1, SIDE / Math.max(width, height));
+  const scale = Math.min(1, side / Math.max(width, height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
@@ -75,6 +79,21 @@ async function factsOf(file: Blob): Promise<Facts> {
 }
 
 export const thumbnailOf = async (file: Blob): Promise<Bytes | undefined> => (await factsOf(file)).thumbnail;
+
+/**
+ * Un visage que l'écran a déjà peint, en petit : jamais téléchargé pour la copie (`KernelKeptPreparer.portrait` d'iOS). Une
+ * image connue du document se rend aussitôt ; toute autre s'abandonne dans le même tour, avant que sa requête parte.
+ */
+export async function portraitShown(address: string): Promise<Bytes | undefined> {
+  const src = attachmentSrc(address);
+  const image = new Image();
+  image.crossOrigin = mediaImageCrossOrigin(src) ?? null;
+  image.src = src;
+  const { complete, naturalWidth, naturalHeight } = image;
+  if (complete && naturalWidth > 0) return drawn(image, naturalWidth, naturalHeight, PORTRAIT_SIDE).catch(() => undefined);
+  image.removeAttribute('src');
+  return undefined;
+}
 
 /** Un fichier de l'appareil, prêt à ranger. */
 export async function deviceFile(file: File, origin?: string): Promise<KernelIncoming> {

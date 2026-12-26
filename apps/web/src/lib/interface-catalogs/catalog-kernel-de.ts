@@ -127,6 +127,7 @@ const deKernel = {
   'kernel.kept.kind.location': 'Ort',
   'kernel.kept.kind.poll': 'Umfrage',
   'kernel.kept.kind.sticker': 'Sticker',
+  'kernel.kept.loadSticker': 'Bild anzeigen',
   'kernel.kept.sentOn': 'Gesendet am {0}',
   'kernel.kept.editedOn': 'Bearbeitet am {0}',
   'kernel.kept.keptOn': 'Kopie aufbewahrt am {0}',

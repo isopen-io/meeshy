@@ -127,6 +127,7 @@ const itKernel = {
   'kernel.kept.kind.location': 'Luogo',
   'kernel.kept.kind.poll': 'Sondaggio',
   'kernel.kept.kind.sticker': 'Sticker',
+  'kernel.kept.loadSticker': 'Mostra l’immagine',
   'kernel.kept.sentOn': 'Inviato il {0}',
   'kernel.kept.editedOn': 'Modificato il {0}',
   'kernel.kept.keptOn': 'Copia conservata il {0}',

@@ -49,7 +49,7 @@ async function seal(files: readonly { readonly name: string; readonly bytes: Uin
     const { bytes, preview } = files[Number(id.slice(2))]!;
     return { blob: new Blob([bytesOf(bytes)]), ...(preview === undefined ? {} : { thumbnail: preview }) };
   };
-  const incoming = await prepareKept({ message, authorName: 'Awa', conversationTitle: 'Famille', conversationType: 'group', wasE2EE: false, languages: [], keptAtMs: Date.parse('2026-12-23T10:00:00.000Z'), recheck: () => null }, read, new AbortController().signal);
+  const incoming = await prepareKept({ message, authorName: 'Awa', conversationTitle: 'Famille', conversationType: 'group', wasE2EE: false, languages: [], keptAtMs: Date.parse('2026-12-23T10:00:00.000Z'), recheck: () => null }, { file: read, portrait: async () => undefined }, new AbortController().signal);
   if (typeof incoming === 'string') throw new Error(incoming);
   const [masterKey, folderKey, dek] = [randomKey(), randomKey(), incoming.itemKey()!];
   const count = partCount(incoming.source.size);

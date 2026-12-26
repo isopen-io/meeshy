@@ -125,6 +125,7 @@ const frKernel = {
   'kernel.kept.kind.location': 'Lieu',
   'kernel.kept.kind.poll': 'Sondage',
   'kernel.kept.kind.sticker': 'Sticker',
+  'kernel.kept.loadSticker': 'Afficher l’image',
   'kernel.kept.sentOn': 'Envoyé le {0}',
   'kernel.kept.editedOn': 'Modifié le {0}',
   'kernel.kept.keptOn': 'Copie gardée le {0}',
