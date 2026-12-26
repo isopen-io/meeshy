@@ -3,7 +3,7 @@ import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kern
 
 import vectors from '../../../../../packages/shared/fixtures/kernel-object.vectors.json';
 
-import { CODE, kernelBench } from '@/test-support/kernel-bench';
+import { CODE, kernelBench, settle } from '@/test-support/kernel-bench';
 import { kernelDepositBench, settled } from '@/test-support/kernel-deposit-bench';
 import type { FakeKernelGateway } from '@/test-support/fake-kernel-gateway';
 import { stubGlobal } from '@/test-support/global-patch';
@@ -72,7 +72,7 @@ const repeat = (gateway: FakeKernelGateway, incoming: KernelIncoming, count: num
 /** Un fichier de l'appareil : ce qu'il contient à chaque lecture, comptée depuis 1. */
 const file = (textAt: (reading: number) => string): Blob => {
   let readings = 0;
-  return Object.assign(new Blob([textAt(1)]), { slice: (from?: number, to?: number): Blob => new Blob([textAt((readings += 1))]).slice(from, to) });
+  return Object.assign(new Blob([PHOTO]), { slice: (from?: number, to?: number): Blob => new Blob([textAt((readings += 1))]).slice(from, to) });
 };
 const mediaIn = (source: Blob): KernelIncoming => kernelIncoming({ source, name: 'plage.jpg', mimeType: 'image/jpeg' });
 
@@ -311,6 +311,59 @@ describe('un fichier qui change pendant qu’on le garde', () => {
     expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
   });
 
+  /** Gardé par la passerelle, sa réponse perdue. */
+  const lostCommit = async (incoming: KernelIncoming) => {
+    const { vault, gateway } = await opened();
+    onceCreated(gateway, (path) => gateway.answer(`${path}/commit`, () => (honest(gateway), unreachable())));
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    expect(committed(gateway)).toHaveLength(1);
+    return { vault, gateway };
+  };
+  const REFUSED = { kept: false, problem: 'generic' } as const;
+
+  test('gardé sans que la réponse arrive, puis changé : la ligne de l’ancien contenu ne passe pas pour le nouveau', async () => {
+    let text = PHOTO;
+    const incoming = mediaIn(file(() => text));
+    const { vault, gateway } = await lostCommit(incoming);
+    text = SAME_SIZE;
+    expect(await vault.library.add(incoming)).toEqual(REFUSED);
+    expect(await vault.library.add(media(SAME_SIZE))).toEqual({ kept: true });
+    expect(committed(gateway)).toHaveLength(2);
+    text = PHOTO;
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect(committed(gateway)).toHaveLength(2);
+  });
+
+  test('gardé sans que la réponse arrive, puis illisible : rien ne dit que c’est le même, il ne se dit pas gardé', async () => {
+    let isGone = false;
+    const incoming = mediaIn(
+      file(() => {
+        if (isGone) throw new Error('NotReadableError');
+        return PHOTO;
+      }),
+    );
+    const { vault, gateway } = await lostCommit(incoming);
+    isGone = true;
+    expect(await vault.library.add(incoming)).toEqual(REFUSED);
+    expect([committed(gateway).length, isHeld(incoming)]).toEqual([1, true]);
+  });
+
+  test('illisible à sa première lecture, puis scellé et gardé sans réponse : c’est ce qui fut scellé qui compte', async () => {
+    let text = PHOTO;
+    const incoming = mediaIn(
+      file((reading) => {
+        if (reading === 1) throw new Error('NotReadableError');
+        return text;
+      }),
+    );
+    const { vault } = await lostCommit(incoming);
+    text = SAME_SIZE;
+    expect(await vault.library.add(incoming)).toEqual(REFUSED);
+    text = PHOTO;
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+  });
+
   test('sa ligne ne se retire pas : elle ne se valide pas non plus, et le suivant recommence', async () => {
     const { vault, gateway } = await opened();
     const incoming = mediaIn(file((reading) => (reading === 1 ? PHOTO : SAME_SIZE)));
@@ -482,6 +535,21 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
     return { vault, gateway, waiting, outcome, wasHeld };
   }
 
+  test('« Écarter » pendant la toute première lecture : le dossier finit de se lire pour l’écran', async () => {
+    const { vault: first, gateway } = await opened();
+    await first.library.add(media('une autre'));
+    const vault = await reader(gateway.transport);
+    const discarded = new AbortController();
+    gateway.answer(ITEMS, () => {
+      discarded.abort();
+      return honest(gateway);
+    });
+    expect(await vault.library.add(media(PHOTO), undefined, discarded.signal)).toEqual({ kept: false, problem: 'locked' });
+    for (let turn = 0; turn < 100 && vault.store.getState().library.listing.length > 0; turn += 1) await settle(5);
+    const { entries, listing, failed } = vault.store.getState().library;
+    expect([entries.IMAGE?.length, listing, failed]).toEqual([1, [], {}]);
+  });
+
   test('sorti dès la fin de la lecture du dossier, « déjà » ne se répond pas de mémoire', async () => {
     const { vault, gateway } = await opened();
     await vault.library.add(media(PHOTO));
@@ -547,15 +615,18 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
     await vault.library.add(media('une autre'));
     const discarded = new AbortController();
     let pages = 0;
+    let isEndless = false;
     const endless = await reader(async (request) => {
       const reply = await gateway.transport(request);
-      if (request.method !== 'GET' || !request.path.startsWith(`${ITEMS}?`)) return reply;
+      if (!isEndless || request.method !== 'GET' || !request.path.startsWith(`${ITEMS}?`)) return reply;
       pages += 1;
       if (pages === 5) discarded.abort();
       if (pages > 50) throw new Error('la lecture ne s’arrête pas');
       const body = { ...(JSON.parse(new TextDecoder().decode(reply.body)) as object), pagination: { nextCursor: String(pages), hasMore: true } };
       return { status: 200, body: new TextEncoder().encode(JSON.stringify(body)) };
     });
+    await endless.library.loadReadable();
+    isEndless = true;
     const waiting = media(PHOTO);
     expect(await endless.library.add(waiting, undefined, discarded.signal)).toEqual({ kept: false, problem: 'locked' });
     expect([pages, endless.store.getState().library.listing, endless.store.getState().library.failed]).toEqual([5, [], {}]);
@@ -695,6 +766,31 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     const since = sentSince(gateway);
     expect(await vault.library.add(incoming)).toEqual({ kept: true });
     expect(downloads(since())).toEqual([]);
+    expect(gateway.items.size).toBe(1);
+  });
+
+  test('gardé sans code, sa réponse perdue, puis changé : repris avec le code, l’ancien contenu ne passe pas pour le nouveau', async () => {
+    let text = PHOTO;
+    const incoming = mediaIn(file(() => text));
+    const { gateway, open } = await deposited(incoming, undefined, true);
+    const vault = await open();
+    text = SAME_SIZE;
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(gateway.items.size).toBe(1);
+  });
+
+  test('gardé sans code sans empreinte connue, sa réponse perdue, puis illisible : rien ne le prouve, il ne se dit pas gardé', async () => {
+    let isGone = false;
+    const incoming = mediaIn(
+      file((reading) => {
+        if (isGone || reading === 1) throw new Error('NotReadableError');
+        return PHOTO;
+      }),
+    );
+    const { gateway, open } = await deposited(incoming, undefined, true);
+    const vault = await open();
+    isGone = true;
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
     expect(gateway.items.size).toBe(1);
   });
 

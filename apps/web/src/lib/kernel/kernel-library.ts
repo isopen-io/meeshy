@@ -244,13 +244,16 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   /** Est-il déjà là ? Il se cherche à chaque essai, tant que sa validation n'a pas pu partir. */
   const seek = async (incoming: KernelIncoming, adding: Adding): Promise<Sought> => {
     const { source, category, provenance } = incoming;
-    const { signal, check } = adding;
+    const { startedAt, signal, check } = adding;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
     check();
     const { manifest, contentDigest, lookup } = await identified(incoming, host.now(), check);
     const search = provenance.mayBeKept() ? null : lookup((entry, upTo) => digestIn(entry, adding, upTo));
+    const wasRead = host.state().entries[category] !== undefined;
     const isListed = search !== null && (await loadEntries(category, { see: search.see, signal }));
+    // Écarté pendant la première lecture du dossier : l'écran, lui, l'attend encore.
+    if (signal?.aborted === true && !wasRead && inside(startedAt, category)) void loadEntries(category);
     check();
     return { manifest, contentDigest, isListed, twin: isListed ? await search.find() : null };
   };
@@ -268,6 +271,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const promised = provenance.startsWithCode(contentDigest);
     const sealed = { clientItemId, category, encryptedManifest, wrappedDek, partCount: partCount(source.size) };
     const created = await service.createItem({ ...sealed, cipherSize: cipherSize(source.size) }, session);
+    // Déjà validée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
+    if (created.kept && (contentDigest === null || contentDigest !== promised)) throw new Error('kernel: the file changed since it was kept');
     if (!created.kept) {
       const digest = await sendParts({ source, dek, itemId: created.id, session, check, progress });
       check();
@@ -277,7 +282,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         provenance.restarts();
         throw new Error('kernel: the file changed while it was read');
       }
-      provenance.validates();
+      provenance.validates(digest);
       await service.commitItem(created.id, session);
     }
     return isListed ? { ...sealed, id: created.id, createdAt: host.now(), isDeposit: false, depositSeal: null, depositKeyId: null, unreadable: false } : null;

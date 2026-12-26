@@ -50,7 +50,7 @@ export function KernelKeepSheet(props: KernelKeepSheetProps) {
   );
 }
 
-/** `name` : le premier élément du lot, dit s'il est seul. `already` : combien étaient déjà là. */
+/** `name` : l'élément gardé ou trouvé, dit s'il est seul. `already` : combien étaient déjà là. */
 function Kept({ kept, already, name, onClose, onOpenKernel }: Pick<KernelKeepSheetProps, 'onClose' | 'onOpenKernel'> & { readonly kept: readonly KernelFolder[]; readonly already: number; readonly name: string | undefined }) {
   const text = useKernelText();
   const [said, others] = keptText(text, kept, already);
@@ -85,7 +85,7 @@ function KeepingAll(props: KeepingProps) {
   return run === null ? null : <Keeping {...props} run={run} />;
 }
 
-function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOpenKernel }: KeepingProps & { readonly run: KernelKeepRun }) {
+function Keeping({ run, summaryId, names, sendPasswordLink, onClose, onOpenKernel }: KeepingProps & { readonly run: KernelKeepRun }) {
   const text = useKernelText();
   const { vault } = run;
   const threshold = useKernelThreshold(vault);
@@ -97,7 +97,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   // Un autre lot envoie déjà tout ceci, ou l'a gardé : rien à montrer deux fois.
   const isEmpty = left.length === 0 && done === 0;
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
-  if (left.length === 0) return isEmpty ? null : <Kept kept={kept} already={already} name={items[0]?.name} onClose={onClose} onOpenKernel={onOpenKernel} />;
+  if (left.length === 0) return isEmpty ? null : <Kept kept={kept} already={already} name={run.held()[0]?.name} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
     <div className="kernel-keep px-4 pb-2" style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">

@@ -701,7 +701,7 @@ describe('dedans', () => {
     expect([said(), s.bench.gateway.items.size]).toEqual([undefined, 1]);
   });
 
-  test('sorti du Kernel au milieu du lot, ce qui y était ne se dit plus de mémoire (#26489)', async () => {
+  test('sorti du Kernel au milieu du lot, ce qui y était se cherche de nouveau avant de se dire (#26489)', async () => {
     clearFeedbackPill();
     const s = await opened();
     await act(async () => s.session.adding.add([secretFile({ text: 'port' })], 'u:lea'));
@@ -713,11 +713,11 @@ describe('dedans', () => {
     await choose(s, [new File(['port'], 'copie.txt', { type: 'application/pdf' }), new File(['dune'], 'dune.txt', { type: 'text/plain' })]);
     await s.shows('[data-kernel-code-form]');
     stop();
-    expect(s.session.adding.store.getState().map(({ incoming }) => incoming.name)).toEqual(['dune.txt']);
+    await s.until('redonné', () => s.session.adding.store.getState().map(({ incoming }) => incoming.name).join() === 'dune.txt,copie.txt');
     await s.typeCode(CODE);
-    await s.until('le nouveau gardé', () => s.bench.gateway.items.size === 2 && s.session.adding.store.getState().length === 0);
-    await act(() => settle(50));
-    expect(said()).toBeUndefined();
+    await s.until('compté', () => said() === 'Gardé dans Documents · Déjà dans ton Kernel : 1');
+    expect([s.bench.gateway.items.size, s.session.adding.store.getState()]).toEqual([2, []]);
+    clearFeedbackPill();
   });
 
   test('un clic droit ouvre la sélection en cochant l’élément, un toucher en coche un autre (#24423)', async () => {

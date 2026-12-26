@@ -81,28 +81,42 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
 
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
-    const given: KernelIncoming[] = [];
+    const given = new Map<File, KernelIncoming>();
+    const give = (file: File, incoming: KernelIncoming): void => {
+      session.adding.add([incoming], owner);
+      given.set(file, incoming);
+    };
     // Un élément neuf paraît dans son dossier ; un fichier déjà là n'y change rien, il faut donc le dire.
-    const ended = (end: KernelAddingEnd): readonly KernelIncoming[] => given.filter((incoming) => session.adding.endOf(incoming) === end);
-    let hasLeft = false;
-    // Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus.
-    const stopWatching = vault.store.subscribe(({ phase: { kind } }) => (hasLeft ||= kind !== 'open' && ended('already').length > 0));
+    const ended = (end: KernelAddingEnd) => [...given].filter(([, incoming]) => session.adding.endOf(incoming) === end);
+    let givingBack: Promise<void> = Promise.resolve();
+    /** Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus, et il retourne dans la file, écran quitté ou non. */
+    const giveBack = (): void => {
+      if (vault.store.getState().phase.kind === 'open') return;
+      ended('already').forEach(([file]) => {
+        given.delete(file);
+        givingBack = givingBack.then(async () => give(file, await readFile(file)));
+      });
+    };
+    const stopWatching = vault.store.subscribe(giveBack);
     try {
       for (const file of files) {
         const incoming = await readFile(file);
         const { category } = incoming;
         if (!isHere.current) return incoming.release();
-        session.adding.add([incoming], owner);
-        given.push(incoming);
+        give(file, incoming);
         setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
       }
-      await session.adding.over(given);
+      for (let settled: Promise<void> | null = null; settled !== givingBack; giveBack()) {
+        settled = givingBack;
+        await settled;
+        await session.adding.over([...given.values()]);
+      }
     } finally {
       stopWatching();
     }
     const already = ended('already').length;
-    if (already === 0 || hasLeft || !isHere.current) return;
-    const kept = ended('kept').map(({ category }) => category);
+    if (already === 0 || !isHere.current) return;
+    const kept = ended('kept').map(([, { category }]) => category);
     showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
   };
 
