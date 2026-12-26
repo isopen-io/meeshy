@@ -24,7 +24,7 @@ import { KernelFolderDoor } from './kernel-gate';
 import { keptLine, KeptGroups } from './kernel-kept-list';
 import { KernelKeptReader } from './kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
-import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
+import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelVaultReveal } from './kernel-vault-door';
 import { KernelViewer } from './kernel-viewer';
@@ -75,13 +75,13 @@ export function GridCell(cell: CellProps) {
   );
 }
 
-export type RowLine = { readonly glyph: GlyphShape; readonly title: string; readonly detail: string; /** Faux, toucher ne fait rien hors d'une sélection : la ligne n'est pas un bouton. */ readonly opens: boolean };
+export type RowLine = { readonly glyph: GlyphShape; readonly title: string; readonly detail: string; /** Les mots de quelqu'un, après `detail`. */ readonly excerpt?: string; /** Faux, toucher ne fait rien hors d'une sélection : la ligne n'est pas un bouton. */ readonly opens: boolean };
 
 const fileLine = (text: KernelText, entry: KernelEntry): RowLine => ({ glyph: CATEGORY_GLYPHS[placeOfEntry(entry)], title: entry.manifest.name, detail: facts(entry, text.language), opens: true });
 
 export function RowCell({ entry, rank, onPress, onHold, line }: CellProps & { readonly line?: RowLine }) {
   const text = useKernelText();
-  const { glyph, title, detail, opens } = line ?? fileLine(text, entry);
+  const { glyph, title, detail, excerpt, opens } = line ?? fileLine(text, entry);
   const isPressable = opens || rank !== null;
   const press = useHoldOrTap<HTMLElement>({ onTap: () => isPressable && onPress(), onHold: onHold ?? null });
   const Row = isPressable ? 'button' : 'div';
@@ -98,9 +98,7 @@ export function RowCell({ entry, rank, onPress, onHold, line }: CellProps & { re
         <span dir="auto" className="truncate text-body font-medium" style={INK}>
           {title}
         </span>
-        <span dir="auto" className="truncate text-caption" style={INK_2}>
-          {detail}
-        </span>
+        <DetailLine facts={detail} excerpt={excerpt} />
         {rankSaid(text, rank) === null ? null : <span className="sr-only">{rankSaid(text, rank)}</span>}
       </span>
     </Row>

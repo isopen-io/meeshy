@@ -12,7 +12,7 @@ import { cardStateAt, createKernelLiveLinks, liveKeyOf, type KernelLinkCard, typ
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
-import { CARD, FOCUS, INK, INK_2, kindName, rankSaid, SelectionMark, useBlobUrl, useKernelText } from './kernel-parts';
+import { CARD, DetailLine, FOCUS, INK, INK_2, kindName, rankSaid, SelectionMark, useBlobUrl, useKernelText } from './kernel-parts';
 
 /** Les liens lus en direct vivent le temps de l'écran qui les montre. */
 export function useLiveLinks(reader: KernelLinkReader): KernelLiveLinks {
@@ -37,12 +37,12 @@ function useStateNow(card: KernelLinkCard | null): KernelLinkState | null {
   return card === null ? null : cardStateAt(card, Date.now());
 }
 
-export type BookmarkLine = { readonly title: string; readonly detail: string; readonly gesture: 'open' | 'retry' | null };
+export type BookmarkLine = { readonly title: string; readonly detail: string; readonly excerpt?: string; readonly gesture: 'open' | 'retry' | null };
 
 /** Ce que dit la carte, le même qu'iOS (`KernelBookmarkCard.Line`). `opens` : ici, toucher ouvre. */
 export function bookmarkLine(text: KernelText, link: KernelLinkTarget, state: KernelLinkState, card: KernelLinkCard, opens: boolean): BookmarkLine {
   const kind = text.say(kindName(link));
-  if (state === 'shown' && card.state === 'shown') return { title: card.title || kind, detail: [kind, card.excerpt].filter(Boolean).join(' · '), gesture: opens ? 'open' : null };
+  if (state === 'shown' && card.state === 'shown') return { title: card.title || kind, detail: kind, excerpt: card.excerpt, gesture: opens ? 'open' : null };
   switch (state) {
     case 'deleted':
       return { title: text.say('kernel.bookmark.deleted'), detail: '', gesture: null };
@@ -115,9 +115,7 @@ export function BookmarkCell({ entry, link, links, rank, onPress, onHold, onOpen
             <span dir="auto" className="truncate text-body font-medium" style={isMuted && line.gesture === null ? INK_2 : INK}>
               {line.title}
             </span>
-            <span dir="auto" className="truncate text-caption" style={INK_2}>
-              {[day, line.detail].filter(Boolean).join(' · ')}
-            </span>
+            <DetailLine facts={[day, line.detail].filter(Boolean).join(' · ')} excerpt={line.excerpt} />
           </span>
         )}
         {said === null ? null : <span className="sr-only">{said}</span>}

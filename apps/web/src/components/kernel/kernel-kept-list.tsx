@@ -43,8 +43,9 @@ export function keptLine(text: KernelText, entry: KernelEntry, languages: readon
   if (message === null) return { glyph: GLYPHS.warningCircle, title: text.say(entry.kept?.state === 'newer' ? 'kernel.kept.newer' : 'kernel.kept.unreadable'), detail: dayOf(text, entry.createdAt), opens: false };
   const written = textOf(message);
   const { glyph, name } = kindOf(text, message.messageType);
-  const said = written === null ? name : servedKept(written, languages).text.slice(0, 200);
-  return { glyph, title: message.author.displayName || text.say('kernel.kept.author.unknown'), detail: `${dayOf(text, message.keptAt)} · ${said}`, opens: true };
+  const line = { glyph, title: message.author.displayName || text.say('kernel.kept.author.unknown'), opens: true };
+  const day = dayOf(text, message.keptAt);
+  return written === null ? { ...line, detail: `${day} · ${name}` } : { ...line, detail: day, excerpt: servedKept(written, languages).text.slice(0, 200) };
 }
 
 /** Les messages gardés, sous le nom de leur conversation d'origine. */

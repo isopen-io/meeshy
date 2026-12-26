@@ -79,6 +79,21 @@ export const INK_2 = { color: 'var(--color-ios-ink-2)' } as const;
 export const CARD = { backgroundColor: 'var(--color-ios-card)' } as const;
 export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
+/** Ce que dit une ligne sous son titre. Un extrait, écrit par quelqu'un d'autre, a son propre sens : collé à une date arabe, un texte latin se couperait par son début. */
+export const DetailLine = ({ facts, excerpt = '' }: { readonly facts: string; readonly excerpt?: string | undefined }) =>
+  excerpt === '' ? (
+    <span dir="auto" className="truncate text-caption" style={INK_2}>
+      {facts}
+    </span>
+  ) : (
+    <span className="flex min-w-0 text-caption" style={INK_2}>
+      <span className="shrink-0 whitespace-pre">{`${facts} · `}</span>
+      <span dir="auto" className="truncate">
+        {excerpt}
+      </span>
+    </span>
+  );
+
 export function HeaderButton({ glyph, label, onClick, data, mirrored = false }: { readonly glyph: GlyphShape; readonly label: string; readonly onClick: () => void; readonly data?: string; readonly mirrored?: boolean }) {
   return (
     <button type="button" aria-label={label} title={label} data-kernel-action={data} onClick={onClick} className={`${CHROME_ACTION_HIT_CLASS} ${FOCUS}`} style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}>

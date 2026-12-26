@@ -405,6 +405,7 @@ describe('les liens gardés (#26059)', () => {
     await enter(s, 'PUBLICATIONS');
     await s.says('Léa Martin');
     expect(cardOf(s)?.textContent).toContain('Publication · Au port ce matin');
+    expect([...(cardOf(s)?.querySelectorAll('[dir="auto"].truncate') ?? [])].map((part) => part.textContent)).toEqual(['Léa Martin', 'Au port ce matin']);
     expect(s.host.textContent).not.toContain('titre gardé');
     await s.press('[data-kernel-link="shown"]');
     expect(s.seen.opened).toEqual([POST]);
@@ -475,6 +476,11 @@ describe('les messages gardés (#26081)', () => {
     expect(groups[1]).toMatch(/^ConversationAwa.*· Hello$/);
     expect(groups[2]).toMatch(/^AutresMets Meeshy à jour pour le lire/);
     expect([...s.host.querySelectorAll('[data-kernel-entry]')].map(({ tagName }) => tagName)).toEqual(['BUTTON', 'BUTTON', 'DIV']);
+  });
+
+  test('à côté d’une date, un extrait garde son propre sens d’écriture : trop long, il se coupe par sa fin', async () => {
+    const s = await inside([{ text }]);
+    expect([...s.host.querySelectorAll('[data-kernel-entry] [dir="auto"].truncate')].map((part) => part.textContent)).toEqual(['Awa', 'Hello']);
   });
 
   test('un message s’ouvre en entier, sans rien demander d’autre que ses pièces', async () => {
