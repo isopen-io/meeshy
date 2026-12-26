@@ -67,6 +67,6 @@ describe('un filtre qui porte une liste vide (#26570)', () => {
   });
 
   it('la passerelle pose la règle sur son client', () => {
-    expect(readFileSync(join(__dirname, '../../server.ts'), 'utf8')).toContain('this.prisma = skipEmptyLists(logPrismaErrors(');
+    expect(readFileSync(join(__dirname, '../../server.ts'), 'utf8')).toContain('this.prisma = accountsReadByParts(skipEmptyLists(logPrismaErrors(');
   });
 });
