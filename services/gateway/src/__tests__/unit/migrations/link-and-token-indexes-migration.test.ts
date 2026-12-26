@@ -21,6 +21,7 @@ type Index = { readonly name: string; readonly key: Record<string, number>; read
 const EXPECTED: Readonly<Record<string, readonly string[]>> = {
   ConversationShareLink: ['conversationId, isActive', 'createdBy, createdAt'],
   AffiliateToken: ['createdBy'],
+  AffiliateRelation: ['affiliateTokenId, referredUserId'],
 };
 const EMPTY = Object.fromEntries(Object.keys(EXPECTED).map((name) => [name, [] as readonly Index[]]));
 

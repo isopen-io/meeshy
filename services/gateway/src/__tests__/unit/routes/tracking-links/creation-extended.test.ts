@@ -301,10 +301,19 @@ describe('GET /tracking-links/conversation/:conversationId (registered)', () => 
   });
 
   it('returns 200 with conversation links', async () => {
-    mockGetConversationLinks.mockResolvedValueOnce([mockLink]);
+    mockGetConversationLinks.mockResolvedValueOnce({ links: [mockLink], total: 1 });
     const res = await app.inject({ method: 'GET', url: '/tracking-links/conversation/' + CONV_ID });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
+    expect(res.json().data.trackingLinks).toHaveLength(1);
+    expect(res.json().pagination).toEqual({ limit: 1_000, offset: 0, total: 1, hasMore: false });
+  });
+
+  it('sert les pages suivantes d’une conversation qui porte plus de liens qu’une page, et dit qu’il en reste (#26461)', async () => {
+    mockGetConversationLinks.mockResolvedValueOnce({ links: [mockLink], total: 3 });
+    const res = await app.inject({ method: 'GET', url: '/tracking-links/conversation/' + CONV_ID + '?limit=1&offset=1' });
+    expect(mockGetConversationLinks).toHaveBeenLastCalledWith(CONV_ID, { limit: 1, offset: 1 });
+    expect(res.json().pagination).toEqual({ limit: 1, offset: 1, total: 3, hasMore: true });
   });
 });
 

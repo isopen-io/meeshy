@@ -2976,6 +2976,7 @@ model AffiliateRelation {
   referredUser   User           @relation("ReferredUser", fields: [referredUserId], references: [id])
 
   @@index([affiliateUserId, createdAt]) // Filleuls d'une personne (#26461)
+  @@index([affiliateTokenId, referredUserId]) // Un parrainage, et les filleuls d'un jeton (#26461)
 }
 
 /// Relation d'invitation par e-mail persistée (#3691) — QUI a invité QUI, par
