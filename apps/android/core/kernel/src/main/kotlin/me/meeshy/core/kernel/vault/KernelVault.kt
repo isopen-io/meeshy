@@ -133,7 +133,7 @@ public class KernelVault(
         reread()
     }
 
-    /** `true` : l'état a été relu. */
+    /** `true` : l'état a été relu. Demandé sous un compte qui a changé depuis, il ne vaut pour personne : rien ne s'en écrit. */
     private suspend fun reread(): Boolean {
         if (opaque == null) {
             mutable.update { it.copy(phase = KernelPhase.Unavailable) }
@@ -145,12 +145,17 @@ public class KernelVault(
                 it.copy(status = status, statusReads = it.statusReads + 1, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
             }
             return true
-        } catch (error: KernelServiceError.Unavailable) {
-            mutable.update { it.copy(phase = KernelPhase.Unavailable) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            mutable.update { if (it.phase == KernelPhase.Loading) it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error))) else it }
+            val isGone = error is KernelServiceError.Unavailable && depositPins.isCurrent
+            mutable.update {
+                when {
+                    isGone -> it.copy(phase = KernelPhase.Unavailable)
+                    it.phase == KernelPhase.Loading -> it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error)))
+                    else -> it
+                }
+            }
         }
         return false
     }
@@ -320,9 +325,9 @@ public class KernelVault(
         return KernelUnlockOutcome.Failed(problem)
     }
 
-    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587). */
+    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587) ; jamais sous un autre compte. */
     private suspend fun outcome(error: KernelServiceError): KernelUnlockOutcome {
-        if (!reread()) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
+        if (!reread() && depositPins.isCurrent) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
         return when (error) {
             is KernelServiceError.WrongCode -> {
                 val failure = error.failure

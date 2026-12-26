@@ -23,6 +23,7 @@ import me.meeshy.core.kernel.service.KernelStatus
 class KernelDepositRouter @Inject constructor(
     private val service: KernelServiceProviding,
     private val pins: KernelDepositPins,
+    private val account: KernelKeepAccount,
     private val stateEvents: KernelStateEvents,
     private val clock: KernelClock,
     @KernelAppScope private val appScope: CoroutineScope,
@@ -59,10 +60,10 @@ class KernelDepositRouter @Inject constructor(
         return judge(owner, read ?: last?.takeIf { it.owner == owner }?.status, lot)
     }
 
-    /** Relit l'état ; lever, c'est ne rien savoir de neuf. */
+    /** Relit l'état ; lever, c'est ne rien savoir de neuf. Un état rendu après un changement de compte ne vaut pour personne. */
     suspend fun read(owner: String): KernelStatus {
         val asked = version
-        return pins.of(owner).following { service.status().also { last = Reading(owner, it, clock.now(), asked) } }
+        return pins.of(owner, account).following(service::status).also { last = Reading(owner, it, clock.now(), asked) }
     }
 
     private fun judge(owner: String, status: KernelStatus?, lot: KernelDepositLot) =

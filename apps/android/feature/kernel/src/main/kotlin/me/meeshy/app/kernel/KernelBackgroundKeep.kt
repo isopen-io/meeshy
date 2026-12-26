@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.deposit.KernelDepositPinStore
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.kept.KernelKeptParcel
@@ -36,6 +38,9 @@ interface KernelKeepAccount {
     /** Ses langues de lecture, dans l'ordre. */
     fun readerLanguages(): List<String> = emptyList()
 }
+
+/** L'épingle de [owner], qui ne suit que l'état rendu à son compte. Sans compte connu, il n'y a pas d'épingle à garder. */
+internal fun KernelDepositPins.of(owner: String?, account: KernelKeepAccount): KernelDepositPinStore = of(owner) { account.current() == owner }
 
 class SessionKernelKeepAccount @Inject constructor(private val session: SessionRepository) : KernelKeepAccount {
     override val owners: Flow<String?> = session.currentUser.map { it?.takeIf { user -> user.isAnonymous != true }?.id }.distinctUntilChanged()
