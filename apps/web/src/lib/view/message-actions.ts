@@ -234,8 +234,10 @@ export type MessageMenuContext = {
   readonly canEdit?: boolean;
   /** LE MESSAGE PORTE EXACTEMENT UNE PIÈCE ENREGISTRABLE (#10599). */
   readonly canSave?: boolean;
-  /** LA PASSERELLE SERT LE KERNEL À CE LECTEUR (#22603) : ce qui s'enregistre s'y garde aussi. */
+  /** LA PASSERELLE SERT LE KERNEL À CE LECTEUR (#22603), sans savoir garder un message : la pièce qui s'enregistre s'y garde aussi. */
   readonly canKeep?: boolean;
+  /** LE MESSAGE SE GARDE ENTIER DANS LE KERNEL (#26055) — la passerelle le sert, et le portillon l'admet. */
+  readonly keepsWhole?: boolean;
   /** LE MESSAGE EST UN STICKER (#10630). */
   readonly sticker?: { readonly inLibrary: boolean; readonly hasPicture: boolean };
   /** Ce message répond à un sticker, et rien n'est protégé de part et d'autre : on peut en construire un sticker (#22985). */
@@ -417,16 +419,20 @@ function policyCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
   const order = ctx.actions === undefined ? EXIT_ONLY : [...ctx.actions.groups.primary, ...ctx.actions.groups.more];
   return order.flatMap((id): readonly MessageMenuItem[] => {
     const servable = SERVABLE[id];
-    if (servable === undefined || !servable.offered(ctx)) return [];
-    const keeps = id === 'save' && ctx.canKeep === true && labels(ctx);
-    return [entry(servable.id, 'primary'), ...(keeps ? [entry('keep', 'primary')] : [])];
+    return servable === undefined || !servable.offered(ctx) ? [] : [entry(servable.id, 'primary')];
   });
 }
+
+const holds = (items: readonly MessageMenuItem[], id: MessageMenuItem['id']): boolean => items.some((item) => item.id === id);
+
+/** « Ajouter au Kernel » : le message entier, ou la pièce qui s'enregistre devant une passerelle qui ne sait garder qu'elle. */
+const keeps = (ctx: MessageMenuContext, items: readonly MessageMenuItem[]): boolean => labels(ctx) && (ctx.keepsWhole === true || (ctx.canKeep === true && holds(items, 'save')));
 
 type MenuId = MessageMenuItem['id'];
 
 const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
 const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'select'];
+const KEEP_AFTER: readonly MenuId[] = ['save', 'transcribe', 'forward', 'exportQuick', 'export', 'copy', 'translate', 'select'];
 const STICKER_AFTER: readonly MenuId[] = ['keep', 'save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
 const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'edit'];
 
@@ -445,15 +451,18 @@ function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] 
   const exports = imageableOf(ctx) ? [entry('export', 'primary'), ...(ctx.hasDefaultExportFormat === true ? [entry('exportQuick', 'primary')] : [])] : [];
   const withSelect = insertAfter(policyCandidates(ctx), { after: SELECT_AFTER, otherwise: 'start', added: [entry('select', 'primary')] });
   const withExport = insertAfter(withSelect, { after: EXPORT_AFTER, otherwise: 'end', added: exports });
-  const withSticker = insertAfter(withExport, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
+  const withKeep = insertAfter(withExport, { after: KEEP_AFTER, otherwise: 'end', added: keeps(ctx, withExport) ? [entry('keep', 'primary')] : [] });
+  const withSticker = insertAfter(withKeep, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
   const builds = ctx.buildsSticker === true && exportsOut(ctx);
   return insertAfter(withSticker, { after: ['addSticker', ...STICKER_AFTER], otherwise: 'end', added: builds ? [entry('buildSticker', 'primary')] : [] });
 }
 
+/** Garder un message entier cède sa place avant tout geste quotidien, comme sur iOS (#26055) : « Plus… » le garde à portée. */
 function capped(candidates: readonly MessageMenuItem[]): readonly MessageMenuItem[] {
   const excess = candidates.length - MAX_PRIMARY_MENU_ACTIONS;
   if (excess <= 0) return candidates;
-  const dropped = new Set(OVERFLOW_ORDER.filter((id) => candidates.some((item) => item.id === id)).slice(0, excess));
+  const order: readonly MenuId[] = holds(candidates, 'save') ? OVERFLOW_ORDER : ['keep', ...OVERFLOW_ORDER];
+  const dropped = new Set(order.filter((id) => holds(candidates, id)).slice(0, excess));
   return candidates.filter((item) => !dropped.has(item.id)).slice(0, MAX_PRIMARY_MENU_ACTIONS);
 }
 

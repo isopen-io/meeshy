@@ -102,6 +102,8 @@ export function MessageDetailSheet({
   readonly act?: {
     readonly onEdit?: (() => void) | null;
     readonly onCopy?: (() => void) | null;
+    /** « Ajouter au Kernel » (#26055) — le message ENTIER : il cède sa place du menu rapide aux gestes quotidiens, et reste à portée ici. */
+    readonly onKeep?: (() => void) | null;
     readonly onDelete?: (() => void) | null;
     readonly pin?: MessagePinEntry | null;
     readonly onReport?: (() => void) | null;
@@ -171,6 +173,23 @@ export function MessageDetailSheet({
             </button>
           </li>
         ),
+      )}
+      {act.onKeep == null ? null : (
+        <li>
+          <button
+            type="button"
+            data-message-act="keep"
+            onClick={() => {
+              onClose();
+              act.onKeep?.();
+            }}
+            className="flex w-full items-center gap-2.5 px-4 text-start text-body"
+            style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
+          >
+            <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={18} style={{ color: 'var(--accent)' }} />
+            <span className="flex-1">{translateMessagePieces(language, 'message.menu.keep')}</span>
+          </button>
+        </li>
       )}
       {act.pin == null ? null : (
         <li>

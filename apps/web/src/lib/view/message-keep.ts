@@ -1,0 +1,61 @@
+import type { PollViewerResults } from '@meeshy/shared/types/poll';
+import type { QueryClient } from '@tanstack/react-query';
+
+import { conversationQueryKey, findCachedConversation } from '@/lib/api/conversations';
+import { findCachedThreadMessage } from '@/lib/api/messages';
+import { pollQueryKey } from '@/lib/api/polls';
+import type { Conversation, Message } from '@/lib/api/types';
+import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
+import { keptFactsOf, keptRefusalOf, offersWholeMessage, type KernelKeptRefusal } from '@/lib/kernel/kernel-kept-gate';
+import type { KernelKeptSource } from '@/lib/kernel/kernel-kept-source';
+
+import { titleOf } from './conversation';
+import { menuRegimeKnown, menuViewerOf, type ActionScope } from './message-action-scope';
+
+/** Ce que le fil remet pour garder l'un de ses messages entier (#26055). */
+export type KeepThread = {
+  readonly client: QueryClient;
+  readonly conversationId: string;
+  readonly scope: ActionScope;
+  /** Le message tel que le fil le montre maintenant. */
+  readonly messageOf: (messageId: string) => Message | undefined;
+  readonly failedOf: (messageId: string) => boolean;
+  /** Les langues de cette bulle, choix du lecteur compris. */
+  readonly languagesOf: (messageId: string) => readonly string[];
+};
+
+const cachedConversationOf = ({ client, conversationId }: KeepThread): Conversation | undefined =>
+  client.getQueryData<Conversation>(conversationQueryKey(conversationId)) ?? findCachedConversation(client, conversationId);
+
+/** La personne lit-elle encore ce fil ? Quitté ou retiré, sa conversation n'est plus en cache, ou le dit. */
+function stillReads(thread: KeepThread): boolean {
+  const conversation = cachedConversationOf(thread);
+  const { id, isAnonymous, platformRole } = thread.scope.viewer;
+  return menuViewerOf({ viewer: { id, isAnonymous }, participants: conversation?.participants, conversation, platformRole }).isActiveMember;
+}
+
+const refusalOf = (thread: KeepThread, message: Message | undefined, hasAccess: boolean): KernelKeptRefusal | null =>
+  keptRefusalOf(keptFactsOf(message, { hasAccess, failed: message !== undefined && thread.failedOf(message.id), now: Date.now() }));
+
+/** L'entrée du menu. Un régime de chiffrement pas encore lu ne dit pas ce qu'on garderait : rien ne s'offre. */
+export const keepsWhole = (thread: KeepThread, messageId: string): boolean =>
+  menuRegimeKnown(thread.scope.conversation) && offersWholeMessage(refusalOf(thread, thread.messageOf(messageId), thread.scope.viewer.isActiveMember));
+
+/** Tout ce que l'écran sait du message, figé au geste ; le portillon, lui, relira le cache, même le fil quitté. */
+export function keptSourceOf(thread: KeepThread, message: Message, keptAtMs: number): KernelKeptSource {
+  const { client, conversationId, scope } = thread;
+  const conversation = cachedConversationOf(thread);
+  const { sender } = message;
+  return {
+    message,
+    quoted: message.replyToId === undefined ? undefined : thread.messageOf(message.replyToId),
+    poll: client.getQueryData<PollViewerResults | null>(pollQueryKey(conversationId, message.id)) ?? undefined,
+    authorName: sender?.displayName ?? sender?.user?.username ?? '',
+    conversationTitle: conversation === undefined ? '' : titleOf(conversation, scope.viewer.id),
+    conversationType: conversation?.type,
+    wasE2EE: isEndToEndMode(scope.conversation.encryptionMode),
+    languages: thread.languagesOf(message.id),
+    keptAtMs,
+    recheck: () => refusalOf(thread, findCachedThreadMessage(client, conversationId, message.id), stillReads(thread)),
+  };
+}

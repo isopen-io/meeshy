@@ -56,7 +56,7 @@ import { contentExitOf, exitOffers } from './content-exit';
 import { doubleTapReactable } from './double-tap';
 import { admitForward, forwardRefusalOf, forwardRequestOf, type ForwardRefusal } from './forward';
 import { useLongPress, type LongPressAnchor } from './long-press';
-import { kernelOffer } from '@/lib/kernel/kernel-offer';
+import { keepInKernel } from '@/lib/kernel/kernel-offer';
 import { PIECE_ATTRIBUTE, pieceIdAt, soleSaveablePieceOf, targetedPieceOf } from './message-piece';
 import { prewarmPieceReaction, usePieceMenu, type PieceMenuData } from './use-piece-menu';
 import { copyPlainText } from './copy-text';
@@ -66,6 +66,7 @@ import { editOffered } from './message-edit';
 import { useDoubleTap, type DoubleTap } from './use-double-tap';
 import { SELECTION_CAP, copyTextOf, orderedIds, selectionReducer, type SelectionState } from './selection';
 import { useMessageDelete } from './use-message-delete';
+import { useMessageKeep } from './use-message-keep';
 import { useMessagePin, type MessagePinEntry } from './use-message-pin';
 import { useMessageReport } from './use-message-report';
 import { useMessageStar, type MessageStarEntry } from './use-message-star';
@@ -180,6 +181,7 @@ export function useMessageMenu(params: {
   /** INJECTABLES pour les témoins — le cache et le transport de l'application par défaut. */
   readonly queryClient?: QueryClient;
   readonly transport?: PieceMenuTransport;
+  readonly keepInKernel?: typeof keepInKernel;
   /** La source servie au signalement (`reports.ts` se tait sur les fixtures) — celle de l'application par défaut. */
   readonly source?: DataSource;
   /** Un moteur a le droit de traduire ce message pour ce lecteur (#26314). */
@@ -296,34 +298,37 @@ export function useMessageMenu(params: {
     announce,
     queryClient: params.queryClient ?? appQueryClient,
     transport: params.transport ?? apiDeps.transport,
+    keep: params.keepInKernel ?? keepInKernel,
   });
   const { onPieceReact, onPieceAction, pieceDataOf } = piece;
   /* LES LIBELLÉS D'UNE PIÈCE (#9907) arrivent avec le fil, hors du catalogue d'interface. */
-  useEffect(() => {
-    void loadMessagePiecesCatalog(currentInterfaceLanguage()).catch(() => undefined);
-    void kernelOffer.prepare();
-  }, []);
+  useEffect(() => void loadMessagePiecesCatalog(currentInterfaceLanguage()).catch(() => undefined), []);
 
   /** LE FAVORI (#7378) — l'état CONNU dès l'ouverture du fil, offert par « Plus… » (`use-message-star.ts`). */
   const starEntryOf = useMessageStar({ enabled: registered, announce });
   const starOf = useCallback((messageId: string): MessageStarEntry | null => starEntryOf(messageOf(messageId)), [starEntryOf, messageOf]);
 
-  /** Le texte SERVI d'UN message, `displayLanguage` inséré au rang 0 du
-   * Prisme (D-14, un SEUL résolveur — jamais une seconde loi ici). */
+  /** Les langues d'un message, celle qu'on explore au rang 0 (`prismFor`, site unique : #5805). */
+  const languagesOf = useCallback(
+    (messageId: string) => prismFor({ readerLanguages: shownLanguages, displayLanguage: displayLanguages.get(messageId) }),
+    [shownLanguages, displayLanguages],
+  );
+  /** « AJOUTER AU KERNEL » (#26055) — le message entier, ou sa seule pièce. */
+  const keeping = useMessageKeep({ client: params.queryClient ?? appQueryClient, conversationId, scope, messageOf, failedOf, languagesOf, announce, open: params.keepInKernel ?? keepInKernel });
+
+  /** Le texte SERVI d'UN message (D-14, un SEUL résolveur). */
   const servedOf = useCallback(
     (messageId: string): Served | undefined => {
       const message = messageOf(messageId);
       if (message === undefined) return undefined;
       return served({
-        // `prismFor` (`api/prism.ts`) — SITE UNIQUE de l'insertion au rang 0
-        // depuis la revue #5805 ; ce ternaire en était la troisième copie.
-        preferredLanguages: prismFor({ readerLanguages: shownLanguages, displayLanguage: displayLanguages.get(messageId) }),
+        preferredLanguages: languagesOf(messageId),
         originalLanguage: message.originalLanguage,
         translations: message.translations,
         original: message.content,
       });
     },
-    [messageOf, displayLanguages, shownLanguages],
+    [messageOf, languagesOf],
   );
   /** Le sticker qu'on peut construire de ce message (#22985) — jamais dans une conversation chiffrée de bout en bout. */
   const buildSubjectOf = useCallback(
@@ -333,7 +338,6 @@ export function useMessageMenu(params: {
         : stickerBuildSubjectOf({ message, parent: messageOf(message.replyToId), servedText: servedOf(message.id)?.text ?? '', now: Date.now() }),
     [encryptionMode, messageOf, servedOf],
   );
-
 
   /**
    * « MODIFIER » (#10581) — le geste, ou `null` quand rien ne s'offre : la
@@ -733,6 +737,7 @@ export function useMessageMenu(params: {
         );
         return;
       }
+      if (id === 'keep' && keeping.keep(messageId)) return;
       /* « ENREGISTRER » (#10599) — la pièce unique, par la porte du menu d'une
          pièce (`pieceSave`) : une seule écriture du téléchargement. */
       if (id === 'save' || id === 'keep') {
@@ -752,7 +757,7 @@ export function useMessageMenu(params: {
       // `translate` ne passe jamais ici — `MessageMenu` l'intercepte en
       // interne et bascule sur son sous-menu (`onPickLanguage`).
     },
-    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf],
+    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf, keeping],
   );
 
   /** Le tap d'une rangée EN MODE SÉLECTION — bascule la coche ; le 101ᵉ id
@@ -917,7 +922,7 @@ export function useMessageMenu(params: {
       discussionImageable: discussionImageableOf(menuTarget.messageId),
       canEdit: editOf(menuTarget.messageId) !== null,
       canSave: soleSaveablePieceOf(message, Date.now()) !== null,
-      canKeep: kernelOffer.isOffered(),
+      ...keeping.offerOf(message),
       ...stickerContextOf(message, stickerLibrary),
       buildsSticker: buildSubjectOf(message) !== null,
     };
@@ -968,6 +973,7 @@ export function useMessageMenu(params: {
     servedOf,
     starOf,
     editOf,
+    keepOf: keeping.keepOf,
     pinOf,
     reportOf: reporting.reportOf,
     reportFor: reporting.reportFor,

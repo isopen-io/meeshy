@@ -9,7 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { findCachedConversation } from '@/lib/api/conversations';
-import { keepInKernel, kernelOffer } from '@/lib/kernel/kernel-offer';
+import { kernelOffer, type keepInKernel } from '@/lib/kernel/kernel-offer';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 
@@ -95,8 +95,9 @@ export function usePieceMenu(params: {
   readonly announce: (message: string) => void;
   readonly queryClient: QueryClient;
   readonly transport: Transport;
+  readonly keep: typeof keepInKernel;
 }) {
-  const { conversationId, viewerId, messageOf, actionsOf, onReplyToMedia, announce, queryClient, transport } = params;
+  const { conversationId, viewerId, messageOf, actionsOf, onReplyToMedia, announce, queryClient, transport, keep } = params;
 
   /** Ce que la pièce offre (la visionneuse), dans ce que le MESSAGE admet (la loi). */
   const offersOf = useCallback(
@@ -179,7 +180,7 @@ export function usePieceMenu(params: {
       }
       if (id === 'pieceKeep') {
         if (!offers.save || !kernelOffer.isOffered()) return;
-        void keepInKernel({ media: piece, pieceOnly: true }).catch(() => announce(translate(lang, 'media.viewer.offline')));
+        void keep({ media: piece, pieceOnly: true }).catch(() => announce(translate(lang, 'media.viewer.offline')));
         return;
       }
       if (id === 'pieceSave') {
@@ -194,7 +195,7 @@ export function usePieceMenu(params: {
         announce(deleteNotice(outcome)),
       );
     },
-    [pieceOf, offersOf, actionsOf, onReplyToMedia, viewerId, announce, queryClient, conversationId, transport],
+    [pieceOf, offersOf, actionsOf, onReplyToMedia, viewerId, announce, queryClient, conversationId, transport, keep],
   );
 
   return { pieceDataOf, onPieceReact, onPieceAction };

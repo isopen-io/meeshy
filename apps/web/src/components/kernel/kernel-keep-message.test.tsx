@@ -1,18 +1,21 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
+import { attachmentDefaults, message } from '@/lib/api/fixtures-base';
+import type { Attachment } from '@/lib/api/types';
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelKeptPreview } from '@/lib/kernel/kernel-kept-preview';
 import { lossOf } from '@/lib/kernel/kernel-leftover';
 import { createActMounter } from '@/test-support/act-mount';
+import { patchGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, settle } from '@/test-support/kernel-bench';
 import { keepSheetBench, type KeepRead } from '@/test-support/kernel-keep-sheet-bench';
 import { frozenMessage } from '@/test-support/kernel-kept-parcel';
 
-import { keepEndPill } from './kernel-keep-door';
+import { itemOf, keepEndPill } from './kernel-keep-door';
 
 const ITEMS = '/api/v1/me/kernel/items';
 const mounter = createActMounter();
@@ -21,17 +24,23 @@ beforeAll(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   await loadKernelCatalog('fr');
 });
+beforeEach(() => {
+  tab = 'visible';
+  giveBack = patchGlobal(document, 'visibilityState', { get: () => tab });
+});
 afterEach(async () => {
   await mounter.unmountAll();
-  see('visible');
+  giveBack();
 });
 afterAll(() => releaseHappyDomIfRegistered());
 
 /** L'onglet passe derrière un autre, ou revient. */
+let tab: DocumentVisibilityState = 'visible';
 const see = (state: DocumentVisibilityState): void => {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+  tab = state;
   document.dispatchEvent(new Event('visibilitychange'));
 };
+let giveBack: () => void = () => undefined;
 
 const PREVIEW: KernelKeptPreview = { author: 'Awa', sentAt: '2026-12-20T08:30:00.000Z', messageType: 'image', excerpt: 'Rendez-vous à 8 h', shape: 'several', pieces: 3 };
 const bench = keepSheetBench(mounter);
@@ -222,5 +231,49 @@ describe('un envoi coupé se reprend, jamais deux copies (#26055)', () => {
     const again = frozenMessage().incoming;
     expect(s.session.leftover.put([{ ...messageItem(async () => again), held: { incoming: again, item: messageItem(async () => again) } }])).toBe('not-kept');
     expect([again.itemKey(), incoming.itemKey(), waiting(s)]).toEqual([null, null, []]);
+  });
+});
+
+describe('les fichiers du message se lisent en mémoire, tous ou aucun (#26055)', () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => void (globalThis.fetch = realFetch));
+  const file = (id: string) => ({ ...attachmentDefaults, id, fileName: `${id}.pdf`, originalName: `${id}.pdf`, mimeType: 'application/pdf', fileUrl: `https://cdn.meeshy.me/${id}` }) as Attachment;
+  const asked = () => ({
+    message: {
+      message: message({ id: 'm-1', conversationId: 'c-a', senderId: 'p-awa', content: 'Deux fichiers', originalLanguage: 'fr', createdAt: new Date('2026-12-20T08:30:00.000Z'), translations: [], attachments: [file('un'), file('deux')] }),
+      authorName: 'Awa',
+      conversationTitle: 'Famille',
+      wasE2EE: false,
+      languages: ['fr'],
+      keptAtMs: Date.parse('2026-12-23T10:00:00.000Z'),
+      recheck: () => null,
+    },
+  });
+  const read = async (answer: (url: string) => Response) => {
+    const requests: (readonly [string, RequestCache | undefined])[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requests.push([String(input), init?.cache]);
+      return answer(String(input));
+    }) as typeof fetch;
+    return { result: await itemOf(asked()).read(new AbortController().signal), requests };
+  };
+  const pdf = (text: string): Response => new Response(new Blob([text], { type: 'application/pdf' }), { status: 200, headers: { 'content-type': 'application/pdf' } });
+
+  test('chacun une fois, hors de tout cache, à sa place dans la copie', async () => {
+    const { result, requests } = await read((url) => pdf(url.endsWith('un') ? 'premier' : 'second fichier'));
+    expect(requests).toEqual([['https://cdn.meeshy.me/un', 'no-store'], ['https://cdn.meeshy.me/deux', 'no-store']]);
+    if (typeof result === 'string') throw new Error(result);
+    expect(result.message?.body.pieces.map(({ name, offset, size }) => [name, offset, size])).toEqual([['un.pdf', 0, 7], ['deux.pdf', 7, 14]]);
+    expect(await result.source.slice(0, 21).text()).toBe('premiersecond fichier');
+    result.release();
+  });
+
+  test('l’un manque : rien ne se garde, et on le dit', async () => {
+    const { result } = await read((url) => (url.endsWith('un') ? pdf('premier') : new Response(null, { status: 404 })));
+    expect(result).toBe('generic');
+  });
+
+  test('l’élément porte l’identifiant du message : le refaire reprend celui qui attend, jamais un second', () => {
+    expect(itemOf(asked())).toMatchObject({ id: 'message:m-1', category: 'KEPT', message: { author: 'Awa', excerpt: 'Deux fichiers', shape: 'several', pieces: 2 } });
   });
 });
