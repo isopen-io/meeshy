@@ -5,7 +5,7 @@ import { kernelTextOf } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
-import { createKernelSession } from '@/lib/kernel/kernel-session';
+import { createKernelSession, type KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 
 import type { createActMounter } from './act-mount';
@@ -15,13 +15,12 @@ type ActMounter = ReturnType<typeof createActMounter>;
 export type KeepRead = (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
 
 /** « Ajouter au Kernel » montée devant un coffre réel et une passerelle en mémoire. */
-export const keepSheetBench = (mounter: ActMounter) => async function sheet(read: KeepRead, prepare: (bench: Awaited<ReturnType<typeof kernelBench>>) => Promise<unknown> = async ({ another }) => {
+export const keepSheetBench = (mounter: ActMounter) => async function sheet(read: KeepRead, prepare: (bench: Awaited<ReturnType<typeof kernelBench>>, session: Pick<KernelSession, 'leftover'>) => Promise<unknown> = async ({ another }) => {
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
 }, initially = 'u:lea', more: readonly KernelKeepItem[] = [], language: 'fr' | 'ar' = 'fr', keptBefore: readonly KernelFolder[] = [], only?: KernelKeepItem) {
   const bench = await kernelBench();
-  await prepare(bench);
   let who = initially;
   let heard = (): void => undefined;
   const session = createKernelSession({
@@ -35,6 +34,7 @@ export const keepSheetBench = (mounter: ActMounter) => async function sheet(read
     document,
     window,
   });
+  await prepare(bench, session);
   const seen = { closed: 0, opened: 0, ends: [] as KernelKeepEnd[] };
   const items = only === undefined ? [{ id: 'm1', name: 'plage.jpg', category: 'IMAGE' as const, read }, ...more] : [only];
   const host = await mounter.mount(

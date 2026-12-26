@@ -50,7 +50,7 @@ describe('un message entier se garde avec le code (#26055)', () => {
     const { incoming } = frozenMessage();
     const parts = lostOnce(gateway, 'parts/0');
     expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
-    expect([parts(), incoming.validation.isPending()]).toEqual([1, false]);
+    expect([parts(), incoming.provenance.isUnconfirmed()]).toEqual([1, false]);
     gateway.restore();
     expect(await vault.library.add(incoming)).toEqual({ kept: true });
     expect([...gateway.items.values()].map(({ json, state }) => [json.clientItemId, state])).toEqual([[incoming.clientItemId, 'COMMITTED']]);
@@ -61,10 +61,10 @@ describe('un message entier se garde avec le code (#26055)', () => {
     const { incoming } = frozenMessage();
     const commits = lostOnce(gateway, 'commit', 'faite');
     const first = await vault.library.add(incoming);
-    expect([first.kept, incoming.validation.isPending()]).toEqual([false, true]);
+    expect([first.kept, incoming.provenance.isUnconfirmed()]).toEqual([false, true]);
     gateway.restore();
     expect(await vault.library.add(incoming)).toEqual({ kept: true });
-    expect([commits(), [...gateway.items.values()].map(({ state }) => state), incoming.validation.isPending()]).toEqual([1, ['COMMITTED'], false]);
+    expect([commits(), [...gateway.items.values()].map(({ state }) => state), incoming.provenance.isUnconfirmed()]).toEqual([1, ['COMMITTED'], false]);
   });
 });
 

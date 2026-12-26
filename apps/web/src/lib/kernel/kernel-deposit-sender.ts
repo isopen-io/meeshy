@@ -37,8 +37,8 @@ export function depositObstacleOf(error: unknown): KernelDepositObstacle {
 export type KernelDepositJob = {
   readonly body: KernelDepositCreateBody;
   readonly sealPart: (index: number) => Promise<Bytes>;
-  /** Le portillon d'un message, relu juste avant la validation (#26055) : il lève si le message ne se garde plus. */
-  readonly beforeCommit?: () => void;
+  /** La validation va partir. Lève si elle ne le doit plus : le portillon d'un message se relit ici (#26055). */
+  readonly validates: () => void;
 };
 
 /**
@@ -62,7 +62,7 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
         await service.uploadPart(id, index, part, token, signal);
       }
       check();
-      job.beforeCommit?.();
+      job.validates();
     } catch (error) {
       const isRefused = error instanceof KernelMessageRefused;
       if (!signal.aborted && !isRefused) throw error;

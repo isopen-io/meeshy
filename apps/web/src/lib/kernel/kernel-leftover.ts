@@ -38,13 +38,13 @@ export type KernelLeftover = {
   forget(): void;
 };
 
-const isMessage = ({ message }: KernelKeepItem): boolean => message !== undefined;
+export const isMessage = ({ message }: KernelKeepItem): boolean => message !== undefined;
 
 /** Ce qu'on perd en oubliant ces messages ; `null` : il n'y en a aucun. */
 export const lossOf = (items: readonly KernelKeepItem[]): KernelKeepLoss | null => {
   const messages = items.filter(isMessage);
   if (messages.length === 0) return null;
-  return messages.some(({ held }) => held?.incoming.validation.isPending() === true) ? 'unconfirmed' : 'not-kept';
+  return messages.some(({ held }) => held?.incoming.provenance.isUnconfirmed() === true) ? 'unconfirmed' : 'not-kept';
 };
 
 /** Le MÊME élément pour l'essai suivant ; relâché entre-temps, il se relit, et c'en est un autre. */

@@ -94,6 +94,7 @@ const frKernel = {
   'kernel.bookmark.unreachable': 'Impossible de charger',
   'kernel.bookmark.signedOut': 'Reconnecte-toi pour la voir',
   'kernel.kept.already': 'Déjà dans ton Kernel',
+  'kernel.keep.already.count': 'Déjà dans ton Kernel : {0}',
   'kernel.kept.done': 'Message gardé dans le Kernel',
   'kernel.kept.notKept': 'Message non gardé. Recommence depuis la conversation.',
   'kernel.kept.maybeKept': 'Ce message est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.',
