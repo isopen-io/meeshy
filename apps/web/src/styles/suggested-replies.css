@@ -1,12 +1,13 @@
 /* LES RÉPONSES SUGGÉRÉES (#22910) — au-dessus du composer, la rangée du kit en mode
    « actions ». Vide, la région n'a aucune hauteur : rien ne bouge tant que rien n'est
-   prêt. Prête, elle entre une fois, en `transform` + `opacity`, et ne change plus. */
+   prêt. Prête, elle entre UNE fois par ancre (`data-reveal`), en `transform` + `opacity` ;
+   revenue après une frappe, elle est déjà là. */
 @layer components {
   .suggested-replies:not(:empty) {
     padding-block-end: 0.5rem;
   }
 
-  .suggested-replies > * {
+  .suggested-replies[data-reveal='enter'] > * {
     animation: suggested-replies-in var(--motion-morph-duration) var(--motion-morph) both;
   }
 }
@@ -41,7 +42,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .suggested-replies > * {
+  .suggested-replies[data-reveal='enter'] > * {
     animation-name: suggested-replies-fade;
   }
 }

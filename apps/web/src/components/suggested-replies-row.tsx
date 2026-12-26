@@ -1,6 +1,6 @@
 import '@/styles/suggested-replies.css';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { MeeshyChipRow, type MeeshyChip } from '@/components/kit/meeshy-chip-row';
 import { translate } from '@/lib/i18n-catalog';
@@ -22,7 +22,14 @@ const noop = (): void => {};
  * vide et sans hauteur tant que rien n'est prêt, pour que l'arrivée des puces soit
  * annoncée ; elle porte la langue servie et son sens d'écriture.
  */
+type Reveal = { readonly anchorId: string | null; readonly entering: boolean };
+
 export function SuggestedRepliesRowView({ row }: { readonly row: SuggestedRepliesRow | null }) {
+  /* UNE RÉVÉLATION PAR ANCRE : la rangée d'une ancre déjà montrée, cachée le temps d'une
+     frappe, revient sans rejouer son entrée. */
+  const [reveal, setReveal] = useState<Reveal>({ anchorId: null, entering: false });
+  if (row !== null && row.anchorId !== reveal.anchorId) setReveal({ anchorId: row.anchorId, entering: true });
+  if (row === null && reveal.entering) setReveal({ anchorId: reveal.anchorId, entering: false });
   const chips = useMemo<readonly MeeshyChip[]>(
     () => (row === null ? [] : row.replies.map((reply, index) => ({ id: String(index), title: reply.text, kind: 'action' }))),
     [row],
@@ -37,6 +44,7 @@ export function SuggestedRepliesRowView({ row }: { readonly row: SuggestedReplie
       className="suggested-replies"
       aria-live="polite"
       {...(row === null ? {} : { lang: row.language, dir: RIGHT_TO_LEFT.has(row.language) ? 'rtl' : 'ltr' })}
+      {...(row !== null && reveal.entering ? { 'data-reveal': 'enter' } : {})}
     >
       {row === null ? null : (
         <MeeshyChipRow

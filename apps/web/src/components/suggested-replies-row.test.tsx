@@ -78,6 +78,18 @@ describe('la rangée des réponses suggérées', () => {
     expect(submitted).toBe(0);
   });
 
+  test('elle se révèle UNE fois par ancre : revenue après la frappe, elle est déjà là', async () => {
+    const revealOf = (host: HTMLElement): string | null => host.querySelector('[data-suggested-replies]')?.getAttribute('data-reveal') ?? null;
+    const host = await mounter.mount(<SuggestedRepliesRowView row={ROW} />);
+    expect(revealOf(host)).toBe('enter');
+    await mounter.rerender(host, <SuggestedRepliesRowView row={null} />);
+    await mounter.rerender(host, <SuggestedRepliesRowView row={ROW} />);
+    expect(host.querySelectorAll('button').length).toBe(ROW.replies.length);
+    expect(revealOf(host)).toBeNull();
+    await mounter.rerender(host, <SuggestedRepliesRowView row={{ ...ROW, anchorId: 'm2' }} />);
+    expect(revealOf(host)).toBe('enter');
+  });
+
   test('sans rangée, rien ne se dessine : ni puce ni hauteur', async () => {
     const host = await mounter.mount(<SuggestedRepliesRowView row={null} />);
     expect(host.querySelectorAll('button').length).toBe(0);
