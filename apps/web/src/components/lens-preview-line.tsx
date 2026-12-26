@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { plainTextOf } from '@meeshy/shared/utils/text-plain';
 
 import {
+  isTranslatedPreview,
   renderConversationPreviewText,
   type ConversationPreview,
   type PreviewEffect,
@@ -178,12 +179,15 @@ const DIRECTION_GLYPH = {
 export function LensPreviewLine({
   preview,
   interfaceLanguage,
+  translatedWord,
   accent,
   originalLanguage,
   entranceKey,
 }: {
   readonly preview: ConversationPreview;
   readonly interfaceLanguage: string;
+  /** « Traduit », dit au lecteur d'écran quand la ligne montre une traduction (#26432). */
+  readonly translatedWord: string;
   readonly accent: string;
   /** Langue d'origine du dernier message — celle d'un segment servi en ORIGINAL (`language: null`). */
   readonly originalLanguage?: string | undefined;
@@ -191,6 +195,7 @@ export function LensPreviewLine({
   readonly entranceKey?: string | null;
 }) {
   const effect = preview.effect;
+  const translated = isTranslatedPreview(preview);
   const entranceRef = useEntrance(effect, entranceKey ?? null);
   const textStyle = effect?.finish ? FINISH_TEXT[effect.finish](accent) : undefined;
   const segments = preview.segments.map((segment, index) => (
@@ -213,6 +218,7 @@ export function LensPreviewLine({
 
   return (
     <>
+      {translated ? <span data-line2-translated className="sr-only">{`${translatedWord}, `}</span> : null}
       <span data-line2-label className="sr-only">
         {flat}
       </span>
@@ -230,6 +236,8 @@ export function LensPreviewLine({
             {authorOnly}
           </span>
         )}
+        {/* #26432 — le glyphe seul de K51, sans geste : la ligne ouvre la conversation. */}
+        {translated ? <Glyph name="translate" size={12} className={ICON_STYLE} /> : null}
         {preview.direction === undefined ? null : (
           <GlyphSvg glyph={DIRECTION_GLYPH[preview.direction]} size={11} className={ICON_STYLE} />
         )}
