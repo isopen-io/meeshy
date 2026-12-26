@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Prisma } from '@meeshy/shared/prisma/client';
 import { withoutEmptyLists } from '../prisma-empty-lists';
 
 const NEVER = { AND: [{ id: '0'.repeat(24) }, { id: 'f'.repeat(24) }] };
@@ -27,6 +28,19 @@ describe('un filtre qui porte une liste vide (#26570)', () => {
     expect(where({ AND: { id: { in: [] } } })).toEqual(NEVER);
     expect(where({ OR: [{ id: { in: [] } }, { authorId: { in: [], not: null } }] })).toEqual(NEVER);
     expect(where({ OR: [] })).toEqual(NEVER);
+  });
+
+  it('garde la liste vide quand une branche voisine ne filtre rien : Prisma ignore cette branche, et le OR laisserait tout passer', () => {
+    const blanks = [{}, { authorId: undefined }, { authorId: Prisma.skip }, { title: { contains: undefined, mode: 'insensitive' } }, { title: { mode: 'insensitive' } }, { AND: [] }, { NOT: {} }, { type: 'POST', authorId: undefined }];
+    blanks.forEach((blank) => {
+      const filter = { AND: [{ OR: [blank, { id: { in: [] } }] }] };
+      expect(where(filter)).toBe(filter);
+    });
+  });
+
+  it('un OR sans branche ne trouve rien au premier niveau, et ne ferme rien plus bas', () => {
+    expect(where({ type: 'POST', OR: [] })).toEqual(NEVER);
+    [{ AND: [{ OR: [] }] }, { AND: { OR: [] } }, { OR: [{ OR: [], type: 'POST' }] }].forEach((filter) => expect(where(filter)).toBe(filter));
   });
 
   it('ne touche pas à ce qu’une liste vide ne ferme pas', () => {

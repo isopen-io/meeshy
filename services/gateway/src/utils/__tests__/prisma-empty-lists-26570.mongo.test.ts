@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, expect, it, jest } from '@jest/globals';
 import path from 'node:path';
 import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../__tests__/helpers/mongod-suite';
-import { MODELS_WITHOUT_ID, skipEmptyLists } from '../prisma-empty-lists';
+import { MODELS_WITHOUT_ID, skipEmptyLists, withoutEmptyLists } from '../prisma-empty-lists';
 
 const { Prisma } = require(path.resolve(__dirname, '../../../../../packages/shared/prisma/client/index.js')) as typeof import('@meeshy/shared/prisma/client');
 
@@ -19,12 +19,14 @@ jest.setTimeout(120_000);
 const ROWS = 300;
 const idOf = (n: number, kind = 'a') => `${kind.repeat(12)}${String(n).padStart(12, '0')}`;
 
-/** Une suite de nombres rejouable : le même tirage à chaque passage. */
+/** Une suite de nombres rejouable (mulberry32) : le même tirage à chaque passage. */
 const drawsFrom = (seed: number) => {
   let state = seed;
   return (limit: number) => {
-    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return Math.floor((state / 2_147_483_648) * limit);
+    state = (state + 0x6d2b79f5) | 0;
+    const mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    const drawn = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return Math.floor((((drawn ^ (drawn >>> 14)) >>> 0) / 4_294_967_296) * limit);
   };
 };
 
@@ -99,25 +101,29 @@ describeWithMongod('une liste vide dans un filtre (#26570)', () => {
     expect(inside).toBe(0);
   });
 
-  it('rend ce que Prisma nu rend, sur 400 filtres tirés au hasard', async () => {
+  it('rend ce que Prisma nu rend, sur 1 200 filtres tirés au hasard, branches sans condition comprises', async () => {
     const draw = drawsFrom(26_570);
     const leaf = (): Filter => {
       const ids = Array.from({ length: draw(3) }, () => idOf(draw(40), 'b'));
-      return [
+      const leaves: readonly Filter[] = [
         { postId: { in: ids } }, { postId: { in: [] } }, { commentId: { in: [] } }, { postId: { notIn: ids } }, { order: draw(4) },
-        { commentId: idOf(draw(7), 'c') }, { postId: null }, { commentId: { in: [], not: null } }, { id: { not: idOf(draw(ROWS)) } }, {},
-      ][draw(10)] as Filter;
+        { commentId: idOf(draw(7), 'c') }, { postId: null }, { commentId: { in: [], not: null } }, { id: { not: idOf(draw(ROWS)) } },
+        {}, { order: undefined }, { postId: { in: undefined } }, { fileName: { contains: undefined, mode: 'insensitive' } }, { fileName: { mode: 'insensitive' } },
+        { fileName: { contains: `F${draw(9)}`, mode: 'insensitive' } }, { order: draw(4), postId: undefined }, { postId: {} }, { NOT: {} }, { AND: [] }, { OR: [] },
+      ];
+      return leaves[draw(leaves.length)];
     };
     const tree = (depth: number): Filter => {
       if (depth === 0) return leaf();
       const branches = Array.from({ length: draw(4) }, () => tree(depth - 1));
-      return [{ AND: branches }, { OR: branches }, { OR: branches, ...leaf() }, { NOT: branches }, { NOT: tree(depth - 1) }, { AND: tree(depth - 1) }, leaf()][draw(7)] as Filter;
+      return [{ AND: branches }, { OR: branches }, { OR: branches, ...leaf() }, { NOT: branches }, { NOT: tree(depth - 1) }, { AND: tree(depth - 1) }, leaf()][draw(7)];
     };
-    const asked = Array.from({ length: 400 }, () => tree(1 + draw(3)));
+    const asked = Array.from({ length: 1_200 }, () => tree(1 + draw(3)));
     const answers = async (client: typeof bare) => Promise.all(asked.map((where) => client.postMedia.findMany({ where, select: { id: true }, orderBy: { id: 'asc' } })));
     const [before, after] = [await answers(bare), await answers(prisma)];
     expect(after).toEqual(before);
     expect(new Set(before.map((rows) => rows.length)).size).toBeGreaterThan(20);
+    expect(asked.filter((where) => withoutEmptyLists('PostMedia', { where }).where !== where).length).toBeGreaterThan(100);
   });
 
   it('tout modèle porte un `id` texte, sauf ceux qui sont nommés', () => {
