@@ -33,7 +33,7 @@ async function insist(write: () => Promise<unknown>, [pause, ...later]: readonly
 /** Faux : la base ne l'a pas rendue à temps. Une écriture encore en route peut aboutir après ; elle ne vise que CET essai. */
 export async function releaseAttempt(prisma: KernelPrisma, { vaultId, loginId }: Attempt): Promise<boolean> {
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_, refuse) => { timer = setTimeout(() => refuse(new Error('no answer in time')), WITHIN_MS); });
+  const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, WITHIN_MS); }).then(() => { throw new Error('no answer in time'); });
   try {
     await Promise.race([late, insist(() => prisma.kernelAttemptLedger.updateMany({ where: { vaultId, pendingLoginId: loginId }, data: NO_PENDING_ATTEMPT }))]);
     return true;
