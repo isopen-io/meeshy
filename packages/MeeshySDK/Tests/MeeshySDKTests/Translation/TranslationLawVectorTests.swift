@@ -132,7 +132,7 @@ struct TranslationLawVectorTests {
     }
 
     @Test func suite() throws {
-        try Self.replay("translation-suite", atLeast: 23) { raw in
+        try Self.replay("translation-suite", atLeast: 30) { raw in
             let input = try #require(raw as? JSON)
             let members = try (input["members"] as? [JSON] ?? []).map(Self.suiteMember)
             guard let mark = TranslationSuite.mark(of: members.map(\.member)) else {

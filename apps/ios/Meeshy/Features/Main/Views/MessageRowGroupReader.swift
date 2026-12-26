@@ -20,19 +20,19 @@ struct MessageRowGroupReader {
     }
 
     /// Le toucher de la marque d'une suite, posé sur son porteur (bulle ou rangée plate) : chaque membre prend la
-    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424). Une marque qui dit l'échec d'un
-    /// autre membre ne relance que lui (#26433).
+    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424). Une marque qui dit la demande
+    /// d'un autre membre n'agit que sur lui (#26433).
     func showLanguage(_ language: String?, inGroupEndingAt messageId: String) {
-        if let failure = suiteFailure(borneBy: localId(of: messageId)) {
-            viewModel?.showLanguage(language, for: failure.about)
+        if let mark = suiteMark(borneBy: localId(of: messageId)) {
+            viewModel?.showLanguage(language, for: mark.about)
         } else {
             viewModel?.showLanguage(language, inGroup: messageIds(inGroupEndingAt: messageId))
         }
     }
 
     /// La marque de la suite que porte cette rangée, quand elle parle d'un AUTRE de ses membres.
-    func suiteFailure(borneBy localId: String) -> TranslationSuite.Mark? {
-        MessageGroupFlagCarrier.failure(borneBy: localId, prep: prep, store: store, viewModel: viewModel, currentUserId: currentUserId)
+    func suiteMark(borneBy localId: String) -> TranslationSuite.Mark? {
+        MessageGroupFlagCarrier.mark(borneBy: localId, prep: prep, store: store, viewModel: viewModel, currentUserId: currentUserId)
     }
 
     private func localId(of messageId: String) -> String {

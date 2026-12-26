@@ -24,9 +24,9 @@ enum MessageGroupFlagCarrier {
         }
     }
 
-    /// La marque de la suite que porte cette rangée, quand elle dit l'échec d'un AUTRE membre (#26433) ; `nil` : elle dit
-    /// l'action du porteur. La loi est `TranslationSuite` ; la suite entière ne se lit que si une demande y a échoué.
-    static func failure(
+    /// La marque de la suite que porte cette rangée, quand elle dit la demande d'un AUTRE membre (#26433) ; `nil` : elle dit
+    /// l'action du porteur. La loi est `TranslationSuite` ; la suite entière ne se lit que si un autre membre a de quoi dire.
+    static func mark(
         borneBy localId: String,
         prep: MessageListSnapshotPrep?,
         store: MessageStore,
@@ -36,7 +36,7 @@ enum MessageGroupFlagCarrier {
         let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)
         guard let index = window.index, let viewModel else { return nil }
         let suite = MessageGroupRules.members(endingAt: index, in: window.records)
-        guard suite.contains(where: { viewModel.translationsUnderWay[messageId(of: $0)]?.hasFailure == true }) else { return nil }
+        guard suite.dropFirst().contains(where: { viewModel.translationsUnderWay[messageId(of: $0)]?.hasNews == true }) else { return nil }
         let members = suite.reversed().map { record in
             TranslationSuite.Member(
                 id: messageId(of: record), action: action(of: record, store: store, viewModel: viewModel, currentUserId: currentUserId))

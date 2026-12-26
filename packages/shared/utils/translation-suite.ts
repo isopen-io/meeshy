@@ -1,5 +1,5 @@
 import { isSameLanguage } from './language-normalize.js';
-import type { TranslationAction } from './translation-display.js';
+import type { TranslationAction, TranslationActionState } from './translation-display.js';
 
 /**
  * LA MARQUE D'UNE SUITE DE MESSAGES (lois 3 et 4, #26433) — une suite est le
@@ -7,9 +7,11 @@ import type { TranslationAction } from './translation-display.js';
  *
  * Le porteur est le dernier membre qui a une action, demandes comprises : une
  * demande que plus aucun moteur ne peut refaire, ou une langue choisie dans la
- * feuille, se dit comme le reste. La marque dit l'action du porteur, sauf quand
- * un autre membre a échoué et que rien ne court ni n'attend le réseau dans la
- * suite : elle dit alors « Réessayer », parle de ce membre et ne relance que lui.
+ * feuille, se dit comme le reste. Ce que devient une demande passe avant
+ * l'action du porteur, quel que soit le membre qui l'a faite : ce qui court
+ * (avec son étape et sa mesure), puis ce qui attend le réseau, puis l'échec à
+ * retenter ; à état égal, le membre le plus proche du pied. La marque parle de
+ * ce membre, et n'agit que sur lui quand ce n'est pas le porteur.
  *
  * L'hôte remet `none` pour un message protégé, voilé, supprimé ou scellé.
  *
@@ -30,14 +32,15 @@ export type TranslationSuiteMark = {
 type ShownMember = { readonly id: string; readonly action: ShownTranslationAction };
 
 const isShown = (member: TranslationSuiteMember): member is ShownMember => member.action.action !== 'none';
-const stateOf = ({ action }: ShownMember) => (action.action === 'translate' ? action.state : null);
+
+/** Ce qui se dit avant l'action du porteur, dans cet ordre. */
+const SAID_FIRST: readonly TranslationActionState[] = ['pending', 'waiting', 'failed'];
 
 export function translationSuiteMark(members: readonly TranslationSuiteMember[]): TranslationSuiteMark | null {
   const shown = members.filter(isShown).reverse();
   const [bearer] = shown;
   if (bearer === undefined) return null;
-  const isUnderWay = shown.some((member) => stateOf(member) === 'pending' || stateOf(member) === 'waiting');
-  const about = (isUnderWay ? undefined : shown.find((member) => stateOf(member) === 'failed')) ?? bearer;
+  const about = SAID_FIRST.flatMap((state) => shown.filter(({ action }) => action.action === 'translate' && action.state === state))[0] ?? bearer;
   return { bearer: bearer.id, about: about.id, action: about.action };
 }
 
@@ -45,7 +48,7 @@ export function translationSuiteMark(members: readonly TranslationSuiteMember[])
  * Ce membre suit-il le toucher de la marque ? `asked` : la langue demandée, ou
  * `null` pour « Voir l'original ». Chacun prend la version que sa PROPRE action
  * propose ; l'original se rend à qui est traduit, et retire le choix de qui
- * attend encore. Un message que le lecteur sait lire ne bouge pas.
+ * n'a pas abouti. Un message que le lecteur sait lire ne bouge pas.
  */
 export function followsTranslationSuiteTap({ action, isChosen }: { readonly action: TranslationAction; readonly isChosen: boolean }, asked: string | null): boolean {
   if (action.action === 'translate') return asked === null ? isChosen : isSameLanguage(action.language, asked);

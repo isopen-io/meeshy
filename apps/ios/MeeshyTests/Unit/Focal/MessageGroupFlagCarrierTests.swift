@@ -213,7 +213,7 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         XCTAssertEqual(carriers, ["l2"], "le dernier message que le lecteur ne sait pas lire porte la marque de la suite chiffrée")
     }
 
-    // MARK: - La marque d'une suite dit l'échec d'un autre de ses membres (#26433)
+    // MARK: - La marque d'une suite dit la demande d'un autre de ses membres (#26433)
 
     /// Le fil ne lit que les membres placés après une rangée pour savoir si elle porte la marque ; la loi partagée les
     /// lit tous. Les deux élisent le même porteur, quelle que soit la suite.
@@ -231,16 +231,27 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         }
     }
 
-    func test_failure_ofAnotherMember_isBorneByTheMark_untilARequestRuns() async throws {
+    func test_failure_ofAnotherMember_isBorneByTheMark() async throws {
         let suite = try await makeFailedSuite()
-        let failure = { suite.failure(borneBy: "l2") }
+        let mark = suite.mark(borneBy: "l2")
 
-        XCTAssertEqual(failure()?.about, "s1", "la marque parle du membre qui a échoué, par l'id que le fil connaît")
-        XCTAssertEqual(failure()?.action, .translate(language: suite.language, state: .failed))
-        XCTAssertNil(suite.failure(borneBy: "l1"), "une rangée qui ne ferme pas la suite n'a rien à dire d'un autre")
+        XCTAssertEqual(mark?.about, "s1", "la marque parle du membre qui a échoué, par l'id que le fil connaît")
+        XCTAssertEqual(mark?.action, .translate(language: suite.language, state: .failed))
+        XCTAssertNil(suite.mark(borneBy: "l1"), "une rangée qui ne ferme pas la suite n'a rien à dire d'un autre")
+    }
 
-        suite.viewModel.translationsUnderWay["s2"] = TranslationUnderWay(requests: [.underWay(message: "s2", to: suite.language)])
-        XCTAssertNil(failure(), "tant qu'une demande de la suite court, l'échec attend")
+    /// Après « Réessayer » sur un membre qui ne porte pas la marque, la suite montre que la demande est repartie.
+    func test_requestUnderWay_ofAnotherMember_isBorneByTheMark_beforeTheBearersAction() async throws {
+        let suite = try await makeFailedSuite()
+        let running = TranslationRequestLedger.Entry.underWay(message: "s1", to: suite.language)
+
+        suite.viewModel.translationsUnderWay["s1"] = TranslationUnderWay(requests: [running])
+        XCTAssertEqual(suite.mark(borneBy: "l2")?.about, "s1", "la demande court : la marque le dit avant « Voir l'original »")
+        XCTAssertEqual(suite.mark(borneBy: "l2")?.action, .translate(language: suite.language, state: .pending))
+
+        let kept = TranslationRequestLedger.Entry(request: running.request, place: running.place, isAnnounced: false, isUnsent: true)
+        suite.viewModel.translationsUnderWay["s1"] = TranslationUnderWay(requests: [kept], isOnline: false)
+        XCTAssertEqual(suite.mark(borneBy: "l2")?.action, .translate(language: suite.language, state: .waiting), "gardée hors ligne, elle attend le réseau")
     }
 
     func test_retry_onTheMarkOfASuite_relaunchesTheFailedMemberAlone() async throws {
@@ -254,9 +265,9 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         XCTAssertNil(suite.viewModel.bubbleLanguageSelections["s2"], "« Réessayer » ne déplace que le membre dont la marque parle")
     }
 
-    func test_failure_reachesTheFootOfTheBubbleAndOfTheFlatRow() throws {
+    func test_markOfTheSuite_reachesTheFootOfTheBubbleAndOfTheFlatRow() throws {
         let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift"))
-        XCTAssertEqual(rows.components(separatedBy: "suiteFailure: inputs.suiteFailure").count - 1, 2, "la bulle et la rangée plate")
+        XCTAssertEqual(rows.components(separatedBy: "suiteMark: inputs.suiteMark").count - 1, 2, "la bulle et la rangée plate")
         for path in ["Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Footer.swift", "Meeshy/Features/Focal/Row/FocalRow+Reactions.swift"] {
             let foot = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
             XCTAssertTrue(foot.contains("translation.markAction") || foot.contains("translation?.markAction"), "\(path) montre ce que dit la marque de la suite")
@@ -270,8 +281,8 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         let store: MessageStore
         let language: String
 
-        func failure(borneBy localId: String) -> TranslationSuite.Mark? {
-            MessageGroupFlagCarrier.failure(borneBy: localId, prep: nil, store: store, viewModel: viewModel, currentUserId: "user_me")
+        func mark(borneBy localId: String) -> TranslationSuite.Mark? {
+            MessageGroupFlagCarrier.mark(borneBy: localId, prep: nil, store: store, viewModel: viewModel, currentUserId: "user_me")
         }
     }
 

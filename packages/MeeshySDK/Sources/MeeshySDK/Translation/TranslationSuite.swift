@@ -4,9 +4,10 @@ import Foundation
 /// même personne ; elle porte UNE marque. Miroir de `packages/shared/utils/translation-suite.ts`, qui fait foi (vecteurs
 /// `translation-suite.vectors.json`).
 ///
-/// Le porteur est le dernier membre qui a une action, demandes comprises. La marque dit la sienne, sauf quand un autre
-/// membre a échoué et que rien ne court ni n'attend le réseau dans la suite : elle dit alors « Réessayer », parle de ce
-/// membre et ne relance que lui. L'hôte remet `.none` pour un message protégé, voilé ou supprimé.
+/// Le porteur est le dernier membre qui a une action, demandes comprises. Ce que devient une demande passe avant son
+/// action, quel que soit le membre qui l'a faite : ce qui court (avec son étape et sa mesure), puis ce qui attend le
+/// réseau, puis l'échec à retenter ; à état égal, le membre le plus proche du pied. La marque parle de ce membre, et
+/// n'agit que sur lui quand ce n'est pas le porteur. L'hôte remet `.none` pour un message protégé, voilé ou supprimé.
 public enum TranslationSuite {
 
     public struct Member: Equatable, Sendable {
@@ -26,18 +27,19 @@ public enum TranslationSuite {
         public let action: TranslationAction
     }
 
+    /// Ce qui se dit avant l'action du porteur, dans cet ordre.
+    private static let saidFirst: [TranslationAction.State] = [.pending, .waiting, .failed]
+
     /// - Parameter members: les membres dans l'ordre du fil.
     public static func mark(of members: [Member]) -> Mark? {
         let shown = members.filter { $0.action != .none }
         guard let bearer = shown.last else { return nil }
-        let isUnderWay = shown.contains { state(of: $0) == .pending || state(of: $0) == .waiting }
-        let failed = isUnderWay ? nil : shown.last(where: { state(of: $0) == .failed })
-        let about = failed ?? bearer
+        let about = saidFirst.compactMap { said in shown.last(where: { state(of: $0) == said }) }.first ?? bearer
         return Mark(bearer: bearer.id, about: about.id, action: about.action)
     }
 
     /// Ce membre suit-il le toucher de la marque ? Chacun prend la version que sa PROPRE action propose ; l'original se
-    /// rend à qui est traduit, et retire le choix de qui attend encore. Un message que le lecteur sait lire ne bouge pas.
+    /// rend à qui est traduit, et retire le choix de qui n'a pas abouti. Un message que le lecteur sait lire ne bouge pas.
     /// - Parameter tapped: la langue demandée ; `nil` : « Voir l'original ».
     public static func follows(_ action: TranslationAction, isChosen: Bool, tapped: String?) -> Bool {
         switch action {

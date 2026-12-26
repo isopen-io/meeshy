@@ -247,8 +247,8 @@ struct ThemedMessageBubble: View {
     /// **Une suite porte UNE marque de traduction** (#26424) : le fil dit si cette bulle est son porteur, le DERNIER
     /// message traduisible (`MessageGroupFlagCarrier`). Hors du fil (menu d'appui long, aperçus), elle porte la sienne.
     var carriesGroupLanguageFlags: Bool = true
-    /// La marque de la suite, quand elle dit l'échec d'un AUTRE de ses membres (#26433) ; `nil` : elle dit l'action de cette bulle.
-    var suiteFailure: TranslationSuite.Mark? = nil
+    /// La marque de la suite, quand elle dit la demande d'un AUTRE de ses membres (#26433) ; `nil` : elle dit l'action de cette bulle.
+    var suiteMark: TranslationSuite.Mark? = nil
     /// Le toucher de la marque dans le fil : la langue vaut pour toute la suite du porteur ; `nil` rend l'original.
     var onSetActiveDisplayLanguageForGroup: ((String?) -> Void)? = nil
 
@@ -327,7 +327,7 @@ struct ThemedMessageBubble: View {
             translations: textTranslations,
             preferredTranslation: preferredTranslation,
             translatedAudios: translatedAudios,
-            translationOffer: Self.carriedOffer(translationOffer, carriesGroupFlags: carriesGroupLanguageFlags), suiteFailure: suiteFailure,
+            translationOffer: Self.carriedOffer(translationOffer, carriesGroupFlags: carriesGroupLanguageFlags), suiteMark: suiteMark,
             activeDisplayLangCode: resolvedActiveDisplayLangCode,
             // Sans version affichée fournie, la même loi que la voix du fil (`AudioTrackLanguageResolver`).
             preferredAudioLangCode: preferredAudioLangCode ?? AudioTrackLanguageResolver.resolve(
@@ -704,7 +704,7 @@ extension ThemedMessageBubble: @MainActor Equatable {
         // Group state — recomputed by parent on neighbor changes
         lhs.isLastInGroup == rhs.isLastInGroup &&
         lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags &&
-        lhs.suiteFailure == rhs.suiteFailure &&
+        lhs.suiteMark == rhs.suiteMark &&
         lhs.showAvatar == rhs.showAvatar &&
         // User-level prefs — flipped from settings without touching the message
         lhs.translationOffer == rhs.translationOffer &&

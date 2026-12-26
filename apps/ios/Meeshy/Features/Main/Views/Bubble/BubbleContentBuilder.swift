@@ -115,7 +115,7 @@ extension BubbleContent {
         translations: [MessageTranslation],
         preferredTranslation: MessageTranslation?,
         translatedAudios: [MessageTranslatedAudio] = [],
-        translationOffer: TranslationOffer? = nil, suiteFailure: TranslationSuite.Mark? = nil,
+        translationOffer: TranslationOffer? = nil, suiteMark: TranslationSuite.Mark? = nil,
         activeDisplayLangCode: String? = nil,
         // Langue de la piste AUDIO affichée (résolue en amont via
         // `AudioTrackLanguageResolver`) : repli de `activeLang` quand le
@@ -237,7 +237,7 @@ extension BubbleContent {
         // --- Traduction ---
         let action = Self.translationAction(of: message, offer: withholdsContent ? nil : translationOffer, languages: languages, chosen: chosen)
         self.translation = isEmojiOnly || (languages.isEmpty && action == .none) ? nil : Translation(
-            activeLangCode: activeLang, originalLangCode: message.originalLanguage, action: action, suiteFailure: suiteFailure
+            activeLangCode: activeLang, originalLangCode: message.originalLanguage, action: action, suiteMark: suiteMark
         )
 
         // --- Reply ---

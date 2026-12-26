@@ -127,7 +127,7 @@ class TranslationLawVectorParityTest {
     }
 
     @Test
-    fun `la marque d'une suite`() = replay("translation-suite", atLeast = 23) { raw ->
+    fun `la marque d'une suite`() = replay("translation-suite", atLeast = 30) { raw ->
         val members = raw.jsonObject.getValue("members").jsonArray.map { it.jsonObject }.map { member ->
             TranslationSuite.Member(checkNotNull(member.text("id")), action(member.getValue("action").jsonObject)) to member.flag("isChosen")
         }

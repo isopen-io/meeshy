@@ -19,7 +19,8 @@ protocol TranslationContentHost: AnyObject {
 /// dit : en cours, en attente du réseau, à retenter, indisponible.
 nonisolated struct TranslationUnderWay: Equatable, Sendable {
     let requests: [TranslationRequestLedger.Entry]
-    var hasFailure: Bool { requests.contains { $0.request.state == .failed } }
+    /// Une demande court, attend le réseau ou a échoué : la marque de sa suite peut avoir à le dire (#26433).
+    var hasNews: Bool { requests.contains { !$0.request.state.isSettled || $0.request.state == .failed } }
     /// Vrai aussi hors ligne quand aucune demande n'attend de partir : une bascule du réseau ne redessine alors rien.
     let isOnline: Bool
 

@@ -7,9 +7,10 @@ import me.meeshy.sdk.lang.LanguageCodeNormalizer
  * personne ; elle porte UNE marque. Miroir de `packages/shared/utils/translation-suite.ts`, qui fait foi (vecteurs
  * `translation-suite.vectors.json`).
  *
- * Le porteur est le dernier membre qui a une action, demandes comprises. La marque dit la sienne, sauf quand un autre membre
- * a échoué et que rien ne court ni n'attend le réseau dans la suite : elle dit alors « Réessayer », parle de ce membre et ne
- * relance que lui. L'hôte remet [TranslationAction.None] pour un message protégé, voilé ou supprimé.
+ * Le porteur est le dernier membre qui a une action, demandes comprises. Ce que devient une demande passe avant son action,
+ * quel que soit le membre qui l'a faite : ce qui court (avec son étape et sa mesure), puis ce qui attend le réseau, puis
+ * l'échec à retenter ; à état égal, le membre le plus proche du pied. La marque parle de ce membre, et n'agit que sur lui
+ * quand ce n'est pas le porteur. L'hôte remet [TranslationAction.None] pour un message protégé, voilé ou supprimé.
  */
 object TranslationSuite {
 
@@ -18,20 +19,21 @@ object TranslationSuite {
     /** [about] : le membre dont la marque parle ; lui seul se relance et s'explique quand ce n'est pas le porteur. */
     data class Mark(val bearer: String, val about: String, val action: TranslationAction)
 
+    /** Ce qui se dit avant l'action du porteur, dans cet ordre. */
+    private val SAID_FIRST = listOf(TranslationAction.State.PENDING, TranslationAction.State.WAITING, TranslationAction.State.FAILED)
+
     /** [members] : les membres dans l'ordre du fil. */
     fun mark(members: List<Member>): Mark? {
         val shown = members.filter { it.action != TranslationAction.None }
         val bearer = shown.lastOrNull() ?: return null
-        val isUnderWay = shown.any { it.state == TranslationAction.State.PENDING || it.state == TranslationAction.State.WAITING }
-        val failed = if (isUnderWay) null else shown.lastOrNull { it.state == TranslationAction.State.FAILED }
-        val about = failed ?: bearer
+        val about = SAID_FIRST.firstNotNullOfOrNull { said -> shown.lastOrNull { it.state == said } } ?: bearer
         return Mark(bearer = bearer.id, about = about.id, action = about.action)
     }
 
     /**
      * Ce membre suit-il le toucher de la marque ? [tapped] : la langue demandée ; `null` : « Voir l'original ». Chacun prend
-     * la version que sa PROPRE action propose ; l'original se rend à qui est traduit, et retire le choix de qui attend
-     * encore. Un message que le lecteur sait lire ne bouge pas.
+     * la version que sa PROPRE action propose ; l'original se rend à qui est traduit, et retire le choix de qui n'a
+     * pas abouti. Un message que le lecteur sait lire ne bouge pas.
      */
     fun follows(action: TranslationAction, isChosen: Boolean, tapped: String?): Boolean = when (action) {
         TranslationAction.None -> false
