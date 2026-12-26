@@ -73,7 +73,7 @@ describe('L’agent dans les Réglages (#24284)', () => {
   it('couper puis réactiver garde la même conversation, sans second bonjour', async () => {
     const w = world();
     await activateAgent(w.deps, 'awa', TERMS);
-    const off = await deactivateAgent(w.deps, 'awa', TERMS);
+    const off = await deactivateAgent(w.deps, 'awa');
     expect(off).toMatchObject({ granted: false, grantedAt: null, conversationId: 'dm1' });
     expect(w.awa.aiAgentConsentVersion).toBeNull();
     await activateAgent(w.deps, 'awa', TERMS);
@@ -131,7 +131,7 @@ describe('L’agent dans les Réglages (#24284)', () => {
   it('couper arrête la réponse en cours, une fois l’accord retiré', async () => {
     const w = world();
     await activateAgent(w.deps, 'awa', TERMS);
-    await deactivateAgent(w.deps, 'awa', TERMS);
+    await deactivateAgent(w.deps, 'awa');
     expect(w.stopped).toEqual(['awa null']);
   });
 
@@ -144,7 +144,7 @@ describe('L’agent dans les Réglages (#24284)', () => {
   it('couper marche même quand l’agent est en panne', async () => {
     const w = world({ host: false });
     Object.assign(w.awa, { aiAgentConsentAt: NOW, aiAgentConsentVersion: TERMS });
-    await expect(deactivateAgent(w.deps, 'awa', TERMS)).resolves.toMatchObject({ granted: false, available: false });
+    await expect(deactivateAgent(w.deps, 'awa')).resolves.toMatchObject({ granted: false, available: false });
   });
 
   it('couper pendant une activation encore en cours : le dernier geste gagne', async () => {
@@ -155,7 +155,7 @@ describe('L’agent dans les Réglages (#24284)', () => {
     const deps: ActivationDeps = { ...w.deps, createConversation: async (pair) => { await slow; return createConversation(pair); } };
 
     const turningOn = activateAgent(deps, 'awa', TERMS);
-    const turningOff = deactivateAgent(deps, 'awa', TERMS);
+    const turningOff = deactivateAgent(deps, 'awa');
     await new Promise((resolve) => setImmediate(resolve));
     finish();
 
