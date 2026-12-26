@@ -134,11 +134,6 @@ export function invalidateSeasonSchedule(): void {
   cache = null;
 }
 
-/** Pour les témoins : pose un calendrier en mémoire. */
-export function primeSeasonSchedule(schedule: SeasonSchedule): void {
-  cache = { schedule, loadedAt: Date.now() };
-}
-
 export type ScheduleWriteResult =
   | { readonly ok: true; readonly schedule: SeasonSchedule; readonly definition: SeasonDefinition; readonly before: SeasonDefinition | null }
   | { readonly ok: false; readonly reason: SeasonEditRefusal | 'revision-conflict' | 'schedule-indexes-unavailable' };
