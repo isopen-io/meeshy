@@ -42,7 +42,7 @@ enum MessageActionVerb: CaseIterable {
         case .translate: return String(localized: "action.translate", defaultValue: "Traduire", bundle: .main)
         case .copy: return String(localized: "action.copy", defaultValue: "Copier", bundle: .main)
         case .saveMedia: return String(localized: "media.save.title", defaultValue: "Enregistrer", bundle: .main)
-        case .keepInKernel: return String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: .main)
+        case .keepInKernel: return Self.keepInKernelLabel(in: .main)
         case .more: return String(localized: "action.more", defaultValue: "Plus…", bundle: .main)
         case .callDetail: return String(localized: "bubble.call.details.action", defaultValue: "Détails de l'appel", bundle: .main)
         case .wholeMessage: return String(localized: "message.piece.wholeMessage", defaultValue: "Tout le message", bundle: .main)
@@ -74,6 +74,11 @@ enum MessageActionVerb: CaseIterable {
         case .history: return String(localized: "message-detail.tab.history", defaultValue: "Historique", bundle: .main)
         case .report: return String(localized: "message-detail.tab.report", defaultValue: "Signaler", bundle: .main)
         }
+    }
+
+    /// Le même mot que l'écran de partage (`ShareSheetCopy.keepInKernelLabel`), dans le catalogue demandé.
+    static func keepInKernelLabel(in catalog: Bundle) -> String {
+        String(localized: "kernel.keep.action", defaultValue: "Ajouter au Kernel", bundle: catalog)
     }
 
     /// Nom SF Symbol.

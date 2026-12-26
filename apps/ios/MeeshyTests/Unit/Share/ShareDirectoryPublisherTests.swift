@@ -57,9 +57,16 @@ final class ShareDirectoryPublisherTests: XCTestCase {
         }
     }
 
-    /// L'extension redit le verbe et l'icône de l'app : les deux ne divergent pas.
+    /// L'extension redit le verbe et l'icône de l'app : les deux ne divergent pas. Elle suit la langue que l'app a publiée, le
+    /// menu celle du téléphone : le témoin pose la même des deux côtés (#26454).
     func test_theShareScreen_namesTheKernelAsTheMenuDoes() {
-        XCTAssertEqual(ShareSheetCopy.keepInKernel, MessageActionVerb.keepInKernel.label)
+        for (code, words) in ["fr": "Ajouter au Kernel", "en": "Add to Kernel", "de": "Zum Kernel hinzufügen"] {
+            let catalog = Bundle.shareCatalog(in: .main, store: PinnedInterfaceLanguage(code), devicePreferred: [])
+            XCTAssertEqual(ShareSheetCopy.keepInKernelLabel(in: catalog), words, code)
+            XCTAssertEqual(MessageActionVerb.keepInKernelLabel(in: catalog), words, code)
+        }
+        XCTAssertEqual(ShareSheetCopy.keepInKernel, ShareSheetCopy.keepInKernelLabel(in: .meeshyShare))
+        XCTAssertEqual(MessageActionVerb.keepInKernel.label, MessageActionVerb.keepInKernelLabel(in: .main))
         XCTAssertEqual(ShareSheetCopy.keepInKernelSymbol, MessageActionVerb.keepInKernel.symbol)
     }
 
