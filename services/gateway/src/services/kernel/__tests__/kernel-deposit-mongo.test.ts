@@ -505,9 +505,15 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
       const writing: Writing = { line: writeAsUsual };
       const w = await world({ writing });
       const { data } = await w.start('repris');
-      onceWritten(writing, () => pause(w));
-      const replies = await Promise.all(['un', 'deux', 'repris'].map((name) => w.start(name)));
-      expect(replies).toEqual(Array(3).fill(expect.objectContaining(paused)));
+      const queued: Array<ReturnType<World['start']>> = [];
+      onceWritten(writing, async () => {
+        queued.push(w.start('deux'), w.start('repris'));
+        // Le temps qu'ils entrent dans la file, derrière celui qui attend.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await pause(w);
+      });
+      const first = await w.start('un');
+      expect([first, ...(await Promise.all(queued))]).toEqual(Array(3).fill(expect.objectContaining(paused)));
       expect((await w.items()).map(({ id }) => id)).toEqual([data.id]);
       expect((await w.part(data.id, data.depositToken)).status).toBe(200);
     });
