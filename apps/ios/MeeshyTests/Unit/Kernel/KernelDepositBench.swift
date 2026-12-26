@@ -177,14 +177,14 @@ final class KernelDepositBench {
     }
 
     func status(requiresCode: Bool = false, version: Int = 0, unconverted: Int = 0, ownCodes: Set<KernelCategory> = [],
-                vaultId: String = KernelDepositBench.vaultId) throws -> KernelStatus {
+                vaultId: String = KernelDepositBench.vaultId, available: Bool = true) throws -> KernelStatus {
         let categories = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":0}"#
         }
         return try decoded("""
         {"state":"ACTIVE","vaultId":"\(vaultId)","epoch":1,"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
          "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"categories":[\(categories.joined(separator: ","))],
-         "deposit":{"available":true,"requiresCode":\(requiresCode),"settingVersion":\(version),"unconverted":\(unconverted),"folders":[]}}
+         "deposit":{"available":\(available),"requiresCode":\(requiresCode),"settingVersion":\(version),"unconverted":\(unconverted),"folders":[]}}
         """)
     }
 

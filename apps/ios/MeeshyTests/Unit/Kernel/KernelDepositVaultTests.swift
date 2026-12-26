@@ -25,6 +25,38 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(bench.pin?.keys, served.mapValues(\.publicKey))
     }
 
+    /// L'ajout sans code est coupé : l'ouverture n'offre rien. Annoncé coffre ouvert, il reçoit ses clés sans rouvrir.
+    func test_theFeatureIsOff_theOpeningOffersNoKey_untilItIsAnnounced() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel()
+        await bench.service.serveStatus(try bench.status(available: false))
+        await model.refresh()
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        await bench.settled()
+        let quiet = await bench.gateway.calls
+        XCTAssertEqual(quiet, [])
+
+        await bench.service.serveStatus(try bench.status())
+        await model.refresh()
+        await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier, dès l'annonce")
+        let calls = await bench.gateway.calls
+        XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
+    }
+
+    /// Le coffre s'ouvre avant que son état soit lu, comme à la création : ses paires partent à la lecture, une seule fois.
+    func test_theVaultOpensBeforeItsStatusIsRead_offersItsKeysOnce() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel()
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier")
+        await model.refresh()
+        await bench.settled()
+        let calls = await bench.gateway.calls
+        XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
+    }
+
     func test_theRouteFails_theOpeningAndTheKeepSucceed() async throws {
         let bench = KernelDepositBench()
         await bench.gateway.failKeys(with: URLError(.notConnectedToInternet))

@@ -36,6 +36,8 @@ final class KernelDepositRing {
     private let box: any KernelDepositSealing
     private let pins: any KernelDepositPinStoring
     private var opening: Opening?
+    /// La passerelle annonce l'ajout sans code : coupé, aucune paire ne se tire ni ne s'offre.
+    private var isAvailable = false
     /// Les dossiers dont la paire servie a raté la preuve : elle ne se remplace pas, ils restent sur le code.
     private var refused: Set<String> = []
     /// Les dossiers pour lesquels cette ouverture a déjà offert une paire.
@@ -79,9 +81,9 @@ final class KernelDepositRing {
         provision()
     }
 
-    /// Une clé de dossier vient d'apparaître dans ce coffre ouvert, ou le code n'est plus demandé.
+    /// Une clé de dossier vient d'apparaître dans ce coffre ouvert, l'ajout sans code vient d'être annoncé, ou le code n'est plus demandé.
     func provision() {
-        guard let opening, opening.isTrusted, !requiresCode else { return }
+        guard let opening, opening.isTrusted, isAvailable, !requiresCode else { return }
         let missing = folderKeys().filter { keys[$0.key] == nil && !refused.contains($0.key) && !offered.contains($0.key) }
         let pairs = missing.sorted { $0.key < $1.key }.compactMap { folder, folderKey in
             try? KernelDepositKey.generated(for: folder, in: opening.vault, folderKey: folderKey, box: box).pair
@@ -159,10 +161,13 @@ final class KernelDepositRing {
 
     // MARK: - Ce que dit le serveur
 
-    /// Un état relu, coffre ouvert ou non : il efface et durcit, il ne relâche jamais.
+    /// Un état relu, coffre ouvert ou non : il efface et durcit, il ne relâche jamais. Un coffre ouvert avant lui (une création)
+    /// n'offre ses paires qu'ici.
     func read(_ status: KernelStatus, account: String?) {
         guard let account else { return }
+        isAvailable = status.deposit?.available == true
         edit(account) { $0.read(status) }
+        provision()
     }
 
     /// Le réglage s'écrit sous la clé maîtresse d'un coffre qu'on a reconnu.
