@@ -122,4 +122,20 @@ describe('GET /me/consents — le consentement de jeu à côté, jamais dedans',
     expect(after.gameConsents[0]).toMatchObject({ purpose: 'public-league', granted: true });
     await app.close();
   });
+
+  it('sert l’accord de l’agent (#24284) à côté lui aussi ; il ne s’écrit que par /me/agent', async () => {
+    const db = fakeGameDb();
+    seedUser(db, ELIGIBLE);
+    const app = await buildApp(db);
+    const agentConsents = async () => (await app.inject({ method: 'GET', url: '/api/v1/me/consents' })).json().data.agentConsents;
+    expect(await agentConsents()).toEqual([expect.objectContaining({ purpose: 'ai-agent', granted: false })]);
+
+    const written = await app.inject({ method: 'PUT', url: '/api/v1/me/consents/ai-agent', payload: { granted: true, policyVersion: CONSENT_POLICY_VERSION } });
+    expect(written.statusCode).toBe(400);
+    expect(db.user.rows[0]!.aiAgentConsentAt ?? null).toBeNull();
+
+    db.user.rows[0]!.aiAgentConsentAt = new Date('2026-12-26T12:00:00Z');
+    expect(await agentConsents()).toEqual([expect.objectContaining({ purpose: 'ai-agent', granted: true, grantedAt: '2026-12-26T12:00:00.000Z' })]);
+    await app.close();
+  });
 });

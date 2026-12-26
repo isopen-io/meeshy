@@ -31,3 +31,6 @@ export async function officialAgentId(prisma: AgentAccountPrisma, now: () => num
 export const forgetOfficialAgentId = (prisma: AgentAccountPrisma): void => {
   knownByClient.delete(prisma);
 };
+
+/** L'identifiant déjà trouvé, sans lire la base : pour les chemins qui ne peuvent pas attendre. */
+export const knownOfficialAgentId = (prisma: object): string | null => knownByClient.get(prisma)?.id ?? null;

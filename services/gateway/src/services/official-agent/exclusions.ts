@@ -25,3 +25,9 @@ export function agentInvitationRefusal({
     ? { statusCode: 409, error: 'Activez l\'agent Meeshy dans vos réglages pour lui écrire', code: AGENT_ACTIVATION_REQUIRED }
     : { statusCode: 404, error: 'User to invite not found' };
 }
+
+/** L'agent parmi des participants déjà lus : rien ne lui sonne, il n'a pas d'écran. */
+export const officialAgentUserIds = (
+  participants: readonly { readonly userId: string | null; readonly user?: { readonly username?: string | null; readonly role?: string | null } | null }[],
+): ReadonlySet<string> =>
+  new Set(participants.flatMap(({ userId, user }) => (userId && isOfficialAgentAccount(user) ? [userId] : [])));

@@ -82,12 +82,14 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { WITHDRAWALS_THAT_DETACH, detachBehaviourOf } from '../../services/social/consentWithdrawal';
 import { z } from 'zod';
 import {
+  AGENT_CONSENT_PURPOSES,
   CONSENT_PURPOSES,
   CONSENT_PARENT,
   CONSENT_POLICY_VERSION_DEFAULT,
   GAME_CONSENT_PURPOSES,
   isConsentPurpose,
   isGameConsentPurpose,
+  type AgentConsentPurpose,
   type ConsentPurpose,
   type GameConsentPurpose,
 } from '@meeshy/shared/types/consents';
@@ -167,7 +169,7 @@ function ancestorsOf(purpose: ConsentPurpose): readonly ConsentPurpose[] {
 }
 
 type ConsentEntry = {
-  purpose: ConsentPurpose | GameConsentPurpose;
+  purpose: ConsentPurpose | GameConsentPurpose | AgentConsentPurpose;
   granted: boolean;
   grantedAt?: string;
   revokedAt?: null;
@@ -182,7 +184,7 @@ type ConsentEntry = {
  * retiré ne porte QUE `revokedAt` (toujours `null`, voir doc-comment de
  * module) — jamais les deux à la fois sur la même entrée.
  */
-function buildConsentEntry(purpose: ConsentPurpose | GameConsentPurpose, grantedAt: Date | null): ConsentEntry {
+function buildConsentEntry(purpose: ConsentPurpose | GameConsentPurpose | AgentConsentPurpose, grantedAt: Date | null): ConsentEntry {
   if (grantedAt) {
     return {
       purpose,
@@ -303,6 +305,12 @@ const gameConsentEntrySchema = {
   properties: { ...consentEntrySchema.properties, purpose: { type: 'string', enum: [...GAME_CONSENT_PURPOSES] } },
 } as const;
 
+/** L'accord de l'agent Meeshy (#24284) : lu ici, à côté lui aussi ; il s'écrit par `PUT /me/agent`. */
+const agentConsentEntrySchema = {
+  ...consentEntrySchema,
+  properties: { ...consentEntrySchema.properties, purpose: { type: 'string', enum: [...AGENT_CONSENT_PURPOSES] } },
+} as const;
+
 const derivedSchema = {
   type: 'object',
   properties: {
@@ -401,6 +409,7 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
                 properties: {
                   consents: { type: 'array', items: consentEntrySchema },
                   gameConsents: { type: 'array', items: gameConsentEntrySchema },
+                  agentConsents: { type: 'array', items: agentConsentEntrySchema },
                   derived: derivedSchema,
                 },
               },
@@ -422,7 +431,7 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
       try {
         const user = await fastify.prisma.user.findUnique({
           where: { id: userId },
-          select: { ...CONSENT_SELECT, publicLeagueConsentAt: true },
+          select: { ...CONSENT_SELECT, publicLeagueConsentAt: true, aiAgentConsentAt: true },
         });
 
         if (!user) {
@@ -443,6 +452,7 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
         return sendSuccess(reply, {
           consents,
           gameConsents,
+          agentConsents: AGENT_CONSENT_PURPOSES.map((purpose) => buildConsentEntry(purpose, user.aiAgentConsentAt)),
           derived: {
             canTranscribeAudio: status.canTranscribeAudio,
             canTranslateAudio: status.canTranslateAudio,

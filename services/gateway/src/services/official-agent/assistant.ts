@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AGENT_TOPIC_MAX_LENGTH, readAgentSettings, type AgentSettings } from '@meeshy/shared/types/agent-assistant';
 import { declaredAgeClass } from '@meeshy/shared/utils/age';
 import { MESSAGE_LIMITS } from '../../config/message-limits';
+import { guardedTimeout } from '../../utils/guarded-timer';
 import { KeyedMutex } from '../../utils/keyed-mutex';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { AgentUnavailableError, type AssistantReplyInput } from '../AgentHttpClient';
@@ -76,7 +77,9 @@ const worthRetrying = (error: unknown): boolean => error instanceof AgentUnavail
 export function officialAssistant(deps: AssistantDeps): OfficialAssistant {
   const { prisma, quota, voice, report } = deps;
   const now = deps.now ?? (() => new Date());
-  const pause = deps.pause ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+  const pause = deps.pause ?? ((ms: number) => new Promise<void>((resolve) => {
+    guardedTimeout({ name: 'official-agent-retry', run: () => resolve(), afterMs: ms, logger: { error: report } });
+  }));
   const turns = new KeyedMutex();
 
   const personOf = async (userId: string): Promise<Person | null> => {

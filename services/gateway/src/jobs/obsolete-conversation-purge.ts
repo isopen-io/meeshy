@@ -136,7 +136,7 @@ async function purgeMessagePage(
 }
 
 /** Rend `true` si la conversation est entièrement purgée, `false` si ses messages dépassent la passe. */
-async function purgeConversation(
+export async function purgeConversation(
   prisma: ObsoletePurgePrisma,
   remover: ObsoleteAttachmentRemover,
   conversationId: string,

@@ -13,6 +13,9 @@ package me.meeshy.sdk.net.routes
 
 public object ApiRoutesMe {
     public const val ACCOUNT_DELETION: String = "me/account/deletion"
+    public const val AGENT: String = "me/agent"
+    public const val AGENT_FORGET: String = "me/agent/forget"
+    public const val AGENT_SETTINGS: String = "me/agent/settings"
     public const val BIRTH_DATE: String = "me/birth-date"
     public const val CALL_AVAILABILITY: String = "me/call-availability"
     public const val CATEGORIES: String = "me/categories"

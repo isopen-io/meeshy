@@ -40,7 +40,7 @@ const LENGTHS: Record<AgentReplyLength, { readonly guide: string; readonly maxTo
 };
 
 const MINOR_RULES = [
-  'This person says they are between 13 and 17. Keep every answer suitable for that age.',
+  'This person may be between 13 and 17. Keep every answer suitable for that age.',
   'No sexual or romantic content, no encouragement of alcohol, drugs, gambling, dangerous challenges or extreme diets.',
   'When a question is about their safety or distress, be kind, suggest a trusted adult and local emergency or support services.',
 ];
