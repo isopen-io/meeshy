@@ -209,7 +209,9 @@ final class KernelOpenPresenterTests: XCTestCase {
                           released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) -> (KernelKeepRetryPresenter, KernelPhone) {
         let phone = KernelPhone(KernelGatewayDouble(), released: released)
         phone.around.account = account
-        return (KernelKeepRetryPresenter(top: { root }, keeper: { phone.keeper }, model: { phone.model() }), phone)
+        let sut = KernelKeepRetryPresenter(top: { root }, keeper: { phone.keeper }, model: { phone.model() })
+        phone.around.onTheirWay = { [weak sut] in sut?.onTheirWay ?? [] }
+        return (sut, phone)
     }
 
     /// Rien n'a été gardé et personne n'a renoncé : le lot attend de nouveau, et son « Réessayer » rend le même.
@@ -267,6 +269,34 @@ final class KernelOpenPresenterTests: XCTestCase {
 
         XCTAssertFalse(sut.holds(share: "partage-1"))
         XCTAssertTrue(phone.keeper.holds(share: "partage-1"), "de nouveau en attente")
+    }
+
+    /// Le geste refait sur un message que « Réessayer » emmène déjà : pas de second brouillon. Rendu, il peut se reprendre.
+    func test_aMessageOnItsWay_isKnownToTheGestureMadeAgain() async throws {
+        let (sut, phone) = retrying(on: Refusing(), as: KernelKeptVaultTests.account)
+        let parcel = try KernelKeptVaultTests.parcel()
+
+        sut.present(parcel)
+        guard case .inProgress = phone.keeper.pending(messageId: parcel.messageId) else { return XCTFail("un second brouillon partirait") }
+        try await wait { !phone.said.stops.isEmpty && sut.onTheirWay.isEmpty }
+
+        guard case .none = phone.keeper.pending(messageId: parcel.messageId) else { return XCTFail("rendu, il se tient ailleurs") }
+    }
+
+    /// Le geste refait sur un média ou un message que « Réessayer » emmène déjà : aucun second pavé, et le premier essai suit son cours.
+    func test_aBatchOnItsWay_isNotAddedTwice() async throws {
+        let (sut, phone) = retrying(on: Refusing(), as: KernelKeptVaultTests.account)
+
+        sut.present([.photo("plage.jpg", piece: "1")])
+        await phone.add([.photo("plage.jpg", piece: "1")])
+        try await wait { phone.said.stops.count == 1 && sut.onTheirWay.isEmpty }
+        sut.present(try KernelKeptVaultTests.parcel())
+        await phone.add(try KernelKeptVaultTests.parcel())
+        try await wait { phone.said.stops.count == 2 }
+
+        XCTAssertEqual(phone.asked.count, 0)
+        XCTAssertEqual(phone.said.adds, 2)
+        XCTAssertEqual(phone.said.stops.count, 2, "chaque essai qui n'a pas pu se montrer se redit")
     }
 
     /// « Réessayer » touché pendant qu'une autre feuille se ferme : la sienne paraît ensuite, et « Fermer » la ferme.

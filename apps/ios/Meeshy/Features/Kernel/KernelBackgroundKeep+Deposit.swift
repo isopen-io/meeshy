@@ -29,11 +29,12 @@ extension KernelBackgroundKeep {
         return true
     }
 
-    /// Tout ce lot part déjà : un second geste le redit, et n'ajoute rien.
+    /// Tout ce lot part déjà, ou un « Réessayer » l'emmène : un second geste le redit, et n'ajoute rien.
     private func isUnderWay(_ batch: KernelKeepBatch) -> Bool {
-        let underWay = piecesUnderWay
+        let retried = onTheirWay().filter { $0.id != batch.id && $0.owner == batch.owner }
+        let underWay = piecesUnderWay.union(retried.flatMap { $0.items.compactMap(\.piece) })
         let isUnderWay = if let parcel = batch.message {
-            isDepositing(messageId: parcel.messageId)
+            isDepositing(messageId: parcel.messageId) || retried.contains { $0.message?.messageId == parcel.messageId }
         } else {
             !batch.items.isEmpty && batch.items.allSatisfy { $0.piece.map(underWay.contains) ?? false }
         }

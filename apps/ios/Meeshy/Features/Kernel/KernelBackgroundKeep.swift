@@ -78,6 +78,8 @@ final class KernelBackgroundKeep {
     let owner: @MainActor () -> String?
     /// Une pièce gardée, ou à laquelle on renonce : le partage qui la tenait sur le disque l'oublie (#26230).
     let released: @MainActor (KernelIncoming) -> Void
+    /// Les « Réessayer » touchés, encore en chemin vers la porte ou vers leur feuille.
+    let onTheirWay: @MainActor () -> [KernelKeepBatch]
     private let revocations: KernelRevocations
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
@@ -100,8 +102,10 @@ final class KernelBackgroundKeep {
          askCode: @escaping @MainActor (KernelKeepBatch) -> Bool = { KernelKeepRetryPresenter.shared.askCode($0) },
          backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler(),
          isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
-         released: @escaping @MainActor (KernelIncoming) -> Void = { ShareRelayConsumer.shared.released($0) }) {
+         released: @escaping @MainActor (KernelIncoming) -> Void = { ShareRelayConsumer.shared.released($0) },
+         onTheirWay: @escaping @MainActor () -> [KernelKeepBatch] = { KernelKeepRetryPresenter.shared.onTheirWay }) {
         self.released = released
+        self.onTheirWay = onTheirWay
         self.depositor = depositor
         self.askCode = askCode
         self.backgroundTasks = backgroundTasks
@@ -274,7 +278,8 @@ final class KernelBackgroundKeep {
 
     /// Le geste refait sur ce message : le brouillon tenu repart, remis à la feuille qui s'ouvre.
     func pending(messageId: String) -> Pending {
-        if isDepositing(messageId: messageId) || runs.values.contains(where: { $0.parcel?.messageId == messageId && $0.owner == owner() }) { return .inProgress }
+        let isOnItsWay = onTheirWay().contains { $0.message?.messageId == messageId && $0.owner == owner() }
+        if isOnItsWay || isDepositing(messageId: messageId) || runs.values.contains(where: { $0.parcel?.messageId == messageId && $0.owner == owner() }) { return .inProgress }
         guard let parcel = doubts.removeValue(forKey: messageId)?.take() else { return .none }
         return .doubtful(parcel)
     }
@@ -482,8 +487,10 @@ final class KernelKeepRetryPresenter {
 
     /// La feuille d'un nouvel essai montre-t-elle ce partage, ou va-t-elle le montrer ?
     func holds(share shareId: String) -> Bool {
-        underWay.values.contains { $0.batch.shares.contains(shareId) } || (closer?.screen != nil && shares.contains(shareId))
+        onTheirWay.contains { $0.shares.contains(shareId) } || (closer?.screen != nil && shares.contains(shareId))
     }
+
+    var onTheirWay: [KernelKeepBatch] { underWay.values.map { $0.batch } }
 
     func present(_ items: [KernelIncoming]) {
         guard !items.isEmpty else { return }
