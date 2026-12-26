@@ -18,7 +18,7 @@ import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { displayPrism } from './display-prism';
 import { browserIdle } from './screen-preload';
-import { deviceTranslationWanted } from './device-translation-request';
+import { deviceTranslationWanted, loadDeviceTranslationSupport } from './device-translation-request';
 import { messageCarriesVoice, offersMessageTranslation, translatedKindOf, type MessageTranslationHost } from './message-translation';
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
@@ -80,7 +80,14 @@ export function useThreadTranslation(params: {
     deviceTranslates: capability === 'available',
     isOnline,
   });
-  useEffect(() => browserIdle(() => void loadRequest()), []);
+  useEffect(
+    () =>
+      browserIdle(() => {
+        void loadRequest();
+        void loadDeviceTranslationSupport();
+      }),
+    [],
+  );
   const show = useCallback(
     (message: Message, language: string, members?: readonly string[]): void => {
       const run = members === undefined ? [message] : messages.filter((candidate) => candidate.id === message.id || members.includes(candidate.id));

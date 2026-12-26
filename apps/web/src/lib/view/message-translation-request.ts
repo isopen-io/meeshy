@@ -4,7 +4,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import type { Message } from '@/lib/api/types';
 import { opusMtSupports } from '@/lib/device-translation/opus-mt-routes';
 
-import { deviceTranslationPorts, deviceTranslationWanted, type DeviceTranslationPorts } from './device-translation-request';
+import { deviceTranslationPorts, deviceTranslationWanted, loadDeviceTranslationSupport, type DeviceTranslationPorts } from './device-translation-request';
 import { kindOf } from './message';
 
 type Live = Pick<(typeof import('@/lib/translation/live'))['translationRequests'], 'request' | 'followDevice'>;
@@ -42,6 +42,8 @@ export async function requestMessageTranslation(
   const { message, language, mayLeaveDevice } = input;
   const place = { kind: 'message', conversationId: input.conversationId, messageId: message.id } as const;
   const hasText = message.content.trim() !== '';
+  /* Le prédicat Opus-MT est paresseux (#24667) : le geste le charge avant de trancher. */
+  await loadDeviceTranslationSupport();
   const offer = { messages: [message], viewerId: input.viewerId, preferredLanguages: [language], conversationEncryptionMode: input.encryptionMode };
   const deviceKnows =
     hasText &&
