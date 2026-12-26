@@ -46,8 +46,9 @@ import { createCallDeviceHolders, dismissLosingDevice, mirrorAnsweredElsewhere, 
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
-import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
+import { departedMemberParticipantWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { registerCallPresenceEvents } from './call-presence-events';
 import { registerCallIceRefreshEvent } from './call-ice-refresh-event';
 import { registerCallCaptionsEvents } from './call-captions-events';
 import { registerCallLivenessEvents } from './call-liveness-events';
@@ -79,7 +80,6 @@ import {
 import { callErrorMessageOf, parseCallHandlerError } from './utils/call-error-parsing';
 import { hasUserAlreadyAnswered, shouldMirrorAnsweredElsewhere } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
-import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
@@ -1713,131 +1713,7 @@ export class CallEventsHandler {
 
     const context: CallSocketContext = { io, getUserId, getUserInfo, rememberAuth, recoverUserId, denyAnonymous };
 
-    // CALL-FIX 2026-06-06 — track app foreground/background so call:initiate can
-    // choose socket delivery (in-app UI) vs VoIP push (CallKit) per callee. A
-    // backgrounded iOS app keeps a live socket for ~45s (until ping timeout) but
-    // CANNOT process socket events — without this signal the gateway treated it as
-    // reachable and never sent the VoIP push, so incoming calls never rang unless
-    // the app was foreground. iOS emits this on scenePhase transitions while the
-    // socket is still alive (`.inactive` fires before suspension). Stored on the
-    // socket so the per-user fanout (which uses fetchSockets) can read it.
-    // Audit gateway calling-stack 2026-07-08 — this was the last call-adjacent
-    // handler with no auth/rate-limit gate at all (every sibling lifecycle
-    // event does). Impact per-event is minimal (flips a socket-local flag, no
-    // DB write, no broadcast) but a flooding client should still be bounded
-    // like every other handler here, not left as the one exception.
-    socket.on(CLIENT_EVENTS.PRESENCE_APP_STATE, async (data: { foreground?: boolean }) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-        rememberAuth(userId);
-
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.PRESENCE_APP_STATE,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        socket.data.appForeground = data?.foreground === true;
-      } catch (err) {
-        // Was the one handler in this file with no try/catch — every async
-        // Socket.IO listener here must have one (emit() doesn't await
-        // rejected promises, so an uncaught throw here becomes an unhandled
-        // rejection instead of a logged, contained failure).
-        logger.error('presence:app-state failed', { error: callErrorMessageOf(err, String(err)) });
-      }
-    });
-
-    // CALL-FIX 2026-06-06 — replay any IN-PROGRESS (ringing) call to a socket that
-    // just (re)connected. A user who was offline/backgrounded/app-closed when the
-    // call started missed the original call:initiated; on reconnect the client emits
-    // `call:check-active` and we re-send call:initiated so the incoming banner /
-    // CallKit appears immediately ("I come online and a call started 20s ago → I see
-    // it"; "I open the Mac app → the banner shows"). Scoped to the user's
-    // conversations, the ringing window (<60s), calls they did NOT initiate, and only
-    // if they haven't already left. The client dedups by callId.
-    socket.on(CLIENT_EVENTS.CALL_CHECK_ACTIVE, async () => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-
-        // Calling-stack audit 2026-07-05 (2) — this was the last call:*
-        // handler with no rate limit at all; it fans out into 2-4 Prisma
-        // queries plus a TURN-secret HMAC mint per matching call, with no
-        // client payload required to trigger it (see SOCKET_RATE_LIMITS.CALL_CHECK_ACTIVE).
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket, userId, SOCKET_RATE_LIMITS.CALL_CHECK_ACTIVE, this.rateLimiter, CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        // #10473 — la colonne se choisit sur la clé : un invité de lien se
-        // reconnecte sous son `Participant.id`, son `userId` est nul.
-        const myConvs = await this.prisma.participant.findMany({
-          where: { ...participantKeyWhere(userId), isActive: true },
-          select: { conversationId: true }
-        });
-        const convIds = myConvs.map(p => p.conversationId);
-        if (convIds.length === 0) return;
-        const ringingWindowStart = new Date(Date.now() - 60_000);
-        const activeCalls = await this.prisma.callSession.findMany({
-          where: {
-            conversationId: { in: convIds },
-            // `endedAt` is never explicitly written to `null` at call
-            // creation (CallService.initiateCall omits it) — a plain
-            // `endedAt: null` equality filter only matches an EXPLICIT
-            // null, never an unset field, so it silently matched zero
-            // rows for every real ringing call (audit calling-stack
-            // 2026-08-04). Same class of bug as `leftAt`/`activeCallId`
-            // elsewhere in this file — mirror their `isSet: false` guard.
-            OR: [{ endedAt: null }, { endedAt: { isSet: false } }],
-            initiatorId: { not: userId },
-            // No `connecting` here — the FSM (CallService Item F) never
-            // persists that status, so it can never match.
-            status: { in: [CallStatus.initiated, CallStatus.ringing] },
-            startedAt: { gte: ringingWindowStart }
-          },
-          select: { id: true }
-        });
-        const callIds = activeCalls.map(c => c.id);
-        const myParticipants = callIds.length > 0
-          ? await this.prisma.callParticipant.findMany({
-              where: { callSessionId: { in: callIds }, participant: participantKeyWhere(userId) }
-            })
-          : [];
-        // Vague 177 — a leave-then-rejoin (network blip, app relaunch mid-ring)
-        // never reuses the departed `CallParticipant` row (`joinCall` only
-        // reuses a row while `!leftAt`), so a user can own MULTIPLE rows for
-        // the SAME callSessionId: one departed, one active. Collapsing them
-        // into a `Map<callSessionId, row>` kept only the LAST row `findMany`
-        // (no `orderBy`, no ordering guarantee) happened to return, silently
-        // discarding the other — a leave-then-rejoin is exactly the moment
-        // `call:check-active` fires (it runs on reconnect), so this hit the
-        // target scenario, not a corner case. `leftAllRows` instead reduces
-        // per call: skip the replay only when EVERY row for that call has
-        // `leftAt` set — one active row is always enough to keep replaying.
-        const leftAllRowsByCall = new Map<string, boolean>();
-        for (const p of myParticipants) {
-          const key = p.callSessionId as string;
-          const leftThisRow = Boolean((p as { leftAt: Date | null }).leftAt);
-          leftAllRowsByCall.set(key, (leftAllRowsByCall.get(key) ?? true) && leftThisRow);
-        }
-        for (const c of activeCalls) {
-          if (leftAllRowsByCall.get(c.id)) continue;
-
-          const full = await this.callService.getCallSession(c.id);
-          if (getUserInfo?.(socket.id)?.isAnonymous && !isInvitedToCall(full, userId)) continue;
-          const event = buildCallInitiatedEvent(full, full.conversationId);
-          const iceServers = this.callService.generateIceServers(userId);
-          socket.emit(CALL_EVENTS.INITIATED, { ...event, iceServers });
-          logger.info('📲 Replayed in-progress call:initiated on (re)connect', { callId: c.id, userId });
-        }
-      } catch (err) {
-        logger.error('call:check-active failed', { error: callErrorMessageOf(err, String(err)) });
-      }
-    });
+    registerCallPresenceEvents(this.eventDeps, socket, context);
 
     /**
      * call:initiate - Client initiates a new call
