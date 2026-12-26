@@ -276,11 +276,17 @@ class KernelKeepCoordinator @Inject constructor(
         if (servesKept.value) links.keep(mark, ::present)
     }
 
-    /** Le compte se fige au geste, et la lecture se voit ([isPreparing]) ; un second geste pendant ce temps est sans effet. */
+    /**
+     * Le compte se fige au geste, et la lecture se voit ([isPreparing]) ; un second geste pendant ce temps est sans effet, y
+     * compris sur le nouvel essai déjà offert pour ce message.
+     */
     override fun keep(source: KernelKeptSource) {
         val owner = account.current() ?: return
-        if (!servesKept.value || links.takesUp(source.message.id, owner, ::present)) return
-        if (!preparing.compareAndSet(expect = false, update = true)) return
+        if (!servesKept.value || !preparing.compareAndSet(expect = false, update = true)) return
+        if (links.takesUp(source.message.id, owner, ::present)) {
+            preparing.value = false
+            return
+        }
         val job = appScope.launch {
             val prepared = messages.prepare(source, owner)
             if (account.current() == owner) links.settle(prepared, owner, ::present) else prepared.discard()

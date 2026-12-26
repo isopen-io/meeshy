@@ -376,6 +376,24 @@ class KernelKeptKeepTest {
     }
 
     @Test
+    fun `a message asked again while another is being read keeps the retry it already offers`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { startFailure = IOException("coupure") }
+        val fetcher = GatedFetcher(KernelKeepFetch.Read(ByteArray(24)))
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
+        parts.coordinator.keep(source())
+        parts.says("stopped")
+        parts.coordinator.keep(source(message("b.pdf").copy(id = POST)))
+        until { fetcher.reads.get() == 1 }
+
+        parts.coordinator.keep(source())
+        gateway.startFailure = null
+        parts.keptAnnouncer.stops.single().retry()
+
+        parts.says("stopped", "kept")
+        assertThat(gateway.committed).hasSize(1)
+    }
+
+    @Test
     fun `an older gateway keeps no message`() = runBlocking<Unit> {
         val gateway = Gateway().apply { servesFolders = false }
         val parts = KeepParts(gateway, appScope, pins = pinned())
