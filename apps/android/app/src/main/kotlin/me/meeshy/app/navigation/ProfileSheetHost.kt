@@ -98,7 +98,10 @@ class ProfileSheetOverlay @Inject constructor(
         val presented by host.presented.collectAsStateWithLifecycle()
         val me by sessionRepository.currentUser.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        val environment = remember(navController, scope) { environmentFactory.environment(host, scope, navController) }
+        val openConversation = rememberRootConversationOpener(navController)
+        val environment = remember(navController, scope, openConversation) {
+            environmentFactory.environment(host, scope, navController, openConversation)
+        }
         LaunchedEffect(me == null) { if (me == null) host.dismiss() }
         val user = presented ?: return
         if (me == null) return

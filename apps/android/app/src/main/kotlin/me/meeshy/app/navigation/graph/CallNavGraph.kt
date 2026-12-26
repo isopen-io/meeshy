@@ -1,7 +1,9 @@
 package me.meeshy.app.navigation.graph
 
+import me.meeshy.app.navigation.isOnTop
 import me.meeshy.app.navigation.popFrom
 import me.meeshy.app.navigation.pushFrom
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -9,7 +11,9 @@ import me.meeshy.app.calls.CallBannerRevealHost
 import me.meeshy.app.calls.CallJournal
 import me.meeshy.app.calls.CallScreen
 import me.meeshy.app.calls.CallViewModel
+import me.meeshy.app.navigation.AppNavigator
 import me.meeshy.app.navigation.CallRoute
+import me.meeshy.app.navigation.LocalAppNavigator
 import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.rememberProfileOpenerOverSheet
 import me.meeshy.app.contacts.ContactsScreen
@@ -42,6 +46,7 @@ internal fun NavGraphBuilder.callNavGraph(
         arguments = CallRoute.navArguments,
     ) { entry ->
         val args = entry.arguments
+        val navigator = LocalAppNavigator.current
         // #24325 — parti de la bannière étirée, l'écran grandit depuis son cadre.
         CallBannerRevealHost {
             CallScreen(
@@ -66,20 +71,28 @@ internal fun NavGraphBuilder.callNavGraph(
                         }
                     }
                 },
-                onOpenConversation = {
-                    navController.pushFrom(entry, CallRoute.openConversation(callViewModel.activeConfig.conversationId)) {
-                        popUpTo(CallRoute.PATTERN) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
-                onLeaveVoicemail = { conversationId ->
-                    navController.pushFrom(entry, CallRoute.openConversation(conversationId)) {
-                        popUpTo(CallRoute.PATTERN) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
+                onOpenConversation = { navController.leaveCallFor(entry, callViewModel.activeConfig.conversationId, navigator) },
+                onLeaveVoicemail = { conversationId -> navController.leaveCallFor(entry, conversationId, navigator) },
                 onClose = { navController.popFrom(entry) },
             )
         }
     }
+}
+
+/**
+ * De l'appel [entry] à sa conversation : l'écran d'appel se retire, puis la conversation qu'il recouvrait se rejoint
+ * (#26637) et une autre s'empile. La poser en `launchSingleTop` changeait sur place le sujet de celle d'en dessous. Sans
+ * conversation connue, ou sans rien derrière l'appel, l'écran d'appel est remplacé ([CallRoute.openConversation]).
+ */
+internal fun NavHostController.leaveCallFor(entry: NavBackStackEntry, conversationId: String, navigator: AppNavigator?) {
+    if (!isOnTop(entry)) return
+    if (navigator == null || conversationId.isBlank() || previousBackStackEntry == null) {
+        navigate(CallRoute.openConversation(conversationId)) {
+            popUpTo(CallRoute.PATTERN) { inclusive = true }
+            launchSingleTop = true
+        }
+        return
+    }
+    popBackStack()
+    navigator.openConversation(conversationId)
 }

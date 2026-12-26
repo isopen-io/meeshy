@@ -114,6 +114,7 @@ class RootIntentOverlay @Inject constructor(
             ?.arguments?.getString(ChatViewModel.CONVERSATION_ID_ARG)
         val isAuthenticated by rememberUpdatedState(authState.isAuthenticated)
         val displayed by rememberUpdatedState(displayedId)
+        val navigator by rememberUpdatedState(LocalAppNavigator.current)
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
@@ -131,7 +132,7 @@ class RootIntentOverlay @Inject constructor(
         LaunchedEffect(Unit) {
             opener.events.collect { event ->
                 when (event) {
-                    is ConversationOpenEvent.Navigate -> navigateReplacingStack(navController, event.route, displayed)
+                    is ConversationOpenEvent.Navigate -> arrive(event.route, navigator) { navigateReplacingStack(navController, it, displayed) }
                     is ConversationOpenEvent.ShowError -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -156,6 +157,12 @@ class RootIntentOverlay @Inject constructor(
                 }
             }
         }
+    }
+
+    /** Lien, widget, carte de lecture, « > » d'un toast : une conversation deja ouverte se rejoint (#26637), sinon [replace]. */
+    private fun arrive(route: String, navigator: AppNavigator?, replace: (String) -> Unit) {
+        val chat = ChatRouteArgs.target(route)
+        if (navigator == null || chat == null) replace(route) else navigator.openConversation(chat.conversationId, chat.messageId, replace)
     }
 
     /**

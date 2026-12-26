@@ -277,6 +277,8 @@ internal fun ChatListHost(
     LaunchedEffect(audioPlayer, media) { audioPlayer?.fullscreenRequests?.collect { id -> media.open(MediaPresentation.Audio(id)) } }
     LaunchedEffect(state.imageViewer == null) { if (state.imageViewer == null) media.onImageViewerClosed() }
     BackHandler(enabled = media.active != null && media.active !is MediaPresentation.Image) { media.close() }
+    // #26637 — un message rejoint depuis une notification ou un lien ne reste pas sous le plein écran d'un média.
+    LaunchedEffect(host.landing.highlightedMessageId) { if (host.landing.highlightedMessageId != null) media.close() }
     var pieceOverlay by remember { mutableStateOf<PieceOverlayModel?>(null) }
     val currentMessages by rememberUpdatedState(state.messages)
     val haptics = rememberMeeshyHaptics()

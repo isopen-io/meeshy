@@ -82,7 +82,7 @@ fun MeeshyApp(
 ) {
     val navController = rememberNavController()
     val navigator = rememberAppNavigator(navController)
-    SheetReturnEffect(navController)
+    SheetReturnEffect(navController, navigator)
     val authViewModel: AuthViewModel = rememberActivityViewModel()
     val incomingCallViewModel: IncomingCallViewModel = rememberActivityViewModel()
     val launchResumeViewModel: CallLaunchResumeViewModel = rememberActivityViewModel()
@@ -158,7 +158,7 @@ fun MeeshyApp(
         // destinations de lancement legitimes hors session : ce sont eux qui en ouvrent une ou qui
         // choisissent le mot de passe. Tout le reste (chat, appel) attend l'authentification.
         if (launchRoute != null && (authState.isAuthenticated || LaunchRouter.opensWithoutSession(launchRoute))) {
-            navController.navigateSingleTop(launchRoute)
+            navigator.follow(launchRoute)
             onLaunchRouteConsumed()
         }
     }
@@ -170,7 +170,7 @@ fun MeeshyApp(
     LaunchedEffect(warmDeepLink, authState.isAuthenticated, authState.hasAccount) {
         val uri = warmDeepLink ?: return@LaunchedEffect
         if (!WarmDeepLink.mayReplay(authState.isAuthenticated, authState.hasAccount, warmDeepLinkAwaitsAccount)) return@LaunchedEffect
-        if (!deepLinkHost.open(uri.toString(), navController)) WarmDeepLink.open(navController, uri)
+        if (!deepLinkHost.open(uri.toString(), navController)) WarmDeepLink.open(navController, uri, navigator)
         onWarmDeepLinkHandled()
     }
 

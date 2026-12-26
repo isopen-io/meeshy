@@ -99,10 +99,11 @@ class ProfileSheetEnvironmentImpl internal constructor(private val sources: Prof
         host: ProfileSheetHostState,
         scope: CoroutineScope,
         navController: NavHostController,
+        openConversation: (String) -> Unit,
     ): ProfileSheetEnvironment {
         val after: (() -> Unit) -> Unit = { navigate -> host.dismissThen(scope, navigate) }
         return ProfileSheetEnvironment(
-            onOpenConversation = { id -> after { navController.navigateSingleTop(Routes.chat(id)) } },
+            onOpenConversation = { id -> after { openConversation(id) } },
             onReport = { id, username -> after { navController.navigateSingleTop(Routes.reportUser(id, username)) } },
             onViewPosts = { id -> after { navController.navigateSingleTop(Routes.userPosts(id)) } },
             onCall = { request -> request.routePath()?.let { path -> after { navController.navigateSingleTop(path) } } },

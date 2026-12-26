@@ -121,7 +121,7 @@ class LocationMapPersonActionsLocals @Inject constructor(
 /** Quitter la carte vers le direct ou vers l'appel d'une personne, ou lui poser une question sans quitter la carte. */
 private class PersonGo(val direct: MapPersonDirect, val check: MapPersonCheck, val scope: CoroutineScope, val navigator: AppNavigator?) {
     fun toConversation(userId: String, route: (String) -> String) {
-        scope.launch { direct.conversationWith(userId)?.let { navigator?.navigate(route(it)) } }
+        scope.launch { direct.conversationWith(userId)?.let { navigator?.follow(route(it)) } }
     }
 
     fun ask(userId: String, kind: RelationCheckKind) {
