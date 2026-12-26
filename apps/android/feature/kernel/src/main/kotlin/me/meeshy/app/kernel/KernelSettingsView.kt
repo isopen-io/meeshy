@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +61,8 @@ import me.meeshy.ui.component.kit.MeeshySectionHeaderForm
 import me.meeshy.ui.component.kit.MeeshySectionHeaderSize
 import me.meeshy.ui.component.kit.MeeshyToggleRow
 import me.meeshy.ui.component.kit.MeeshyToggleRowAccessory
+import me.meeshy.ui.component.kit.MeeshyToggleRowContent
+import me.meeshy.ui.component.kit.MeeshyToggleRowFace
 import me.meeshy.ui.component.kit.MeeshyToggleRowKind
 import me.meeshy.ui.component.settings.SettingsCard
 import me.meeshy.ui.motion.meeshyContentTransform
@@ -228,6 +232,7 @@ private fun SettingsMain(
     onPage: (KernelSettingsPage?) -> Unit,
 ) {
     var failed by remember { mutableStateOf(false) }
+    val servesKept = kernelServesKept()
     val toggled: (KernelCategory, Boolean) -> Unit = { category, enabled ->
         failed = false
         when (val toggle = KernelSettingsLaw.ownCodeToggled(category, enabled)) {
@@ -272,9 +277,10 @@ private fun SettingsMain(
                         enabled = !facts.isWorking,
                     )
                 }
+                if (servesKept) KernelKeptFolder.entries.forEach { KeptFolderLine(it) }
             }
             if (failed) SettingProblem(facts.problem)
-            if (kernelServesKept()) SettingLine(stringResource(R.string.kernel_kept_opensWithKernelCode), MeeshyTheme.tokens.textSecondary)
+            if (servesKept) SettingLine(stringResource(R.string.kernel_kept_opensWithKernelCode), MeeshyTheme.tokens.textSecondary)
         }
         SettingsCard(tint = MeeshyPalette.Indigo500) {
             MeeshyToggleRow(
@@ -304,6 +310,22 @@ private fun SettingsMain(
             )
         }
     }
+}
+
+/** Sans second code possible (#26081) : la ligne dit lequel l'ouvre, et ne se touche pas. */
+@Composable
+private fun KeptFolderLine(folder: KernelKeptFolder) {
+    val title = stringResource(folder.title)
+    val code = stringResource(R.string.kernel_setup_categories_kernelCode)
+    MeeshyToggleRowFace(
+        content = MeeshyToggleRowContent(
+            title = title,
+            accessory = MeeshyToggleRowAccessory.Value(code),
+            showsDivider = true,
+            tone = MeeshyGlassTone.Theme,
+        ),
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "$title, $code" },
+    )
 }
 
 /**

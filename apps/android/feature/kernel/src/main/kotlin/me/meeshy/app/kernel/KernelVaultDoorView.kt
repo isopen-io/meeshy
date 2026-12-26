@@ -99,7 +99,7 @@ internal fun KernelVaultArt(side: Dp, icon: ImageVector = MeeshyIcons.LockFilled
             .border(side * 0.014f, edge, corner),
     ) {
         KernelCategory.entries.forEachIndexed { index, category -> Slot(category, index, side, isFilled = index < filled) }
-        if (filled >= KernelCategory.entries.size && kernelServesKept()) KernelKeptDisc(KernelKeptFolder.CONVERSATIONS, side)
+        if (filled >= KernelCategory.entries.size && kernelServesKept()) KernelKeptFolder.entries.forEach { KernelKeptDisc(it, side, Modifier.offset(x = side * it.x)) }
     }
     Box(
         contentAlignment = Alignment.Center,

@@ -8,10 +8,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -71,20 +72,21 @@ class KernelVaultDoorViewTest {
 
     @Test
     @Config(sdk = [34])
-    fun `conversations take their place in the vault once the server keeps messages, never in an empty one`() {
+    fun `messages, posts and communities take their place in the vault once the server keeps them, never in an empty one`() {
         val keeping = KeptServing(false)
         var filled by mutableStateOf(4)
         compose.setContent {
             CompositionLocalProvider(LocalKernelKeep provides keeping) { Box { KernelVaultArt(160.dp, filled = filled) { 1f } } }
         }
-        compose.onNodeWithTag(kernelKeptDiscTag(KernelKeptFolder.CONVERSATIONS)).assertDoesNotExist()
+        val drawn = { KernelKeptFolder.entries.filter { compose.onAllNodesWithTag(kernelKeptDiscTag(it)).fetchSemanticsNodes().isNotEmpty() } }
+        assertThat(drawn()).isEmpty()
 
         keeping.servesKept.value = true
         compose.waitForIdle()
-        compose.onNodeWithTag(kernelKeptDiscTag(KernelKeptFolder.CONVERSATIONS)).assertExists()
+        assertThat(drawn()).containsExactlyElementsIn(KernelKeptFolder.entries)
 
         filled = 0
         compose.waitForIdle()
-        compose.onNodeWithTag(kernelKeptDiscTag(KernelKeptFolder.CONVERSATIONS)).assertDoesNotExist()
+        assertThat(drawn()).isEmpty()
     }
 }

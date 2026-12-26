@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -120,6 +121,7 @@ class KernelSettingsScreenTest {
     @Test
     fun `folder codes say what a message opens with, only when the server keeps messages`() {
         val line = "Kept in a message, photos and files open with the Kernel code."
+        val rows = listOf("Conversations", "Posts", "Communities").map { "$it, Kernel code" }
         val keeping = KeptServing(false)
         compose.setContent {
             CompositionLocalProvider(LocalKernelKeep provides keeping) {
@@ -127,11 +129,14 @@ class KernelSettingsScreenTest {
             }
         }
         compose.onNodeWithText(line).assertDoesNotExist()
+        rows.forEach { compose.onNodeWithContentDescription(it).assertDoesNotExist() }
 
         keeping.servesKept.value = true
         compose.waitForIdle()
 
         compose.onNodeWithText(line).assertExists()
+        // Aucun second code n'est possible : une ligne qui se lit, sans interrupteur qui ne ferait rien.
+        rows.forEach { compose.onNodeWithContentDescription(it).assertExists().assertHasNoClickAction() }
     }
 
     @Test
