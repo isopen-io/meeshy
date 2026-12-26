@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// `RiverBubbleLayout.initials` — pur, testable sans monter `RiverBubbleView`
@@ -103,5 +104,43 @@ final class RiverBubbleLayoutTests: XCTestCase {
         XCTAssertEqual(RiverCanvasRankPlacement.resolve(rank: 40, known: known), .below)
         XCTAssertEqual(RiverCanvasRankPlacement.resolve(rank: 11, known: known), .unknown, "entre deux rangs connus sans cadre : rien à supposer")
         XCTAssertEqual(RiverCanvasRankPlacement.resolve(rank: 5, known: [:]), .unknown, "aucun cadre connu : rien à tracer")
+    }
+}
+
+/// Le lecteur d'écran ne dit pas un message que la bulle voile.
+@MainActor
+final class RiverBubbleSpokenBodyTests: XCTestCase {
+    private static let secret = "Le code est 4812"
+
+    private func content(_ protection: MessageProtectionDescriptor) -> RiverBubbleContent {
+        RiverBubbleContent(
+            bubble: RiverLaneResolver.RiverBubble(
+                messageId: "m1", laneId: "u2", laneIndex: 1, rank: 4, createdAtMs: 0,
+                isViewer: false, replyToMessageId: nil, isFirstInGroup: true, isSystem: false),
+            senderDisplayName: "Minjun",
+            colorSeed: "Minjun",
+            timeString: "10:42",
+            text: Self.secret,
+            layout: .lanes,
+            protection: protection)
+    }
+
+    func test_spokenBody_blurredMessage_namesTheVeilAndKeepsTheText() {
+        let blurred = MessageProtectionDescriptor(badges: [.blurred], ephemeralState: .notEphemeral)
+
+        let spoken = content(blurred).spokenBody
+
+        XCTAssertFalse(spoken.contains(Self.secret))
+        XCTAssertFalse(spoken.isEmpty)
+    }
+
+    func test_spokenBody_viewOnceWithoutChip_keepsTheText() {
+        let viewOnce = MessageProtectionDescriptor(badges: [.viewOnce], ephemeralState: .notEphemeral)
+
+        XCTAssertFalse(content(viewOnce).spokenBody.contains(Self.secret))
+    }
+
+    func test_spokenBody_unprotectedMessage_saysTheText() {
+        XCTAssertEqual(content(.unprotected).spokenBody, Self.secret)
     }
 }

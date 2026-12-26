@@ -663,8 +663,7 @@ struct RiverBubbleView: View, Equatable {
     // MARK: - Accessibilité
 
     private var accessibilityLabel: String {
-        let body = content.viewOnceChip.map(ViewOnceChip.accessibilityLabel(for:)) ?? content.text
-        var parts = [content.senderDisplayName, body, content.timeString]
+        var parts = [content.senderDisplayName, content.spokenBody, content.timeString]
         if content.isBring { parts.insert(BringMarkPresentation.word, at: 1) }
         if let reply = content.replyPreview {
             parts.append(
