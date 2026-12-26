@@ -23,12 +23,14 @@ const LazyKernelPage = lazy(async () => {
 
 /** Le panneau, son texte et ses lectures n'arrivent qu'au premier toucher : le fil n'en paie rien. */
 const LazyOwnMedia = lazy(async () => {
-  const language = currentInterfaceLanguage();
-  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { keepInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
-  await loadKernelCatalog(language);
+  const [{ default: Panel }, { useCurrentKernelText }, { loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { keepInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('./kernel/use-current-kernel-text'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
+  await loadKernelCatalog(currentInterfaceLanguage());
   const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (asked: KernelKeepRequest) => keepInKernel(asked).catch(() => undefined), Page: LazyKernelPage } };
-  const text = kernelTextOf(language);
-  return { default: (props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) => <Panel {...props} deps={deps} text={text} /> };
+  return {
+    default: function OwnMedia(props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) {
+      return <Panel {...props} deps={deps} text={useCurrentKernelText()} />;
+    },
+  };
 });
 
 export type OwnMediaParams = {
