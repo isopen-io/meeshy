@@ -131,14 +131,19 @@ const CARRIER_SELECT = {
 } as const;
 
 /**
- * L'image d'aperçu qu'une passerelle compose (#21169) ne se sert que par
- * `GET /posts/:postId/og.png`, qui relit la loi de lecture anonyme à chaque
- * requête : par chemin, une publication devenue privée, supprimée ou expirée
- * resterait lisible à quiconque a gardé l'adresse.
+ * Ce qui ne se sert que par SA route, jamais par chemin :
+ *  - l'image d'aperçu qu'une passerelle compose (#21169), par
+ *    `GET /posts/:postId/og.png`, qui relit la loi de lecture anonyme à chaque
+ *    requête : par chemin, une publication devenue privée, supprimée ou expirée
+ *    resterait lisible à quiconque a gardé l'adresse ;
+ *  - les parts d'un élément du Kernel (#25158), par
+ *    `GET /me/kernel/items/:id/parts/:n`, sous la session du coffre.
  */
-const COMPOSED_PREVIEW_PREFIX = 'og-images/';
-const isComposedPreviewKey = (storageKey: string): boolean =>
-  storageKey.replace(/^\/+/, '').startsWith(COMPOSED_PREVIEW_PREFIX);
+const OWN_ROUTE_PREFIXES = ['og-images/', 'kernel/'] as const;
+const hasItsOwnRoute = (storageKey: string): boolean => {
+  const key = storageKey.replace(/^\/+/, '');
+  return OWN_ROUTE_PREFIXES.some((prefix) => key.startsWith(prefix));
+};
 
 /**
  * Le fichier d'un sticker de BIBLIOTHÈQUE (#23143) n'est pas une pièce jointe : par chemin, il n'avait aucune
@@ -160,7 +165,7 @@ export async function resolveFileRouteVerdict(
   prisma: FileRouteVerdictPrisma,
   now: Date
 ): Promise<FileRouteVerdict> {
-  if (isRefusedPostTrackKey(storageKey) || isComposedPreviewKey(storageKey)) return { kind: 'gone' };
+  if (isRefusedPostTrackKey(storageKey) || hasItsOwnRoute(storageKey)) return { kind: 'gone' };
   const key = storageKey.replace(/^\/+/, '');
   if (LIBRARY_STICKER_KEY.test(key)) return (await libraryStickerStillServed(key, prisma)) ? { kind: 'not-an-attachment' } : { kind: 'gone' };
   const owners = await ownerRowsOf(storageKey, prisma);

@@ -1,5 +1,6 @@
 /** Dépôt et code sur le même élément (#25158) : le code gagne toujours, jamais l'inverse, et rien de gardé ne se perd. */
 import { EPOCH, SESSION, kernelWorld, sealOf } from './kernel-deposit-world';
+import { awaitingHash } from '../kernel-room';
 import { KERNEL_DEPOSIT_SWEEP_GRACE_MS, sweepKernel } from '../kernel-sweep';
 import { sealedKey } from './kernel-sealed-fixtures';
 
@@ -185,6 +186,61 @@ describe('le réglage et l’époque se relisent à chaque appel', () => {
     expect(await w.part(data.id, data.depositToken)).toMatchObject(refused);
     expect(await w.commit(data.id, data.depositToken)).toMatchObject(refused);
     expect((await w.abandon(data.id, data.depositToken)).status).toBe(200);
+  });
+
+  /** Ce qui change entre la lecture du coffre et l'écriture de la ligne. */
+  const beforeRowIsWritten = (w: World, change: () => unknown) => {
+    const { create } = w.prisma.kernelItem;
+    w.prisma.kernelItem.create = async (args: unknown) => {
+      w.prisma.kernelItem.create = create;
+      await change();
+      return create(args);
+    };
+  };
+
+  const CLOSED: Array<[string, Record<string, unknown>, { status: number; code: string }]> = [
+    ['réglage activé', { depositRequiresCodeAt: new Date() }, { status: 403, code: 'KERNEL_DEPOSIT_CODE_REQUIRED' }],
+    ['effacement commencé', { state: 'DESTROYING' }, { status: 410, code: 'KERNEL_VAULT_DESTROYED' }],
+    ['coffre recréé', { epoch: EPOCH + 1 }, { status: 409, code: 'KERNEL_DEPOSIT_KEY_MISMATCH' }],
+  ];
+
+  it.each(CLOSED)('%s pendant le contrôle des parts : la validation est refusée', async (_what, change, refused) => {
+    const w = await kernelWorld();
+    const { data } = await w.start('un');
+    await w.part(data.id, data.depositToken);
+    w.store.duringNextHead(() => w.setVault(change));
+    expect(await w.commit(data.id, data.depositToken)).toMatchObject(refused);
+    expect(await w.row(data.id)).toMatchObject({ state: 'PENDING' });
+  });
+
+  it.each(CLOSED)('%s pendant une création : aucun dépôt ne naît', async (_what, change, refused) => {
+    const w = await kernelWorld();
+    beforeRowIsWritten(w, () => w.setVault(change));
+    expect(await w.start('un')).toMatchObject(refused);
+    expect(await w.items()).toEqual([]);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['effacement commencé', { state: 'DESTROYING' }],
+    ['coffre recréé', { epoch: EPOCH + 1 }],
+  ])('%s pendant un ajout avec code : aucun élément ne naît', async (_what, change) => {
+    const w = await kernelWorld();
+    beforeRowIsWritten(w, () => w.setVault(change));
+    expect(await w.addWithCode('un')).toMatchObject({ status: 410, code: 'KERNEL_VAULT_DESTROYED' });
+    expect(await w.items()).toEqual([]);
+  });
+
+  it('un dépôt de trop se retire même si son jeton a été renouvelé entre-temps', async () => {
+    const w = await kernelWorld();
+    const { create } = w.prisma.kernelItem;
+    w.prisma.kernelItem.create = async (args: unknown) => {
+      const row = await create(args);
+      w.prisma.kernelItem.rows.find(({ id }) => id === row.id)!.depositTokenHash = awaitingHash('renouvelé');
+      await w.setVault({ state: 'DESTROYING' });
+      return row;
+    };
+    expect((await w.start('un')).status).toBe(410);
+    expect(await w.items()).toEqual([]);
   });
 
   it('coffre détruit puis recréé pendant un envoi : la validation est refusée', async () => {
