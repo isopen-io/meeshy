@@ -18,7 +18,7 @@ import { INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, useKernelText } f
 const remainingText = (text: KernelText, info: KernelLockInfo): string | null => {
   const remaining = remainingOf(info);
   if (remaining === null) return null;
-  return remaining.kind === 'destroy' ? text.say('kernel.unlock.beforeDestroy', remaining.attempts) : text.say('kernel.unlock.beforePause', remaining.attempts, pauseLength(remaining.pauseMs, text.language));
+  return remaining.kind === 'destroy' ? text.count('kernel.unlock.beforeDestroy', remaining.attempts) : text.count('kernel.unlock.beforePause', remaining.attempts, pauseLength(remaining.pauseMs, text.language));
 };
 
 const outcomeText = (text: KernelText, outcome: KernelUnlockOutcome | null, info: KernelLockInfo | null): string | null => {
@@ -67,7 +67,7 @@ export function KernelLocked({ vault, info, waiting, onCancel }: { readonly vaul
   const [warned, setWarned] = useState(false);
   const shown = attempt.info ?? info;
   if (shown.nextFailureDestroys && !warned) return <FinalWarning onContinue={() => setWarned(true)} onCancel={onCancel} />;
-  const notice = creationUnconfirmed ? text.say('kernel.created.unconfirmed') : createdWhileLeaving ? text.say('kernel.created.locked') : waiting > 0 ? text.say('kernel.web.waitingLocked', waiting) : undefined;
+  const notice = creationUnconfirmed ? text.say('kernel.created.unconfirmed') : createdWhileLeaving ? text.say('kernel.created.locked') : waiting > 0 ? text.count('kernel.web.waitingLocked', waiting) : undefined;
   const kind = status?.codeKind ?? null;
   return (
     <section className="mx-auto grid w-full max-w-md justify-items-center gap-4 py-6">
