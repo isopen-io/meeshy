@@ -312,6 +312,15 @@ extension KernelKept {
     }
 }
 
+extension KernelObjectReading {
+    /// `one` ne dit-il rien que `other` ne dise à l'identique, date de garde, bourrage et marque mis à part ? Il peut seulement dire moins,
+    /// sauf d'un sondage : sans sa clôture ou ses votes, il dirait autre chose.
+    static func addsNothing(_ one: Data, to other: Data) -> Bool {
+        guard let one = StickerJSONValue.whole(one)?.withoutDates, let other = StickerJSONValue.whole(other)?.withoutDates else { return false }
+        return one.poll.isSame(as: other.poll) && one.isWithin(other)
+    }
+}
+
 extension StickerJSONValue {
     /// `nil` dès qu'une valeur, à quelque niveau que ce soit, ne se lit pas : une demi-paire Unicode, un nombre hors de portée.
     fileprivate static func whole(_ json: Data) -> StickerJSONValue? {
@@ -342,6 +351,16 @@ extension StickerJSONValue {
         case (.object(let one), .object(let two)):
             Set(one.keys).union(two.keys).allSatisfy { (one[$0] ?? .null).isSame(as: two[$0] ?? .null) }
         default: self == other
+        }
+    }
+
+    /// Tout ce que dit cette valeur, `other` le dit aussi. Un nul vaut une absence ; une liste peut sauter des places, jamais les permuter.
+    fileprivate func isWithin(_ other: StickerJSONValue) -> Bool {
+        switch (self, other) {
+        case (.object(let mine), .object(let theirs)): mine.allSatisfy { $1 == .null || $1.isWithin(theirs[$0] ?? .null) }
+        case (.array(let mine), .array(let theirs)):
+            theirs.reduce(mine[...]) { rest, item in rest.first?.isWithin(item) == true ? rest.dropFirst() : rest }.isEmpty
+        default: isSame(as: other)
         }
     }
 
@@ -380,11 +399,17 @@ extension StickerJSONValue {
     }
 
     /// Un manifeste sans ce qui change d'une garde à l'autre ; `nil` si ce n'est pas celui d'un élément gardé.
-    fileprivate var withoutKeeping: StickerJSONValue? {
-        guard case .object(var manifest) = without("addedAt").without("pad").without("object"),
-              case .object(var kept)? = manifest["kept"], let body = kept["body"] else { return nil }
-        kept["body"] = body.without("keptAt")
-        manifest["kept"] = .object(kept)
+    fileprivate var withoutKeeping: StickerJSONValue? { self["kept"]?["body"] == nil ? nil : withoutDates }
+
+    fileprivate var poll: StickerJSONValue { self["kept"]?["body"]?["poll"] ?? .null }
+
+    /// Un manifeste, de média ou d'élément gardé, sans ce qui change d'une garde à l'autre.
+    fileprivate var withoutDates: StickerJSONValue {
+        guard case .object(var manifest) = without("addedAt").without("pad").without("object") else { return self }
+        if case .object(var kept)? = manifest["kept"], let body = kept["body"] {
+            kept["body"] = body.without("keptAt")
+            manifest["kept"] = .object(kept)
+        }
         return .object(manifest)
     }
 

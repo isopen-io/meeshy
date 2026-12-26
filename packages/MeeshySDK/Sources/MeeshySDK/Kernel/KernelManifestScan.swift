@@ -66,10 +66,10 @@ struct KernelManifestScan {
         var secondHalf: Int?
         while index < bytes.count, bytes[index] != Self.quote {
             guard bytes[index] == Self.backslash else { index += 1; continue }
-            let unit = escapedUnit(at: index), isSecond = unit.map((0xDC00...0xDFFF).contains) ?? false
+            let unit = escapedUnit(at: index), isSecond = unit.map { (0xDC00...0xDFFF).contains($0) } ?? false
             guard isSecond == (secondHalf == index), secondHalf == nil || isSecond else { return false }
             index += unit == nil ? 2 : 6
-            secondHalf = unit.map((0xD800...0xDBFF).contains) == true ? index : nil
+            secondHalf = unit.map { (0xD800...0xDBFF).contains($0) } == true ? index : nil
         }
         guard index < bytes.count, secondHalf == nil else { return false }
         index += 1

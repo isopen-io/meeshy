@@ -2,18 +2,24 @@ package me.meeshy.core.kernel.vault
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelDepositPinStore
 import me.meeshy.core.kernel.deposit.KernelVolatileDepositPins
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelService
 
 /** Un appareil du compte : son épingle lui survit, son coffre non. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class KernelDepositDevice(private val test: TestScope, private val gateway: KernelWireGateway) {
-    val pins = KernelVolatileDepositPins()
+internal class KernelDepositDevice(
+    private val test: TestScope,
+    private val gateway: KernelWireGateway,
+    val pins: KernelDepositPinStore = KernelVolatileDepositPins(),
+) {
     val pinned: Set<String> get() = pins.read().keys.keys
 
     fun vault(isPanel: Boolean = true): KernelVault = KernelVault(
@@ -44,6 +50,18 @@ internal class KernelDepositDevice(private val test: TestScope, private val gate
             if (serving) gateway.deposits = KernelWireGateway.Deposits()
             gateway.tape.clear()
             return gateway
+        }
+
+        /** Ouvre comme la feuille d'ajout : [react] part à l'instant où le coffre se dit ouvert, avant tout ce que l'ouverture a lancé. */
+        suspend fun KernelVault.whenOpened(test: TestScope, react: (KernelVault) -> Unit) {
+            refresh()
+            val reaction = test.launch(UnconfinedTestDispatcher(test.testScheduler)) {
+                state.first { it.phase == KernelPhase.Open }
+                react(this@whenOpened)
+            }
+            unlock(CODE)
+            reaction.join()
+            test.advanceUntilIdle()
         }
 
         fun incoming(category: KernelCategory = KernelCategory.IMAGE) =

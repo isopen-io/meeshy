@@ -62,11 +62,12 @@ final class KernelCodeModeTapeTests: XCTestCase {
 
     // MARK: - Ce qui part
 
-    /// La première ouverture depuis le lancement le dit (#22782) ; les suivantes, et celle d'un dossier, se taisent.
-    private static let vaultOpening = ["GET /me/kernel", "POST /me/kernel/unlock/start {startLoginRequest,target}",
-                                       "POST /me/kernel/unlock/finish {finishLoginRequest,firstSinceLaunch,loginId}", "GET /me/kernel"]
-    private static let folderOpening = ["POST /me/kernel/unlock/start {startLoginRequest,target}",
-                                        "POST /me/kernel/unlock/finish {finishLoginRequest,loginId}", "GET /me/kernel"]
+    /// La feuille lit l'état en paraissant ; chaque code le relit avant de partir, et plus après (#26547). La première ouverture
+    /// depuis le lancement le dit (#22782) ; les suivantes, et celle d'un dossier, se taisent.
+    private static let vaultOpening = ["GET /me/kernel", "GET /me/kernel", "POST /me/kernel/unlock/start {startLoginRequest,target}",
+                                       "POST /me/kernel/unlock/finish {finishLoginRequest,firstSinceLaunch,loginId}"]
+    private static let folderOpening = ["GET /me/kernel", "POST /me/kernel/unlock/start {startLoginRequest,target}",
+                                        "POST /me/kernel/unlock/finish {finishLoginRequest,loginId}"]
     private static let vaultReopening = ["GET /me/kernel"] + folderOpening
     private static let end = ["POST /me/kernel/lock {}"]
 

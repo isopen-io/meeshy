@@ -1,6 +1,48 @@
 import Foundation
 import MeeshySDK
 
+/// L'issue d'un code tapé, pour le coffre comme pour un dossier à code propre.
+nonisolated enum KernelUnlockOutcome: Equatable {
+    case opened
+    case wrong(KernelLockInfo)
+    case paused(Date)
+    case destroyed
+    /// Un échec de plus effacerait le Kernel et personne ne l'a accepté : le code n'est pas parti (#26547).
+    case lastTry
+    case error(String)
+}
+
+/// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme une ouverture
+/// interrompue, et plusieurs peuvent imposer une pause.
+@MainActor
+struct KernelCodeCheck {
+    typealias Passed = (grant: KernelSessionGrant, exportKey: String)
+
+    let service: any KernelServiceProviding
+    let opaque: any KernelOpaqueClient
+    let backgroundTasks: any BackgroundTaskScheduling
+    let target: String
+    /// La session du coffre, quand le code est celui d'un dossier.
+    let session: String?
+    /// `false` : le Kernel a été quitté avant que l'essai ne commence. Rien n'est encore parti, aucun essai ne se compte.
+    let isWanted: @MainActor () -> Bool
+    let position: @MainActor () -> KernelAlertPosition?
+
+    func start(_ code: String, _ login: (state: String, request: String)) -> Task<Passed, any Error> {
+        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
+        return Task { () async throws -> Passed in
+            defer { lease.end() }
+            guard isWanted() else { throw KernelServiceError.sessionRequired }
+            let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
+            guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
+                throw await service.unlockAbort(loginId: started.loginId, position: position())
+            }
+            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session,
+                                                   position: position()), done.exportKey)
+        }
+    }
+}
+
 /// Ce que la passerelle a servi, lu comme une phase de l'écran. Les échéances sont déjà en heure de l'appareil (#24587).
 nonisolated extension KernelPhase {
     static func of(_ status: KernelStatus, isOpen: Bool, now: Date) -> KernelPhase {
@@ -22,17 +64,20 @@ nonisolated extension KernelPhase {
         }
     }
 
-    /// La pause qu'un refus vient de servir : elle se montre même si la relecture de l'état échoue.
+    /// La pause ou l'effacement qu'un refus vient de servir : ils se montrent même si la relecture de l'état échoue.
     /// Une attente due à des ouvertures interrompues ne ferme pas un Kernel déjà ouvert.
     static func served(by error: KernelServiceError, isOpen: Bool, now: Date = Date()) -> KernelPhase? {
         switch error {
         case .wrongCode(let failure):
-            guard !failure.destroyed, let until = failure.lockedUntil, until > now else { return nil }
+            if failure.destroyed { return .destroyed(at: now, cause: .failures) }
+            guard let until = failure.lockedUntil, until > now else { return nil }
             return .pausedUntil(until, failures: failure.consecutiveFailures)
         case .locked(let until?, let failures) where until > now:
             return .pausedUntil(until, failures: failures)
         case .attemptInProgress(let until?, interrupted: true) where until > now && !isOpen:
             return .pausedUntil(until, failures: 0, interrupted: true)
+        case .destroyed:
+            return .destroyed(at: nil, cause: .unknown)
         default:
             return nil
         }
@@ -41,6 +86,11 @@ nonisolated extension KernelPhase {
 
 /// Ce que le Kernel dit d'une erreur : une phrase par cause, jamais le nom de l'erreur.
 enum KernelErrorWords {
+    /// Une lecture annulée ne se dit pas.
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+
     static func message(for error: Error) -> String {
         switch error {
         case KernelServiceError.unavailable:

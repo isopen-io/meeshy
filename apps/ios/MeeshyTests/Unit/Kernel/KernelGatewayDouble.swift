@@ -17,6 +17,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     struct Item {
         let id: String
+        let rank: Int
         let clientItemId: String
         let folder: String
         let isDeposit: Bool
@@ -56,11 +57,16 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var alertPosition: Bool?
     private var attempts: [[String: Any]] = []
     private var isCreated: Bool
+    private let givesObjectIds: Bool
+    /// Les codes faux de suite, comptés pour TOUS les appareils, et ce qu'ils ont déclenché.
+    private var ledger: (failures: Int, lockedUntil: Date?, isErased: Bool) = (0, nil, false)
 
-    /// `isCreated: false` : aucun Kernel encore, un appareil le crée.
-    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true) {
+    /// `isCreated: false` : aucun Kernel encore, un appareil le crée. `givesObjectIds` : des identifiants comme les vrais, que la loi des
+    /// doublons exige.
+    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true, givesObjectIds: Bool = false) {
         self.ownCodes = ownCodes
         self.isCreated = isCreated
+        self.givesObjectIds = givesObjectIds
     }
 
     // MARK: - Lire et régler
@@ -72,6 +78,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     var items: [Item] { lock.withLock { stored } }
     var depositPairs: [String: KernelDepositPair] { lock.withLock { pairs } }
     func forgetTape() { lock.withLock { recorded = [] } }
+    /// Les fichiers partent, les lignes restent servies.
+    func dropParts() { lock.withLock { for index in stored.indices { stored[index].parts = [:] } } }
 
     /// `after` : les premiers appels passent.
     func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0) {
@@ -127,6 +135,13 @@ final class KernelGatewayDouble: @unchecked Sendable {
     /// La position jointe à chaque fin d'essai, dans l'ordre ; `nil` : le champ n'y est pas.
     var attemptPositions: [[String: Double]?] { lock.withLock { attempts.map { $0["position"] as? [String: Double] } } }
 
+    /// Des codes faux comptés depuis un autre appareil ; au dixième, le Kernel s'efface.
+    func countFailures(_ failures: Int, lockedUntil: Date? = nil) {
+        lock.withLock { ledger = (failures, lockedUntil, failures >= KernelAttemptPolicy.destroyAt) }
+    }
+    var failures: Int { lock.withLock { ledger.failures } }
+    var isErased: Bool { lock.withLock { ledger.isErased } }
+
     // MARK: - Se brancher
 
     func service() -> KernelService {
@@ -165,7 +180,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     /// `/me/kernel/items/i1/parts/0` → `/me/kernel/items/:id/parts/:n`.
     private static func shape(_ path: String) -> String {
-        path.replacingOccurrences(of: "/i[0-9]+", with: "/:id", options: .regularExpression)
+        path.replacingOccurrences(of: "/(i[0-9]+|[0-9a-f]{24})(?=/|$)", with: "/:id", options: .regularExpression)
             .replacingOccurrences(of: "/parts/[0-9]+", with: "/parts/:n", options: .regularExpression)
     }
 
@@ -208,19 +223,29 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private var status: String {
         guard isCreated else { return #"{"state":"NONE","supportedFolders":["KEPT"]}"# }
+        guard !ledger.isErased else { return #"{"state":"DESTROYED","reason":"FAILURES","supportedFolders":["KEPT"]}"# }
         let categories = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
         }
         let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
+        let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures)
         return """
-        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
-         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"supportedFolders":["KEPT"],
+        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,\(tries),
+         "nextConsequence":"\(plan.consequence.rawValue)","nextPauseMs":\(plan.lockFor * 1_000),"supportedFolders":["KEPT"],
          "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}],
          "categories":[\(categories.joined(separator: ","))],
          "deposit":{"available":\(available),"requiresCode":\(setting.requiresCode),"settingVersion":\(setting.version),
                     "unconverted":\(unconverted),"folders":[\(folders.joined(separator: ","))]}}
         """
+    }
+
+    /// Le compte tel que l'état et un code refusé le disent.
+    private var tries: String {
+        let until = ledger.lockedUntil.map { #","lockedUntil":"\#($0.ISO8601Format())""# } ?? ""
+        let left = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures).attempts
+        let isLast = !ledger.isErased && KernelAttemptPolicy.nextFailureDestroys(failures: ledger.failures)
+        return #""consecutiveFailures":\#(ledger.failures),"attemptsBeforeNextConsequence":\#(left),"nextFailureDestroys":\#(isLast)\#(until)"#
     }
 
     private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
@@ -248,9 +273,18 @@ final class KernelGatewayDouble: @unchecked Sendable {
         if step != "start" { attempts.append(json) }
         switch step {
         case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
-        case "finish": return Self.ok(try grant(for: target))
-        default: return Self.refusal(403, "KERNEL_WRONG_CODE")
+        case "finish":
+            ledger = (0, nil, false)
+            return Self.ok(try grant(for: target))
+        default: return wrongCode()
         }
+    }
+
+    private func wrongCode() -> (Int, Data) {
+        let next = ledger.failures + 1, outcome = KernelAttemptPolicy.outcome(afterFailures: next)
+        let until = outcome.lockFor > 0 ? Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + outcome.lockFor).rounded()) : nil
+        ledger = (next, until, outcome.destroy)
+        return (403, Data(#"{"success":false,"error":"non","code":"KERNEL_WRONG_CODE","destroyed":\#(outcome.destroy),\#(tries)}"#.utf8))
     }
 
     private func grant(for target: String) throws -> String {
@@ -331,7 +365,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private func newItem(_ json: [String: Any], folder: String, isDeposit: Bool) -> Item {
         born += 1
-        return Item(id: "i\(born)", clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
+        return Item(id: givesObjectIds ? String(format: "%024x", born) : "i\(born)", rank: born, clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
                     manifest: json["encryptedManifest"] as? String ?? "", partCount: json["partCount"] as? Int ?? 1,
                     createdAt: "2026-12-24T10:\(String(format: "%02d", born % 60)):00.000Z")
     }
@@ -356,7 +390,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         guard steps.count > 3 else {
             if method == "POST" { return create(json) }
             let folder = query.components(separatedBy: "category=").last?.components(separatedBy: "&").first
-            return list(stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }.map(row), query)
+            return list(stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }, query)
         }
         guard let index = stored.firstIndex(where: { $0.id == steps[3] }) else {
             return (400, Data(#"{"success":false,"error":"non","code":"KERNEL_INVALID_INPUT","reason":"not-found"}"#.utf8))
@@ -364,7 +398,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
         switch (method, steps.count) {
         case ("DELETE", _): stored.remove(at: index)
         case ("GET", 4): return Self.ok(row(stored[index]))
-        case ("GET", _): return (200, try XCTUnwrap(stored[index].parts[Int(steps[5]) ?? 0]))
+        case ("GET", _):
+            guard let part = stored[index].parts[Int(steps[5]) ?? 0] else { return Self.refusal(404, "KERNEL_NOT_FOUND") }
+            return (200, part)
         case _ where stored[index].isDeposit: return Self.refusal(400, "KERNEL_INVALID_INPUT")
         case ("PUT", _): stored[index].parts[Int(steps[5]) ?? 0] = body
         default: stored[index].state = "COMMITTED"
@@ -372,12 +408,15 @@ final class KernelGatewayDouble: @unchecked Sendable {
         return Self.ok("{}")
     }
 
-    private func list(_ rows: [String], _ query: String) -> (Int, Data) {
-        let from = query.components(separatedBy: "cursor=").dropFirst().first.flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
-        let isLast = rows.count - from <= pageSize
-        if isLast, turns > 0 { turns -= 1 } else if isLast { return Self.ok("[\(rows.dropFirst(from).joined(separator: ","))]") }
-        let page = rows.dropFirst(from).prefix(pageSize).joined(separator: ",")
-        return (200, Data(#"{"success":true,"data":[\#(page)],"pagination":{"nextCursor":"\#(isLast ? 0 : from + pageSize)"}}"#.utf8))
+    /// La suite part de la dernière ligne servie, comme sur la vraie : ce qui part entre deux pages n'en décale aucune.
+    private func list(_ items: [Item], _ query: String) -> (Int, Data) {
+        let after = query.components(separatedBy: "cursor=").dropFirst().first.flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
+        let left = after == 0 ? items : items.filter { $0.rank < after }
+        let page = left.prefix(pageSize)
+        let rows = page.map(row).joined(separator: ",")
+        let isLast = left.count <= pageSize
+        if isLast, turns > 0 { turns -= 1 } else if isLast { return Self.ok("[\(rows)]") }
+        return (200, Data(#"{"success":true,"data":[\#(rows)],"pagination":{"nextCursor":"\#(isLast ? 0 : page.last?.rank ?? 0)"}}"#.utf8))
     }
 
     private func create(_ json: [String: Any]) -> (Int, Data) {

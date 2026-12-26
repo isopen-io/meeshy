@@ -6,10 +6,10 @@ import XCTest
 @MainActor
 final class KernelJournalTests: XCTestCase {
 
-    /// Tout ce que la passerelle écrit dans le journal (`kernel-journal.ts`).
-    private static let kinds = ["KERNEL_CREATED", "KERNEL_UNLOCKED", "KERNEL_UNLOCK_FAILED", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_LOCKED",
-                                "KERNEL_CODE_CHANGED", "KERNEL_CATEGORY_CODE_CHANGED", "KERNEL_DESTROY_PASSWORD_BLOCKED", "KERNEL_DESTROYED",
-                                "KERNEL_DESTROYED_BY_OWNER"]
+    /// Tout ce que la passerelle écrit dans le journal. `kernel-journal-ios-parity.test.ts`, chez elle, compare les deux listes.
+    private static let kinds = ["KERNEL_CREATED", "KERNEL_UNLOCKED", "KERNEL_UNLOCK_FAILED", "KERNEL_UNLOCK_INTERRUPTED",
+                                "KERNEL_INTERRUPTED_NOTICE", "KERNEL_LOCKED", "KERNEL_CODE_CHANGED", "KERNEL_CATEGORY_CODE_CHANGED",
+                                "KERNEL_DEPOSIT_SETTING_CHANGED", "KERNEL_DESTROY_PASSWORD_BLOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER"]
 
     private func row(_ kind: String?, success: Bool = true, device: String? = nil) throws -> KernelAttemptRow {
         let fields = [kind.map { "\"kind\":\"\($0)\"" }, device.map { "\"device\":\"\($0)\"" }, "\"success\":\(success)",
@@ -30,9 +30,21 @@ final class KernelJournalTests: XCTestCase {
         XCTAssertNotNil(opened.outcome)
         XCTAssertNotNil(failed.outcome)
         XCTAssertNotEqual(opened.outcome, failed.outcome)
-        for kind in ["KERNEL_LOCKED", "KERNEL_DESTROYED"] {
+        for kind in ["KERNEL_LOCKED", "KERNEL_DESTROYED", "KERNEL_INTERRUPTED_NOTICE"] {
             XCTAssertNil(KernelJournalLine(try row(kind, success: false)).outcome, "\(kind) : ni réussite ni échec")
         }
+    }
+
+    /// #26548 — un avis envoyé n'est pas une ouverture réussie ; un réglage changé réussit comme un code changé.
+    func test_theNoticeAndTheAddSetting_haveTheirSymbolAndTheirOutcome() throws {
+        let notice = KernelJournalLine(try row("KERNEL_INTERRUPTED_NOTICE"))
+        XCTAssertEqual(notice.symbol, "envelope.circle.fill")
+        XCTAssertNil(notice.succeeded)
+
+        let setting = KernelJournalLine(try row("KERNEL_DEPOSIT_SETTING_CHANGED"))
+        let code = KernelJournalLine(try row("KERNEL_CODE_CHANGED"))
+        XCTAssertEqual(setting.symbol, code.symbol)
+        XCTAssertEqual(setting.outcome, code.outcome)
     }
 
     /// Un type d'une passerelle plus récente se dit d'un mot neutre, sans issue devinée.
