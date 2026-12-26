@@ -28,6 +28,30 @@ describe('identityMask — ce que le fournisseur d’IA ne voit jamais (#24284)'
     },
   );
 
+  it.each([
+    '0612345678 / 0698765432', '0612345678 - 0698765432', '0612345678 0698765432', '0612345678\n0698765432',
+    '0475 12 34 56 / 0476 98 76 54', '4970 1012 3456 7890 12/27', '3000 6000 0112 3456 7890 189',
+  ])('masks two numbers written side by side: %s', (written) => {
+    expect(mask(`Appelle ${written}.`)).toBe('Appelle [T1].');
+  });
+
+  it('leaves no tail of the second number, however long the two are', () => {
+    expect(mask('Appelle 0033 6 12 34 56 78 / 0033 6 98 76 54 32.')).toBe('Appelle [T1].');
+  });
+
+  it.each([['tel0612345678', 'tel[T1]'], ['0612345678svp', '[T1]svp'], ['ID4970101234567890', 'ID[T1]']])('masks a number stuck to a word: %s', (written, masked) => {
+    expect(mask(written)).toBe(masked);
+  });
+
+  it('leaves no digit of a long list of numbers', () => {
+    expect(mask(Array.from({ length: 12 }, (_, i) => `06123456${10 + i}`).join(' '))).not.toMatch(/\d{3}/);
+  });
+
+  it.each([['请访问https://evil.fun/user/awa', '请访问[L1]'], ['x.ru/awa', '[L1]'], ['Voyez www.evil.fun/awa', 'Voyez [L1]'], ['见www.evil.fun', '见[L1]']])(
+    'hides an address stuck to its sentence, or in a rare domain: %s',
+    (written, masked) => expect(mask(written)).toBe(masked),
+  );
+
   it.each(['le 26/12/2026 à 18h30', 'du 2026-12-26 au 2026-12-31', 'le 26.12.2026', '3,14 fois 2 500 euros', 'fin.Ensuite on part', 'version 2.0.14'])(
     'leaves dates, amounts and plain sentences alone: %s',
     (text) => expect(mask(text)).toBe(text),
@@ -105,6 +129,17 @@ describe('les adresses écrites par le modèle ne se montrent pas', () => {
       expect(withoutLinks(`Va sur ${written} vite`)).toBe('Va sur … vite');
     },
   );
+
+  it.each(['请访问https://evil.fun', 'voilàhttps://evil.fun', '访问www.evil.fun', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaahttps://evil.fun'])('retire une adresse collée à un mot : %s', (written) => {
+    expect(withoutLinks(written)).not.toContain('evil');
+  });
+
+  it.each([
+    'Ouvre archive.zip puis video.mov.', 'script.pl et main.cc', 'this.store.get()', 'window.top', 'button.click()', 'Node.js/Express',
+    'README.md/CONTRIBUTING.md', 'np.pi/2', 'Merci.Site web', 'src/index.ts/x',
+  ])('garde du code et des noms de fichiers : %s', (written) => {
+    expect(withoutLinks(written)).toBe(written);
+  });
 
   it.each(['C’est fini.On y va', 'fin.Me voilà', 'version 2.0.14', 'et/ou', 'env. 3 km/h', 'p.ex. ceci', 'à 18.30/19.00'])('garde une phrase ordinaire : %s', (written) => {
     expect(withoutLinks(written)).toBe(written);

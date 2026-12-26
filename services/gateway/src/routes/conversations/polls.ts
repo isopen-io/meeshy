@@ -31,9 +31,9 @@ import {
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import type { MessagingService } from '../../services/messaging/MessagingService';
 import { isE2eePlaintextRefusal, isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
-import { eraseWrittenMessage, refusalAfterWrite, type SettlementPrisma } from '../../services/messaging/writtenRegimeSettlement';
+import { ConversationErasedWhileWritingError, eraseWrittenMessage, refusalAfterSideWrite, type SettlementPrisma } from '../../services/messaging/writtenRegimeSettlement';
 import { isRetryableMessageWrite } from '../../services/messaging/retryableWrite';
-import { GLOBAL_ADULTS_ONLY_CODE } from '../../services/messaging/conversationWriteAdmission';
+import { GLOBAL_ADULTS_ONLY_CODE, describeConversationWriteRefusal } from '../../services/messaging/conversationWriteAdmission';
 import {
   castPollVote,
   closePoll,
@@ -265,6 +265,9 @@ export function registerPollRoutes(
     } catch (error) {
       if (error instanceof PollClosesAtPastError) return sendClosesAtPast(reply);
       if (isE2eePlaintextRefusal(error)) return sendE2eeRefusal(reply);
+      if (error instanceof ConversationErasedWhileWritingError) {
+        return sendMessageRefusal(reply, { error: describeConversationWriteRefusal({ admitted: false, reason: 'conversation-closed' }) });
+      }
       if (isRetryableMessageWrite(error)) {
         return sendMessageRefusal(reply, { error: ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, code: ErrorCode.MESSAGE_SEND_RETRYABLE });
       }
@@ -295,8 +298,8 @@ export function registerPollRoutes(
     try {
       const poll = await createPoll(pollDeps, { conversationId: admitted.conversationId, messageId, creatorParticipantId: admitted.participantId, request });
       // #26064 — la question et les options s'écrivent APRÈS le message : si la conversation est passée au bout en
-      // bout entre-temps, elles partent, et le message avec elles.
-      const refusal = await refusalAfterWrite(prisma, admitted.conversationId);
+      // bout ou s'est effacée entre-temps, elles partent, et le message avec elles.
+      const refusal = await refusalAfterSideWrite(prisma, admitted.conversationId);
       if (refusal !== null) {
         await prisma.poll.deleteMany({ where: { messageId } });
         throw refusal;
@@ -308,7 +311,7 @@ export function registerPollRoutes(
         if (winner) return { poll: winner, won: false };
       }
       // La question est du CLAIR, et une panne rejouable doit rendre sa clé d'idempotence : la ligne entière s'efface.
-      if (!isDuplicate && (isE2eePlaintextRefusal(error) || isRetryableMessageWrite(error))) {
+      if (!isDuplicate && (isE2eePlaintextRefusal(error) || isRetryableMessageWrite(error) || error instanceof ConversationErasedWhileWritingError)) {
         await eraseWrittenMessage(prisma as unknown as SettlementPrisma, { conversationId: admitted.conversationId, messageId }, 'kept');
       } else if (!isDuplicate) {
         await prisma.message.update({ where: { id: messageId }, data: { deletedAt: new Date() } }).catch((withdrawError: unknown) => {

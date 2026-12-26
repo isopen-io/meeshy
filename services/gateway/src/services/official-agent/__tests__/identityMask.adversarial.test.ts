@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { identityMask } from '../identityMask';
+import { identityMask, withoutLinks } from '../identityMask';
 
 /** Un seul message ne doit jamais retenir la passerelle, quoi qu'il contienne (4 000 caractères au plus). */
 const BUDGET_MS = 250;
@@ -31,10 +31,19 @@ describe('un message piégé ne gèle pas la passerelle', () => {
     ['des crochets', '['.repeat(4000)],
     ['des soulignés', '_'.repeat(4000)],
     ['des largeurs nulles', 'a\u200B'.repeat(2000)],
+    ['un chiffre et des tirets', `1${'-'.repeat(3998)}`],
+    ['des chiffres collés à une lettre', '1------1x'.repeat(444)],
+    ['des traits d’union', 'a-'.repeat(2000)],
+    ['des mots à traits d’union', `${'a-'.repeat(62)}a. `.repeat(32)],
+    ['des domaines à traits d’union', `${'a-b.'.repeat(4)}topx `.repeat(180)],
+    ['des chemins', 'a.bc/'.repeat(800)],
+    ['des chemins sans lettre', `a.bc/${'1'.repeat(3990)}`],
+    ['des www', '访www.'.repeat(660)],
   ];
 
   it.each(traps)('%s', (_name, text) => {
     expect(elapsed(() => hiddenIn(['Zoé Mbarga'], text))).toBeLessThan(BUDGET_MS);
+    expect(elapsed(() => withoutLinks(text))).toBeLessThan(BUDGET_MS);
   });
 
   it('un carnet où tout le monde partage un prénom', () => {

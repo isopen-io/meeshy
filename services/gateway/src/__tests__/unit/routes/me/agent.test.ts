@@ -77,7 +77,7 @@ async function world({ signedIn = true, host = {} }: { signedIn?: boolean; host?
         return { id, identifier: data.identifier, type: data.type };
       },
     },
-    message: { findMany: async () => [] },
+    message: { findMany: async () => [], findFirst: async () => null },
     userPreferences: {
       findUnique: async () => preferences.row,
       upsert: async ({ create }: { create: MongoDocument }) => (preferences.row ??= { id: 'p1', ...create }),

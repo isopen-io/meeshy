@@ -205,7 +205,7 @@ export function officialAssistant(deps: AssistantDeps): OfficialAssistant {
     if (!asked) return;
     if (asked.text === null) return notify('textOnly', conversationId, person.language);
     if (read.slice(rank + 1).some((message) => !message.byAgent && message.text !== null)) return;
-    if (availability.state === 'down') return notify('unavailable', conversationId, person.language);
+    if (availability.state !== 'ready') return notify('unavailable', conversationId, person.language);
     const taken = await quota.spend(authorUserId);
     if (!taken) return notifyOncePerDay('quotaReached', question, person.language);
 

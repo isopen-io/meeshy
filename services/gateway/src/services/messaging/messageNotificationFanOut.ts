@@ -970,10 +970,12 @@ export async function notifyMessageRecipients(params: {
           where: { id: message.id },
           select: { deletedAt: true },
         });
-        // `deletedAt` non nul est la SEULE preuve d'un rappel. Une ligne absente
-        // ne prouve rien, et aucun chemin de la gateway ne supprime un message
-        // physiquement : retirer sur une non-preuve viderait des inboxes.
-        if (!live?.deletedAt) return;
+        // `deletedAt` non nul est la preuve d'un rappel. Une ligne ABSENTE ne prouve
+        // rien (un secondaire en retard en rend une), sauf si sa conversation est
+        // effacée : la purge supprime les messages physiquement (#24284).
+        const erasedWithConversation = live === null
+          && (await prisma.conversation.findUnique({ where: { id: conversationId }, select: { deletedAt: true } }))?.deletedAt != null;
+        if (!live?.deletedAt && !erasedWithConversation) return;
 
         await retractMessageNotifications(prisma, message.id, retractionAnnouncer);
       });
