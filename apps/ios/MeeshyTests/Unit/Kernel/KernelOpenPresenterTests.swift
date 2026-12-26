@@ -12,6 +12,18 @@ final class KernelOpenPresenterTests: XCTestCase {
         override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
     }
 
+    /// Remet la présentation à plus tard au lieu de la refuser.
+    private final class Deferring: UIViewController {
+        override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                presentNow(controller)
+            }
+        }
+
+        private func presentNow(_ controller: UIViewController) { super.present(controller, animated: false, completion: nil) }
+    }
+
     private func window(_ root: UIViewController) throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -183,6 +195,150 @@ final class KernelOpenPresenterTests: XCTestCase {
 
         XCTAssertFalse(sut.askCode(KernelKeepBatch(items: [shared], isRetry: true, owner: "compte-a")))
         XCTAssertFalse(sut.holds(share: "partage-1"))
+    }
+
+    // MARK: - #26521 — « Réessayer » ne perd rien, « Fermer » ferme toujours
+
+    private func isShown(on root: UIViewController) -> Bool {
+        root.presentedViewController?.viewIfLoaded?.window != nil && root.presentedViewController?.isBeingPresented == false
+    }
+
+    /// La feuille « Réessayer » d'un téléphone de témoin. Montrée pour de vrai, elle suit le compte de l'app hôte : tout autre la
+    /// refermerait dès son montage.
+    private func retrying(on root: UIViewController, as account: String?,
+                          released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) -> (KernelKeepRetryPresenter, KernelPhone) {
+        let phone = KernelPhone(KernelGatewayDouble(), released: released)
+        phone.around.account = account
+        return (KernelKeepRetryPresenter(top: { root }, keeper: { phone.keeper }, model: { phone.model() }), phone)
+    }
+
+    /// Rien n'a été gardé et personne n'a renoncé : le lot attend de nouveau, et son « Réessayer » rend le même.
+    func test_aRetryThatCannotShow_offersItsMediaAgain() async throws {
+        let (sut, phone) = retrying(on: Refusing(), as: KernelKeptVaultTests.account)
+        for mayBeKept in [false, true] {
+            var photo = KernelIncoming.photo("plage.jpg")
+            photo.mayBeKept = mayBeKept
+            let said = phone.said.stops.count
+
+            sut.present([photo])
+            try await wait { phone.said.stops.count > said }
+
+            XCTAssertEqual(phone.said.stops.count, said + 1)
+            XCTAssertEqual(phone.said.stops.last, mayBeKept ? KernelKeepCopy.maybeKept : KernelErrorWords.generic)
+            try await phone.retry()
+            XCTAssertEqual(phone.asked.last?.items.map(\.clientItemId), [photo.clientItemId], "le même élément : la passerelle ne le double pas")
+        }
+        XCTAssertEqual(phone.gateway.items.count, 0)
+    }
+
+    func test_aRetryThatCannotShow_offersItsMessageAgain() async throws {
+        let (sut, phone) = retrying(on: Refusing(), as: KernelKeptVaultTests.account)
+        let parcel = try KernelKeptVaultTests.parcel()
+
+        sut.present(parcel)
+        try await wait { !phone.said.stops.isEmpty }
+
+        XCTAssertEqual(phone.said.stops, [KernelErrorWords.generic])
+        try await phone.retry()
+        XCTAssertEqual(phone.asked.last?.message?.messageId, parcel.messageId)
+        XCTAssertTrue(phone.asked.last?.message?.draft === parcel.draft, "le même brouillon")
+    }
+
+    /// Le compte a changé entre le toucher et le refus : rien ne se dit, rien ne se propose à l'autre.
+    func test_aBatchThatCannotShow_isNeverOfferedToAnotherAccount() throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+
+        phone.keeper.offerAgain(KernelKeepBatch(items: [.photo("plage.jpg")], isRetry: true, owner: "compte-b"))
+        phone.keeper.offerAgain(KernelKeepBatch(items: [], message: try KernelKeptVaultTests.parcel(), isRetry: true, owner: "compte-b"))
+        phone.keeper.offerAgain(KernelKeepBatch(items: [.photo("plage.jpg")], isRetry: true, owner: nil))
+
+        XCTAssertEqual(phone.said.stops, [])
+    }
+
+    /// Un lot en route vers sa feuille tient son partage : l'app ne le sert pas une seconde fois à cet instant.
+    func test_aRetryOnItsWay_holdsItsShare_untilItIsGivenBack() async throws {
+        let (sut, phone) = retrying(on: Refusing(), as: KernelKeptVaultTests.account)
+        var shared = KernelIncoming.photo("plage.jpg")
+        shared.sharedPiece = KernelSharedPiece(shareId: "partage-1", id: "partage-1/plage.jpg")
+
+        sut.present([shared])
+        XCTAssertTrue(sut.holds(share: "partage-1"))
+        try await wait { !phone.said.stops.isEmpty && !sut.holds(share: "partage-1") }
+
+        XCTAssertFalse(sut.holds(share: "partage-1"))
+        XCTAssertTrue(phone.keeper.holds(share: "partage-1"), "de nouveau en attente")
+    }
+
+    /// « Réessayer » touché pendant qu'une autre feuille se ferme : la sienne paraît ensuite, et « Fermer » la ferme.
+    func test_retryTouched_whileAnotherSheetCloses_showsItsSheet_whichCloses() async throws {
+        let root = UIViewController(), other = UIViewController()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        root.present(other, animated: false)
+        try await wait { isShown(on: root) }
+        let (sut, phone) = retrying(on: root, as: AuthManager.shared.activeAccountId)
+
+        root.dismiss(animated: true)
+        sut.present([.photo("plage.jpg")])
+        try await wait { root.presentedViewController !== other && isShown(on: root) }
+
+        XCTAssertNotNil(root.presentedViewController)
+        XCTAssertFalse(root.presentedViewController === other)
+        XCTAssertEqual(phone.said.stops, [], "montré, le lot n'attend plus ailleurs")
+
+        sut.close()
+        try await wait { root.presentedViewController == nil }
+        XCTAssertNil(root.presentedViewController)
+    }
+
+    /// Touché pendant que l'écran arrive encore, « Fermer » n'est pas perdu.
+    func test_close_whileTheScreenIsStillComing_closesIt() async throws {
+        let root = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
+
+        sut.open { Text(verbatim: "Kernel") }
+        XCTAssertNotNil(root.presentedViewController)
+        sut.close()
+        try await wait { root.presentedViewController == nil && !interruption.isActive }
+
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
+    }
+
+    /// Un écran que UIKit montre plus tard que demandé se ferme comme un autre.
+    func test_aKernelShownLate_stillCloses() async throws {
+        let root = Deferring()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let sut = KernelOpenPresenter(interruption: PlaybackInterruption(), top: { root })
+
+        sut.open { Text(verbatim: "Kernel") }
+        XCTAssertNil(root.presentedViewController)
+        try await wait { isShown(on: root) }
+        XCTAssertNotNil(root.presentedViewController)
+
+        sut.close()
+        try await wait { root.presentedViewController == nil }
+        XCTAssertNil(root.presentedViewController)
+    }
+
+    /// Le lot rendu attend déjà ailleurs : sa feuille tardive repart sans le montrer ni l'oublier.
+    func test_aRetrySheetShownLate_leavesWithoutTouchingItsBatch() async throws {
+        let root = Deferring()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        var released: [String] = []
+        let (sut, phone) = retrying(on: root, as: AuthManager.shared.activeAccountId, released: { released.append($0.name) })
+
+        XCTAssertFalse(sut.askCode(KernelKeepBatch(items: [.photo("plage.jpg")], isRetry: true, owner: phone.around.account)))
+        try await wait { root.presentedViewController != nil }
+        XCTAssertNotNil(root.presentedViewController, "remise à plus tard, pas refusée")
+        try await wait { root.presentedViewController == nil }
+
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertEqual(released, [], "personne n'a renoncé à ce lot")
     }
 
     func test_interruption_pausesTheStory_soItsEndNeverComes() {

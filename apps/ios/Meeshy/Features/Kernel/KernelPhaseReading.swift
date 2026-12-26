@@ -119,9 +119,11 @@ enum KernelErrorWords {
         case KernelServiceError.destroyed:
             return String(localized: "kernel.error.destroyed", defaultValue: "Ce Kernel a été détruit.")
         default:
-            return String(localized: "kernel.error.generic", defaultValue: "Une erreur est survenue. Réessaie.")
+            return generic
         }
     }
+
+    static var generic: String { String(localized: "kernel.error.generic", defaultValue: "Une erreur est survenue. Réessaie.") }
 
     /// Une ouverture attend son tour (#26535) : dire pourquoi, et combien de temps. Arrondie vers le haut, l'attente annoncée
     /// n'est jamais trop courte.
