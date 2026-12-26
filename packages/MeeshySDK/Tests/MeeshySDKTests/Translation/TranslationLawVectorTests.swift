@@ -57,6 +57,22 @@ struct TranslationLawVectorTests {
         }
     }
 
+    @Test func displayGate() throws {
+        try Self.replay("translation-display-gate", atLeast: 25) { raw in
+            let input = try #require(raw as? JSON)
+            let kind = try #require(TranslationDisplay.ContentKind(rawValue: input["kind"] as? String ?? ""))
+            let settings = TranslationDisplayStore.Settings(
+                account: Self.setting(input["accountDisplay"]), conversation: Self.setting(input["conversationDisplay"]),
+                rules: Self.rules(input["defaultRules"])
+            )
+            let ranks = ReaderPrism.displayed(
+                readerLanguages: input["readerLanguages"] as? [String] ?? [], kind: kind, settings: settings,
+                interfaceLanguage: input["interfaceLanguage"] as? String
+            )
+            return PrismRank.admissible(ranks, from: input["originalLanguage"] as? String)
+        }
+    }
+
     @Test func engine() throws {
         try Self.replay("translation-engine", atLeast: 15) { raw in
             let input = try #require(raw as? JSON)
@@ -185,6 +201,16 @@ struct TranslationLawVectorTests {
         }
     }
 
+    private static func rules(_ raw: Any?) -> [TranslationDisplay.DefaultRule] {
+        (raw as? [JSON] ?? []).map { rule in
+            TranslationDisplay.DefaultRule(
+                source: rule["source"] as? String ?? "", target: rule["target"] as? String ?? "",
+                kind: TranslationDisplay.ContentKind(rawValue: rule["kind"] as? String ?? ""),
+                engine: TranslationEngine(rawValue: rule["engine"] as? String ?? "")
+            )
+        }
+    }
+
     private static func displayInput(_ input: JSON) -> TranslationDisplay.Input {
         let choice: TranslationDisplay.Choice? = (input["choice"] as? JSON).map { raw in
             raw["kind"] as? String == "original" ? .original : .language(raw["language"] as? String ?? "")
@@ -193,13 +219,7 @@ struct TranslationLawVectorTests {
             choice: choice,
             conversationDisplay: setting(input["conversationDisplay"]),
             accountDisplay: setting(input["accountDisplay"]),
-            defaultRules: (input["defaultRules"] as? [JSON] ?? []).map { rule in
-                .init(
-                    source: rule["source"] as? String ?? "", target: rule["target"] as? String ?? "",
-                    kind: TranslationDisplay.ContentKind(rawValue: rule["kind"] as? String ?? ""),
-                    engine: TranslationEngine(rawValue: rule["engine"] as? String ?? "")
-                )
-            },
+            defaultRules: rules(input["defaultRules"]),
             kind: TranslationDisplay.ContentKind(rawValue: input["kind"] as? String ?? "") ?? .message,
             originalLanguage: input["originalLanguage"] as? String,
             contentVersion: input["contentVersion"] as? String,

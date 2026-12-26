@@ -14,6 +14,9 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import me.meeshy.sdk.lang.PrismRank
+import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.reading.ReadingVectors
 import me.meeshy.sdk.translation.TranslationDisplay.Setting
 import org.junit.Test
@@ -43,6 +46,22 @@ class TranslationLawVectorParityTest {
             put("action", json(action))
             put("track", JsonPrimitive(display.trackLanguage(input.strings("trackLanguages"))))
         }
+    }
+
+    @Test
+    fun `la porte d'affichage`() = replay("translation-display-gate", atLeast = 25) { raw ->
+        val input = raw.jsonObject
+        val ranks = ReaderPrism.displayed(
+            readerLanguages = input.strings("readerLanguages"),
+            kind = checkNotNull(TranslationDisplay.ContentKind.of(input.text("kind"))),
+            settings = TranslationDisplaySettings.Settings(
+                account = setting(input["accountDisplay"]),
+                conversation = setting(input["conversationDisplay"]),
+                rules = rules(input["defaultRules"]),
+            ),
+            interfaceLanguage = input.text("interfaceLanguage"),
+        )
+        JsonArray(PrismRank.admissible(ranks, input.text("originalLanguage")).map { JsonPrimitive(it) })
     }
 
     @Test
@@ -177,6 +196,16 @@ class TranslationLawVectorParityTest {
         else -> TranslationEngineDecision.Meeshy
     }
 
+    private fun rules(raw: JsonElement?): List<TranslationDisplay.DefaultRule> =
+        (raw as? JsonArray).orEmpty().map { it.jsonObject }.map { rule ->
+            TranslationDisplay.DefaultRule(
+                source = rule.text("source").orEmpty(),
+                target = rule.text("target").orEmpty(),
+                kind = TranslationDisplay.ContentKind.of(rule.text("kind")),
+                engine = TranslationEngine.of(rule.text("engine")),
+            )
+        }
+
     private fun displayInput(input: JsonObject) = TranslationDisplay.Input(
         kind = checkNotNull(TranslationDisplay.ContentKind.of(input.text("kind"))),
         originalLanguage = input.text("originalLanguage"),
@@ -191,14 +220,7 @@ class TranslationLawVectorParityTest {
         },
         conversationDisplay = setting(input["conversationDisplay"]),
         accountDisplay = setting(input["accountDisplay"]),
-        defaultRules = (input["defaultRules"] as? JsonArray).orEmpty().map { it.jsonObject }.map { rule ->
-            TranslationDisplay.DefaultRule(
-                source = rule.text("source").orEmpty(),
-                target = rule.text("target").orEmpty(),
-                kind = TranslationDisplay.ContentKind.of(rule.text("kind")),
-                engine = TranslationEngine.of(rule.text("engine")),
-            )
-        },
+        defaultRules = rules(input["defaultRules"]),
         contentVersion = input.text("contentVersion"),
     )
 
