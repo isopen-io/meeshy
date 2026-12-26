@@ -116,7 +116,7 @@ jest.mock('../../../services/ConversationMessageStatsService', () => ({
 // ── After all mocks, import the class ──────────────────────────────────────
 
 import { MessageHandler, type MessageHandlerDependencies } from '../MessageHandler';
-import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../../routes/conversations/utils/last-message-preview';
+import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../../services/conversations/last-message-preview';
 
 // ── Helpers & factories ────────────────────────────────────────────────────
 

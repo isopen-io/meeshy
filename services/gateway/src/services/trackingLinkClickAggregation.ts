@@ -190,13 +190,13 @@ const total = (lignes: ReadonlyArray<LigneTotal> | undefined): number => lignes?
  * replie dans la ligne sans ville de son pays.
  */
 function lieux(lignes: ReadonlyArray<LigneLieu> | undefined, citiesServed: boolean): ClickPlace[] {
-  const parCle = (lignes ?? []).reduce((acc, { _id, n, visitors }) => {
+  const parCle = new Map<string, ClickPlace>();
+  for (const { _id, n, visitors } of lignes ?? []) {
     const ville = _id.city || null;
     const city = citiesServed && ville !== null && (visitors ?? 0) >= CLICK_CITY_K_ANONYMITY ? ville : null;
     const cle = JSON.stringify([_id.country, city]);
-    const precedent = acc.get(cle);
-    return new Map(acc).set(cle, { country: _id.country, city, count: (precedent?.count ?? 0) + n });
-  }, new Map<string, ClickPlace>());
+    parCle.set(cle, { country: _id.country, city, count: (parCle.get(cle)?.count ?? 0) + n });
+  }
 
   return [...parCle.values()].sort(
     (a, b) =>

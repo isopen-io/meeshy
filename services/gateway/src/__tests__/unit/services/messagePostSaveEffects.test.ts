@@ -176,7 +176,8 @@ describe('runMessagePostSaveEffects — comptage des messages', () => {
       'Bonjour le monde',
       [],
       'fr',
-      'text'
+      'text',
+      makeMessage().id
     );
   });
 

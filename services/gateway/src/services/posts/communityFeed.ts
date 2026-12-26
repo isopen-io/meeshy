@@ -2,7 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PostType } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 
-import { decodeCursor, encodeCursor } from '../../routes/posts/types';
+import { decodeCursor, encodeCursor } from '../../utils/keyset-cursor';
 import { separatedIdsOf, snapshotAuthorNotSeparated } from './separatedCompanions';
 import { readerSeparatedFrom } from './separatedReader';
 import { hoistLocationDeep } from '../location/sharedPlace';

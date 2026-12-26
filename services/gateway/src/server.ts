@@ -25,7 +25,7 @@ import { configureAtRestFileAccess } from './services/attachments/atRest/atRestF
 import { atRestFileAccessFor } from './services/attachments/atRest/atRestFileAccessFor';
 import { startTranslatorForget } from './services/translatorForgetBootstrap';
 import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
-import { startBioTranslation } from './services/profile/BioTranslationService';
+import { announceTranslatedBios, startBioTranslation } from './services/profile/translatedBioAnnounce';
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { GATEWAY_PRISMA_OPTIONS, logPrismaErrors } from './utils/prisma-error-log';
@@ -818,8 +818,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     registerRouteUsageHook(this.server);
     logger.info('✅ Route usage counter hook registered');
 
-    // Socket.IO will be configured after server initialization
-    // No need to register a plugin as Socket.IO attaches directly to the HTTP server
+    // Socket.IO attaches directly to the HTTP server, after initialization: no plugin to register here
 
     // Decorators for dependency injection
     this.server.decorate('prisma', this.prisma);
@@ -827,6 +826,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     this.server.decorate('translationService', this.translationService);
     this.server.decorate('mentionService', this.mentionService);
     this.server.decorate('socketIOHandler', this.socketIOHandler);
+    announceTranslatedBios(this.server);
     this.server.decorate('jobMappingCache', this.jobMappingCache);
     // Lu par la supervision d'administration (routes/admin/monitoring.ts) : sans elle, la carte « Présence » restait vide.
     this.server.decorate('statusService', this.statusService);
