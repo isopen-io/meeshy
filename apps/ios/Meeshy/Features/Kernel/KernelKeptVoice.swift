@@ -274,7 +274,7 @@ struct KernelSoundPlayer: View {
             if isUnreadable {
                 Text(KernelViewerCopy.failed).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
-                MeeshyWavePlayer(label: manifest.name, progress: voice.progress, isPlaying: voice.isPlaying,
+                MeeshyWavePlayer(label: manifest.shownName, progress: voice.progress, isPlaying: voice.isPlaying,
                                  duration: voice.isLoaded ? voice.duration : Double(manifest.durationMs ?? 0) / 1000,
                                  onToggle: { voice.toggle() }, onScrub: { voice.seek(to: $0) })
             }

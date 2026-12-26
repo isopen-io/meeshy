@@ -24,6 +24,7 @@ struct KernelHomeView: View {
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
     @Environment(\.composerPanelSelectionCap) private var panelCap
+    @Environment(\.composerPanelRevealBar) private var revealBar
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -156,6 +157,7 @@ struct KernelHomeView: View {
             guard cap != 0 else { return HapticFeedback.warning() }
             viewing = nil
             model.send([entry], decoded: data.map { [entry.id: $0] } ?? [:], deliver: deliver)
+            revealBar?()
         }
     }
 
@@ -164,6 +166,7 @@ struct KernelHomeView: View {
         let picked = selection.picked(from: listed, id: \.id)
         endSelection()
         model.send(picked, deliver: deliver)
+        revealBar?()
     }
 
     private func exportSelection() {
