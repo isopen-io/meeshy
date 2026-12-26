@@ -69,12 +69,17 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
   });
 
   const begin = () => service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: CODE }).startLoginRequest, null);
-  async function attempt(code: string) {
+  /** Le premier message, et la preuve que l'appareil en tire ; `null` : il voit lui-même que le code est faux. */
+  async function prove(code: string) {
     const login = opaque.client.startLogin({ password: code });
     const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', login.startLoginRequest, null);
     const done = opaque.client.finishLogin({ password: code, loginResponse, clientLoginState: login.clientLoginState, identifiers, keyStretching: 'memory-constrained' });
-    if (!done) { await service.abortUnlock(USER, loginId, null); return false; }
-    return (await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, null)).ok;
+    return { loginId, finishLoginRequest: done?.finishLoginRequest ?? null };
+  }
+  async function attempt(code: string) {
+    const { loginId, finishLoginRequest } = await prove(code);
+    if (!finishLoginRequest) { await service.abortUnlock(USER, loginId, null); return false; }
+    return (await service.finishUnlock(USER, loginId, finishLoginRequest, null, null)).ok;
   }
   /** La réponse est partie, plus rien ne revient ; l'interruption est constatée au passage suivant. */
   async function interrupt() {
@@ -93,7 +98,7 @@ async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueSe
     if (status.state !== 'ACTIVE') throw new Error(status.state);
     return status;
   };
-  return { prisma, service, alerts, notices, events, advance, begin, attempt, interrupt, interruptTimes, active, ledger: () => prisma.kernelAttemptLedger.rows[0]!, now: () => clock };
+  return { prisma, service, alerts, notices, events, advance, begin, prove, attempt, interrupt, interruptTimes, active, ledger: () => prisma.kernelAttemptLedger.rows[0]!, now: () => clock };
 }
 
 const refusalOf = (attempt: Promise<unknown>) => attempt.then(() => null, (error) => ({ code: error.code, ...error.details }));
@@ -466,15 +471,36 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
 
   });
 
-  /** Une base que l'on coupe et que l'on rétablit : plus une transaction, plus une écriture du compteur. */
-  function outage({ prisma }: Awaited<ReturnType<typeof openedVault>>) {
+  type Harness = Awaited<ReturnType<typeof openedVault>>;
+  /** Une base que l'on coupe et que l'on rétablit : plus une transaction, plus une écriture du compteur, plus une lecture. */
+  function outage({ prisma }: Harness) {
     let refusals = 0;
-    const { $transaction, kernelAttemptLedger } = prisma;
-    const { updateMany } = kernelAttemptLedger;
-    const unlessDown = <T>(run: () => Promise<T>) => (refusals > 0 ? Promise.reject(new Error(`connection refused ${(refusals -= 1)}`)) : run());
-    prisma.$transaction = (run) => unlessDown(() => $transaction(run));
-    kernelAttemptLedger.updateMany = (args: unknown) => unlessDown(() => updateMany(args));
+    const unlessDown = <A, T>(run: (args: A) => Promise<T>) => (args: A) =>
+      (refusals > 0 ? Promise.reject(new Error(`connection refused ${(refusals -= 1)}`)) : run(args));
+    const { kernelVault, kernelAttemptLedger, kernelCategoryKey } = prisma;
+    prisma.$transaction = unlessDown(prisma.$transaction) as typeof prisma.$transaction;
+    kernelAttemptLedger.updateMany = unlessDown(kernelAttemptLedger.updateMany);
+    kernelVault.findUnique = unlessDown(kernelVault.findUnique);
+    kernelAttemptLedger.findUnique = unlessDown(kernelAttemptLedger.findUnique);
+    kernelCategoryKey.findMany = unlessDown(kernelCategoryKey.findMany);
     return { lasting: () => { refusals = Infinity; }, refusing: (times: number) => { refusals = times; }, repair: () => { refusals = 0; } };
+  }
+
+  /** La prochaine transaction est appliquée, puis vient `then` ; `losing` : sa réponse n'arrive jamais. */
+  function afterNextWrite({ prisma }: Harness, then: () => void, losing: boolean) {
+    const { $transaction } = prisma;
+    prisma.$transaction = (async (run: never) => {
+      prisma.$transaction = $transaction;
+      const written = await $transaction(run);
+      then();
+      if (losing) throw new Error('connection reset');
+      return written;
+    }) as typeof $transaction;
+  }
+  /** La prochaine transaction n'écrit rien. */
+  function refuseNextWrite({ prisma }: Harness) {
+    const { $transaction } = prisma;
+    prisma.$transaction = () => { prisma.$transaction = $transaction; return Promise.reject(new Error('connection refused')); };
   }
 
   /** Un code juste, et la base qui tombe au moment de l'inscrire. */
@@ -553,6 +579,101 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     h.advance(KERNEL_PENDING_ATTEMPT_MS);
     expect(await refusalOf(h.begin())).toBeNull();
     expect(h.ledger().interruptedOpenings).toBe(2);
+  });
+
+  it('inscrite sans que la base ait répondu, ni la place rendue : le délai est l’échéance, et l’ouverture suivante dit la pause qui s’y ajoute', async () => {
+    let cut: (() => void) | null = null;
+    const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); cut?.(); return started; } }));
+    const base = outage(h);
+    await h.interruptTimes(2);
+    cut = () => afterNextWrite(h, base.lasting, true);
+    const expiry = h.now().getTime() + KERNEL_PENDING_ATTEMPT_MS;
+    expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(expiry).toISOString() });
+    cut = null;
+    base.repair();
+    h.advance(KERNEL_PENDING_ATTEMPT_MS);
+    expect(await refusalOf(h.begin())).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(expiry + 5 * MINUTE).toISOString(), reason: 'interrupted' });
+    expect(h.ledger().interruptedOpenings).toBe(3);
+  });
+
+  describe('la place vient d’être prise, et la base manque (#26564)', () => {
+    const reserving = async (cut: (base: ReturnType<typeof outage>) => void, losing: boolean) => {
+      const h = await openedVault();
+      const base = outage(h);
+      afterNextWrite(h, () => cut(base), losing);
+      return { h, base, refusal: await refusalOf(h.begin()) };
+    };
+    const MISSED = [['la lecture du code en vigueur', false], ['la réponse de la réservation', true]] as const;
+
+    it.each(MISSED)('%s manque : la place se rend sans compter, et l’essai suivant ouvre', async (_what, losing) => {
+      const { h, refusal } = await reserving((base) => { if (!losing) base.refusing(1); }, losing);
+      expect(refusal).toEqual(RETRY);
+      expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it.each(MISSED)('%s manque et la panne dure : la réponse donne l’échéance, celle que lira l’ouverture suivante', async (_what, losing) => {
+      const { h, base, refusal } = await reserving(({ lasting }) => lasting(), losing);
+      expect(refusal).toEqual({ code: 'ATTEMPT_IN_PROGRESS', retryAt: new Date(h.now().getTime() + KERNEL_PENDING_ATTEMPT_MS).toISOString() });
+      base.repair();
+      expect(await refusalOf(h.begin())).toEqual(refusal);
+      h.advance(KERNEL_PENDING_ATTEMPT_MS);
+      expect(await refusalOf(h.begin())).toBeNull();
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('la réservation n’a rien écrit : l’appareil recommence', async () => {
+      const h = await openedVault();
+      refuseNextWrite(h);
+      expect(await refusalOf(h.begin())).toEqual(RETRY);
+      expect(await h.attempt(CODE)).toBe(true);
+    });
+  });
+
+  describe('la preuve arrive, et la base manque avant qu’elle soit examinée (#26564)', () => {
+    const proving = async (code = CODE) => {
+      const h = await openedVault();
+      const base = outage(h);
+      const { loginId, finishLoginRequest } = await h.prove(code);
+      return { h, base, loginId, finish: (proof = finishLoginRequest!) => h.service.finishUnlock(USER, loginId, proof, null, null), abort: () => h.service.abortUnlock(USER, loginId, null) };
+    };
+    const FORGED = Buffer.alloc(64, 7).toString('base64url');
+
+    it.each([1, 2, 3])('une panne passagère (%i) ne se voit pas : le code juste ouvre', async (refusals) => {
+      const { h, base, finish } = await proving();
+      base.refusing(refusals);
+      expect(await finish()).toMatchObject({ ok: true });
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('une panne qui dure : l’essai reste en place, et la même demande, refaite, ouvre', async () => {
+      const { h, base, loginId, finish } = await proving();
+      base.lasting();
+      expect(await refusalOf(finish())).toEqual(RETRY);
+      base.repair();
+      expect(h.ledger()).toMatchObject({ pendingLoginId: loginId });
+      expect(await finish()).toMatchObject({ ok: true });
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('un code faux déclaré pendant la panne : la demande se refait, et l’échec se compte une fois', async () => {
+      const { h, base, abort } = await proving('1');
+      base.lasting();
+      expect(await refusalOf(abort())).toEqual(RETRY);
+      base.repair();
+      expect(await abort()).toMatchObject({ consecutiveFailures: 1 });
+      expect(await refusalOf(abort())).toEqual({ code: 'NO_ATTEMPT' });
+      expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, interruptedOpenings: 0 });
+    });
+
+    it('un code faux que la base n’a pas compté : la demande se refait, et il se compte une fois', async () => {
+      const { h, finish } = await proving();
+      refuseNextWrite(h);
+      expect(await refusalOf(finish(FORGED))).toEqual(RETRY);
+      expect(await finish(FORGED)).toMatchObject({ ok: false, failure: { consecutiveFailures: 1 } });
+      expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, pendingLoginId: null });
+    });
   });
 
   it('une requête que la bibliothèque refuse garde son refus, même quand la base ne rend pas la place', async () => {

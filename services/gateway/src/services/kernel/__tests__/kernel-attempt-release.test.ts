@@ -5,8 +5,9 @@
 const mockLog = { error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() };
 jest.mock('../../../utils/logger-enhanced', () => ({ enhancedLogger: { child: () => mockLog, ...mockLog } }));
 
-import { releaseAttempt } from '../kernel-attempt-release';
+import { attemptRead, releaseAttempt } from '../kernel-attempt-release';
 import { NO_PENDING_ATTEMPT } from '../kernel-erase';
+import { KernelServiceError } from '../kernel-errors';
 
 const ATTEMPT = { vaultId: 'coffre', loginId: 'essai' };
 const base = (updateMany: () => Promise<unknown>) => {
@@ -51,4 +52,34 @@ it.each([
   expect(mockLog.error).toHaveBeenCalledTimes(1);
   expect(mockLog.error).toHaveBeenCalledWith('kernel attempt not released', expect.any(Error), { vaultId: 'coffre' });
   expect(jest.getTimerCount()).toBe(0);
+});
+
+describe('lire un essai dont la preuve arrive', () => {
+  const AGAIN = { code: 'UNAVAILABLE', details: { retryAfter: 2 } };
+  const refusalOf = (read: () => Promise<unknown>) => attemptRead(read).then(() => null, (error) => ({ code: error.code, details: error.details }));
+
+  it('une panne passagère se relit', async () => {
+    const read = jest.fn().mockRejectedValueOnce(new Error('connection refused')).mockResolvedValueOnce('le coffre');
+    const found = attemptRead(read);
+    await jest.advanceTimersByTimeAsync(3_000);
+    expect(await found).toBe('le coffre');
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['qui refuse', () => Promise.reject(new Error('connection refused'))],
+    ['qui ne répond plus', () => new Promise(() => undefined)],
+  ])('une base %s : en trois secondes au plus, l’appareil sait qu’il peut redemander', async (_what, read) => {
+    const refusal = refusalOf(read);
+    await jest.advanceTimersByTimeAsync(3_000);
+    expect(await refusal).toEqual(AGAIN);
+    expect(mockLog.error).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('un refus du Kernel est une réponse : il part aussitôt, et ne se relit pas', async () => {
+    const read = jest.fn(async () => { throw new KernelServiceError('VAULT_DESTROYED'); });
+    expect(await refusalOf(read)).toEqual({ code: 'VAULT_DESTROYED', details: {} });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
 });
