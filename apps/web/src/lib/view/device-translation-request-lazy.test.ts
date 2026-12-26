@@ -20,6 +20,19 @@ describe('le prédicat Opus-MT est chargé à la demande (#24667)', () => {
     expect(chainTo(closure, join(WEB_SRC, 'lib/device-translation/opus-mt-routes.ts'))).toEqual([]);
   });
 
+  test('la fermeture statique du fil (routes/thread.tsx) n’atteint pas opus-mt-routes', () => {
+    /* Démarré à l'entrée, pas au module : un import statique réintroduit
+       n'importe où dans le graphe du fil rougirait ici, même si le module
+       de la demande gardait sa voie paresseuse. */
+    const closure = staticClosure(join(WEB_SRC, 'routes/thread.tsx'));
+    expect(chainTo(closure, join(WEB_SRC, 'lib/device-translation/opus-mt-routes.ts'))).toEqual([]);
+  });
+
+  test('la demande de traduction n’atteint pas opus-mt-routes statiquement non plus', () => {
+    const closure = staticClosure(join(WEB_SRC, 'lib/view/message-translation-request.ts'));
+    expect(chainTo(closure, join(WEB_SRC, 'lib/device-translation/opus-mt-routes.ts'))).toEqual([]);
+  });
+
   test('aucune ligne d’import statique ne nomme opus-mt-routes', () => {
     expect(requestSource()).not.toMatch(/^\s*import\s+(?!type\b)[^;]*from\s+['"][^'"]*opus-mt-routes['"]/m);
   });
