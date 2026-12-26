@@ -6,10 +6,12 @@ import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
@@ -30,6 +32,7 @@ import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.sdk.model.KernelLinkMark
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class KernelKeptShelfTest {
 
     private suspend fun TestScope.opened(gateway: FakeKeptGateway): KernelVault = vault(gateway).also {
@@ -171,6 +174,35 @@ class KernelKeptShelfTest {
         assertThat(vault.kept.state.value.entries).hasSize(2)
         while (!vault.kept.state.value.isComplete) vault.kept.loadMore()
         assertThat(vault.kept.state.value.entries.map { it.id }).containsExactly("k4", "k3", "k2", "k1", "k0").inOrder()
+    }
+
+    /** La puce qui demande une page disparaît, ou se recompose, pendant qu'elle se lit : la page arrive quand même. */
+    @Test
+    fun `la page demandee arrive meme si ce qui la demandait disparait`() = runTest {
+        val gateway = FakeKeptGateway(pageSize = 2)
+        val vault = opened(gateway)
+        repeat(3) { vault.keep(draft()) }
+        vault.leave().join()
+        vault.unlock("1234")
+
+        val pages: List<Pair<List<String>, suspend () -> Unit>> =
+            listOf(listOf("k2", "k1") to { vault.kept.reload() }, listOf("k2", "k1", "k0") to { vault.kept.loadMore() })
+        for ((lines, ask) in pages) {
+            val asked = CompletableDeferred<Unit>()
+            val answer = CompletableDeferred<Unit>()
+            gateway.onList = {
+                asked.complete(Unit)
+                answer.await()
+            }
+            val chip = async { ask() }
+            asked.await()
+            chip.cancelAndJoin()
+            answer.complete(Unit)
+            advanceUntilIdle()
+
+            assertThat(vault.kept.state.value.entries.map { it.id }).isEqualTo(lines)
+            assertThat(vault.kept.state.value.isLoading).isFalse()
+        }
     }
 
     @Test

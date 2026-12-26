@@ -369,8 +369,9 @@ public class KernelKeptShelf internal constructor(
     private fun missesItsKey(): Boolean =
         !state.value.judgesDeposits && state.value.entries.any { it.isUnreadableDeposit } && vault.deposits.mayJudge(KernelKept.FOLDER)
 
-    private suspend fun page(preferredLanguages: List<String>, fromStart: Boolean) = listing.withLock {
-        readPage(preferredLanguages, fromStart = fromStart || missesItsKey())
+    /** Une page demandée arrive, même si la puce ou l'écran qui la demandait disparaît entre-temps : les autres l'attendent aussi. */
+    private suspend fun page(preferredLanguages: List<String>, fromStart: Boolean): Unit = vault.toTheEnd {
+        listing.withLock { readPage(preferredLanguages, fromStart = fromStart || missesItsKey()) }
     }
 
     private suspend fun readPage(preferredLanguages: List<String>, fromStart: Boolean) {
