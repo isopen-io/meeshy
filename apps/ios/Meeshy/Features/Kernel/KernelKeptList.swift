@@ -36,7 +36,7 @@ struct KernelKeptList: View {
 
     private func row(_ entry: KernelKeptEntry) -> some View {
         KernelKeptRowView(entry: entry, onOpen: { reading = entry })
-            .modifier(KernelKeptRowActions(onDelete: deletes ? { pendingDelete = entry } : nil))
+            .modifier(KernelKeptRowActions(onDelete: deletes && model.canDeleteKept(entry) ? { pendingDelete = entry } : nil))
     }
 }
 
