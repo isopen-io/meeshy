@@ -262,7 +262,7 @@ struct KernelKeepSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: tallestStage)
                 // VoiceOver dit ce qui s'ajoute avant de demander le code.
                 KernelKeepList(lines: KernelKeepLine.lines(items: items, message: message),
-                               note: note,
+                               note: note, noteKind: message == nil ? .info : .security,
                                available: available, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize,
                                canRemove: canRemove, onPreview: preview, onRemove: remove)
                     .dynamicTypeSize(...Self.besideTheKeypad)
@@ -369,7 +369,7 @@ struct KernelKeepSheet: View {
     }
 
     private var note: String? {
-        guard let message else { return nil }
+        guard let message else { return items.contains(where: \.isPieceOnly) ? KernelKeptCopy.pieceOnly : nil }
         guard message.subject == .message else { return KernelBookmarkCopy.linkOnly }
         // Le dossier d'un fichier du message a son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre.
         return message.categories.contains { model.mode(of: $0) == .ownCode } ? KernelKeptCopy.opensWithKernelCode : nil

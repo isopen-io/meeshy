@@ -284,8 +284,9 @@ final class MediaSaveCoordinator: ObservableObject {
     /// feuille le scelle part par part ; au-delà de ce qu'accepte la passerelle,
     /// le refus se dit avant toute lecture. Le temporaire que le résolveur a posé
     /// lui-même ne reste pas en clair dans `tmp` ; un fichier du cache, si.
+    /// Venue d'une conversation, c'est la pièce d'un message, qui part sans lui : la feuille le dit (#26551).
     func keepInKernel(_ request: MediaSaveRequest, source: KernelKeepSource) async {
-        await keepInKernel([request], source: source)
+        await keepInKernel([request], source: source, pieceOnly: source == .conversation)
     }
 
     /// Plusieurs médias d'un coup (une publication entière, une story) : tous
@@ -294,7 +295,7 @@ final class MediaSaveCoordinator: ObservableObject {
     /// chaque média est borné, jamais leur total : chacun est PROJETÉ depuis
     /// son fichier, et la feuille les scelle un à un, une part à la fois — une
     /// publication à plusieurs vidéos se garde donc entière.
-    func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource) async {
+    func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource, pieceOnly: Bool = false) async {
         guard !isProcessing, kernelBatch == nil, !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
         let owner = account()
         lastOutcome = nil
@@ -309,6 +310,7 @@ final class MediaSaveCoordinator: ObservableObject {
             }
             incoming.provenance = request.provenance
             incoming.piece = request.attachmentId ?? request.remoteURLString
+            incoming.isPieceOnly = pieceOnly
             items.append(incoming)
         }
         await routeKernelBatch(KernelKeepBatch(items: items, owner: owner))
