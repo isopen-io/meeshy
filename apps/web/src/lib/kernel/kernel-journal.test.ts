@@ -50,6 +50,10 @@ describe('le journal du Kernel nomme ce que la passerelle écrit (#26548)', () =
   });
 
   test('un type que cette version ne connaît pas se dit d’un mot neutre, sans issue devinée', () => {
-    for (const kind of ['KERNEL_PLUS_TARD', '', 'constructor']) expect(lineOf(kind)).toEqual({ name: 'kernel.journal.other', mark: 'other' });
+    for (const kind of ['KERNEL_PLUS_TARD', 'constructor']) expect(lineOf(kind)).toEqual({ name: 'kernel.journal.other', mark: 'other' });
+  });
+
+  test('un type que la passerelle a tu n’est pas un type inconnu : la ligne garde son issue', () => {
+    expect([lineOf(''), lineOf('', false)]).toEqual([{ name: 'kernel.attempt.succeeded', mark: 'succeeded' }, { name: 'kernel.attempt.failed', mark: 'failed' }]);
   });
 });
