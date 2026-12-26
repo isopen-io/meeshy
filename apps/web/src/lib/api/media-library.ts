@@ -97,6 +97,19 @@ async function fetchScenes(deps: Deps, cursors: SceneCursors, signal?: AbortSign
   };
 }
 
+/**
+ * Du plus récent au plus ancien, tous genres mêlés. Chaque genre se pagine à part : ce qui est plus vieux que le dernier
+ * média lu d'un genre qui a une suite attend cette suite, qui s'intercalerait au-dessus. Un genre en panne (son curseur n'a
+ * pas avancé) ne retient pas les autres.
+ */
+export function scenesInOrder(pages: readonly ScenesPage[]): readonly SceneMedia[] {
+  const items = pages.flatMap((page) => page.items).toSorted((a, b) => b.postedAt - a.postedAt);
+  const [asked, reached] = [pages.at(-2)?.next ?? {}, pages.at(-1)?.next ?? {}];
+  const waiting = (Object.entries(reached) as readonly (readonly [SceneKind, string | null])[]).filter(([kind, cursor]) => cursor !== (asked[kind] ?? null));
+  const horizon = Math.max(...waiting.map(([kind]) => items.findLast(({ postType }) => postType.toLowerCase() === kind)?.postedAt ?? Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
+  return items.filter(({ postedAt }) => postedAt >= horizon);
+}
+
 /** « Mes Scènes » du panneau d'ajout, d'un genre ou de tous : la même page revient aussitôt quand on rouvre le panneau. */
 export const mediaLibraryQueryOptions = (deps: Deps, kinds: readonly SceneKind[]) => ({
   queryKey: ['me', 'scenes', kinds.join()] as const,

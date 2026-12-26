@@ -98,6 +98,23 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect(s.asked.filter((path) => path.includes('cursor=')).map((path) => /kind=story.*cursor=c2/.test(path))).toEqual([true]);
   });
 
+  test('tous genres mêlés, la grille reste rangée par date quand la suite arrive', async () => {
+    const at = (type: string, day: string) => ({ origin: { type, createdAt: `2026-12-${day}T10:00:00.000Z` } });
+    const s = await panel({
+      answer: (path) => {
+        if (path.includes('kind=reel')) return { ok: true, data: [] };
+        if (path.includes('kind=post')) return { ok: true, data: [row('p10', at('POST', '10')), row('p02', at('POST', '02'))] };
+        return (path.includes('cursor=') ? { ok: true, data: [row('s05', at('STORY', '05'))] } : { ok: true, data: [row('s12', at('STORY', '12')), row('s08', at('STORY', '08'))], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown>;
+      },
+    });
+    const tiles = (): readonly (string | null)[] => [...s.host.querySelectorAll('[data-scene-media]')].map((tile) => tile.getAttribute('data-scene-media'));
+    await s.until('la première page', () => tiles().length > 0);
+    expect(tiles()).toEqual(['s12', 'p10', 's08']);
+    await s.press('[data-kernel-action="scene-more"]');
+    await s.until('la suite', () => tiles().length > 3);
+    expect(tiles()).toEqual(['s12', 'p10', 's08', 's05', 'p02']);
+  });
+
   test('sans Kernel servi, pas d’onglet ; servi, il s’ouvre et en sortir rend Meeshy', async () => {
     expect((await panel()).host.querySelector('[data-own-tab]')).toBeNull();
     const s = await panel({ hasKernel: true });

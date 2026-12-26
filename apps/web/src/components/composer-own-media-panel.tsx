@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
@@ -8,7 +8,7 @@ import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
-import { keepableOf, mediaLibraryQueryOptions, pictureOf, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
+import { keepableOf, mediaLibraryQueryOptions, pictureOf, scenesInOrder, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import { clockOf } from '@/lib/kernel/kernel-screen-laws';
 import { servedSpaceFilters, SPACE_SOURCES, type SpaceFilter } from '@/lib/view/meeshy-space';
@@ -81,9 +81,11 @@ function ScenesPage({ kinds, canKeep, onAbsent, ...props }: OwnPageProps & { rea
     if (mediaLibraryAvailability.isAbsent()) onAbsent();
   }, [scenes.data, onAbsent]);
   const { coming, hasFailed, join } = useJoining(props);
-  const items = scenes.data?.pages.flatMap((page) => page.items) ?? [];
+  const pages = scenes.data?.pages;
+  const loaded = useMemo(() => pages?.flatMap((page) => page.items) ?? [], [pages]);
+  const items = useMemo(() => scenesInOrder(pages ?? []), [pages]);
   const keepOf = (media: SceneMedia): (() => void) | null => {
-    const link = canKeep && deps.kernel.keepsLinks() ? keepableOf(media, items) : null;
+    const link = canKeep && deps.kernel.keepsLinks() ? keepableOf(media, loaded) : null;
     return link === null ? null : () => void deps.kernel.keep({ link, title: media.excerpt || text.say(kindName(link)) });
   };
   return (
