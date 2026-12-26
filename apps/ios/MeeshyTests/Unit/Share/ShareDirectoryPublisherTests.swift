@@ -59,7 +59,9 @@ final class ShareDirectoryPublisherTests: XCTestCase {
 
     /// L'extension redit le verbe et l'icône de l'app : les deux ne divergent pas.
     func test_theShareScreen_namesTheKernelAsTheMenuDoes() {
-        XCTAssertEqual(ShareSheetCopy.keepInKernel, MessageActionVerb.keepInKernel.label)
+        XCTAssertEqual(ShareSheetCopy.keepInKernel, String(localized: "kernel.keep.action", bundle: .meeshyShare))
+        XCTAssertEqual(MessageActionVerb.keepInKernel.label, String(localized: "kernel.keep.action", bundle: .main))
+        XCTAssertNotEqual(MessageActionVerb.keepInKernel.label, "kernel.keep.action")
         XCTAssertEqual(ShareSheetCopy.keepInKernelSymbol, MessageActionVerb.keepInKernel.symbol)
     }
 
