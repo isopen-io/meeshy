@@ -142,6 +142,22 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
+    /// La sortie oublie d'abord ce qui attendait un nouvel essai : « Réessayer » ne rouvre rien pendant qu'elle s'achève.
+    func test_leavingTheAccount_forgetsAtOnceWhatWaitedForARetry() async throws {
+        _ = try openSession("compte-a")
+        defer { FeedbackToastManager.shared.dismiss() }
+        var shared = KernelIncoming(data: Data(repeating: 3, count: 32), name: "plage.jpg", mimeType: "image/jpeg", category: .image, source: "files")
+        shared.sharedPiece = KernelSharedPiece(shareId: "partage-1", id: "partage-1/plage.jpg")
+        KernelBackgroundKeep.shared.offerAgain(KernelKeepBatch(items: [shared], isRetry: true, owner: "compte-a"))
+        XCTAssertTrue(KernelBackgroundKeep.shared.holds(share: "partage-1"))
+        XCTAssertNotNil(FeedbackToastManager.shared.onTapAction)
+
+        await KernelRevocations.shared.leaveAll()
+
+        XCTAssertFalse(KernelBackgroundKeep.shared.holds(share: "partage-1"))
+        XCTAssertNil(FeedbackToastManager.shared.onTapAction)
+    }
+
     /// Une ouverture en vol quand le compte change : la session qui arrive trop tard se révoque sous le même jeton.
     func test_switchingAccountDuringAnUnlock_revokesTheLateSession_whileTheTokenStillLives() async throws {
         _ = try openSession("compte-a")

@@ -291,6 +291,50 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertNil(root.presentedViewController)
     }
 
+    /// Le compte sort pendant que « Réessayer » interroge la passerelle : ni ajout, ni feuille, ni bandeau.
+    func test_theAccountLeaves_whileARetryAsksTheGateway_nothingStartsNorShows() async throws {
+        let root = UIViewController()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let (sut, phone) = retrying(on: root, as: KernelKeptVaultTests.account)
+        try await phone.openOnce()
+        phone.gateway.during("GET /me/kernel") { DispatchQueue.main.sync { MainActor.assumeIsolated { sut.close() } } }
+
+        sut.present([.photo("plage.jpg")])
+        try await wait { phone.gateway.tape.contains("GET /me/kernel") }
+        try await Task.sleep(for: .milliseconds(500))
+        await phone.depositsAreOver()
+
+        XCTAssertEqual(phone.gateway.tape, ["GET /me/kernel"], "rien ne part après la sortie")
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertEqual(phone.said.adds, 0)
+        XCTAssertEqual(phone.said.stops, [])
+    }
+
+    /// Le compte sort pendant que « Réessayer » attend qu'une autre feuille se ferme : la sienne ne paraît plus.
+    func test_theAccountLeaves_whileARetryWaitsForTheScreen_showsNothing() async throws {
+        let root = UIViewController(), other = UIViewController()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        root.present(other, animated: false)
+        try await wait { isShown(on: root) }
+        let (sut, phone) = retrying(on: root, as: AuthManager.shared.activeAccountId)
+        var shared = KernelIncoming.photo("plage.jpg")
+        shared.sharedPiece = KernelSharedPiece(shareId: "partage-1", id: "partage-1/plage.jpg")
+
+        root.dismiss(animated: true)
+        sut.present([shared])
+        XCTAssertTrue(sut.holds(share: "partage-1"))
+        try await Task.sleep(for: .milliseconds(100))
+        sut.close()
+
+        XCTAssertFalse(sut.holds(share: "partage-1"), "sa fiche se sert de nouveau au retour du compte")
+        try await wait { root.presentedViewController == nil }
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertEqual(phone.said.stops, [])
+    }
+
     /// Touché pendant que l'écran arrive encore, « Fermer » n'est pas perdu.
     func test_close_whileTheScreenIsStillComing_closesIt() async throws {
         let root = UIViewController(), interruption = PlaybackInterruption()

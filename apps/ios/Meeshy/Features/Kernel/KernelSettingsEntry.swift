@@ -208,6 +208,13 @@ extension UIViewController {
     var isCaughtInTransition: Bool {
         sequence(first: self as UIViewController) { $0.presentedViewController }.contains { $0.isBeingPresented || $0.isBeingDismissed }
     }
+
+    /// Un écran qui paraît ou se ferme encore laisse d'abord la place, deux secondes au plus.
+    static func untilNoneMoves(above top: @MainActor () -> UIViewController?) async {
+        for _ in 0..<40 {
+            guard top()?.isCaughtInTransition == true, await cancellableSleep(for: .milliseconds(50)) else { return }
+        }
+    }
 }
 
 /// Un hôte qui montre le Kernel EN LIGNE.

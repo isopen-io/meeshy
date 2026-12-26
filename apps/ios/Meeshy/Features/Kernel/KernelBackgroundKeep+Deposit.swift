@@ -18,7 +18,7 @@ extension KernelBackgroundKeep {
         guard owner() == batch.owner else { return refuse(batch) }
         guard !isUnderWay(batch) else { return true }
         let decision = await depositor.decide(batch)
-        guard owner() == batch.owner else { return refuse(batch) }
+        guard owner() == batch.owner, !Task.isCancelled else { return refuse(batch) }
         guard !isUnderWay(batch) else { return true }
         guard case .deposit(let pin) = decision, let asking = batch.owner else { return false }
         let underWay = piecesUnderWay.union(piecesUnderCode(for: asking))
@@ -46,7 +46,7 @@ extension KernelBackgroundKeep {
         return Set(depositRuns.values.filter { $0.owner == account }.flatMap { $0.batch.items.compactMap(\.piece) })
     }
 
-    /// Le compte a changé depuis le geste : ce lot n'est à personne ici, et rien ne s'en dit.
+    /// Le compte a changé depuis le geste, ou s'en va : ce lot n'est à personne ici, et rien ne s'en dit.
     private func refuse(_ batch: KernelKeepBatch) -> Bool {
         batch.message?.draft.discard()
         return true

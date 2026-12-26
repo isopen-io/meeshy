@@ -227,9 +227,12 @@ final class KernelBackgroundKeep {
         stopDeposits { $0.owner != account }
     }
 
+    /// Le compte sort : ce qui attendait un nouvel essai s'oublie sans un mot, et son toast ne se touche plus.
+    func forgetRetries() { forgetWaiting(saysDoubts: false) }
+
     /// La déconnexion, comme le changement de compte (#23677), attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
     func endBeforeSignOut() async {
-        forgetWaiting(saysDoubts: false)
+        forgetRetries()
         for key in Array(runs.keys) { stopSilently(key) }
         // Ce qu'un ajout coupé laisse à effacer part sous le compte qui sort, sans le retenir longtemps.
         let stopped = stopDeposits()
@@ -463,8 +466,8 @@ final class KernelKeepRetryPresenter {
 
     private var closer: KernelScreenCloser?
     private var shares: Set<String> = []
-    /// Les partages des lots en chemin vers la porte ou vers leur feuille : personne d'autre ne les tient à cet instant.
-    private var underWay: [UUID: Set<String>] = [:]
+    /// Les lots en chemin vers la porte ou vers leur feuille : personne d'autre ne les tient à cet instant.
+    private var underWay: [UUID: (batch: KernelKeepBatch, task: Task<Void, Never>)] = [:]
     private let top: @MainActor () -> UIViewController?
     private let keeper: @MainActor () -> KernelBackgroundKeep
     private let model: @MainActor () -> KernelVaultModel
@@ -479,7 +482,7 @@ final class KernelKeepRetryPresenter {
 
     /// La feuille d'un nouvel essai montre-t-elle ce partage, ou va-t-elle le montrer ?
     func holds(share shareId: String) -> Bool {
-        underWay.values.contains { $0.contains(shareId) } || (closer?.screen != nil && shares.contains(shareId))
+        underWay.values.contains { $0.batch.shares.contains(shareId) } || (closer?.screen != nil && shares.contains(shareId))
     }
 
     func present(_ items: [KernelIncoming]) {
@@ -495,21 +498,15 @@ final class KernelKeepRetryPresenter {
     /// Un nouvel essai repasse par la porte : sans code s'il le peut, sinon le pavé. Ce que l'écran ne peut pas montrer attend de nouveau.
     private func route(_ batch: KernelKeepBatch) {
         let keeper = self.keeper()
-        underWay[batch.id] = batch.shares
-        Task {
+        let task = Task {
             defer { underWay[batch.id] = nil }
-            guard await !keeper.takes(batch) else { return }
-            await untilTheScreenIsFree()
+            guard await !keeper.takes(batch), !Task.isCancelled else { return }
+            await UIViewController.untilNoneMoves(above: top)
+            guard !Task.isCancelled else { return }
             if keeper.owner() == batch.owner, askCode(batch) { return }
             keeper.offerAgain(batch)
         }
-    }
-
-    /// Une feuille qui se ferme encore laisse d'abord la place.
-    private func untilTheScreenIsFree() async {
-        for _ in 0..<40 {
-            guard top()?.isCaughtInTransition == true, await cancellableSleep(for: .milliseconds(50)) else { return }
-        }
+        underWay[batch.id] = (batch, task)
     }
 
     /// Le pavé, sur ce lot. `false` : l'écran ne peut pas le montrer.
@@ -537,7 +534,15 @@ final class KernelKeepRetryPresenter {
         }
     }
 
-    func close() { closer?.close() }
+    /// La session finit : la feuille part, et aucun lot en chemin ne paraît ni ne se réannonce après elle.
+    func close() {
+        closer?.close()
+        for (batch, task) in underWay.values {
+            task.cancel()
+            batch.message?.draft.discard()
+        }
+        underWay = [:]
+    }
 
     private static func topViewController() -> UIViewController? {
         var top = DeviceLayout.activeWindow?.rootViewController

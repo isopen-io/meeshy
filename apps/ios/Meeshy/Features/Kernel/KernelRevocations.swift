@@ -11,6 +11,7 @@ final class KernelRevocations {
     static let shared = KernelRevocations(exits: [.shared, .suspending], losses: accountLosses, closeScreens: {
         KernelOpenPresenter.shared.close()
         KernelKeepRetryPresenter.shared.close()
+        KernelBackgroundKeep.shared.forgetRetries()
     })
     private let vaults = NSHashTable<KernelVaultModel>.weakObjects()
     private var underWay: [UUID: (revocation: Task<Void, Never>, patience: KernelPatience)] = [:]
