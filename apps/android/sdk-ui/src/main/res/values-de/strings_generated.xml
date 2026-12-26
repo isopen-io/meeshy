@@ -108,6 +108,7 @@
     <string name="bubble_contact_card_shared">Geteilter Kontakt</string>
     <string name="bubble_edited">bearbeitet</string>
     <string name="bubble_ephemeral_expires_a11y">Kurzlebige Nachricht, verschwindet in %1$s</string>
+    <string name="bubble_failed_kernel_online_only">Eine Datei aus deinem Kernel wird nur mit Verbindung gesendet: Sie wartet nie auf dem Gerät. Versuche es erneut, sobald du online bist.</string>
     <string name="bubble_forwarded">Weitergeleitet</string>
     <string name="bubble_forwarded_from">Weitergeleitet aus %1$s</string>
     <string name="bubble_forwarded_from_person">Wgl. von %1$s</string>

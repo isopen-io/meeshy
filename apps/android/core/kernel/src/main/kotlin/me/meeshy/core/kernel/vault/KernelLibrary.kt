@@ -22,6 +22,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelDepositServiceProviding
 import me.meeshy.core.kernel.service.KernelItemRow
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
@@ -55,16 +56,26 @@ public class KernelLibrary internal constructor(
     /**
      * Un dossier, page après page : chaque page se déchiffre hors du fil principal et paraît dès qu'elle est lue —
      * une relecture ne raccourcit jamais une liste déjà montrée, et ne ramène jamais un élément retiré pendant qu'elle
-     * lisait (#24586). [pageLimit] borne les pages lues.
+     * lisait (#24586). [pageLimit] borne les pages lues. `false` : la lecture a échoué, la liste montrée est celle d'avant.
      */
-    public suspend fun loadEntries(category: KernelCategory, pageLimit: Int = Int.MAX_VALUE) {
+    public suspend fun loadEntries(category: KernelCategory, pageLimit: Int = Int.MAX_VALUE): Boolean {
         val startedAt = vault.epoch
+        val hadKey = vault.deposits.mayJudge(category.name)
         var removedBefore = 0
         val entered = vault.publishIfInside(startedAt) {
             removedBefore = removed.size
             setListing(category, true)
         }
-        if (!entered) return
+        if (!entered) return false
+        val isRead = try {
+            readEntries(category, pageLimit, startedAt, removedBefore)
+        } finally {
+            vault.publishIfInside(startedAt) { setListing(category, false) }
+        }
+        return if (isRead && !hadKey && vault.deposits.mayJudge(category.name) && hasSealed(category)) loadEntries(category, pageLimit) else isRead
+    }
+
+    private suspend fun readEntries(category: KernelCategory, pageLimit: Int, startedAt: Int, removedBefore: Int): Boolean {
         try {
             val token = vault.session()
             val collected = mutableListOf<KernelEntry>()
@@ -73,7 +84,7 @@ public class KernelLibrary internal constructor(
             var pages = 0
             do {
                 val page = service.items(category, cursor, token)
-                if (vault.epoch != startedAt) return
+                if (vault.epoch != startedAt) return false
                 val opened = withContext(crypto) {
                     vault.categoryKey(category).use { ck -> page.items.map { row -> row to open(row, ck) } }
                 }
@@ -83,19 +94,26 @@ public class KernelLibrary internal constructor(
                     val gone = removedSince(removedBefore)
                     if ((entries(category)?.size ?: 0) <= collected.count { it.id !in gone }) setEntries(category, collected, unreadable, gone)
                 }
-                if (!published) return
+                if (!published) return false
                 cursor = page.nextCursor
                 pages++
             } while (cursor != null && pages < pageLimit && collected.size < LISTING_CEILING)
-            vault.publishIfInside(startedAt, category) { setEntries(category, collected, unreadable, removedSince(removedBefore)) }
+            return vault.publishIfInside(startedAt, category) { setEntries(category, collected, unreadable, removedSince(removedBefore)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             if (vault.epoch == startedAt) vault.handle(error)
-        } finally {
-            vault.publishIfInside(startedAt) { setListing(category, false) }
+            return false
         }
     }
+
+    /** La clé de dépôt d'un dossier est arrivée après sa liste : ce qui ne s'y ouvrait pas se relit. */
+    internal suspend fun keyArrived(folder: String) {
+        val category = KernelCategory.entries.firstOrNull { it.name == folder && it !in state.value.listing } ?: return
+        if (hasSealed(category)) loadEntries(category)
+    }
+
+    private fun hasSealed(category: KernelCategory): Boolean = state.value.unreadable[category].orEmpty().any { it.depositSeal != null }
 
     /**
      * Une fois le code saisi, tout ce qu'il ouvre se déchiffre : chaque dossier lisible dont la liste manque ou dont
@@ -344,22 +362,37 @@ public class KernelLibrary internal constructor(
     }
 
     /** Les ajouts illisibles qu'un geste peut retirer : convertis, ou que cette session sait juger, ou qu'un appareil a déjà jugés. */
-    public fun discardable(category: KernelCategory): List<String> {
+    public fun discardable(category: KernelCategory): List<String> = removable(category).map { it.id }
+
+    private fun removable(category: KernelCategory): List<KernelItemRow> {
         val judges = vault.deposits.mayJudge(category.name)
-        return state.value.unreadable[category].orEmpty().filter { it.depositSeal == null || judges || it.unreadable }.map { it.id }
+        return state.value.unreadable[category].orEmpty().filter { it.depositSeal == null || judges || it.unreadable }
     }
 
-    /** « Retirer les ajouts illisibles » : un geste pour tout le dossier. Un ajout qu'un autre appareil a su lire reste. */
+    /** Ce que les clés tenues À CET INSTANT n'ouvrent toujours pas. */
+    private suspend fun stillUnreadable(rows: List<KernelItemRow>, category: KernelCategory, startedAt: Int): List<KernelItemRow> {
+        val closed = withContext(crypto) { vault.categoryKey(category).use { ck -> rows.filter { open(it, ck) == null } } }
+        stillInside(startedAt)
+        return closed
+    }
+
+    /**
+     * « Retirer les ajouts illisibles » : un geste pour tout le dossier, qui le RELIT d'abord ; relecture ratée, rien ne
+     * s'efface et l'échec se dit. Chaque ligne se rejuge juste avant de partir : sa clé a pu arriver depuis la liste.
+     */
     public suspend fun discardUnreadable(category: KernelCategory): Boolean = vault.toTheEnd {
         vault.working {
             val startedAt = vault.epoch
             try {
+                if (!loadEntries(category)) return@working false
                 val token = vault.session()
-                val ids = discardable(category).toSet()
-                val (converted, sealed) = state.value.unreadable[category].orEmpty().filter { it.id in ids }.partition { it.depositSeal == null }
-                val gone = vault.deposits.discard(sealed.map { it.id }, sealed.filterNot { it.unreadable }.map { it.id }, token)
-                withdraw(startedAt, category, gone.toSet())
+                val (converted, sealed) = removable(category).partition { it.depositSeal == null }
+                sealed.chunked(KernelDepositServiceProviding.BATCH).forEach { batch ->
+                    val closed = stillUnreadable(batch, category, startedAt)
+                    withdraw(startedAt, category, vault.deposits.discard(closed.map { it.id }, closed.filterNot { it.unreadable }.map { it.id }, token))
+                }
                 converted.forEach { row ->
+                    if (stillUnreadable(listOf(row), category, startedAt).isEmpty()) return@forEach
                     service.deleteItem(row.id, token)
                     withdraw(startedAt, category, setOf(row.id))
                 }

@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.deposit.KernelDepositPinStore
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.kept.KernelKeptParcel
@@ -37,6 +39,9 @@ interface KernelKeepAccount {
     fun readerLanguages(): List<String> = emptyList()
 }
 
+/** L'épingle de [owner], qui ne suit que l'état rendu à son compte. Sans compte connu, il n'y a pas d'épingle à garder. */
+internal fun KernelDepositPins.of(owner: String?, account: KernelKeepAccount): KernelDepositPinStore = of(owner) { account.current() == owner }
+
 class SessionKernelKeepAccount @Inject constructor(private val session: SessionRepository) : KernelKeepAccount {
     override val owners: Flow<String?> = session.currentUser.map { it?.takeIf { user -> user.isAnonymous != true }?.id }.distinctUntilChanged()
 
@@ -45,8 +50,11 @@ class SessionKernelKeepAccount @Inject constructor(private val session: SessionR
     override fun readerLanguages(): List<String> = ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE)
 }
 
-/** Ce que la garde dit à sa fin, par les toasts du kit : le vert d'un média gardé, l'échec et de quoi reprendre, un refus. */
+/** Ce que la garde dit par les toasts du kit : un ajout sans code en route, le vert d'un média gardé, l'échec et de quoi reprendre, un refus. */
 interface KernelKeepAnnouncing {
+    /** Un ajout sans code vient de partir, ou part déjà. */
+    fun adding()
+
     fun kept(items: List<KernelIncoming>)
 
     /**
@@ -87,7 +95,7 @@ class KernelBackgroundKeep @Inject constructor(
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
 ) {
-    private class Run(val owner: String?) {
+    private class Run(val owner: String?, val items: List<KernelIncoming> = emptyList()) {
         var job: Job? = null
         var silenced = false
     }
@@ -104,6 +112,10 @@ class KernelBackgroundKeep @Inject constructor(
     /** Des gardes en vol : leur coffre tient encore des clés. */
     val isKeeping: Boolean get() = synchronized(lock) { runs.isNotEmpty() }
 
+    /** Ce qui se garde encore pour [owner], sous le code qu'il a donné ; une garde coupée ne compte plus. */
+    internal fun items(owner: String): List<KernelIncoming> =
+        synchronized(lock) { runs.values.filter { it.owner == owner && !it.silenced }.flatMap { it.items } }
+
     /** La garde tient-elle CE coffre ? Seulement alors la feuille lui laisse ses clés en se fermant. */
     fun holds(vault: KernelVault): Boolean = synchronized(lock) { runs.containsKey(vault) }
 
@@ -118,7 +130,7 @@ class KernelBackgroundKeep @Inject constructor(
         watchForeground()
         val run = synchronized(lock) {
             runs[vault]?.job?.let { return it }
-            Run(owner).also { runs[vault] = it }
+            Run(owner, items).also { runs[vault] = it }
         }
         vault.narrowKeys(items.map { it.category }.toSet())
         vault.clearError()

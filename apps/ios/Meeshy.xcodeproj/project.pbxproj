@@ -408,6 +408,8 @@
 		0F0491B6C0C15FE7F44075BB /* KernelSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18D9CBB768E71C39A0792245 /* KernelSearchTests.swift */; };
 		73A5BB9B0B4F54E2D4B1E85B /* KernelLargestTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 961418E5199BD9283C0B74D2 /* KernelLargestTextTests.swift */; };
 		8F841F42F564457EB4428076 /* KernelTraceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B974AF241BA6BFAC25FB72D /* KernelTraceTests.swift */; };
+		00529F50400F660928B68EC4 /* KernelLastTryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB861CEBF9E87517E157960A /* KernelLastTryTests.swift */; };
+		CF39099D1DB5061077FBE933 /* KernelListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D27DBDD63E839E74548193 /* KernelListingTests.swift */; };
 		900EABC213796246C5444F2E /* ComposerSceneSourcesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4FF9AADB6CBA33A451AC316 /* ComposerSceneSourcesTests.swift */; };
 		1CEE1A65D1D48809BC02E6F9 /* MeeshySpaceTakingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA55E39B9C8279291364925B /* MeeshySpaceTakingTests.swift */; };
 		C27AC8BC91864DAD0C82E6A1 /* KernelKeptToastPlacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD7469F6747D445C668E685 /* KernelKeptToastPlacementTests.swift */; };
@@ -6683,6 +6685,8 @@
 		AA1467DFCD37D70765AF803B /* MockAgentAssistantService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAgentAssistantService.swift; sourceTree = "<group>"; };
 		E50D3BDF78010374222335CC /* AgentStyleSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStyleSection.swift; sourceTree = "<group>"; };
 		F2182A670D316444B05B69C6 /* AgentSettingsViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsViewModelTests.swift; sourceTree = "<group>"; };
+		FB861CEBF9E87517E157960A /* KernelLastTryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelLastTryTests.swift; sourceTree = "<group>"; };
+		31D27DBDD63E839E74548193 /* KernelListingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelListingTests.swift; sourceTree = "<group>"; };
 		F4FF9AADB6CBA33A451AC316 /* ComposerSceneSourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSceneSourcesTests.swift; sourceTree = "<group>"; };
 		EA55E39B9C8279291364925B /* MeeshySpaceTakingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeeshySpaceTakingTests.swift; sourceTree = "<group>"; };
 		9BD7469F6747D445C668E685 /* KernelKeptToastPlacementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelKeptToastPlacementTests.swift; sourceTree = "<group>"; };
@@ -17806,6 +17810,8 @@
 				18D9CBB768E71C39A0792245 /* KernelSearchTests.swift */,
 				961418E5199BD9283C0B74D2 /* KernelLargestTextTests.swift */,
 				2B974AF241BA6BFAC25FB72D /* KernelTraceTests.swift */,
+				FB861CEBF9E87517E157960A /* KernelLastTryTests.swift */,
+				31D27DBDD63E839E74548193 /* KernelListingTests.swift */,
 				F4FF9AADB6CBA33A451AC316 /* ComposerSceneSourcesTests.swift */,
 				EA55E39B9C8279291364925B /* MeeshySpaceTakingTests.swift */,
 				9BD7469F6747D445C668E685 /* KernelKeptToastPlacementTests.swift */,
@@ -24894,6 +24900,8 @@
 				0F0491B6C0C15FE7F44075BB /* KernelSearchTests.swift in Sources */,
 				73A5BB9B0B4F54E2D4B1E85B /* KernelLargestTextTests.swift in Sources */,
 				8F841F42F564457EB4428076 /* KernelTraceTests.swift in Sources */,
+				00529F50400F660928B68EC4 /* KernelLastTryTests.swift in Sources */,
+				CF39099D1DB5061077FBE933 /* KernelListingTests.swift in Sources */,
 				900EABC213796246C5444F2E /* ComposerSceneSourcesTests.swift in Sources */,
 				1CEE1A65D1D48809BC02E6F9 /* MeeshySpaceTakingTests.swift in Sources */,
 				C27AC8BC91864DAD0C82E6A1 /* KernelKeptToastPlacementTests.swift in Sources */,

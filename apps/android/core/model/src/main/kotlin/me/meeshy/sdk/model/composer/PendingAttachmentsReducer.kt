@@ -13,6 +13,9 @@ data class PendingAttachmentsState(
     val isEmpty: Boolean get() = items.isEmpty()
     val readyItems: List<PendingAttachment> get() = items.filter { it.isReady }
     val hasPreparing: Boolean get() = items.any { it.phase is PendingAttachmentPhase.Preparing }
+
+    /** Une pièce du Kernel attend ici, tenue en mémoire ([HeldContent]). */
+    val holdsInMemory: Boolean get() = items.any { it.held != null }
 }
 
 enum class PendingAttachmentsOutcome {

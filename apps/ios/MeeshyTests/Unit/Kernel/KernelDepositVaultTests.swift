@@ -45,15 +45,11 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
     }
 
-    /// Aucun état n'a pu se lire, comme après une création sur un réseau faible : les paires partent quand même, une seule fois.
-    func test_theVaultOpensBeforeItsStatusIsRead_offersItsKeysOnce() async throws {
+    /// L'état se lit avant l'envoi du code, puis de nouveau coffre ouvert : les paires ne partent qu'une fois.
+    func test_theStatusIsReadAgainOnceTheVaultIsOpen_offersItsKeysOnce() async throws {
         let bench = KernelDepositBench()
-        let model = try bench.makeModel()
-        await bench.service.failStatusReads()
-        let outcome = await model.unlock(code: "code-du-kernel-1")
-        XCTAssertEqual(outcome, .opened)
+        let model = try await bench.open()
         await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier")
-        await bench.service.failStatusReads(false)
         await model.refresh()
         await bench.settled()
         let calls = await bench.gateway.calls
@@ -655,7 +651,7 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(rows.count, 2)
     }
 
-    /// Ajouté sans code, donc par n'importe qui : la même version suffit, une autre ne prend pas la place du message.
+    /// Ajouté sans code, donc par n'importe qui : la même version suffit si tout s'y relit, une autre ne prend pas la place du message.
     func test_keep_aMessageAddedWithoutTheCode_isRecognised_onlyInTheSameVersion() async throws {
         let bench = KernelDepositBench()
         let model = try await shelfReadBeforeItsKey(bench, messages: ["Bonjour"])
@@ -669,6 +665,27 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(same, .alreadyKept(id: "Bonjour"))
 
         guard case .kept = await model.keep(try parcel("Bonsoir")) else { return XCTFail("une autre version se range à côté") }
+        let rows = await bench.messages.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
+    /// Une fausse photo de même type et de même taille, ajoutée sans code sous l'identifiant du message : la vraie se garde quand même.
+    func test_keep_aForgedPhotoAddedWithoutTheCode_neverTakesThePlaceOfTheTrueOne() async throws {
+        let bench = KernelDepositBench()
+        let elsewhere = try await bench.foundMessagesElsewhere()
+        let message = KernelKeptVaultTests.message(pieces: [KernelKeptPiece(mimeType: "image/jpeg", name: "photo.jpg")])
+        let photo = Data(repeating: 1, count: 3_000)
+        try await bench.keepMessage("faux", message, files: [Data(repeating: 2, count: 3_000)], for: elsewhere)
+        let model = try await bench.open()
+        await model.openShelf()
+        await bench.gateway.releaseKeys()
+        await bench.until({ model.keptShelf.entries?.first?.object != nil }, "la clé d'ajout, prouvée")
+        func parcel() throws -> KernelKeptParcel { try KernelKeptVaultTests.parcel(message, files: [photo], account: KernelDepositBench.account) }
+
+        guard case .kept(let id) = await model.keep(try parcel()) else { return XCTFail("la vraie photo se garde") }
+
+        let again = await model.keep(try parcel())
+        XCTAssertEqual(again, .alreadyKept(id: id), "gardée avec le code, elle suffit ensuite")
         let rows = await bench.messages.rows
         XCTAssertEqual(rows.count, 2)
     }
@@ -772,10 +789,15 @@ final class KernelDepositVaultTests: XCTestCase {
             let before = model.phase
             await bench.service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: Date().addingTimeInterval(3_600),
                                                                            destroyed: false, attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
-            await bench.service.failStatusReads(readingFails)
-            await bench.service.hold(step)
+            await bench.service.hold(.unlockFinish)
             let attempt = Task { await model.unlock(code: "code-du-kernel-1") }
-            await bench.service.untilWaiting(at: step)
+            await bench.service.untilWaiting(at: .unlockFinish)
+            await bench.service.failStatusReads(readingFails)
+            if step == .status {
+                await bench.service.hold(.status)
+                await bench.service.release(.unlockFinish)
+                await bench.service.untilWaiting(at: .status)
+            }
 
             bench.activeAccount = "compte-b"
             await bench.service.release(step)

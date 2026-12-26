@@ -16,6 +16,7 @@ import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.CODE
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.NOW
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.founded
+import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.whenOpened
 import org.junit.Test
 
 /** Garder un message sans code (#25158, § 8), et le retirer quand on y a renoncé trop tard. */
@@ -213,10 +214,7 @@ class KernelKeptDepositorTest {
         val rig = closed()
         rig.device.pins.update { it.owing(KernelOwedWithdrawal("c", "it9")) }
 
-        val vault = rig.device.vault(isPanel = false).also { it.refresh() }
-        vault.unlock(CODE)
-        vault.narrowKeys(emptySet())
-        advanceUntilIdle()
+        rig.device.vault(isPanel = false).whenOpened(this) { it.narrowKeys(emptySet()) }
 
         assertThat(rig.owed).isEmpty()
     }

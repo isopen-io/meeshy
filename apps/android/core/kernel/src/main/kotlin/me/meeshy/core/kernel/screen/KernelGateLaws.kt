@@ -47,7 +47,7 @@ public object KernelUnlockLaw {
     public fun warning(outcome: KernelUnlockOutcome): KernelUnlockWarning? = when (outcome) {
         is KernelUnlockOutcome.Wrong -> KernelUnlockWarning.Wrong
         is KernelUnlockOutcome.Failed -> KernelUnlockWarning.Problem(outcome.problem)
-        KernelUnlockOutcome.Opened, KernelUnlockOutcome.Destroyed, is KernelUnlockOutcome.Paused -> null
+        KernelUnlockOutcome.Opened, KernelUnlockOutcome.Destroyed, KernelUnlockOutcome.LastTry, is KernelUnlockOutcome.Paused -> null
     }
 
     public fun failure(outcome: KernelUnlockOutcome): KernelLockInfo? = (outcome as? KernelUnlockOutcome.Wrong)?.info
