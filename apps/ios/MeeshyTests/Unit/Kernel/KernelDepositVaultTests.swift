@@ -684,11 +684,34 @@ final class KernelDepositVaultTests: XCTestCase {
 
         bench.activeAccount = "compte-b"
         await bench.service.release(.status)
-        await reading.value
+        _ = await reading.value
 
         XCTAssertEqual(accounts.map(bench.pins.pin(for:)), before)
         XCTAssertFalse(model.asksCodeOnAdd, "le réglage d'un compte ne vaut pas pour l'autre")
         if case .failed = model.phase {} else { XCTFail("l'écran offre « Réessayer », il ne charge pas sans fin : \(model.phase)") }
+    }
+
+    /// La pause servie au premier compte ne se montre pas au second, arrivé pendant l'essai ou pendant la relecture qui le suit.
+    func test_theAccountChangesDuringARefusedCode_itsPauseIsNotShownToTheNext() async throws {
+        let moments: [(step: MockKernelService.Step, readingFails: Bool)] = [(.unlockFinish, true), (.status, false), (.status, true)]
+        for (step, readingFails) in moments {
+            let bench = KernelDepositBench()
+            let model = try bench.makeModel()
+            await model.refresh()
+            let before = model.phase
+            await bench.service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: Date().addingTimeInterval(3_600),
+                                                                           destroyed: false, attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
+            await bench.service.failStatusReads(readingFails)
+            await bench.service.hold(step)
+            let attempt = Task { await model.unlock(code: "code-du-kernel-1") }
+            await bench.service.untilWaiting(at: step)
+
+            bench.activeAccount = "compte-b"
+            await bench.service.release(step)
+            _ = await attempt.value
+
+            XCTAssertEqual(model.phase, before, "\(step), relecture en échec : \(readingFails)")
+        }
     }
 
     func test_aServerWithoutDeposits_offersNoSetting_andReceivesNothingNew() async throws {

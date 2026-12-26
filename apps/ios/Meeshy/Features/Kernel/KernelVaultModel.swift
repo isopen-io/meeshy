@@ -352,6 +352,7 @@ final class KernelVaultModel: ObservableObject {
             if !isOpened { door = .closed }
         }
         let startedAt = epoch
+        let owner = account()
         let session = category == nil ? nil : sessionToken
         do {
             let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
@@ -386,7 +387,7 @@ final class KernelVaultModel: ObservableObject {
         } catch {
             if epoch != startedAt, let session { await revokeLeftBehind(session) }
             guard let error = error as? KernelServiceError else { return .error(Self.message(for: error)) }
-            return await outcome(of: error)
+            return await outcome(of: error, under: owner)
         }
     }
 
@@ -421,8 +422,9 @@ final class KernelVaultModel: ObservableObject {
         return try await check.value
     }
 
-    private func outcome(of error: KernelServiceError) async -> UnlockOutcome {
-        if await !refresh(), let paused = KernelPhase.served(by: error) { phase = paused }
+    /// `owner` : le compte de l'essai. Sa pause ne se montre pas sous un autre.
+    private func outcome(of error: KernelServiceError, under owner: String?) async -> UnlockOutcome {
+        if await !refresh(), account() == owner, let paused = KernelPhase.served(by: error) { phase = paused }
         switch error {
         case .wrongCode(let failure):
             if failure.destroyed { return .destroyed }
