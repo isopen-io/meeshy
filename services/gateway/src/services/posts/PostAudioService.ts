@@ -25,7 +25,7 @@ import { MediaService } from '../MediaService';
 import type { PostMediaByteRemover } from './reclaimPostMediaBytes';
 import { postAudioDiskPath } from './postAudioDiskPath';
 import { zmqMobileTranscriptionOf } from './mobile-transcription';
-import type { MobileTranscription } from '../../routes/posts/types';
+import type { MobileTranscription } from './mobile-transcription';
 
 const log = enhancedLogger.child({ module: 'PostAudioService' });
 
