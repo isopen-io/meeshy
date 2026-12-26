@@ -364,7 +364,10 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
 export const verdict = (sites, appartient) => {
   const manquements = [];
   const rendus = new Set(sites.filter((s) => s.kind === 'remove').map((s) => `${s.target}.${s.property}`));
-  const captures = new Set(sites.filter((s) => s.kind === 'capture').map((s) => `${s.target}.${s.property}`));
+  // Une capture ne compte que si elle précède la pose qu'elle exonère : écrite
+  // après, elle capture le descripteur de l'espion, pas celui d'origine.
+  const captureAvant = (cle, index) =>
+    sites.some((s, i) => i < index && s.kind === 'capture' && `${s.target}.${s.property}` === cle);
 
   // Rendu par lecture : un segment de poses sur une même cle est rendu quand
   // une de ses affectations réaffecte un chemin lu AVANT la première pose du
@@ -404,13 +407,21 @@ export const verdict = (sites, appartient) => {
 
   // Une restauration dans un `afterEach` / `afterAll` rend la cle, même
   // écrite avant la pose dans le fichier : c'est son exécution qui compte.
+  // La lecture réaffectée doit toutefois précéder la PREMIÈRE POSE non
+  // différée, pas seulement l'affectation différée : `X.prototype.p = spy`
+  // suivi de `const original = X.prototype.p` capture l'espion, et le
+  // « rendre » différé le repose pour tout le reste du processus.
   const clesDifferees = new Set();
   sites.forEach((site, index) => {
     if (site.kind !== 'assign' || !site.differe || !site.rhsChemin) return;
     const cle = `${site.target}.${site.property}`;
+    const premierePose = sites.findIndex(
+      (s) => s.kind === 'assign' && !s.differe && `${s.target}.${s.property}` === cle,
+    );
+    const borne = premierePose === -1 ? index : premierePose;
     if (
       sites.some(
-        (s, i) => i < index && s.kind === 'read' && `${s.target}.${s.property}` === cle && s.chemin === site.rhsChemin,
+        (s, i) => i < borne && s.kind === 'read' && `${s.target}.${s.property}` === cle && s.chemin === site.rhsChemin,
       )
     ) {
       clesDifferees.add(cle);
@@ -461,12 +472,12 @@ export const verdict = (sites, appartient) => {
     // Une propriété PROPRE posée par affectation brute se rend comme un
     // `define` : descripteur capturé, ou lecture capturée avant la pose puis
     // réaffectée. Un `delete` ne la rend pas : la supprimer n'est pas la rendre.
-    if (site.kind === 'assign' && propre && !captures.has(cle) && !rendusParLecture.has(index) && !clesDifferees.has(cle)) {
+    if (site.kind === 'assign' && propre && !captureAvant(cle, index) && !rendusParLecture.has(index) && !clesDifferees.has(cle)) {
       manquements.push({
         regle: 'non-rendu',
         line: site.line,
         quoi: cle,
-        pourquoi: `le descripteur d'origine de \`${site.property}\` n'est jamais capturé (\`Object.getOwnPropertyDescriptor\`) et aucune lecture capturée avant la pose n'est réaffectée : l'espion reste posé pour tout le reste du processus.`,
+        pourquoi: `le descripteur d'origine de \`${site.property}\` n'est pas capturé avant la pose (\`Object.getOwnPropertyDescriptor\`) et aucune lecture capturée avant la pose n'est réaffectée : l'espion reste posé pour tout le reste du processus.`,
       });
     }
 
@@ -479,14 +490,14 @@ export const verdict = (sites, appartient) => {
           pourquoi: `accesseur sans mutateur : en mode strict, toute affectation à \`${site.property}\` LÈVE dans les fichiers suivants, ce qui casse leur rendu.`,
         });
       }
-      const rendu = propre ? captures.has(cle) : rendus.has(cle);
+      const rendu = propre ? captureAvant(cle, index) : rendus.has(cle);
       if (!rendu) {
         manquements.push({
           regle: 'non-rendu',
           line: site.line,
           quoi: cle,
           pourquoi: propre
-            ? `le descripteur d'origine de \`${site.property}\` n'est jamais capturé (\`Object.getOwnPropertyDescriptor\`), donc jamais rendu.`
+            ? `le descripteur d'origine de \`${site.property}\` n'est pas capturé avant la pose (\`Object.getOwnPropertyDescriptor\`), donc jamais rendu.`
             : `\`${site.property}\` n'est qu'héritée ici : la seule façon de la rendre est \`Reflect.deleteProperty\`, qui n'apparaît pas.`,
         });
       }
@@ -609,6 +620,14 @@ const selfTest = (ts) => {
     'une lecture capturée APRÈS la pose ne rend rien.',
   );
   verifier(
+    regles('Element.prototype.animate = spy;\nconst avant = Object.getOwnPropertyDescriptor(Element.prototype, \'animate\');').includes('non-rendu'),
+    'une capture du descripteur APRÈS la pose capture l’espion, pas l’original : rien attendu en vert.',
+  );
+  verifier(
+    regles('Object.defineProperty(HTMLElement.prototype, \'offsetHeight\', { configurable: true, get() { return 10; }, set() {} });\nconst avant = Object.getOwnPropertyDescriptor(HTMLElement.prototype, \'offsetHeight\');') === 'non-rendu',
+    'une capture du descripteur APRÈS un `defineProperty` propre ne le rend pas.',
+  );
+  verifier(
     regles('const original = Element.prototype.animate;\nElement.prototype.animate = spy;\nElement.prototype.animate = original;\nElement.prototype.animate = autreEspion;') === 'non-rendu',
     'une seconde pose après un retour, sans nouveau retour, doit rougir.',
   );
@@ -619,6 +638,18 @@ const selfTest = (ts) => {
   verifier(
     regles('const original = Element.prototype.animate;\nafterEach(() => { Element.prototype.animate = original; });\nElement.prototype.animate = spy;') === '',
     'restauration dans un `afterEach` écrit avant la pose : rien attendu (exécution différée).',
+  );
+  verifier(
+    regles('afterEach(() => { Element.prototype.animate = original; });\nconst original = Element.prototype.animate;\nElement.prototype.animate = spy;') === '',
+    'restauration différée définie avant la lecture, lecture avant la pose : rien attendu.',
+  );
+  verifier(
+    regles('Element.prototype.animate = spy;\nconst original = Element.prototype.animate;\nafterEach(() => { Element.prototype.animate = original; });').includes('non-rendu'),
+    'une lecture différée prise APRÈS la première pose capture l’espion : le `afterEach` ne rend rien.',
+  );
+  verifier(
+    regles('Element.prototype.animate = spy;\nafterEach(() => { Element.prototype.animate = original; });\nconst original = Element.prototype.animate;').includes('non-rendu'),
+    'une lecture prise après la pose, même si le `afterEach` est défini avant elle, capture l’espion.',
   );
 
   // 4. L'ACCESSEUR SANS MUTATEUR, et le non-rendu, sont deux manquements distincts.
@@ -692,7 +723,7 @@ const selfTest = (ts) => {
     for (const echec of echecs) console.error(`AVEUGLE : ${echec}`);
     return 1;
   }
-  console.log('self-test : 43/43 vérifications passées (ombre, alias local, accesseur nu, non-rendu, propriété propre jamais rendue, pas-de-deux par lecture, `rendre` jeté, classe introuvable, lecture AST).');
+  console.log('self-test : 48/48 vérifications passées (ombre, alias local, accesseur nu, non-rendu, propriété propre jamais rendue, pas-de-deux par lecture, capture et lecture différée avant la première pose, `rendre` jeté, classe introuvable, lecture AST).');
   return 0;
 };
 
