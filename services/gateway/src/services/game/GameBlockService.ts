@@ -22,7 +22,8 @@ import { GameBlockExtrasService } from './GameBlockExtrasService';
 import type { PersonalMissionService } from './PersonalMissionService';
 import { GloryService, gloryTotalFromLedger } from './GloryService';
 import { MythicSeatService } from './MythicSeatService';
-import { chestRewardOf, toGameMission, type MissionService } from './MissionService';
+import { LEAGUE_FACTS_SELECT, leagueFactsOf } from './LeagueAccess';
+import { USER_GAME_SELECT, chestRewardOf, toGameMission, type MissionService } from './MissionService';
 import { countMissionsDone } from './LevelStepFacts';
 import { starFragmentsOf } from './StarFragments';
 import { SPARKS_USER_SELECT, levelSparksOf, sparksOf } from './SparksFacts';
@@ -33,7 +34,16 @@ const log = enhancedLogger.child({ module: 'GameBlockService' });
 
 export const GUIDE_SEEN_MAX = 200;
 
-const GAME_USER_SELECT = { ...FLAME_USER_SELECT, ...SPARKS_USER_SELECT, prestige: true, prestigeLevelRecords: true, guideSeen: true } as const;
+/** La ligne du compte se lit UNE fois par bloc (#26477) : les missions, la ligue, le duo et la saison reçoivent celle-ci. */
+const GAME_USER_SELECT = {
+  ...FLAME_USER_SELECT,
+  ...SPARKS_USER_SELECT,
+  ...USER_GAME_SELECT,
+  ...LEAGUE_FACTS_SELECT,
+  prestige: true,
+  prestigeLevelRecords: true,
+  guideSeen: true,
+} as const;
 
 export type AxisRow = { readonly axisKey: string; readonly count: number; readonly points: number };
 
@@ -126,18 +136,18 @@ export class GameBlockService {
       // Les fragments d'étoile collectés (#10011) : un appoint — une lecture qui tombe ne retient pas le bloc.
       starFragmentsOf(this.prisma, userId).catch(() => undefined),
     ]);
-    const day = await this.deps.missions.ensureToday(userId, now);
+    const day = await this.deps.missions.ensureToday(userId, now, user);
+    const gameDay = await this.deps.missions.gameDay(userId, day.dayKey);
     // Le cours de la prime du coffre, figé au début du jour de jeu et gravé à cette lecture (#10219). Un appoint :
     // une lecture qui tombe rend le cours d'avant (`mintedLifetime`), jamais le bloc entier.
     // Gravé seulement quand le jour a ses missions (un compte verrouillé n'a pas de coffre à annoncer).
     const chestMintBase =
       day.rows.length === 0
         ? null
-        : await this.deps.missions.chestPriceBase?.({ userId, now, dayKey: day.dayKey }).catch((error: unknown) => {
+        : await this.deps.missions.chestPriceBase?.({ userId, now, dayKey: day.dayKey, day: gameDay }).catch((error: unknown) => {
             log.warn('chest price base unavailable, bonus served at the current price', { userId, error: error instanceof Error ? error.message : String(error) });
             return null;
           });
-    const gameDay = await this.deps.missions.gameDay(userId, day.dayKey);
     // Un tirage personnel qui échoue ne retient pas le bloc : la mission personnelle est un APPOINT.
     const personal = await this.deps.personal?.ensure(userId, now, day).catch((error: unknown) => {
       log.warn('personal mission unavailable, block served without it', { userId, error: error instanceof Error ? error.message : String(error) });
@@ -233,6 +243,7 @@ export class GameBlockService {
       flameDays: facts.streak,
       balance: totals.balance,
       timezone: user?.timezone ?? null,
+      leagueFacts: leagueFactsOf(user, now),
       now,
     });
 
