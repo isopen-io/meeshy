@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { incrementPostCounters, writePostCounters } from './postCounters';
-import { readServableToAnonymous, type AnonymousPostBatchPrisma } from '../../routes/posts/anonymousPostGate';
+import { readServableToAnonymous, type AnonymousPostBatchPrisma } from './anonymousPostGate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { errorIdentity } from '../../utils/error-identity';
 import { isExitOfCountedOpen, noteCountedOpen, sharedViewOpenLedger, type ViewOpenLedger } from './viewOpenLedger';

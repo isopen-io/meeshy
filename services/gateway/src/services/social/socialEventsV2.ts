@@ -5,7 +5,7 @@ import {
   type SocialEventTargetRef,
 } from '@meeshy/shared/types/social-events-v2';
 import { filterConsumablePostIds } from '../../routes/posts/postConsumptionGate';
-import { readServableToAnonymous } from '../../routes/posts/anonymousPostGate';
+import { readServableToAnonymous } from '../posts/anonymousPostGate';
 import type { V2EventRead } from '../../routes/social/eventsEnvelope';
 import type { ParsedSocialEventsContext, SocialEventV2Parsed } from '../../routes/social/eventsV2Schemas';
 import {
