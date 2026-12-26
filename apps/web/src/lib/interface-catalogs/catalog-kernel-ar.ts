@@ -125,6 +125,7 @@ const arKernel = {
   'kernel.bookmark.unreachable': 'تعذّر التحميل',
   'kernel.bookmark.signedOut': 'سجّل الدخول من جديد لرؤيته',
   'kernel.kept.already': 'موجود بالفعل في Kernel',
+  'kernel.keep.already.count': 'موجود بالفعل في Kernel: {0}',
   'kernel.kept.newer': 'حدّث Meeshy لقراءتها',
   'kernel.kept.unreadable': 'رسالة غير مقروءة',
   'kernel.kept.delete.question': 'هل تريد حذف هذه الرسالة نهائيًا من Kernel؟ لا يمكن استرجاعها.',

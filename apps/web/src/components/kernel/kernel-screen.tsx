@@ -5,16 +5,18 @@ import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelText } from '@/lib/i18n-kernel';
 import { deviceFile } from '@/lib/kernel/device-file';
+import type { KernelAddingEnd } from '@/lib/kernel/kernel-adding';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { canGoBack } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
+import { showFeedbackPill } from '@/lib/view/feedback-pill';
 
 import { KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { KernelHome, type KernelLanding } from './kernel-home';
-import { HeaderButton, INK, KernelTextProvider } from './kernel-parts';
+import { HeaderButton, INK, KernelTextProvider, keptPhrase } from './kernel-parts';
 import { KernelSettings, type SettingsPage } from './kernel-settings';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 
@@ -79,13 +81,26 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
 
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
+    const given: KernelIncoming[] = [];
     for (const file of files) {
       const incoming = await readFile(file);
       const { category } = incoming;
       if (!isHere.current) return incoming.release();
       session.adding.add([incoming], owner);
+      given.push(incoming);
       setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
     }
+    // Un élément neuf paraît dans son dossier ; un fichier déjà là n'y change rien, il faut donc le dire.
+    const ended = (end: KernelAddingEnd): readonly KernelIncoming[] => given.filter((incoming) => session.adding.endOf(incoming) === end);
+    let hasLeft = false;
+    // Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus.
+    const stopWatching = vault.store.subscribe(({ phase: { kind } }) => (hasLeft ||= kind !== 'open' && ended('already').length > 0));
+    await session.adding.over(given);
+    stopWatching();
+    const already = ended('already').length;
+    if (already === 0 || hasLeft || !isHere.current) return;
+    const kept = ended('kept').map(({ category }) => category);
+    showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
   };
 
   const back = (): void => {

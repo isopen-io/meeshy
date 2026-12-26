@@ -100,7 +100,9 @@ export const unwrapItemKey = (wrapped: string, categoryKey: Bytes, clientItemId:
 
 export const sealManifest = (manifest: KernelManifest, dek: Bytes): Promise<string> => sealText(utf8(encodeManifest(manifest)), dek, 'manifest:v1');
 
-export const openManifestText = async (sealed: string, dek: Bytes): Promise<string> => new TextDecoder().decode(await openText(sealed, dek, 'manifest:v1'));
+/** Strict (#26489) : un octet remplacé en silence donnerait un objet à une ligne que l'iPhone n'ouvre pas. */
+export const openManifestText = async (sealed: string, dek: Bytes): Promise<string> =>
+  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await openText(sealed, dek, 'manifest:v1'));
 
 export async function openManifest(sealed: string, dek: Bytes): Promise<KernelManifest> {
   const manifest = decodeManifest(await openManifestText(sealed, dek));

@@ -50,11 +50,13 @@ export function KernelKeepSheet(props: KernelKeepSheetProps) {
   );
 }
 
-function Kept({ total, name, said, onClose, onOpenKernel }: Pick<KernelKeepSheetProps, 'onClose' | 'onOpenKernel'> & { readonly total: number; readonly name: string | undefined; readonly said: string }) {
+/** `name` : le premier élément du lot, dit s'il est seul. `already` : combien étaient déjà là. */
+function Kept({ kept, already, name, onClose, onOpenKernel }: Pick<KernelKeepSheetProps, 'onClose' | 'onOpenKernel'> & { readonly kept: readonly KernelFolder[]; readonly already: number; readonly name: string | undefined }) {
   const text = useKernelText();
+  const [said, others] = keptText(text, kept, already);
   return (
     <div role="status" className="px-4 pb-4">
-      <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={said} body={total > 1 ? undefined : name}>
+      <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={said} body={kept.length + already > 1 ? others : name}>
         <ActionButton onClick={onClose} data={{ 'data-kernel-action': 'keep-close' }}>
           {text.say('kernel.close')}
         </ActionButton>
@@ -91,12 +93,11 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   const isReadable = useStore(vault.store, () => incoming !== null && vault.mayKeep(incoming.category));
   useEffect(() => run.allow(threshold.isOpen), [run, threshold.isOpen]);
   const left = run.left();
-  const total = kept.length + left.length;
-  const last = kept.at(-1);
+  const done = kept.length + already;
   // Un autre lot envoie déjà tout ceci, ou l'a gardé : rien à montrer deux fois.
-  const isEmpty = left.length === 0 && last === undefined;
+  const isEmpty = left.length === 0 && done === 0;
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
-  if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} said={keptText(text, { total, last, already })} onClose={onClose} onOpenKernel={onOpenKernel} />;
+  if (left.length === 0) return isEmpty ? null : <Kept kept={kept} already={already} name={items[0]?.name} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
     <div className="kernel-keep px-4 pb-2" style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">
@@ -123,7 +124,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
           }}
         </KernelThreshold>
       </div>
-      <KernelKeepList items={left} incoming={incoming} kept={kept.length} summaryId={summaryId} />
+      <KernelKeepList items={left} incoming={incoming} kept={done} summaryId={summaryId} />
     </div>
   );
 }

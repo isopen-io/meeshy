@@ -1,4 +1,5 @@
-import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, paddedKeptContentSize } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, KERNEL_LIMITS, kernelPartCount, paddedKeptContentSize } from '@meeshy/shared/types/kernel-kept';
+import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
 
 import { bytesOf, wipe, type Bytes } from './bytes';
 import { newClientItemId, randomKey } from './kernel-crypto';
@@ -92,3 +93,26 @@ export const manifestOf = ({ name, mimeType, source, width, height, durationMs, 
   ...(origin === undefined ? {} : { source: origin }),
   ...(link === undefined ? {} : { kept: draftOf(link, addedAtMs) }),
 });
+
+/** Un contenu ne change pas : deux fois le même `Blob` ne se relit pas. */
+const digested = new WeakMap<Blob, string>();
+
+/** L'empreinte d'un contenu, part après part : la mémoire reste bornée à une part. `check` arrête entre deux. */
+export async function contentDigestOf(source: Blob, check: () => void = () => undefined): Promise<string> {
+  const known = digested.get(source);
+  if (known !== undefined) return known;
+  const digests: Uint8Array[] = [];
+  for (let part = 0; part < kernelPartCount(source.size); part += 1) {
+    check();
+    const start = part * KERNEL_LIMITS.plainPartBytes;
+    const plain = new Uint8Array(await source.slice(start, start + KERNEL_LIMITS.plainPartBytes).arrayBuffer());
+    try {
+      digests.push(await kernelPartDigest(plain));
+    } finally {
+      wipe(plain);
+    }
+  }
+  const digest = await kernelContentDigest(digests);
+  digested.set(source, digest);
+  return digest;
+}

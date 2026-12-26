@@ -23,8 +23,8 @@ export type KernelKeepItem = {
 
 export type KernelKeepProgress = {
   readonly kept: readonly KernelFolder[];
-  /** Le dernier était déjà dans le Kernel : rien n'en a été gardé de plus. */
-  readonly already: boolean;
+  /** Combien étaient déjà dans le Kernel : rien n'en a été gardé de plus. */
+  readonly already: number;
   /** Ce qui est en clair maintenant : un seul média à la fois. */
   readonly incoming: KernelIncoming | null;
   readonly problem: KernelProblem | null;
@@ -34,7 +34,7 @@ export type KernelKeepProgress = {
 export type KernelKeepEnd = {
   readonly reason: 'kept' | 'locked' | 'needs-code' | KernelProblem;
   readonly kept: readonly KernelFolder[];
-  readonly already?: boolean;
+  readonly already?: number;
   readonly rest: readonly KernelKeepItem[];
 };
 
@@ -63,7 +63,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
   readonly keptBefore?: readonly KernelFolder[];
   readonly onEnd: (end: KernelKeepEnd) => void;
 }): KernelKeepRun {
-  const store = createStore<KernelKeepProgress>(() => ({ kept: keptBefore, already: false, incoming: null, problem: null }));
+  const store = createStore<KernelKeepProgress>(() => ({ kept: keptBefore, already: 0, incoming: null, problem: null }));
   const claim = session.leftover.claim(items);
   const isDropped = ({ id }: KernelKeepItem): boolean => claim.signal(id).aborted;
   const done = new Set<string>();
@@ -118,14 +118,14 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     letGo(incoming, handed);
     claim.end();
     exit();
-    if (isAlone && isMine && kept.length + rest.length > 0) onEnd({ reason, kept, already, rest });
+    if (isAlone && isMine && kept.length + already + rest.length > 0) onEnd({ reason, kept, already, rest });
   };
 
   /** Relu à chaque changement ; rien n'attend une durée. */
   const step = (): void => {
     if (life.signal.aborted) return;
     if (session.account() !== owner) return end('locked');
-    const { incoming, problem, kept } = store.getState();
+    const { incoming, problem, kept, already } = store.getState();
     if (current !== null && isDropped(current)) {
       const wasHanded = handed;
       current = null;
@@ -138,6 +138,8 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     const [item] = left();
     if (item === undefined) return isAlone ? end('kept') : undefined;
     if (isAlone && !isOpen()) return end('locked');
+    // Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus.
+    if (already > 0 && !isOpen()) return store.setState({ already: 0 });
     if (problem !== null) return isAlone ? end(problem) : undefined;
     if (incoming === null) {
       if (!reading) read(item);
@@ -157,7 +159,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     done.add(item.id);
     session.leftover.settle(item.id);
     void refreshOpen();
-    store.setState({ kept: [...kept, incoming.category], already: adding.wasThere(incoming), incoming: null });
+    store.setState({ ...(adding.endOf(incoming) === 'already' ? { already: already + 1 } : { kept: [...kept, incoming.category] }), incoming: null });
     claim.end([item.id]);
     return step();
   };
@@ -182,11 +184,11 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
       store.setState({ problem: null });
     },
     detach() {
-      const { incoming, problem, kept } = store.getState();
+      const { incoming, problem, kept, already } = store.getState();
       const remains = left();
       const isGoing = remains.length > 0 && isAllowed && isOpen() && problem === null && (incoming === null || handed || isReadable(incoming));
       // Rien n'était en route : la fermer est un refus, sauf s'il faut dire ce qui manque : un lot entamé, un élément que le reliquat tient.
-      isAlone = isGoing || (remains.length > 0 && (kept.length > 0 || session.leftover.among(remains.map(({ id }) => id)).length > 0));
+      isAlone = isGoing || (remains.length > 0 && (kept.length + already > 0 || session.leftover.among(remains.map(({ id }) => id)).length > 0));
       if (isGoing) return step();
       // Personne n'est « sorti du Kernel » sans y être entré : il manquait le code.
       return end(isOpen() || !hasOpened ? (problem ?? 'needs-code') : 'locked');

@@ -31,7 +31,7 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-const photo = (name = 'plage.jpg'): KernelIncoming => secretFile({ name, mimeType: 'image/jpeg', text: 'sable' });
+const photo = (name = 'plage.jpg', text = name): KernelIncoming => secretFile({ name, mimeType: 'image/jpeg', text });
 const itemOf = (read: KernelKeepItem['read'], id = 'm1'): KernelKeepItem => ({ id, name: 'plage.jpg', category: 'IMAGE', read });
 
 /** Un navigateur qui a déjà ouvert son coffre une fois, refermé ; et ce que la porte répond. */
@@ -86,6 +86,48 @@ describe('garder sans code (#25160)', () => {
     expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['IMAGE', 'IMAGE'], rest: [] });
     expect([...d.bench.gateway.items.values()].map(({ state }) => state)).toEqual(['DEPOSITED', 'DEPOSITED']);
     expect(d.watchers.size).toBe(0);
+  });
+
+  test('un jumeau dans le même lot ne part qu’une fois, et la fin dit « Gardé » sans compter (#26489)', async () => {
+    const d = await door();
+    const twin = photo('copie.jpg', 'sable');
+    const other = secretFile({ name: 'sable.pdf', mimeType: 'application/pdf', text: 'sable' });
+    await d.keep([itemOf(async () => photo('plage.jpg', 'sable')), itemOf(async () => twin, 'm2'), itemOf(async () => other, 'm3')]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['IMAGE', 'DOCUMENT'], rest: [] });
+    expect([d.bench.gateway.items.size, twin.itemKey(), d.leftover.underWay.getState().size, d.leftover.store.getState()]).toEqual([2, null, 0, []]);
+  });
+
+  test('déjà dans le Kernel ou non, l’ajout sans code demande les mêmes choses et dit la même : il ne cherche rien (#26489)', async () => {
+    const d = await door();
+    const askedFor = async (file: KernelIncoming, times: number): Promise<readonly string[]> => {
+      const from = d.bench.gateway.seen.length;
+      await d.keep([itemOf(async () => file)]);
+      await until('gardé', () => d.seen.ends.length === times);
+      await settle(20);
+      return d.bench.gateway.paths().slice(from).map((path) => path.replace(/[0-9a-f-]{16,}|item-\d+|\/\d+/gi, '/#'));
+    };
+    const unknown = await askedFor(photo('plage.jpg', 'sable'), 1);
+    const known = await askedFor(photo('plage.jpg', 'sable'), 2);
+    expect(known).toEqual(unknown);
+    expect(d.seen.ends[1]).toEqual(d.seen.ends[0]!);
+    expect(d.bench.gateway.items.size).toBe(2);
+  });
+
+  test('deux liens d’un même lot ne sont pas des jumeaux (#26489)', async () => {
+    const d = await door();
+    const vault = d.browser.open();
+    await vault.unlock(CODE);
+    await vault.library.add(kernelLink({ kind: 'community', id: 'c1' }, 'Photographes'));
+    await settled(vault);
+    await vault.leave();
+    const linkItem = (id: string): KernelKeepItem => {
+      const target = { kind: 'post', id, type: 'POST' } as const;
+      return { id: `link:post:${id}`, name: id, category: 'KEPT', link: target, read: async () => kernelLink(target, id) };
+    };
+    expect(await d.keep([linkItem('p1'), linkItem('p2')])).toBe(true);
+    await until('gardés', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.kept, d.bench.gateway.items.size]).toEqual([['KEPT', 'KEPT'], 3]);
   });
 
   test('la passerelle ne l’annonce pas : le code, sans rien lire ni demander', async () => {

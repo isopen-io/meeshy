@@ -12,6 +12,9 @@ export type KernelAdding = {
   readonly state: { readonly kind: 'waiting' } | { readonly kind: 'sending'; readonly fraction: number } | { readonly kind: 'failed'; readonly problem: KernelProblem };
 };
 
+/** `already` : le même objet était déjà dans le Kernel, rien n'en a été gardé de plus. */
+export type KernelAddingEnd = 'kept' | 'already';
+
 /**
  * Ce qu'on a choisi de garder et qui ne l'est pas encore. La file survit au verrouillage — sur un téléphone, choisir un
  * fichier masque l'onglet, donc referme le coffre — et ne tient que des références à des fichiers de l'appareil, jamais un
@@ -22,7 +25,7 @@ export type KernelAdding = {
 export function createKernelAdding(vault: () => KernelVault | null, identity: () => string | null, onKept: (incoming: KernelIncoming) => void = () => undefined) {
   const store: StoreApi<readonly KernelAdding[]> = createStore<readonly KernelAdding[]>(() => []);
   let running = false;
-  const alreadyThere = new WeakSet<KernelIncoming>();
+  const ends = new WeakMap<KernelIncoming, KernelAddingEnd>();
   let sending: { readonly id: string; readonly stop: AbortController } | null = null;
 
   const update = (id: string, state: KernelAdding['state']): void =>
@@ -56,7 +59,7 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
         const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }), stop.signal);
         sending = null;
         if (outcome.kept) {
-          if (outcome.already === true) alreadyThere.add(next.incoming);
+          ends.set(next.incoming, outcome.already === true ? 'already' : 'kept');
           drop(({ incoming }) => incoming.clientItemId !== id);
           onKept(next.incoming);
         } else update(id, outcome.problem === 'locked' || outcome.problem === 'category-closed' ? { kind: 'waiting' } : { kind: 'failed', problem: outcome.problem });
@@ -69,8 +72,19 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
   return {
     store,
     run,
-    /** Ce lien était déjà dans le Kernel : rien n'en a été gardé de plus. */
-    wasThere: (incoming: KernelIncoming): boolean => alreadyThere.has(incoming),
+    /** Comment il est sorti de la file ; `undefined` : il y est encore, ou il a été écarté. */
+    endOf: (incoming: KernelIncoming): KernelAddingEnd | undefined => ends.get(incoming),
+    /** Aucun d'eux n'attend ni ne part plus : rangé, écarté, ou en échec et l'écran le dit. */
+    over: (incoming: readonly KernelIncoming[]): Promise<void> =>
+      new Promise((resolve) => {
+        const isOver = (): boolean => !store.getState().some((adding) => adding.state.kind !== 'failed' && incoming.includes(adding.incoming));
+        if (isOver()) return resolve();
+        const stop = store.subscribe(() => {
+          if (!isOver()) return;
+          stop();
+          resolve();
+        });
+      }),
     /** `owner` : le compte au moment du GESTE. Lire ou télécharger prend du temps ; un compte changé entre-temps ne reçoit rien. */
     add(incoming: readonly KernelIncoming[], owner: string | null): void {
       if (owner === null || owner !== identity()) return incoming.forEach((entry) => entry.release());
