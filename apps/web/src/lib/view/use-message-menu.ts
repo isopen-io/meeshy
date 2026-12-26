@@ -17,7 +17,6 @@ import { conversationEncrypted } from '@/lib/send/share-entry';
 import { apiDeps } from '@/lib/api/deps';
 import type { DataSource } from '@/lib/api/config';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
-import { translationChoiceStore } from '@/lib/translation/choices';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { reactionStore } from '@/lib/api/reaction-store';
 import type { Message } from '@/lib/api/types';
@@ -63,6 +62,7 @@ import { copyPlainText } from './copy-text';
 import { isMineOf } from './message';
 import { mapsUrlOf, stickerOf } from './message-body';
 import { editOffered } from './message-edit';
+import { useDisplayLanguageOf } from './use-display-language-of';
 import { useDoubleTap, type DoubleTap } from './use-double-tap';
 import { SELECTION_CAP, copyTextOf, orderedIds, selectionReducer, type SelectionState } from './selection';
 import { useMessageDelete } from './use-message-delete';
@@ -228,7 +228,6 @@ export function useMessageMenu(params: {
   );
 
   const [menuTarget, setMenuTarget] = useState<MessageMenuTargetState | null>(null);
-  const displayLanguages = useStore(translationChoiceStore, (state) => state.byContent);
   const [selection, setSelection] = useState<SelectionState | null>(null);
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [reactionSheetFor, setReactionSheetFor] = useState<string | null>(null);
@@ -237,6 +236,7 @@ export function useMessageMenu(params: {
   const mine = useStore(reactionStore, (s) => s.mine);
 
   const messageOf = useCallback((id: string) => messages.find((m) => m.id === id), [messages]);
+  const displayLanguageOf = useDisplayLanguageOf(messageOf);
   /**
    * RÉPONDRE À CE MESSAGE EST-IL POSSIBLE D'ICI ? (#11372) — le droit d'écrire
    * et un envoi que le web sait faire (`webRepliesToMessage` : jamais en bout en
@@ -317,13 +317,13 @@ export function useMessageMenu(params: {
       return served({
         // `prismFor` (`api/prism.ts`) — SITE UNIQUE de l'insertion au rang 0
         // depuis la revue #5805 ; ce ternaire en était la troisième copie.
-        preferredLanguages: prismFor({ readerLanguages: shownLanguages, displayLanguage: displayLanguages.get(messageId) }),
+        preferredLanguages: prismFor({ readerLanguages: shownLanguages, displayLanguage: displayLanguageOf(messageId) }),
         originalLanguage: message.originalLanguage,
         translations: message.translations,
         original: message.content,
       });
     },
-    [messageOf, displayLanguages, shownLanguages],
+    [messageOf, displayLanguageOf, shownLanguages],
   );
   /** Le sticker qu'on peut construire de ce message (#22985) — jamais dans une conversation chiffrée de bout en bout. */
   const buildSubjectOf = useCallback(
@@ -946,7 +946,7 @@ export function useMessageMenu(params: {
     onMenuAction,
     onPieceChange,
     onPieceAction,
-    displayLanguageOf: (id: string) => displayLanguages.get(id),
+    displayLanguageOf,
     myReactionsOf: (id: string) => mine[id],
     selection,
     onRowTap,

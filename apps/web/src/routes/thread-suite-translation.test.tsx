@@ -2,12 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Virtualizer } from '@tanstack/react-virtual';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
-import { useStore } from 'zustand/react';
 
 import type { TranslationFailureCode, TranslationRequest } from '@meeshy/shared/types/translation-request';
 
 import { message, translation } from '@/lib/api/fixtures-base';
 import { apiDeps } from '@/lib/api/deps';
+import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
+import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { Viewer } from '@/lib/api/viewer';
@@ -17,12 +18,15 @@ import { useThreadStickerDuos } from '@/lib/stickers/use-sticker-duos';
 import { chooseContentLanguage, clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { closeTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
+import { displayPrism } from '@/lib/view/display-prism';
 import { MessageTranslationContext } from '@/lib/view/message-translation';
+import { useDisplayLanguageOf } from '@/lib/view/use-display-language-of';
 import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { stubOnline } from '@/test-support/navigator-online';
 
 import { ThreadModes } from './thread-modes';
 
@@ -55,6 +59,7 @@ afterEach(async () => {
   await mounter.unmountAll();
   restore.forEach((undo) => undo());
   closeTranslationSheet();
+  appQueryClient.removeQueries({ queryKey: APP_PREFERENCES_QUERY_KEY });
   sessionStore.setState({ session: realSession });
   translationRequestStore.bind(null);
 });
@@ -86,7 +91,6 @@ const failedOf = (id: string, failure: TranslationFailureCode = 'timeout'): Tran
 const CONVERSATION = { id: 'c-a', type: 'group', encryptionMode: null } as unknown as Conversation;
 const VIEWER = { id: 'u-me', username: 'moi', displayName: 'Vous' } as unknown as Viewer;
 const SCENE = { elected: null, noteProgrammaticScroll: () => {} } as unknown as ThreadScene;
-const NOTHING_SHOWN: readonly string[] = [];
 const virtualizerOf = (count: number) =>
   ({
     getTotalSize: () => count * 88,
@@ -99,7 +103,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
     const open = async (messages: readonly Message[], hasAccount = true) => {
       function Thread() {
         const translation = useThreadTranslation({ conversationId: 'c-a', conversation: CONVERSATION, messages, viewerId: 'u-me', hasAccount, probe: async () => 'unavailable' });
-        const chosen = useStore(translationChoiceStore, (state) => state.byContent);
+        const displayLanguageOf = useDisplayLanguageOf((id) => messages.find((message) => message.id === id));
         const { placed } = useThreadStickerDuos({ messages, translationOf: translation.translationOf, interfaceLanguage: 'fr', readerLanguage: 'fr', viewerId: 'u-me' });
         return (
           <MessageTranslationContext.Provider value={translation.host}>
@@ -109,7 +113,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
               placed={placed}
               virtualizer={virtualizerOf(placed.length)}
               scene={SCENE}
-              readerLanguages={NOTHING_SHOWN}
+              readerLanguages={displayPrism(translation.host)}
               group
               highlightedId={null}
               expiredIds={new Set()}
@@ -118,7 +122,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
               unreadSeparatorMessageId={null}
               unreadCount={0}
               selection={null}
-              displayLanguageOf={(id) => chosen.get(id)}
+              displayLanguageOf={displayLanguageOf}
             />
           </MessageTranslationContext.Provider>
         );
@@ -140,7 +144,9 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
           await new Promise((resolve) => setTimeout(resolve, 5));
         });
       };
-      return { marks, tap, explore };
+      const textOf = (id: string) => host.querySelector(`[data-message="${id}"]`)?.textContent ?? '';
+      const rings = () => [...host.querySelectorAll('[data-kit-progress-ring]')].map((ring) => ring.getAttribute('data-form'));
+      return { marks, tap, explore, textOf, rings };
     };
     const receive = (...requests: readonly TranslationRequest[]) => act(() => requests.forEach((request) => translationRequestStore.receive(request)));
     const choose = (...choices: readonly (readonly [string, string])[]) => act(() => choices.forEach(([id, language]) => chooseContentLanguage(id, language)));
@@ -162,7 +168,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
       expect(marks()).toEqual([['m-2', 'Traduction en cours…']]);
     });
 
-    test('un membre non porteur a échoué : la marque le dit, et « Réessayer » ne relance que lui', async () => {
+    test('un membre non porteur a échoué : la marque le dit, « Réessayer » ne relance que lui et montre que c’est reparti', async () => {
       const { marks, tap } = await open([row('m-1', 1), row('m-2', 2, inFrench('m-2')), row('m-3', 3, inFrench('m-3'))]);
       choose(['m-1', 'fr'], ['m-3', 'fr']);
       receive(failedOf('m-1'));
@@ -170,7 +176,43 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
       await tap('m-3');
       expect(states()).toEqual({ 'm-1': 'pending' });
       expect(choices()).toEqual({ 'm-1': 'fr', 'm-3': 'fr' });
-      expect(marks()).toEqual([['m-3', 'Voir l’original']]);
+      expect(marks()).toEqual([['m-3', 'Traduction en cours…']]);
+    });
+
+    test('la demande d’un membre non porteur se dit avec son étape et sa mesure, qui avancent sous les yeux', async () => {
+      const { marks, tap, explore, rings } = await open([row('m-1', 1), row('m-2', 2, inFrench('m-2'))]);
+      const at = (second: number, over: Partial<TranslationRequest>) => requestOf('m-1', { updatedAt: new Date(AT + 3_600_000 + second * 1000).toISOString(), ...over });
+      choose(['m-1', 'fr'], ['m-2', 'fr']);
+      receive(at(0, {}));
+      expect([marks(), rings()]).toEqual([[['m-2', 'Traduction en cours…']], ['indeterminate']]);
+      receive(at(1, { stages: [{ kind: 'text', state: 'running', progress: 0.6 }] }));
+      expect(rings()).toEqual(['determinate']);
+      receive(at(2, { stages: [{ kind: 'text', state: 'ready' }, { kind: 'voice', state: 'running' }] }));
+      expect(marks()).toEqual([['m-2', 'Traduction de la voix…']]);
+      await tap('m-2');
+      expect(choices()).toEqual({ 'm-1': 'fr', 'm-2': 'fr' });
+      explore('m-2');
+      expect(translationSheetOpener.getState().target).toEqual({ contentId: 'm-1' });
+    });
+
+    test('hors ligne, la demande gardée d’un membre non porteur attend le réseau, avant tout échec', async () => {
+      restore = [...restore, stubOnline(false)];
+      const { marks } = await open([row('m-1', 1), row('m-2', 2), row('m-3', 3, inFrench('m-3'))]);
+      choose(['m-1', 'fr'], ['m-2', 'fr'], ['m-3', 'fr']);
+      receive(failedOf('m-2'));
+      act(() => translationRequestStore.begin({ target: { kind: 'message', id: 'm-1' }, language: 'fr', place: null, engine: 'meeshy', mayReachServer: true, now: Date.now() }));
+      expect(marks()).toEqual([['m-3', 'En attente du réseau']]);
+    });
+
+    test('mode automatique : après l’échec d’une autre langue, le texte et la marque reviennent au réglage', async () => {
+      appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
+      const { marks, textOf } = await open([row('m-1', 1, inFrench('m-1'))]);
+      expect([textOf('m-1').includes('Bonjour m-1'), marks()]).toEqual([true, [['m-1', 'Voir l’original']]]);
+      choose(['m-1', 'de']);
+      receive(requestOf('m-1', { targetLanguage: 'de' }));
+      expect([textOf('m-1').includes('Hola m-1'), marks()]).toEqual([true, [['m-1', 'Traduction en cours…']]]);
+      receive({ ...failedOf('m-1'), targetLanguage: 'de' });
+      expect([textOf('m-1').includes('Bonjour m-1'), marks()]).toEqual([true, [['m-1', 'Voir l’original']]]);
     });
 
     test('tenir la marque d’un échec ouvre la feuille du membre qui a échoué, où se lit la raison', async () => {

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { translationEntryKey } from '@meeshy/shared/utils/translation-request-ledger';
+
 import * as exportJobs from './scene-export-jobs';
 import { translationChoiceStore } from '@/lib/translation/choices';
+import { translationRequestStore } from '@/lib/translation/request-store';
 import { accountDisplayStore } from '@/lib/view/use-reader';
 
 import { exportedLanguagesOf, launchSceneExport, type SceneExportLaunchDeps, type SceneExportRunner } from './scene-export-launch';
@@ -116,5 +119,16 @@ describe('la version exportée est la version lue (#26318)', () => {
     translationChoiceStore.setState({ byContent: new Map([['p1', 'es']]) });
     expect(exportedLanguagesOf('post:p1')).toEqual(['es']);
     expect(exportedLanguagesOf('post:p2')).toEqual(['fr', 'en']);
+  });
+
+  test('une version dont la demande a échoué ne sort pas : ce qu’on lit est revenu au réglage (#26433)', () => {
+    accountDisplayStore.setState({ languages: ['fr', 'en'] });
+    translationChoiceStore.setState({ byContent: new Map([['p1', 'de']]) });
+    translationRequestStore.bind('u-moi');
+    translationRequestStore.begin({ target: { kind: 'post', id: 'p1' }, language: 'de', place: null, engine: 'meeshy', mayReachServer: true, now: 0 });
+    expect(exportedLanguagesOf('post:p1')).toEqual(['de']);
+    translationRequestStore.settle(translationEntryKey({ kind: 'post', id: 'p1' }, 'de'), { state: 'failed', failure: 'timeout' }, 1);
+    expect(exportedLanguagesOf('post:p1')).toEqual(['fr', 'en']);
+    translationRequestStore.bind(null);
   });
 });
