@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 1019,
+  "routeCount": 1023,
   "routes": [
     {
       "method": "DELETE",
@@ -4383,6 +4383,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/agent",
+      "module": "meAgentRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/me/call-availability",
       "module": "callAvailabilityMeRoutes",
       "mountPrefix": "/api/v1/me",
@@ -8354,6 +8368,20 @@
     },
     {
       "method": "PATCH",
+      "path": "/api/v1/me/agent/settings",
+      "module": "meAgentRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "PATCH",
       "path": "/api/v1/me/categories/:categoryId",
       "module": "meCategoriesRoutes",
       "mountPrefix": "/api/v1/me",
@@ -10877,6 +10905,20 @@
       "method": "POST",
       "path": "/api/v1/me/account/deletion",
       "module": "deleteAccountRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/agent/forget",
+      "module": "meAgentRoutes",
       "mountPrefix": "/api/v1/me",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
@@ -13479,6 +13521,20 @@
       "path": "/api/v1/lens/partners/me",
       "module": "lensPartnerRoutes",
       "mountPrefix": "/api/v1/lens",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/me/agent",
+      "module": "meAgentRoutes",
+      "mountPrefix": "/api/v1/me",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
         "S2",

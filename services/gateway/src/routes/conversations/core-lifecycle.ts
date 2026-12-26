@@ -75,6 +75,7 @@ import { ENCRYPTION_MODE_UNSUPPORTED_CODE } from '@meeshy/shared/utils/conversat
 import { E2EE_DIRECT_NOT_A_PAIR_MESSAGE, E2EE_ERROR_CODES, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE } from '@meeshy/shared/types/e2ee-directory';
 import { membersWithoutEndToEndDevice } from '../../services/e2ee/members-without-device';
 import { activeMembershipOf, COMMUNITY_NOT_FOUND, hiddenFromViewer } from '../communities/serialization';
+import { agentInvitationRefusal } from '../../services/official-agent/exclusions';
 import {
   composeConversationUpdate,
   broadcastConversationUpdated,
@@ -239,12 +240,8 @@ export function registerCreateConversationRoute(
         if (blocked) { await spend?.rendre(); throw createError(ErrorCode.USER_BLOCKED); }
 
         // Idempotence DM — une conversation directe entre deux users est
-        // UNIQUE. Sans ce check, chaque « Nouvelle conversation → Créer »
-        // fabriquait une DM de plus (2 DM identiques observées en prod le
-        // 2026-07-03 pendant les tests d'appel) : on rouvre l'existante
-        // (200) au lieu d'en créer une deuxième. Les archivées comptent —
-        // recréer la DM d'un contact archivé doit la ROUVRIR, pas la
-        // dupliquer. Groupes : jamais dédupliqués (même-membres légitime).
+        // UNIQUE : on rouvre l'existante (200) au lieu d'en créer une deuxième.
+        // Les archivées comptent. Groupes : jamais dédupliqués (même-membres légitime).
         //
         // #12966 — une paire a au plus UN tête-à-tête `e2ee` et au plus UN
         // que le serveur lit. Sans précision, le chiffré d'abord, puis le plus
@@ -365,8 +362,10 @@ export function registerCreateConversationRoute(
       const allUserIds = [userId, ...uniqueParticipantIds];
       const allUsers = await prisma.user.findMany({
         where: { id: { in: allUserIds } },
-        select: { id: true, displayName: true, username: true, avatar: true, ...RECIPIENT_LANG_SELECT }
+        select: { id: true, displayName: true, username: true, avatar: true, role: true, ...RECIPIENT_LANG_SELECT }
       });
+      const agentRefusal = agentInvitationRefusal({ type, accounts: allUsers });
+      if (agentRefusal) { await spend?.rendre(); return sendError(reply, agentRefusal.statusCode, agentRefusal.error, { code: agentRefusal.code }); }
       const userMap = new Map(allUsers.map(u => [u.id, u]));
       // #9711 — la langue de chaque fondateur, descendue de SON prisme ; une
       // ligne sans `language` prenait le défaut `"en"` du schéma.

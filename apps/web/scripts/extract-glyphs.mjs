@@ -553,13 +553,13 @@ emit({
  * seul `mask-happy` y vit) — l'avis d'arrivee (`person.badge.plus` cote iOS)
  * en a besoin et n'a pas d'autre domicile dans le chunk du fil.
  */
-const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus', 'smiley-plus'];
+const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus', 'smiley-plus', 'sparkle'];
 
 emit({
   ids: THREAD_STATES,
   output: join(HERE, '../src/components/glyphs-thread-states.ts'),
   constant: 'THREAD_STATES_GLYPHS',
-  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee, ajout d'une reaction — charge avec le chunk du fil, jamais dans le socle.",
+  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee, ajout d'une reaction, « Genere par IA » (#24282) — charge avec le chunk du fil, jamais dans le socle.",
 });
 
 /**

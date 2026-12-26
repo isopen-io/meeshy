@@ -15,6 +15,7 @@ export type SettingsStratum = 'life' | 'annex' | 'footer';
 export type SettingsBlockId =
   | 'account'
   | 'notifications'
+  | 'agent'
   | 'appearance'
   | 'voice'
   | 'media'
@@ -29,6 +30,7 @@ export type SettingsBlock = { readonly id: SettingsBlockId; readonly stratum: Se
 export const SETTINGS_BLOCKS: readonly SettingsBlock[] = [
   { id: 'account', stratum: 'life' },
   { id: 'notifications', stratum: 'life' },
+  { id: 'agent', stratum: 'life' },
   { id: 'appearance', stratum: 'life' },
   { id: 'voice', stratum: 'life' },
   { id: 'media', stratum: 'life' },

@@ -64,21 +64,21 @@ type Row = Record<string, unknown>;
  * n'apparie presque personne (#19799).
  */
 const USERS: Row[] = [
-  { id: ADMIN, isActive: true, blockedUserIds: [BLOCKED_BY_ADMIN] },
-  { id: MEMBER, isActive: true, blockedUserIds: [] },
-  { id: NEWCOMER, isActive: true, blockedUserIds: [] },
-  { id: DEACTIVATED_USER, isActive: false, deactivatedAt: new Date('2026-10-01'), blockedUserIds: [] },
-  { id: BLOCKS_ADMIN, isActive: true, blockedUserIds: [ADMIN] },
-  { id: BLOCKED_BY_ADMIN, isActive: true, blockedUserIds: [] },
+  { id: ADMIN, role: 'USER', isActive: true, blockedUserIds: [BLOCKED_BY_ADMIN] },
+  { id: MEMBER, role: 'USER', isActive: true, blockedUserIds: [] },
+  { id: NEWCOMER, role: 'USER', isActive: true, blockedUserIds: [] },
+  { id: DEACTIVATED_USER, role: 'USER', isActive: false, deactivatedAt: new Date('2026-10-01'), blockedUserIds: [] },
+  { id: BLOCKS_ADMIN, role: 'USER', isActive: true, blockedUserIds: [ADMIN] },
+  { id: BLOCKED_BY_ADMIN, role: 'USER', isActive: true, blockedUserIds: [] },
   // Suppression demandée par l'utilisateur (`routes/account-deletion.ts`) : `isActive: false` + `deletedAt`, SANS `deactivatedAt`.
-  { id: SELF_DELETED, isActive: false, deletedAt: new Date('2026-10-02'), blockedUserIds: [] },
-  { id: DEACTIVATED_STILL_ACTIVE, isActive: true, deactivatedAt: new Date('2026-10-03'), blockedUserIds: [] },
-  { id: DELETED_STILL_ACTIVE, isActive: true, deletedAt: new Date('2026-10-04'), blockedUserIds: [] },
-  { id: MINEUR_DECLARE, isActive: true, birthDate: new Date('2014-01-01'), blockedUserIds: [] },
+  { id: SELF_DELETED, role: 'USER', isActive: false, deletedAt: new Date('2026-10-02'), blockedUserIds: [] },
+  { id: DEACTIVATED_STILL_ACTIVE, role: 'USER', isActive: true, deactivatedAt: new Date('2026-10-03'), blockedUserIds: [] },
+  { id: DELETED_STILL_ACTIVE, role: 'USER', isActive: true, deletedAt: new Date('2026-10-04'), blockedUserIds: [] },
+  { id: MINEUR_DECLARE, role: 'USER', isActive: true, birthDate: new Date('2014-01-01'), blockedUserIds: [] },
   // Date ABSENTE : `declaredAgeClass` rend `unknown`, jamais `adult` — et ne rien
   // déclarer ne restreint rien. C'est le témoin qui empêche de lire le refus du
   // mineur comme « tout compte sans date majeure est refusé ».
-  { id: AGE_INCONNU, isActive: true, blockedUserIds: [] },
+  { id: AGE_INCONNU, role: 'USER', isActive: true, blockedUserIds: [] },
 ];
 
 function makePrisma() {
