@@ -34,13 +34,12 @@ public class KernelDepositPins(private val store: SecureStore) {
 
     /**
      * [pin] fait foi. Quand l'appareil refuse de l'écrire, ce n'est plus l'ancienne qui vaut, mais une stricte : aucune clé, le
-     * code exigé, tous les retraits dus. Elle ne vit alors qu'en mémoire, et chaque lecture retente de l'écrire.
+     * code exigé, tous les retraits dus. Elle ne vit alors qu'en mémoire, et chaque lecture retente de l'écrire. L'ancienne quitte
+     * l'appareil, pour ne pas revenir au prochain lancement, sauf si un retrait est dû : il ne vit que dans cet enregistrement.
      */
     private class AccountPins(private val store: SecureStore, private val account: String) : KernelDepositPinStore {
         /** Ce que l'appareil tient. */
-        private var written = store.get(KEY, account)
-            ?.let { stored -> runCatching { json.decodeFromString<KernelDepositPin>(stored) }.getOrNull() }
-            ?: KernelDepositPin()
+        private var written = stored()
         private var pin = written
         private var forgotten = false
 
@@ -57,10 +56,21 @@ public class KernelDepositPins(private val store: SecureStore) {
         }
 
         private fun save(next: KernelDepositPin) {
-            val isWritten = store.put(KEY, json.encodeToString(next), account)
-            if (isWritten) written = next
-            pin = if (isWritten) next else next.unwritten(held = written)
+            if (store.put(KEY, json.encodeToString(next), account)) {
+                written = next
+                pin = next
+                return
+            }
+            pin = next.unwritten(held = written)
+            if (pin.withdrawals.isEmpty() && written != KernelDepositPin()) {
+                store.remove(KEY, account)
+                written = stored()
+            }
         }
+
+        private fun stored(): KernelDepositPin = store.get(KEY, account)
+            ?.let { stored -> runCatching { json.decodeFromString<KernelDepositPin>(stored) }.getOrNull() }
+            ?: KernelDepositPin()
 
         @Synchronized
         fun forget() {

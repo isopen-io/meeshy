@@ -159,7 +159,6 @@ class KernelDepositPinsTest {
         val device = written()
         val pins = KernelDepositPins(device)
         pins.of("moi").update { it.owing(second) }
-        assertThat(KernelDepositPins(store).of("moi").read().keys).isNotEmpty()
 
         device.refuses = false
         val held = pins.of("moi").read()
@@ -169,6 +168,38 @@ class KernelDepositPinsTest {
         val writes = device.asked
         pins.of("moi").read()
         assertThat(device.asked).isEqualTo(writes)
+    }
+
+    @Test
+    fun `une ecriture refusee par l'appareil ne laisse pas l'ancienne epingle servir au prochain lancement`() {
+        KernelDepositPins(store).pin("moi", "IMAGE")
+
+        KernelDepositPins(Refusing(store)).pin("moi", "IMAGE", key = "autre")
+
+        assertThat(KernelDepositPins(store).of("moi").read()).isEqualTo(KernelDepositPin())
+    }
+
+    @Test
+    fun `le code exige a chaque ajout tient au prochain lancement, meme si l'appareil a refuse de l'ecrire`() {
+        KernelDepositPins(store).of("moi").update { it.pinning(vault, mapOf("IMAGE" to "k")).copy(setting = sealed) }
+        val device = Refusing(store)
+        val pins = KernelDepositPins(device)
+
+        pins.of("moi").update { it.requiringCode() }
+
+        assertThat(KernelDepositPins(store).of("moi").read().keys).isEmpty()
+        device.refuses = false
+        val held = pins.of("moi").read()
+        assertThat(held.setting).isEqualTo(sealed.copy(requiresCode = true))
+        assertThat(KernelDepositPins(store).of("moi").read()).isEqualTo(held)
+    }
+
+    /** L'enregistrement est le seul à nommer ce message : l'effacer le laisserait dans le Kernel. L'ancienne épingle reste avec lui. */
+    @Test
+    fun `tant qu'un retrait est du, une ecriture refusee n'efface pas l'enregistrement`() {
+        KernelDepositPins(written()).of("moi").update { it.requiringCode() }
+
+        assertThat(KernelDepositPins(store).of("moi").read().withdrawals).containsExactly(first)
     }
 
     @Test
