@@ -115,25 +115,21 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     'des verdicts de blocage interrogés — donc ferait PASSER un envoi que le blocage doit arrêter. ' +
     "Un blocage survit au bannissement : il lie deux COMPTES, pas deux appartenances. Le site était " +
     'juste par accident avant #20091 ; il est désormais juste par décision.',
-  'routes/conversations/messages-send.ts#0':
-    "Le gate de BLOCAGE d'un tête-à-tête : la liste sert à interroger les verdicts de blocage des " +
-    "pairs, pour REFUSER l'envoi. Resserrer retirerait un pair banni-mais-actif des verdicts " +
-    "interrogés, donc ferait PASSER un envoi que le blocage doit arrêter — un blocage lie deux " +
-    'COMPTES, pas deux appartenances (même raison que `signal-conversation-admission.ts#0`). **L\'ADMISSION de ' +
-    "cette même route, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
-    'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
-    "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
   // Rang 0 depuis #21006, et c'est la clé qui a bougé, pas la lecture : le lot a
   // EXTRAIT la remise automatique du handler (`socketio/autoDeliveryReceipt.ts`),
   // or son audience était la requête de rang 0 de ce fichier. La clé étant
   // `fichier#rang-de-la-requête`, **un lot qui DÉPLACE une requête reclasse
   // l'inventaire exactement comme un lot qui change le discriminant** — ce que
   // le `CLAUDE.md` dit du second vaut du premier.
-  // #26050 — la même lecture, sortie de `MessageHandler.ts` avec la porte qu'elle sert.
+  // #26466 — une seule lecture pour les deux transports de l'envoi (REST et socket), et pour un tête-à-tête seulement.
   'utils/direct-message-block.ts#0':
-    '`_isDirectMessageBlocked` est le JUMEAU socket du précédent, au mot près, et prend la même ' +
-    'réponse pour la même raison. Les deux transports du même geste portent la même décision — un ' +
-    "commentaire ne documente que l'exemplaire qu'il touche (cycle 85).",
+    "Le gate de BLOCAGE d'un tête-à-tête : la liste sert à interroger les verdicts de blocage des " +
+    "pairs, pour REFUSER l'envoi. Resserrer retirerait un pair banni-mais-actif des verdicts " +
+    "interrogés, donc ferait PASSER un envoi que le blocage doit arrêter — un blocage lie deux " +
+    'COMPTES, pas deux appartenances (même raison que `signal-conversation-admission.ts#0`). **L\'ADMISSION de ' +
+    "la route REST, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
+    'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
+    "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
   'services/conversations/announceStartedGroup.ts#0':
     "DEUX questions dans une requête, et le dépôt n'offre pas de second chemin pour la première : le " +
     "créateur ne se reconnaît qu'au `role` de sa LIGNE de participation (`Conversation` ne porte " +

@@ -34,7 +34,8 @@ const fill = (text: string, values: readonly string[]): string => text.replace(/
 export type KernelText = {
   readonly language: InterfaceLanguage;
   readonly say: (key: KernelKey, ...values: readonly (string | number)[]) => string;
-  readonly count: (key: KernelCountKey, n: number) => string;
+  /** `{0}` est le compte, accordé ; `rest` remplit `{1}` et la suite. */
+  readonly count: (key: KernelCountKey, n: number, ...rest: readonly (string | number)[]) => string;
 };
 
 export function kernelTextOf(language: InterfaceLanguage): KernelText {
@@ -45,6 +46,6 @@ export function kernelTextOf(language: InterfaceLanguage): KernelText {
   return {
     language,
     say: (key, ...values) => fill(catalog[key], values.map(number)),
-    count: (key, n) => fill(catalog[`${key}.${plural.select(n)}` as const] ?? catalog[`${key}.other`], [number(n)]),
+    count: (key, n, ...rest) => fill(catalog[`${key}.${plural.select(n)}` as const] ?? catalog[`${key}.other`], [n, ...rest].map(number)),
   };
 }

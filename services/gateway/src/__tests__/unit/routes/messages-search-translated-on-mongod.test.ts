@@ -8,9 +8,11 @@
  * @jest-environment node
  */
 import { it, expect, beforeAll, afterAll, jest } from '@jest/globals';
+import Fastify from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
 import { resolveSearchMessageIds } from '../../../routes/conversations/messages-list-views';
+import { registerMessageSearchRoute } from '../../../routes/conversations/messages-search';
 import { messageKeysetWindow, withKeysetWindow } from '../../../routes/conversations/messages-cursor-window';
 import { NO_PERSONAL_HIDING, type PersonalHistoryHiding } from '../../../services/personalHistoryFilter';
 
@@ -137,5 +139,48 @@ describeWithMongod('la recherche dans les traductions', () => {
   it('un mot absent rend une liste vide', async () => {
     expect(await search(await thread(6, 30, {}), 'zygomatique')).toEqual([]);
     expect(await search(id(2, 999), 'zygomatique')).toEqual([]);
+  });
+
+  describe('par l’adresse des binaires installés, GET …/messages/search', () => {
+    const READER = id(4, 1);
+
+    const ask = async (conversationId: string, query: string): Promise<{ readonly found: number[]; readonly next: string | null }> => {
+      const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+      registerMessageSearchRoute(app, prisma, async (request: { authContext?: unknown }) => {
+        request.authContext = { type: 'registered', isAuthenticated: true, isAnonymous: false, userId: READER, registeredUser: { id: READER, role: 'USER' } };
+      });
+      const response = await app.inject({ method: 'GET', url: `/conversations/${conversationId}/messages/search?${query}` });
+      await app.close();
+      expect(response.statusCode).toBe(200);
+      const { data, cursorPagination } = response.json() as { data: ReadonlyArray<{ readonly id: string }>; cursorPagination: { readonly nextCursor: string | null } };
+      return { found: data.map((message) => rank(message.id)), next: cursorPagination.nextCursor };
+    };
+    const readerSitsIn = async (n: number, more: Record<string, unknown> = {}) => {
+      await prisma.conversation.create({ data: { id: id(2, n), identifier: `recherche-${n}`, type: 'group' } });
+      await prisma.participant.create({ data: { id: id(5, n), conversationId: id(2, n), userId: READER, type: 'user', displayName: 'Lecteur', role: 'member', permissions: {}, ...more } as never });
+    };
+
+    beforeAll(async () => {
+      await prisma.user.create({ data: { id: READER, username: 'lecteur', displayName: 'Lecteur', firstName: 'L', lastName: 'L', email: 'lecteur@exemple.test', password: 'x', systemLanguage: 'fr', regionalLanguage: 'fr' } as never });
+      await prisma.participant.create({ data: { id: id(3, 1), conversationId: id(2, 999), type: 'user', displayName: 'Autrice', role: 'member', permissions: {} } as never });
+    });
+
+    it('trouve une traduction où qu’elle soit dans le fil, page après page', async () => {
+      const conversationId = await thread(20, 400, { 5: fr('un zygomatique'), 60: fr('zygomatique'), 90: { content: 'zygomatique' }, 390: fr('zygomatique') });
+      await readerSitsIn(20);
+
+      const first = await ask(conversationId, 'q=zygomatique&limit=2');
+      expect(first.found).toEqual([390, 90]);
+      expect(await ask(conversationId, `q=zygomatique&limit=2&cursor=${first.next}`)).toEqual({ found: [60, 5], next: null });
+    });
+
+    it('ne rend ni ce que le lecteur a effacé, ni une traduction protégée', async () => {
+      const mot = fr('zygomatique');
+      const conversationId = await thread(21, 400, { 5: mot, 60: { ...mot, isViewOnce: true }, 90: mot, 100: { ...mot, deletedAt: new Date() }, 110: mot });
+      await readerSitsIn(21);
+      await prisma.userMessageDeletion.create({ data: { userId: READER, messageId: id(37, 90) } as never });
+
+      expect((await ask(conversationId, 'q=zygomatique')).found).toEqual([110, 5]);
+    });
   });
 });

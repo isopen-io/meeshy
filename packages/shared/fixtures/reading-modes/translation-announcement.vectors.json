@@ -8,6 +8,7 @@
     {"_label": "annulée : rien", "input": {"state": "cancelled", "failure": null, "isAutomatic": false, "isVisible": false, "isProtected": false, "wasAnnounced": false}, "expected": null},
     {"_label": "automatique : rien", "input": {"state": "ready", "failure": null, "isAutomatic": true, "isVisible": false, "isProtected": false, "wasAnnounced": false}, "expected": null},
     {"_label": "sous les yeux du lecteur : rien", "input": {"state": "ready", "failure": null, "isAutomatic": false, "isVisible": true, "isProtected": false, "wasAnnounced": false}, "expected": null},
+    {"_label": "échec sous les yeux du lecteur : la marque le dit, la pilule se tait", "input": {"state": "failed", "failure": "timeout", "isAutomatic": false, "isVisible": true, "isProtected": false, "wasAnnounced": false}, "expected": null},
     {"_label": "contenu protégé : rien", "input": {"state": "ready", "failure": null, "isAutomatic": false, "isVisible": false, "isProtected": true, "wasAnnounced": false}, "expected": null},
     {"_label": "déjà dite : rien", "input": {"state": "ready", "failure": null, "isAutomatic": false, "isVisible": false, "isProtected": false, "wasAnnounced": true}, "expected": null}
   ]

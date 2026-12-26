@@ -8,6 +8,7 @@ import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared
 
 import type { Conversation, Message } from '@/lib/api/types';
 import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
+import { useOnline } from '@/lib/net/online';
 import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
@@ -41,6 +42,7 @@ export function useThreadTranslation(params: {
   const { conversationId, conversation, messages, viewerId, hasAccount, probe } = params;
   const settings = useTranslationSettings(useConversationTranslationDisplay(conversation));
   const capability = useDeviceTranslationCapability(probe);
+  const isOnline = useOnline();
   const chosen = useStore(translationChoiceStore, (state) => state.byContent);
   const encryptionMode = conversation?.encryptionMode ?? null;
 
@@ -86,7 +88,7 @@ export function useThreadTranslation(params: {
     },
     [messages, settings, canRequest, conversationId, viewerId, encryptionMode, serverReads, capability],
   );
-  const host = useMemo<MessageTranslationHost>(() => ({ ...settings, canRequest, show, explore: openTranslationSheet }), [settings, canRequest, show]);
+  const host = useMemo<MessageTranslationHost>(() => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet }), [settings, canRequest, isOnline, show]);
   const offers = useCallback(
     (message: Message): boolean => offersMessageTranslation({ message, settings, chosen: chosen.get(message.id), canRequest: canRequest(message) }),
     [settings, chosen, canRequest],

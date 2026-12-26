@@ -205,8 +205,14 @@
     <string name="kernel_setup_welcome_title">A vault only you can open</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel is not yet available on this device.</string>
-    <string name="kernel_unlock_beforeDestroy">%1$d more attempt(s) before the Kernel is destroyed.</string>
-    <string name="kernel_unlock_beforePause">%1$d more attempt(s) before a pause of %2$s.</string>
+    <plurals name="kernel_unlock_beforeDestroy">
+        <item quantity="one">%1$d more attempt before the Kernel is destroyed.</item>
+        <item quantity="other">%1$d more attempts before the Kernel is destroyed.</item>
+    </plurals>
+    <plurals name="kernel_unlock_beforePause">
+        <item quantity="one">%1$d more attempt before a pause of %2$s.</item>
+        <item quantity="other">%1$d more attempts before a pause of %2$s.</item>
+    </plurals>
     <string name="kernel_unlock_category">Enter the code for the %1$s folder</string>
     <string name="kernel_unlock_prompt">Enter your Kernel code</string>
     <string name="kernel_unlock_wrong">Incorrect code.</string>

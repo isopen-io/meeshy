@@ -6,7 +6,7 @@
 import * as crypto from 'crypto';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { isServerAtRestMode, ServerAtRestUnavailableError } from '../messaging/serverAtRest';
+import { ServerAtRestUnavailableError } from '../messaging/serverAtRest';
 
 const logger = enhancedLogger.child({ module: 'EncryptionHelper' });
 
@@ -146,33 +146,5 @@ export class EncryptionHelper {
       logger.error('Failed to decrypt translation', { encryptionKeyId, error });
       throw error;
     }
-  }
-
-  /**
-   * Une traduction de ce message se range-t-elle chiffrée ?
-   *
-   * #12822 — FAIL-CLOSED. Une relecture qui échoue LÈVE : l'appelant
-   * (`_saveTranslationToDatabase`) n'écrit alors rien, au lieu de ranger en
-   * clair la traduction d'un message peut-être chiffré au repos. Le mode se lit
-   * par `isServerAtRestMode`, sans égard à la casse, comme à l'écriture.
-   */
-  async shouldEncryptTranslation(messageId: string): Promise<{ shouldEncrypt: boolean; conversationId: string | null }> {
-    const message = await this.prisma.message.findUnique({
-      where: { id: messageId },
-      select: {
-        conversationId: true,
-        encryptionMode: true,
-        isEncrypted: true
-      }
-    }).catch((error: unknown) => {
-      logger.error('Failed to check encryption requirement: translation not stored', { messageId, error });
-      throw error;
-    });
-
-    if (!message) {
-      return { shouldEncrypt: false, conversationId: null };
-    }
-
-    return { shouldEncrypt: isServerAtRestMode(message.encryptionMode), conversationId: message.conversationId };
   }
 }

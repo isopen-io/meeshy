@@ -240,6 +240,7 @@ import {
 } from '../../../routes/conversations/messages';
 import { computeRecipientCount } from '../../../utils/read-exactness';
 import { findFirstIn, type MongoDocument } from '../../helpers/mongo-where';
+import { foundInTranslations } from '../../helpers/translated-candidates';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -259,6 +260,7 @@ const makePrisma = () => ({
   message: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),
+    aggregateRaw: jest.fn().mockResolvedValue([]),
     count: jest.fn().mockResolvedValue(0),
     update: jest.fn().mockResolvedValue({ id: MSG_ID, viewOnceCount: 1, conversationId: CONV_ID }),
   },
@@ -292,7 +294,7 @@ const makePrisma = () => ({
   },
   messageStatusEntry: {
     findMany: jest.fn().mockResolvedValue([]),
-    updateMany: jest.fn().mockResolvedValue({}),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   },
 });
 
@@ -2091,9 +2093,7 @@ describe('GET /conversations/:id/messages/search', () => {
       senderId: PART_ID,
       sender: { id: PART_ID, userId: USER_ID, displayName: 'Alice', avatar: null, type: 'member', user: { id: USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: false } },
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([contentMsg]) // content matches
-      .mockResolvedValueOnce([transMsg]); // translation candidates (NOT in content)
+    foundInTranslations(prisma, { byContent: [contentMsg], translated: [transMsg] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     const body = reply._body;
@@ -2124,14 +2124,12 @@ describe('GET /conversations/:id/messages/search', () => {
       content: 'hello',
       originalLanguage: 'en',
       messageType: 'text',
-      translations: { fr: { text: 'bonjour' } },
+      translations: { fr: { text: 'bonjour, hello' } },
       createdAt: new Date(),
       senderId: PART_ID,
       sender: { id: PART_ID, userId: USER_ID, displayName: 'Alice', avatar: null, type: 'member', user: { id: USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: false } },
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([msg]) // content matches (contains msg)
-      .mockResolvedValueOnce([msg]); // translation candidates (same msg)
+    foundInTranslations(prisma, { byContent: [msg], translated: [msg] });
     const reply = makeReply();
     await getHandler_()(makeSearchReq('hello'), reply);
     expect(reply._body.data).toHaveLength(1); // deduplicated
@@ -2712,10 +2710,8 @@ describe('POST /conversations/:id/messages — coverage extension', () => {
   });
 
   it('direct conversation + isBlockedBetween=true → 403 USER_BLOCKED', async () => {
-    prisma.conversation.findUnique.mockResolvedValue({
-      type: 'direct',
-      participants: [{ userId: USER_ID }, { userId: OTHER_USER_ID }],
-    });
+    prisma.conversation.findUnique.mockResolvedValue({ type: 'direct' });
+    prisma.participant.findMany.mockResolvedValue([{ userId: USER_ID }, { userId: OTHER_USER_ID }]);
     mockIsBlockedBetween.mockResolvedValue(true);
     const req = makeRequest({ body: { content: 'blocked message' } });
     const reply = makeReply();
@@ -3799,9 +3795,7 @@ describe('GET /conversations/:id/messages/search — extra branch coverage', () 
       senderId: PART_ID,
       sender: null,
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([transMsg, noMatchMsg]);
+    foundInTranslations(prisma, { byContent: [], translated: [transMsg, noMatchMsg] });
     const reply = makeReply();
     await getHandler()(makeSearchReq('hello'), reply);
     expect(reply._body.data).toHaveLength(1);
@@ -3821,9 +3815,7 @@ describe('GET /conversations/:id/messages/search — extra branch coverage', () 
       senderId: PART_ID,
       sender: null,
     };
-    prisma.message.findMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([nullTransMsg]);
+    foundInTranslations(prisma, { byContent: [], translated: [nullTransMsg] });
     const reply = makeReply();
     await getHandler()(makeSearchReq('hello'), reply);
     expect(reply._body.data).toHaveLength(0);

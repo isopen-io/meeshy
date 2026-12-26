@@ -20,6 +20,7 @@ jest.mock('../../../../services/posts/postMentionReach', () => ({
 }));
 
 import { admitCommentMentions, servedCommentMentions } from '../../../../services/posts/commentMentions';
+import { accountsByHandle } from '../../../helpers/accounts-by-handle';
 import { notifyCommentAdded } from '../../../../routes/posts/commentAddedNotifications';
 
 const AUTHOR = 'u-author';
@@ -32,14 +33,11 @@ const USERS = [
   { id: BLOCKER, username: 'bloqueur', displayName: 'Bloqueur', firstName: null, lastName: null, avatar: 'b.png', isActive: true },
 ];
 
-function userFindMany(args: { where: { OR: ReadonlyArray<{ username: { equals: string } }> } }) {
-  const wanted = new Set(args.where.OR.map((clause) => clause.username.equals.toLowerCase()));
-  return Promise.resolve(USERS.filter((user) => wanted.has(user.username.toLowerCase())));
-}
+const userFindMany = async (args: { where: { id: { in: readonly string[] } } }) => USERS.filter((user) => args.where.id.in.includes(user.id));
 
 function makePrisma(rows: ReadonlyArray<{ commentId: string; username: string }> = []) {
   return {
-    user: { findMany: jest.fn(userFindMany) },
+    user: { findMany: jest.fn(userFindMany), aggregateRaw: jest.fn(accountsByHandle(() => USERS)) },
     commentMention: {
       findMany: jest.fn(async (args: { where: { commentId: { in: readonly string[] } } }) =>
         rows

@@ -120,6 +120,8 @@ type AnonymousSession {
 /// Utilisateur enregistré de la plateforme
 model User {
   id                        String   @id @default(auto()) @map("_id") @db.ObjectId
+  /// Les mentions le cherchent sans égard à la casse : l'index `User_username_ci` porte une collation, que Prisma
+  /// ne sait pas déclarer. Il vit dans la migration 2026-12-26-mention-and-reaction-indexes.
   username                  String   @unique
   /// Historique des changements de username (limité aux 10 derniers)
   /// Format: [{ newUsername: string, changedAt: ISOString, ipAddress?: string, userAgent?: string }]
@@ -2103,6 +2105,8 @@ model Reaction {
   @@index([participantId])
   @@index([emoji])
   @@index([participantId, createdAt(sort: Desc)]) // User's reaction timeline
+  // Le rattrapage des réactions depuis une date, posé par la migration 2026-12-26-mention-and-reaction-indexes.
+  @@index([updatedAt, id], map: "Reaction_updatedAt_id_idx")
 }
 
 /// #12638 — une option de sondage : un rang stable (`o1` … `o10`) et son texte.

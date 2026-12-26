@@ -20,7 +20,9 @@ type PostViewCreditPrisma = Pick<PrismaClient, 'postView' | '$runCommandRaw'>;
  *  - une ré-ouverture promeut `duration` au maximum, jamais en dessous ;
  *  - la SORTIE d'une ouverture déjà comptée (vue avec durée qui suit une vue
  *    sans durée du même lecteur, `viewOpenLedger.ts`) ne porte que la durée :
- *    une ouverture est UNE vue, même quand le client en envoie deux.
+ *    une ouverture est UNE vue, même quand le client en envoie deux ;
+ *  - une première vue dont le COMPTEUR échoue retire sa ligne et relance
+ *    (#26475) : son renvoi est encore une première vue, comptée comme telle.
  *
  * Appliquée IDENTIQUEMENT au post affiché et à la racine d'un repost.
  * `repeat: false` (l'engagement d'un lecteur, #10404) ne crédite que la
@@ -60,11 +62,17 @@ export async function creditPostView(
     return false;
   }
 
-  await incrementPostCounters(prisma, [postId], {
-    viewCount: { increment: 1 },
-    uniqueViewCount: { increment: 1 },
-    breakdowns: viewBreakdowns(context),
-  });
+  try {
+    await incrementPostCounters(prisma, [postId], {
+      viewCount: { increment: 1 },
+      uniqueViewCount: { increment: 1 },
+      breakdowns: viewBreakdowns(context),
+    });
+  } catch (error) {
+    await prisma.postView.deleteMany({ where: { postId, userId } }).catch((undone: unknown) =>
+      log.warn('uncounted first view: row not removed', { postId, error: errorIdentity(undone) }));
+    throw error;
+  }
   if (repeat) await noteCountedOpen(ledger, view);
 
   return true;

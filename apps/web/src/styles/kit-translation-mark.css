@@ -1,10 +1,21 @@
 /* LA MARQUE DE TRADUCTION (K51, #18875) — un glyphe, une origine, un point, un geste.
    Trois nœuds, aucune ombre ; le seul flou est celui de la légende, demandé à K01
    (`glass-kit.css`), jamais écrit ici. Seule l'opacité s'anime. Chaque mesure vient de
-   `meeshy-translation-mark-recipe.ts`, posée en propriétés `--kit-translation-*`. */
+   `meeshy-translation-mark-recipe.ts`, posée en propriétés `--kit-translation-*`.
+
+   CE QUI ARRIVE À LA VERSION PROMISE (#26426) se dit par le glyphe et par l'encre, jamais
+   par un demi-effacement : l'encre entière pendant qu'elle court, qu'elle attend le réseau
+   ou qu'elle manque, l'encre d'erreur quand elle se retente. Un hôte posé sur une couleur
+   (bulle à soi, média) remet son encre par `--kit-translation-status-ink` et
+   `--kit-translation-error-ink`.
+
+   LA MARQUE EST LE BLOC CONTENEUR DE CE QU'ELLE DIT : sa région d'annonce est hors flux
+   (`sr-only`). Sans ancêtre positionné dans le défileur de son hôte, elle s'ancrait au cadre
+   de l'écran, qui gagnait autant de défilement caché que le fil est long. */
 @layer components {
   .kit-translation {
     --kit-translation-ink: var(--kit-translation-tint, var(--accent, var(--color-ios-brand)));
+    position: relative;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -35,6 +46,19 @@
     color: var(--color-ios-ink-3);
   }
 
+  .kit-translation__glyph[data-tone='ink'] {
+    color: var(--kit-translation-status-ink, var(--color-ios-ink));
+  }
+
+  .kit-translation__glyph[data-tone='error'] {
+    color: var(--kit-translation-error-ink, var(--color-error));
+  }
+
+  .kit-translation__glyph[data-glyph='ring'] {
+    align-items: center;
+    justify-content: center;
+  }
+
   .kit-translation__glyph svg {
     inline-size: 100%;
     block-size: 100%;
@@ -63,8 +87,20 @@
     font: inherit;
     font-weight: 700;
     cursor: pointer;
-    opacity: var(--kit-translation-toggle-opacity);
     transition: opacity 120ms var(--motion-pulse), transform 120ms var(--motion-pulse);
+  }
+
+  .kit-translation__toggle[data-tone='ink'] {
+    color: var(--kit-translation-status-ink, var(--color-ios-ink));
+  }
+
+  .kit-translation__toggle[data-tone='error'] {
+    color: var(--kit-translation-error-ink, var(--color-error));
+  }
+
+  .kit-translation__toggle[data-inert],
+  button.kit-translation__legend[data-inert] {
+    cursor: default;
   }
 
   .kit-translation__toggle::after {

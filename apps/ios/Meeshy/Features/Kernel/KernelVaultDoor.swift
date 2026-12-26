@@ -57,11 +57,15 @@ enum KernelVaultDoorLayout {
 
     /// `nil` : pas de place, le pavé reste seul. `measured` : au-dessus de la liste de « Ajouter au Kernel », ce que
     /// le pavé prend vraiment hors de ses touches ; elles descendent à leur cible tactile avant que le coffre ne disparaisse.
-    static func side(in available: CGSize, isAccessibilitySize: Bool, measured: CGFloat? = nil) -> CGFloat? {
+    static func side(in available: CGSize, isAccessibilitySize: Bool, measured: CGFloat? = nil, kind: KernelCodeKind = .digits) -> CGFloat? {
         guard !isAccessibilitySize else { return nil }
-        guard let measured else { return side(in: available.height, chrome: KernelPinPadLook.chromeHeight, key: comfortableKey) }
-        return side(in: available.height, chrome: measured, key: comfortableKey)
-            ?? side(in: available.height, chrome: measured, key: KernelPinPadLook.smallestKey)
+        // Sans touches (#26080), le champ et « Valider » : le coffre reste au-dessus du clavier.
+        guard kind == .digits else {
+            return side(in: available.height, below: (measured ?? KernelPinPadLook.chromeHeight) + KernelPinPadLook.fieldRows)
+        }
+        let chrome = measured ?? KernelPinPadLook.chromeHeight
+        let comfortable = side(in: available.height, below: chrome + comfortableKey * 4.6)
+        return measured == nil ? comfortable : comfortable ?? side(in: available.height, below: chrome + KernelPinPadLook.smallestKey * 4.6)
     }
 
     /// Ce que le coffre laisse au pavé.
@@ -70,8 +74,8 @@ enum KernelVaultDoorLayout {
         return height - spacing - side - margin(side: side)
     }
 
-    private static func side(in height: CGFloat, chrome: CGFloat, key: CGFloat) -> CGFloat? {
-        let side = (height - chrome - key * 4.6 - spacing) / (1 + margin(side: 1))
+    private static func side(in height: CGFloat, below pad: CGFloat) -> CGFloat? {
+        let side = (height - pad - spacing) / (1 + margin(side: 1))
         return side >= smallest - 0.01 ? min(largest, side) : nil
     }
 }

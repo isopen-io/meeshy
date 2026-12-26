@@ -230,11 +230,11 @@ Faible. `envoyerDemande` est aussi appelé par `routes/friends.ts` et `routes/co
 
 ## compte-complet-5 · Une seule coupure de Redis au mauvais moment bloque un compte pour toujours sur l'envoi de demandes et la recherche de personnes
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (a269f2309f6) · **Issue** : #26473
 
 **Où** : `src/routes/directory/friend-requests.ts:296-306`, `src/routes/directory/people.ts:231-245`
 
-**Vérifié dans le code** : services/gateway/src/routes/directory/friend-requests.ts:303-304 et people.ts:242-243 : l'expiration reste une seconde commande, posée seulement au premier passage.
+**Vérifié dans le code** : L'expiration se pose à chaque passage si elle manque, et n'est jamais repoussée (utils/redis-budget.ts, partagé par quatre budgets).
 
 ### Preuve
 
@@ -292,11 +292,11 @@ Témoin sur `creerGardesFriendRequests` : un double Redis où une clé sans expi
 
 ## compte-complet-6 · Un identifiant d'appel mal formé rend une erreur illisible : « [object Object] »
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26465
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (321e1344b83) · **Issue** : #26465
 
 **Où** : `src/middleware/validation.ts:55-62`, `src/routes/calls-lifecycle.ts:85`, `src/routes/calls-lifecycle.ts:221`, `src/routes/calls-lifecycle.ts:419`, `src/routes/calls-lifecycle.ts:548`, `src/routes/calls-consultation.ts:53`, `src/routes/calls-consultation.ts:144`, `src/routes/calls-consultation.ts:293`, `src/routes/calls-recording.ts:46`
 
-**Vérifié dans le code** : services/gateway/src/middleware/validation.ts:55-62 : le champ error est toujours un objet, alors que le schéma attend une chaîne.
+**Vérifié dans le code** : Une demande mal formée rend un message en texte, un code et la liste des champs fautifs, au format commun.
 
 ### Preuve
 
@@ -362,11 +362,11 @@ sendError(reply, 400, 'Request validation failed', { code: 'VALIDATION_ERROR', m
 
 ## compte-complet-7 · Une catégorie de conversation demandée avec un identifiant invalide, ou renommée à vide, rend une erreur 500
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (a17f4359ab0) · **Issue** : #26474
 
 **Où** : `src/routes/me/preferences/categories.ts:172`, `src/routes/me/preferences/categories.ts:506-515`, `src/routes/me/preferences/categories.ts:560`, `src/routes/me/preferences/categories.ts:596-602`, `src/routes/me/preferences/categories.ts:192`
 
-**Vérifié dans le code** : services/gateway/src/routes/me/preferences/categories.ts:192, 513, 599 et 788 : categoryId reste une chaîne libre ; l.560 : name.trim() est encore appelé quand name vaut null.
+**Vérifié dans le code** : Un identifiant invalide ou un nom vide rend 400 ; un null sur le nom, l'ordre ou le dépliage est ignoré.
 
 ### Preuve
 

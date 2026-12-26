@@ -4,11 +4,13 @@
 
 ## traduction-media-2 · Pendant une panne du traducteur, la passerelle renvoie cinq fois chaque demande dans une file bornée à 1 000 : elle se remplit de doublons et les messages suivants ne seront jamais traduits
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (d0c6cca5320) · **Issue** : #26467
 
 **Où** : `src/services/zmq-translation/ZmqTranslationClient.ts:186`, `src/services/zmq-translation/ZmqTranslationClient.ts:207`, `src/services/zmq-translation/ZmqTranslationClient.ts:685`, `src/services/zmq-translation/ZmqConnectionManager.ts:57`, `src/services/zmq-translation/ZmqConnectionManager.ts:83`, `src/services/message-translation/MessageTranslationService.ts:549`
 
-**Vérifié dans le code** : services/gateway/src/services/zmq-translation/ZmqTranslationClient.ts:210 : chaque délai de 30 s renvoie encore la demande sans regarder si le traducteur donne signe de vie ; aucun champ ne mesure son silence pour les renvois, et la file garde sa taille par défaut (ZmqConnectionManager.ts:57).
+**Vérifié dans le code** : Un traducteur muet ne reçoit plus de nouvelle copie d'une demande. 250 demandes puis 100 autres pendant 155 s de panne : 1 001 messages remis au retour dont 751 copies et 100 demandes sur 100 refusées avant ; 600 remis dont 250 copies et 100 sur 100 remises après.
+
+**Ce qui reste** : La file d'envoi reste en mémoire, bornée à 1 000 : un redémarrage de la passerelle pendant une panne la perd.
 
 ### Preuve
 
@@ -67,11 +69,13 @@ Des témoins comptent cinq envois sans aucun signe de vie (`ZmqTranslationClient
 
 ## traduction-media-4 · Une conversation dont la traduction automatique est coupée voit ses vocaux traduits en anglais et en français, puis ses messages texte aussi pendant une minute
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (cd83d1bdcb9) · **Issue** : #26467
 
 **Où** : `src/services/message-translation/MessageTranslationService.ts:2229`, `src/services/message-translation/MessageTranslationService.ts:2236`, `src/services/message-translation/ConversationLanguages.ts:74`, `src/services/message-translation/ConversationLanguages.ts:92`, `src/services/messaging/MessageProcessor.ts:903`
 
-**Vérifié dans le code** : services/gateway/src/services/message-translation/MessageTranslationService.ts:2233-2236 : une liste vide reçoit encore 'en' et 'fr', même si la traduction est coupée, et ConversationLanguages.ts:74 prête toujours l'objet du cache lui-même.
+**Vérifié dans le code** : Une conversation sans traduction automatique demande la transcription seule. Un vocal y partait en anglais et en français, et les textes suivants aussi ; après, aucune traduction.
+
+**Ce qui reste** : La transcription seule ne transmet pas la langue de l'auteur : un vocal très court peut recevoir une mauvaise étiquette de langue. À corriger dans le traducteur.
 
 ### Preuve
 
@@ -128,11 +132,11 @@ Faible. Une demande explicite de traduction d'un vocal passe par `params.targetL
 
 ## traduction-media-6 · La sonde de santé déclare le traducteur en ligne alors qu'il est absent, et le disjoncteur ne peut pas s'ouvrir sur son silence
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (c236aa082ad) · **Issue** : #26467
 
 **Où** : `src/services/zmq-translation/ZmqTranslationClient.ts:876`, `src/services/zmq-translation/ZmqTranslationClient.ts:258`, `src/services/zmq-translation/ZmqTranslationClient.ts:394`, `src/services/zmq-translation/ZmqConnectionManager.ts:186`, `src/route-registration.ts:141`, `src/routes/admin/monitoring.ts:133`, `src/services/translation-requests/launchTranslation.ts:66`, `src/server.ts:954`
 
-**Vérifié dans le code** : services/gateway/src/services/zmq-translation/ZmqTranslationClient.ts:882-883 : la sonde rend `true` dès que le ping est parti, sans attendre de réponse ; l.259 et l.394, le disjoncteur ne compte toujours pas le silence.
+**Vérifié dans le code** : La passerelle interroge le traducteur toutes les 15 s, et 60 s sans réponse le déclarent muet. Traducteur absent : la sonde disait toujours « sain » ; elle dit « muet » à 59 s et « sain » à son retour.
 
 ### Preuve
 
@@ -238,11 +242,11 @@ Les témoins qui doublent `uploadMultiple` avec un tableau sont à adapter (une 
 
 ## traduction-media-10 · L'appelant abandonne avant le client ZMQ, qui continue de renvoyer : une analyse de voix peut tourner cinq fois pour une réponse que personne n'attend
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (a5372bcd82d) · **Issue** : #26467
 
 **Où** : `src/services/zmq-translation/ZmqTranslationClient.ts:773`, `src/services/zmq-translation/ZmqTranslationClient.ts:798`, `src/services/VoiceProfileService.ts:61`, `src/services/VoiceProfileService.ts:545`, `src/services/VoiceProfileService.ts:739`, `src/services/AudioTranslateService.ts:224`, `src/services/AudioTranslateService.ts:519`, `src/services/message-translation/directTextTranslation.ts:12`, `src/services/message-translation/directTextTranslation.ts:126`
 
-**Vérifié dans le code** : services/gateway/src/services/zmq-translation/ZmqTranslationClient.ts:773 et 798 : les demandes de voix et de profil n'acceptent toujours pas d'échéance ; AudioTranslateService.ts:224, VoiceProfileService.ts:545 et 739, et directTextTranslation.ts:126 n'en passent aucune.
+**Vérifié dans le code** : L'échéance de l'appelant accompagne la demande, qui ne repart plus derrière lui. Trois demandes sans réponse : 15 envois et 20 Mo avant, 3 envois et 4 Mo après.
 
 ### Preuve
 
@@ -343,11 +347,13 @@ Le lot 2 change le son des voix clonées : faire écouter avant de promouvoir. L
 
 ## traduction-media-12 · Chaque piste audio traduite est écrite deux fois et annoncée deux fois, y compris des langues d'une demande précédente
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (ef785eb0ae8) · **Issue** : #26467
 
 **Où** : `src/services/message-translation/MessageTranslationService.ts:947`, `src/services/message-translation/MessageTranslationService.ts:1099`, `src/services/message-translation/MessageTranslationService.ts:1216`, `src/services/message-translation/MessageTranslationService.ts:1547`, `src/services/message-translation/MessageTranslationService.ts:1609`
 
-**Vérifié dans le code** : services/gateway/src/services/message-translation/MessageTranslationService.ts:1067 et 1214 : l'événement final réécrit toutes les pistes et réannonce toutes les langues de la carte fusionnée ; rien ne retient ce qui a déjà été livré.
+**Vérifié dans le code** : Une piste traduite ne s'écrit qu'une fois, et seules les langues demandées s'annoncent. Vocal en trois langues : 6 fichiers écrits avant, 3 après.
+
+**Ce qui reste** : Un vocal en plusieurs langues s'annonce encore deux fois par langue, sous deux noms d'événement : l'application Android n'écoute que le second.
 
 ### Preuve
 
@@ -396,11 +402,11 @@ N écritures et N annonces au lieu de 2N et 2N+1. L'événement final reste le f
 
 ## traduction-media-13 · La table de dédoublonnage des traductions est parcourue en entier à chaque traduction reçue, alors qu'un minuteur la purge déjà
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (4ac7326e7eb) · **Issue** : #26467
 
 **Où** : `src/services/message-translation/MessageTranslationService.ts:92`, `src/services/message-translation/MessageTranslationService.ts:142`, `src/services/message-translation/MessageTranslationService.ts:831`, `src/services/zmq-translation/ZmqMessageHandler.ts:258`
 
-**Vérifié dans le code** : services/gateway/src/services/message-translation/MessageTranslationService.ts:831-835 : au-delà de 500 entrées, la table est encore parcourue en entier à chaque traduction reçue, en plus du minuteur (l.142-147).
+**Vérifié dans le code** : La purge s'arrête à la première entrée encore utile. 10 800 résultats dans l'heure : 0,346 ms par résultat avant, 0,002 ms après ; 200 000 : 7,550 ms avant, 0,003 ms après.
 
 ### Preuve
 

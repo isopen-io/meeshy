@@ -9,7 +9,15 @@
  * même. Ces témoins fixent la réponse : on ne garde que si l'instance unique
  * est ATTESTÉE, et un recensement Redis par battement en est le témoin.
  */
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+
+const mockLoggedError = jest.fn();
+jest.mock('../../../utils/logger-enhanced', () => {
+  const actual = jest.requireActual<typeof import('../../../utils/logger-enhanced')>('../../../utils/logger-enhanced');
+  const child: typeof actual.enhancedLogger.child = (bindings) => ({ ...actual.enhancedLogger.child(bindings), error: mockLoggedError });
+  return { ...actual, enhancedLogger: { ...actual.enhancedLogger, child } };
+});
+
 import { Registry } from 'prom-client';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import { RedisDeliveryQueue } from '../../../services/RedisDeliveryQueue';
@@ -290,5 +298,46 @@ describe('#26452 — le premier recensement attend que Redis réponde', () => {
     } finally {
       await census.stop();
     }
+  });
+});
+
+describe('#26468 — GATEWAY_INSTANCES=1 retire l’adaptateur Redis : le recensement dénonce une déclaration fausse', () => {
+  const alarms = () => mockLoggedError.mock.calls.filter(([message]) => String(message).includes('GATEWAY_INSTANCES'));
+
+  const beatTogether = async (declaredInstances: number | null, everyMs: number, beats: number) => {
+    const clock = { now: 1_000 };
+    const redis = sharedRedis(clock);
+    const instances = [census(redis, clock, 'a', declaredInstances), census(redis, clock, 'b')];
+    for (let i = 0; i < beats; i += 1) {
+      for (const instance of instances) await instance.beat();
+      clock.now += everyMs;
+    }
+  };
+
+  beforeEach(() => mockLoggedError.mockClear());
+
+  it('deux passerelles vivantes au-delà d’un TTL : une erreur, une seule', async () => {
+    await beatTogether(1, 10_000, 10);
+
+    expect(alarms()).toHaveLength(1);
+  });
+
+  it('une passerelle tuée net, encore comptée le temps de sa clé, n’alarme personne', async () => {
+    const clock = { now: 1_000 };
+    const redis = sharedRedis(clock);
+    await census(redis, clock, 'tuée').beat();
+    const survivor = census(redis, clock, 'a', 1);
+    for (let i = 0; i < 10; i += 1) {
+      await survivor.beat();
+      clock.now += 10_000;
+    }
+
+    expect(alarms()).toHaveLength(0);
+  });
+
+  it.each([null, 2])('déclaration %s : deux passerelles vivantes sont normales', async (declared) => {
+    await beatTogether(declared, 10_000, 10);
+
+    expect(alarms()).toHaveLength(0);
   });
 });

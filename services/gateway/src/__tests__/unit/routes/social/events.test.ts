@@ -36,14 +36,14 @@ import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 // ─── Doubles de service ───────────────────────────────────────────────────────
 
 const mockRecordView = jest.fn<any>().mockResolvedValue(true);
-const mockGetPostById = jest.fn<any>().mockResolvedValue(null);
+const mockViewedPost = jest.fn<any>().mockResolvedValue(null);
 const mockRecordMediaDownloads = jest.fn<any>().mockResolvedValue({ recorded: 1 });
 const mockRecordEngagementBatch = jest.fn<any>().mockResolvedValue(1);
 
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
-    recordView: (...a: any[]) => { ordre.push('recordView'); return mockRecordView(...a); },
-    getPostById: (...a: any[]) => mockGetPostById(...a),
+    // Le vrai dit à l'appelant ce qu'il vient d'admettre ; la diffusion relit ensuite le compteur.
+    recordView: async (...a: any[]) => { ordre.push('recordView'); const post = await mockViewedPost(); if (post) a[3]?.onAdmitted?.(post); return mockRecordView(...a); },
     recordMediaDownloads: (...a: any[]) => mockRecordMediaDownloads(...a),
     recordEngagementBatch: (...a: any[]) => mockRecordEngagementBatch(...a),
   })),
@@ -136,6 +136,7 @@ function makePrisma() {
         }
         return Promise.resolve(lignes);
       }),
+      findFirst: () => mockViewedPost(),
       update: journalise('post', 'update', { repostOfId: null, originalRepostOfId: null }),
       updateMany: journalise('post', 'updateMany', { count: 1 }),
     },
@@ -203,7 +204,7 @@ beforeEach(() => {
   ordre.length = 0;
   separationServie = [];
   mockRecordView.mockResolvedValue(true);
-  mockGetPostById.mockResolvedValue(null);
+  mockViewedPost.mockResolvedValue(null);
   mockRecordMediaDownloads.mockResolvedValue({ recorded: 1 });
   mockRecordEngagementBatch.mockResolvedValue(1);
 });
@@ -545,7 +546,7 @@ describe('critère 3 — un `view` garde ses deux effets de bord', () => {
 
   it('diffuse `story:viewed` à l’auteur quand le post est une STORY', async () => {
     const app = await buildApp();
-    mockGetPostById.mockResolvedValue({
+    mockViewedPost.mockResolvedValue({
       id: VISIBLE_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 7,
     });
 
@@ -575,7 +576,7 @@ describe('critère 3 — un `view` garde ses deux effets de bord', () => {
     ((app as any).socialEvents.broadcastStoryViewed as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
 
   const voirUneStory = async (app: Awaited<ReturnType<typeof buildApp>>) => {
-    mockGetPostById.mockResolvedValue({
+    mockViewedPost.mockResolvedValue({
       id: VISIBLE_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 7,
     });
     return app.inject({
@@ -624,7 +625,7 @@ describe('critère 3 — un `view` garde ses deux effets de bord', () => {
 
   it('ne diffuse RIEN quand le lecteur est l’auteur de la story', async () => {
     const app = await buildApp();
-    mockGetPostById.mockResolvedValue({
+    mockViewedPost.mockResolvedValue({
       id: VISIBLE_ID, type: 'STORY', authorId: USER_ID, viewCount: 7,
     });
 
@@ -643,7 +644,7 @@ describe('critère 3 — un `view` garde ses deux effets de bord', () => {
 
   it('résout la séparation AVANT d’écrire la vue, et une seule fois pour le lot', async () => {
     const app = await buildApp();
-    mockGetPostById.mockResolvedValue({
+    mockViewedPost.mockResolvedValue({
       id: VISIBLE_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 7,
     });
 
@@ -668,7 +669,7 @@ describe('critère 3 — un `view` garde ses deux effets de bord', () => {
   it('une séparation ILLISIBLE n’annonce rien — mais la vue reste ÉCRITE et comptée', async () => {
     const app = await buildApp();
     separationServie = null;
-    mockGetPostById.mockResolvedValue({
+    mockViewedPost.mockResolvedValue({
       id: VISIBLE_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 7,
     });
 
@@ -689,7 +690,7 @@ describe('critère 3 — un `view` garde ses deux effets de bord', () => {
 
   it('un échec de la diffusion ne fait pas échouer la requête — la vue est déjà écrite', async () => {
     const app = await buildApp();
-    mockGetPostById.mockRejectedValue(new Error('lecture lourde en panne'));
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: AUTHOR_ID }).mockRejectedValueOnce(new Error('lecture en panne'));
 
     const res = await app.inject({
       method: 'POST',

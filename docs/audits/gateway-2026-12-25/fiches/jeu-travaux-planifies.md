@@ -218,13 +218,11 @@ src/services/game/__tests__/GameStateBroadcast.test.ts : `listeners: () => 0`, `
 
 ## jeu-travaux-planifies-6 · Le résumé quotidien charge en mémoire toutes les notifications non lues de la plateforme, puis réécrit leur état de livraison avec une copie ancienne et efface « push envoyé »
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (a5e7676aec6) · **Issue** : #26478
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (bec08d64d61) · **Issue** : #26478
 
 **Où** : `src/jobs/notification-digest.ts:97`, `src/jobs/notification-digest.ts:134`, `src/jobs/notification-digest.ts:206`, `src/jobs/notification-digest.ts:247`, `src/services/notifications/NotificationService.ts:3407`
 
-**Vérifié dans le code** : Un compte à la fois, par pages de 100 : plus grosse réponse 1 286 113 octets avant, 12 613 après. Un push livré n'est plus effacé, un résumé interrompu reprend.
-
-**Ce qui reste** : services/notifications/NotificationService.ts, markPushDelivered : relit puis réécrit encore l'état de livraison entier ; employer jobs/notification-delivery.ts.
+**Vérifié dans le code** : Noter un push livré est une écriture atomique qui n'ajoute que ses champs (jobs/notification-delivery.ts).
 
 ### Preuve
 
@@ -369,11 +367,11 @@ Garder les trois points, avec une borne : ne sauter la fermeture que si weekKey 
 
 ## jeu-travaux-planifies-9 · Le rattrapage des cercles rejuge toutes les paires actives toutes les 15 minutes, à 4 requêtes par paire, et deux passages peuvent se chevaucher
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (a3281a53865) · **Issue** : #26477
 
 **Où** : `src/jobs/relation-weekly.ts:19`, `src/jobs/relation-weekly.ts:38`, `src/services/relations/relationCatchUp.ts:41`, `src/services/relations/relationCatchUp.ts:105`, `src/services/relations/relationCatchUp.ts:114`, `src/services/relations/relationCatchUp.ts:120`
 
-**Vérifié dans le code** : Le pas est toujours de 15 minutes sans drapeau « en cours » (src/jobs/relation-weekly.ts:19 et runNow), et chaque paire non réglée est encore rejugée une par une (boucle de runRelationCatchUp dans src/services/relations/relationCatchUp.ts).
+**Vérifié dans le code** : Le rattrapage passe toutes les heures, et deux passes ne se chevauchent plus dans un même processus.
 
 ### Preuve
 
@@ -417,11 +415,11 @@ Garder 1 (intervalle d'1 h) et 2 (drapeau `running`, patron de game-league.ts `r
 
 ## jeu-travaux-planifies-10 · Quatre méthodes publiques sans aucun appelant en production, dont une censée vider les pastilles en attente à l'arrêt et une qui détruirait des curseurs de lecture
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (7bc78f4bb03) · **Issue** : #26477
 
 **Où** : `src/services/notifications/NotificationService.ts:2703`, `src/services/notifications/NotificationService.ts:2742`, `src/services/notifications/NotificationService.ts:3469`, `src/services/MessageReadStatusService.ts:2240`, `src/services/MessageReadStatusService.ts:2246`, `src/server.ts:1248`
 
-**Vérifié dans le code** : Les méthodes sans appelant sont toujours là (src/services/notifications/NotificationService.ts:2703, 2742 et 3469, src/services/MessageReadStatusService.ts:2240 et 2246), et closeServices n'appelle pas flushPendingRevocations (src/server.ts:1247-1338).
+**Vérifié dans le code** : L'avatar de l'auteur est relu à chaque page (services/notifications/liveActorAvatars.ts), les pastilles et bannières en attente partent à l'arrêt du serveur (flushAtShutdown.ts, c896e401d79), et quatre méthodes sans appelant sont retirées (e0b998024a5).
 
 ### Preuve
 

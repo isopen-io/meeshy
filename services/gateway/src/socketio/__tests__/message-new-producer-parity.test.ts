@@ -7,8 +7,9 @@
  *   (`POST /conversations/:id/messages`, retour du traducteur, messages
  *   d'agent, routes de lien).
  *
- * Les deux construisent leur charge utile À LA MAIN, chacun dans son fichier.
- * Chaque moitié est cohérente avec elle-même — c'est la « quatrième famille »
+ * Les deux composaient leur charge utile À LA MAIN, chacun dans son fichier ;
+ * elle vient aujourd'hui de `newMessage/buildNewMessagePayload.ts` (#26466).
+ * Chaque moitié était cohérente avec elle-même — c'est la « quatrième famille »
  * (cf. `services/gateway/CLAUDE.md`) : rien ne garde contre deux producteurs du
  * MÊME événement qui ne disent pas la même chose du MÊME message. Les témoins
  * existants sont eux-mêmes en JUMELLES (un par producteur, chacun dans le
@@ -300,26 +301,14 @@ describe('message:new — les DEUX producteurs disent la même chose du même me
     const socketKeys = Object.keys(await payloadFromSocketPath(message));
     const restKeys = Object.keys(await payloadFromRestPath(message));
 
-    // `forwardedFrom` / `forwardedFromConversation` / `postReplyTo` /
-    // `mentionedUsers` sont des ENRICHISSEMENTS que seul le chemin socket va
-    // chercher en base ; ils ne sont pas au contrat de ce témoin, qui garde la
-    // charge utile DÉRIVÉE DU MESSAGE. `replyTo` est délibérément de forme
-    // différente entre les deux (cf. les commentaires jumeaux aux deux sites).
-    // `metadata` et `originalContent` restent HORS contrat PAR DÉCISION, et la
-    // décision est écrite ici pour qu'elle ne se relise pas comme un oubli :
-    //   - `originalContent` n'est pas une colonne, il DUPLIQUE `content` sur le
-    //     fil ; l'ajouter au chemin socket doublerait le poids texte du chemin
-    //     le plus chaud du service pour un alias que le web lit en second.
-    //   - `metadata` est l'enveloppe brute d'où le chemin socket HISSE ce dont
-    //     les clients ont besoin ; seul le chemin REST produit les familles de
+    // Depuis #26466 les deux chemins passent par `buildNewMessagePayload` : ces deux champs sont les seuls écarts,
+    // PAR DÉCISION, et leurs valeurs communes sont comparées une à une dans `message-new-same-payload.test.ts`.
+    //   - `originalContent` n'est pas une colonne, il DUPLIQUE `content` : l'ajouter au socket doublerait le poids du
+    //     texte du chemin le plus chaud.
+    //   - `metadata` est l'enveloppe brute d'où le socket HISSE ce dont les clients ont besoin ; seul REST produit les
     //     messages système (`callSummary`, `joinNotice`) qu'iOS y lit encore.
-    // Les retirer du chemin REST serait un RETRAIT, qui demande d'abord de
-    // relever leurs consommateurs sur les trois clients — donc un lot à part.
-    const enrichments = new Set([
-      'forwardedFrom', 'forwardedFromConversation', 'postReplyTo', 'mentionedUsers',
-      'trackingLinks', 'location', 'replyTo',
-      'metadata', 'originalContent',
-    ]);
+    // Les retirer de REST serait un RETRAIT, qui demande d'abord de relever leurs lecteurs sur les trois clients.
+    const enrichments = new Set(['metadata', 'originalContent']);
     const contractOf = (keys: string[]) =>
       keys.filter((k) => !enrichments.has(k)).sort();
 
@@ -329,13 +318,8 @@ describe('message:new — les DEUX producteurs disent la même chose du même me
   /**
    * La citation d'un message PROTÉGÉ, sur les DEUX producteurs.
    *
-   * `replyTo` est HORS du contrat de parité ci-dessus — les deux transports lui
-   * donnent délibérément deux formes — et c'est exactement ce qui a laissé le
-   * producteur REST/ZMQ reconstruire sa citation champ par champ SANS un seul
-   * champ de protection : répondre à un message à vue unique republiait son
-   * texte EN CLAIR dans la bulle temps réel, pendant que le même fil rechargé
-   * par REST affichait « 👁️ 💬 ». La FORME diverge ; ce que la charge a le
-   * DROIT de transporter, non.
+   * Les deux transports donnaient à `replyTo` deux formes, et la copie REST ne portait aucun champ de protection.
+   * Elles viennent aujourd'hui de la même fonction (#26466) ; ce témoin garde ce que la citation a le DROIT de dire.
    */
   const messageCitantUnSecret = () => makeContractMessage({
     replyTo: {

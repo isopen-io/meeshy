@@ -46,6 +46,56 @@ export function pqEncode(nits: number): number {
   return Math.pow((C1 + C2 * p) / (1 + C3 * p), M2);
 }
 
+const PQ_TABLE_STEPS = 65_535;
+/** Pixels convertis avant de rendre la main : quelques millisecondes. */
+const PIXELS_PER_TURN = 65_536;
+
+const pqTable = { signals: null as Uint16Array | null };
+
+/**
+ * Le signal PQ 16 bits, tabulé sur la racine quatrième de la luminance : PQ y
+ * est presque droite, l'écart reste sous un demi-pas de l'AVIF 10 bits.
+ */
+function pqSignals(): Uint16Array {
+  pqTable.signals ??= Uint16Array.from(
+    { length: PQ_TABLE_STEPS + 1 },
+    (_, step) => Math.round(pqEncode((step / PQ_TABLE_STEPS) ** 4 * PQ_PEAK_NITS) * 65_535),
+  );
+  return pqTable.signals;
+}
+
+/**
+ * Lumière linéaire BT.709 (1,0 = blanc SDR) → signal PQ BT.2020 sur 16 bits,
+ * trois canaux. Le calcul tient le fil qui sert les messages de tout le monde :
+ * il se fait par tranches et rend la main entre deux (#26545). Boucle à la main
+ * et table : la formule rejouée à chaque pixel figeait la passerelle 1,9 s pour
+ * une image de 1920 px.
+ */
+export async function linearToPq16(linear: Float32Array, channels: number): Promise<Uint16Array> {
+  const signals = pqSignals();
+  const pixels = Math.floor(linear.length / channels);
+  const out = new Uint16Array(pixels * 3);
+  const [[rr, rg, rb], [gr, gg, gb], [br, bg, bb]] = BT709_TO_BT2020;
+  const scale = SDR_WHITE_NITS / PQ_PEAK_NITS;
+  const { min, max, round, sqrt } = Math;
+  const signal = (light: number): number =>
+    signals[round(sqrt(sqrt(min(max(light * scale, 0), 1))) * PQ_TABLE_STEPS)];
+
+  for (let start = 0; start < pixels; start += PIXELS_PER_TURN) {
+    const end = Math.min(start + PIXELS_PER_TURN, pixels);
+    for (let pixel = start; pixel < end; pixel += 1) {
+      const r = linear[pixel * channels];
+      const g = linear[pixel * channels + 1];
+      const b = linear[pixel * channels + 2];
+      out[pixel * 3] = signal(rr * r + rg * g + rb * b);
+      out[pixel * 3 + 1] = signal(gr * r + gg * g + gb * b);
+      out[pixel * 3 + 2] = signal(br * r + bg * g + bb * b);
+    }
+    if (end < pixels) await new Promise<void>((resolve) => { setImmediate(resolve); });
+  }
+  return out;
+}
+
 type GainMapAware = Sharp & { readonly withGainMap: () => Sharp };
 
 /** La source porte-t-elle une carte de gain que sharp sait appliquer ? */
@@ -60,15 +110,7 @@ async function pqPng(source: Buffer, width: number): Promise<Buffer> {
     .resize(width, null, { fit: 'inside', withoutEnlargement: true })
     .raw({ depth: 'float' })
     .toBuffer({ resolveWithObject: true });
-  const linear = new Float32Array(data.buffer, data.byteOffset, data.length / 4);
-  const channels = info.channels;
-  const out = new Uint16Array(info.width * info.height * 3);
-  for (let pixel = 0; pixel < info.width * info.height; pixel += 1) {
-    const [r, g, b] = [linear[pixel * channels], linear[pixel * channels + 1], linear[pixel * channels + 2]];
-    BT709_TO_BT2020.forEach(([kr, kg, kb], c) => {
-      out[pixel * 3 + c] = Math.round(pqEncode(Math.max(kr * r + kg * g + kb * b, 0) * SDR_WHITE_NITS) * 65535);
-    });
-  }
+  const out = await linearToPq16(new Float32Array(data.buffer, data.byteOffset, data.length / 4), info.channels);
   return sharp(out, { raw: { width: info.width, height: info.height, channels: 3 } }).toColourspace('rgb16').png().toBuffer();
 }
 

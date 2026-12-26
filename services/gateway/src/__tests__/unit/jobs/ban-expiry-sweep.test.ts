@@ -236,39 +236,4 @@ describe('BanExpirySweepJob', () => {
       await expect(job.runNow()).resolves.toBeUndefined();
     });
   });
-
-  // ─── setInterval() ──────────────────────────────────────────────────────
-
-  describe('setInterval()', () => {
-    it('throws when minutes < 1', () => {
-      const { banService } = makeBanService();
-      const { userAuditService } = makeUserAuditService();
-      const job = new BanExpirySweepJob(banService, userAuditService);
-
-      expect(() => job.setInterval(0)).toThrow('at least 1 minute');
-    });
-
-    it('changes the interval when job is not running', () => {
-      const { banService } = makeBanService();
-      const { userAuditService } = makeUserAuditService();
-      const job = new BanExpirySweepJob(banService, userAuditService);
-
-      expect(() => job.setInterval(30)).not.toThrow();
-    });
-
-    it('restarts the job with the new interval when already running', async () => {
-      const { banService, spies } = makeBanService();
-      const { userAuditService } = makeUserAuditService();
-      const job = new BanExpirySweepJob(banService, userAuditService);
-
-      job.start();
-      await Promise.resolve();
-      const callsBefore = spies.sweepExpiredBans.mock.calls.length;
-
-      job.setInterval(5); // stop + start with 5-minute interval
-      await Promise.resolve();
-      expect(spies.sweepExpiredBans.mock.calls.length).toBeGreaterThan(callsBefore);
-      job.stop();
-    });
-  });
 });

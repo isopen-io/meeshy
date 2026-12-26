@@ -262,9 +262,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           createdAt: true,
           updatedAt: true,
           // Aucune colonne dénormalisée de statut n'est lue : les cinq ont
-          // perdu leur écrivain au passage aux curseurs
-          // (`updateMessageComputedStatus` est un no-op assumé). Le bloc de
-          // statut est calculé plus bas.
+          // perdu leur écrivain au passage aux curseurs. Le bloc de statut
+          // est calculé plus bas.
           reactionSummary: true,
           reactionCount: true,
           encryptedContent: true,

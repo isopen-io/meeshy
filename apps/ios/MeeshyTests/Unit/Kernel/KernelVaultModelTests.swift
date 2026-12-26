@@ -1076,10 +1076,11 @@ actor MockKernelService: KernelServiceProviding {
     func failStatusReads(_ failing: Bool = true, with error: any Error = URLError(.notConnectedToInternet)) { statusFailure = failing ? error : nil }
     func serveStatus(_ status: KernelStatus) { currentStatus = status }
     /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
-    private var unlockRejection: KernelUnlockFailure?
+    private var unlockRejection: KernelServiceError?
     /// Les essais menés jusqu'au bout, avec leur session.
     private(set) var finishes: [(session: String?, isCancelled: Bool)] = []
-    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
+    func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = .wrongCode(failure) }
+    func refuseNextUnlock(with error: KernelServiceError) { unlockRejection = error }
     /// Une époque par début de création ; `nil` : une passerelle qui ne la dit pas encore.
     private var setupEpochs: [Int?] = []
     private(set) var finishedEpochs: [Int?] = []
@@ -1147,8 +1148,7 @@ actor MockKernelService: KernelServiceProviding {
         finishes.append((session, Task.isCancelled))
         await pass(.unlockFinish)
         if let rejection = unlockRejection {
-            unlockRejection = nil
-            throw KernelServiceError.wrongCode(rejection)
+            unlockRejection = nil; throw rejection
         }
         if session != nil, let categoryGrant { return categoryGrant }
         guard let grant else { throw KernelServiceError.server(status: 500) }

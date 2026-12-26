@@ -66,7 +66,13 @@ export function FocalDeletedRow({
             {...(isMine ? {} : { authorId: hereKeyOf(message.sender), sender: message.sender, participant: { id: message.senderId, name: sender.avatarName } })}
             initials={initialsOf(sender.avatarName)}
             color="var(--accent)"
-            size={AVATAR_SIZE}
+            /* Le cercle exige 28 px (`circle.minAvatar`) : la pastille monte
+               au seuil dans sa réserve fixe `AVATAR_FRAME` (#24836), comme la
+               tête ordinaire (`focal-row.tsx`). */
+            size={Math.max(AVATAR_SIZE, 28)}
+            isDirect={!group}
+            isSelf={isMine}
+            isAnonymous={sender.isAnonymous}
             {...(sender.photo === undefined ? {} : { src: sender.photo })}
             {...(sender.opens
               ? {

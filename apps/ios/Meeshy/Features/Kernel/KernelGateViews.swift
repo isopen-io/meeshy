@@ -26,6 +26,8 @@ struct KernelUnlockView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Ce que le pavé prend hors de ses touches, mesuré au-dessus de la liste de « Ajouter au Kernel » (#26100).
     @State private var chrome: CGFloat?
+    /// La forme que le pavé montre, bascule comprise : le coffre se place d'après elle.
+    @State private var shownKind: KernelCodeKind?
 
     var body: some View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
@@ -63,10 +65,11 @@ struct KernelUnlockView: View {
                 subtitle: subtitle,
                 warning: warning,
                 minimumLength: 6,
-                kind: Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())),
+                kind: servedKind,
                 isWorking: submitting || model.isWorking,
                 rejection: rejection,
                 chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
+                onKind: { shownKind = $0 },
                 onSubmit: { submit($0, as: $1) })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -86,7 +89,8 @@ struct KernelUnlockView: View {
     }
 
     @ViewBuilder private func vault(in available: CGSize) -> some View {
-        if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil) {
+        if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil,
+                                                 kind: shownKind ?? servedKind ?? .digits) {
             KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
         }
@@ -96,6 +100,10 @@ struct KernelUnlockView: View {
     /// s'ouvre rempli. Garder (G6) ou ouvrir un dossier n'en montre aucun : rien à précharger.
     static func warmsRecents(category: KernelCategory?, forKeeping: Bool) -> Bool {
         category == nil && !forKeeping
+    }
+
+    private var servedKind: KernelCodeKind? {
+        Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account()))
     }
 
     /// La forme servie est celle du code du coffre : un dossier à code propre garde la bascule (#22929).
@@ -128,14 +136,15 @@ struct KernelUnlockView: View {
         return String(localized: "kernel.created.locked", defaultValue: "Ton Kernel est créé. Ouvre-le avec ton code.")
     }
 
-    static func remaining(_ info: KernelLockInfo) -> String? {
+    static func remaining(_ info: KernelLockInfo, bundle: Bundle = .main, locale: Locale = .current) -> String? {
         guard info.failures > 0 else { return nil }
         let n = info.attemptsBeforeNextConsequence
         if info.nextConsequenceIsDestroy {
-            return String(localized: "kernel.unlock.beforeDestroy", defaultValue: "Encore \(n) essai(s) avant la destruction du Kernel.")
+            return String(localized: "kernel.unlock.beforeDestroy", defaultValue: "Encore \(n) essais avant la destruction du Kernel.",
+                          bundle: bundle, locale: locale)
         }
         let pause = MediaFormat.duration(info.nextPause, style: .approximate)
-        return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essai(s) avant une pause de \(pause).")
+        return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essais avant une pause de \(pause).", bundle: bundle, locale: locale)
     }
 
     /// N3 et N5 lisent la MÊME ligne : la réponse que l'échec vient de rendre,
@@ -218,6 +227,8 @@ struct KernelFinalWarningView: View {
 struct KernelLockoutView: View {
     let until: Date
     let failures: Int
+    /// La pause vient d'ouvertures interrompues (#26535) : aucun essai raté à compter, aucun intrus à craindre.
+    var isInterrupted = false
     /// La pause finie, l'hôte relit l'état : le pavé revient.
     let onElapsed: () -> Void
     let onDestroyRequest: () -> Void
@@ -233,11 +244,13 @@ struct KernelLockoutView: View {
             }
             Text(String(localized: "kernel.pause.title", defaultValue: "Ton Kernel est en pause")).font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
-            Text(String(localized: "kernel.pause.body", defaultValue: "\(failures) essais ratés de suite. Un courriel t'a été envoyé avec l'heure, le lieu et l'appareil."))
+            Text(isInterrupted
+                 ? String(localized: "kernel.pause.interrupted", defaultValue: "Plusieurs ouvertures ont été interrompues. Tes essais restants ne changent pas.")
+                 : String(localized: "kernel.pause.body", defaultValue: "\(failures) essais ratés de suite. Un courriel t'a été envoyé avec l'heure, le lieu et l'appareil."))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(until, style: .relative).font(.largeTitle.monospacedDigit().weight(.semibold))
                 .accessibilityLabel(String(localized: "kernel.pause.until", defaultValue: "Prochain essai possible") + " " + until.formatted(date: .abbreviated, time: .shortened))
-            if KernelAttemptPolicy.offersDestroy(failures: failures) {
+            if !isInterrupted, KernelAttemptPolicy.offersDestroy(failures: failures) {
                 MeeshyButton(String(localized: "kernel.pause.notMe", defaultValue: "Ce n'était pas moi : tout supprimer"), kind: .danger, width: .fill, action: onDestroyRequest)
             }
         }

@@ -25,7 +25,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendError, sendUnauthorized, sendForbidden, sendNotFound, sendInternalError, sendBadRequest } from '../../utils/response.js';
 import { messageRefusesPlainErasure, SIGNAL_CHANNEL_REFUSAL } from '../../services/e2ee/e2ee-signal-channel';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
-import { createHash } from 'crypto';
+import { sendWithETag } from '../../utils/etag';
 import { signAttachmentsForReader } from '../../services/attachments/signServedAttachments';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, applyHistoryFloor, historyReaderFromAuthContext } from '../../services/historyFloor';
@@ -301,23 +301,11 @@ export async function registerMetadataRoutes(
         }
 
         // #9646 — les adresses d'une pièce protégée sont celles de CE lecteur.
-        // Signées, elles changent à chaque pas d'échéance : l'ETag les suit et
-        // la réponse se revalide, sans quoi un 304 rendrait une adresse échue.
         const [attachment] = await signAttachmentsForReader(prisma, {
           attachments: [stored],
           readerParticipantId: reader.readerParticipantId,
           signer: readerFileUrlSignerFromEnv(new Date()),
         });
-        const signed = attachment !== stored;
-        const etag = signed
-          ? `"${stored.id}-${createHash('sha256').update(String(attachment.fileUrl)).digest('base64url').slice(0, 16)}"`
-          : `"${stored.id}-${(stored as { updatedAt?: Date }).updatedAt?.getTime() ?? 0}"`;
-        if (request.headers['if-none-match'] === etag) {
-          return reply.code(304).send();
-        }
-
-        reply.header('Cache-Control', signed ? 'private, no-cache' : 'private, max-age=3600, stale-while-revalidate=86400');
-        reply.header('ETag', etag);
 
         // #20017 — la loi du CONTENU LATÉRAL, que la route jumelle
         // `…/subtitles/:lang` applique quarante lignes plus bas
@@ -337,6 +325,9 @@ export async function registerMetadataRoutes(
           ...servedSideContent({ ...attachment, message: reader.carrier } as Parameters<typeof servedSideContent>[0]),
         };
 
+        // #26476 — l'empreinte porte sur la fiche SERVIE : une transcription qui
+        // arrive, une adresse signée renouvelée ou une protection posée la change.
+        if (sendWithETag(request, reply, { attachment: served })) return reply;
         return sendSuccess(reply, { attachment: served });
       } catch (error: unknown) {
         logger.error('error fetching attachment metadata', error);
