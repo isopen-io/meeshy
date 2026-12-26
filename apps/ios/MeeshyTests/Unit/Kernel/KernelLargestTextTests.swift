@@ -16,7 +16,8 @@ final class KernelLargestTextTests: XCTestCase {
     func test_aGlyph_neverOutgrowsItsDisc() {
         let bar = Image(systemName: "keyboard").font(.callout.weight(ComposerGlassDoors.glyphWeight)).modifier(DiscGlyphScale())
         let header = Image(systemName: "phone.fill").font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold)).modifier(DiscGlyphScale())
-        for (name, glyph, side) in [("barre", AnyView(bar), ComposerBarMetrics.controlSide),
+        let back = Image(systemName: "chevron.backward").font(MeeshyFont.relative(MeeshyIconSize.md, weight: .bold)).modifier(DiscGlyphScale())
+        for (name, glyph, side) in [("barre", AnyView(bar), ComposerBarMetrics.controlSide), ("retour", AnyView(back), MeeshyControlSize.large),
                                     ("en-tête", AnyView(header), ConversationHeaderGlassGlyph.diameter)] {
             let largest = size(of: glyph, at: .accessibility5)
             XCTAssertGreaterThan(largest.height, size(of: glyph, at: .large).height, name)
@@ -41,7 +42,8 @@ final class KernelLargestTextTests: XCTestCase {
                               ("Views/ConversationLayers/ConversationHeaderGlassGlyph.swift", 1),
                               ("Views/ConversationLayers/ConversationHeaderTalkieButton.swift", 1),
                               ("Views/ConversationLayers/ConversationHeaderBringButton.swift", 1),
-                              ("Views/ConversationLayers/ConversationHeaderCallButton.swift", 1), ("Views/ConversationHeaderFlame.swift", 1)] {
+                              ("Views/ConversationLayers/ConversationHeaderCallButton.swift", 1), ("Views/ConversationHeaderFlame.swift", 1),
+                              ("Views/ConversationHelperViews.swift", 1)] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/\(file)"))
             XCTAssertEqual(source.components(separatedBy: ".modifier(DiscGlyphScale())").count - 1, count, file)
         }
@@ -73,7 +75,7 @@ final class KernelLargestTextTests: XCTestCase {
                 assertApart(row, within: width)
                 let flame = try XCTUnwrap(screen.frame(of: "conversation.header.flame"))
                 XCTAssertGreaterThanOrEqual(flame.minY, try XCTUnwrap(row.last).maxY - 0.5, "la flamme pend sous l'avatar")
-                XCTAssertLessThanOrEqual(flame.maxX, width)
+                XCTAssertLessThanOrEqual(flame.maxX, width - MeeshySpacing.xs, "la flamme ne touche pas le bord de l'écran")
                 XCTAssertGreaterThanOrEqual(bench.band, flame.maxY - 1, "la date se pose sous la flamme")
             }
         }

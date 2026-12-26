@@ -32,12 +32,15 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-afterEach(async () => {
+/** Un arbre laissé monté reste abonné à la session et rougit les fichiers suivants : on démonte avant chaque montage aussi. */
+const unmount = async () => {
   await act(async () => root?.unmount());
   container?.remove();
   root = null;
   container = null;
-});
+};
+
+afterEach(unmount);
 
 const vectors = JSON.parse(
   readFileSync(new URL('../../../../packages/shared/fixtures/sticker-pack-revision/sticker-pack-revision.vectors.json', import.meta.url), 'utf8'),
@@ -72,6 +75,7 @@ const noGrants: UserStickerGrants = { peek: () => undefined, load: async () => n
 const FALLBACK = <span data-test-fallback>🌙</span>;
 
 async function mount(reference: Exclude<StickerRef, { readonly kind: 'emoji' }>, options: { readonly store?: StickerRevisionStore; readonly grants?: UserStickerGrants; readonly prism?: readonly string[] } = {}) {
+  await unmount();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
