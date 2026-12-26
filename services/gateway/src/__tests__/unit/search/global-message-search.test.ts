@@ -88,6 +88,8 @@ type World = {
   readonly orphanedSender?: boolean;
   readonly translationDisplay?: 'original' | 'translated';
   readonly conversationDisplays?: Record<string, string>;
+  readonly cards?: Record<string, Doc>;
+  readonly spies?: { readonly cards: jest.Mock; readonly members: jest.Mock };
 };
 
 const ORPHANED_SENDER_ERROR = 'Inconsistent query result: Field sender is required to return data, got `null` instead.';
@@ -97,11 +99,14 @@ function prismaFor(world: World) {
   const conversationOf = (id: string) => ({ isActive: true, encryptionMode: world.encryption?.[id] ?? null });
   return {
     participant: {
-      findMany: async (args: { where: Doc; select?: Record<string, unknown> }) =>
-        participants
+      findMany: async (args: { where: Doc; select?: Record<string, unknown>; take?: number }) => {
+        if (args.where.userId !== READER) world.spies?.members(args);
+        return participants
           .map((p) => ({ ...p, conversation: conversationOf(String(p.conversationId)) }))
           .filter((p) => matchesWhere(p, { ...args.where }))
-          .map((p) => projected(p, args.select)),
+          .slice(0, args.take)
+          .map((p) => projected(p, args.select));
+      },
       findFirst: async () => null,
     },
     conversationShareLink: { findMany: async () => [] },
@@ -121,8 +126,10 @@ function prismaFor(world: World) {
       },
     },
     conversation: {
-      findMany: async (args: { where: { id: { in: string[] } } }) =>
-        args.where.id.in.map((id) => ({ id, identifier: `conv-${id}`, type: 'group', title: `Groupe ${id.slice(-2)}`, avatar: null, participants: [] })),
+      findMany: async (args: { where: { id: { in: string[] } }; select?: Record<string, unknown> }) => {
+        world.spies?.cards(args);
+        return args.where.id.in.map((id) => ({ id, identifier: `conv-${id}`, type: 'group', title: `Groupe ${id.slice(-2)}`, avatar: null, ...world.cards?.[id] }));
+      },
     },
     user: { findUnique: async () => world.languages ?? { systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null } },
   };
@@ -225,6 +232,44 @@ describe('GET /messages/search — portée du lecteur (#14619)', () => {
     expect((await guest.inject({ method: 'GET', url: '/messages/search?q=plage' })).statusCode).toBe(401);
     await guest.close();
     expect((await search({ messages: [] }, 'p')).status).toBe(400);
+  });
+});
+
+describe('GET /messages/search — la carte de la conversation (#26474)', () => {
+  const member = (conversationId: string, n: number): Doc =>
+    participation(conversationId, { id: `p-${conversationId}-${n}`, userId: `65000000000000000000a${String(n).padStart(3, '0')}`, displayName: `Membre ${n}`, avatar: `membre-${n}.jpg`, user: null });
+  const crowd = (conversationId: string, size: number): Doc[] => Array.from({ length: size }, (_, n) => member(conversationId, n + 1));
+  const cardsOf = async (cards: Record<string, Doc>, conversationIds: readonly string[]) => {
+    const spies = { cards: jest.fn(), members: jest.fn() };
+    const world: World = {
+      participants: conversationIds.flatMap((id) => [participation(id), ...crowd(id, 8)]),
+      messages: conversationIds.map((id) => message(id, 'plage')),
+      cards,
+      spies,
+    };
+    const { body } = await search(world, 'plage');
+    return { served: new Map(body.data.map((hit) => [hit.conversationId, hit.conversation as Doc])), spies };
+  };
+
+  it('ne lit aucun membre pour une conversation qui porte un titre', async () => {
+    const { served, spies } = await cardsOf({}, [CONV_MINE, CONV_OTHER]);
+
+    expect(served.get(CONV_MINE)).toMatchObject({ title: 'Groupe 11' });
+    expect((spies.cards.mock.calls[0][0] as { select: Doc }).select).not.toHaveProperty('participants');
+    expect(spies.members).not.toHaveBeenCalled();
+  });
+
+  it('nomme une conversation sans titre, et le tête-à-tête, par cinq membres lus chez elle seule', async () => {
+    const { served, spies } = await cardsOf(
+      { [CONV_MINE]: { title: ' ' }, [CONV_LEFT]: { type: 'direct', title: 'Ada' } },
+      [CONV_MINE, CONV_OTHER, CONV_LEFT],
+    );
+
+    expect(served.get(CONV_MINE)?.title).toContain('Membre 1');
+    expect(served.get(CONV_LEFT)).toMatchObject({ title: 'Ada', avatar: 'membre-1.jpg' });
+    expect(spies.members).toHaveBeenCalledTimes(2);
+    [CONV_MINE, CONV_LEFT].forEach((conversationId) => expect(spies.members).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { conversationId, isActive: true, userId: { not: READER } }, take: 5 })));
   });
 });
 

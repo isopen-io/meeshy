@@ -346,11 +346,11 @@ Faible. Vérifier que le faux client (`fakeGameDb.ts`) sert `atlasStamp.findMany
 
 ## notifications-jeu-complet-9 · L'e-mail « nouvelle connexion » part en anglais aux utilisateurs espagnols, portugais, italiens et allemands, et sans accents aux Français
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (9c73a2bf753) · **Issue** : #26474
 
 **Où** : `src/services/email/translations.ts:276`, `src/services/email/translations.ts:342`, `src/services/email/translations.ts:408`, `src/services/email/translations.ts:474`, `src/services/email/translations.ts:144`, `src/services/auth/new-session-email.ts:184`
 
-**Vérifié dans le code** : services/gateway/src/services/email/translations.ts:276, :342, :408 et :474 : les quatre blocs loginAlert sont toujours en anglais, et le bloc français (:144) est toujours sans accents.
+**Vérifié dans le code** : L'alerte de nouvelle connexion, le type d'alerte et le résumé se lisent en espagnol, portugais, italien et allemand.
 
 ### Preuve
 
@@ -390,11 +390,13 @@ Garder les textes es, it et fr proposés. Allemand au tutoiement : « Bei deinem
 
 ## notifications-jeu-complet-10 · Les compteurs quotidiens de points ne sont jamais purgés : une ligne par personne, par geste et par jour, pour toujours
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (0a4b0f0c000) · **Issue** : #26477
 
 **Où** : `src/services/engagement/EngagementQuotas.ts:35`, `src/services/engagement/EngagementQuotas.ts:157`, `src/services/cleanupExpiredData.ts:181`
 
-**Vérifié dans le code** : services/gateway/src/services/engagement/EngagementQuotas.ts:157 : seule purgeVisitBuckets existe et ne vise que « visit: » ; services/cleanupExpiredData.ts:184 n'appelle aucune purge des seaux du jour.
+**Vérifié dans le code** : La purge des compteurs quotidiens de plus de trois jours existe et est livrée éteinte. 200 000 lignes : 89 999 comptées en 205 ms éteinte, 89 999 effacées en 1 756 ms allumée.
+
+**Ce qui reste** : L'allumer (`ENGAGEMENT_DAY_PURGE_ENABLED=true`) est une décision du porteur, après une sauvegarde vérifiée.
 
 ### Preuve
 

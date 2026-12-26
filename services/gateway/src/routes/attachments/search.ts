@@ -42,7 +42,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { UnifiedAuthRequest, isRegisteredUser } from '../../middleware/auth';
 import { sendSuccess, sendForbidden, sendInternalError } from '../../utils/response.js';
@@ -50,6 +50,8 @@ import { buildCursorPaginationMeta } from '../../utils/pagination';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail, historyFloorClause } from '../../services/historyFloor';
 import { loadPersonalHistoryHidingByConversation } from '../../services/personalHistoryFilter';
 import { isProtectedAttachmentRow, messageProtectionWhereExclusion } from '../../services/attachments/protectedAttachmentFilter';
+import { literally } from '../conversations/messages-list-translated-term';
+import { newestPieces } from '../../services/attachments/newestPieces';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import type { AttachmentSearchFamily, AttachmentSearchQuery } from './types';
 
@@ -114,6 +116,18 @@ export function attachmentFamilyWhere(family: AttachmentSearchFamily | undefined
       return {};
   }
 }
+
+/** Le même tri en langage Mongo, pour DÉSIGNER les candidates ; `attachmentFamilyWhere` et `contains` les relisent. */
+const candidateFilter = (q: string, family: AttachmentSearchFamily | undefined): Prisma.InputJsonObject => ({
+  ...(q.length > 0 ? { originalName: { $regex: literally(q), $options: 'i' } } : {}),
+  ...(family ? { mimeType: MONGO_FAMILY[family] } : {}),
+});
+
+const MONGO_FAMILY: Readonly<Record<AttachmentSearchFamily, Prisma.InputJsonObject>> = {
+  media: { $regex: '^(image|video)/' },
+  audio: { $regex: '^audio/' },
+  document: { $not: { $regex: '^(image|video|audio)/' } },
+};
 
 /** Ce que la requête charge — le socle servi, plus tout ce que le filtre de protection doit lire. */
 const searchAttachmentSelect = {
@@ -274,20 +288,16 @@ export function registerAttachmentSearchRoutes(
       }
       const historyFloor = historyFloorClause(conversationIds, floors);
 
-      // Curseur keyset sur `createdAt` de la PIÈCE JOINTE — opaque, résolu SANS
-      // le `where` courant, même idiome que `GET /links`.
-      let cursorCreatedAt: Date | null = null;
-      if (typeof query.cursor === 'string' && query.cursor.length > 0) {
-        const cursorRow = await prisma.messageAttachment.findFirst({
-          where: { id: query.cursor },
-          select: { createdAt: true },
-        });
-        cursorCreatedAt = cursorRow?.createdAt ?? null;
-      }
+      // Curseur keyset sur (`createdAt`, `id`) de la PIÈCE JOINTE — opaque,
+      // résolu SANS le `where` courant, même idiome que `GET /links`.
+      const before = typeof query.cursor === 'string' && query.cursor.length > 0
+        ? await prisma.messageAttachment.findFirst({ where: { id: query.cursor }, select: { id: true, createdAt: true } })
+        : null;
 
-      const rows = (await prisma.messageAttachment.findMany({
+      const lisibles = (ids: string[]) => prisma.messageAttachment.findMany({
         where: {
-          ...(q.length > 0 ? { originalName: { contains: q, mode: 'insensitive' } } : {}),
+          id: { in: ids },
+          ...(q.length > 0 ? { originalName: { contains: literally(q), mode: 'insensitive' } } : {}),
           ...attachmentFamilyWhere(query.family),
           // Protection PIÈCE JOINTE — booléens seuls, fermés nativement.
           isViewOnce: false,
@@ -298,12 +308,11 @@ export function registerAttachmentSearchRoutes(
             ...historyFloor,
             ...messageProtectionWhereExclusion(),
           },
-          ...(cursorCreatedAt ? { createdAt: { lt: cursorCreatedAt } } : {}),
         },
         select: searchAttachmentSelect,
-        orderBy: { createdAt: 'desc' },
-        take: limit,
-      })) as unknown as SearchAttachmentRow[];
+        take: ids.length,
+      }) as unknown as Promise<SearchAttachmentRow[]>;
+      const rows = await newestPieces(prisma, { conversations: conversationIds.map((conversationId) => ({ conversationId, since: floors.get(conversationId) ?? null })), piece: candidateFilter(q, query.family), before, wanted: limit, read: lisibles });
 
       // 3. Masquage personnel — appliqué APRÈS le keyset, comme `/sync`.
       const hidingByConversation = await loadPersonalHistoryHidingByConversation(prisma, {

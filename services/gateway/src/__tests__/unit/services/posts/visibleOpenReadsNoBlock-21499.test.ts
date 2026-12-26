@@ -76,6 +76,7 @@ function fauxPrisma(base: Base) {
   };
   const prisma = new Proxy({}, {
     get: (_t, model: string) => {
+      if (model === '$runCommandRaw') return async () => ({ ok: 1 });
       if (!models.has(model)) models.set(model, new Map());
       const methods = models.get(model)!;
       return new Proxy({}, {

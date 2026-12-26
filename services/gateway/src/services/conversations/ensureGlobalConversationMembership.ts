@@ -297,7 +297,8 @@ async function emitMemberCountBestEffort(
     // une VARIABLE, et le discriminant textuel du cliquet #16690 ne lit que des
     // littéraux. Il était donc nu, dans la portée élargie, et invisible à la
     // mesure qui a motivé #20091.
-    const others = { conversationId: params.conversationId, ...PARTICIPATION_VIVANTE, ...differsOrUnset('userId', params.userId) };
+    // Les deux clauses portent un `OR` : étalée à côté, la seconde effaçait la première, et une participation close restait servie.
+    const others = { conversationId: params.conversationId, ...PARTICIPATION_VIVANTE, AND: [differsOrUnset('userId', params.userId)] };
     const audience = memberCount <= MEMBER_COUNT_DISPLAY_CAP
       ? await deps.prisma.participant.findMany({
           where: others,

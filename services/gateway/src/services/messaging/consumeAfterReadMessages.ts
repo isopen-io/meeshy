@@ -115,39 +115,42 @@ export async function consumeAfterReadMessages(
   return { consumed, entries, seenByAll };
 }
 
+/** @returns `false` si ce lecteur a déjà une ligne pour ce message. */
+async function createReaderDeadline(
+  prisma: AfterReadConsumePrisma,
+  { participantId, conversationId, now }: ConsumeAfterReadParams,
+  messageId: string,
+): Promise<boolean> {
+  const existing = await prisma.messageStatusEntry.findFirst({ where: { messageId, participantId }, select: { id: true } });
+  if (existing) return false;
+  try {
+    await prisma.messageStatusEntry.create({ data: { messageId, conversationId, participantId, ephemeralExpiresAt: now } });
+    return true;
+  } catch (err) {
+    if ((err as { code?: string } | null)?.code !== 'P2002') throw err;
+    return false;
+  }
+}
+
 async function claimReaderDeadline(
   prisma: AfterReadConsumePrisma,
   params: ConsumeAfterReadParams,
   messageId: string,
 ): Promise<EphemeralExpiryEntry | null> {
-  const { participantId, conversationId, now } = params;
-  const written = await prisma.messageStatusEntry.updateMany({
-    where: {
-      messageId,
-      participantId,
-      OR: [...unsetOrNull('ephemeralExpiresAt').OR, { ephemeralExpiresAt: { gt: now } }],
-    },
-    data: { ephemeralExpiresAt: now },
-  });
+  const { participantId, now } = params;
+  const claim = async () =>
+    ((await prisma.messageStatusEntry.updateMany({
+      where: {
+        messageId,
+        participantId,
+        OR: [...unsetOrNull('ephemeralExpiresAt').OR, { ephemeralExpiresAt: { gt: now } }],
+      },
+      data: { ephemeralExpiresAt: now },
+    }))?.count ?? 0) > 0;
 
-  if ((written?.count ?? 0) === 0) {
-    // Vu avant l'accusé de réception : la ligne n'existe pas encore. Même
-    // patron que la vue unique (`recordViewOnceConsumption`) — une création
-    // concurrente perd sur l'index unique et relit la ligne gagnante.
-    const existing = await prisma.messageStatusEntry.findFirst({
-      where: { messageId, participantId },
-      select: { id: true },
-    });
-    if (!existing) {
-      try {
-        await prisma.messageStatusEntry.create({
-          data: { messageId, conversationId, participantId, ephemeralExpiresAt: now },
-        });
-      } catch (err) {
-        if ((err as { code?: string } | null)?.code !== 'P2002') throw err;
-      }
-    }
-  }
+  // Vu avant l'accusé de réception : la ligne n'existe pas encore. Si la remise du message la pose entre-temps, elle
+  // arrive sans échéance : on la réclame à nouveau. Une échéance déjà passée, elle, ne se réclame plus.
+  if (!(await claim()) && !(await createReaderDeadline(prisma, params, messageId))) await claim();
 
   const entry = (await prisma.messageStatusEntry.findFirst({
     where: { messageId, participantId },

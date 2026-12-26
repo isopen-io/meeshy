@@ -91,6 +91,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 }));
 
 import { AttachmentService } from '../../../services/attachments';
+import { designatedPieces } from '../../helpers/designated-pieces';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -144,6 +145,7 @@ function makeAttachmentRow(overrides: Record<string, any> = {}) {
 
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
+    message: { aggregateRaw: designatedPieces([ATTACH_ID]) },
     messageAttachment: {
       create: (jest.fn() as jest.Mock<any>).mockResolvedValue({}),
       findUnique: (jest.fn() as jest.Mock<any>).mockResolvedValue(null),
@@ -657,18 +659,6 @@ describe('AttachmentService — direct-access methods', () => {
             mimeType: expect.objectContaining({ in: expect.any(Array) }),
           }),
         })
-      );
-    });
-
-    it('applies limit and offset', async () => {
-      const prisma = makePrisma();
-      (prisma.messageAttachment.findMany as jest.Mock<any>).mockResolvedValue([]);
-      const svc = new AttachmentService(prisma as PrismaClient);
-
-      await svc.getConversationAttachments(CONV_ID, { limit: 10, offset: 20 });
-
-      expect(prisma.messageAttachment.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 10, skip: 20 })
       );
     });
 

@@ -134,7 +134,7 @@ describe('NotificationService — les mentions respectent l’audience du post',
 
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
 
     prisma.userPreferences.findUnique.mockResolvedValue(null);
     prisma.user.findUnique.mockResolvedValue({

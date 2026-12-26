@@ -296,8 +296,7 @@ export function buildMessageListSelect(options: {
         // Aucune colonne dénormalisée n'est lue ici : les cinq
         // (`deliveredToAllAt`, `receivedByAllAt`, `readByAllAt`,
         // `deliveredCount`, `readCount`) ont perdu leur écrivain quand le suivi
-        // est passé aux curseurs — `updateMessageComputedStatus` est un no-op
-        // assumé. Tout le bloc de statut vient de
+        // est passé aux curseurs. Tout le bloc de statut vient de
         // `MessageReadStatusService.getConversationReadStatuses`.
 
         // ===== RÉACTIONS (dénormalisées - toujours incluses) =====

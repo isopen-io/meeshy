@@ -4,7 +4,13 @@ import { Readable } from 'node:stream';
 import { assertSafeStorageKey, isSafeStorageKey, type ByteRange, type MediaObjectStore, type ObjectBody, type StoredObjectHead } from './MediaObjectStore';
 
 /** Ce que ce magasin demande d'un client S3 : `send`. Le vrai `S3Client` le satisfait, un double aussi. */
-export type S3Like = { send(command: unknown): Promise<unknown> };
+export type S3Like = { send(command: unknown, options?: { readonly requestTimeout?: number }): Promise<unknown> };
+
+const PUT_BASE_TIMEOUT_MS = 30_000;
+const PUT_SLOWEST_BYTES_PER_SECOND = 512 * 1024;
+
+/** Le délai d'une requête couvre l'envoi du corps : un dépôt reçoit celui de sa taille, au débit le plus lent admis. */
+const putTimeoutMs = (size: number): number => PUT_BASE_TIMEOUT_MS + Math.ceil(size / PUT_SLOWEST_BYTES_PER_SECOND) * 1_000;
 
 type HeadOutput = { ContentLength?: number; ETag?: string; LastModified?: Date; ContentType?: string; Metadata?: Record<string, string> };
 
@@ -77,6 +83,7 @@ export class S3ObjectStore implements MediaObjectStore {
         ...(object.contentType === undefined ? {} : { ContentType: object.contentType }),
         ...(object.sourceModified === undefined ? {} : { Metadata: { [SOURCE_MTIME]: String(object.sourceModified.getTime()) } }),
       }),
+      { requestTimeout: putTimeoutMs(object.size) },
     );
   }
 

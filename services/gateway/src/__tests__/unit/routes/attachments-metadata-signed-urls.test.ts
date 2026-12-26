@@ -87,12 +87,30 @@ describe('GET /attachments/:id/metadata', () => {
     await app.close();
   });
 
-  it('sert la pièce d’un message ordinaire telle quelle, sous son cache', async () => {
+  it('sert la pièce d’un message ordinaire sous son adresse nue, en revalidation', async () => {
     mockGetAttachmentWithMetadata.mockResolvedValue(stored());
     const app = await buildApp(makePrisma(ORDINARY));
     const res = await app.inject({ method: 'GET', url: `/attachments/${PIECE}/metadata` });
     expect(res.json().data.attachment.fileUrl).toBe(KEY);
-    expect(res.headers['cache-control']).toContain('max-age=3600');
+    expect(res.headers['cache-control']).toBe('private, no-cache');
+    await app.close();
+  });
+
+  it('rend la fiche complétée depuis la dernière lecture, et 304 tant que rien n’a changé (#26476)', async () => {
+    const url = `/attachments/${PIECE}/metadata`;
+    const piece = stored();
+    mockGetAttachmentWithMetadata.mockResolvedValue(piece);
+    const app = await buildApp(makePrisma(ORDINARY));
+    const first = await app.inject({ method: 'GET', url });
+
+    mockGetAttachmentWithMetadata.mockResolvedValue({ ...piece, transcription: { type: 'audio', text: 'bonjour', language: 'fr', confidence: 1, source: 'whisper' } });
+    const completed = await app.inject({ method: 'GET', url, headers: { 'if-none-match': String(first.headers.etag) } });
+    expect(completed.statusCode).toBe(200);
+    expect(completed.json().data.attachment.transcription).toMatchObject({ text: 'bonjour' });
+
+    const unchanged = await app.inject({ method: 'GET', url, headers: { 'if-none-match': String(completed.headers.etag) } });
+    expect(unchanged.statusCode).toBe(304);
+    expect(unchanged.body).toBe('');
     await app.close();
   });
 });

@@ -22,7 +22,6 @@ import {
   generateConversationIdentifier,
   ensureUniqueConversationIdentifier,
   ensureUniqueShareLinkIdentifier,
-  getPredictedModelType,
 } from '../../../routes/conversations/utils/identifier-generator';
 import * as linkHelpers from '../../../routes/links/utils/link-helpers';
 
@@ -176,34 +175,4 @@ describe('ensureUniqueShareLinkIdentifier', () => {
   // lieu d'un horodatage, escalade bornée au lieu d'un `while (true)` — sont
   // attestées UNE fois, dans `links/link-helpers.test.ts`, sur la fonction que
   // ce module ré-exporte (identité vérifiée plus haut).
-});
-
-// ---------------------------------------------------------------------------
-// getPredictedModelType
-// ---------------------------------------------------------------------------
-
-describe('getPredictedModelType', () => {
-  it('test_getPredictedModelType_lengthZero_returnsBasic', () => {
-    expect(getPredictedModelType(0)).toBe('basic');
-  });
-
-  it('test_getPredictedModelType_length19_returnsBasic', () => {
-    expect(getPredictedModelType(19)).toBe('basic');
-  });
-
-  it('test_getPredictedModelType_length20_returnsMedium', () => {
-    expect(getPredictedModelType(20)).toBe('medium');
-  });
-
-  it('test_getPredictedModelType_length100_returnsMedium', () => {
-    expect(getPredictedModelType(100)).toBe('medium');
-  });
-
-  it('test_getPredictedModelType_length101_returnsPremium', () => {
-    expect(getPredictedModelType(101)).toBe('premium');
-  });
-
-  it('test_getPredictedModelType_largeLength_returnsPremium', () => {
-    expect(getPredictedModelType(10000)).toBe('premium');
-  });
 });

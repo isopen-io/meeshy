@@ -171,13 +171,9 @@ describe('GET /attachments/:id/metadata — ETag cache hit', () => {
   afterAll(async () => { await app.close(); });
 
   it('returns 304 when ETag matches', async () => {
-    const updatedAtMs = MOCK_ATTACHMENT.updatedAt.getTime();
-    const etag = `"${ATTACHMENT_ID}-${updatedAtMs}"`;
-    const res = await app.inject({
-      method: 'GET',
-      url: `/attachments/${ATTACHMENT_ID}/metadata`,
-      headers: { 'if-none-match': etag },
-    });
+    const url = `/attachments/${ATTACHMENT_ID}/metadata`;
+    const first = await app.inject({ method: 'GET', url });
+    const res = await app.inject({ method: 'GET', url, headers: { 'if-none-match': String(first.headers.etag) } });
     expect(res.statusCode).toBe(304);
   });
 });

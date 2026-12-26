@@ -38,6 +38,24 @@ export type CountingReceipts<T> = {
   readonly claimed: ReadonlyMap<T, string>;
 };
 
+/** Au-delà, un reçu non rendu est oublié : son renvoi passera pour un rejeu. */
+const UNRETURNED_CAP = 5_000;
+
+/**
+ * Les reçus que la base n'a pas pu REPRENDRE — elle est souvent injoignable au
+ * moment même où l'effet échoue (#26475). Laissés en place, ils feraient passer
+ * le renvoi pour un rejeu ; ils sont donc rendus avant la réclamation suivante.
+ * En mémoire de CE processus : un redémarrage entre-temps les oublie.
+ */
+const unreturned = new Set<string>();
+
+/** Chaque clé n'est prise que par UN appel : reprise deux fois, elle effacerait le reçu que le premier vient de réécrire. */
+const takeUnreturned = (): readonly string[] => {
+  const keys = [...unreturned];
+  unreturned.clear();
+  return keys;
+};
+
 /**
  * Écrit les reçus en UNE commande ; rend les REJEUX et les clés prises.
  *
@@ -54,6 +72,7 @@ export async function claimCountingReceipts<T>(
   receivedAt: Date,
 ): Promise<CountingReceipts<T>> {
   if (candidates.length === 0) return { replays: new Set(), claimed: new Map() };
+  await releaseCountingReceipts(prisma, takeUnreturned());
   const keys = candidates.map((candidate) => eventKeyOf(candidate.eventId));
   const documents = candidates.map((candidate, index) => ({
     eventKey: keys[index],
@@ -81,9 +100,13 @@ export async function claimCountingReceipts<T>(
 /** Rend les reçus pris quand l'effet a échoué : le renvoi du client comptera. */
 export async function releaseCountingReceipts(prisma: RawCommandPrisma, claimed: readonly string[]): Promise<void> {
   if (claimed.length === 0) return;
-  await prisma.$runCommandRaw({
-    delete: CONTENT_EVENT_COLLECTION,
-    deletes: [{ q: { eventKey: { $in: [...claimed] }, action: 'receipt' }, limit: 0 }],
-  }).catch((error: unknown) =>
-    enhancedLogger.warn('[countingReplays] reçus non rendus après un échec de comptage', { error: errorIdentity(error) }));
+  try {
+    await prisma.$runCommandRaw({
+      delete: CONTENT_EVENT_COLLECTION,
+      deletes: [{ q: { eventKey: { $in: [...claimed] }, action: 'receipt' }, limit: 0 }],
+    });
+  } catch (error) {
+    claimed.slice(0, UNRETURNED_CAP - unreturned.size).forEach((key) => unreturned.add(key));
+    enhancedLogger.warn('[countingReplays] reçus non rendus après un échec de comptage — rendus au prochain lot', { error: errorIdentity(error) });
+  }
 }

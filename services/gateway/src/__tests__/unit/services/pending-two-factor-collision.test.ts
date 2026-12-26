@@ -36,8 +36,7 @@ jest.mock('../../../services/SessionService', () => ({
 jest.mock('../../../services/EmailService', () => ({
   ...(jest.requireActual('../../../services/EmailService') as Record<string, unknown>),
   EmailService: jest.fn().mockImplementation(() => ({
-    sendEmailVerification: jest.fn(() => Promise.resolve(undefined)),
-    sendMagicLinkEmail: jest.fn(() => Promise.resolve(undefined))
+    sendEmailVerification: jest.fn(() => Promise.resolve(undefined))
   }))
 }));
 
@@ -211,9 +210,7 @@ describe('collision entre le défi d\'étape 2 et la vérification de téléphon
     const auth = new AuthService(store.client, 'secret-de-test');
     const magic = new MagicLinkService(
       store.client,
-      { get: jest.fn(async () => null), set: jest.fn(async () => undefined), del: jest.fn(async () => undefined) } as any,
-      { sendMagicLinkEmail: jest.fn(async () => undefined) } as any,
-      { lookup: jest.fn(async () => null) } as any
+      { get: jest.fn(async () => null), set: jest.fn(async () => undefined), del: jest.fn(async () => undefined) } as any
     );
 
     const envoi = await auth.sendPhoneVerificationCode(PHONE);

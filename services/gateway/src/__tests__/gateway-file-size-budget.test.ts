@@ -219,12 +219,13 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // #26458, #26459 — 3555 → 3083 : la file hors ligne et l'instantané de
   // présence ont chacun leur fichier (`offlineReplay.ts`,
   // `presenceSnapshotEntries.ts`), et leurs lignes sont rendues au dépôt.
-  'socketio/MeeshySocketIOManager.ts': 3083,
+  // #26466 — 3083 → 3009 : `message:new` se compose à un seul endroit (`newMessage/buildNewMessagePayload.ts`).
+  'socketio/MeeshySocketIOManager.ts': 3009,
   'services/message-translation/MessageTranslationService.ts': 3303,
-  'services/MessageReadStatusService.ts': 3194,
+  'services/MessageReadStatusService.ts': 2163,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
-  'socketio/handlers/MessageHandler.ts': 2136,
+  'socketio/handlers/MessageHandler.ts': 1957,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,

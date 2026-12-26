@@ -47,7 +47,7 @@ describe('Notifications - Tests de Performance', () => {
     };
 
     userSocketsMap = new Map();
-    service.setSocketIO(mockIO as any, userSocketsMap);
+    service.setSocketIO(mockIO as any);
   });
 
   describe('Gestion de charges importantes', () => {

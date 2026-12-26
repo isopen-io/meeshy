@@ -85,6 +85,15 @@ describe('la spécification — une liste blanche, rien de plus', () => {
       'Agent',
       'EngagementScaleConfig',
       'TranslationDisplayConfig',
+      'Message',
+      'Comment',
+      'Sound',
+      'Participant',
+      'GameSeason',
+      'LensPack',
+      'PackRegistryEntry',
+      'PartnerProfile',
+      'Server',
     ]);
   });
 
