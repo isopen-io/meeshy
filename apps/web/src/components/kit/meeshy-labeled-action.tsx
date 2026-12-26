@@ -13,6 +13,7 @@ import {
   type MeeshyLabeledActionSize,
   type MeeshyLabeledActionValueKind,
 } from './meeshy-labeled-action-recipe';
+import { MeeshyBadge } from './meeshy-badge';
 import { MeeshySkeleton } from './meeshy-skeleton';
 
 export * from './meeshy-labeled-action-recipe';
@@ -22,6 +23,14 @@ export type MeeshyLabeledActionWords = {
   readonly active?: string | undefined;
   readonly unavailable?: string | undefined;
 };
+
+/** Un geste TENU (la tuile Talkie) : l'appui et le relâchement vont à l'hôte, le clic ne joue rien (iso Android `onClick = null`). */
+export type MeeshyLabeledActionHold = {
+  readonly onPress: () => void;
+  readonly onRelease: () => void;
+};
+
+const HOLD_KEYS = new Set([' ', 'Enter']);
 
 export type MeeshyLabeledActionProps = {
   readonly title: string;
@@ -43,6 +52,7 @@ export type MeeshyLabeledActionProps = {
   readonly words?: MeeshyLabeledActionWords | undefined;
   readonly menu?: ReactNode;
   readonly menuLabel?: string | undefined;
+  readonly hold?: MeeshyLabeledActionHold | undefined;
   readonly className?: string | undefined;
   readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
 };
@@ -151,6 +161,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
   words,
   menu,
   menuLabel,
+  hold,
   className,
   data,
 }: MeeshyLabeledActionProps) {
@@ -158,6 +169,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
   const hintId = useId();
   const menuId = useId();
   const [isPressed, setPressed] = useState(false);
+  const holding = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -176,12 +188,22 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
   const isActive = recipe.kind === 'active';
   const stateWord = isPending === true ? words?.pending : disabled === true ? words?.unavailable : isActive ? words?.active : undefined;
   const press = (): void => {
+    if (hold !== undefined) return;
     if (actionMenu.consumesClick()) return;
     if (recipe.isActionable) onPress();
   };
   const release = (): void => {
     setPressed(false);
     actionMenu.handlers.onPointerEnd();
+    if (hold !== undefined && holding.current) {
+      holding.current = false;
+      hold.onRelease();
+    }
+  };
+  const startHold = (): void => {
+    if (hold === undefined || holding.current || !recipe.isActionable) return;
+    holding.current = true;
+    hold.onPress();
   };
   return (
     <div
@@ -213,14 +235,31 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
         onClick={press}
         onPointerDown={(event) => {
           setPressed(true);
+          if (hold !== undefined) {
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            startHold();
+            return;
+          }
           actionMenu.handlers.onPointerDown(event);
         }}
         onPointerMove={actionMenu.handlers.onPointerMove}
         onPointerUp={release}
-        onPointerLeave={release}
+        onPointerLeave={hold === undefined ? release : undefined}
         onPointerCancel={release}
-        onContextMenu={actionMenu.handlers.onContextMenu}
-        onKeyDown={actionMenu.handlers.onKeyDown}
+        onLostPointerCapture={hold === undefined ? undefined : release}
+        onBlur={hold === undefined ? undefined : release}
+        onContextMenu={hold === undefined ? actionMenu.handlers.onContextMenu : (event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          if (hold === undefined) return actionMenu.handlers.onKeyDown(event);
+          if (!HOLD_KEYS.has(event.key)) return;
+          event.preventDefault();
+          if (!event.repeat) startHold();
+        }}
+        onKeyUp={(event) => {
+          if (hold === undefined || !HOLD_KEYS.has(event.key)) return;
+          event.preventDefault();
+          release();
+        }}
       >
         <span className="kit-action__disc">
           <MeeshyGlassButtonFace
@@ -231,7 +270,13 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
             glyphTint={tone === 'theme' ? tint : undefined}
             pressed={isPressed && recipe.isActionable}
             disabled={disabled === true}
-            badge={badge}
+            badge={
+              badge === undefined || badge === '' ? undefined : (
+                <span data-kit-action-badge="" data-size={recipe.badgeSize}>
+                  <MeeshyBadge content={{ label: badge }} kind="accent" surface="solid" size={recipe.badgeSize} />
+                </span>
+              )
+            }
           />
           {isPending === true ? <span className="kit-action__ring" aria-hidden="true" data-kit-action-ring="" /> : null}
         </span>

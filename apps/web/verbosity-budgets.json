@@ -317,8 +317,8 @@
       "firstScreen": 18
     },
     "positions-person": {
-      "total": 32,
-      "firstScreen": 32
+      "total": 34,
+      "firstScreen": 34
     },
     "positions-search": {
       "total": 10,
@@ -1015,11 +1015,11 @@
         "firstScreen": 32
       },
       "a": {
-        "total": 37,
-        "firstScreen": 37
+        "total": 34,
+        "firstScreen": 34
       },
-      "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
-      "issue": 25271
+      "motif": "#26591 : les boutons de la plaque passent par le kit (K32 dense), et une action du kit porte toujours son mot sous son disque — l'itinéraire, qui n'était qu'un glyphe, dit « Itinéraire », comme la plaque d'iOS (UnifiedMapPersonCard) ; un mot par action, pas de la prose. Relèvement précédent (#25271, 32 → 37) : #25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
+      "issue": 26591
     },
     "me-progression-tableau-de-bord": {
       "de": {

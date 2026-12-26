@@ -45,10 +45,14 @@ import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.relation.UnifiedMapDensity
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.kit.MeeshyActionColumns
+import me.meeshy.ui.component.kit.MeeshyActionGrid
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.kit.MeeshyMapPin
 import me.meeshy.ui.component.kit.MeeshyMapPinKind
 import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
@@ -197,7 +201,8 @@ internal class OwnCardActions(
 /**
  * MA CARTE DE CONFIGURATION, iso `UnifiedMapSelfCard` (iOS #22230) : un panneau de verre clair, arrondi, décollé des bords,
  * posé d'office en bas de la carte. En tête mon avatar, « Ma position » et la ligne d'état ; puis, si quelqu'un me voit, qui
- * et jusqu'à quand ; puis une rangée d'actions en icônes libellées. Elle se replie par son chevron ou d'un glissé vers le bas.
+ * et jusqu'à quand ; puis la rangée d'actions du kit (K32 dense, #26590). Elle se replie par son chevron ou d'un glissé vers le
+ * bas.
  */
 @Composable
 internal fun OwnLocationCard(
@@ -248,21 +253,31 @@ internal fun OwnLocationCard(
             val stopTitle = stringResource(R.string.map_self_stop_all)
             val settingsTitle = stringResource(R.string.map_self_settings_action)
             val enableTitle = stringResource(R.string.map_self_enable)
-            MapCompactActionRow(
-                actions = listOfNotNull<@Composable () -> Unit>(
-                    { MapCompactAction(shareTitle, MeeshyIcons.LocationFilled, onClick = actions.onShare, tint = MeeshyPalette.Indigo500) },
+            MeeshyActionGrid(
+                actions = listOfNotNull<@Composable (MeeshyLabeledActionSize) -> Unit>(
+                    { size ->
+                        MeeshyLabeledAction(shareTitle, MeeshyIcons.LocationFilled, onClick = actions.onShare, size = size, glyphTint = MeeshyPalette.Indigo500)
+                    },
                     if (shared) {
-                        { MapCompactAction(stopTitle, MeeshyIcons.StopCircle, onClick = actions.onStopAll, tint = MeeshyPalette.Error) }
+                        { size ->
+                            MeeshyLabeledAction(stopTitle, MeeshyIcons.StopCircle, onClick = actions.onStopAll, size = size, glyphTint = MeeshyPalette.Error)
+                        }
                     } else {
                         null
                     },
-                    { MapCompactAction(settingsTitle, MeeshyIcons.SettingsFilled, onClick = actions.onSettings, tint = MeeshyPalette.Indigo500) },
+                    { size ->
+                        MeeshyLabeledAction(settingsTitle, MeeshyIcons.SettingsFilled, onClick = actions.onSettings, size = size, glyphTint = MeeshyPalette.Indigo500)
+                    },
                     if (access.offersToEnable) {
-                        { MapCompactAction(enableTitle, MeeshyIcons.MyLocation, onClick = actions.onEnable, tint = MeeshyPalette.Indigo500) }
+                        { size ->
+                            MeeshyLabeledAction(enableTitle, MeeshyIcons.MyLocation, onClick = actions.onEnable, size = size, glyphTint = MeeshyPalette.Indigo500)
+                        }
                     } else {
                         null
                     },
                 ),
+                columns = MeeshyActionColumns.Row,
+                size = MAP_CARD_ACTION_SIZE,
             )
         }
     }

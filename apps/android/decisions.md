@@ -1612,3 +1612,4 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 ## Une décision, un fichier (#7711)
 
 - [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)
+- [Les fiches de la carte posent leurs boutons par le kit : K32 dense en rangée, ⋯ en disque K02 (2026-12-26, #26590)](decisions/2026-12-26-les-fiches-de-la-carte-posent-leurs-boutons-par-le-kit-26590.md)

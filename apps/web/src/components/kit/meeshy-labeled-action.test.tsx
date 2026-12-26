@@ -87,6 +87,101 @@ describe('meeshyActionGridRecipe — la grille ne laisse jamais une action seule
   });
 });
 
+describe('MeeshyLabeledAction — la taille dense des fiches serrées (#26591)', () => {
+  const vectors = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../../docs/product/kit/K32-MeeshyLabeledAction.vectors.json', import.meta.url)), 'utf8')) as {
+    readonly dense: { readonly taille: number; readonly glyphe: number; readonly cible: { readonly largeur: number; readonly hauteur: number }; readonly libelle: { readonly taille: number; readonly ecart: number; readonly lignes: number }; readonly valeur: { readonly hauteur: number; readonly ecart: number }; readonly colonneMin: number; readonly colonneMinGrandePolice: number };
+    readonly rangees: readonly { readonly largeur: number; readonly nombre: number; readonly taille: 36 | 56 | 60 | 64; readonly colonnes: number; readonly rangees: readonly number[] }[];
+  };
+
+  test('dense : disque de 36, glyphe 18, cible 44 × 56, mot de 11 sur une ligne — les vecteurs de K32', () => {
+    const { dense } = vectors;
+    expect(meeshyLabeledActionRecipe({ size: 36 })).toMatchObject({
+      disc: dense.taille,
+      glyphSize: dense.glyphe,
+      targetWidth: dense.cible.largeur,
+      targetHeight: dense.cible.hauteur,
+      titleSize: dense.libelle.taille,
+      titleGap: dense.libelle.ecart,
+      titleLines: dense.libelle.lignes,
+      valueHeight: dense.valeur.hauteur,
+      valueGap: dense.valeur.ecart,
+      minColumn: dense.colonneMin,
+    });
+    expect(meeshyLabeledActionRecipe({ size: 36, textScale: 2 }).minColumn).toBe(dense.colonneMinGrandePolice);
+  });
+
+  test('la largeur ne choisit jamais la dense : l’hôte la demande', () => {
+    for (let width = 0; width <= 1400; width += 10) expect(meeshyActionGridRecipe({ width, count: 4 }).size).not.toBe(36);
+  });
+
+  test('une rangée : toutes les actions sur une ligne tant qu’elles tiennent — les vecteurs de K32', () => {
+    for (const row of vectors.rangees) {
+      const recipe = meeshyActionGridRecipe({ width: row.largeur, count: row.nombre, columns: 'row', size: row.taille });
+      expect({ columns: recipe.columns, rows: recipe.rows }).toEqual({ columns: row.colonnes, rows: row.rangees });
+    }
+  });
+
+  test('grille dense : colonnes d’au moins 52, rangées de 8, jamais une action seule dès trois colonnes', () => {
+    for (let width = 200; width <= 800; width += 20) {
+      for (let count = 1; count <= 7; count += 1) {
+        const recipe = meeshyActionGridRecipe({ width, count, columns: 'row', size: 36 });
+        expect(recipe).toMatchObject({ size: 36, rowGap: 8, minColumn: 52 });
+        expect((width - (recipe.columns - 1) * 8) / recipe.columns).toBeGreaterThanOrEqual(52);
+        expect(recipe.rows.reduce((sum, size) => sum + size, 0)).toBe(count);
+        if (recipe.columns > 2) for (const size of recipe.rows) expect(size).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+});
+
+describe('MeeshyLabeledAction — rendue dense, pastille du kit, geste tenu (#26591)', () => {
+  test('dans une grille dense, le disque est celui de K02 à 36 et le mot tient sur une ligne', () => {
+    const container = mount(
+      <MeeshyActionGrid columns="row" size={36} width={340}>
+        <MeeshyLabeledAction title="Appeler" glyph={glyph} onPress={() => {}} />
+        <MeeshyLabeledAction title="Écrire" glyph={glyph} onPress={() => {}} />
+      </MeeshyActionGrid>,
+    );
+    const actions = [...container.querySelectorAll<HTMLElement>('[data-kit-action]')];
+    expect(actions.map((action) => action.getAttribute('data-size'))).toEqual(['36', '36']);
+    expect(actions[0]?.querySelector<HTMLElement>('.kit-btn')?.style.getPropertyValue('--kit-btn-d')).toBe('36px');
+    expect(actions[0]?.style.getPropertyValue('--kit-action-title-lines')).toBe('1');
+    expect(container.querySelectorAll('[data-kit-action-row]')).toHaveLength(1);
+  });
+
+  test('la pastille est le badge du kit, à l’accent, de 22 — de 18 en dense', () => {
+    const normal = mount(<MeeshyLabeledAction title="Bring" glyph={glyph} badge="1" onPress={() => {}} />);
+    expect(normal.querySelector('[data-kit-action-badge]')?.textContent).toBe('1');
+    expect(normal.querySelector('[data-kit-action-badge]')?.getAttribute('data-size')).toBe('22');
+    const dense = mount(<MeeshyLabeledAction title="Bring" glyph={glyph} badge="1" size={36} onPress={() => {}} />);
+    expect(dense.querySelector('[data-kit-action-badge]')?.getAttribute('data-size')).toBe('18');
+  });
+
+  test('un geste tenu : appuyer arrive à l’hôte, relâcher aussi, et le clic ne joue pas l’action', () => {
+    const calls: string[] = [];
+    const container = mount(<MeeshyLabeledAction title="Talkie" glyph={glyph} hold={{ onPress: () => calls.push('press'), onRelease: () => calls.push('release') }} onPress={() => calls.push('click')} />);
+    const button = container.querySelector<HTMLButtonElement>('[data-kit-action-hit]');
+    act(() => {
+      button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+      button?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+      button?.click();
+    });
+    expect(calls).toEqual(['press', 'release']);
+  });
+
+  test('un geste tenu au clavier : Espace tenu parle, relâché se tait', () => {
+    const calls: string[] = [];
+    const container = mount(<MeeshyLabeledAction title="Talkie" glyph={glyph} hold={{ onPress: () => calls.push('press'), onRelease: () => calls.push('release') }} onPress={() => {}} />);
+    const button = container.querySelector<HTMLButtonElement>('[data-kit-action-hit]');
+    act(() => {
+      button?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      button?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, repeat: true }));
+      button?.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    });
+    expect(calls).toEqual(['press', 'release']);
+  });
+});
+
 describe('MeeshyLabeledAction — une cible, une action', () => {
   test('un hôte pose son repère data-* sur l’action, jamais sur le bouton', () => {
     const host = mount(<MeeshyLabeledAction title="Copier" glyph={glyph} onPress={() => undefined} data={{ 'data-detail-action': 'copy' }} />);

@@ -18,9 +18,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import me.meeshy.app.contacts.circles.MapCompactAction
+import me.meeshy.app.contacts.circles.MapCardActionWithNote
 import me.meeshy.app.contacts.circles.PersonCardBackdrop
 import me.meeshy.app.contacts.circles.PersonCardTile
+import me.meeshy.app.contacts.circles.mapActionSpoken
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.relation.BringRemainingBadge
 import me.meeshy.sdk.model.relation.TalkieHoldLook
@@ -29,6 +30,8 @@ import me.meeshy.sdk.model.relation.UnifiedMapCardBring
 import me.meeshy.sdk.relation.BringLook
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.bring.BringConfirmDialog
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.ui.component.permission.rememberPermissionFlow
@@ -46,10 +49,11 @@ import me.meeshy.ui.theme.MeeshyPalette
 private const val BRING_NOTICE_VISIBLE_MS = 4_000L
 
 /**
- * LA TUILE TALKIE de la fiche d'une personne (#22546, dense depuis #24074 : `MapCompactAction`, disque de 36 dp) : la
- * même machine que [ProfileTalkieRow] (un émetteur par personne, `talkie-<id>`), en tuile sous le pouce. On MAINTIENT,
- * on parle, on relâche ; un simple toucher rappelle le geste. `null` quand la passerelle a retiré le Talkie : la tuile
- * est absente, jamais grisée.
+ * LA TUILE TALKIE de la fiche d'une personne (#22546) : l'action libellée du kit (K32) à la taille que la grille lui donne
+ * — dense sur la carte (#26590). La même machine que [ProfileTalkieRow] (un émetteur par personne, `talkie-<id>`), en tuile
+ * sous le pouce. On MAINTIENT, on parle, on relâche ; un simple toucher rappelle le geste. Pendant la prise de parole, le
+ * disque passe ACTIF et la phrase s'écrit dessous. `null` quand la passerelle a retiré le Talkie : la tuile est absente,
+ * jamais grisée.
  */
 @Composable
 fun rememberTalkieTile(
@@ -81,7 +85,6 @@ fun rememberBringTile(
 }
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 private fun ProfileTalkieTile(viewModel: ProfileTalkieViewModel, userId: String, displayName: String, size: MeeshyLabeledActionSize) {
     val control = viewModel.control
     val phase by control.sender.phase.collectAsStateWithLifecycle()
@@ -101,17 +104,22 @@ private fun ProfileTalkieTile(viewModel: ProfileTalkieViewModel, userId: String,
         )
     }
     val live = TalkieHoldLook.resolve(pressed.value, phase) != TalkieHoldLook.IDLE
-    MapCompactAction(
-        title = stringResource(R.string.talkie_card_tag),
-        icon = if (live) MeeshyIcons.Waveform else MeeshyIcons.Sensors,
-        onClick = null,
-        modifier = Modifier.talkieHold(pressed, phase, permissions, actions).testTag(PROFILE_TALKIE_SEND_TAG),
-        tint = MeeshyPalette.Indigo500,
-        label = stringResource(TalkieWording.holdA11y(delivery), displayName),
-        value = stringResource(TalkieWording.holdHint(delivery)).takeIf { !live },
-        note = if (live) talkieLabel(phase, waking, displayName, delivery) else null,
-        isLive = live,
-    )
+    val gesture = stringResource(TalkieWording.holdHint(delivery))
+    MapCardActionWithNote(note = if (live) talkieLabel(phase, waking, displayName, delivery) else null) {
+        MeeshyLabeledAction(
+            title = stringResource(R.string.talkie_card_tag),
+            icon = if (live) MeeshyIcons.Waveform else MeeshyIcons.Sensors,
+            onClick = null,
+            modifier = Modifier
+                .talkieHold(pressed, phase, permissions, actions)
+                .testTag(PROFILE_TALKIE_SEND_TAG)
+                .mapActionSpoken(gesture.takeIf { !live }),
+            kind = if (live) MeeshyGlassButtonKind.Active else MeeshyGlassButtonKind.Normal,
+            size = size,
+            label = stringResource(TalkieWording.holdA11y(delivery), displayName),
+            glyphTint = MeeshyPalette.Indigo500.takeIf { !live },
+        )
+    }
 }
 
 /**
@@ -144,7 +152,6 @@ private fun ProfileTalkieField(viewModel: ProfileTalkieViewModel, userId: String
 private val CARD_TALKIE_ANCHOR = TransformOrigin(0.62f, 0.85f)
 
 @Composable
-@Suppress("UNUSED_PARAMETER")
 private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: String, size: MeeshyLabeledActionSize) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val availability = state.availability ?: return
@@ -160,25 +167,30 @@ private fun ProfileBringTile(viewModel: ProfileBringViewModel, displayName: Stri
     val look = state.look
     val ringing = look == BringLook.RINGING
     val remaining = BringRemainingBadge.resolve(availability)
-    MapCompactAction(
-        title = stringResource(if (ringing) UiR.string.bring_cancel else UiR.string.bring_action),
-        icon = if (ringing) MeeshyIcons.BellOff else MeeshyIcons.BellFilled,
-        onClick = {
-            haptics.medium()
-            if (ringing) viewModel.cancel() else confirming = true
-        },
-        modifier = Modifier.testTag(PROFILE_BRING_SEND_TAG),
-        badge = remaining.text(LocalConfiguration.current.locales[0]).takeIf { look == BringLook.SEND },
-        tint = MeeshyPalette.Error,
-        label = if (ringing) null else stringResource(UiR.string.bring_confirm_title, displayName),
-        value = bringCountSpoken(availability).takeIf { !ringing },
-        note = when {
-            notice != null -> bringNoticeText(notice, displayName)
-            ringing -> stringResource(UiR.string.bring_ringing, displayName)
-            else -> null
-        },
-        enabled = look != BringLook.EXHAUSTED && look != BringLook.SENDING,
-    )
+    val count = bringCountSpoken(availability).takeIf { !ringing }
+    val note = when {
+        notice != null -> bringNoticeText(notice, displayName)
+        ringing -> stringResource(UiR.string.bring_ringing, displayName)
+        else -> null
+    }
+    MapCardActionWithNote(note = note) {
+        MeeshyLabeledAction(
+            title = stringResource(if (ringing) UiR.string.bring_cancel else UiR.string.bring_action),
+            icon = if (ringing) MeeshyIcons.BellOff else MeeshyIcons.BellFilled,
+            onClick = {
+                haptics.medium()
+                if (ringing) viewModel.cancel() else confirming = true
+            },
+            modifier = Modifier.testTag(PROFILE_BRING_SEND_TAG).mapActionSpoken(count),
+            size = size,
+            isPending = look == BringLook.SENDING,
+            enabled = look != BringLook.EXHAUSTED,
+            label = if (ringing) null else stringResource(UiR.string.bring_confirm_title, displayName),
+            badge = remaining.text(LocalConfiguration.current.locales[0]).takeIf { look == BringLook.SEND },
+            badgeLabel = count,
+            glyphTint = MeeshyPalette.Error,
+        )
+    }
     if (confirming) {
         BringConfirmDialog(
             name = displayName,

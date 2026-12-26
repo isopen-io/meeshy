@@ -25,6 +25,11 @@ import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.sdk.model.relation.UnifiedMapPlaceLevel
 import me.meeshy.sdk.model.relation.UnifiedMapPlaceTitle
 import me.meeshy.sdk.model.relation.UnifiedMapZonePersonRow
+import me.meeshy.ui.component.kit.MeeshyActionColumns
+import me.meeshy.ui.component.kit.MeeshyActionGrid
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.talkie.TalkieSpectrumField
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -153,8 +158,12 @@ class MapScreensPhotoTest {
             onShareMine = {},
             onWrite = {},
             onCall = {},
-            talkie = { _ -> MapCompactAction("Talkie", MeeshyIcons.Waveform, onClick = null, note = "Tu parles à Léo", isLive = true) },
-            bring = { _ -> MapCompactAction("Bring", MeeshyIcons.BellFilled, onClick = {}, badge = "1", tint = MeeshyPalette.Error) },
+            talkie = { size ->
+                MapCardActionWithNote(note = "Tu parles à Léo") {
+                    MeeshyLabeledAction("Talkie", MeeshyIcons.Waveform, onClick = null, kind = MeeshyGlassButtonKind.Active, size = size)
+                }
+            },
+            bring = { size -> MeeshyLabeledAction("Bring", MeeshyIcons.BellFilled, onClick = {}, size = size, badge = "1", glyphTint = MeeshyPalette.Error) },
         )
         compose.setContent {
             Frame(darkTheme) {
@@ -178,17 +187,23 @@ class MapScreensPhotoTest {
         photograph(name)
     }
 
+    @Composable
+    private fun BringAction(size: MeeshyLabeledActionSize, badge: String?) =
+        MeeshyLabeledAction("Bring", MeeshyIcons.BellFilled, onClick = {}, size = size, badge = badge, glyphTint = MeeshyPalette.Error)
+
     private fun photographBringBadge(name: String, darkTheme: Boolean) {
         assumeRecording()
         val locale = Locale.FRENCH
         compose.setContent {
             Frame(darkTheme) {
-                MapCompactActionRow(
-                    actions = listOf(
-                        { MapCompactAction("Bring", MeeshyIcons.BellFilled, onClick = {}, badge = BringRemainingBadge.resolve(1).text(locale), tint = MeeshyPalette.Error) },
-                        { MapCompactAction("Bring", MeeshyIcons.BellFilled, onClick = {}, badge = BringRemainingBadge.resolve(2).text(locale), tint = MeeshyPalette.Error) },
-                        { MapCompactAction("Bring", MeeshyIcons.BellFilled, onClick = {}, badge = BringRemainingBadge.resolve(null as Int?).text(locale), tint = MeeshyPalette.Error) },
+                MeeshyActionGrid(
+                    actions = listOf<PersonCardTile>(
+                        { size -> BringAction(size, BringRemainingBadge.resolve(1).text(locale)) },
+                        { size -> BringAction(size, BringRemainingBadge.resolve(2).text(locale)) },
+                        { size -> BringAction(size, BringRemainingBadge.resolve(null as Int?).text(locale)) },
                     ),
+                    columns = MeeshyActionColumns.Row,
+                    size = MAP_CARD_ACTION_SIZE,
                 )
             }
         }

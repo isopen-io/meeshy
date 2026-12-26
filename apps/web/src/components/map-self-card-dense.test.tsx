@@ -55,3 +55,15 @@ describe('ma fiche ne répète rien (#24074)', () => {
     expect(html).not.toMatch(/width:\s*40px/);
   });
 });
+
+describe('les boutons de ma fiche sont ceux du kit (#26591)', () => {
+  test('réglages et fermeture : deux disques de verre de 36 ; gérer et tout arrêter : une rangée K32 dense', () => {
+    const html = card([viewer('u1')]);
+    expect(html.match(/class="kit-btn[^"]*"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(html).toMatch(/data-map-self-settings=""/);
+    expect(html).toMatch(/data-kit-action-grid=""/);
+    expect(html).toMatch(/data-kit-action=""[^>]*data-size="36"[^>]*data-map-self-manage=""/);
+    expect(html).toMatch(/data-kit-action=""[^>]*data-size="36"[^>]*data-map-self-stop-all=""/);
+    expect(html).not.toMatch(/rounded-card px-3 text-body font-bold/);
+  });
+});

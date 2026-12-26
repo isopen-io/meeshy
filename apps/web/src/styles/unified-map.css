@@ -56,33 +56,6 @@
   transition-duration: var(--map-fade-out, 120ms);
 }
 
-.map-dense-action {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 4px;
-  min-block-size: 56px;
-  min-inline-size: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.map-dense-action__disc {
-  position: relative;
-  display: grid;
-  border-radius: var(--radius-pill);
-  background-color: color-mix(in srgb, var(--map-action-tint, var(--color-brand)) 12%, transparent);
-}
-
 .talkie-field {
   position: absolute;
   inset: 0;

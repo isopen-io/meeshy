@@ -128,8 +128,10 @@ final class UnifiedMapChromeTests: XCTestCase {
     func test_density_drawsSmaller_andKeepsThe44PointTarget() {
         XCTAssertEqual(UnifiedMapSizing.chromeButton.diameter, 36)
         XCTAssertEqual(UnifiedMapSizing.chromeButton.targetSide, 44)
-        XCTAssertEqual(UnifiedMapSizing.actionDisc.diameter, 36)
-        XCTAssertGreaterThanOrEqual(UnifiedMapSizing.actionMinHeight, UnifiedMapSizing.target)
+        let action = MeeshyLabeledActionRecipe.resolve(size: UnifiedMapSizing.action)
+        XCTAssertEqual(action.diameter, 36)
+        XCTAssertGreaterThanOrEqual(action.minTargetWidth, UnifiedMapSizing.target)
+        XCTAssertGreaterThanOrEqual(action.minTargetHeight, UnifiedMapSizing.target)
         XCTAssertEqual(UnifiedMapSizing.target, 44)
         XCTAssertEqual(UnifiedMapSizing.cardAvatar, 40)
         XCTAssertEqual(UnifiedMapSizing.personRow, .compact)
@@ -140,8 +142,26 @@ final class UnifiedMapChromeTests: XCTestCase {
                      "UnifiedMapPersonCard"] {
             let code = AppSourceGuard.stripComments(try source("Meeshy/Features/UnifiedMap/\(file).swift"))
             XCTAssertFalse(code.contains("size: .s44"), "\(file) dessine encore un disque de 44 pt")
-            XCTAssertFalse(code.contains("MeeshyLabeledAction("), "\(file) porte encore l'action de 56 à 64 pt")
         }
+    }
+
+    /// Les fiches de la carte posent leurs boutons par le KIT (#26589) : l'action libellée K32 dans la grille DENSE,
+    /// le ⋯ en disque K02. Aucune action maison, aucun style de bouton, aucune grille à la taille de la largeur.
+    func test_mapCards_drawTheirButtonsWithTheKit() throws {
+        for file in ["UnifiedMapPersonCard", "UnifiedMapSelfCard", "UnifiedMapKnownCard"] {
+            let code = AppSourceGuard.stripComments(try source("Meeshy/Features/UnifiedMap/\(file).swift"))
+            XCTAssertTrue(code.contains("MeeshyActionGrid(columns: .row, size: UnifiedMapSizing.action)"),
+                          "\(file) ne range pas ses actions dans la grille dense du kit")
+            XCTAssertTrue(code.contains("MeeshyLabeledAction("), "\(file) ne pose pas l'action libellée du kit")
+            XCTAssertTrue(code.contains("UnifiedMapMoreFace()"), "\(file) dessine son ⋯ à la main")
+            XCTAssertFalse(code.contains("UnifiedMapCompactAction"), "\(file) garde l'action maison")
+            XCTAssertFalse(code.contains("ButtonStyle"), "\(file) déclare son propre style de bouton")
+            XCTAssertFalse(code.contains("Image(systemName: \"ellipsis\")"), "\(file) dessine son ⋯ à la main")
+            XCTAssertFalse(code.contains("HStack(alignment: .top, spacing: MeeshySpacing.sm) {\n"),
+                           "\(file) range encore ses actions dans une pile maison")
+        }
+        XCTAssertTrue(MeeshyLabeledActionRecipe.resolve(size: UnifiedMapSizing.action).faceSize == .s36,
+                      "le disque dense est celui de K02 à 36, sans mise à l'échelle")
     }
 
     // MARK: - Rien de répété
