@@ -13,6 +13,8 @@ import {
 
 import { useCallPresence } from '@/lib/calls/call-presence';
 import { RAINBOW_SPECTRUM } from '@/lib/effects-playback';
+import { translate } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { BLUR_RADIUS_PX } from '@/lib/reading-mode/protection';
 import { entranceAnimation, shouldPlayEntrance } from '@/lib/view/preview-entrance';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -179,15 +181,12 @@ const DIRECTION_GLYPH = {
 export function LensPreviewLine({
   preview,
   interfaceLanguage,
-  translatedWord,
   accent,
   originalLanguage,
   entranceKey,
 }: {
   readonly preview: ConversationPreview;
   readonly interfaceLanguage: string;
-  /** « Traduit », dit au lecteur d'écran quand la ligne montre une traduction (#26432). */
-  readonly translatedWord: string;
   readonly accent: string;
   /** Langue d'origine du dernier message — celle d'un segment servi en ORIGINAL (`language: null`). */
   readonly originalLanguage?: string | undefined;
@@ -218,7 +217,7 @@ export function LensPreviewLine({
 
   return (
     <>
-      {translated ? <span data-line2-translated className="sr-only">{`${translatedWord}, `}</span> : null}
+      {translated ? <span data-line2-translated className="sr-only">{`${translate(currentInterfaceLanguage(), 'translation.action.translated')}, `}</span> : null}
       <span data-line2-label className="sr-only">
         {flat}
       </span>

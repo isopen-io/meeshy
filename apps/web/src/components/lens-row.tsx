@@ -808,7 +808,6 @@ function LensRowImpl({
             <LensPreviewLine
               preview={preview}
               interfaceLanguage={language}
-              translatedWord={translate(labelLanguage, 'translation.action.translated')}
               accent={accent}
               originalLanguage={conversation.lastMessageOriginalLanguage ?? conversation.lastMessage?.originalLanguage}
               entranceKey={conversation.lastMessage?.id ?? null}

@@ -47,7 +47,7 @@ describe('LensPreviewLine — l’apparition', () => {
     });
     const root = createRoot(block);
     const render = (key: string) =>
-      act(() => root.render(<LensPreviewLine preview={preview} interfaceLanguage="fr" translatedWord="Traduit" accent="#6366f1" entranceKey={key} />));
+      act(() => root.render(<LensPreviewLine preview={preview} interfaceLanguage="fr" accent="#6366f1" entranceKey={key} />));
 
     render('m1');
     expect(played).toHaveLength(0);
