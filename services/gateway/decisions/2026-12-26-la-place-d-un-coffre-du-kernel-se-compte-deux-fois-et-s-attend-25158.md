@@ -6,7 +6,8 @@ Les plafonds du Kernel (dépôts en cours, boîte, quota) doivent rester exacts 
 
 - **On compte les lignes, on ne tient pas de compteur.** Un compteur sur le coffre ferait de chaque création une écriture en conflit avec l'ouverture, et il dériverait à chaque ligne effacée ailleurs. Une ligne effacée rend sa place d'elle-même.
 - **On compte avant d'écrire, puis après.** Avant, pour ne rien écrire qui ne tiendrait pas. Après, parce que deux demandes simultanées ne se voient qu'une fois écrites.
-- **Seul ce qui est admis fait refuser.** Une ligne en attente peut se retirer l'instant d'après : refuser à cause d'elle laisserait une place vide. L'ordre des identifiants départage celles qui attendent.
+- **Seul ce qui est admis fait refuser.** Une ligne en attente peut se retirer l'instant d'après : refuser à cause d'elle laisserait une place vide. L'ordre des identifiants départage celles qui attendent. Si l'attente dure, la réponse demande de recommencer (`503`) ; « plein » enverrait la personne retirer des éléments pour rien (#26564).
+- **Un retrait qui échoue ne change pas la réponse.** L'appelant lit le refus d'origine, le journal du serveur garde la panne (#26564).
 - **L'attente se lit dans `depositTokenHash`, sans champ nouveau.** Une ligne en attente ne porte alors l'empreinte d'aucun jeton, donc n'ouvre rien : il n'y a pas de garde de plus à ne pas oublier.
 - **Elle est datée.** Une demande arrêtée en chemin laisse sa ligne. Dix secondes : elle ne s'admet plus. Vingt : elle ne compte plus. Les deux délais diffèrent pour qu'une admission commencée à temps finisse sans qu'une autre ait déjà pris sa place.
 - **`state` l'emporte sur l'attente.** Une passerelle plus ancienne peut valider une ligne sans effacer son attente ; gardée, elle compte et se rend.

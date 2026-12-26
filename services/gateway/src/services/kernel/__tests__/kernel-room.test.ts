@@ -1,8 +1,12 @@
 /** La place d'un coffre quand plusieurs lignes la demandent ensemble (#25158) : jamais plus que le plafond, et jamais personne quand il reste de la place. */
+const mockLog = { error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() };
+jest.mock('../../../utils/logger-enhanced', () => ({ enhancedLogger: { child: () => mockLog, ...mockLog } }));
+
 import { admitItem, awaitingHash, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from '../kernel-room';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
 
 const FULL = new Error('plein');
+const ASK_AGAIN = { code: 'UNAVAILABLE', details: { retryAfter: 2 } };
 const idOf = (n: number) => n.toString(16).padStart(24, '0');
 
 function harness(limit: { items: number; bytes?: number }) {
@@ -62,18 +66,61 @@ describe('la place', () => {
     expect(h.left()).toEqual([9]);
   });
 
-  it('une ligne que personne ne décide ne fait pas attendre sans fin', async () => {
-    jest.useFakeTimers();
-    try {
+  describe('la dernière place, demandée par une ligne que personne ne décide : on n’attend pas sans fin, et « plein » ne se dit pas (#26564)', () => {
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
+    const outcome = (answer: Promise<unknown>) => answer.then(() => 'libre', (error) => error);
+
+    it('avant d’écrire : la demande recommencera', async () => {
       const h = harness({ items: 1 });
       h.awaiting(9);
-      const answer = h.admit(h.awaiting(1));
-      await jest.advanceTimersByTimeAsync(10_000);
-      expect(await answer).toBe(false);
+      const answer = outcome(requireRoom(h.prisma as never, [h.room], 1));
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(await answer).toMatchObject(ASK_AGAIN);
+    });
+
+    it('une fois écrite : elle se retire, et la demande recommencera', async () => {
+      const h = harness({ items: 1 });
+      h.awaiting(9);
+      const answer = outcome(h.decide(h.awaiting(1)));
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(await answer).toMatchObject(ASK_AGAIN);
       expect(h.left()).toEqual([9]);
-    } finally {
-      jest.useRealTimers();
-    }
+    });
+
+    it.each([['avant d’écrire', false], ['une fois écrite', true]])('%s : ce qui est admis entre-temps remplit le coffre, et « plein » se dit', async (_when, written) => {
+      const h = harness({ items: 1 });
+      const other = h.awaiting(9);
+      const answer = outcome(written ? h.decide(h.awaiting(1)) : requireRoom(h.prisma as never, [h.room], 1));
+      await jest.advanceTimersByTimeAsync(2_700);
+      h.prisma.kernelItem.rows.find(({ id }) => id === other.id)!.depositTokenHash = null;
+      await jest.advanceTimersByTimeAsync(2_300);
+      expect(await answer).toBe(FULL);
+    });
+  });
+
+  describe('une ligne qui ne se retire pas : la base a refusé (#26564)', () => {
+    beforeEach(() => { mockLog.error.mockClear(); });
+    const BROKEN = new Error('connection refused');
+    const stuck = (h: ReturnType<typeof harness>, row: ReturnType<ReturnType<typeof harness>['awaiting']>) =>
+      admitItem(h.prisma as never, row as never, { tokenHash: null, rooms: async () => [h.room], withdraw: async () => { throw BROKEN; } });
+    const logged = (id: string) => expect(mockLog.error.mock.calls).toEqual([['kernel item not withdrawn', expect.objectContaining({ message: BROKEN.message }), { itemId: id }]]);
+
+    it('refusée : l’appelant reçoit le refus, jamais la panne, que le journal garde', async () => {
+      const h = harness({ items: 1 });
+      h.admitted(5);
+      const row = h.awaiting(1);
+      await expect(stuck(h, row)).rejects.toBe(FULL);
+      logged(row.id);
+    });
+
+    it('devancée : l’appelant relit, comme si elle s’était retirée', async () => {
+      const h = harness({ items: 1 });
+      h.awaiting(1);
+      const row = h.awaiting(9);
+      expect(await stuck(h, row)).toBeNull();
+      logged(row.id);
+    });
   });
 
   it('une ligne décidée par un autre appel ne se décide pas deux fois', async () => {

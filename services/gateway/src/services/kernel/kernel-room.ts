@@ -17,9 +17,13 @@
  * puis elle ne compte plus.
  */
 import type { KernelItem, Prisma } from '@meeshy/shared/prisma/client';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import { kernelPartKeys } from './kernel-erase';
 import { kernelRetryLater } from './kernel-errors';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+
+const logger = enhancedLogger.child({ module: 'Kernel' });
 
 type Space = { readonly items: number; readonly bytes: number };
 
@@ -74,7 +78,8 @@ const pause = (turn: number) => new Promise((resolve) => setTimeout(resolve, Mat
 
 /**
  * Avant d'écrire : ce qui ne tiendrait pas ne s'écrit pas. Quand seules des lignes
- * en attente prennent la place, on attend qu'elles soient décidées.
+ * en attente prennent la place, on attend qu'elles soient décidées ; si cela dure,
+ * l'appelant redemandera, car le coffre n'est pas plein.
  * `replacedId` : la ligne que celle-ci remplace.
  */
 export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRoom[], bytes: number, replacedId?: string, turn = 1): Promise<void> {
@@ -85,8 +90,9 @@ export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRo
   };
   const taken = await tooSmall(rooms, counted());
   if (taken.length === 0) return;
-  const [full] = turn >= TURNS ? taken : await tooSmall(taken, ADMITTED);
+  const [full] = await tooSmall(taken, ADMITTED);
   if (full) throw await full.full();
+  if (turn >= TURNS) throw kernelRetryLater();
   await pause(turn);
   return requireRoom(prisma, rooms, bytes, replacedId, turn + 1);
 }
@@ -116,10 +122,11 @@ async function verdictOf(prisma: KernelPrisma, { where, limit }: KernelRoom, id:
 async function untilDecided(prisma: KernelPrisma, id: string, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<boolean> {
   const asked = await rooms();
   const verdicts = await Promise.all(asked.map((room) => verdictOf(prisma, room, id)));
-  const full = asked.find((_, n) => verdicts[n] === 'refused') ?? (turn >= TURNS ? asked.find((_, n) => verdicts[n] === 'waiting') : undefined);
+  const full = asked.find((_, n) => verdicts[n] === 'refused');
   if (full) throw await full.full();
   if (verdicts.includes('behind')) return false;
   if (!verdicts.includes('waiting')) return true;
+  if (turn >= TURNS) throw kernelRetryLater();
   await pause(turn);
   return untilDecided(prisma, id, rooms, turn + 1);
 }
@@ -135,12 +142,15 @@ type Admission = {
 /**
  * Admet la ligne en attente que l'appelant vient d'écrire ; sinon la retire et
  * refuse. `null` : devancée et retirée, ou décidée par un autre appel ; il faut
- * relire, et redemander.
+ * relire, et redemander. Un retrait qui échoue va au journal du serveur : le refus
+ * rendu est toujours celui d'origine.
  */
 export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenHash, rooms, withdraw }: Admission): Promise<KernelItem | null> {
+  // Restée malgré tout, la ligne n'ouvre rien, cesse bientôt de compter, et le balayage l'efface.
+  const giveUp = () => withdraw().catch((error: unknown) => logger.error('kernel item not withdrawn', loggablePrismaError(error), { itemId: item.id }));
   try {
     if (!(await untilDecided(prisma, item.id, rooms))) {
-      await withdraw();
+      await giveUp();
       return null;
     }
     const admitted = await settledWrite(prisma, async (tx) => {
@@ -152,7 +162,7 @@ export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenH
     });
     return admitted === 1 ? { ...item, depositTokenHash: tokenHash } : null;
   } catch (refusal) {
-    await withdraw();
+    await giveUp();
     throw refusal;
   }
 }
