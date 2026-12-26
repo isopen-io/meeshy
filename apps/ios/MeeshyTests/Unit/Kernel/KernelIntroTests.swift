@@ -176,6 +176,9 @@ final class KernelIntroTests: XCTestCase {
         XCTAssertTrue(strong.contains(KernelSetupCopy.ruleLength), "la longueur minimale reste dite")
         XCTAssertTrue(KernelSetupCopy.kindSpoken(.digits).contains(KernelSetupCopy.digitsDetail))
         XCTAssertGreaterThan(KernelCodeKind.alphanumeric.sampleStrength, KernelCodeKind.digits.sampleStrength)
+        for kind in [KernelCodeKind.alphanumeric, .digits] {
+            XCTAssertFalse(KernelSetupCopy.kindSpoken(kind).contains(".."), "une phrase finie ne prend pas un second point")
+        }
     }
 
     /// Les deux choix se voient d'un coup d'œil, petit iPhone compris.

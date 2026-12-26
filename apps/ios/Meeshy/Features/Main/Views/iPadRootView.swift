@@ -287,6 +287,7 @@ struct iPadRootView: View {
             return true
         }
 
+        router.detailConversationId = { visibleConversationId }
         router.onPopRequested = {
             if let root = rightPanelRoute, !gameTrail.trail.path(over: root).isEmpty {
                 gameTrail.trail.pop()
@@ -313,6 +314,7 @@ struct iPadRootView: View {
     private func uninstallRouterCallbacks() {
         router.onRouteRequested = nil
         router.onPopRequested = nil
+        router.detailConversationId = nil
     }
 
     /// Le corps du `.task` de la racine : connexion socket, abonnements,
