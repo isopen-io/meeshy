@@ -83,6 +83,9 @@ internal class KernelWireGateway : KernelTransport {
     /** Joué pendant qu'une page d'éléments, déjà lue côté passerelle, est encore en vol. */
     var whileListing: suspend () -> Unit = {}
 
+    /** Une requête partie attend ici sa réponse ; lever, c'est une coupure. */
+    var beforeAnswer: suspend (KernelRequest) -> Unit = {}
+
     var lastOrigin: String? = null
         private set
 
@@ -93,6 +96,7 @@ internal class KernelWireGateway : KernelTransport {
     override suspend fun send(request: KernelRequest): KernelResponse {
         val body = request.json?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
         tape += line(request, body)
+        beforeAnswer(request)
         return try {
             refusals.remove(request.path)?.let { (status, code) -> refuse(status, code) }
             answer(request, body).also { if (request.path == "me/kernel/items" && request.method == "GET") whileListing() }
@@ -360,7 +364,7 @@ internal class KernelWireGateway : KernelTransport {
             val folder = request.query.toMap().getValue("category")
             envelope { put("data", JsonArray(kept(folder).asReversed().map(::row))) }
         }
-        2 -> ok(row(items.first { it.id == path[1] }))
+        2 -> ok(row(items.firstOrNull { it.id == path[1] } ?: refuse(400, "INVALID_INPUT", "not-found")))
         else -> KernelResponse(200, parts.getValue(path[1] to path[3].toInt()))
     }
 

@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
@@ -63,17 +65,22 @@ class KernelViewModel @Inject constructor(
 
     private var stopObserving: (() -> Unit)? = null
 
+    /** Le compte dont [vault] est le coffre, et ce qui vit avec lui. */
+    private var owner: String? = null
+    private var life: Job? = null
+
     init {
-        viewModelScope.launch { start() }
+        life = viewModelScope.launch { start() }
     }
 
-    private suspend fun start() {
-        val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown, preparePosition = position::prepare)
+    private suspend fun start(): Unit = coroutineScope {
+        val client = clients.client() ?: return@coroutineScope run { mutableHost.value = KernelHost.Unavailable }
+        val asking = account.current().also { owner = it }
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(asking, account), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown, preparePosition = position::prepare)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
-        viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
-        viewModelScope.launch { expireGrace(vault) }
+        launch { stateEvents.events.collect { vault.stateChanged(it) } }
+        launch { expireGrace(vault) }
         vault.refresh()
     }
 
@@ -88,8 +95,18 @@ class KernelViewModel @Inject constructor(
 
     private val vault: KernelVault? get() = (host.value as? KernelHost.Ready)?.vault
 
+    /** Le compte a pu changer depuis l'ouverture de l'écran : le coffre du premier se ferme alors, et celui du compte d'ici se lit. */
     fun retry() {
-        viewModelScope.launch { vault?.refresh() }
+        if (vault == null || account.current() == owner) {
+            viewModelScope.launch { vault?.refresh() }
+            return
+        }
+        life?.cancel()
+        stopObserving?.invoke()
+        stopObserving = null
+        vault?.leave()
+        mutableHost.value = KernelHost.Probing
+        life = viewModelScope.launch { start() }
     }
 
     /** N4 : l'échéance de la pause est passée ; le pavé revient, même hors ligne. */
@@ -119,8 +136,8 @@ class KernelViewModel @Inject constructor(
 
     suspend fun create(code: String, kind: KernelCodeKind?): KernelCreateOutcome = vault?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
-    suspend fun unlock(code: String, category: KernelCategory?, warmsRecents: Boolean): KernelUnlockOutcome? =
-        vault?.unlock(code, category, warmsRecents)
+    internal suspend fun unlock(attempt: KernelCodeTry, category: KernelCategory?): KernelUnlockOutcome? =
+        vault?.unlock(attempt.code, category, KernelUnlockLaw.warmsRecents(category), attempt.lastTryAccepted)
 
     suspend fun decodeEverything() {
         vault?.library?.decodeEverything()
@@ -161,7 +178,7 @@ class KernelViewModel @Inject constructor(
     }
 
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
-    fun discardUnreadable(category: KernelCategory): Job = viewModelScope.launch { vault?.library?.discardUnreadable(category) }
+    suspend fun discardUnreadable(category: KernelCategory): Boolean = vault?.library?.discardUnreadable(category) ?: true
 
     /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
     fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =
