@@ -11,8 +11,8 @@ import org.junit.Test
  */
 class KernelNameInSevenLanguagesTest {
 
-    private val folders = listOf("values", "values-fr", "values-de", "values-es", "values-it", "values-pt", "values-ar")
-    private val android = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "feature/kernel").isDirectory }
+    private val folders = KernelWrittenWords.folders
+    private val android = KernelWrittenWords.android
 
     /** Où le nom se montre : le module, puis la chaîne que son écran affiche. */
     private val shown = listOf(
@@ -21,15 +21,11 @@ class KernelNameInSevenLanguagesTest {
         "sdk-ui" to "composer_drawer_tab_kernel",
     )
 
-    private fun words(module: String, folder: String, name: String): List<String> =
-        File(android, "$module/src/main/res/$folder").listFiles { file -> file.extension == "xml" }.orEmpty()
-            .flatMap { file -> Regex("""<string name="$name"[^>]*>(.*?)</string>""").findAll(file.readText()).map { it.groupValues[1] } }
-
     @Test
     fun `the title and the tab say Kernel in the seven languages`() {
         shown.forEach { (module, name) ->
             folders.forEach { folder ->
-                assertWithMessage("$module/$folder $name").that(words(module, folder, name)).containsExactly("Kernel")
+                assertWithMessage("$module/$folder $name").that(KernelWrittenWords.of(module, folder, name)).containsExactly("Kernel")
             }
         }
     }

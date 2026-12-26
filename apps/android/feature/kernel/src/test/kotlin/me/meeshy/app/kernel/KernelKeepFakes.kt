@@ -252,12 +252,19 @@ internal class KeepGateway(
     }
 }
 
-internal fun keepRequest(url: String, name: String? = null, mimeType: String? = null, permission: (suspend () -> Boolean)? = null) =
-    KernelKeepRequest(url = url, source = KernelKeepSource.CONVERSATION, name = name, mimeType = mimeType, isStillPermitted = permission)
+/** Un média du téléphone, sauf si le témoin le dit venu d'un message. */
+internal fun keepRequest(
+    url: String, name: String? = null, mimeType: String? = null, permission: (suspend () -> Boolean)? = null,
+    source: KernelKeepSource = KernelKeepSource.GALLERY,
+) =
+    KernelKeepRequest(url = url, source = source, name = name, mimeType = mimeType, isStillPermitted = permission)
 
-internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int = 32, permission: (suspend () -> Boolean)? = null): KernelIncoming =
+internal fun keptMedia(
+    name: String, mimeType: String = "image/jpeg", size: Int = 32, permission: (suspend () -> Boolean)? = null,
+    source: KernelKeepSource = KernelKeepSource.GALLERY,
+): KernelIncoming =
     KernelKeepIncoming.of(
-        ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType, permission), "stamp", { "Photo" },
+        ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType, permission, source), "stamp", { "Photo" },
     )
 
 /** Une permission qui ne se relit pas la première fois, faute de réseau, puis qui est toujours là. */

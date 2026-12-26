@@ -5,8 +5,10 @@ import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.google.common.truth.Truth.assertThat
@@ -37,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelAlertPosition
@@ -65,6 +69,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "en-w411dp-h891dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KernelKeepListHostTest {
+
+    private companion object {
+        const val PIECE_ONLY = "Only the attachment, not the message."
+        val TWO_LARGE_LINES = 64.dp
+    }
 
     @get:Rule val compose = createComposeRule()
 
@@ -103,7 +112,7 @@ class KernelKeepListHostTest {
 
     private fun lists(name: String) = compose.onAllNodesWithContentDescription(name, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun sheet(vararg items: KernelIncoming): KernelKeepViewModel {
+    private fun sheet(vararg items: KernelIncoming, fontScale: Float = 1f, frame: Modifier = Modifier): KernelKeepViewModel {
         runBlocking {
             val setup = KernelVault(inner, HostOpaque(), appScope)
             setup.refresh()
@@ -114,8 +123,11 @@ class KernelKeepListHostTest {
         parts.coordinator.present(KernelKeepBatch(items.toList(), owner = "me"))
         val viewModel = parts.viewModel()
         compose.setContent {
-            CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalReduceMotion provides true, LocalDensity provides Density(density.density, density.fontScale * fontScale)) {
+                MeeshyTheme {
+                    Box(modifier = frame) { KernelKeepSheet(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }
+                }
             }
         }
         settle { (viewModel.host.value as? KernelHost.Ready)?.vault?.state?.value?.phase is KernelPhase.Locked }
@@ -153,6 +165,22 @@ class KernelKeepListHostTest {
         assertThat(shows("2 media")).isTrue()
         assertThat(lists("a.jpg. Filed in Images.")).isTrue()
         assertThat(lists("b.mp4. Filed in Videos.")).isTrue()
+    }
+
+    @Test
+    fun `the piece of a message, kept without it, says so before the code, and another media says nothing`() {
+        sheet(keptMedia("beach.jpg", source = KernelKeepSource.CONVERSATION), keptMedia("mine.jpg"))
+
+        assertThat(lists("beach.jpg. $PIECE_ONLY Filed in Images.")).isTrue()
+        assertThat(lists("mine.jpg. Filed in Images.")).isTrue()
+    }
+
+    @Test
+    fun `what the screen reader says of a piece is written under its name, in full`() {
+        sheet(keptMedia("a.jpg", source = KernelKeepSource.CONVERSATION), keptMedia("b.jpg"), fontScale = 2f, frame = Modifier.width(360.dp))
+
+        val (piece, media) = listOf("a.jpg.", "b.jpg.").map { compose.onNodeWithContentDescription(it, substring = true).getUnclippedBoundsInRoot().height }
+        assertThat(piece - media).isAtLeast(TWO_LARGE_LINES)
     }
 
     @Test

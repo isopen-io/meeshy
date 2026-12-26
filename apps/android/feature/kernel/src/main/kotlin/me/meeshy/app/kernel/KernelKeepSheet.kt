@@ -127,7 +127,7 @@ internal fun KernelKeepLayout(
     onRemove: (KernelIncoming) -> Unit,
     code: @Composable () -> Unit,
 ) {
-    val floor = keepListFloor(items.size)
+    val floor = keepListFloor(items)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         val half = maxHeight / 2
         val codeHeight = maxOf(maxHeight - floor, half)
