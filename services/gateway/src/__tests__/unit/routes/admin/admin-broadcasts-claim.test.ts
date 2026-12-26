@@ -90,7 +90,8 @@ describe('POST /:id/send-inapp', () => {
     ['jamais lancée, colonne nulle', { inAppSentAt: null, inAppCompletedAt: null }, 200],
     ['en cours', { inAppSentAt: new Date(), inAppCompletedAt: null }, 409],
     ['terminée', { inAppSentAt: new Date(), inAppCompletedAt: new Date() }, 200],
-    ['interrompue, sans signe de vie depuis onze minutes', { inAppSentAt: new Date(0), inAppCompletedAt: null, updatedAt: new Date(Date.now() - 11 * MINUTE) }, 200],
+    ['interrompue avant les reprises, sans signe de vie depuis onze minutes', { inAppSentAt: new Date(0), inAppCompletedAt: null, updatedAt: new Date(Date.now() - 11 * MINUTE) }, 200],
+    ['interrompue, et qui reprendra seule', { inAppSentAt: new Date(0), inAppCompletedAt: null, inAppRunId: 'r1', updatedAt: new Date(Date.now() - 11 * MINUTE) }, 409],
   ])('%s', async (_cas, over, code) => {
     const app = await build(worldWith({ status: 'SENT', ...over }));
 

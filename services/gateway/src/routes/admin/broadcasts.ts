@@ -9,6 +9,7 @@ import { broadcastTargetLanguages } from '../../jobs/broadcast-recipients';
 import { BroadcastSenderJob } from '../../jobs/broadcast-sender';
 import { BroadcastInAppSenderJob } from '../../jobs/broadcast-inapp-sender';
 import { claimEmailSend, claimInAppSend, isPreparable, markReadyUnlessStarted } from '../../jobs/broadcast-lifecycle';
+import { servedBroadcast } from '../../jobs/broadcast-progress';
 import { EmailService } from '../../services/EmailService';
 import { activityWindow, buildBroadcastRecipientFilter, emailChannelRecipientConstraint, resolveSystemLanguageVariants, type BroadcastTargeting } from '../../jobs/broadcast-recipients';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
@@ -226,7 +227,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         },
       });
 
-      return sendSuccess(reply, broadcast, { statusCode: 201 });
+      return sendSuccess(reply, servedBroadcast(broadcast), { statusCode: 201 });
     } catch (error: unknown) {
       logger.error('Error creating broadcast');
       return sendInternalError(reply, 'Erreur lors de la creation du broadcast');
@@ -261,7 +262,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       ]);
 
       return sendSuccess(reply, {
-        ...broadcast,
+        ...servedBroadcast(broadcast),
         createdBy: people.get(broadcast.createdById) ?? null,
         sentBy: broadcast.sentById ? (people.get(broadcast.sentById) ?? null) : null,
         inAppSentBy: broadcast.inAppSentById ? (people.get(broadcast.inAppSentById) ?? null) : null,
@@ -325,7 +326,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       );
       await tracerDiffusion(request, 'UPDATE_BROADCAST', id, { name: broadcast.name }, changes);
 
-      return sendSuccess(reply, broadcast);
+      return sendSuccess(reply, servedBroadcast(broadcast));
     } catch (error: unknown) {
       logger.error('Error updating broadcast');
       return sendInternalError(reply, 'Erreur lors de la mise a jour du broadcast');
@@ -479,7 +480,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
           count: g._count,
         })),
         translations,
-        broadcast: updatedBroadcast,
+        broadcast: servedBroadcast(updatedBroadcast),
       });
     } catch (error: unknown) {
       logger.error('Error previewing broadcast');
@@ -512,7 +513,8 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendBadRequest(reply, 'Le broadcast doit etre en statut READY pour etre envoye. Lancez d\'abord la preview.');
       }
 
-      if (!(await claimEmailSend(fastify.prisma, { broadcastId: id, adminId }))) {
+      const runId = await claimEmailSend(fastify.prisma, { broadcastId: id, adminId });
+      if (runId === null) {
         return sendConflict(reply, 'Cette diffusion est deja partie', { code: 'BROADCAST_ALREADY_SENT' });
       }
 
@@ -533,7 +535,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       // Launch BroadcastSenderJob fire-and-forget
       const emailService = new EmailService();
       const job = new BroadcastSenderJob(fastify.prisma, emailService);
-      job.execute(id).catch((err: unknown) => {
+      job.execute(id, runId).catch((err: unknown) => {
         logger.error(`Broadcast job failed for id=${id}: ${err instanceof Error ? err.message : 'Unknown error'}`);
       });
 
@@ -567,7 +569,8 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
         return sendBadRequest(reply, 'Les traductions doivent etre pretes (READY ou SENT). Lancez d\'abord la preview.');
       }
 
-      if (!(await claimInAppSend(fastify.prisma, { broadcastId: id, adminId }))) {
+      const runId = await claimInAppSend(fastify.prisma, { broadcastId: id, adminId });
+      if (runId === null) {
         return sendConflict(reply, 'Une diffusion in-app est deja en cours', { code: 'BROADCAST_INAPP_RUNNING' });
       }
 
@@ -585,7 +588,7 @@ export async function broadcastRoutes(fastify: FastifyInstance) {
       });
 
       const job = new BroadcastInAppSenderJob(fastify.prisma, fastify.notificationService);
-      job.execute(id).catch((err: unknown) => {
+      job.execute(id, runId).catch((err: unknown) => {
         logger.error(`In-app broadcast job failed for id=${id}: ${err instanceof Error ? err.message : 'Unknown error'}`);
       });
 

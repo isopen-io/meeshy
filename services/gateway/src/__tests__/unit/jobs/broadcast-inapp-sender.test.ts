@@ -19,6 +19,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { BroadcastInAppSenderJob } from '../../../jobs/broadcast-inapp-sender';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 const BASE_BROADCAST = {
   id: 'bc-1',
@@ -29,6 +30,8 @@ const BASE_BROADCAST = {
   translatedSubjects: { fr: 'Sujet FR' },
   translatedBodies: { fr: 'Corps FR' },
   targeting: {},
+  inAppSentCount: 0,
+  inAppFailedCount: 0,
 };
 
 const USER_FR = { id: 'u-fr', systemLanguage: 'fr' };
@@ -43,7 +46,7 @@ function makePrisma(opts: {
 } = {}) {
   const { broadcast = BASE_BROADCAST, users = [USER_EN], languageVariants = [] } = opts;
   let batchCalls = 0;
-  return {
+  return withRawBroadcastWrites({
     adminBroadcast: {
       findUnique: jest.fn<any>().mockResolvedValue(broadcast),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
@@ -56,7 +59,7 @@ function makePrisma(opts: {
         return Promise.resolve(batchCalls === 1 ? users : []);
       }),
     },
-  };
+  });
 }
 
 function makeNotifications(impl?: (params: any) => Promise<unknown>) {

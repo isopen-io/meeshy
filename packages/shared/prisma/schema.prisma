@@ -3270,6 +3270,13 @@ model AdminBroadcast {
   inAppCompletedAt   DateTime?
   inAppSentCount     Int      @default(0)
   inAppFailedCount   Int      @default(0)
+  /// Où en est l'envoi, pour qu'une passerelle qui redémarre le reprenne (#26478) ;
+  /// absents d'une diffusion partie avant, qui se clôt sans reprendre.
+  emailRunId         String?  // l'envoi qui a le droit d'écrire ; une reprise le remplace
+  emailAttemptId     String?  @db.ObjectId // dernier destinataire à qui l'on a commencé d'écrire
+  emailCursorId      String?  @db.ObjectId // dernier destinataire dont l'e-mail est parti ou refusé
+  inAppRunId         String?
+  inAppCursorId      String?  @db.ObjectId // dernier destinataire de la dernière page finie
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

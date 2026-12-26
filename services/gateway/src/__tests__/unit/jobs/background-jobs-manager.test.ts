@@ -96,6 +96,7 @@ import { MutationLogCleanupJob } from '../../../jobs/mutation-log-cleanup';
 import { NotificationDigestJob } from '../../../jobs/notification-digest';
 import { UnlockAccountsJob } from '../../../jobs/unlock-accounts';
 import { cleanGeoCache } from '../../../services/GeoIPService';
+import { setSharedNotificationService } from '../../../services/notifications/notification-service-registry';
 
 const DOUBLED_JOBS = [CleanupExpiredTokens, UnlockAccountsJob, NotificationDigestJob, DeliveryQueueCleanupJob, MutationLogCleanupJob, BanExpirySweepJob] as unknown as readonly jest.Mock[];
 
@@ -116,6 +117,7 @@ describe('BackgroundJobsManager', () => {
   let manager: BackgroundJobsManager;
 
   beforeEach(() => {
+    setSharedNotificationService({ createSystemNotification: jest.fn() } as never);
     manager = new BackgroundJobsManager(makePrisma(), makeEmailService());
   });
 
@@ -198,7 +200,7 @@ describe('BackgroundJobsManager', () => {
     }
   });
 
-  it('#26478 — startAll clôt les diffusions interrompues, et stopAll arrête le balayage', async () => {
+  it('#26478 — startAll reprend les diffusions interrompues, et stopAll arrête le balayage', async () => {
     const prisma = makePrisma();
     const findMany = jest.fn(async () => []);
     Object.assign(prisma, { adminBroadcast: { findMany, updateMany: jest.fn() } });

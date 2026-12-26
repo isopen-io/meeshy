@@ -4,6 +4,8 @@ import { enhancedLogger } from '../utils/logger-enhanced';
 import { buildBroadcastRecipientFilter, emailChannelRecipientConstraint, localizedBroadcastText, type BroadcastTargeting } from './broadcast-recipients';
 import { stoppedEmailMessage } from './broadcast-lifecycle';
 import { pause, readAgain, recipientPage } from './broadcast-paging';
+import { objectId, readProgress, writeBroadcast } from './broadcast-progress';
+import { broadcastsStopping, followBroadcast } from './broadcast-running';
 import { RECIPIENT_LANG_SELECT, recipientLanguage, recipientLanguages } from '../utils/recipient-language';
 
 const logger = enhancedLogger.child({ module: 'BroadcastSenderJob' });
@@ -19,11 +21,14 @@ type Tally = { readonly sent: number; readonly failed: number };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Unknown error');
 
+/** Le statut `SENDING`, tenu par cet envoi : une diffusion close, supprimée ou reprise ailleurs l'arrête. */
+type Lock = Readonly<Record<string, unknown>>;
+
 /**
  * Canal E-MAIL d'une diffusion admin. Chaque destinataire est tenté UNE fois :
- * ni reprise, ni nouvel essai, parce qu'un e-mail dont on ignore le sort est
- * peut-être arrivé. Toute écriture exige le statut `SENDING` : une diffusion
- * close entre-temps (`closeInterruptedBroadcasts`) ou supprimée arrête l'envoi.
+ * son nom s'écrit AVANT son e-mail (`emailAttemptId`), donc une reprise repart
+ * après lui. Un e-mail dont on ignore le sort est peut-être arrivé : il ne
+ * repart pas, et l'état de la diffusion le dit.
  */
 export class BroadcastSenderJob {
   constructor(
@@ -32,7 +37,13 @@ export class BroadcastSenderJob {
     private readonly options: { readonly batchDelayMs?: number; readonly retryDelaysMs?: readonly number[] } = {},
   ) {}
 
-  async execute(broadcastId: string): Promise<void> {
+  /** `runId` : le jeton que la réservation a rendu ; l'envoi s'arrête dès qu'un autre le remplace. */
+  execute(broadcastId: string, runId?: string): Promise<void> {
+    return followBroadcast(this.send(broadcastId, runId));
+  }
+
+  private async send(broadcastId: string, runId: string | undefined): Promise<void> {
+    const lock: Lock = { _id: objectId(broadcastId), status: 'SENDING', ...(runId === undefined ? {} : { emailRunId: runId }) };
     let tally: Tally = { sent: 0, failed: 0 };
     let total = 0;
     try {
@@ -41,34 +52,41 @@ export class BroadcastSenderJob {
         logger.error(`Broadcast ${broadcastId} not found or not in SENDING status`);
         return;
       }
-
+      const { emailAttemptId } = await readProgress(this.prisma, broadcastId);
       const filter = await this.buildRecipientFilter((broadcast.targeting ?? {}) as BroadcastTargeting);
-      total = await this.prisma.user.count({ where: filter });
-      if (!(await this.record(broadcastId, { totalRecipients: total }))) return;
+      tally = { sent: broadcast.sentCount, failed: broadcast.failedCount };
+      total = emailAttemptId === null ? await this.prisma.user.count({ where: filter }) : broadcast.totalRecipients;
+      if (!(await writeBroadcast(this.prisma, lock, { totalRecipients: total }))) return;
 
-      for (let after: string | null = null; ; ) {
+      for (let after = emailAttemptId; ; ) {
         const page = recipientPage(filter, { after, size: BATCH_SIZE });
         const users = await readAgain(() => this.prisma.user.findMany({ ...page, select: RECIPIENT_SELECT }), this.options.retryDelaysMs);
         const optedOut = await readAgain(() => this.optedOutAmong(users), this.options.retryDelaysMs);
         for (const user of users) {
           if (optedOut.has(user.id)) continue;
-          const sent = await this.sendTo(broadcast, user);
-          tally = { sent: tally.sent + (sent ? 1 : 0), failed: tally.failed + (sent ? 0 : 1) };
-          if (!(await this.recordProgress(broadcastId, tally))) {
-            logger.error(`Broadcast ${broadcastId} is no longer SENDING: stopped after ${tally.sent} sent, ${tally.failed} failed`);
+          if (broadcastsStopping() || !(await this.announce(lock, user))) {
+            logger.warn(`Broadcast ${broadcastId} stopped after ${tally.sent} sent, ${tally.failed} failed: the gateway is closing, or no longer holds it`);
             return;
           }
+          const sent = await this.sendTo(broadcast, user);
+          tally = { sent: tally.sent + (sent ? 1 : 0), failed: tally.failed + (sent ? 0 : 1) };
+          await this.recordProgress(lock, user, tally);
         }
         if (users.length < BATCH_SIZE) break;
         after = users[users.length - 1].id;
         await pause(this.options.batchDelayMs ?? BATCH_DELAY_MS);
       }
 
-      await this.complete(broadcastId, tally);
+      await this.complete(lock, tally);
       logger.info(`Broadcast ${broadcastId} completed: ${tally.sent} sent, ${tally.failed} failed`);
     } catch (error) {
-      await this.fail(broadcastId, { tally, total, cause: messageOf(error) });
+      await this.fail(broadcastId, { lock, tally, total, cause: messageOf(error) });
     }
+  }
+
+  /** Écrit qui va recevoir l'e-mail, AVANT de l'envoyer ; `false` si cet envoi ne tient plus la diffusion. */
+  private announce(lock: Lock, user: Recipient): Promise<boolean> {
+    return readAgain(() => writeBroadcast(this.prisma, lock, { emailAttemptId: objectId(user.id) }), this.options.retryDelaysMs);
   }
 
   /** Les désabonnés de la page. Illisible après réessais, elle arrête l'envoi : au doute, on n'écrit pas. */
@@ -112,9 +130,9 @@ export class BroadcastSenderJob {
     }
   }
 
-  private async complete(broadcastId: string, tally: Tally): Promise<void> {
+  private async complete(lock: Lock, tally: Tally): Promise<void> {
     const allFailed = tally.failed > 0 && tally.sent === 0;
-    await readAgain(() => this.record(broadcastId, {
+    await readAgain(() => writeBroadcast(this.prisma, lock, {
       status: allFailed ? 'FAILED' : 'SENT',
       sentCount: tally.sent,
       failedCount: tally.failed,
@@ -123,33 +141,23 @@ export class BroadcastSenderJob {
     }), this.options.retryDelaysMs);
   }
 
-  private async fail(broadcastId: string, stop: { readonly tally: Tally; readonly total: number; readonly cause: string }): Promise<void> {
+  private async fail(broadcastId: string, stop: { readonly lock: Lock; readonly tally: Tally; readonly total: number; readonly cause: string }): Promise<void> {
     const { sent, failed } = stop.tally;
     logger.error(`Broadcast job ${broadcastId} crashed after ${sent} sent, ${failed} failed: ${stop.cause}`);
-    await this.record(broadcastId, {
+    await writeBroadcast(this.prisma, stop.lock, {
       status: 'FAILED',
       sentCount: sent,
       failedCount: failed,
       errorMessage: sent + failed === 0 ? stop.cause : stoppedEmailMessage({ sent, failed, total: stop.total, cause: stop.cause }),
       completedAt: new Date(),
-      // Base injoignable : `closeInterruptedBroadcasts` clôt la diffusion plus tard.
+      // Base injoignable : `takeOverInterruptedBroadcasts` reprend l'envoi plus tard.
     }).catch((error: unknown) => logger.error(`Broadcast ${broadcastId} could not be marked FAILED: ${messageOf(error)}`));
   }
 
-  /** Écrit l'état d'une diffusion encore en cours d'envoi ; `false` si elle ne l'est plus. */
-  private async record(broadcastId: string, data: Prisma.AdminBroadcastUpdateManyMutationInput): Promise<boolean> {
-    const { count } = await this.prisma.adminBroadcast.updateMany({ where: { id: broadcastId, status: 'SENDING' }, data });
-    return count === 1;
-  }
-
   /** Une progression que la base refuse un instant n'arrête pas l'envoi : la suivante porte le même compte. */
-  private async recordProgress(broadcastId: string, tally: Tally): Promise<boolean> {
-    try {
-      return await this.record(broadcastId, { sentCount: tally.sent, failedCount: tally.failed });
-    } catch (error) {
-      logger.warn(`Broadcast ${broadcastId} progress not written: ${messageOf(error)}`);
-      return true;
-    }
+  private async recordProgress(lock: Lock, user: Recipient, tally: Tally): Promise<void> {
+    await writeBroadcast(this.prisma, lock, { emailCursorId: objectId(user.id), sentCount: tally.sent, failedCount: tally.failed })
+      .catch((error: unknown) => logger.warn(`Broadcast progress not written: ${messageOf(error)}`));
   }
 
   /**
