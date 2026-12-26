@@ -6,7 +6,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import type { Message } from '@/lib/api/types';
-import { place, type PlacedMessage } from '@/lib/grouping';
+import { place, type PlacedMessage, type PlaceOptions } from '@/lib/grouping';
 import { useRevealedOnce } from '@/lib/reading-mode/revealed-once';
 import { stickerOf } from '@/lib/view/message-body';
 
@@ -45,10 +45,10 @@ export function useThreadStickerDuos(params: {
   readonly readerLanguage: string | undefined;
   readonly viewerId: string;
   readonly load?: (language: string) => Promise<StickerSearchIndex>;
-  /** Voir `PlaceOptions.offersTranslation` (#26314). */
-  readonly offersTranslation?: (message: Message) => boolean;
+  /** Voir `PlaceOptions.translationOf` (#26314). */
+  readonly translationOf?: NonNullable<PlaceOptions['translationOf']>;
 }): { readonly placed: readonly PlacedMessage[]; readonly stickerReplyTarget: (sticker: MessageSticker) => string | null } {
-  const { messages, interfaceLanguage, viewerId, load = stickerCatalogue, offersTranslation } = params;
+  const { messages, interfaceLanguage, viewerId, load = stickerCatalogue, translationOf } = params;
   const language = params.readerLanguage ?? interfaceLanguage;
   const [index, setIndex] = useState<StickerSearchIndex | null>(null);
   const wanted = index === null && carriesCatalogueSticker(messages);
@@ -71,11 +71,11 @@ export function useThreadStickerDuos(params: {
   );
   const placed = useMemo(
     () =>
-      place(duos.visible, { locale: interfaceLanguage, ...(offersTranslation === undefined ? {} : { offersTranslation }) }).map((row) => {
+      place(duos.visible, { locale: interfaceLanguage, ...(translationOf === undefined ? {} : { translationOf }) }).map((row) => {
         const fusion = duos.fusions.get(row.message.id);
         return fusion === undefined ? row : { ...row, fusion };
       }),
-    [duos, interfaceLanguage, offersTranslation],
+    [duos, interfaceLanguage, translationOf],
   );
 
   const awaited = duos.awaited;

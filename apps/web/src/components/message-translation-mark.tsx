@@ -5,13 +5,15 @@ import { useStore } from 'zustand/react';
 
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { translationEntriesForContent, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
+import type { ShownTranslationAction } from '@meeshy/shared/utils/translation-suite';
 
 import type { Message } from '@/lib/api/types';
+import type { PlacedMessage } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
-import { translationMarkOf, translationMarkTap, type ShownTranslationAction } from '@/lib/view/translation-mark-words';
+import { translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
 
@@ -58,10 +60,24 @@ export function useMessageTranslation(params: { readonly message: Message; reado
  * sous un message, qui dit aussi ce qu'il advient d'une demande (#26426). Un
  * toucher montre l'autre version, relance un échec ou ouvre la feuille d'une
  * langue indisponible ; un appui long ouvre la feuille. `members` : la suite
- * de messages dont cette rangée porte l'action.
+ * de messages dont cette rangée porte l'action. `about` : un AUTRE membre de la
+ * suite a échoué, la marque parle de lui et n'agit que sur lui (#26433).
  */
-export function MessageTranslationMark({ translation, message, members, onMedia = false }: { readonly translation: MessageTranslation; readonly message: Message; readonly members?: readonly string[] | undefined; readonly onMedia?: boolean }) {
-  const { host, action } = translation;
+export function MessageTranslationMark({
+  translation,
+  message,
+  members,
+  about,
+  onMedia = false,
+}: {
+  readonly translation: MessageTranslation;
+  readonly message: Message;
+  readonly members?: readonly string[] | undefined;
+  readonly about?: PlacedMessage['flagAbout'] | undefined;
+  readonly onMedia?: boolean;
+}) {
+  const { host } = translation;
+  const { action, message: subject } = about ?? { action: translation.action, message };
   const tap = translationMarkTap(action);
   return (
     <MeeshyTranslationMark
@@ -71,10 +87,10 @@ export function MessageTranslationMark({ translation, message, members, onMedia 
         ? {}
         : {
             onToggle: () => {
-              if (tap.does === 'explore') return host.explore(message.id);
-              if (tap.does === 'show') host.show(message, tap.language ?? message.originalLanguage, members);
+              if (tap.does === 'explore') return host.explore(subject.id);
+              if (tap.does === 'show') host.show(subject, tap.language ?? subject.originalLanguage, about === undefined ? members : undefined);
             },
-            onExplore: () => host.explore(message.id),
+            onExplore: () => host.explore(subject.id),
           })}
     />
   );

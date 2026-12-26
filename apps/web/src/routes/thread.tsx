@@ -331,7 +331,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   const interfaceLanguage = currentInterfaceLanguage();
   const translation = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
-  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, offersTranslation: translation.offers, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
+  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, translationOf: translation.translationOf, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);

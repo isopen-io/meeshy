@@ -94,7 +94,7 @@ const view = (params: {
   readonly mode?: ConversationReadingMode;
   readonly starts?: readonly number[];
 }) => {
-  const placed = place(params.messages, { locale: 'fr', offersTranslation: (message) => (message.translations ?? []).length > 0 });
+  const placed = place(params.messages, { locale: 'fr', translationOf: (message) => ((message.translations ?? []).length > 0 ? { action: 'show-original' } : { action: 'none' }) });
   const starts = params.starts ?? placed.map((_unused, index) => index * ROW);
   params.stage.total = (starts.at(-1) ?? 0) + ROW;
   const virtualizer = {

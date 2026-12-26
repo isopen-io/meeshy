@@ -1,3 +1,6 @@
+import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
+import { translationSuiteMark, type ShownTranslationAction } from '@meeshy/shared/utils/translation-suite';
+
 import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
 import { protectionOf } from './reading-mode/protection';
@@ -81,6 +84,8 @@ export type PlacedMessage = {
    * `carriesGroupFlags`, jamais directement.
    */
   readonly flagGroup?: readonly string[] | null;
+  /** La marque de cette suite parle d'un AUTRE de ses membres, qui a échoué (#26433). */
+  readonly flagAbout?: { readonly message: Message; readonly action: ShownTranslationAction };
 };
 
 export type PlaceOptions = {
@@ -89,35 +94,35 @@ export type PlaceOptions = {
   readonly timeZone?: string;
   /** L'horloge de la protection (un éphémère échu ne porte rien) ; `Date.now()` sinon. */
   readonly now?: number;
-  /** Ce message porte-t-il « Voir en français » pour ce lecteur (#26314) ? Absent (lecture seule) : ce qui est déjà traduit. */
-  readonly offersTranslation?: (message: Message) => boolean;
+  /** Ce que ce message propose à ce lecteur, demandes comprises (#26314). Absent (lecture seule) : ce qui est déjà traduit. */
+  readonly translationOf?: (message: Message) => TranslationAction;
 };
 
 /** Cette rangée porte-t-elle la bande de drapeaux de sa suite ? (#24663) */
 export const carriesGroupFlags = (row: PlacedMessage): boolean =>
   row.flagGroup === undefined ? row.tail : row.flagGroup !== null;
 
-const isTranslated = (message: Message): boolean => message.content.trim() !== '' && (message.translations ?? []).length > 0;
+const NO_ACTION: TranslationAction = { action: 'none' };
+const alreadyTranslated = (message: Message): TranslationAction =>
+  message.content.trim() !== '' && (message.translations ?? []).length > 0 ? { action: 'show-original' } : NO_ACTION;
 
-/**
- * UN MESSAGE QUI PORTE L'ACTION DE TRADUCTION — la réponse du lecteur
- * (`offersMessageTranslation`), et un contenu lu en clair : un message voilé,
- * supprimé ou scellé n'en montre aucune, et ne porte donc pas celle de sa suite.
- */
-const carriesAction = (message: Message, options: PlaceOptions, now: number): boolean =>
-  (options.offersTranslation ?? isTranslated)(message) && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
+/** Un message voilé, supprimé ou scellé n'a pas d'action : il ne porte donc pas celle de sa suite. */
+const suiteActionOf = (message: Message, options: PlaceOptions, now: number): TranslationAction =>
+  protectionOf(message, now) === 'standard' && !endToEndSealed(message) ? (options.translationOf ?? alreadyTranslated)(message) : NO_ACTION;
 
-/** Les drapeaux d'une suite, sur son dernier message traduisible (#24663 ; iOS : `isLastInGroup` seul les perdait). */
+/** La marque d'une suite (#24663, #26433) : la loi partagée `translation-suite` dit qui la porte et de qui elle parle. */
 function withFlagGroups(rows: readonly PlacedMessage[], options: PlaceOptions, now: number): readonly PlacedMessage[] {
   const runEnds = rows.flatMap((row, i) => (row.tail ? [i] : []));
-  const carrierOf = new Map<number, readonly string[]>();
+  const marks = new Map<Message, Pick<PlacedMessage, 'flagGroup' | 'flagAbout'>>();
   runEnds.forEach((end, k) => {
     const start = k === 0 ? 0 : (runEnds[k - 1] ?? -1) + 1;
-    const run = rows.slice(start, end + 1);
-    const last = run.map((row) => carriesAction(row.message, options, now)).lastIndexOf(true);
-    if (last >= 0) carrierOf.set(start + last, run.map((row) => row.message.id));
+    const run = rows.slice(start, end + 1).map(({ message }) => message);
+    const mark = translationSuiteMark(run.map((message) => ({ id: message.id, action: suiteActionOf(message, options, now) })));
+    const [bearer, about] = [mark?.bearer, mark?.about].map((id) => run.find((message) => message.id === id));
+    if (mark == null || bearer === undefined || about === undefined) return;
+    marks.set(bearer, { flagGroup: run.map(({ id }) => id), ...(about === bearer ? {} : { flagAbout: { message: about, action: mark.action } }) });
   });
-  return rows.map((row, i) => ({ ...row, flagGroup: carrierOf.get(i) ?? null }));
+  return rows.map((row) => ({ ...row, flagGroup: null, ...marks.get(row.message) }));
 }
 
 /**

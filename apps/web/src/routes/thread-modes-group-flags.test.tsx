@@ -84,7 +84,7 @@ const messageOf = (id: string, minute: number, overrides: Partial<Message> = {})
 
 const PLACED = place(
   [messageOf('m-1', 1), messageOf('m-2', 2), messageOf('m-3', 3, { content: '', translations: [] })],
-  { locale: 'fr', now: Date.parse('2026-12-18T12:00:00.000Z'), offersTranslation: (message) => message.content !== '' },
+  { locale: 'fr', now: Date.parse('2026-12-18T12:00:00.000Z'), translationOf: (message) => (message.content !== '' ? { action: 'show-original' } : { action: 'none' }) },
 );
 
 const virtualizerOf = (count: number): Virtualizer<HTMLElement, Element> =>

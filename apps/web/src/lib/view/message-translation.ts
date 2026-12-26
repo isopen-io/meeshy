@@ -40,7 +40,3 @@ export const messageTranslationAction = ({
     ...input,
     content: { kind: message.content.trim() === '' ? 'voice' : 'message', originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message) },
   });
-
-/** Ce message porte-t-il une action ? — décide, avant le rendu, qui la porte pour sa suite. Sans demande, le réseau n'y change rien. */
-export const offersMessageTranslation = (input: { readonly message: Message; readonly settings: TranslationOfferSettings; readonly chosen: string | undefined; readonly canRequest: boolean }): boolean =>
-  messageTranslationAction({ ...input, requests: [], isOnline: true }).action !== 'none';

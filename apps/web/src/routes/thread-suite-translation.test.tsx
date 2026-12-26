@@ -8,6 +8,7 @@ import type { TranslationFailureCode, TranslationRequest } from '@meeshy/shared/
 
 import { message, translation } from '@/lib/api/fixtures-base';
 import { apiDeps } from '@/lib/api/deps';
+import { sessionStore } from '@/lib/api/session';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { Viewer } from '@/lib/api/viewer';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -28,12 +29,14 @@ import { ThreadModes } from './thread-modes';
 /**
  * LA MARQUE D'UNE SUITE, SUR LE CHEMIN PRODUIT (#26433) — le fil élit le porteur avec les demandes de
  * l'appareil, la marque dit l'échec d'un autre membre, et son toucher ne déplace que ceux qu'il concerne.
- * En espagnol et en italien : la langue du navigateur des témoins (`en-US`) compte parmi celles qu'on sait lire.
  */
 isolateInterfaceLanguage();
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
-let restoreTransport: RendreGlobal = () => {};
+let restore: readonly RendreGlobal[] = [];
+const realSession = sessionStore.getState().session;
+/** Une personne dont l'interface est en français et qui lit aussi l'anglais. */
+const READS_FRENCH_AND_ENGLISH = { status: 'authenticated', user: { id: 'u-me', username: 'moi', systemLanguage: 'fr', regionalLanguage: 'en' }, token: 't' } as never;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -44,13 +47,15 @@ beforeAll(async () => {
 beforeEach(() => {
   document.documentElement.lang = 'fr';
   clearTranslationChoices();
+  sessionStore.setState({ session: READS_FRENCH_AND_ENGLISH });
   translationRequestStore.bind('u-me');
-  restoreTransport = stubGlobal(apiDeps.transport, 'request', () => new Promise<never>(() => {}));
+  restore = [stubGlobal(apiDeps, 'source', 'gateway'), stubGlobal(apiDeps.transport, 'request', () => new Promise<never>(() => {}))];
 });
 afterEach(async () => {
   await mounter.unmountAll();
-  restoreTransport();
+  restore.forEach((undo) => undo());
   closeTranslationSheet();
+  sessionStore.setState({ session: realSession });
   translationRequestStore.bind(null);
 });
 afterAll(async () => {
@@ -95,7 +100,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
       function Thread() {
         const translation = useThreadTranslation({ conversationId: 'c-a', conversation: CONVERSATION, messages, viewerId: 'u-me', hasAccount, probe: async () => 'unavailable' });
         const chosen = useStore(translationChoiceStore, (state) => state.byContent);
-        const { placed } = useThreadStickerDuos({ messages, offersTranslation: translation.offers, interfaceLanguage: 'fr', readerLanguage: 'fr', viewerId: 'u-me' });
+        const { placed } = useThreadStickerDuos({ messages, translationOf: translation.translationOf, interfaceLanguage: 'fr', readerLanguage: 'fr', viewerId: 'u-me' });
         return (
           <MessageTranslationContext.Provider value={translation.host}>
             <ThreadModes
@@ -124,7 +129,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
         </QueryClientProvider>,
       );
       const marks = () => [...host.querySelectorAll('[data-message]')].flatMap((node) => {
-        const label = node.querySelector('[data-kit-translation-mark] button')?.textContent;
+        const label = [...node.querySelectorAll('[data-kit-translation-mark] button')].find((button) => button.closest('[data-flags-vanishing]') === null)?.textContent;
         return label == null ? [] : [[node.getAttribute('data-message'), label]];
       });
       const buttonOf = (id: string) => host.querySelector<HTMLButtonElement>(`[data-message="${id}"] [data-kit-translation-mark] button`);

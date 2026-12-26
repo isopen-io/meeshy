@@ -815,6 +815,7 @@ export const FocalRow = memo(function FocalRow({
               translation={translation}
               isCarrier={carriesGroupFlags(place)}
               members={place.flagGroup ?? undefined}
+              about={place.flagAbout}
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
               {...(flagMotion === undefined ? {} : { flagMotion })}
