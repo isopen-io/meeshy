@@ -73,6 +73,10 @@ coreTelecom = "1.0.0"
 mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.0"
 
+# lot: réponses suggérées sur l'appareil (#22923) — Gemini Nano par AICore. 1.0.0-beta2 est la dernière version lue
+# par Kotlin 2.1 (les suivantes sont compilées avec un Kotlin plus récent) ; monter Kotlin avant de la monter.
+mlkitGenaiPrompt = "1.0.0-beta2"
+
 # lot: effets-video-appel (#13331)
 mlkitSelfieSegmentation = "16.0.0-beta6"
 
@@ -208,6 +212,8 @@ androidx-core-telecom = { module = "androidx.core:core-telecom", version.ref = "
 # lot: traduction-appareil-moteur-et-detection-mlkit
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
 mlkit-language-id = { module = "com.google.android.gms:play-services-mlkit-language-id", version.ref = "mlkitLanguageId" }
+# lot: réponses suggérées sur l'appareil (#22923)
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
 # lot: effets-video-appel (#13331) — modèle EMBARQUÉ : le flou marche sans téléchargement ni Play Services.
 mlkit-segmentation-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSelfieSegmentation" }
 # lot: effets-de-visage-appel (#13706) — modèle servi par Play Services (déclaré à l'installation dans le manifeste de
