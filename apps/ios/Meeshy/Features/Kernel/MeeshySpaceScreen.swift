@@ -8,12 +8,20 @@ struct MeeshySpaceScreen: View {
     let onClose: () -> Void
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @Environment(\.routerCommands) private var router
-    @StateObject private var taking = MeeshySpaceTaking()
+    @StateObject private var taking: MeeshySpaceTaking
     @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
-    @State private var filter: MeeshySpaceFilter = .scenes
+    /// Décidée une fois, à l'ouverture : des scènes apprises ensuite ajoutent leurs puces sans changer la page montrée.
+    @State private var filter = MeeshySpaceFilter.shown(
+        chosen: .scenes, among: MeeshySpaceScreen.filters(mediaLibrary: GatewayCapabilityMemory.shared.verdict(.mediaLibrary)))
     @State private var sent: SentPieces?
     @State private var composed: ShareComposeHandoffConsumer.PendingCompose?
     @State private var isPreparing = false
+    @State private var mediaLibrary = GatewayCapabilityMemory.shared.verdict(.mediaLibrary)
+
+    init(onClose: @escaping () -> Void, taking: @autoclosure @escaping () -> MeeshySpaceTaking = MeeshySpaceTaking()) {
+        self.onClose = onClose
+        _taking = StateObject(wrappedValue: taking())
+    }
 
     private struct SentPieces: Identifiable {
         let id = UUID()
@@ -25,7 +33,7 @@ struct MeeshySpaceScreen: View {
         MeeshySpaceFilter.available(mediaLibrary: mediaLibrary).filter { [.scenes, .stories, .posts, .media, .audios].contains($0) }
     }
 
-    private var filters: [MeeshySpaceFilter] { Self.filters(mediaLibrary: GatewayCapabilityMemory.shared.verdict(.mediaLibrary)) }
+    private var filters: [MeeshySpaceFilter] { Self.filters(mediaLibrary: mediaLibrary) }
 
     var body: some View {
         let shown = MeeshySpaceFilter.shown(chosen: filter, among: filters)
@@ -38,7 +46,8 @@ struct MeeshySpaceScreen: View {
             SourcesSheet(onPick: { taking.take($0) })
                 .environment(\.composerMeeshyFilter, shown)
                 .environment(\.composerSourcePieces, ComposerSourcePieces(
-                    attached: taking.attached, remove: { taking.remove($0) }, onTake: { taking.note($0, mark: $1) }))
+                    attached: taking.attached, remove: { taking.remove($0) }, onTake: { taking.note($0, mark: $1) },
+                    onTakeFile: { taking.note($0, provenance: $1) }))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { exits }
         .background(Color(.systemBackground).ignoresSafeArea())
@@ -48,6 +57,7 @@ struct MeeshySpaceScreen: View {
             ShareComposeDoor(pending: pending, storyViewModel: storyViewModel, onFinish: { composed = nil; close() })
         }
         .onDisappear { taking.cancel() }
+        .modifier(MediaLibraryVerdictWatch(verdict: $mediaLibrary, reads: true))
     }
 
     // MARK: - L'en-tête : Fermer · Mon espace Meeshy · Choisir
@@ -92,13 +102,16 @@ struct MeeshySpaceScreen: View {
         }
     }
 
+    /// Les entrées se construisent ici, pas dans la fermeture du `ForEach` : iOS 26 l'appellerait hors du fil principal (#9456).
     private func buttons(_ offered: [MeeshySpaceExit]) -> some View {
-        ForEach(offered) { exit in
-            MeeshyButton(MeeshySpaceScreenCopy.label(exit), systemImage: MeeshySpaceScreenCopy.symbol(exit),
-                         kind: exit == .send ? .primary : .glass, size: .s44,
-                         isPending: exit == .publish && isPreparing) { Task { await perform(exit) } }
-                .accessibilityIdentifier("meeshySpace.exit.\(exit.rawValue)")
-        }
+        ForEach(offered.map { AsyncRenderRow(id: $0.id, content: button($0)) }, content: asyncRenderRowContent)
+    }
+
+    private func button(_ exit: MeeshySpaceExit) -> some View {
+        MeeshyButton(MeeshySpaceScreenCopy.label(exit), systemImage: MeeshySpaceScreenCopy.symbol(exit),
+                     kind: exit == .send ? .primary : .glass, size: .s44,
+                     isPending: exit == .publish && isPreparing) { Task { await perform(exit) } }
+            .accessibilityIdentifier("meeshySpace.exit.\(exit.rawValue)")
     }
 
     private func perform(_ exit: MeeshySpaceExit) async {

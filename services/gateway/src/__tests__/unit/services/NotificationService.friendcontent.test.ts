@@ -185,7 +185,7 @@ describe('NotificationService — Phase 4F: friend content fan-out', () => {
       emit: jest.fn(),
     };
 
-    service.setSocketIO(mockIO as any, new Map());
+    service.setSocketIO(mockIO as any);
 
     // No prefs override; the AUTHOR's entourage is « Ami » (#13929 — defaults in notifs-cercles-13929.test.ts)
     (prisma.userPreferences.findUnique as jest.Mock).mockImplementation(authorPrefs(null));

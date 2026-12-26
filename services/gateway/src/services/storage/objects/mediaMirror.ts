@@ -28,6 +28,8 @@ export type MediaRow = {
   readonly translations?: unknown;
   /** `Sound.coverUrl` : la couverture qu'un son vise vit chez un média de post, et lui survit. */
   readonly coverUrl?: string | null;
+  /** `KernelItem.storageKey` : le DOSSIER de ses parts, nommées `<dossier>/<n>`. */
+  readonly storageKey?: string | null;
 };
 
 /**
@@ -54,6 +56,7 @@ export function mediaRowStorageKeys(row: MediaRow, uploadRoot: string): readonly
     row.thumbnailPath,
     row.thumbnailUrl,
     row.coverUrl,
+    row.storageKey,
     ...imageVariantKeys(row.imageVariants),
     ...imageVariantKeys(row.avifVariants),
     ...imageVariantKeys(row.renditions),

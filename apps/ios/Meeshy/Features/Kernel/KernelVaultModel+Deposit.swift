@@ -10,12 +10,6 @@ extension KernelVaultModel {
         deposits.convert()
     }
 
-    /// Ce code ouvre l'ajout sans code pour ces dossiers : il ne sera plus demandé pour y ajouter.
-    func codeServesOnce(for folders: Set<String>) -> Bool {
-        guard let deposit = status?.deposit, deposit.available, !deposit.requiresCode else { return false }
-        return deposits.lacksAKey(for: folders, account: account())
-    }
-
     /// Les ajouts illisibles qu'on peut retirer : ceux dont cet appareil, ou un autre, a pu juger.
     func removableDeposits(in category: KernelCategory) -> [KernelItemRow] {
         (unreadableDeposits[category] ?? []).filter {

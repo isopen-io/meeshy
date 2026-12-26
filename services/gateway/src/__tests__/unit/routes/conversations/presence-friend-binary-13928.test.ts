@@ -500,12 +500,12 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
         conversation: {
           findUnique: jest.fn<any>().mockResolvedValue({
             id: CONV_ID, title: 'Le salon', type: 'group',
-            participants: [{ id: VIEWER_PARTICIPANT_ID, userId: VIEWER_ID, role: 'admin', user: { id: VIEWER_ID, username: 'alice', role: 'USER' } }],
           }),
           update: jest.fn<any>().mockResolvedValue({}),
         },
         user: { findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(friendUser()), findFirst: jest.fn<any>().mockResolvedValue(friendUser()) },
         participant: {
+          findFirst: jest.fn<any>(async (args: any) => (args.where.userId === VIEWER_ID ? { id: VIEWER_PARTICIPANT_ID, userId: VIEWER_ID, role: 'admin', displayName: 'Alice' } : null)),
           findMany: jest.fn<any>().mockResolvedValue([]),
           create: jest.fn<any>().mockResolvedValue(friendRow({ user: friendUser() })),
           // #4557 — l'invitation relit la ligne écrite par l'admission partagée.

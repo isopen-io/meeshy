@@ -282,31 +282,38 @@ async function collectServable(
 
 type ConversationCard = MessageSearchHit['conversation'];
 
+const CARD_MEMBER_SELECT = {
+  userId: true,
+  displayName: true,
+  avatar: true,
+  user: { select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true } },
+} as const;
+
+type CardColumns = { readonly type: string; readonly title: string | null; readonly avatar: string | null };
+
+const isTitled = ({ title }: Pick<CardColumns, 'title'>): boolean => Boolean(title && title.trim() !== '');
+
+/** Les membres ne servent qu'à nommer une conversation sans titre et à illustrer un tête-à-tête. */
+const cardNeedsMembers = (conversation: CardColumns): boolean =>
+  !isTitled(conversation) || (conversation.type === 'direct' && !conversation.avatar);
+
+/** Une lecture par conversation : un `take` imbriqué lirait tous les membres de toutes, puis couperait en mémoire. */
+const cardMembers = (prisma: PrismaClient, userId: string, conversationId: string) =>
+  prisma.participant.findMany({
+    where: { conversationId, isActive: true, userId: { not: userId } },
+    select: CARD_MEMBER_SELECT,
+    take: TITLE_MEMBER_SAMPLE,
+  });
+
 async function conversationCards(prisma: PrismaClient, userId: string, ids: readonly string[]): Promise<Map<string, ConversationCard>> {
   if (ids.length === 0) return new Map();
   const conversations = await prisma.conversation.findMany({
     where: { id: { in: [...ids] } },
-    select: {
-      id: true,
-      identifier: true,
-      type: true,
-      title: true,
-      avatar: true,
-      participants: {
-        where: { isActive: true, userId: { not: userId } },
-        select: {
-          userId: true,
-          displayName: true,
-          avatar: true,
-          user: { select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true } },
-        },
-        take: TITLE_MEMBER_SAMPLE,
-      },
-    },
+    select: { id: true, identifier: true, type: true, title: true, avatar: true },
   });
-  return new Map(conversations.map((conversation) => {
-    const others = conversation.participants ?? [];
-    const title = conversation.title && conversation.title.trim() !== ''
+  return new Map(await Promise.all(conversations.map(async (conversation): Promise<readonly [string, ConversationCard]> => {
+    const others = cardNeedsMembers(conversation) ? await cardMembers(prisma, userId, conversation.id) : [];
+    const title = conversation.title && isTitled(conversation)
       ? conversation.title
       : generateDefaultConversationTitle(
           others.map((m) => ({ id: m.userId ?? '', displayName: m.user?.displayName ?? m.displayName, username: m.user?.username, firstName: m.user?.firstName, lastName: m.user?.lastName })),
@@ -314,7 +321,7 @@ async function conversationCards(prisma: PrismaClient, userId: string, ids: read
         );
     const directAvatar = conversation.type === 'direct' ? (others[0]?.user?.avatar ?? others[0]?.avatar ?? null) : null;
     return [conversation.id, { id: conversation.id, identifier: conversation.identifier ?? null, type: conversation.type, title, avatar: conversation.avatar ?? directAvatar }];
-  }));
+  })));
 }
 
 function toHit(row: HitRow, card: ConversationCard, prism: ContentPrism, options: ScanOptions): MessageSearchHit {

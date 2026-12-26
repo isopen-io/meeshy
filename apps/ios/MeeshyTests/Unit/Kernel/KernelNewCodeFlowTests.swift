@@ -153,6 +153,25 @@ final class KernelNewCodeFlowTests: XCTestCase {
         }
     }
 
+    /// #26081 : messages, publications et communautés s'ouvrent avec le code du Kernel. Les réglages le disent, sans interrupteur
+    /// qui ne ferait rien, et seulement si le serveur en garde.
+    func test_settings_nameWhatIsKept_andTheCodeThatOpensIt_onlyWhenServed() async throws {
+        for keeps in [true, false] {
+            let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.bareStatus("ACTIVE", keeps: keeps)), opaque: MockKernelOpaque(),
+                                         backgroundTasks: RecordingBackgroundTasks(), keptAvailability: KernelKeptVaultTests.availability())
+            await model.refresh()
+            // Assez haut pour que la liste pose toutes ses lignes.
+            let screen = RenderedScreen(NavigationStack { KernelSettingsView(model: model, accountHasPassword: { true }) }, size: CGSize(width: 402, height: 1800))
+            defer { screen.dismount() }
+            XCTAssertTrue(waits { screen.says(KernelCategoryLabel.title(.document)) })
+
+            for folder in KernelKeptShelf.Folder.allCases {
+                XCTAssertEqual(screen.frame(labeledPrefix: KernelKeptLabel.title(folder)) != nil, keeps, "\(folder)")
+            }
+            if keeps { XCTAssertTrue(screen.says(KernelSetupCopy.kernelCode)) }
+        }
+    }
+
     @MainActor private final class ServedKind: ObservableObject {
         @Published var kind: KernelCodeKind?
         nonisolated deinit {}
@@ -184,9 +203,11 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
         await service.failStatusReads()
-        let until = Date().addingTimeInterval(3_600)
-        await service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: until, destroyed: false,
-                                                                 attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
+        // À la seconde : la date voyage en ISO 8601.
+        let until = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 3_600).rounded())
+        await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+        {"consecutiveFailures":3,"lockedUntil":"\(until.ISO8601Format())","destroyed":false,"attemptsBeforeNextConsequence":1,"nextFailureDestroys":false}
+        """.utf8)))
 
         let outcome = await model.unlock(code: "123456")
 

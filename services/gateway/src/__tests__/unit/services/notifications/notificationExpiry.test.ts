@@ -140,20 +140,6 @@ describe('Lectures — une notification expirée n’est plus servie', () => {
     await expect(new NotificationService(prisma).getUnreadCount(USER_ID)).resolves.toBe(1);
   });
 
-  it('la liste ET son total excluent la ligne expirée — sinon la pagination promet une page vide', async () => {
-    const prisma = makePrisma([
-      row({ id: 'vivante' }),
-      row({ id: 'expiree', expiresAt: PAST }),
-    ]);
-
-    const { notifications, total } = await new NotificationService(prisma).getUserNotifications({
-      userId: USER_ID,
-    });
-
-    expect(notifications.map((n) => n.id)).toEqual(['vivante']);
-    expect(total).toBe(1);
-  });
-
   it('les compteurs poussés par socket disent la même chose que la liste', async () => {
     const prisma = makePrisma([
       row({ id: 'a-lire' }),

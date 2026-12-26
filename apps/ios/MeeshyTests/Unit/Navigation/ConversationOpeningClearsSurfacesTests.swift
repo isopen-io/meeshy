@@ -565,7 +565,7 @@ final class ConversationOpeningClearsSurfacesTests: XCTestCase {
 
     private let target = "0000000000000000000000d1"
 
-    private func makeConsumer(_ router: Router, _ id: String, loaded: Bool = true, loadAround: @escaping (String) async -> Void = { _ in },
+    private func makeConsumer(_ router: Router, _ id: String, loaded: Bool = true, loadAround: @escaping @MainActor (String) async -> Void = { _ in },
                               scrollTo: @escaping (String) -> Void) -> ConversationHighlightConsumer {
         ConversationHighlightConsumer(router: router, conversationId: id, isLoaded: { _ in loaded }, loadAround: loadAround, scrollTo: scrollTo)
     }
@@ -618,6 +618,36 @@ final class ConversationOpeningClearsSurfacesTests: XCTestCase {
 
         XCTAssertNil(router.pendingHighlightMessageId, "elle ne ferait pas sauter la prochaine ouverture du même fil")
         XCTAssertNil(router.pendingHighlightConversationId)
+    }
+
+    /// iPad en deux colonnes : la conversation est posée dans la colonne, jamais dans la pile. Remontée, elle garde sa demande.
+    func test_highlight_conversationInTheDetailColumn_survivesARemount() async {
+        let router = Router(surfaces: PresentedSurfaceRegistry())
+        let conversation = makeConversation()
+        var inColumn: String?
+        router.onRouteRequested = { route in
+            guard case .conversation(let shown) = route else { return false }
+            inColumn = shown.id
+            return true
+        }
+        router.detailConversationId = { inColumn }
+        router.navigateToConversation(conversation, highlightMessageId: target)
+        XCTAssertFalse(router.isStacked(conversation.id))
+        var reached: [String] = []
+
+        let first = Task { await makeConsumer(router, conversation.id) { reached.append("démontée \($0)") }.consume() }
+        try? await Task.sleep(for: .milliseconds(50))
+        first.cancel()
+        await first.value
+        await makeConsumer(router, conversation.id) { reached.append($0) }.consume()
+        XCTAssertEqual(reached, [target])
+
+        router.navigateToConversation(conversation, highlightMessageId: target)
+        inColumn = nil
+        let left = Task { await makeConsumer(router, conversation.id) { _ in XCTFail("on est reparti") }.consume() }
+        left.cancel()
+        await left.value
+        XCTAssertNil(router.pendingHighlightMessageId, "la colonne montre autre chose : la demande s'oublie")
     }
 
     func test_highlight_askedTwiceByTheSameView_landsOnce() async {

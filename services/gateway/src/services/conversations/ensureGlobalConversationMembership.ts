@@ -1,11 +1,11 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MemberRoleType } from '@meeshy/shared/types/role-types';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
-import { PRIVILEGED_PLATFORM_ROLES } from '@meeshy/shared/utils/platform-privilege';
 import { emitArrivalsLineUpdate, postGlobalArrival, type GlobalArrivalsDeps } from './globalArrivalsNotice';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
-import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount';
+import { emitConversationMemberCountEvent, type MemberCountAudienceTarget } from '../../socketio/emitConversationMemberCount';
+import { readPlatformTeam, withTitlesOf } from '../../socketio/withPlatformTitles';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
 import type { AfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -231,12 +231,26 @@ const EXACT_COUNT_CONVERSATION_ROLES = ['admin', 'creator', 'ADMIN', 'CREATOR'] 
 /** Borne dure de l'éventail EXACT — un salon ne se lit jamais en entier ici. */
 const EXACT_COUNT_AUDIENCE_LIMIT = 200;
 
-const MEMBER_COUNT_AUDIENCE_SELECT = {
-  id: true,
-  userId: true,
-  role: true,
-  user: { select: { role: true } },
-} as const;
+const MEMBER_COUNT_AUDIENCE_SELECT = { id: true, userId: true, role: true } as const;
+
+/**
+ * Ceux des `others` qui lisent l'effectif ENTIER. L'équipe se lit d'abord : la
+ * demander par la relation joignait `User` à chaque inscrit de la plateforme.
+ */
+async function exactCountReaders(
+  prisma: GlobalMembershipDeps['prisma'],
+  others: Prisma.ParticipantWhereInput,
+): Promise<readonly MemberCountAudienceTarget[]> {
+  const team = await readPlatformTeam(prisma);
+  const rows = await prisma.participant.findMany({
+    where: {
+      AND: [others, { OR: [{ role: { in: [...EXACT_COUNT_CONVERSATION_ROLES] } }, { userId: { in: [...team.keys()] } }] }],
+    },
+    select: MEMBER_COUNT_AUDIENCE_SELECT,
+    take: EXACT_COUNT_AUDIENCE_LIMIT,
+  });
+  return withTitlesOf(team, rows);
+}
 
 /**
  * L'effectif temps réel — best-effort, séparé de l'écriture comme la
@@ -283,28 +297,15 @@ async function emitMemberCountBestEffort(
     // une VARIABLE, et le discriminant textuel du cliquet #16690 ne lit que des
     // littéraux. Il était donc nu, dans la portée élargie, et invisible à la
     // mesure qui a motivé #20091.
-    const others = { conversationId: params.conversationId, ...PARTICIPATION_VIVANTE, ...differsOrUnset('userId', params.userId) };
+    // Les deux clauses portent un `OR` : étalée à côté, la seconde effaçait la première, et une participation close restait servie.
+    const others = { conversationId: params.conversationId, ...PARTICIPATION_VIVANTE, AND: [differsOrUnset('userId', params.userId)] };
     const audience = memberCount <= MEMBER_COUNT_DISPLAY_CAP
       ? await deps.prisma.participant.findMany({
           where: others,
           select: MEMBER_COUNT_AUDIENCE_SELECT,
           take: MEMBER_COUNT_DISPLAY_CAP,
         })
-      : await deps.prisma.participant.findMany({
-          where: {
-            AND: [
-              others,
-              {
-                OR: [
-                  { role: { in: [...EXACT_COUNT_CONVERSATION_ROLES] } },
-                  { user: { role: { in: [...PRIVILEGED_PLATFORM_ROLES] } } },
-                ],
-              },
-            ],
-          },
-          select: MEMBER_COUNT_AUDIENCE_SELECT,
-          take: EXACT_COUNT_AUDIENCE_LIMIT,
-        });
+      : await exactCountReaders(deps.prisma, others);
 
     emitConversationMemberCountEvent({
       io,

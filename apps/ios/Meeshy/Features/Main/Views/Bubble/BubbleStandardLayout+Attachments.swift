@@ -80,7 +80,7 @@ extension BubbleStandardLayout {
             },
             onTapLocation: { att in fullscreenLocationAttachment = att },
             onPlayAudio: onPlayAudio, contactCardScope: content.contactCardScope,
-            messageDeliveryStatus: content.meta.deliveryStatus ?? .sent
+            messageDeliveryStatus: content.meta.deliveryStatus ?? .sent, provenance: KernelProvenance(author: message.senderName, date: message.createdAt)
         )
     }
 

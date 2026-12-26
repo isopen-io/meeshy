@@ -134,7 +134,7 @@ final class FeedbackToastWindowPresenter {
 }
 
 /// Une fenêtre posée au-dessus prend la main sur la barre d'état : elle rend celle de l'écran d'en dessous.
-final class FeedbackToastWindowController: UIHostingController<FeedbackToastWindowRoot> {
+final class FeedbackToastWindowController<Root: View>: UIHostingController<Root> {
     nonisolated deinit {}
 
     private var appOwner: UIViewController? {

@@ -174,6 +174,9 @@ private struct MeeshyMotionRootModifier: ViewModifier {
     func body(content: Content) -> some View {
         let reduce = MeeshyMotion.shouldReduce(system: systemReduce, userForced: userForced)
         return content.transaction { transaction in
+            // Hors réduction, la racine n'écrit RIEN, pas même l'animation inchangée : un écran défilant d'une pile de
+            // navigation reçoit ce qu'elle écrit à la place de sa propre animation, et n'en jouait plus aucune.
+            guard reduce else { return }
             transaction.animation = MeeshyMotion.rootAnimation(
                 transaction.animation,
                 reduce: reduce,

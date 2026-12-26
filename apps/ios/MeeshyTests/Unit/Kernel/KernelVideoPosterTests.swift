@@ -5,6 +5,7 @@ import MeeshySDK
 
 /// L'affiche d'une vidéo du Kernel (#23119) : tirée du clair EN MÉMOIRE, jamais écrite, scellée ensuite avec le
 /// manifeste comme la vignette d'une image.
+@MainActor
 final class KernelVideoPosterTests: XCTestCase {
 
     func test_video_givesAJPEGPoster_atMost256Pixels() async throws {
@@ -109,6 +110,24 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertNil(model.thumbnails.image(for: entry.id), "elle s'efface avec les clés")
     }
 
+    /// #23820 — une vidéo gardée avec son affiche mais sans sa durée : l'ouvrir donne la durée, l'affiche ne bouge pas.
+    @MainActor
+    func test_openingAVideoWithItsPoster_readsTheMissingDuration_andKeepsThePoster() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let entry = Self.oldVideo(thumbnail: Data([1, 2, 3]))
+        model.setEntries([entry], for: .video)
+        phone.gateway.forgetTape()
+
+        await model.drawMissingPoster(of: entry, from: try await Self.tinyMovie())
+
+        let shown = try XCTUnwrap(model.entries[.video]?.first)
+        let duration = try XCTUnwrap(shown.manifest.durationMs, "la vignette porte la durée")
+        XCTAssertEqual(Double(duration), 1_000, accuracy: 150)
+        XCTAssertEqual(shown.manifest.thumbnail, Data([1, 2, 3]))
+        XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
+    }
+
     @MainActor
     func test_leavingBeforeThePosterIsDrawn_keepsNothing() async throws {
         let phone = KernelPhone(KernelGatewayDouble())
@@ -126,10 +145,10 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertNil(model.thumbnails.image(for: entry.id))
     }
 
-    private static func oldVideo() -> KernelEntry {
+    private static func oldVideo(thumbnail: Data? = nil) -> KernelEntry {
         KernelEntry(id: "ancienne", row: KernelItemRow(id: "ancienne", clientItemId: "c", category: .video, cipherSize: 1, partCount: 1,
                                                        encryptedManifest: "", wrappedDek: "", createdAt: Date()),
-                    manifest: KernelManifest(name: "plage.mp4", mimeType: "video/mp4", plainSize: 1))
+                    manifest: KernelManifest(name: "plage.mp4", mimeType: "video/mp4", plainSize: 1, thumbnail: thumbnail))
     }
 
     /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).

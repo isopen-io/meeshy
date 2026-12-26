@@ -1,19 +1,76 @@
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
 
+import type { MeeshyTranslationMarkStatus } from '@/components/kit/meeshy-translation-mark-recipe';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import { spokenLanguageName } from './language-name';
 
+export type ShownTranslationAction = Exclude<TranslationAction, { readonly action: 'none' }>;
+type Translating = Extract<TranslationAction, { readonly action: 'translate' }>;
+
+/** Ce qui court se nomme par son étape quand elle a un mot à elle : la transcription, puis la voix d'un vocal. */
+const runningWord = (language: InterfaceLanguage, stage: Translating['stage']): string => {
+  if (stage === 'transcription') return translate(language, 'translation.action.transcribing');
+  if (stage === 'voice') return translate(language, 'translation.action.voicing');
+  return translate(language, 'translation.action.pending');
+};
+
+const WORDS: Readonly<Record<Translating['state'], (language: InterfaceLanguage, action: Translating) => string>> = {
+  ready: (language, action) => translate(language, 'translation.action.see', { language: spokenLanguageName(action.language) }),
+  request: (language, action) => translate(language, 'translation.action.see', { language: spokenLanguageName(action.language) }),
+  pending: (language, action) => runningWord(language, action.stage),
+  waiting: (language) => translate(language, 'translation.action.waiting'),
+  failed: (language) => translate(language, 'translation.action.retry'),
+  unavailable: (language, action) => translate(language, 'translation.action.unavailable', { language: spokenLanguageName(action.language) }),
+};
+
 /** Les mots de la marque de traduction (K51), les mêmes sous un message, une publication et un commentaire. */
-export const translationMarkWords = (language: InterfaceLanguage, action: Exclude<TranslationAction, { readonly action: 'none' }>) => ({
+export const translationMarkWords = (language: InterfaceLanguage, action: ShownTranslationAction) => ({
   translated: translate(language, 'translation.action.translated'),
   original: translate(language, 'translation.action.source'),
   showOriginal: translate(language, 'translation.action.original'),
-  showTranslation:
-    action.action !== 'translate'
-      ? ''
-      : action.state === 'pending'
-        ? translate(language, 'translation.action.pending')
-        : translate(language, 'translation.action.see', { language: spokenLanguageName(action.language) }),
+  showTranslation: action.action === 'translate' ? WORDS[action.state](language, action) : '',
 });
+
+const STATUSES: Readonly<Record<Translating['state'], MeeshyTranslationMarkStatus | undefined>> = {
+  ready: undefined,
+  request: undefined,
+  pending: 'pending',
+  waiting: 'waiting',
+  failed: 'failed',
+  unavailable: 'unavailable',
+};
+
+/** Ce que la marque du kit reçoit d'une action de la loi : sa version, ses mots, son état et sa mesure. */
+export const translationMarkOf = (language: InterfaceLanguage, action: ShownTranslationAction) => ({
+  isShowingOriginal: action.action === 'translate',
+  words: translationMarkWords(language, action),
+  status: action.action === 'translate' ? STATUSES[action.state] : undefined,
+  progress: action.action === 'translate' ? action.progress : undefined,
+});
+
+/** `language` nul : l'original. */
+export type TranslationMarkTap = { readonly does: 'show'; readonly language: string | null } | { readonly does: 'explore' } | { readonly does: 'nothing' };
+
+type TapKind = TranslationMarkTap['does'];
+
+const TAPS: Readonly<Record<Translating['state'], TapKind>> = {
+  ready: 'show',
+  request: 'show',
+  pending: 'nothing',
+  waiting: 'nothing',
+  failed: 'show',
+  unavailable: 'explore',
+};
+
+/**
+ * Ce que fait un toucher sur la marque (#26426). Une demande qui court ou qui attend le réseau ne
+ * repart jamais d'un toucher ; un échec qui se retente se redemande ; un échec définitif ouvre la
+ * feuille, où se lisent la raison et les autres langues.
+ */
+export const translationMarkTap = (action: ShownTranslationAction): TranslationMarkTap => {
+  if (action.action === 'show-original') return { does: 'show', language: null };
+  const does = TAPS[action.state];
+  return does === 'show' ? { does, language: action.language } : { does };
+};

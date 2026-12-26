@@ -6,7 +6,7 @@ import { useStore } from 'zustand/react';
 import type { TranslatableContent } from '@/lib/feed/content-translation';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { closeTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
-import { translationMarkWords } from '@/lib/view/translation-mark-words';
+import { translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
 import { useContentTranslation } from '@/lib/view/use-content-translation';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
@@ -18,8 +18,10 @@ const stop = (event: SyntheticEvent): void => event.stopPropagation();
 /**
  * « VOIR EN FRANÇAIS » SOUS UNE PUBLICATION OU UN COMMENTAIRE (#26315) — la
  * marque du kit (K51), et la feuille de traduction (K58) à l'appui long, depuis
- * le menu ou depuis la pilule d'échec. `onMedia` : posée sur une image, elle
- * prend l'encre du texte qui l'entoure.
+ * le menu ou depuis la pilule d'échec. La marque dit aussi ce qu'il advient
+ * d'une demande (#26426) : un toucher relance un échec, et ouvre la feuille
+ * d'une langue indisponible. `onMedia` : posée sur une image, elle prend
+ * l'encre du texte qui l'entoure.
  */
 export function ContentTranslation({ content, onMedia = false, className, onSwitch, onSheetOpenChange }: { readonly content: TranslatableContent; readonly onMedia?: boolean; readonly className?: string; readonly onSwitch?: (to: 'original' | 'translation') => void; readonly onSheetOpenChange?: (isOpen: boolean) => void }) {
   const translation = useContentTranslation(content);
@@ -46,12 +48,13 @@ export function ContentTranslation({ content, onMedia = false, className, onSwit
       {action.action === 'none' ? null : (
         <MeeshyTranslationMark
           className={`message-translation${onMedia ? ' translation-on-brand' : ''}`}
-          isShowingOriginal={action.action === 'translate'}
-          isPending={action.action === 'translate' && action.state === 'pending'}
-          words={translationMarkWords(currentInterfaceLanguage(), action)}
+          {...translationMarkOf(currentInterfaceLanguage(), action)}
           onToggle={() => {
-            onSwitch?.(action.action === 'translate' ? 'translation' : 'original');
-            show(action.action === 'translate' ? action.language : content.originalLanguage);
+            const tap = translationMarkTap(action);
+            if (tap.does === 'explore') return setExploring(true);
+            if (tap.does !== 'show') return;
+            onSwitch?.(tap.language === null ? 'original' : 'translation');
+            show(tap.language ?? content.originalLanguage);
           }}
           onExplore={() => setExploring(true)}
         />

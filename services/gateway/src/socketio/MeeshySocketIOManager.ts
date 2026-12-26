@@ -23,7 +23,6 @@ import { MessagingService } from '../services/MessagingService';
 import { CallEventsHandler } from './CallEventsHandler';
 import { SocialEventsHandler } from './handlers/SocialEventsHandler';
 import { LocationHandler } from './handlers/LocationHandler';
-import { sharedPlaceFromMetadata, hoistLocationOnto } from '../services/location/sharedPlace';
 import { AuthHandler } from './handlers/AuthHandler';
 import { MessageHandler } from './handlers/MessageHandler';
 import { StatusHandler } from './handlers/StatusHandler';
@@ -47,7 +46,6 @@ import { AgentAdminRelay } from './AgentAdminRelay';
 import { CallService } from '../services/CallService';
 import { AttachmentService } from '../services/attachments';
 import { attachmentSocketSelect } from '../services/attachments/attachmentIncludes';
-import { serializeMessageAttachmentsForSocket } from './serializeAttachmentForSocket';
 import { emitMessageNewBestEffort, messageNewLiveAudience } from './messageNewEmission';
 import { emitMessageNewByLanguage } from './messageNewByLanguage';
 import { readerSignedPlanBestEffort } from './readerSignedDelivery';
@@ -65,7 +63,8 @@ import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { maskedReadersOf } from './maskedReaders';
 import { fetchParticipantSuperset } from './participant-superset';
-import { authorQuoteVariant, commonQuoteVariant, loadSealedQuoteAudience, peerQuoteReaders, sealedQuoteVariant, withheldFromReply } from './quotedEphemeralAudience';
+import { withheldFromReply } from './quotedEphemeralAudience';
+import { resolvePeerBroadcastSplit } from './peerBroadcastSplit';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
@@ -98,14 +97,14 @@ import type {
   ServerToClientEvents,
   ClientToServerEvents,
   SocketIOResponse,
-  MessageType,
   TranslationFailedEventData,
   AudioTranslationEventData,
   SocketIOMessage,
 } from '@meeshy/shared/types/socketio-events';
 import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { Message } from '@meeshy/shared/types/index';
-import { buildMessageNewPayload } from './messageNewPayload';
+import { buildNewMessagePayload } from './newMessage/buildNewMessagePayload';
+import { carriesForwardSource } from '@meeshy/shared/utils/forward-source-visibility';
 import { resolveWireSenderId } from './messageEditedPayload';
 import { callSummaryEditedPayload, deliverCallSummaryEdit } from './callSummaryEditedDelivery';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -1284,7 +1283,7 @@ export class MeeshySocketIOManager {
       }
 
       // Initialiser le service de notifications avec Socket.IO
-      this.notificationService.setSocketIO(this.io, this.userSockets);
+      this.notificationService.setSocketIO(this.io);
 
       // Wire push notifications
       const pushService = getPushNotificationService(this.prisma);
@@ -2429,80 +2428,14 @@ export class MeeshySocketIOManager {
       // CORRECTION senderId: message.senderId = participant ID, mais les clients comparent
       // senderId avec leur userId. On expose sender.userId (= User.id) en priorité.
       const resolvedSenderId = senderParticipant?.userId || senderParticipant?.user?.id || message.senderId || undefined;
-      // Charge utile `message:new` : les champs DÉRIVÉS DE LA LIGNE MESSAGE
-      // viennent de `buildMessageNewPayload`, la source unique partagée avec le
-      // transport socket (`MessageHandler._buildMessagePayload`). Ce chemin-ci
-      // en portait une copie manuscrite qui avait perdu quatre familles de
-      // champs — l'enveloppe E2EE, le plafond de vue-unique, la provenance d'un
-      // transfert et la réponse à un post — soit exactement celles des messages
-      // qu'il est SEUL à porter côté iOS (`socketFirstEligible` envoie par REST
-      // toute pièce jointe, tout DM chiffré, toute vue-unique, tout éphémère,
-      // tout message à effets). Cf. l'en-tête de `messageNewPayload.ts`.
-      //
-      // `originalContent` et `metadata` restent propres à ce transport :
-      //   - `originalContent` n'est PAS une colonne — il duplique `content` sur
-      //     le fil, et le web le lit en second (`content || originalContent`).
-      //     L'ajouter au chemin socket doublerait le poids texte du chemin le
-      //     plus chaud du service pour un alias hérité ; le retirer d'ici est un
-      //     RETRAIT, qui demande d'abord de relever ses consommateurs web.
-      //   - `metadata` est l'enveloppe brute d'où le chemin socket HISSE ce dont
-      //     les clients ont besoin (`location`, `trackingLinks`, `postReplyTo`).
-      //     iOS y lit encore `callSummary` et `joinNotice`, deux familles de
-      //     messages système que seul ce transport-ci produit.
+      // La charge commune aux deux chemins d'envoi (#26466). Deux champs restent propres à celui-ci : `originalContent`,
+      // un alias de `content` qui doublerait le poids du texte sur le socket, et `metadata`, l'enveloppe brute où iOS
+      // lit encore `callSummary` et `joinNotice`, deux messages système que seul ce chemin produit.
       const messagePayload = {
-        ...buildMessageNewPayload(message, {
-          conversationId: normalizedId,
-          translations: messageTranslations,
-          // #7070 — les DEUX chemins normalisent désormais par la MÊME
-          // fonction. Ce chemin-ci diffusait tel quel le tableau brut du
-          // message : la ligne Prisma COMPLÈTE que `MessageProcessor.saveMessage`
-          // relit SANS `select` — filePath, IV et tag d'authentification
-          // compris — pendant que le chemin socket (`MessageHandler._buildMessagePayload`)
-          // servait déjà la forme curatée. `serializeMessageAttachmentsForSocket`
-          // est le site unique des deux transports.
-          attachments: serializeMessageAttachmentsForSocket(message.attachments),
-          // DUPLICATION ASSUMÉE avec MessageHandler._buildMessagePayload : ce
-          // bloc RECONSTRUIT et APLATIT le sender (username/firstName/lastName
-          // remontés depuis `sender.user`), alors que le chemin socket fait un
-          // passthrough BRUT. Les deux formes de fil sont DÉLIBÉRÉMENT
-          // différentes — les fusionner changerait la forme consommée par un
-          // client sans certitude sur lequel des deux en dépend.
-          replyTo: message.replyTo ? hoistLocationOnto({
-            id: message.replyTo.id,
-            conversationId: normalizedId,
-            senderId: message.replyTo.senderId || undefined,
-            content: message.replyTo.content,
-            originalLanguage: message.replyTo.originalLanguage || 'fr',
-            messageType: (message.replyTo.messageType || 'text') as MessageType,
-            createdAt: message.replyTo.createdAt || new Date(),
-            metadata: (message.replyTo as unknown as { metadata?: unknown }).metadata,
-            sender: message.replyTo.sender ? {
-              id: message.replyTo.sender.id,
-              displayName: message.replyTo.sender.nickname || message.replyTo.sender.displayName,
-              avatar: message.replyTo.sender.avatar,
-              type: message.replyTo.sender.type,
-              userId: message.replyTo.sender.userId,
-              username: message.replyTo.sender.user?.username,
-              firstName: message.replyTo.sender.user?.firstName || '',
-              lastName: message.replyTo.sender.user?.lastName || '',
-            } : undefined
-          } as unknown as Record<string, unknown>) : undefined,
-        }),
+        ...(await buildNewMessagePayload(this.prisma, message, { conversationId: normalizedId, translations: messageTranslations })),
         originalContent: (message as unknown as Record<string, unknown>)['originalContent'] as string | undefined || message.content,
         metadata: message.metadata || undefined,
       };
-
-      // Lieu partagé : hisser `metadata.location` en top-level `location`.
-      // Ce broadcast sert AUSSI le chemin REST (POST /conversations/:id/messages
-      // → MeeshySocketIOManager.broadcastMessage) et les messages d'agent — un
-      // hoist manquant ICI laisserait la position invisible en temps réel pour
-      // tout message envoyé via REST, alors même que `messagePayload.metadata`
-      // porte déjà le bloc brut. Miroir de MessageHandler.broadcastNewMessage
-      // (chemin socket `message:send`).
-      const place = sharedPlaceFromMetadata(message.metadata);
-      if (place) {
-        (messagePayload as Record<string, unknown>).location = place;
-      }
 
       if (message.attachments && message.attachments.length > 0) {
         logger.debug(`message:new broadcast messageId=${message.id} attachments=${message.attachments.length}`);
@@ -2554,10 +2487,16 @@ export class MeeshySocketIOManager {
       // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
       // de room utilisateur (même règle que le chemin WS).
       // #26215 — une réponse avance la lecture des participants que la synchro de liste ferait de toute façon.
-      const participants = message.replyTo ? await fetchParticipantSuperset(this.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) }) : undefined;
-      const senderKeys = [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId];
-      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: senderKeys, conversationId: normalizedId, participants });
-      const sealedKeys = peerQuoteReaders(sealedQuote, { userId: senderUserId, keys: senderKeys });
+      // La provenance d'un transfert se décide aussi par lecteur (`resolvePeerBroadcastSplit`, comme le chemin socket).
+      const participants = message.replyTo || carriesForwardSource(messagePayload)
+        ? await fetchParticipantSuperset(this.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) })
+        : undefined;
+      const { quote, peerPayload, senderPayload: authorPayload, hiddenKeys, payloadForKey } = await resolvePeerBroadcastSplit(this.prisma, {
+        senderUserId, conversationId: normalizedId, sharedParticipants: participants, broadcastPayload, senderPayload,
+        userRoom: (key) => ROOMS.user(key),
+        quoted: message.replyTo,
+        senderKeys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId],
+      });
       // L'émission — la même cascade que le chemin socket, et la remise par
       // destinataire avec adresses signées pour un message dont une pièce se
       // lit par lecteur (#9646) : `messageNewEmission.ts`. Aucun socket
@@ -2577,7 +2516,7 @@ export class MeeshySocketIOManager {
       // délibérément de ne rien émettre.
       const readerPlan = await readerSignedPlanBestEffort(
         this.prisma,
-        { conversationId: normalizedId, message, attachments: broadcastPayload.attachments },
+        { conversationId: normalizedId, message, attachments: peerPayload.attachments },
         (error) => logger.error('reader-signed plan failed (REST/ZMQ send) — no live per-reader delivery', { conversationId: normalizedId, messageId: message.id, error }),
       );
       // La charge de CE lecteur avant signature : le scellement d'une citation
@@ -2585,20 +2524,20 @@ export class MeeshySocketIOManager {
       // ce que le lecteur n'a pas le droit de voir.
       const offlineSigned = offlineSignedPayload({
         plan: readerPlan,
-        base: (key) => sealedQuoteVariant(sealedQuote, key, broadcastPayload) as Record<string, unknown>,
-        basePerReader: sealedKeys.length > 0,
+        base: (key) => (hiddenKeys.has(key) ? payloadForKey(key) : peerPayload) as Record<string, unknown>,
+        basePerReader: hiddenKeys.size > 0,
       });
       emitMessageNewBestEffort({
         io: this.io,
         room,
-        senderPayload: authorQuoteVariant(sealedQuote, senderKeys, senderPayload),
-        peerPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
+        senderPayload: authorPayload,
+        peerPayload,
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket: null,
-        hiddenKeys: sealedKeys,
-        withheldKeys: withheldFromReply(sealedQuote, maskedReadersOf(message)),
-        payloadForKey: (key) => sealedQuoteVariant(sealedQuote, key, broadcastPayload),
+        hiddenKeys,
+        withheldKeys: withheldFromReply(quote, maskedReadersOf(message)),
+        payloadForKey,
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
           : null,
@@ -2617,7 +2556,7 @@ export class MeeshySocketIOManager {
         // (cycle 84).
         safeBroadcast(
           'message:new (sender socket)',
-          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, authorQuoteVariant(sealedQuote, senderKeys, senderPayload)),
+          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, authorPayload),
           (error) => logger.error('message:new sender-socket emission failed — offline replay unaffected', { conversationId: normalizedId, messageId: message.id, error }),
         );
       }
@@ -2638,7 +2577,7 @@ export class MeeshySocketIOManager {
             newlyMentionedUserIds: await resolveUsernamesToIds(this.prisma, mentionUsernames),
             messageId: message.id,
             conversationId: normalizedId,
-            editorUserId: resolvedSenderId ?? null, quote: sealedQuote,
+            editorUserId: resolvedSenderId ?? null, quote,
             content: message.content,
             timestamp: new Date(),
             onError: (error) => logger.warn(`⚠️ [MENTION] mention:created fanout (send) failed: ${error}`),
@@ -2669,8 +2608,8 @@ export class MeeshySocketIOManager {
           {
             normalizedId,
             message, participants,
-            broadcastPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
-            resolvedSenderId, quotedDeaths: sealedQuote,
+            broadcastPayload: peerPayload,
+            resolvedSenderId, quotedDeaths: quote,
             // UN seul hook par lecteur : la décision a composé le scellement et
             // la signature, dans l'ordre qui les rend justes (#18619).
             offlineSigned,

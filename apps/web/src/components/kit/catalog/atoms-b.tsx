@@ -34,7 +34,7 @@ export const entryK33 = kitCatalogEntry({ key: 'K33', name: 'MeeshyCircleScale',
 export const entryK35 = kitCatalogEntry({ key: 'K35', name: 'MeeshyWavePlayer', states: states(['repos', { isTouchable: true }], ['lecture', { isTouchable: true }], ['phases'], ['compact', { isTouchable: true }], ['theme', { backdrop: 'light' }], ['anneau'], ['anneau-surfaces', { backdrop: 'media' }], ['compteur']) });
 export const entryK37 = kitCatalogEntry({ key: 'K37', name: 'MeeshyLockedRow', states: states(['formes'], ['geste', { isTouchable: true }], ['ouvert'], ['groupe', { isTouchable: true }], ['theme', { backdrop: 'light' }]) });
 export const entryK38 = kitCatalogEntry({ key: 'K38', name: 'MeeshyStateBlock', states: states(['genres', { isTouchable: true }], ['compact', { isTouchable: true }], ['formes'], ['theme', { backdrop: 'light' }]) });
-export const entryK51 = kitCatalogEntry({ key: 'K51', name: 'MeeshyTranslationMark', states: states(['densites'], ['modes', { isTouchable: true }], ['sans-geste'], ['legende', { backdrop: 'media' }]) });
+export const entryK51 = kitCatalogEntry({ key: 'K51', name: 'MeeshyTranslationMark', states: states(['densites'], ['modes', { isTouchable: true }], ['etats'], ['sans-geste'], ['legende', { backdrop: 'media' }]) });
 export const entryK53 = kitCatalogEntry({ key: 'K53', name: 'MeeshyStepper', states: states(['boutons', { isTouchable: true }], ['piste', { isTouchable: true }], ['jalons'], ['theme', { backdrop: 'light' }]) });
 
 const LEVELS = ['Public', 'Communauté', 'Connaissance', 'Ami', 'Proche', 'Sang'].map((title) => ({ title, glyph: DOT }));
@@ -200,6 +200,19 @@ const contentK51 = (state: MeeshyKitCatalogState): ReactNode => {
         <MeeshyTranslationMark sourceLanguageName="de l’arabe" isShowingOriginal={false} words={WORDS_MARK} onToggle={noop} />
         <MeeshyTranslationMark originalLanguageName="en arabe" isShowingOriginal words={WORDS_MARK} onToggle={noop} />
         <MeeshyTranslationMark mode="announce" announcement="Il le lira en portugais" isShowingOriginal={false} words={WORDS_MARK} />
+      </>,
+    );
+  }
+  if (state.id === 'etats') {
+    const said = (showTranslation: string) => ({ ...WORDS_MARK, showTranslation });
+    return column(
+      <>
+        <MeeshyTranslationMark isShowingOriginal words={said('Voir en français')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal status="pending" words={said('Traduction en cours…')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal status="pending" progress={0.6} words={said('Traduction de la voix…')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal status="waiting" words={said('En attente du réseau')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal status="failed" words={said('Réessayer')} onToggle={noop} />
+        <MeeshyTranslationMark isShowingOriginal status="unavailable" words={said('Indisponible en français')} onToggle={noop} />
       </>,
     );
   }

@@ -53,7 +53,7 @@ extension ConversationViewModel {
         for messageId in messageIds {
             guard let index = messageIndex(for: messageId) else { continue }
             switch (translationAction(for: messages[index]), language) {
-            case (.translate(let proposed, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): showLanguage(asked, for: messageId)
+            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): showLanguage(asked, for: messageId)
             case (.showOriginal, nil): showLanguage(nil, for: messageId)
             default: continue
             }

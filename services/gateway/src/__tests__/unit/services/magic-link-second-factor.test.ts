@@ -57,8 +57,6 @@ const mockCache = {
   del: jest.fn() as jest.Mock<any>
 } as any;
 
-const mockEmailService = { sendMagicLinkEmail: jest.fn() as jest.Mock<any> } as any;
-const mockGeoIPService = { lookup: jest.fn() as jest.Mock<any> } as any;
 
 const requestContext: RequestContext = {
   ip: '203.0.113.7',
@@ -125,7 +123,7 @@ describe('validateMagicLink — le second facteur (#4534)', () => {
     mockPrisma.user.update.mockResolvedValue({ id: 'user-123' });
     mockPrisma.securityEvent.create.mockResolvedValue({ id: 'ev-1' });
 
-    service = new MagicLinkService(mockPrisma, mockCache, mockEmailService, mockGeoIPService);
+    service = new MagicLinkService(mockPrisma, mockCache);
   });
 
   // ── Le rang QUI DISCRIMINE ────────────────────────────────────────────────

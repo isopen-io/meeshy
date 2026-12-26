@@ -259,7 +259,7 @@ struct ReelFeedCard: View, Equatable {
         .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
         .modifier(PlaceZoomCover(item: $reelCardFullscreenPlace, accentColor: accentHex, senderName: displayAuthor))
         .modifier(MediaZoomScope())
-        .mediaSaveFlow(mediaSaveCoordinator)
+        .mediaSaveFlow(mediaSaveCoordinator, accentColor: accentHex)
     }
 
 

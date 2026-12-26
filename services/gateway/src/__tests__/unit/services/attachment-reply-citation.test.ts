@@ -527,14 +527,15 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       expect(verdict.ok).toBe(false);
     });
 
-    it('la route REST d’envoi appelle la garde avec la conversation — un transport qui porte le champ sans elle serait muet', () => {
+    it('la route REST d’envoi remet la citation à `handleMessage`, qui la juge — elle ne la juge pas une seconde fois (#26466)', () => {
       const route = readFileSync(
         join(__dirname, '../../../routes/conversations/messages-send.ts'),
         'utf-8'
       );
-      expect(route).toMatch(/\bimport\s*\{[^}]*\badmitAttachmentReply\b[^}]*\}\s*from\s*['"][^'"]*attachmentReplyAdmission['"]/);
-      expect(route).toMatch(/\bawait\s+admitAttachmentReply\(\s*prisma,\s*\{\s*conversationId,\s*senderParticipantId: participantId/);
       expect(route).toMatch(/attachmentReplyTo:\s*z\./);
+      expect(route).toMatch(/^\s+attachmentReplyTo,$/m);
+      expect(route).toContain('messagingService.handleMessage(');
+      expect(route).not.toMatch(/\bawait\s+admitAttachmentReply\(/);
     });
 
     it('#6601 — le point de convergence des trois transports (`MessagingService.handleMessage`) appelle la garde avec la conversation — les deux chemins socket n’ont pas besoin de leur propre copie', () => {

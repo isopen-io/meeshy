@@ -80,8 +80,6 @@ jest.mock('isomorphic-dompurify', () => ({
 
 import {
   SecuritySanitizer,
-  sanitizeNotificationContent,
-  sanitizeUserInput,
   escapeHtml
 } from '../../../utils/sanitize';
 
@@ -224,127 +222,6 @@ describe('SecuritySanitizer', () => {
     });
   });
 
-  describe('sanitizeRichText', () => {
-    it('should return empty string for null input', () => {
-      expect(SecuritySanitizer.sanitizeRichText(null)).toBe('');
-    });
-
-    it('should return empty string for undefined input', () => {
-      expect(SecuritySanitizer.sanitizeRichText(undefined)).toBe('');
-    });
-
-    it('should return empty string for empty string input', () => {
-      expect(SecuritySanitizer.sanitizeRichText('')).toBe('');
-    });
-
-    it('should keep allowed formatting tags', () => {
-      const input = '<b>Bold</b> and <i>italic</i>';
-      expect(SecuritySanitizer.sanitizeRichText(input)).toBe('<b>Bold</b> and <i>italic</i>');
-    });
-
-    it('should keep em and strong tags', () => {
-      const input = '<em>Emphasized</em> and <strong>strong</strong>';
-      expect(SecuritySanitizer.sanitizeRichText(input)).toBe('<em>Emphasized</em> and <strong>strong</strong>');
-    });
-
-    it('should keep anchor tags with href', () => {
-      const input = '<a href="https://example.com">Link</a>';
-      expect(SecuritySanitizer.sanitizeRichText(input)).toContain('<a');
-      expect(SecuritySanitizer.sanitizeRichText(input)).toContain('href="https://example.com"');
-    });
-
-    it('should keep p and br tags', () => {
-      const input = '<p>Paragraph</p><br>New line';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).toContain('<p>');
-      expect(result).toContain('<br>');
-    });
-
-    it('should keep span tags', () => {
-      const input = '<span>Inline text</span>';
-      expect(SecuritySanitizer.sanitizeRichText(input)).toContain('<span>');
-    });
-
-    it('should strip script tags', () => {
-      const input = '<b>Bold</b><script>alert("XSS")</script>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).toContain('<b>Bold</b>');
-      expect(result).not.toContain('<script>');
-    });
-
-    it('should strip style tags', () => {
-      const input = '<style>body { display: none; }</style><p>Content</p>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('<style>');
-      expect(result).toContain('<p>Content</p>');
-    });
-
-    it('should strip iframe tags', () => {
-      const input = '<iframe src="https://evil.com"></iframe><p>Content</p>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('<iframe>');
-    });
-
-    it('should strip object and embed tags', () => {
-      const input = '<object data="x"></object><embed src="y"><p>Content</p>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('<object>');
-      expect(result).not.toContain('<embed>');
-    });
-
-    it('should strip event handler attributes', () => {
-      const input = '<b onclick="alert(1)">Bold</b>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('onclick');
-    });
-
-    it('should strip onerror attribute', () => {
-      const input = '<img onerror="alert(1)">';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('onerror');
-    });
-
-    it('should strip onload attribute', () => {
-      const input = '<body onload="alert(1)">Content</body>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('onload');
-    });
-
-    it('should strip onmouseover attribute', () => {
-      const input = '<span onmouseover="alert(1)">Hover me</span>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('onmouseover');
-    });
-
-    it('should only allow http, https, and mailto protocols in links', () => {
-      const httpsLink = '<a href="https://example.com">Secure</a>';
-      const httpLink = '<a href="http://example.com">HTTP</a>';
-      const mailtoLink = '<a href="mailto:test@example.com">Email</a>';
-
-      expect(SecuritySanitizer.sanitizeRichText(httpsLink)).toContain('https://example.com');
-      expect(SecuritySanitizer.sanitizeRichText(httpLink)).toContain('http://example.com');
-      expect(SecuritySanitizer.sanitizeRichText(mailtoLink)).toContain('mailto:test@example.com');
-    });
-
-    it('should block javascript protocol in links', () => {
-      const input = '<a href="javascript:alert(1)">Click</a>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('javascript:');
-    });
-
-    it('should block data protocol in links', () => {
-      const input = '<a href="data:text/html,<script>alert(1)</script>">Link</a>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).not.toContain('data:');
-    });
-
-    it('should handle complex nested content', () => {
-      const input = '<div><p><b>Bold <i>and italic</i></b></p></div>';
-      const result = SecuritySanitizer.sanitizeRichText(input);
-      expect(result).toContain('<b>');
-      expect(result).toContain('<i>');
-    });
-  });
 
   describe('sanitizeJSON', () => {
     it('should return primitive values unchanged', () => {
@@ -443,6 +320,16 @@ describe('SecuritySanitizer', () => {
       // The result should not have the injected isAdmin property
       expect(Object.prototype.hasOwnProperty.call(result, '__proto__')).toBe(false);
       expect(result.name).toBe('test');
+    });
+
+    it('should block an own __proto__ key at any depth (JSON.parse request-body vector)', () => {
+      // `JSON.parse` yields an OWN enumerable `__proto__` key, unlike an object literal.
+      const input = JSON.parse('{"__proto__": {"isAdmin": true}, "name": "test", "user": {"__proto__": {"isAdmin": true}, "name": "bob"}}');
+      const result = SecuritySanitizer.sanitizeJSON(input);
+      expect(result.isAdmin).toBeUndefined();
+      expect(result.user.isAdmin).toBeUndefined();
+      expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
+      expect([result.name, result.user.name]).toEqual(['test', 'bob']);
     });
 
     it('should block keys starting with double underscore', () => {
@@ -683,103 +570,6 @@ describe('SecuritySanitizer', () => {
     });
   });
 
-  describe('sanitizeEmail', () => {
-    it('should return null for null input', () => {
-      expect(SecuritySanitizer.sanitizeEmail(null)).toBeNull();
-    });
-
-    it('should return null for undefined input', () => {
-      expect(SecuritySanitizer.sanitizeEmail(undefined)).toBeNull();
-    });
-
-    it('should return null for empty string', () => {
-      expect(SecuritySanitizer.sanitizeEmail('')).toBeNull();
-    });
-
-    it('should accept valid email addresses', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@example.com')).toBe('user@example.com');
-    });
-
-    it('should convert email to lowercase', () => {
-      expect(SecuritySanitizer.sanitizeEmail('User@Example.COM')).toBe('user@example.com');
-    });
-
-    it('should trim whitespace', () => {
-      expect(SecuritySanitizer.sanitizeEmail('  user@example.com  ')).toBe('user@example.com');
-    });
-
-    it('should accept emails with dots in local part', () => {
-      expect(SecuritySanitizer.sanitizeEmail('first.last@example.com')).toBe('first.last@example.com');
-    });
-
-    it('should accept emails with plus sign', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user+tag@example.com')).toBe('user+tag@example.com');
-    });
-
-    it('should accept emails with hyphen in domain', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@my-domain.com')).toBe('user@my-domain.com');
-    });
-
-    it('should accept emails with subdomain', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@mail.example.com')).toBe('user@mail.example.com');
-    });
-
-    it('should return null for email without @', () => {
-      expect(SecuritySanitizer.sanitizeEmail('userexample.com')).toBeNull();
-    });
-
-    it('should return null for email without domain', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@')).toBeNull();
-    });
-
-    it('should return null for email without local part', () => {
-      expect(SecuritySanitizer.sanitizeEmail('@example.com')).toBeNull();
-    });
-
-    it('should return null for email without TLD', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@example')).toBeNull();
-    });
-
-    it('should return null for email with spaces', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user name@example.com')).toBeNull();
-    });
-
-    it('should return null for email with invalid characters', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user<script>@example.com')).toBeNull();
-    });
-
-    it('should accept emails with numbers', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user123@example456.com')).toBe('user123@example456.com');
-    });
-
-    it('should accept emails with underscores in local part', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user_name@example.com')).toBe('user_name@example.com');
-    });
-
-    it('should return null for consecutive dots in local part', () => {
-      expect(SecuritySanitizer.sanitizeEmail('a..b@example.com')).toBeNull();
-    });
-
-    it('should return null for a leading dot in local part', () => {
-      expect(SecuritySanitizer.sanitizeEmail('.user@example.com')).toBeNull();
-    });
-
-    it('should return null for a trailing dot in local part', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user.@example.com')).toBeNull();
-    });
-
-    it('should return null for a domain starting with a hyphen', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@-example.com')).toBeNull();
-    });
-
-    it('should return null for a domain ending with a hyphen', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@example-.com')).toBeNull();
-    });
-
-    it('should return null for consecutive dots in domain', () => {
-      expect(SecuritySanitizer.sanitizeEmail('user@example..com')).toBeNull();
-    });
-  });
 
   describe('truncate', () => {
     it('should return original string if shorter than maxLength', () => {
@@ -836,191 +626,6 @@ describe('SecuritySanitizer', () => {
     });
   });
 
-  describe('hashForLogging', () => {
-    it('should return "unknown" for null input', () => {
-      expect(SecuritySanitizer.hashForLogging(null)).toBe('unknown');
-    });
-
-    it('should return "unknown" for undefined input', () => {
-      expect(SecuritySanitizer.hashForLogging(undefined)).toBe('unknown');
-    });
-
-    it('should return "unknown" for empty string', () => {
-      expect(SecuritySanitizer.hashForLogging('')).toBe('unknown');
-    });
-
-    it('should return 16 character hash for valid input', () => {
-      const result = SecuritySanitizer.hashForLogging('test@example.com');
-      expect(result.length).toBe(16);
-    });
-
-    it('should return consistent hash for same input', () => {
-      const hash1 = SecuritySanitizer.hashForLogging('user123');
-      const hash2 = SecuritySanitizer.hashForLogging('user123');
-      expect(hash1).toBe(hash2);
-    });
-
-    it('should return different hashes for different inputs', () => {
-      const hash1 = SecuritySanitizer.hashForLogging('user1');
-      const hash2 = SecuritySanitizer.hashForLogging('user2');
-      expect(hash1).not.toBe(hash2);
-    });
-
-    it('should only contain hexadecimal characters', () => {
-      const result = SecuritySanitizer.hashForLogging('test-input');
-      expect(result).toMatch(/^[0-9a-f]+$/);
-    });
-
-    it('should hash email addresses', () => {
-      const result = SecuritySanitizer.hashForLogging('sensitive@email.com');
-      expect(result).not.toContain('@');
-      expect(result).not.toContain('email');
-    });
-
-    it('should hash IP addresses', () => {
-      const result = SecuritySanitizer.hashForLogging('192.168.1.1');
-      expect(result).not.toContain('.');
-      expect(result.length).toBe(16);
-    });
-  });
-
-  describe('sanitizeMongoQuery', () => {
-    it('should return primitive values unchanged', () => {
-      expect(SecuritySanitizer.sanitizeMongoQuery(42)).toBe(42);
-      expect(SecuritySanitizer.sanitizeMongoQuery('string')).toBe('string');
-      expect(SecuritySanitizer.sanitizeMongoQuery(true)).toBe(true);
-    });
-
-    it('should return null for null input', () => {
-      expect(SecuritySanitizer.sanitizeMongoQuery(null)).toBeNull();
-    });
-
-    it('should pass through simple objects', () => {
-      const input = { username: 'test', age: 25 };
-      expect(SecuritySanitizer.sanitizeMongoQuery(input)).toEqual(input);
-    });
-
-    it('should remove $ne operator', () => {
-      const input = { username: 'test', $ne: null };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.$ne).toBeUndefined();
-      expect(result.username).toBe('test');
-    });
-
-    it('should remove $gt operator', () => {
-      const input = { password: { $gt: '' } };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.password).toEqual({});
-    });
-
-    it('should remove $lt operator', () => {
-      const input = { age: { $lt: 100 } };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.age).toEqual({});
-    });
-
-    it('should remove $regex operator', () => {
-      const input = { username: { $regex: '.*admin.*' } };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.username).toEqual({});
-    });
-
-    it('should remove $where operator', () => {
-      const input = { $where: 'this.password.length > 0' };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.$where).toBeUndefined();
-    });
-
-    it('should remove $or operator', () => {
-      const input = { $or: [{ admin: true }] };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.$or).toBeUndefined();
-    });
-
-    it('should remove $and operator', () => {
-      const input = { $and: [{ active: true }] };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.$and).toBeUndefined();
-    });
-
-    it('should sanitize nested objects', () => {
-      const input = {
-        user: {
-          name: 'test',
-          role: { $ne: 'user' }
-        }
-      };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.user.name).toBe('test');
-      expect(result.user.role).toEqual({});
-    });
-
-    it('should sanitize arrays', () => {
-      const input = [
-        { username: 'test' },
-        { $ne: null }
-      ];
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result[0].username).toBe('test');
-      expect(result[1].$ne).toBeUndefined();
-    });
-
-    it('should handle arrays with nested operators', () => {
-      const input = {
-        items: [
-          { value: { $gt: 0 } }
-        ]
-      };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.items[0].value).toEqual({});
-    });
-
-    it('should handle deeply nested injection attempts', () => {
-      const input = {
-        level1: {
-          level2: {
-            level3: {
-              $where: 'evil()'
-            }
-          }
-        }
-      };
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.level1.level2.level3.$where).toBeUndefined();
-    });
-
-    it('should block __proto__ prototype pollution (JSON.parse request-body vector)', () => {
-      // Fastify parses request.body via JSON.parse, which yields an OWN
-      // enumerable __proto__ key (unlike an object literal). Copying it with
-      // sanitized['__proto__'] = value would pollute the returned object.
-      const input = JSON.parse('{"__proto__": {"isAdmin": true}, "name": "test"}');
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.isAdmin).toBeUndefined();
-      expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
-      expect(result.name).toBe('test');
-    });
-
-    it('should block constructor key', () => {
-      const input = JSON.parse('{"constructor": {"isAdmin": true}, "name": "test"}');
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(Object.prototype.hasOwnProperty.call(result, 'constructor')).toBe(false);
-      expect(result.name).toBe('test');
-    });
-
-    it('should block prototype key', () => {
-      const input = JSON.parse('{"prototype": {"isAdmin": true}, "name": "test"}');
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.prototype).toBeUndefined();
-      expect(result.name).toBe('test');
-    });
-
-    it('should block nested __proto__ prototype pollution', () => {
-      const input = JSON.parse('{"user": {"__proto__": {"isAdmin": true}, "name": "bob"}}');
-      const result = SecuritySanitizer.sanitizeMongoQuery(input);
-      expect(result.user.isAdmin).toBeUndefined();
-      expect(result.user.name).toBe('bob');
-    });
-  });
 
   describe('isValidNotificationType', () => {
     it('should return true for valid notification types', () => {
@@ -1074,32 +679,6 @@ describe('SecuritySanitizer', () => {
 });
 
 describe('Helper Functions', () => {
-  describe('sanitizeNotificationContent', () => {
-    it('should sanitize notification content', () => {
-      const input = '<script>alert("XSS")</script>Hello';
-      const result = sanitizeNotificationContent(input);
-      expect(result).not.toContain('<script>');
-      expect(result).toContain('Hello');
-    });
-
-    it('should handle empty content', () => {
-      expect(sanitizeNotificationContent('')).toBe('');
-    });
-  });
-
-  describe('sanitizeUserInput', () => {
-    it('should sanitize user input', () => {
-      const input = '<img onerror="alert(1)">User text';
-      const result = sanitizeUserInput(input);
-      expect(result).not.toContain('onerror');
-      expect(result).toContain('User text');
-    });
-
-    it('should handle empty input', () => {
-      expect(sanitizeUserInput('')).toBe('');
-    });
-  });
-
   describe('escapeHtml', () => {
     it('should escape ampersand', () => {
       expect(escapeHtml('Tom & Jerry')).toBe('Tom &amp; Jerry');
@@ -1257,69 +836,5 @@ describe('SecuritySanitizer - XSS Edge Cases', () => {
       // Should not execute even if characters are present
       expect(result).not.toMatch(/<script>/i);
     });
-  });
-});
-
-describe('SecuritySanitizer - NoSQL Injection Edge Cases', () => {
-  it('should handle $in operator', () => {
-    const input = { role: { $in: ['admin', 'superuser'] } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.role).toEqual({});
-  });
-
-  it('should handle $nin operator', () => {
-    const input = { status: { $nin: ['banned'] } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.status).toEqual({});
-  });
-
-  it('should handle $exists operator', () => {
-    const input = { password: { $exists: true } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.password).toEqual({});
-  });
-
-  it('should handle $type operator', () => {
-    const input = { field: { $type: 'string' } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.field).toEqual({});
-  });
-
-  it('should handle $expr operator', () => {
-    const input = { $expr: { $eq: ['$password', '$username'] } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.$expr).toBeUndefined();
-  });
-
-  it('should handle $jsonSchema operator', () => {
-    const input = { $jsonSchema: { required: ['password'] } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.$jsonSchema).toBeUndefined();
-  });
-
-  it('should handle $text operator', () => {
-    const input = { $text: { $search: 'password' } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.$text).toBeUndefined();
-  });
-
-  it('should handle $elemMatch operator', () => {
-    const input = { tags: { $elemMatch: { value: { $gt: 0 } } } };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.tags).toEqual({});
-  });
-
-  it('should handle mixed legitimate and malicious fields', () => {
-    const input = {
-      username: 'legitimate',
-      email: 'test@example.com',
-      $or: [{ admin: true }],
-      role: { $ne: 'user' }
-    };
-    const result = SecuritySanitizer.sanitizeMongoQuery(input);
-    expect(result.username).toBe('legitimate');
-    expect(result.email).toBe('test@example.com');
-    expect(result.$or).toBeUndefined();
-    expect(result.role).toEqual({});
   });
 });

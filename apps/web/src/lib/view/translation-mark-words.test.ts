@@ -1,0 +1,80 @@
+import { beforeAll, describe, expect, test } from 'bun:test';
+
+import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
+
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
+
+import { translationMarkOf, translationMarkTap } from './translation-mark-words';
+
+type Shown = Exclude<TranslationAction, { readonly action: 'none' }>;
+type Translate = Extract<TranslationAction, { readonly action: 'translate' }>;
+
+const into = (state: Translate['state'], extra: Partial<Pick<Translate, 'stage' | 'progress'>> = {}): Shown => ({ action: 'translate', language: 'fr', state, ...extra });
+const ORIGINAL: Shown = { action: 'show-original' };
+
+beforeAll(async () => {
+  await Promise.all(SUPPORTED_INTERFACE_LANGUAGES.map(loadInterfaceCatalog));
+});
+
+describe('ce que la marque dit, état par état (#26426, loi 4)', () => {
+  test('à un geste : « Voir en français », que la version soit prête ou à demander', () => {
+    for (const state of ['ready', 'request'] as const) {
+      const mark = translationMarkOf('fr', into(state));
+      expect(mark.words.showTranslation).toBe('Voir en français');
+      expect(mark.status).toBeUndefined();
+      expect(mark.isShowingOriginal).toBe(true);
+    }
+  });
+
+  test('en cours : « Traduction en cours… », avec la mesure du moteur quand il en donne une', () => {
+    expect(translationMarkOf('fr', into('pending'))).toMatchObject({ status: 'pending', words: { showTranslation: 'Traduction en cours…' } });
+    expect(translationMarkOf('fr', into('pending')).progress).toBeUndefined();
+    expect(translationMarkOf('fr', into('pending', { stage: 'text', progress: 0.4 }))).toMatchObject({ status: 'pending', progress: 0.4, words: { showTranslation: 'Traduction en cours…' } });
+  });
+
+  test('un vocal nomme son étape : « Transcription… », puis « Traduction de la voix… »', () => {
+    expect(translationMarkOf('fr', into('pending', { stage: 'transcription' })).words.showTranslation).toBe('Transcription…');
+    expect(translationMarkOf('fr', into('pending', { stage: 'voice' })).words.showTranslation).toBe('Traduction de la voix…');
+  });
+
+  test('en attente du réseau, à retenter, indisponible : chacun son mot', () => {
+    expect(translationMarkOf('fr', into('waiting'))).toMatchObject({ status: 'waiting', words: { showTranslation: 'En attente du réseau' } });
+    expect(translationMarkOf('fr', into('failed'))).toMatchObject({ status: 'failed', words: { showTranslation: 'Réessayer' } });
+    expect(translationMarkOf('fr', into('unavailable'))).toMatchObject({ status: 'unavailable', words: { showTranslation: 'Indisponible en français' } });
+  });
+
+  test('traduit : « Voir l’original », sans état', () => {
+    const mark = translationMarkOf('fr', ORIGINAL);
+    expect(mark.words.showOriginal).toBe('Voir l’original');
+    expect(mark.isShowingOriginal).toBe(false);
+    expect(mark.status).toBeUndefined();
+  });
+
+  test('dans les sept langues, aucun état ne porte le mot d’un autre', () => {
+    const STATES: readonly Shown[] = [into('request'), into('pending'), into('pending', { stage: 'transcription' }), into('pending', { stage: 'voice' }), into('waiting'), into('failed'), into('unavailable')];
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      const said = STATES.map((action) => translationMarkOf(language, action).words.showTranslation);
+      expect(new Set(said).size).toBe(STATES.length);
+      for (const word of said) expect(word.trim()).not.toBe('');
+    }
+  });
+});
+
+describe('ce que fait un toucher, état par état (#26426, loi 4)', () => {
+  test('à un geste et après un échec à retenter : on montre la langue, donc on la demande si elle manque', () => {
+    for (const state of ['ready', 'request', 'failed'] as const) expect(translationMarkTap(into(state))).toEqual({ does: 'show', language: 'fr' });
+  });
+
+  test('en cours et en attente du réseau : rien, la demande n’est jamais relancée', () => {
+    for (const state of ['pending', 'waiting'] as const) expect(translationMarkTap(into(state))).toEqual({ does: 'nothing' });
+  });
+
+  test('indisponible : la feuille, qui dit la raison et propose les autres langues', () => {
+    expect(translationMarkTap(into('unavailable'))).toEqual({ does: 'explore' });
+  });
+
+  test('traduit : le même endroit ramène l’original', () => {
+    expect(translationMarkTap(ORIGINAL)).toEqual({ does: 'show', language: null });
+  });
+});

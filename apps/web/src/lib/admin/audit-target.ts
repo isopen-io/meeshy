@@ -2,6 +2,7 @@ import type { AdminEntityRef } from '@/components/admin/entity-chip';
 import type { AdminAuditPerson, AdminAuditTarget } from '@/lib/api/admin-audit';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
+import { AUDIT_ENTITIES } from './audit-list';
 import { interpretConversationType, interpretReportedEntity } from './interpret/enums';
 import { conversationLabel, personLabel, personSecondary, postLabel, reportLabel, shareLinkLabel, trackingLinkLabel } from './interpret/labels';
 import type { AdminEntityKind } from './admin-routes';
@@ -36,25 +37,9 @@ const ENTITY_KINDS: Readonly<Record<string, AdminEntityKind>> = {
 
 const MAY_BE_UNNAMED: ReadonlySet<string> = new Set(['Conversation', 'ConversationShareLink', 'TrackingLink']);
 
-const KNOWN_TYPES = [
-  'User',
-  'Conversation',
-  'ConversationShareLink',
-  'Community',
-  'Report',
-  'Post',
-  'Broadcast',
-  'TrackingLink',
-  'FriendRequest',
-  'AgentLlmConfig',
-  'Agent',
-  'EngagementScaleConfig',
-  'TranslationDisplayConfig',
-] as const;
+type KnownType = (typeof AUDIT_ENTITIES)[number];
 
-type KnownType = (typeof KNOWN_TYPES)[number];
-
-const isKnownType = (type: string): type is KnownType => KNOWN_TYPES.some((known) => known === type);
+const isKnownType = (type: string): type is KnownType => AUDIT_ENTITIES.some((known) => known === type);
 
 /** Le GENRE d'élément, dit en mots — le libellé générique d'une cible sans nom, et les options du filtre. */
 export function auditEntityLabel(type: string, language: AdminLanguage): string {

@@ -21,6 +21,8 @@ import { MESSAGE_PROTECTION_SELECT } from '../routes/conversations/messageProtec
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import { USABLE_ACCOUNT_WHERE } from './relations/usableAccount';
 import { getBlockedUserIdsAmong } from '../utils/blocking';
+import { readByIds } from '../utils/read-by-ids';
+import { userIdsByHandle } from './mentions/userIdsByHandle';
 import { undiscoverableAmong } from './profile-discoverability';
 // Le prédicat PUR vit dans un module FEUILLE, et il est ré-exporté ici pour
 // ses importeurs historiques — voir `messaging/pendingMessageRequests.ts`
@@ -186,19 +188,8 @@ export class MentionService {
     //
     // `isSet: false` et non `null` : sous MongoDB, un compte jamais supprimé ne
     // porte pas la clé du tout, et `{ deletedAt: null }` ne le matcherait pas.
-    //
-    // Note: mode: 'insensitive' ne fonctionne PAS avec 'in' dans Prisma + MongoDB
-    // On doit utiliser $or avec equals pour chaque username
-    const users = await this.prisma.user.findMany({
-      where: {
-        deletedAt: { isSet: false },
-        OR: usernames.map(username => ({
-          username: {
-            equals: username,
-            mode: 'insensitive'
-          }
-        }))
-      },
+    const users = await readByIds(await userIdsByHandle(this.prisma, usernames), (ids) => this.prisma.user.findMany({
+      where: { id: { in: ids }, deletedAt: { isSet: false } },
       select: {
         id: true,
         username: true,
@@ -207,7 +198,7 @@ export class MentionService {
         displayName: true,
         avatar: true
       }
-    });
+    }));
 
     logger.info('[MentionService] resolveUsernames:', {
       requestedUsernames: usernames,
@@ -712,21 +703,10 @@ export async function resolveMentionedUsers(
 
   if (handles.length === 0) return [];
 
-  // MongoDB ignores `mode: 'insensitive'` when combined with `in` (see the note
-  // in `MentionService.resolveUsernames`), so an `in` list matches case-SENSITIVELY.
-  // Parsed handles are lowercased above while stored usernames preserve case
-  // (e.g. `Alice_B`), so an `in` query silently dropped every mixed-case mention.
-  // Use OR + case-insensitive `equals`, one clause per handle — the pattern that
-  // actually resolves case-insensitively on Prisma + MongoDB.
-  const users = await prisma.user.findMany({
-    where: {
-      OR: handles.map((username) => ({
-        username: { equals: username, mode: 'insensitive' as const }
-      })),
-      isActive: true
-    },
+  const users = await readByIds(await userIdsByHandle(prisma, handles), (ids) => prisma.user.findMany({
+    where: { id: { in: ids }, isActive: true },
     select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true }
-  });
+  }));
 
   return users.map((u) => {
     const displayName = u.displayName ?? ([u.firstName, u.lastName].filter(Boolean).join(' ') || null);
@@ -748,29 +728,14 @@ export async function resolveMentionedUsers(
  * {@link MentionService.resolveUsernames}, pour cohérence avec l'autocomplete
  * (un utilisateur mentionnable via l'autocomplete doit rester résoluble).
  *
- * MongoDB ignore `mode: 'insensitive'` combiné à `in` (cf. la note dans
- * {@link MentionService.resolveUsernames}), donc un `in` matche de façon
- * SENSIBLE À LA CASSE. Les handles parsés sont lowercased alors que les
- * usernames stockés préservent la casse (`normalizeUsername` ne lowercase
- * jamais, ex. `Alice_B`), si bien qu'un `in` droppait silencieusement toute
- * mention mixed-case — mention perdue, notification jamais émise. On utilise
- * OR + `equals` insensible, une clause par handle — le pattern qui résout
- * réellement de façon insensible à la casse sur Prisma + MongoDB.
+ * Les handles parsés sont en minuscules, les usernames stockés gardent leur
+ * casse (`Alice_B`) : `userIdsByHandle` les rapproche.
  */
 export async function resolveUsernamesToIds(
   prisma: PrismaClient,
   usernames: readonly string[]
 ): Promise<string[]> {
-  if (usernames.length === 0) return [];
-  const users = await prisma.user.findMany({
-    where: {
-      OR: usernames.map((username) => ({
-        username: { equals: username, mode: 'insensitive' as const }
-      }))
-    },
-    select: { id: true }
-  });
-  return users.map((u) => u.id);
+  return userIdsByHandle(prisma, usernames);
 }
 
 /**

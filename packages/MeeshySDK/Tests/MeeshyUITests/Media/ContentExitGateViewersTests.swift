@@ -86,6 +86,8 @@ final class ContentExitGateViewersTests: XCTestCase {
                       "Partager : la feuille système n'est pas montée")
         XCTAssertTrue(code.contains("DocumentWebView(url:url,mayLeave:exitGate.mayLeave(attachment.id))"),
                       "la vue web reçoit le verdict — sélection, menus et glisser compris")
+        XCTAssertTrue(code.contains("iflethostAction,exitGate.mayLeave(attachment.id){Button{exitGate.perform(attachment.id){hostAction.perform()}}"),
+                      "l'action de l'hôte (#22602) : ni rendue ni exécutée sous un portillon fermé")
         XCTAssertEqual(code.components(separatedBy: "ShareLink(").count - 1, 1, "une seule feuille de partage, celle qui est gardée")
         XCTAssertTrue(code.contains(".contentExitGate(exitGate)"), "la fiche présentée reçoit le portillon de la carte")
     }

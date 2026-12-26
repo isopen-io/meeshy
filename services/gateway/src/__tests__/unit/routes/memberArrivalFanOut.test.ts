@@ -29,6 +29,7 @@ const ARRIVING = '507f1f77bcf86cd799439033';
 const HOST = '507f1f77bcf86cd799439022';
 const WITNESS = '507f1f77bcf86cd799439066';
 const GUEST_PARTICIPANT = '507f1f77bcf86cd799439077';
+const STAFF = '507f1f77bcf86cd799439088';
 
 type Emitted = { rooms: string[]; event: string; payload: any };
 
@@ -42,12 +43,12 @@ function recorder() {
   return { emitted, io: { to: (room: string | string[]) => make([room].flat()) } };
 }
 
-type Row = { id: string; userId: string | null; role: string; user: { role: string } | null };
+type Row = { id: string; userId: string | null; role: string };
 
-const HOST_ROW: Row = { id: 'p-host', userId: HOST, role: 'creator', user: { role: 'USER' } };
-const WITNESS_ROW: Row = { id: 'p-witness', userId: WITNESS, role: 'member', user: { role: 'USER' } };
-const GUEST_ROW: Row = { id: GUEST_PARTICIPANT, userId: null, role: 'member', user: null };
-const ARRIVING_ROW: Row = { id: 'p-arriving', userId: ARRIVING, role: 'member', user: { role: 'USER' } };
+const HOST_ROW: Row = { id: 'p-host', userId: HOST, role: 'creator' };
+const WITNESS_ROW: Row = { id: 'p-witness', userId: WITNESS, role: 'member' };
+const GUEST_ROW: Row = { id: GUEST_PARTICIPANT, userId: null, role: 'member' };
+const ARRIVING_ROW: Row = { id: 'p-arriving', userId: ARRIVING, role: 'member' };
 
 /**
  * Le double HONORE le `where` : il applique `differsOrUnset` comme MongoDB,
@@ -68,6 +69,7 @@ function prismaWith(rows: Row[]) {
           return rows.filter((row) => (row.userId === null ? true : row.userId !== excluded));
         }),
       },
+      user: { findMany: jest.fn(async () => [{ id: STAFF, role: 'MODERATOR' }]) },
     } as never,
   };
 }
@@ -133,18 +135,20 @@ describe('announceMemberArrival — l\'arrivée d\'un membre atteint les lignes 
     expect(rooms).not.toContain('user:null');
   });
 
-  it('demande le rôle de conversation ET le rôle plateforme — les deux titres de l\'effectif exact', async () => {
-    const { io } = recorder();
-    const { prisma, calls } = prismaWith([HOST_ROW]);
+  // #26473 — le rôle de plateforme se lit dans la liste de l'équipe : le demander par la relation cherchait chaque compte.
+  it('sert l\'effectif entier aux deux titres, rang du groupe et rôle de plateforme, sans charger le compte de chaque membre', async () => {
+    const { io, emitted } = recorder();
+    const { prisma, calls } = prismaWith([
+      HOST_ROW,
+      { id: 'p-staff', userId: STAFF, role: 'member' },
+      ...Array.from({ length: 198 }, (_, i): Row => ({ id: `p-${i}`, userId: `u-${i}`, role: 'member' })),
+    ]);
 
     await announceMemberArrival({ prisma, io, conversationId: CONV_ID, arrival, onError: () => {} });
 
-    expect(calls[0].select).toMatchObject({
-      id: true,
-      userId: true,
-      role: true,
-      user: { select: { role: true } },
-    });
+    const exact = joinedEvents(emitted).filter((e) => e.payload.memberCount === 201);
+    expect(exact.flatMap((e) => e.rooms)).toEqual([`user:${HOST}`, `user:${STAFF}`]);
+    expect(calls[0].select).toEqual({ id: true, userId: true, role: true });
   });
 
   it('sans émetteur, n\'interroge même pas la base', async () => {

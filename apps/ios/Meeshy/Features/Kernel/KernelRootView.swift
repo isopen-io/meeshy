@@ -17,6 +17,8 @@ struct KernelRootView: View {
     /// Quitter le Kernel sans rien ouvrir (« Annuler » de N5) : l'hôte décide
     /// où l'on revient, jamais un `dismiss()` qui fermerait l'hôte entier.
     let onLeave: () -> Void
+    /// Aller dans les Chats ferme l'hôte entier ; absent, comme quitter.
+    var onGoToChats: (() -> Void)?
     /// L'hôte porte déjà sa propre fermeture (« Fermer » d'une barre de feuille) : le contenu ne la redouble pas
     /// (« Sortir » de l'accueil, « Fermer » de la bienvenue). Défaut : le contenu la montre (panneau d'ajout).
     var hostOwnsExit = false
@@ -25,7 +27,7 @@ struct KernelRootView: View {
 
     var body: some View {
         content
-            .environment(\.kernelHostLeave, onLeave)
+            .environment(\.kernelHostLeave, onGoToChats ?? onLeave)
             .task { await model.refresh() }
             .adaptiveOnChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
             // Le serveur a changé l'état (pause, destruction, code changé) : on oublie les clés.
@@ -34,6 +36,7 @@ struct KernelRootView: View {
             }
             .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
             .modifier(KernelPrivacyShield())
+            .environment(\.kernelHoldsKept, model.servesMessages)
     }
 
     @ViewBuilder private var content: some View {
@@ -118,12 +121,13 @@ nonisolated struct KernelPickStart: Sendable, Equatable {
 }
 
 /// Ce que l'accueil du Kernel remet à l'hôte, pièce par pièce (#23823) :
-/// l'annonce, la progression de la lecture, l'arrivée ou l'échec.
+/// l'annonce, la progression de la lecture, l'arrivée ou l'échec. `left` : on est sorti du Kernel avant qu'elle arrive.
 nonisolated enum KernelPickEvent: Sendable {
     case started(KernelPickStart)
     case progressed(id: String, fraction: Double)
     case delivered(id: String, KernelPickedItem)
     case failed(id: String)
+    case left(id: String)
 }
 
 /// Masque le contenu dans le sélecteur d'apps et pendant une capture d'écran.

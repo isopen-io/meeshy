@@ -38,7 +38,7 @@
  *   contrainte, et réactiver rendrait un compte que son détenteur a fermé —
  *   l'adresse est donc « indisponible », sans exception ni e-mail.
  * - **Il ne laisse pas arroser une adresse.** Chaque envoi se compte par
- *   adresse ET par IP (même discipline que `MagicLinkService.checkRateLimit`).
+ *   adresse ET par IP (même discipline que `PasswordResetService.checkRateLimit`).
  *   Par la porte « e-mail seul », le compte se lit APRÈS le débit : un refus
  *   de débit ne dit rien de l'existence du compte.
  *
@@ -151,8 +151,8 @@ async function consumeSend(throttle: AccountFromEmailDeps['throttle'], email: st
     await throttle.set(ipKey, String(ipCount + 1), HOUR_SECONDS);
     return true;
   } catch (error) {
-    // Même choix que `MagicLinkService.checkRateLimit` : une panne du magasin
-    // ne ferme pas la porte d'entrée du produit.
+    // Choix assumé : une panne du magasin ne ferme pas la porte d'entrée du
+    // produit.
     logger.error('débit indisponible — envoi autorisé', error as Error);
     return true;
   }

@@ -17,6 +17,8 @@ const enIdentity = {
   'avatar.menu.view_profile': 'View profile',
   'userProfile.peek.openPage': 'Open full profile',
   'avatar.menu.view_story': 'View story',
+  'avatar.menu.view_photo': 'View profile photo',
+  'avatar.menu.write': 'Write',
   'avatar.menu.conversation_details': 'Conversation details',
   'conversation.details.title': 'Conversation details',
   'conversation.details.type.direct': 'Private chat',

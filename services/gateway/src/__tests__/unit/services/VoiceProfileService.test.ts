@@ -20,14 +20,6 @@ jest.mock('@meeshy/shared/prisma/client', () => ({
   PrismaClient: jest.fn()
 }));
 
-// Mock fs module
-const mockReadFile = jest.fn() as jest.Mock<any>;
-jest.mock('fs', () => ({
-  promises: {
-    readFile: (path: string) => mockReadFile(path)
-  }
-}));
-
 // Mock crypto module (mockRandomUUID resettable per-test so concurrent calls can
 // simulate distinct request IDs, as real crypto.randomUUID() would produce)
 const mockRandomUUID = jest.fn(() => 'test-uuid-1234');
@@ -71,12 +63,6 @@ const mockPrisma = {
     create: jest.fn() as jest.Mock<any>,
     update: jest.fn() as jest.Mock<any>,
     delete: jest.fn() as jest.Mock<any>
-  },
-  messageAttachment: {
-    findUnique: jest.fn() as jest.Mock<any>
-  },
-  participant: {
-    findFirst: jest.fn() as jest.Mock<any>
   }
 };
 
@@ -470,42 +456,6 @@ describe('VoiceProfileService', () => {
       );
     });
 
-    it('should register profile with attachment ID', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'user-123',
-        message: null
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-
-      mockReadFile.mockResolvedValue(Buffer.from('audio-content'));
-
-      const mockVoiceModel = createMockVoiceModel();
-      mockPrisma.userVoiceModel.create.mockResolvedValue(mockVoiceModel);
-
-      mockZmqClient.sendVoiceProfileRequest.mockImplementation(async () => {
-        setTimeout(() => {
-          mockZmqClient.emit('voiceProfileAnalyzeResult', createMockZmqAnalyzeResult());
-        }, 10);
-      });
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockPrisma.messageAttachment.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'att-123' }
-        })
-      );
-    });
-
     it('should return error if user not found', async () => {
       mockPrisma.user.findUnique.mockResolvedValue(null);
 
@@ -555,7 +505,7 @@ describe('VoiceProfileService', () => {
       const result = await service.registerProfile('user-123', {});
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('Either attachmentId or audioData must be provided');
+      expect(result.error).toContain('audioData must be provided');
     });
 
     it('should return error if audioFormat missing with audioData', async () => {
@@ -569,61 +519,6 @@ describe('VoiceProfileService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('audioFormat is required');
-    });
-
-    it('should return error if attachment not found', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(null);
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'non-existent-att'
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Attachment not found');
-    });
-
-    it('should return error if attachment is not audio', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'image/png',
-        filePath: 'images/test.png',
-        uploadedBy: 'user-123'
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Invalid attachment type');
-    });
-
-    it('should return error if user has no access to attachment', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'other-user',
-        message: { conversationId: 'conv-123' }
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-      mockPrisma.participant.findFirst.mockResolvedValue(null);
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Access denied');
     });
 
     it('should return error if ZMQ analysis fails', async () => {
@@ -1055,185 +950,6 @@ describe('VoiceProfileService', () => {
   });
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // MIME TYPE CONVERSION TESTS
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  describe('MIME type to format conversion', () => {
-    const testMimeTypeConversion = async (mimeType: string, expectedFormat: string) => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType,
-        filePath: 'audio/test.audio',
-        uploadedBy: 'user-123',
-        message: null
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-      mockReadFile.mockResolvedValue(Buffer.from('audio-content'));
-
-      const mockVoiceModel = createMockVoiceModel();
-      mockPrisma.userVoiceModel.create.mockResolvedValue(mockVoiceModel);
-
-      mockZmqClient.sendVoiceProfileRequest.mockImplementation(async () => {
-        setTimeout(() => {
-          mockZmqClient.emit('voiceProfileAnalyzeResult', createMockZmqAnalyzeResult());
-        }, 10);
-      });
-
-      await service.registerProfile('user-123', { attachmentId: 'att-123' });
-
-      expect(mockZmqClient.sendVoiceProfileRequest).toHaveBeenCalledWith(
-        expect.objectContaining({
-          audio_format: expectedFormat
-        })
-      );
-    };
-
-    it('should convert audio/wav to wav', async () => {
-      await testMimeTypeConversion('audio/wav', 'wav');
-    });
-
-    it('should convert audio/wave to wav', async () => {
-      await testMimeTypeConversion('audio/wave', 'wav');
-    });
-
-    it('should convert audio/x-wav to wav', async () => {
-      await testMimeTypeConversion('audio/x-wav', 'wav');
-    });
-
-    it('should convert audio/mpeg to mp3', async () => {
-      await testMimeTypeConversion('audio/mpeg', 'mp3');
-    });
-
-    it('should convert audio/mp3 to mp3', async () => {
-      await testMimeTypeConversion('audio/mp3', 'mp3');
-    });
-
-    it('should convert audio/ogg to ogg', async () => {
-      await testMimeTypeConversion('audio/ogg', 'ogg');
-    });
-
-    it('should convert audio/webm to webm', async () => {
-      await testMimeTypeConversion('audio/webm', 'webm');
-    });
-
-    it('should convert audio/mp4 to m4a', async () => {
-      await testMimeTypeConversion('audio/mp4', 'm4a');
-    });
-
-    it('should convert audio/flac to flac', async () => {
-      await testMimeTypeConversion('audio/flac', 'flac');
-    });
-
-    it('should default unknown types to wav', async () => {
-      await testMimeTypeConversion('audio/unknown-format', 'wav');
-    });
-  });
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ATTACHMENT ACCESS VERIFICATION TESTS
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  describe('attachment access verification', () => {
-    it('should allow access when user is attachment owner', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'user-123', // Same as requesting user
-        message: null
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-      mockReadFile.mockResolvedValue(Buffer.from('audio-content'));
-
-      const mockVoiceModel = createMockVoiceModel();
-      mockPrisma.userVoiceModel.create.mockResolvedValue(mockVoiceModel);
-
-      mockZmqClient.sendVoiceProfileRequest.mockImplementation(async () => {
-        setTimeout(() => {
-          mockZmqClient.emit('voiceProfileAnalyzeResult', createMockZmqAnalyzeResult());
-        }, 10);
-      });
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockPrisma.participant.findFirst).not.toHaveBeenCalled();
-    });
-
-    it('should allow access when user is conversation member', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'other-user',
-        message: { conversationId: 'conv-123', senderId: 'other-user' }
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-      mockPrisma.participant.findFirst.mockResolvedValue({
-        userId: 'user-123',
-        conversationId: 'conv-123',
-        isActive: true
-      });
-      mockReadFile.mockResolvedValue(Buffer.from('audio-content'));
-
-      const mockVoiceModel = createMockVoiceModel();
-      mockPrisma.userVoiceModel.create.mockResolvedValue(mockVoiceModel);
-
-      mockZmqClient.sendVoiceProfileRequest.mockImplementation(async () => {
-        setTimeout(() => {
-          mockZmqClient.emit('voiceProfileAnalyzeResult', createMockZmqAnalyzeResult());
-        }, 10);
-      });
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockPrisma.participant.findFirst).toHaveBeenCalledWith({
-        where: {
-          conversationId: 'conv-123',
-          userId: 'user-123',
-          isActive: true
-        }
-      });
-    });
-
-    it('should deny access when user is not owner or member', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'other-user',
-        message: { conversationId: 'conv-123', senderId: 'other-user' }
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-      mockPrisma.participant.findFirst.mockResolvedValue(null);
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Access denied');
-    });
-  });
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // AGE CALCULATION AND EXPIRATION TESTS
   // ═══════════════════════════════════════════════════════════════════════════
 
@@ -1530,57 +1246,6 @@ describe('VoiceProfileService', () => {
           timestamp: Date.now()
         });
       }).not.toThrow();
-    });
-  });
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // GAP-FILL: canUserAccessAttachment return false when no conversationId (line 264)
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  describe('attachment access — no conversation context', () => {
-    it('should deny access when attachment message has no conversationId', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      // message exists but conversationId is null → line 264 `return false`
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'other-user',
-        message: { conversationId: null, senderId: 'other-user' }
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Access denied');
-      // participant.findFirst must NOT be called since conversationId is falsy
-      expect(mockPrisma.participant.findFirst).not.toHaveBeenCalled();
-    });
-
-    it('should deny access when attachment has no message at all', async () => {
-      const mockUser = createMockUser();
-      mockPrisma.user.findUnique.mockResolvedValue(mockUser);
-
-      const mockAttachment = {
-        id: 'att-123',
-        mimeType: 'audio/wav',
-        filePath: 'audio/test.wav',
-        uploadedBy: 'other-user',
-        message: null
-      };
-      mockPrisma.messageAttachment.findUnique.mockResolvedValue(mockAttachment);
-
-      const result = await service.registerProfile('user-123', {
-        attachmentId: 'att-123'
-      });
-
-      expect(result.success).toBe(false);
-      expect(mockPrisma.participant.findFirst).not.toHaveBeenCalled();
     });
   });
 

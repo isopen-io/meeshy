@@ -295,11 +295,13 @@ Dans plierParCompte : `$unwind` avec preserveNullAndEmptyArrays et regroupement 
 
 ## administration-portes-9 · Deux routes d'administration lisent un rôle que la requête ne porte jamais : elles refusent tout le monde, et l'une effacerait toutes les notifications si on réparait ce champ
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (756bea0c3e3) · **Issue** : #26481
 
 **Où** : `src/routes/notifications.ts:776`, `src/routes/notifications.ts:811`, `src/routes/voice/types.ts:377`, `src/routes/voice/analysis.ts:434`, `src/middleware/auth.ts:726`
 
-**Vérifié dans le code** : services/gateway/src/routes/notifications.ts:776 et routes/voice/analysis.ts:472 : les deux routes sont toujours là et lisent toujours un rôle que la requête ne porte pas.
+**Vérifié dans le code** : L'effacement de toutes les notifications n'existe plus derrière sa route, qui répond toujours 403.
+
+**Ce qui reste** : L'adresse reste dans le manifeste jusqu'à la prochaine régénération des catalogues de routes.
 
 ### Preuve
 
@@ -341,11 +343,11 @@ Aucun appelant trouvé dans apps/web, apps/ios et apps/android, seulement les co
 
 ## administration-portes-10 · L'ancienne émission du lien de connexion par e-mail n'est plus appelée par personne
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (52df8460f53) · **Issue** : #26481
 
 **Où** : `src/services/MagicLinkService.ts:147`, `src/services/MagicLinkService.ts:632`, `src/services/MagicLinkService.ts:667`, `src/services/EmailService.ts:608`
 
-**Vérifié dans le code** : services/gateway/src/services/MagicLinkService.ts:147 et 667, et EmailService.ts:608 : l'ancien chemin d'émission est toujours présent, sans appelant hors tests.
+**Vérifié dans le code** : L'ancienne émission est retirée ; un seul chemin envoie le lien de connexion.
 
 ### Preuve
 
@@ -377,11 +379,11 @@ La PR #26450 modifie `EmailService.ts` : faire ce lot après sa fusion. Les lien
 
 ## administration-portes-12 · Les statistiques des signalements relisent tous les signalements traités depuis l'origine pour calculer une moyenne
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (9d9f1117927) · **Issue** : #26481
 
 **Où** : `src/services/admin/report.service.ts:233`, `src/routes/admin/reports.ts:204`
 
-**Vérifié dans le code** : services/gateway/src/services/admin/report.service.ts:233 : la moyenne se calcule toujours en chargeant tous les signalements traités, sans borne.
+**Vérifié dans le code** : La base calcule la moyenne. 20 000 signalements : 18 006 lignes et 1 215 065 octets avant, 7 lignes et 2 295 octets après ; réponse identique.
 
 ### Preuve
 

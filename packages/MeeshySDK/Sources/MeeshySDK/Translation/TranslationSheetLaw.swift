@@ -36,6 +36,28 @@ public struct TranslationSheetLaw: Equatable, Sendable {
 
     public enum Transcript: String, Sendable { case none, absent, running, ready, failed }
 
+    /// Ce que l'hôte remet pour la rangée de réglage (#26428). La portée est dite par l'hôte, jamais
+    /// déduite du genre de contenu : une légende, un vocal ou une transcription vivent dans une
+    /// conversation comme sous un post. Les réglages sont remis tels que relus. `hasAccount` : une
+    /// session anonyme n'a personne pour tenir un réglage.
+    public enum SettingContext: Equatable, Sendable {
+        case conversation(conversationDisplay: TranslationDisplay.Setting, accountDisplay: TranslationDisplay.Setting, hasAccount: Bool)
+        case account(accountDisplay: TranslationDisplay.Setting, hasAccount: Bool)
+    }
+
+    /// La rangée de réglage, en tête de la feuille : « Toujours traduire cette conversation » sous un contenu
+    /// d'une conversation, « Traduire automatiquement en français » sous un post, un commentaire, un réel ou
+    /// une story.
+    ///
+    /// `isOn` : le mode d'avant le contenu est `translated` ; `rules` est éteint. `writes` : ce que
+    /// l'interrupteur écrit, tel quel (`inherit`, `original` ou `translated`), pour qu'aucun hôte ne le
+    /// décide. Sous une conversation, `inherit` chaque fois que le compte donne déjà l'état voulu ; sur le
+    /// compte, toujours un choix explicite. `language` : celle de l'interface, que la rangée du compte nomme.
+    public enum Setting: Equatable, Sendable {
+        case conversation(isOn: Bool, writes: String)
+        case account(isOn: Bool, language: String, writes: String)
+    }
+
     /// Ce que la feuille lit d'une demande : jamais son contenu.
     public struct Request: Equatable, Sendable {
         public let targetLanguage: String
@@ -68,11 +90,13 @@ public struct TranslationSheetLaw: Equatable, Sendable {
         /// Ce que la loi du moteur rend pour une langue PAS ENCORE disponible.
         public var engine: TranslationEngineDecision
         public var transcript: Transcript
+        /// `nil` : l'hôte ne porte pas encore la rangée de réglage, et la feuille est celle d'avant.
+        public var setting: SettingContext?
 
         public init(
             originalLanguage: String?, displayedLanguage: String?, availableLanguages: [String], requests: [Request],
             interfaceLanguage: String, profileLanguages: [String], supportedLanguages: [String],
-            engine: TranslationEngineDecision, transcript: Transcript = .none
+            engine: TranslationEngineDecision, transcript: Transcript = .none, setting: SettingContext? = nil
         ) {
             self.originalLanguage = originalLanguage
             self.displayedLanguage = displayedLanguage
@@ -83,9 +107,12 @@ public struct TranslationSheetLaw: Equatable, Sendable {
             self.supportedLanguages = supportedLanguages
             self.engine = engine
             self.transcript = transcript
+            self.setting = setting
         }
     }
 
+    /// `nil` : rien à régler d'ici (hôte sans contexte, session anonyme, interrupteur sans effet).
+    public let setting: Setting?
     public let original: Row?
     public let available: [Row]
     public let running: [Row]
@@ -99,6 +126,7 @@ public struct TranslationSheetLaw: Equatable, Sendable {
     public let canReport: Bool
 
     public init(_ input: Input) {
+        setting = Self.resolveSetting(input)
         let mayRequest = input.engine.mayRequest
         var taken = Self.keys(input.originalLanguage.map { [$0] } ?? [])
 
@@ -138,6 +166,31 @@ public struct TranslationSheetLaw: Equatable, Sendable {
         canReport = showsTranslation
     }
 
+    /// Pas de rangée sans compte pour tenir le réglage, ni quand l'interrupteur n'aurait aucun effet.
+    /// Une rangée ALLUMÉE reste toujours, pour qu'on puisse l'éteindre ; être hors ligne ne la retire
+    /// pas ; celle du compte agit ailleurs que sur ce contenu, et reste.
+    private static func resolveSetting(_ input: Input) -> Setting? {
+        switch input.setting {
+        case nil:
+            return nil
+        case .account(let accountDisplay, let hasAccount):
+            guard hasAccount else { return nil }
+            let isOn = translatesByDefault(conversationDisplay: .unset, accountDisplay: accountDisplay)
+            return .account(isOn: isOn, language: input.interfaceLanguage, writes: isOn ? "original" : "translated")
+        case .conversation(let conversationDisplay, let accountDisplay, let hasAccount):
+            guard hasAccount else { return nil }
+            let isOn = translatesByDefault(conversationDisplay: conversationDisplay, accountDisplay: accountDisplay)
+            if !isOn, input.engine.translatesNothingHere { return nil }
+            let inherited = translatesByDefault(conversationDisplay: .unset, accountDisplay: accountDisplay)
+            let explicit = isOn ? "original" : "translated"
+            return .conversation(isOn: isOn, writes: inherited == isOn ? explicit : "inherit")
+        }
+    }
+
+    private static func translatesByDefault(conversationDisplay: TranslationDisplay.Setting, accountDisplay: TranslationDisplay.Setting) -> Bool {
+        TranslationDisplay.mode(conversationDisplay: conversationDisplay, accountDisplay: accountDisplay).mode == .translated
+    }
+
     private static func keys(_ languages: [String]) -> Set<String> {
         Set(languages.map(MeeshyUser.normalizeLanguageForDedup))
     }
@@ -164,4 +217,12 @@ private extension TranslationSheetLaw.Input {
 
 private extension TranslationSheetLaw.Request {
     var canRetry: Bool { failure?.isFinal != true }
+}
+
+private extension TranslationEngineDecision {
+    /// Chiffré de bout en bout, sans appareil capable : rien ne traduira ici, quel que soit le réglage.
+    var translatesNothingHere: Bool {
+        if case .none(.encrypted) = self { return true }
+        return false
+    }
 }

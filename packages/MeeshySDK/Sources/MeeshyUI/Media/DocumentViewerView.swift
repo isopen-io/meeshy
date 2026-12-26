@@ -4,9 +4,22 @@ import Combine
 import WebKit
 import MeeshySDK
 
+/// Une action que l'hôte nomme et exécute dans la barre de la fiche, après « Télécharger » : la fiche ne sait pas ce qu'elle fait.
+public struct DocumentHostAction {
+    public let title: String
+    public let systemImage: String
+    public let perform: @MainActor () -> Void
+
+    public init(title: String, systemImage: String, perform: @escaping @MainActor () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.perform = perform
+    }
+}
+
 // MARK: - Document Viewer View
 
-public struct DocumentViewerView: View {
+public struct DocumentViewerView<FullSheet: View>: View {
     public let attachment: MeeshyMessageAttachment
     public let context: MediaPlayerContext
     public var accentColor: String = MeeshyColors.brandPrimaryHex
@@ -23,6 +36,9 @@ public struct DocumentViewerView: View {
     /// La porte de l'ouverture, posée par l'hôte : elle reçoit l'ouverture et la lance quand elle veut (après le
     /// rebond de la carte, #25231). `nil` : la carte s'ouvre aussitôt.
     public var openGate: ((@escaping () -> Void) -> Void)? = nil
+    /// Ce que l'hôte fait de la fiche avant qu'elle se présente : lui donner une action (`offering`) et porter ce qu'elle
+    /// ouvre.
+    public let fullSheet: (DocumentFullSheet) -> FullSheet
 
     // Leaf view rendered per-bubble — do not @ObservedObject the ThemeManager
     // singleton (Zero Unnecessary Re-render). Dark/light comes reactively
@@ -40,12 +56,14 @@ public struct DocumentViewerView: View {
     public init(attachment: MeeshyMessageAttachment, context: MediaPlayerContext,
                 accentColor: String = MeeshyColors.brandPrimaryHex, onDelete: (() -> Void)? = nil,
                 onSaveRequested: (() -> Void)? = nil, isMe: Bool = false,
-                openGate: ((@escaping () -> Void) -> Void)? = nil) {
+                openGate: ((@escaping () -> Void) -> Void)? = nil,
+                @ViewBuilder fullSheet: @escaping (DocumentFullSheet) -> FullSheet) {
         self.attachment = attachment; self.context = context
         self.accentColor = accentColor; self.onDelete = onDelete
         self.onSaveRequested = onSaveRequested
         self.isMe = isMe
         self.openGate = openGate
+        self.fullSheet = fullSheet
     }
 
     // MARK: - Body
@@ -59,13 +77,13 @@ public struct DocumentViewerView: View {
         }
         .buttonStyle(.plain)
         .sheet(isPresented: $showFullViewer) {
-            DocumentFullSheet(
+            fullSheet(DocumentFullSheet(
                 attachment: attachment,
                 docType: docType,
                 accentColor: accentColor,
                 onSaveRequested: onSaveRequested,
                 isMe: isMe
-            )
+            ))
             .contentExitGate(exitGate)
             .captureShield(isCaptureShielded)
         }
@@ -204,6 +222,7 @@ public struct DocumentFullSheet: View {
     public var onSaveRequested: (() -> Void)? = nil
     /// #7362 — voir `DocumentViewerView.isMe`.
     public var isMe: Bool = false
+    private var hostAction: DocumentHostAction?
 
     @Environment(\.dismiss) private var dismiss
     // Do not @ObservedObject the ThemeManager singleton (Zero Unnecessary
@@ -222,6 +241,13 @@ public struct DocumentFullSheet: View {
         self.attachment = attachment; self.docType = docType; self.accentColor = accentColor
         self.onSaveRequested = onSaveRequested
         self.isMe = isMe
+    }
+
+    /// La même fiche, avec l'action de l'hôte ; `nil` : rien de plus dans la barre.
+    public func offering(_ action: DocumentHostAction?) -> DocumentFullSheet {
+        var sheet = self
+        sheet.hostAction = action
+        return sheet
     }
 
     public var body: some View {
@@ -268,6 +294,16 @@ public struct DocumentFullSheet: View {
                         }
                         .disabled(saveState == .saving || saveState == .saved)
                         .accessibilityLabel(String(localized: "media.document.download", defaultValue: "T\u{00E9}l\u{00E9}charger le document", bundle: .module))
+                    }
+                }
+
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if let hostAction, exitGate.mayLeave(attachment.id) {
+                        Button { exitGate.perform(attachment.id) { hostAction.perform() } } label: {
+                            Image(systemName: hostAction.systemImage)
+                                .foregroundStyle(Color(hex: accentColor))
+                        }
+                        .accessibilityLabel(hostAction.title)
                     }
                 }
 

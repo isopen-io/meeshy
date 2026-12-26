@@ -17,6 +17,8 @@ const arIdentity = {
   'avatar.menu.view_profile': 'عرض الملف الشخصي',
   'userProfile.peek.openPage': 'فتح الملف الشخصي الكامل',
   'avatar.menu.view_story': 'عرض القصة',
+  'avatar.menu.view_photo': 'عرض صورة الملف الشخصي',
+  'avatar.menu.write': 'مراسلة',
   'avatar.menu.conversation_details': 'تفاصيل المحادثة',
   'conversation.details.title': 'تفاصيل المحادثة',
   'conversation.details.type.direct': 'محادثة خاصة',

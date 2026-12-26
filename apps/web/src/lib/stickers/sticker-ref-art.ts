@@ -22,6 +22,8 @@ import { resolveStickerVariant, type PackStickerRef } from '@meeshy/shared/types
  */
 export type PackStickerArt = {
   readonly item: StickerPackItem;
+  /** Ce qu'un lecteur d'écran dit : le titre dans la langue du lecteur, puis les textes des zones — comme iOS. */
+  readonly name: string;
   readonly variant: StickerPackVariant;
   readonly format: StickerAssetFormat;
   /** L'actif par son contenu : `/pack-assets/<sha16>.<format>`, vérifiable contre son empreinte complète. */
@@ -29,6 +31,13 @@ export type PackStickerArt = {
   readonly zones: readonly StickerTextZone[];
   readonly gauges: readonly StickerGauge[];
   readonly slots: Readonly<Record<string, string>>;
+};
+
+/** La première langue du prisme où l'item a un titre ; à défaut le français, que tout manifeste porte. */
+const titleIn = (item: StickerPackItem, prism: readonly string[]): string => {
+  const titles: Readonly<Partial<Record<string, string>>> = item.titles;
+  const language = prism.map((tag) => tag.toLowerCase().split(/[-_]/)[0] ?? '').find((candidate) => (titles[candidate] ?? '').trim() !== '');
+  return titles[language ?? 'fr'] ?? '';
 };
 
 export function packStickerArtOf(params: {
@@ -44,8 +53,10 @@ export function packStickerArtOf(params: {
   if (variant === null) return null;
   const slotNames = new Set(item.zones.map((zone) => zone.slot));
   const slots = Object.fromEntries(Object.entries(ref.slots ?? {}).filter(([slot]) => slotNames.has(slot)));
+  const texts = item.zones.map((zone) => slots[zone.slot] ?? zone.defaultText);
   return {
     item,
+    name: [titleIn(item, prism), ...texts].filter((text) => text.trim() !== '').join(', '),
     variant,
     format: variant.format,
     asset: { src: stickerAssetFile(variant), sha256: variant.sha256, bytes: variant.bytes },

@@ -27,6 +27,7 @@ struct KernelSettingsEntry: View {
             MeeshyGroupCard(surface: .accent, tint: MeeshyColors.brandPrimary, label: "\(Self.open). \(Self.summary)", onPress: { isPresented = true }) {
                 layout {
                     KernelVaultArt(side: 84).accessibilityHidden(true)
+                        .environment(\.kernelHoldsKept, KernelKeptAvailability.shared.verdict() == .served)
                     VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
                         Text(Self.open).font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
                         Text(Self.summary).font(MeeshyFont.relative(MeeshyFont.subheadSize))
@@ -148,6 +149,8 @@ final class KernelOpenPresenter {
 /// écran plus haut, il n'est pas parti.
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
     var onGone: (() -> Void)?
+
+    nonisolated deinit {}
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)

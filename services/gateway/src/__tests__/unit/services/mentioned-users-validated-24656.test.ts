@@ -17,6 +17,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveMentionedUsers } from '../../../services/MentionService';
+import { accountsByHandle } from '../../helpers/accounts-by-handle';
 
 type FakeUser = { id: string; username: string; displayName: string | null; avatar: string | null };
 
@@ -24,12 +25,11 @@ const alice: FakeUser = { id: 'u-alice', username: 'Alice_B', displayName: 'Alic
 const bob: FakeUser = { id: 'u-bob', username: 'bob', displayName: 'Bob Caché', avatar: 'bob.png' };
 
 const prismaOver = (db: readonly FakeUser[]) => {
-  const findMany = jest.fn(async ({ where }: { where: { OR: { username: { equals: string } }[] } }) =>
-    db
-      .filter((u) => where.OR.some((c) => c.username.equals.toLowerCase() === u.username.toLowerCase()))
-      .map((u) => ({ ...u, firstName: null, lastName: null }))
+  const findMany = jest.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+    db.filter((u) => where.id.in.includes(u.id)).map((u) => ({ ...u, firstName: null, lastName: null }))
   );
-  return { prisma: { user: { findMany } } as never, findMany };
+  const aggregateRaw = jest.fn(accountsByHandle(() => db));
+  return { prisma: { user: { findMany, aggregateRaw } } as never, aggregateRaw };
 };
 
 describe('resolveMentionedUsers — restreint aux mentions validées (#24656)', () => {
@@ -43,12 +43,12 @@ describe('resolveMentionedUsers — restreint aux mentions validées (#24656)', 
   });
 
   it('aucune mention validée ⇒ aucune lecture de la collection User', async () => {
-    const { prisma, findMany } = prismaOver([bob]);
+    const { prisma, aggregateRaw } = prismaOver([bob]);
 
     const served = await resolveMentionedUsers(prisma, ['coucou @bob'], { validated: [] });
 
     expect(served).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(aggregateRaw).not.toHaveBeenCalled();
   });
 
   it('l’intersection ignore la casse, comme la résolution', async () => {
@@ -60,12 +60,12 @@ describe('resolveMentionedUsers — restreint aux mentions validées (#24656)', 
   });
 
   it('un pseudo validé absent du texte n’est pas servi (le texte reste ce qui est rendu)', async () => {
-    const { prisma, findMany } = prismaOver([alice, bob]);
+    const { prisma, aggregateRaw } = prismaOver([alice, bob]);
 
     const served = await resolveMentionedUsers(prisma, ['pas de pseudo ici'], { validated: ['bob'] });
 
     expect(served).toEqual([]);
-    expect(findMany).not.toHaveBeenCalled();
+    expect(aggregateRaw).not.toHaveBeenCalled();
   });
 });
 
@@ -77,7 +77,7 @@ describe('les deux chemins de messages passent la liste validée (#24656)', () =
   };
 
   it.each([
-    ['socketio/handlers/MessageHandler.ts', 'message:new'],
+    ['socketio/newMessage/buildNewMessagePayload.ts', 'message:new'],
     ['routes/conversations/messages-list.ts', 'GET /conversations/:id/messages'],
   ])('%s (%s) ne résout jamais le texte brut seul', (relative) => {
     const calls = callsIn(relative);

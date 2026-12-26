@@ -566,12 +566,8 @@ describe('MessageHandler.handleMessageSend', () => {
     mockValidateSocketEvent.mockReturnValue({ success: true, data });
 
     const prisma = makeMockPrisma({
-      conversation: {
-        findUnique: jest.fn(async () => ({
-          type: 'direct',
-          participants: [{ userId: 'user-1' }, { userId: 'other-user' }],
-        })),
-      },
+      conversation: { findUnique: jest.fn(async () => ({ type: 'direct' })) },
+      participant: { findMany: jest.fn(async () => [{ userId: 'user-1' }, { userId: 'other-user' }]) },
     });
 
     cacheGet.mockResolvedValue(null);
@@ -912,12 +908,8 @@ describe('MessageHandler.handleMessageSendWithAttachments', () => {
     const cb = jest.fn();
 
     const prisma = makeMockPrisma({
-      conversation: {
-        findUnique: jest.fn(async () => ({
-          type: 'direct',
-          participants: [{ userId: 'user-1' }, { userId: 'other-user' }],
-        })),
-      },
+      conversation: { findUnique: jest.fn(async () => ({ type: 'direct' })) },
+      participant: { findMany: jest.fn(async () => [{ userId: 'user-1' }, { userId: 'other-user' }]) },
     });
     cacheGet.mockResolvedValue(null);
     mockIsBlockedBetween.mockResolvedValue(true);
@@ -2287,12 +2279,8 @@ describe('MessageHandler._sendError without callback', () => {
     mockValidateSocketEvent.mockReturnValue({ success: true, data });
 
     const prisma = makeMockPrisma({
-      conversation: {
-        findUnique: jest.fn(async () => ({
-          type: 'direct',
-          participants: [{ userId: 'user-1' }, { userId: 'other' }],
-        })),
-      },
+      conversation: { findUnique: jest.fn(async () => ({ type: 'direct' })) },
+      participant: { findMany: jest.fn(async () => [{ userId: 'user-1' }, { userId: 'other' }]) },
     });
     cacheGet.mockResolvedValue('1'); // cached as blocked
 
@@ -2993,13 +2981,8 @@ describe('MessageHandler — branch coverage boosters', () => {
     const cb = jest.fn();
 
     const prisma = makeMockPrisma({
-      conversation: {
-        findUnique: jest.fn(async () => ({
-          type: 'direct',
-          participants: [{ userId: 'user-1' }, { userId: 'other-user' }],
-        })),
-      },
-      participant: { findMany: jest.fn(async () => []) },
+      conversation: { findUnique: jest.fn(async () => ({ type: 'direct' })) },
+      participant: { findMany: jest.fn(async () => [{ userId: 'user-1' }, { userId: 'other-user' }]) },
       message: { findUnique: jest.fn(async () => ({ translations: [] })) },
     });
     cacheGet.mockResolvedValue(null);

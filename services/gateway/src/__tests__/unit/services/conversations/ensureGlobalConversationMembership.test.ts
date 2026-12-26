@@ -15,7 +15,7 @@ import {
   ensureGlobalConversationMembership,
   type GlobalMembershipSocketManager,
 } from '../../../../services/conversations/ensureGlobalConversationMembership';
-import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
+import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import {
   subscribeConversationLanguageChanges,
   type ConversationLanguageChange,
@@ -35,7 +35,7 @@ type Harness = {
       count: jest.Mock;
     };
     message: { create: jest.Mock; findMany: jest.Mock; update: jest.Mock };
-    user: { findUnique: jest.Mock };
+    user: { findUnique: jest.Mock; findMany: jest.Mock };
   };
 };
 
@@ -67,6 +67,7 @@ function harness(overrides: { globalConv?: any; existingMember?: any; memberCoun
             ? Object.fromEntries(Object.keys(args.select).filter((k) => args.select[k]).map((k) => [k, COMPTE[k]]))
             : COMPTE
         ),
+        findMany: jest.fn<any>().mockResolvedValue([]),
       },
     },
   };
@@ -324,6 +325,27 @@ describe('ensureGlobalConversationMembership', () => {
     expect(titles?.OR).toHaveLength(2);
   });
 
+  // #26473 — le filtre par la relation `user` joignait les comptes de TOUS les inscrits à chaque création de compte.
+  it('AU-DESSUS du plafond, l\'effectif entier va à l\'équipe et aux administrateurs du salon, sans joindre les comptes', async () => {
+    const { io, broadcast } = makeIo();
+    h = harness({ memberCount: 50_000 });
+    const participants = findManyIn([
+      ['p-user', 'u-user', 'member'], ['p-mod', 'u-mod', 'member'], ['p-audit', 'u-audit', 'member'], ['p-creator', 'u-creator', 'CREATOR'],
+    ].map(([id, userId, role]) => ({ id, conversationId: GLOBAL_CONV.id, isActive: true, userId, role })));
+    h.prisma.participant.findMany.mockImplementation(participants.findMany as never);
+    h.prisma.user.findMany.mockImplementation(findManyIn([
+      { id: 'u-user', role: 'USER' }, { id: 'u-mod', role: 'MODERATOR' }, { id: 'u-audit', role: 'AUDIT' },
+      { id: 'u-creator', role: 'USER' }, { id: 'u-ailleurs', role: 'BIGBOSS' },
+    ]).findMany as never);
+    const resolveSocketManager = () => ({ broadcastMessage: async () => undefined, getIO: () => io }) as unknown as GlobalMembershipSocketManager;
+
+    await ensureGlobalConversationMembership({ prisma: h.prisma as never, resolveSocketManager }, baseInput);
+
+    const exact = broadcast.emit.mock.calls.findIndex(([, payload]: any) => payload.memberCount === 50_000);
+    expect((io.to.mock.calls[exact] as any)[0]).toEqual(['user:u-mod', 'user:u-creator']);
+    expect(JSON.stringify(participants.calls)).not.toContain('"user"');
+  });
+
   // #9106 — un invité par lien n'a pas de clé `userId`, et sur MongoDB une
   // négation écarte la clé ABSENTE : `NOT: { userId }` seul le retirait de
   // l'audience. Le double évalue le `where` avec les sémantiques mesurées.
@@ -347,6 +369,24 @@ describe('ensureGlobalConversationMembership', () => {
     const rooms = [...io.to.mock.calls, ...broadcast.to.mock.calls].flat(2);
     expect(rooms).toEqual(expect.arrayContaining(['user:user-member', 'user:p-guest']));
     expect(rooms).not.toContain(`user:${USER_ID}`);
+  });
+
+  // Sous le plafond et au-dessus : une ligne encore active mais bannie ne reçoit pas l'arrivée.
+  it.each([['sous', 3], ['au-dessus du', 50_000]])('%s plafond, n\'adresse pas l\'arrivée à une participation close', async (_side, memberCount) => {
+    const { io, broadcast } = makeIo();
+    h = harness({ memberCount });
+    h.prisma.participant.findMany.mockImplementation(findManyIn([
+      { id: 'p-admin', conversationId: GLOBAL_CONV.id, isActive: true, userId: 'user-admin', role: 'admin' },
+      { id: 'p-lifted', conversationId: GLOBAL_CONV.id, isActive: true, bannedAt: null, userId: 'user-lifted', role: 'admin' },
+      { id: 'p-banned', conversationId: GLOBAL_CONV.id, isActive: true, bannedAt: new Date('2026-01-01'), userId: 'user-banned', role: 'admin' },
+    ]).findMany as never);
+    const resolveSocketManager = () => ({ broadcastMessage: async () => undefined, getIO: () => io }) as unknown as GlobalMembershipSocketManager;
+
+    await ensureGlobalConversationMembership({ prisma: h.prisma as never, resolveSocketManager }, baseInput);
+
+    const rooms = [...io.to.mock.calls, ...broadcast.to.mock.calls].flat(2);
+    expect(rooms).toEqual(expect.arrayContaining(['user:user-admin', 'user:user-lifted']));
+    expect(rooms).not.toContain('user:user-banned');
   });
 
   it('AVALE une panne de l\'effectif temps réel — accessoire, jamais une condition de l\'ajout', async () => {

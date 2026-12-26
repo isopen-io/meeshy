@@ -96,10 +96,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { CALL_TERMINAL_STATUSES } from '@meeshy/shared/types/video-call';
 import { endConversationMembership } from './endConversationMembership';
-import {
-  emitConversationMemberCountEvent,
-  type MemberCountAudienceTarget,
-} from './emitConversationMemberCount';
+import { emitConversationMemberCountEvent } from './emitConversationMemberCount';
+import { withPlatformTitles } from './withPlatformTitles';
 import { invalidateParticipantLookup } from '../utils/participant-lookup-cache';
 import type { DepartedMemberEphemeralState } from './endConversationMembership';
 import type { ConversationRoomEmitter } from './emitToConversationParticipants';
@@ -330,10 +328,10 @@ async function announceDepartures(params: {
 }): Promise<void> {
   const { prisma, io, conversationId, guests, revokedAt } = params;
   announceConversationLanguageChange({ kind: 'departure', conversationId });
-  const remaining: ReadonlyArray<MemberCountAudienceTarget> = await prisma.participant.findMany({
+  const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
     where: { conversationId, ...PARTICIPATION_VIVANTE },
-    select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-  });
+    select: { id: true, userId: true, role: true },
+  }));
 
   for (const guest of guests.filter(candidate => candidate.conversationId === conversationId)) {
     emitConversationMemberCountEvent({

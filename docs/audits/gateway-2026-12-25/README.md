@@ -17,9 +17,9 @@ Aucune réécriture n'est nécessaire. Les corrections se font une par une, sans
 | Gravité | Corrigées | En partie | À faire | Total |
 |---|---:|---:|---:|---:|
 | critique | 13 | 0 | 1 | 14 |
-| majeur | 63 | 11 | 22 | 96 |
-| mineur | 11 | 4 | 57 | 72 |
-| **Total** | **87** | **15** | **80** | **182** |
+| majeur | 79 | 10 | 7 | 96 |
+| mineur | 48 | 7 | 17 | 72 |
+| **Total** | **140** | **17** | **25** | **182** |
 
 Les plus visibles pour une personne qui utilise Meeshy :
 
@@ -35,24 +35,20 @@ Mesures avant et après : `mesures.md`.
 
 ## Ce qui reste, dans l'ordre
 
-34 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 61 mineures. Les critiques d'abord :
+18 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 24 mineures. Les critiques d'abord :
 
 - [social-2](fiches/social.md) (#10021) : Une étape de purge d'un compte supprimé qui échoue n'est jamais rejouée
 
 Puis les majeures rapides (effort S), le meilleur rapport gain/temps :
 
 - [temps-reel-6](fiches/temps-reel.md) (#26458) : L'agent ne reçoit jamais les nouveaux messages : son client est donné au gestionnaire après la construction de MessageHandler, qui garde `null`
-- [lecture-5](fiches/lecture.md) (#26457) : Chaque page de messages charge les accusés de tous les membres pour les 50 messages, alors que les clients ne les affichent que sur leurs propres messages
 - [social-9](fiches/social.md) (#26460) : L'export RGPD des messages est coupé à 10 000 sans le dire, et aucun paramètre ne permet d'obtenir le reste.
 - [traduction-media-4](fiches/traduction-media.md) (#26467) : Une conversation dont la traduction automatique est coupée voit ses vocaux traduits en anglais et en français, puis ses messages texte aussi pendant une minute
 - [traduction-media-6](fiches/traduction-media.md) (#26467) : La sonde de santé déclare le traducteur en ligne alors qu'il est absent, et le disjoncteur ne peut pas s'ouvrir sur son silence
-- [traduction-media-9](fiches/traduction-media.md) (#26467) : Un envoi dont toutes les pièces échouent rend 200 avec une liste vide et consomme le quota, et un envoi de 31 pièces rend 500 au lieu de 413
 - [traduction-media-10](fiches/traduction-media.md) (#26467) : L'appelant abandonne avant le client ZMQ, qui continue de renvoyer : une analyse de voix peut tourner cinq fois pour une réponse que personne n'attend
 - [plateforme-4](fiches/plateforme.md) (#26468) : Aucun délai de sélection MongoDB n'est posé : pendant une coupure, chaque requête occupe la passerelle et le client 30 secondes
 - [plateforme-6](fiches/plateforme.md) (#26468) : L'adaptateur Redis de Socket.IO bloque la sonnerie des appels quand Redis ne répond plus, accumule les diffusions sans borne, et coûte quatre fois plus cher pour une seule passerelle
 - [plateforme-8](fiches/plateforme.md) (#26468) : La sonde du traducteur reste verte environ 83 minutes sans traducteur, et c'est elle qui valide une promotion en production
-- [relations-communautes-liens-5](fiches/relations-communautes-liens.md) (#26473) : Un lien limité en nombre d'invités simultanés finit fermé pour tout le monde : la place d'un invité retiré, banni ou révoqué n'est jamais rendue
-- [relations-communautes-liens-6](fiches/relations-communautes-liens.md) (#26473) : Inviter quelqu'un dans un groupe de 5 000 membres lit les 5 000 fiches pour en vérifier une seule, et prend 10 à 13 s
 - [services-medias-complet-3](fiches/services-medias-complet.md) (#26457) : « Supprimer pour moi » sur plusieurs messages joint tous les membres de la conversation pour chaque message : 0,9 à 1,5 seconde de base
 
 Une fiche par constat : `index-des-fiches.md`. Chaque fiche donne la preuve, les étapes, le code avant et après, le test qui doit échouer d'abord, et pourquoi la solution est meilleure.
