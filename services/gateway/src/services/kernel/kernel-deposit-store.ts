@@ -195,7 +195,7 @@ export async function commitSessionItem(prisma: KernelPrisma, item: KernelItem, 
   if (!(await partsPresent(item))) return refuse('missing-parts');
   await settledWrite(prisma, (tx) => tx.kernelItem.updateMany({
     where: { id: item.id, vaultId: item.vaultId, epoch: item.epoch, state: 'PENDING', wrappedDek: item.wrappedDek, AND: [unset('depositKeyId')] },
-    data: { state: 'COMMITTED', committedAt: now },
+    data: { state: 'COMMITTED', committedAt: now, depositTokenHash: null },
   }));
   const kept = await prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId } });
   if (!kept) return refuse('not-found');

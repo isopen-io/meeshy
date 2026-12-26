@@ -222,6 +222,16 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(await w.items()).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
   });
 
+  it('des éléments gardés qui portent encore une attente remplissent le quota, et se rendent quand on les redemande', async () => {
+    const w = await world();
+    const full = KERNEL_VAULT_QUOTA.bytes / GIB;
+    await settled(w, full - 1, { cipherSize: GIB, depositTokenHash: awaitingHash('sans-suite', Date.now() - 60_000) });
+    await w.prisma.kernelItem.create({ data: { vaultId: w.vaultId, clientItemId: 'un', category: 'IMAGE', storageKey: 'un', encryptedManifest: 'AAAA', wrappedDek: sealedKey('d'), cipherSize: GIB, partCount: 1, epoch: EPOCH, state: 'COMMITTED', depositTokenHash: awaitingHash('sans-suite') } });
+    expect(await w.withCode('POST', '/kernel/items', itemBody('de-plus'))).toMatchObject({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+    expect(await w.withCode('POST', '/kernel/items', itemBody('un'))).toMatchObject({ status: 200, data: { state: 'COMMITTED' } });
+    expect(await w.items()).toHaveLength(full);
+  });
+
   it('des tailles mêlées : ce qui tient encore après les refus est gardé', async () => {
     const w = await world();
     await settled(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { cipherSize: GIB });

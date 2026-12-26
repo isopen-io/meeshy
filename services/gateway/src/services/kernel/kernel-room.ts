@@ -32,13 +32,14 @@ export type KernelRoom = {
 
 // ── L'attente ────────────────────────────────────────────────────────────────
 
-const WAITING = { depositTokenHash: { startsWith: 'attente:' } };
-const AWAITING = WAITING.depositTokenHash.startsWith;
+const AWAITING = 'attente:';
+/** Une ligne gardée n'attend plus rien, quoi que porte son empreinte : une passerelle d'avant l'attente l'a validée sans l'effacer. */
+const WAITING = { state: 'PENDING', depositTokenHash: { startsWith: AWAITING } };
 
 /** `hash` : l'empreinte du jeton que la ligne portera, ou son identifiant. `since` : le début de l'attente. */
 export const awaitingHash = (hash: string, since = Date.now()): string => `${AWAITING}${since}:${hash}`;
-type Waiter = Pick<KernelItem, 'depositTokenHash'>;
-export const isAwaitingRoom = ({ depositTokenHash }: Waiter): boolean => Boolean(depositTokenHash?.startsWith(AWAITING));
+type Waiter = Pick<KernelItem, 'state' | 'depositTokenHash'>;
+export const isAwaitingRoom = ({ state, depositTokenHash }: Waiter): boolean => state === 'PENDING' && Boolean(depositTokenHash?.startsWith(AWAITING));
 
 /** Une ligne s'admet dans ce délai, ou plus jamais : une décision prend trois secondes, sa transaction cinq au plus. */
 const DECIDED_WITHIN_MS = 10_000;
@@ -50,7 +51,7 @@ export const isAbandonedWait = (item: Waiter): boolean =>
   isAwaitingRoom(item) && !(Date.now() - Number(item.depositTokenHash!.slice(AWAITING.length).split(':')[0]) < DECIDED_WITHIN_MS);
 
 const ADMITTED = { OR: [unset('depositTokenHash'), { NOT: WAITING }] };
-const stillWaiting = () => ({ depositTokenHash: { startsWith: AWAITING, gte: `${AWAITING}${Date.now() - COUNTED_FOR_MS}` } });
+const stillWaiting = () => ({ ...WAITING, depositTokenHash: { startsWith: AWAITING, gte: `${AWAITING}${Date.now() - COUNTED_FOR_MS}` } });
 /** Ce qui prend une place : l'admis, et l'attente que quelqu'un peut encore décider. */
 const counted = () => ({ OR: [...ADMITTED.OR, stillWaiting()] });
 
@@ -162,6 +163,6 @@ export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenH
  * même sceau a pu le renouveler, et redemandera.
  */
 export async function withdrawItem(prisma: KernelPrisma, item: Pick<KernelItem, 'id' | 'storageKey' | 'partCount'>, removeFiles: (keys: readonly string[]) => Promise<void>): Promise<void> {
-  const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, state: 'PENDING', ...WAITING } }));
+  const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, ...WAITING } }));
   if (withdrawn === 1) await removeFiles(kernelPartKeys(item));
 }

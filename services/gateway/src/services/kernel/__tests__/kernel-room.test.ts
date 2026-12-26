@@ -32,7 +32,7 @@ describe('la place', () => {
     const asked = [14, 11, 13, 12].map((n) => h.awaiting(n));
     expect(await Promise.all(asked.map(h.admit))).toEqual([false, true, false, true]);
     expect(h.left()).toEqual([1, 2, 3, 11, 12]);
-    expect(h.prisma.kernelItem.rows.some((row: { depositTokenHash: string | null }) => isAwaitingRoom(row))).toBe(false);
+    expect(h.prisma.kernelItem.rows.some((row) => isAwaitingRoom(row as never))).toBe(false);
     expect(h.removed.sort()).toEqual(['k13/0', 'k14/0']);
   });
 
@@ -114,6 +114,16 @@ describe('la place', () => {
     expect(await h.admit(first)).toBe(true);
     await expect(h.decide(h.awaiting(9))).rejects.toBe(FULL);
     expect(h.left()).toEqual([1]);
+  });
+
+  it.each([['depuis longtemps', 20_000], ['à l’instant', 0]])('un élément gardé tient sa place, une seule, même s’il porte encore une attente écrite %s', async (_when, ageMs) => {
+    const h = harness({ items: 2 });
+    const kept = h.awaiting(1, 1, ageMs);
+    h.prisma.kernelItem.rows.find(({ id }) => id === kept.id)!.state = 'COMMITTED';
+    const asked = [h.awaiting(5), h.awaiting(9)];
+    expect(await Promise.all(asked.map(h.admit))).toEqual([true, false]);
+    await expect(requireRoom(h.prisma as never, [h.room], 1)).rejects.toBe(FULL);
+    expect(h.left()).toEqual([1, 5]);
   });
 
   describe('une attente qui dure : la demande qui l’a écrite s’est arrêtée', () => {
