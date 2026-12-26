@@ -182,7 +182,7 @@ export class MessageReadStatusService {
   /**
    * Batched variant for multiple participants in the same conversation.
    *
-   * Fires on the hottest path — `_updateUnreadCounts` calls this on EVERY `message:new`
+   * Fires on the hottest path — `syncConversationListOnNewMessage` calls this on EVERY `message:new`
    * for every recipient. Thin orchestrator around the ONE shared calculation
    * (`computeUnreadCounts`, `./unreadCountsCore` — #7199): this method's only job is to
    * batch-load what is specific to ITS axis — cursors + personal hiding keyed by

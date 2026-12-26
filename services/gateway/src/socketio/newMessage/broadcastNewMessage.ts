@@ -178,7 +178,8 @@ export async function broadcastNewMessage(deps: NewMessageBroadcastDeps, broadca
   };
   const readFirst = message.replyTo || carriesForwardSource(payload) ? readParticipants() : undefined;
   const { quote, peerPayload, offlineSigned, liveAudience } = await emitLive(deps, broadcast, payload, await readFirst);
-  const participants = await (readFirst ?? readParticipants());
+  // Lus une fois ; une seconde seulement si la première lecture est tombée.
+  const participants = (await readFirst) ?? (await readParticipants());
 
   await confined('offline queue', () =>
     enqueueNewMessageForOffline(deps, { conversationId, message, payload: peerPayload, participants, offlineSigned, liveAudience }));

@@ -1211,7 +1211,7 @@ export class MessageHandler {
       // modérateur qui supprime le message d'un autre est, lui, un destinataire
       // à rafraîchir. C'est exactement le contrat de l'unité partagée avec les
       // trois transports d'envoi.
-      await this._updateUnreadCounts(message.senderId, message.conversationId, undefined, message.id);
+      await this._updateUnreadCounts(message.senderId, message.conversationId, message.id);
 
       // Skip the DELETER, not the author. A moderator/admin may delete another
       // user's message (`message.senderId` is the author's participant id, not
@@ -1495,36 +1495,21 @@ export class MessageHandler {
   }
 
   /**
-   * Met à jour les unread counts pour tous les participants.
+   * Redemande les pastilles d'une conversation après le RETRAIT d'un message (`about`) : qui l'avait masqué ne le
+   * comptait pas, et ne reçoit rien. Un nouveau message passe, lui, par `syncConversationListOnNewMessage`.
    *
-   * Délègue à `emitUnreadCountsToRecipients` — l'unité partagée par les TROIS
-   * transports d'envoi (WS ici, REST/ZMQ via `MeeshySocketIOManager`, lien de
-   * partage via `broadcastLinkMessage`). L'implémentation vivait ici, dans un
-   * `private`, donc inatteignable par les routes de lien qui contournent cette
-   * classe : leur badge ne bougeait jamais.
-   *
-   * `preloadedParticipants` est transmis tel quel — `broadcastNewMessage` a déjà
-   * chargé cette liste pour la file hors ligne, et un second aller-retour sur le
-   * chemin le plus chaud du service n'est pas acceptable.
-   *
-   * Ne prend que le `senderId` — la seule chose que l'unité lise du message.
-   * Exiger un `Message` complet obligeait les appelants qui n'en ont qu'une
-   * projection (la SUPPRESSION lit un `select` étroit) à mentir par cast.
+   * Ne prend que le `senderId`, la seule chose que l'unité partagée lise du message : la suppression n'en a qu'une
+   * projection étroite.
    */
-  private async _updateUnreadCounts(
-    senderId: string,
-    conversationId: string,
-    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[],
-    about?: string
-  ): Promise<void> {
+  private async _updateUnreadCounts(senderId: string, conversationId: string, about: string): Promise<void> {
     await emitUnreadCountsToRecipients({
       io: this.io,
       prisma: this.prisma,
       readStatusService: this.readStatusService,
       bridgeService: this.bridgeService,
       conversationId,
-      senderId, about,
-      participants: preloadedParticipants,
+      senderId,
+      about,
       onError: (error) => handlerLogger.warn('unread count update failed', { error }),
     });
   }

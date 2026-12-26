@@ -128,6 +128,8 @@ export async function syncConversationListOnNewMessage(
     conversationId,
     senderId: message.senderId,
     participants,
+    // La liste préparée écarte déjà ceux pour qui le message est masqué ; la requête de secours doit le redemander.
+    about: participants === undefined ? message.id : undefined,
     onError: (error) => logger.warn('unread count update failed', { error }),
   });
 }

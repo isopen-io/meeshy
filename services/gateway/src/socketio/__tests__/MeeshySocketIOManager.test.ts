@@ -6627,11 +6627,11 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._broadcastNewMessage(msg, '507f1f77bcf86cd799439140');
 
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.user('user-mentioned'));
-      expect(ioState.to).not.toHaveBeenCalledWith(ROOMS.user('sender-mention'));
-      expect(ioState.toEmit).toHaveBeenCalledWith(
-        SERVER_EVENTS.MENTION_CREATED,
-        expect.objectContaining({ mentionedUserId: 'user-mentioned' })
-      );
+      // `message:new` atteint légitimement l'auteur : c'est la mention, elle seule, qui ne le vise pas.
+      const named = (ioState.toEmit.mock.calls as any[])
+        .filter(([event]) => event === SERVER_EVENTS.MENTION_CREATED)
+        .map(([, mention]) => mention.mentionedUserId);
+      expect(named).toEqual(['user-mentioned']);
     });
   });
 

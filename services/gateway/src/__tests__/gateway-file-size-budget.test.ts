@@ -228,7 +228,7 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'services/MessageReadStatusService.ts': 2163,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
-  'socketio/handlers/MessageHandler.ts': 1650,
+  'socketio/handlers/MessageHandler.ts': 1635,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,
