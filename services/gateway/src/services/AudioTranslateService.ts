@@ -221,7 +221,7 @@ export class AudioTranslateService extends EventEmitter {
       });
 
       // Send via ZMQ
-      this.zmqClient.sendVoiceAPIRequest(request).catch((error) => {
+      this.zmqClient.sendVoiceAPIRequest(request, { retryEnabled: false, timeoutMs: timeout }).catch((error) => {
         clearTimeout(timeoutHandle);
         this.pendingRequests.delete(request.taskId);
         reject(new AudioTranslateError(`Failed to send request: ${error.message}`, 'SEND_FAILED'));

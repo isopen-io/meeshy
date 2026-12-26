@@ -3,7 +3,7 @@
  * `server`/`hybrid` servent son clair aux membres, jamais du chiffré présenté
  * comme du texte.
  *
- * `_saveTranslationToDatabase` range les traductions chiffrées au repos
+ * `MessageTranslationStore` range les traductions chiffrées au repos
  * (`isEncrypted: true`, base64 dans `text`). `transformTranslationsToArray`
  * les servait telles quelles en `translatedContent`, et `/sync` ne lisait même
  * pas le chiffré du message : la bulle d'un client rattrapé se vidait.

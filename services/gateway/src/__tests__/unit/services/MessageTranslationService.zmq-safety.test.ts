@@ -57,8 +57,10 @@ jest.mock('@meeshy/shared/types/attachment-audio', () => ({
 
 // Import AFTER jest.mock calls
 import { MessageTranslationService } from '../../../services/message-translation/MessageTranslationService';
+import { messageFound } from '../../helpers/messageTranslationWrites';
 
 const createMockPrisma = () => ({
+  $runCommandRaw: jest.fn(async () => messageFound()) as MockFn,
   conversation: {
     findFirst: jest.fn() as MockFn,
     findUnique: jest.fn() as MockFn,
@@ -224,8 +226,7 @@ describe('MessageTranslationService — _safeZmqHandler error isolation', () => 
   // -------------------------------------------------------------------------
 
   it('should still deliver translationReady when handler succeeds', done => {
-    mockPrisma.messageTranslation.upsert.mockResolvedValue({ id: 'trans-safe-1' });
-    mockPrisma.message.findFirst.mockResolvedValue({ id: 'safe-msg-3', senderId: null });
+    mockPrisma.message.findUnique.mockResolvedValue({ id: 'safe-msg-3', deletedAt: null });
 
     translationService.on('translationReady', () => done());
 

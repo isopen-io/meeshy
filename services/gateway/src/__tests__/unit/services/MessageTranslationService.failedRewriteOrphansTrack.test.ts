@@ -161,10 +161,6 @@ jest.mock('../../../services/message-translation/EncryptionHelper', () => ({
       encryptionAuthTag: 'tag-1'
     }),
     decryptTranslation: (jest.fn() as MockFn).mockResolvedValue('decrypted-text'),
-    shouldEncryptTranslation: (jest.fn() as MockFn).mockResolvedValue({
-      shouldEncrypt: false,
-      conversationId: null
-    })
   }))
 }));
 

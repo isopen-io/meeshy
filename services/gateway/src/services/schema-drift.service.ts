@@ -1,6 +1,7 @@
 import { Prisma } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { guardedInterval } from '../utils/guarded-timer';
+import { runOncePerPeriod, type PeriodMarkStore } from '../utils/run-once-per-period';
 
 /**
  * Sonde de DÉRIVE DE TYPAGE — « aucune ligne ne porte un type que le schéma ne déclare pas ».
@@ -440,36 +441,49 @@ function journaliser(rapport: RapportDeTypage, journal: JournalDeSonde): void {
 }
 
 /** Douze heures : assez rare pour ne rien coûter, assez fréquent pour qu'une mine ne dorme pas six mois. */
-const PERIODE_PAR_DEFAUT_MS = 12 * 60 * 60 * 1000;
+const PERIODE_SECONDES = 12 * 60 * 60;
+/** La sonde regarde souvent si la période est passée ; la première passe évite le pic de reconnexion. */
+const REGARD_MS = 5 * 60 * 1000;
+const MARQUE = 'schema-drift:last-run';
 
 export type SondeDeTypage = { arreter(): void };
 
 /**
- * Démarre la sonde : une passe au démarrage, puis à intervalle régulier.
+ * Démarre la sonde : une passe toutes les 12 h, la première cinq minutes après
+ * le démarrage si aucune n'a eu lieu dans les 12 h (#26468). Elle lit toutes les
+ * collections : la rejouer à chaque déploiement relisait la base entière au
+ * moment où tous les clients se reconnectent.
  *
- * La passe de démarrage n'est PAS derrière une garde de premier boot. Le dépôt
- * a déjà payé ce piège avec `ensurePostGeoIndex`, restée sous
- * `shouldInitialize()` et donc jamais exécutée en production jusqu'à ce que
- * `/posts/nearby` rende 500. Un contrôle rétroactif sur une base qui contient
- * déjà des données est, par définition, incompatible avec une porte « base
- * vide ».
+ * Elle n'est PAS derrière une garde de premier boot. Le dépôt a déjà payé ce
+ * piège avec `ensurePostGeoIndex`, restée sous `shouldInitialize()` et donc
+ * jamais exécutée en production jusqu'à ce que `/posts/nearby` rende 500. Un
+ * contrôle rétroactif sur une base qui contient déjà des données est, par
+ * définition, incompatible avec une porte « base vide ».
  *
  * `unref()` : la sonde ne doit jamais retenir le processus au moment de
  * l'arrêt.
  */
 export function demarrerSondeDeTypage(
   prisma: ExecuteurMongo,
-  options: OptionsDeSonde & { readonly periodeMs?: number } = {},
+  options: OptionsDeSonde & { readonly cache: PeriodMarkStore },
 ): SondeDeTypage {
   const journal = options.journal ?? journalParDefaut;
-  const periodeMs = options.periodeMs ?? PERIODE_PAR_DEFAUT_MS;
-  const passe = (): void => {
-    void sonderLeTypage(prisma, options).catch((erreur: unknown) =>
-      journal.error('[SchemaDrift] la sonde de typage a ÉCHOUÉ — la base n\'est plus surveillée', erreur),
-    );
+  const passe = async (): Promise<void> => {
+    try {
+      await runOncePerPeriod({
+        store: options.cache,
+        key: MARQUE,
+        periodSeconds: PERIODE_SECONDES,
+        run: async () => {
+          await sonderLeTypage(prisma, options);
+          return true;
+        },
+      });
+    } catch (erreur) {
+      journal.error('[SchemaDrift] la sonde de typage a ÉCHOUÉ — la base n\'est plus surveillée', erreur);
+    }
   };
-  passe();
-  const minuterie = guardedInterval({ name: 'schema-drift-probe', everyMs: periodeMs, logger: journal, run: passe });
+  const minuterie = guardedInterval({ name: 'schema-drift-probe', everyMs: REGARD_MS, logger: journal, run: passe });
   minuterie.unref?.();
   return { arreter: () => clearInterval(minuterie) };
 }

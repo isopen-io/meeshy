@@ -14,7 +14,7 @@
  *    — translator muet, timeout épuisé, circuit ouvert — la traduction correcte
  *    est perdue définitivement, alors qu'aucun des quatre transports d'édition
  *    n'a besoin de cette suppression : ils écrivent tous `translations: null`
- *    dans l'écriture du contenu elle-même, et `_saveTranslationToDatabase`
+ *    dans l'écriture du contenu elle-même, et `MessageTranslationStore`
  *    remplace la clé de langue quoi qu'il arrive.
  *
  * Le fake Prisma est STATEFUL : les deux défauts sont des problèmes d'ORDRE
@@ -50,6 +50,7 @@ jest.mock('@meeshy/shared/types/attachment-audio', () => ({
 }));
 
 import { MessageTranslationService } from '../../../services/message-translation/MessageTranslationService';
+import { messageFound, translationsWrittenBy } from '../../helpers/messageTranslationWrites';
 
 const MSG_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439022';
@@ -84,6 +85,10 @@ function buildStatefulPrisma(initialTranslations: Translations) {
           return { ...row };
         })
       },
+      $runCommandRaw: mockFn(async (command: unknown) => {
+        row.translations = { ...row.translations, ...(translationsWrittenBy(command) as Translations) };
+        return messageFound(row.senderId);
+      }),
       conversation: {
         findUnique: mockFn(async () => ({ autoTranslateEnabled: true }))
       },
@@ -232,6 +237,7 @@ describe('Une retraduction ne détruit pas la traduction qu\'elle prétend rempl
     } as any);
 
     expect(prisma.client.message.update).not.toHaveBeenCalled();
+    expect(prisma.client.$runCommandRaw).not.toHaveBeenCalled();
   });
 
   it('remplace bien la traduction quand le résultat, lui, arrive', async () => {

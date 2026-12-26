@@ -107,4 +107,44 @@ describe('ZmqTranslationClient.healthCheck — le ping qui échoue', () => {
   it('et rend true quand le ping passe', async () => {
     await expect(client.healthCheck()).resolves.toBe(true);
   });
+
+  describe('un ping envoyé n’est pas une réponse (#26468)', () => {
+    /** Le contrôle de santé de Docker : une sonde toutes les 5 s. */
+    const probeFor = async (ms: number): Promise<boolean> => {
+      let verdict = await client.healthCheck();
+      for (let elapsed = 0; elapsed < ms; elapsed += 5_000) {
+        await jest.advanceTimersByTimeAsync(5_000);
+        verdict = await client.healthCheck();
+      }
+      return verdict;
+    };
+    const translatorAnswersOnce = async (): Promise<void> => {
+      (mockSubSocket.receive as jest.Mock).mockResolvedValueOnce([Buffer.from(JSON.stringify({ type: 'pong', timestamp: Date.now() }))]);
+      await jest.advanceTimersByTimeAsync(200);
+    };
+
+    it('sans aucune réponse, il est down au bout de 60 s, et le reste quand le socket est recréé', async () => {
+      await expect(probeFor(50_000)).resolves.toBe(true);
+      await expect(probeFor(15_000)).resolves.toBe(false);
+      await expect(probeFor(300_000)).resolves.toBe(false);
+      expect((mockSubSocket.connect as jest.Mock).mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('une réponse le rend up aussitôt, puis son silence le rend down de nouveau', async () => {
+      await expect(probeFor(100_000)).resolves.toBe(false);
+
+      await translatorAnswersOnce();
+
+      await expect(client.healthCheck()).resolves.toBe(true);
+      await expect(probeFor(100_000)).resolves.toBe(false);
+    });
+
+    it('personne ne sondait : le client interroge le traducteur de lui-même, et la première sonde dit vrai', async () => {
+      await jest.advanceTimersByTimeAsync(3_600_000);
+      await expect(client.healthCheck()).resolves.toBe(false);
+
+      await translatorAnswersOnce();
+      await expect(client.healthCheck()).resolves.toBe(true);
+    });
+  });
 });
