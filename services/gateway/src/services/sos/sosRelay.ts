@@ -30,6 +30,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf } from '../battery/batteryAccess';
 import { answeredBy, claimed, dueOnRequest, dueOnSweep, owedTo, withoutOwed, type OwedAlert } from '../relations/alertResend';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import { sosAudience, type SosDb } from './sosAccess';
 import { activeSosEmitters, amongActiveSos, clearSos, readSos, readSosToEnd, storeSos, withSosLock, type SosCache, type StoredSos } from './sosStore';
 
@@ -67,14 +68,6 @@ const failureMessage = (error: unknown): string => (error instanceof Error ? err
 const succeeded = (outcome: PromiseSettledResult<boolean> | undefined): boolean => outcome?.status === 'fulfilled' && outcome.value;
 const iso = (deps: SosRelayDeps): string => new Date(deps.now()).toISOString();
 const nowDate = (deps: SosRelayDeps): Date => new Date(deps.now());
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'épisode est déjà rangé */
-  }
-};
 
 const roomOf = (deps: SosRelayDeps, userId: string) => deps.io?.to(ROOMS.user(userId));
 const emitStarted = (deps: SosRelayDeps, readerId: string, data: SosStartedEventData): void => safely(() => roomOf(deps, readerId)?.emit(SERVER_EVENTS.SOS_STARTED, data));

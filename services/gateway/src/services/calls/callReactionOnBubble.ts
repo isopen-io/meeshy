@@ -5,7 +5,7 @@ import { broadcastReactionMutation, type ReactionMutationManager } from '../../s
 import { reactionUpdateEventBestEffort } from '../../socketio/reactionUpdateEventBestEffort.js';
 import type { ActivityPrisma } from '../../socketio/emitConversationActivityUpdate';
 import { isEndToEndMode } from '../conversations/encryptionRegime';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { participantKeyWhere } from '../../socketio/departed-member-participant-where';
 import { logger } from '../../utils/logger';
 
