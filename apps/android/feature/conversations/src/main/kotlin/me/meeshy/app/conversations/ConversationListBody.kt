@@ -59,6 +59,7 @@ internal fun ConversationListBody(
     messageSearch: ListMessageSearchState = ListMessageSearchState.Idle,
     onOpenMessage: (ListMessageHit) -> Unit = {},
     suggestionBand: (@Composable () -> Unit)? = null,
+    now: () -> Long = System::currentTimeMillis,
 ) {
     val signals by viewModel.rowSignals.collectAsStateWithLifecycle()
     MeeshyRefreshableBox(
@@ -79,7 +80,7 @@ internal fun ConversationListBody(
         val expandedSections = drag.collapsedExpanded ?: baseExpanded
         val haptics = rememberMeeshyHaptics()
         ConversationDragAutoScroll(drag, listState)
-        val nowMillis by rememberMinuteClock()
+        val nowMillis by rememberMinuteClock(now)
         val tailHeight = LIST_TAIL_HEIGHT
         val stickerSkin = rememberLentilleListSkin()
         val placementSpec = rememberBumpPlacementSpec(state.conversations.map { it.id }, listState)
