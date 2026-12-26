@@ -9,6 +9,7 @@ struct ConversationWriteTurns {
     struct Turn: Equatable, Sendable {
         fileprivate let field: String
         fileprivate let number: Int
+        fileprivate let session: Int
     }
 
     private struct Line {
@@ -21,12 +22,14 @@ struct ConversationWriteTurns {
 
     private var lines: [String: Line] = [:]
     private var lastNumber = 0
+    private var session = 0
 
     mutating func take(_ field: String) -> Turn {
         lastNumber += 1
-        lines[field, default: Line()].latest = lastNumber
-        lines[field]?.holders += 1
-        return Turn(field: field, number: lastNumber)
+        let turn = Turn(field: "\(session)|\(field)", number: lastNumber, session: session)
+        lines[turn.field, default: Line()].latest = turn.number
+        lines[turn.field]?.holders += 1
+        return turn
     }
 
     /// Le champ est libre : ce tour l'occupe. Sinon il attend (`wait`).
@@ -55,8 +58,15 @@ struct ConversationWriteTurns {
         lines[turn.field]?.latest == turn.number
     }
 
-    /// Déconnexion : ce qui attendait encore ne part pas sous le compte suivant.
+    /// La réponse d'un envoi parti avant la déconnexion n'est pas pour le compte suivant.
+    func isOfThisSession(_ turn: Turn) -> Bool {
+        turn.session == session
+    }
+
+    /// Déconnexion : ce qui attendait encore ne part pas sous le compte suivant, qui n'attend pas non plus ce qui est
+    /// parti : ses gestes prennent des lignes neuves.
     mutating func overtakeAll() {
+        session += 1
         lastNumber += 1
         for field in lines.keys { lines[field]?.latest = lastNumber }
     }
