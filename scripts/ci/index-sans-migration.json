@@ -242,7 +242,6 @@
   "PreKey(expiresAt)",
   "PreKey(isUsed)",
   "PreKey(signalEnrollmentId, preKeyId)",
-  "ProfileAddress(userId, position)",
   "PushToken(isActive, failedAttempts)",
   "PushToken(platform, type)",
   "PushToken(token)",

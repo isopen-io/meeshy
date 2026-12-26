@@ -108,10 +108,10 @@ function toPartialMap(found: readonly Pair[], asked: readonly Pair[]): PartialCo
   const askedKeys = new Set(asked.map(pairKey));
   return found
     .filter((pair) => askedKeys.has(pairKey(pair)))
-    .reduce((map, pair) => {
-      const current = map.get(pair.userId) ?? new Set<string>();
-      return new Map(map).set(pair.userId, new Set([...current, pair.conversationId]));
-    }, new Map<string, ReadonlySet<string>>());
+    .reduce(
+      (map, { userId, conversationId }) => map.set(userId, (map.get(userId) ?? new Set<string>()).add(conversationId)),
+      new Map<string, Set<string>>(),
+    );
 }
 
 /**
