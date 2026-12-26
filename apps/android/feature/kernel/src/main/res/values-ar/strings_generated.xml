@@ -73,7 +73,7 @@
     <string name="kernel_home_recents">الأحدث</string>
     <string name="kernel_home_settings">الإعدادات</string>
     <string name="kernel_intro_adding_body">اضغط مطوّلًا على صورة أو فيديو أو صوت أو ملف، ثم اختر «%1$s».</string>
-    <string name="kernel_intro_adding_body_messages">اضغط مطوّلًا على رسالة أو وسائط أو ملف، ثم اختر «%1$s».</string>
+    <string name="kernel_intro_adding_body_messages">رسالة أو ملف: ضغط مطوّل. منشور أو مجتمع: القائمة. ثم «%1$s».</string>
     <string name="kernel_intro_adding_title">ضع فيه ما تريد الاحتفاظ به</string>
     <string name="kernel_intro_defense_body">عند كل مرحلة من الأخطاء يتوقف مؤقتًا. بعد %1$d أخطاء متتالية، يُمحى كل شيء.</string>
     <string name="kernel_intro_defense_body_mail">عند كل مرحلة من الأخطاء يتوقف مؤقتًا وتصلك رسالة تنبيه بالبريد. بعد %1$d أخطاء متتالية، يُمحى كل شيء.</string>

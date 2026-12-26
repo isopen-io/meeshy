@@ -73,7 +73,7 @@
     <string name="kernel_home_recents">Recentes</string>
     <string name="kernel_home_settings">Ajustes</string>
     <string name="kernel_intro_adding_body">Toque e segure uma foto, um vídeo, um som ou um arquivo e escolha “%1$s”.</string>
-    <string name="kernel_intro_adding_body_messages">Toque e segure uma mensagem, uma mídia ou um arquivo e escolha “%1$s”.</string>
+    <string name="kernel_intro_adding_body_messages">Mensagem ou arquivo: toque e segure. Publicação, comunidade: menu. Depois “%1$s”.</string>
     <string name="kernel_intro_adding_title">Guarde nele o que quiser manter</string>
     <string name="kernel_intro_defense_body">A cada nível de erros, ele pausa. Após %1$d erros seguidos, tudo é apagado.</string>
     <string name="kernel_intro_defense_body_mail">A cada nível de erros, ele pausa e um e-mail avisa você. Após %1$d erros seguidos, tudo é apagado.</string>

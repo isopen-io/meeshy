@@ -73,7 +73,7 @@
     <string name="kernel_home_recents">Recientes</string>
     <string name="kernel_home_settings">Ajustes</string>
     <string name="kernel_intro_adding_body">Mantén pulsada una foto, un vídeo, un sonido o un archivo y elige «%1$s».</string>
-    <string name="kernel_intro_adding_body_messages">Mantén pulsado un mensaje, un contenido multimedia o un archivo y elige «%1$s».</string>
+    <string name="kernel_intro_adding_body_messages">Mensaje o archivo: mantén pulsado. Publicación, comunidad: menú. Luego «%1$s».</string>
     <string name="kernel_intro_adding_title">Guarda en él lo que quieras conservar</string>
     <string name="kernel_intro_defense_body">En cada nivel de errores se pone en pausa. Tras %1$d errores seguidos, todo se borra.</string>
     <string name="kernel_intro_defense_body_mail">En cada nivel de errores se pone en pausa y un correo te avisa. Tras %1$d errores seguidos, todo se borra.</string>

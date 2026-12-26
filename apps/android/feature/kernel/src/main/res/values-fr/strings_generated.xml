@@ -73,7 +73,7 @@
     <string name="kernel_home_recents">Récents</string>
     <string name="kernel_home_settings">Réglages</string>
     <string name="kernel_intro_adding_body">Appui long sur une photo, une vidéo, un son ou un fichier, puis « %1$s ».</string>
-    <string name="kernel_intro_adding_body_messages">Appui long sur un message, un média ou un fichier, puis « %1$s ».</string>
+    <string name="kernel_intro_adding_body_messages">Message ou fichier : appui long. Publication, communauté : menu. Puis « %1$s ».</string>
     <string name="kernel_intro_adding_title">Ranges-y ce que tu veux garder</string>
     <string name="kernel_intro_defense_body">À chaque palier d\'erreurs, pause. À %1$d erreurs de suite, tout est effacé.</string>
     <string name="kernel_intro_defense_body_mail">Chaque palier d\'erreurs : pause et mail d\'alerte. À %1$d erreurs, tout s\'efface.</string>

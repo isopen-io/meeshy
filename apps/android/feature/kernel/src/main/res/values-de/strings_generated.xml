@@ -73,7 +73,7 @@
     <string name="kernel_home_recents">Zuletzt</string>
     <string name="kernel_home_settings">Einstellungen</string>
     <string name="kernel_intro_adding_body">Halte ein Foto, Video, Audio oder eine Datei gedrückt und wähle dann „%1$s“.</string>
-    <string name="kernel_intro_adding_body_messages">Halte eine Nachricht, ein Medium oder eine Datei gedrückt und wähle „%1$s“.</string>
+    <string name="kernel_intro_adding_body_messages">Nachricht oder Datei: gedrückt halten. Beitrag, Community: Menü. Dann „%1$s“.</string>
     <string name="kernel_intro_adding_title">Leg hinein, was du behalten willst</string>
     <string name="kernel_intro_defense_body">Bei jeder Fehlerstufe pausiert es. Nach %1$d Fehlern in Folge wird alles gelöscht.</string>
     <string name="kernel_intro_defense_body_mail">Bei jeder Fehlerstufe pausiert es, und eine E-Mail warnt dich. Nach %1$d Fehlern in Folge wird alles gelöscht.</string>

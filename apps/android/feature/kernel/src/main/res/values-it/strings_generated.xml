@@ -73,7 +73,7 @@
     <string name="kernel_home_recents">Recenti</string>
     <string name="kernel_home_settings">Impostazioni</string>
     <string name="kernel_intro_adding_body">Tieni premuta una foto, un video, un audio o un file, poi scegli «%1$s».</string>
-    <string name="kernel_intro_adding_body_messages">Tieni premuto un messaggio, un contenuto multimediale o un file, poi scegli «%1$s».</string>
+    <string name="kernel_intro_adding_body_messages">Messaggio o file: tieni premuto. Post, community: menu. Poi «%1$s».</string>
     <string name="kernel_intro_adding_title">Mettici ciò che vuoi conservare</string>
     <string name="kernel_intro_defense_body">A ogni soglia di errori va in pausa. Dopo %1$d errori di fila, tutto viene cancellato.</string>
     <string name="kernel_intro_defense_body_mail">A ogni soglia di errori va in pausa e una mail ti avvisa. Dopo %1$d errori di fila, tutto viene cancellato.</string>
