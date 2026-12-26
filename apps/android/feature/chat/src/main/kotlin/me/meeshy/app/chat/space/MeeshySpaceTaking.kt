@@ -63,6 +63,10 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
         private set
     var isChoosing by mutableStateOf(false)
         private set
+
+    /** Avance à chaque « Annuler » : une copie demandée avant n'appartient plus à la sélection. */
+    var round = 0
+        private set
     private var isClosed = false
     private val copies = MeeshySpaceCopies(discard)
 
@@ -72,9 +76,9 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
         isChoosing = true
     }
 
-    /** Une copie arrivée. Un média déjà choisi, ou un écran déjà fermé, ne la gardent pas. */
-    fun take(piece: MeeshySpacePiece) {
-        if (isClosed || rank(piece.key) != null) return copies.leave(piece.item)
+    /** Une copie arrivée, demandée au [asked]. Un média déjà choisi, une sélection annulée ou un écran fermé ne la gardent pas. */
+    fun take(piece: MeeshySpacePiece, asked: Int = round) {
+        if (isClosed || asked != round || rank(piece.key) != null) return copies.leave(piece.item)
         pieces = pieces + piece
         isChoosing = true
     }
@@ -87,6 +91,7 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
 
     fun cancel() {
         val gone = pieces
+        round++
         pieces = emptyList()
         isChoosing = false
         gone.forEach { copies.leave(it.item) }

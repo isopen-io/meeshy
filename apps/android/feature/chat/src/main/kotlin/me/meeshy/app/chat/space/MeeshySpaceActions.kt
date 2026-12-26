@@ -13,7 +13,7 @@ import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.composer.ShareableFile
 import me.meeshy.ui.component.viewer.isAlreadyInPhone
 
-/** Un toucher : un média choisi se retire ; sinon sa copie se prépare et rejoint la sélection. Un échec se dit ([onFailed]). */
+/** Un toucher : un média choisi se retire ; sinon sa copie se prépare et rejoint la sélection. Un échec se dit ([onFailed]), sauf une fois annulé. */
 internal suspend fun MeeshySpaceTaking.toggle(
     file: ShareableFile,
     files: ComposerFilesState,
@@ -22,11 +22,15 @@ internal suspend fun MeeshySpaceTaking.toggle(
 ) {
     if (rank(file.sourceKey) != null) return remove(file.sourceKey)
     val scene = if (file.isPublished) MeeshySpaceScene.of(file.attachmentId, files.scenes?.shown.orEmpty()) else null
+    val asked = round
     val copy = files.copy(file) ?: return
-    // Une copie arrivée ne se perd pas quand l'écran se ferme : elle rejoint la sélection, qui l'efface si elle est close.
+    // Une copie arrivée ne se perd pas quand l'écran se ferme : elle rejoint la sélection, qui l'efface si elle est close ou annulée.
     withContext(NonCancellable) {
         val item = (copy as? ComposerFileCopy.Ready)?.let { adopt(it.file, file, cacheDir) }
-        if (item == null) onFailed(file) else take(MeeshySpacePiece(file, item, scene))
+        when {
+            item != null -> take(MeeshySpacePiece(file, item, scene), asked)
+            asked == round -> onFailed(file)
+        }
     }
 }
 

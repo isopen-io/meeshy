@@ -104,6 +104,35 @@ class MeeshySpaceActionsTest {
     }
 
     @Test
+    fun `annuler pendant une copie ne rouvre pas la sélection quand elle arrive`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        source.answer = { gate.await(); ComposerFileCopy.Ready(prepared(it.attachmentId)) }
+        val touched = launch { taking.toggle(photo("plage"), files, cache) { failed += it.name } }
+        yield()
+        taking.cancel()
+        gate.complete(Unit)
+        touched.join()
+        assertThat(taking.pieces).isEmpty()
+        assertThat(taking.isChoosing).isFalse()
+        assertThat(copies()).isEmpty()
+
+        touch(photo("plage"))
+        assertThat(taking.rank("attachment:plage")).isEqualTo(1)
+    }
+
+    @Test
+    fun `une copie annulée qui échoue ne se dit plus`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        source.answer = { gate.await(); ComposerFileCopy.Unreachable }
+        val touched = launch { taking.toggle(photo("plage"), files, cache) { failed += it.name } }
+        yield()
+        taking.cancel()
+        gate.complete(Unit)
+        touched.join()
+        assertThat(failed).isEmpty()
+    }
+
+    @Test
     fun `garder remet chaque copie avec son auteur et sa date, et la prête jusqu'à la fin de la lecture`() {
         touch(photo("plage"))
         touch(photo("note", at = 0L))
