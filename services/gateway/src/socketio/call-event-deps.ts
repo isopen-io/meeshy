@@ -9,6 +9,8 @@ import type { CallEndedEvent, CallSignalEvent } from '@meeshy/shared/types/video
 import type { CallAlreadyEndedError, CallService } from '../services/CallService';
 import type { NotificationService } from '../services/notifications/NotificationService';
 import type { PushNotificationService } from '../services/PushNotificationService';
+import type { NoticingCallCaptureJournal } from '../services/calls/callActionNotice';
+import type { CallRecordingService } from '../services/calls/callRecording';
 import type { SocketRateLimiter } from '../utils/socket-rate-limiter';
 import type { CallSocketAuth } from './call-client-reports';
 import type { CallDeviceHolders } from './call-device-holders';
@@ -51,6 +53,8 @@ export type CallEventDeps = {
   readonly rateLimiter: SocketRateLimiter;
   readonly callHolders: CallDeviceHolders;
   readonly callInvitations: CallInvitationLifecycle;
+  readonly callRecording: CallRecordingService;
+  readonly captureJournal: NoticingCallCaptureJournal;
   readonly peerReconnection: PeerReconnectionAnnouncer;
   readonly signalReplay: CallSignalReplay;
   readonly bufferedOffers: ReadonlyMap<string, { readonly signal: CallSignalEvent; readonly bufferedAt: number }>;
@@ -71,6 +75,7 @@ export type CallEventDeps = {
   readonly refreshSignalSession: (callId: string) => ReturnType<CallService['getCallSession']>;
   readonly invalidateSignalSession: (callId: string) => void;
   readonly bufferOffer: (callId: string, signal: CallSignalEvent) => void;
+  readonly bufferedOfferFor: (callId: string, userId: string, participantId: string | null) => CallSignalEvent | null;
   /** Vide TOUTES les places de l'appel ; pour un seul départ, `clearBufferedOfferFor`. */
   readonly clearBufferedOffer: (callId: string) => void;
   readonly clearBufferedOfferFor: (callId: string, ...participantIdentities: readonly (string | null | undefined)[]) => void;
@@ -81,6 +86,7 @@ export type CallEventDeps = {
   readonly broadcastCallEnded: (io: SocketIOServer, callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void>;
   readonly absorbAlreadyEndedLeave: (io: SocketIOServer, callId: string, error: CallAlreadyEndedError) => Promise<void>;
   readonly recoverDeparture: (io: SocketIOServer, socket: Socket, departure: FailedDeparture) => Promise<void>;
+  readonly cancelDisconnectGrace: (callId: string, userId: string) => void;
   readonly armDisconnectGrace: (opts: DisconnectGrace, delayMs: number) => void;
   readonly refreshLateCallSummary: (callId: string) => Promise<void>;
 };

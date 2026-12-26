@@ -154,12 +154,12 @@ const appelsDeDomaineDans = (
   importes: ReadonlySet<string>
 ): ReadonlyArray<{ readonly appel: string; readonly ligne: number }> => {
   const trouves = new Map<string, number>();
-  /** `this.x.y(`, et les deux RÉCEPTEURS d'infrastructure nommés — `socket` et `io` —
+  /** `this.x.y(` (`deps.x.y(` dans un module sorti du gestionnaire), et les deux RÉCEPTEURS d'infrastructure nommés — `socket` et `io` —
    *  dont les appels traversent l'adaptateur Socket.IO et peuvent donc lever. Ils ne sont
    *  ni du `this` ni un import, et c'est le témoin « aucune déclaration ne survit à
    *  l'appel qu'elle décrit » qui a trouvé l'oubli : `socket.join` était DÉCLARÉ et
    *  INVISIBLE. */
-  for (const match of tranche.matchAll(/\b(this|socket|io)((?:\.[A-Za-z_][\w]*)+)\(/g)) {
+  for (const match of tranche.matchAll(/\b(this|deps|socket|io)((?:\.[A-Za-z_][\w]*)+)\(/g)) {
     const appel = `${match[1] ?? ''}${match[2] ?? ''}`;
     if (!trouves.has(appel)) trouves.set(appel, ligneDe(source, decalage + (match.index ?? 0)));
   }
@@ -183,15 +183,16 @@ const appelsInterditsDans = (tranche: string, decalage: number, source: string):
   });
 
 /**
- * Le gestionnaire `call:join`, coupé à `this.callService.joinCall(` — l'appel qui ÉCRIT —
+ * Le gestionnaire `call:join` (`call-join-event.ts`), coupé à `deps.callService.joinCall(` — l'appel qui ÉCRIT —
  * et borné par le DERNIER accusé POSITIF, après lequel il n'y a plus de refus à servir
  * (#25742 : l'appareil qui cède est acquitté plus tôt, les refus continuent après lui).
  */
 export const refusDuGestionnaireDeJointure = (fichier: string): RefusDeJointure => {
   const source = readFileSync(fichier, 'utf8');
-  const handler = decoupe(source, 'socket.on(CALL_EVENTS.JOIN,', 'registerCallLeaveEvents(');
   const decalage = source.indexOf('socket.on(CALL_EVENTS.JOIN,');
-  const ecriture = handler.indexOf('this.callService.joinCall(');
+  if (decalage < 0) throw new Error('gestionnaire de call:join introuvable');
+  const handler = source.slice(decalage);
+  const ecriture = handler.indexOf('deps.callService.joinCall(');
   if (ecriture < 0) throw new Error('appel à joinCall introuvable dans le gestionnaire');
   const succes = handler.lastIndexOf('ack?.({ success: true');
   if (succes < 0) throw new Error('accusé positif introuvable dans le gestionnaire');
