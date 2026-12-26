@@ -91,6 +91,43 @@ describe('le jeton rendu à la demande la plus récente reste le sien', () => {
     expect((await other.commit(id, depositToken)).data).toEqual({ id, state: 'DEPOSITED' });
   });
 
+  it('l’autre prend la suite puis échoue : la première va au bout', async () => {
+    const w = await kernelWorld();
+    const other = await w.otherGateway();
+    const { kernelItem, kernelVault } = w.prisma;
+    const { updateMany, findFirst } = kernelItem;
+    const { findUnique } = kernelVault;
+    let second: ReturnType<typeof other.start> | undefined;
+    const taken = new Promise<void>((resolve) => {
+      whileItWaits(w, async () => {
+        // L'autre passerelle reprend l'attente, puis reste sur sa relecture du coffre jusqu'à ce que la base lui manque.
+        let fail!: () => void;
+        const missing = new Promise<never>((_, reject) => { fail = () => reject(new Error('base injoignable')); });
+        kernelItem.updateMany = async (args: unknown) => {
+          kernelItem.updateMany = updateMany;
+          const swapped = await updateMany(args);
+          kernelVault.findUnique = () => { kernelVault.findUnique = findUnique; return missing; };
+          resolve();
+          return swapped;
+        };
+        second = other.start('un');
+        await taken;
+        beforeNextWrite(w, kernelItem, 'updateMany', async () => {
+          kernelItem.findFirst = async (args: unknown) => {
+            kernelItem.findFirst = findFirst;
+            fail();
+            await second;
+            return findFirst(args);
+          };
+        });
+      });
+    });
+    const { status, data } = await w.start('un');
+    expect((await second!).status).toBe(500);
+    expect(status).toBe(200);
+    expect((await w.part(data.id, data.depositToken)).status).toBe(200);
+  });
+
   it('déjà gardé par l’autre : la première le dit', async () => {
     const w = await kernelWorld();
     const other = await w.otherGateway();

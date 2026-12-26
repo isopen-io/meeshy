@@ -123,7 +123,9 @@ describe('la place', () => {
       const h = harness({ items: 1 });
       h.awaiting(1, 1, 20 * SECOND);
       await expect(requireRoom(h.prisma as never, [h.room], 1)).resolves.toBeUndefined();
-      expect(await h.admit(h.awaiting(9))).toBe(true);
+      const asked = [h.awaiting(5), h.awaiting(9)];
+      expect(await Promise.all(asked.map(h.admit))).toEqual([true, false]);
+      expect(h.left()).toEqual([1, 5]);
     });
 
     it('elle ne s’admet plus : elle se retire, et l’appelant redemande', async () => {
