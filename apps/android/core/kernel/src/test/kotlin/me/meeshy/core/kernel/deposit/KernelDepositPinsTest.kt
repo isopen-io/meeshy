@@ -6,6 +6,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.model.security.SecureStore
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -116,15 +117,108 @@ class KernelDepositPinsTest {
         assertThat(KernelDepositPins(store).of("moi").read()).isEqualTo(KernelDepositPin())
     }
 
-    @Test
-    fun `une ecriture refusee par l'appareil ne laisse pas l'ancienne epingle servir au prochain lancement`() {
-        KernelDepositPins(store).pin("moi", "IMAGE")
-        val refusing = object : me.meeshy.sdk.model.security.SecureStore by store {
-            override fun put(key: String, value: String, account: String?): Boolean = false
+    // L'appareil refuse d'écrire
+
+    /** Il rend encore ce qu'il tient ; il n'écrit plus tant que [refuses] tient. */
+    private class Refusing(private val inner: SecureStore) : SecureStore by inner {
+        var refuses = true
+        var asked = 0
+        override fun put(key: String, value: String, account: String?): Boolean {
+            asked++
+            return !refuses && inner.put(key, value, account)
         }
+    }
 
-        KernelDepositPins(refusing).pin("moi", "IMAGE", key = "autre")
+    private val sealed = KernelDepositMemory(seal = "s", requiresCode = false, version = 2)
 
+    /** Une épingle écrite, avec une clé, un réglage qui dispense du code et un retrait dû ; puis l'appareil qui refuse. */
+    private fun written(): Refusing {
+        KernelDepositPins(store).of("moi").update { it.pinning(vault, mapOf("IMAGE" to "k")).copy(setting = sealed).owing(first) }
+        return Refusing(store)
+    }
+
+    private val first = KernelOwedWithdrawal("client-1", "message-1")
+    private val second = KernelOwedWithdrawal("client-2", "message-2")
+
+    @Test
+    fun `une epingle que l'appareil refuse perd ses cles, exige le code et garde chaque retrait du`() {
+        val pins = KernelDepositPins(written())
+
+        pins.of("moi").update { it.owing(second) }
+
+        val held = pins.of("moi").read()
+        assertThat(held.keys).isEmpty()
+        assertThat(held.vaultId).isNull()
+        assertThat(held.setting).isEqualTo(sealed.copy(requiresCode = true))
+        assertThat(held.withdrawals).containsExactly(first, second)
+        assertThat(pins.of("elle").read()).isEqualTo(KernelDepositPin())
+    }
+
+    @Test
+    fun `l'epingle refusee s'ecrit des que l'appareil accepte, et le prochain lancement ne lit plus l'ancienne`() {
+        val device = written()
+        val pins = KernelDepositPins(device)
+        pins.of("moi").update { it.owing(second) }
+        assertThat(KernelDepositPins(store).of("moi").read().keys).isNotEmpty()
+
+        device.refuses = false
+        val held = pins.of("moi").read()
+
+        assertThat(held.keys).isEmpty()
+        assertThat(KernelDepositPins(store).of("moi").read()).isEqualTo(held)
+        val writes = device.asked
+        pins.of("moi").read()
+        assertThat(device.asked).isEqualTo(writes)
+    }
+
+    @Test
+    fun `une epingle ecrite apres un refus est celle qui compte`() {
+        val device = written()
+        val pins = KernelDepositPins(device)
+        pins.of("moi").update { it.owing(second) }
+
+        device.refuses = false
+        pins.of("moi").update { it.pinning(vault, mapOf("IMAGE" to "k2")).copy(setting = sealed) }
+
+        val held = pins.of("moi").read()
+        assertThat(held.keys).containsExactly("IMAGE", "k2")
+        assertThat(held.setting.requiresCode).isFalse()
+        assertThat(KernelDepositPins(store).of("moi").read()).isEqualTo(held)
+    }
+
+    @Test
+    fun `une cle epinglee pendant le refus ne sert pas`() {
+        val pins = KernelDepositPins(written())
+        pins.of("moi").update { it.owing(second) }
+
+        pins.of("moi").update { it.pinning(vault, mapOf("VIDEO" to "k")).copy(setting = sealed) }
+
+        assertThat(pins.of("moi").read().keys).isEmpty()
+        assertThat(pins.of("moi").read().setting.requiresCode).isTrue()
+    }
+
+    @Test
+    fun `un retrait que l'appareil tient encore ne s'oublie pas`() {
+        val pins = KernelDepositPins(written())
+
+        pins.of("moi").update { it.settled(first.clientItemId) }
+
+        assertThat(pins.of("moi").read().withdrawals).containsExactly(first)
+    }
+
+    @Test
+    fun `se deconnecter efface aussi l'epingle refusee, et rien ne s'en ecrit plus`() {
+        val device = written()
+        val pins = KernelDepositPins(device)
+        val late = pins.of("moi")
+        late.update { it.owing(second) }
+
+        pins.forget("moi")
+        device.refuses = false
+        late.read()
+
+        assertThat(late.read()).isEqualTo(KernelDepositPin())
+        assertThat(pins.of("moi").read()).isEqualTo(KernelDepositPin())
         assertThat(KernelDepositPins(store).of("moi").read()).isEqualTo(KernelDepositPin())
     }
 }

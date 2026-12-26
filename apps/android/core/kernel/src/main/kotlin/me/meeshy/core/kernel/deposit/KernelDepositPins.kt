@@ -32,21 +32,34 @@ public class KernelDepositPins(private val store: SecureStore) {
         }
     }
 
+    /**
+     * [pin] fait foi. Quand l'appareil refuse de l'écrire, ce n'est plus l'ancienne qui vaut, mais une stricte : aucune clé, le
+     * code exigé, tous les retraits dus. Elle ne vit alors qu'en mémoire, et chaque lecture retente de l'écrire.
+     */
     private class AccountPins(private val store: SecureStore, private val account: String) : KernelDepositPinStore {
-        private var pin = store.get(KEY, account)
+        /** Ce que l'appareil tient. */
+        private var written = store.get(KEY, account)
             ?.let { stored -> runCatching { json.decodeFromString<KernelDepositPin>(stored) }.getOrNull() }
             ?: KernelDepositPin()
+        private var pin = written
         private var forgotten = false
 
         @Synchronized
-        override fun read(): KernelDepositPin = pin
+        override fun read(): KernelDepositPin {
+            if (!forgotten && pin != written) save(pin)
+            return pin
+        }
 
         @Synchronized
         override fun update(change: (KernelDepositPin) -> KernelDepositPin) {
-            val next = change(pin)
-            if (forgotten || next == pin) return
-            pin = next
-            if (!store.put(KEY, json.encodeToString(next), account)) store.remove(KEY, account)
+            val next = change(read())
+            if (!forgotten && next != pin) save(next)
+        }
+
+        private fun save(next: KernelDepositPin) {
+            val isWritten = store.put(KEY, json.encodeToString(next), account)
+            if (isWritten) written = next
+            pin = if (isWritten) next else next.unwritten(held = written)
         }
 
         @Synchronized

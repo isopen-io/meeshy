@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.deposit.KernelCodeReason
 import me.meeshy.core.kernel.deposit.KernelDepositBox
 import me.meeshy.core.kernel.deposit.KernelDepositDecision
 import me.meeshy.core.kernel.deposit.KernelDepositKeyScope
@@ -40,6 +41,8 @@ import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelStateEvent
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.model.security.SecureStore
 import org.junit.After
 import org.junit.Test
 
@@ -594,6 +597,26 @@ class KernelDepositFlowTest {
         gateway.statusGate?.complete(Unit)
         reading.join()
         assertThat(pins.of("me").read().keys).hasSize(1)
+    }
+
+    /** L'appareil refuse d'écrire : l'ancienne épingle ne sert plus, même sous un état récent, et rien ne se relit pour le savoir. */
+    @Test
+    fun `une epingle que l'appareil refuse d'ecrire mene au code`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        var refuses = false
+        val memory = InMemorySecureStore()
+        val pins = KernelDepositPins(object : SecureStore by memory {
+            override fun put(key: String, value: String, account: String?) = !refuses && memory.put(key, value, account)
+        })
+        pins.of("me").update { KernelDepositPin(VAULT, 1, mapOf("IMAGE" to KernelBase64Url.encode(image))) }
+        val router = KernelDepositRouter(gateway, pins, FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
+        assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Deposit::class.java)
+
+        refuses = true
+        pins.of("me").update { it.copy(setting = it.setting.copy(version = 2)) }
+
+        assertThat(router.decide("me", lot)).isEqualTo(KernelDepositDecision.Code(KernelCodeReason.CODE_REQUIRED))
+        assertThat(gateway.statuses.get()).isEqualTo(1)
     }
 
     @Test

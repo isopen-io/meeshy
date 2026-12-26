@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.deposit.KernelDepositCandidate
 import me.meeshy.core.kernel.deposit.KernelDepositKey
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.deposit.KernelDepositVault
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelDepositPair
@@ -15,6 +16,7 @@ import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.FOLDERS
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.OWN
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.POST_KEY
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.founded
+import me.meeshy.sdk.model.security.InMemorySecureStore
 import org.junit.Test
 
 /** À chaque ouverture, chaque dossier ouvert a sa clé de dépôt, prouvée puis épinglée (#25158, § 3 et 4). */
@@ -52,6 +54,20 @@ class KernelDepositProvisioningTest {
         assertThat(device.pinned).isEqualTo(FOLDERS)
         vault.leave().join()
         assertThat(device.pinned).isEqualTo(FOLDERS)
+    }
+
+    /** Ce que l'appareil refuse d'écrire ne vaut pas : le code se demande, aucune paire ne part, et le Kernel s'ouvre quand même. */
+    @Test
+    fun `une epingle que l'appareil refuse d'ecrire demande le code et ne pose aucune cle`() = runTest {
+        val gateway = founded(this)
+        val device = KernelDepositDevice(this, gateway, KernelDepositPins(InMemorySecureStore(failWrites = true)).of("moi"))
+
+        val vault = device.opened()
+
+        assertThat(vault.isOpen).isTrue()
+        assertThat(vault.deposits.requiresCode).isTrue()
+        assertThat(device.pinned).isEmpty()
+        assertThat(gateway.tape).doesNotContain(POST_KEY)
     }
 
     @Test

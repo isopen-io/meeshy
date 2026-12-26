@@ -34,6 +34,15 @@ public data class KernelDepositPin(
     /** Durcir n'attend aucune preuve : au pire, on tape le code. */
     public fun requiringCode(): KernelDepositPin = copy(setting = setting.copy(requiresCode = true))
 
+    /**
+     * Ce qui fait foi quand l'appareil a refusé d'écrire cette épingle : aucune clé, le code exigé, et chaque retrait dû, ceux
+     * qu'il tient encore ([held]) compris. En refaire un ne coûte rien ; en oublier un laisserait un message supprimé dans le Kernel.
+     */
+    internal fun unwritten(held: KernelDepositPin): KernelDepositPin {
+        val owed = held.withdrawals.filter { kept -> withdrawals.none { it.clientItemId == kept.clientItemId } }
+        return withoutKeys().requiringCode().copy(withdrawals = owed + withdrawals)
+    }
+
     /** Un état RELU : les clés d'un autre coffre s'effacent, et « code exigé » se retient. */
     public fun after(status: KernelStatus): KernelDepositPin {
         val current = status.takeIf { it.state == KernelStatus.State.ACTIVE }?.vaultId?.let { id -> status.epoch?.let { KernelDepositVault.of(id, it) } }
