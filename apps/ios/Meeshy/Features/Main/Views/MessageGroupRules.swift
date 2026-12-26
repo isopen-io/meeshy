@@ -30,11 +30,14 @@ enum MessageGroupRules {
     /// Les messages de la suite qui contient celui-ci, dans l'ordre du fil ; vide quand il n'y est plus (#26427).
     static func suite(around messageId: String, in messages: [MeeshyMessage]) -> [String] {
         guard let index = messages.firstIndex(where: { $0.id == messageId }) else { return [] }
-        let candidates = messages.map { MessageRowGrouping.candidate(of: $0) }
+        let opensASuite = { (position: Int) -> Bool in
+            position == 0 || MessageDayGrouping.isGroupHead(
+                previous: MessageRowGrouping.candidate(of: messages[position - 1]), current: MessageRowGrouping.candidate(of: messages[position]))
+        }
         var lower = index
-        while lower > 0, !MessageDayGrouping.isGroupHead(previous: candidates[lower - 1], current: candidates[lower]) { lower -= 1 }
+        while !opensASuite(lower) { lower -= 1 }
         var upper = index
-        while upper + 1 < messages.count, !MessageDayGrouping.isGroupHead(previous: candidates[upper], current: candidates[upper + 1]) { upper += 1 }
+        while upper + 1 < messages.count, !opensASuite(upper + 1) { upper += 1 }
         return messages[lower...upper].map(\.id)
     }
 
