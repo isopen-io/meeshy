@@ -989,6 +989,153 @@
      "text": "不行"
     }
    ]
+  },
+  {
+   "_label": "un écho à quatre mots connus sur cinq (80 %) est refusé : le seuil est atteint",
+   "input": {
+    "candidates": [
+     {
+      "stance": "positive",
+      "text": "On se voit au parc"
+     },
+     {
+      "stance": "neutral",
+      "text": "Avec qui ?"
+     },
+     {
+      "stance": "negative",
+      "text": "Pas demain, désolé"
+     }
+    ],
+    "replyLanguage": "fr",
+    "incomingText": "On se voit demain matin au café ?",
+    "floor": [
+     {
+      "stance": "positive",
+      "text": "Avec plaisir !"
+     },
+     {
+      "stance": "neutral",
+      "text": "Quand ?"
+     },
+     {
+      "stance": "negative",
+      "text": "Je ne peux pas 😕"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "stance": "neutral",
+     "text": "Avec qui ?"
+    },
+    {
+     "stance": "negative",
+     "text": "Pas demain, désolé"
+    },
+    {
+     "stance": "positive",
+     "text": "Avec plaisir !"
+    }
+   ]
+  },
+  {
+   "_label": "trois mots connus sur quatre (75 %) ne font pas un écho",
+   "input": {
+    "candidates": [
+     {
+      "stance": "positive",
+      "text": "On se voit après"
+     },
+     {
+      "stance": "neutral",
+      "text": "Avec qui ?"
+     },
+     {
+      "stance": "negative",
+      "text": "Pas demain, désolé"
+     }
+    ],
+    "replyLanguage": "fr",
+    "incomingText": "On se voit demain matin au café ?",
+    "floor": [
+     {
+      "stance": "positive",
+      "text": "Avec plaisir !"
+     },
+     {
+      "stance": "neutral",
+      "text": "Quand ?"
+     },
+     {
+      "stance": "negative",
+      "text": "Je ne peux pas 😕"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "stance": "positive",
+     "text": "On se voit après"
+    },
+    {
+     "stance": "neutral",
+     "text": "Avec qui ?"
+    },
+    {
+     "stance": "negative",
+     "text": "Pas demain, désolé"
+    }
+   ]
+  },
+  {
+   "_label": "sous quatre mots, une reprise partielle n'est pas un écho",
+   "input": {
+    "candidates": [
+     {
+      "stance": "positive",
+      "text": "On se voit !"
+     },
+     {
+      "stance": "neutral",
+      "text": "Avec qui ?"
+     },
+     {
+      "stance": "negative",
+      "text": "Pas demain, désolé"
+     }
+    ],
+    "replyLanguage": "fr",
+    "incomingText": "On se voit demain matin au café ?",
+    "floor": [
+     {
+      "stance": "positive",
+      "text": "Avec plaisir !"
+     },
+     {
+      "stance": "neutral",
+      "text": "Quand ?"
+     },
+     {
+      "stance": "negative",
+      "text": "Je ne peux pas 😕"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "stance": "positive",
+     "text": "On se voit !"
+    },
+    {
+     "stance": "neutral",
+     "text": "Avec qui ?"
+    },
+    {
+     "stance": "negative",
+     "text": "Pas demain, désolé"
+    }
+   ]
   }
  ]
 }

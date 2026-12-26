@@ -68,21 +68,33 @@ export const suggestedReplyLanguageName = (language: string): string => {
   return SUGGESTED_REPLY_LANGUAGE_NAMES[base] ?? `the language with code "${base}"`;
 };
 
-export const suggestedRepliesInstructions = (replyLanguage: string): string =>
-  SUGGESTED_REPLIES_INSTRUCTIONS_TEMPLATE.replace('{LANGUAGE}', suggestedReplyLanguageName(replyLanguage)).replace(
-    '{WORDS}',
-    String(SUGGESTED_REPLY_LIMITS.replyWords),
+type SuggestedRepliesTemplateValues = Readonly<Partial<Record<'LANGUAGE' | 'WORDS' | 'CONVERSATION', string>>>;
+
+/**
+ * Remplit un gabarit en UNE passe littérale : la valeur insérée n'est jamais relue, ni comme
+ * motif de remplacement (`$'`, `$&`, `$$`), ni comme marque (`{LANGUAGE}` écrit dans un message).
+ */
+const fillSuggestedRepliesTemplate = (template: string, values: SuggestedRepliesTemplateValues): string =>
+  template.replace(
+    /\{(LANGUAGE|WORDS|CONVERSATION)\}/g,
+    (mark, key: keyof SuggestedRepliesTemplateValues) => values[key] ?? mark,
   );
+
+export const suggestedRepliesInstructions = (replyLanguage: string): string =>
+  fillSuggestedRepliesTemplate(SUGGESTED_REPLIES_INSTRUCTIONS_TEMPLATE, {
+    LANGUAGE: suggestedReplyLanguageName(replyLanguage),
+    WORDS: String(SUGGESTED_REPLY_LIMITS.replyWords),
+  });
 
 /** Une ligne par entrée ; un saut de ligne ou un délimiteur dans un texte ne ferme rien. */
 export const suggestedRepliesPrompt = (context: SuggestedReplyContext, replyLanguage: string): string => {
   const conversation = context.entries
     .map((entry) => `${entry.speaker}: ${entry.text.replace(/\s+/g, ' ').replace(/[<>]/g, ' ').trim()}`)
     .join('\n');
-  return SUGGESTED_REPLIES_PROMPT_TEMPLATE.replace('{CONVERSATION}', conversation).replace(
-    '{LANGUAGE}',
-    suggestedReplyLanguageName(replyLanguage),
-  );
+  return fillSuggestedRepliesTemplate(SUGGESTED_REPLIES_PROMPT_TEMPLATE, {
+    CONVERSATION: conversation,
+    LANGUAGE: suggestedReplyLanguageName(replyLanguage),
+  });
 };
 
 /** Le schéma de sortie, tel que le reçoivent l'API Prompt de Chrome et ML Kit. */

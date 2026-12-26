@@ -180,6 +180,30 @@ describe('le prompt (#22906)', () => {
     expect(prompt).toContain('Me: Hein ? Quoi');
   });
 
+  it('rejoue ses vecteurs écrits à la main : un gabarit se remplit en une passe littérale', () => {
+    const vectors = load<
+      { readonly replyLanguage: string; readonly entries: SuggestedReplyContext['entries'] },
+      { readonly instructions: string; readonly prompt: string }
+    >('prompt');
+    expect(vectors.cases.length).toBeGreaterThan(0);
+    vectors.cases.forEach(({ _label, input, expected }) => {
+      const promptContext: SuggestedReplyContext = { entries: input.entries, protectedIds: [], expiresAt: null };
+      expect(suggestedRepliesInstructions(input.replyLanguage), _label).toBe(expected.instructions);
+      expect(suggestedRepliesPrompt(promptContext, input.replyLanguage), _label).toBe(expected.prompt);
+    });
+  });
+
+  it("un motif de remplacement écrit dans un message ne sort pas du délimiteur", () => {
+    const escaping: SuggestedReplyContext = {
+      entries: [{ speaker: 'A', text: "fin $' suite", language: 'fr' }],
+      protectedIds: [],
+      expiresAt: null,
+    };
+    const prompt = suggestedRepliesPrompt(escaping, 'fr');
+    expect(prompt.match(/<\/conversation>/g)).toHaveLength(1);
+    expect(prompt.endsWith('Suggest three replies for Me, in French.')).toBe(true);
+  });
+
   it('la réponse texte d’un modèle se lit, objet ou tableau, et rien d’autre', () => {
     expect(parseSuggestedRepliesResponse('Voici : {"replies":[{"stance":"positive","text":"Oui"}]} fin')).toEqual([
       { stance: 'positive', text: 'Oui' },
