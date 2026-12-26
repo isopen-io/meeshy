@@ -22,8 +22,8 @@ extension Bundle {
         for bundle: Bundle,
         store: InterfaceLanguageProviding = AppGroupInterfaceLanguageStore()
     ) -> Bundle {
-        let app = containingApp(of: bundle)
-        return app === bundle ? bundle : shareCatalog(in: app, store: store)
+        guard bundle.bundleURL.pathExtension == "appex" else { return bundle }
+        return shareCatalog(in: containingApp(of: bundle), store: store)
     }
 
     nonisolated static func containingApp(of bundle: Bundle) -> Bundle {

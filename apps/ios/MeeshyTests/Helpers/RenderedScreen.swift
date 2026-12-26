@@ -311,12 +311,14 @@ final class RenderedScreen {
     }
 
     /// Touche un bouton d'une barre de navigation. UIKit le pose, et il ne s'active pas par `accessibilityActivate()` : VoiceOver y
-    /// simule un toucher. Ici, l'action que la barre tient se joue. `false` : aucun bouton actif de ce nom avant `borne`.
+    /// simule un toucher. Ici, l'action que la barre tient se joue, une fois l'écran posé : UIKit ignore un renvoi demandé pendant une
+    /// présentation. `false` : aucun bouton actif de ce nom avant `borne`.
     @discardableResult
     func pressBarButton(labeled libelle: String, borne: TimeInterval = 10) -> Bool {
         var toucher: (@MainActor () -> Bool)?
         _ = RenderedScreen.attendre(borne: borne) {
-            toucher = boutonDeBarre(libelle)
+            let bouge = RenderedScreen.controleurs(window?.rootViewController).contains { $0.isBeingPresented || $0.isBeingDismissed }
+            toucher = bouge ? nil : boutonDeBarre(libelle)
             return toucher != nil
         }
         return toucher?() ?? false
@@ -336,8 +338,12 @@ final class RenderedScreen {
             return { UIApplication.shared.sendAction(action, to: nomme.target, from: nomme, for: nil) }
         }
         let annonces = RenderedScreen.objets(racine).filter { $0.accessibilityLabel == libelle }
-        guard let controle = annonces.compactMap({ RenderedScreen.controle(portant: $0) }).first(where: { $0.isEnabled }) else { return nil }
-        return { controle.sendActions(for: [.touchUpInside, .primaryActionTriggered]); return true }
+        if let controle = annonces.compactMap({ RenderedScreen.controle(portant: $0) }).first(where: { $0.isEnabled }) {
+            return { controle.sendActions(for: [.touchUpInside, .primaryActionTriggered]); return true }
+        }
+        // Un bouton au style propre reste dessiné par SwiftUI : lui s'active par l'accessibilité.
+        guard let heberge = annonces.first(where: { !($0 is UIView) && !$0.accessibilityFrame.isEmpty }) else { return nil }
+        return { heberge.accessibilityActivate() }
     }
 
     private static func controleurs(_ depart: UIViewController?) -> [UIViewController] {
