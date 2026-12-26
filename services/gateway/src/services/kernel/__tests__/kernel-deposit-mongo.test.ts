@@ -13,6 +13,7 @@ import type { KernelOpaqueServer } from '../KernelOpaqueServer';
 import { kernelDepositGate } from '../kernel-deposit-gate';
 import { rollbackKernelDeposits } from '../kernel-deposit-rollback';
 import { KERNEL_VAULT_QUOTA } from '../kernel-quota';
+import { isAwaitingRoom } from '../kernel-room';
 import { EPOCH, SESSION, itemBody, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
 import { sealedKey } from './kernel-sealed-fixtures';
 
@@ -159,12 +160,24 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect((await w.addWithCode('par-le-code')).data.state).toBe('COMMITTED');
   });
 
-  it('60 petites déclarations ensemble : 20 en cours, les autres refusées', async () => {
+  it.each([60, 250])('%s petites déclarations ensemble : 20 en cours, les autres refusées, aucune ligne en attente', async (times) => {
     const w = await world();
-    const replies = await together((n) => w.start(`e${n}`), 60);
+    const replies = await together((n) => w.start(`e${n}`), times);
     expect(accepted(replies)).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
-    expect(await w.items()).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+    const rows = await w.items();
+    expect(rows).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+    expect(rows.filter((row) => isAwaitingRoom(row as never))).toEqual([]);
     for (const { status, code } of replies.filter((reply) => reply.status !== 200)) expect({ status, code }).toEqual({ status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED' });
+  });
+
+  it('250 ajouts d’un Gio ensemble avec le code : le quota exactement, aucune ligne en attente', async () => {
+    const w = await world();
+    const replies = await together((n) => w.withCode('POST', '/kernel/items', itemBody(`e${n}`, HEAVY)), 250);
+    expect(accepted(replies)).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
+    const rows = await w.items();
+    expect(rows).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
+    expect(rows.filter((row) => isAwaitingRoom(row as never))).toEqual([]);
+    for (const { status, code } of replies.filter((reply) => reply.status !== 200)) expect({ status, code }).toEqual({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
   });
 
   it('un lot de dépôts envoyés ensemble commence en entier', async () => {
@@ -210,11 +223,11 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(bytes).toBe(KERNEL_VAULT_QUOTA.bytes);
   });
 
-  it('une rafale de créations n’empêche jamais le propriétaire d’ouvrir', async () => {
+  it('120 créations à la fois, sans relâche, n’empêchent jamais le propriétaire d’ouvrir', async () => {
     const w = await world({ opaque: RIGHT_CODE });
     let bursting = true;
     let created = 0;
-    const burst = Array.from({ length: TOGETHER }, async (_, lane) => {
+    const burst = Array.from({ length: 120 }, async (_, lane) => {
       for (let n = 0; bursting; n += 1) {
         const { status, data } = await (lane % 2 ? w.start(`d${lane}-${n}`) : w.withCode('POST', '/kernel/items', itemBody(`c${lane}-${n}`)));
         if (status !== 200) continue;

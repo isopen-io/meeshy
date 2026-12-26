@@ -47,6 +47,7 @@ import { depositQuota, kernelSizeBucket } from './kernel-quota';
 import { admitItem, awaitingHash, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
+import { kernelTurns } from './kernel-turns';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 /** 0x05 : le type X25519 d'une clé publique sérialisée par libsignal. */
@@ -81,6 +82,7 @@ const requireNoCode = (vault: KernelVault): void => {
 export class KernelDepositService {
   private readonly prisma: KernelPrisma;
   private readonly now: () => Date;
+  private readonly turns = kernelTurns();
 
   constructor(private readonly options: Options) {
     this.prisma = options.prisma;
@@ -163,7 +165,7 @@ export class KernelDepositService {
       const wait = await this.options.budget.spendToken(userId);
       if (wait) throw overBudget(wait);
     };
-    return untilSettled(() => this.placeDeposit(userId, scopeOf(vault), body, spendToken));
+    return this.turns(vault.id, () => untilSettled(() => this.placeDeposit(userId, scopeOf(vault), body, spendToken)));
   }
 
   /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */

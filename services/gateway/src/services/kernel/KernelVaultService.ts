@@ -86,6 +86,7 @@ import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCode
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
 import { KernelServiceError, refusalOrRetry, type KernelError } from './kernel-errors';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
+import { kernelTurns } from './kernel-turns';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { KernelDepositGrant, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
 import type { KernelItem } from '@meeshy/shared/prisma/client';
@@ -255,6 +256,7 @@ export class KernelVaultService {
   readonly destroyAt: number;
   private readonly now: () => Date;
   private readonly depositsEnabled: () => boolean;
+  private readonly turns = kernelTurns();
 
   constructor(options: KernelVaultServiceOptions) {
     this.prisma = options.prisma;
@@ -928,7 +930,7 @@ export class KernelVaultService {
     const item = readSessionItem(input);
     const session = await this.requireCategoryAccess(userId, sessionToken, item.category);
     await requireFolderReady(this.prisma, session, item.category);
-    return createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys));
+    return this.turns(session.vaultId, () => createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys)));
   }
 
   async itemForWrite(userId: string, sessionToken: string | null, itemId: string) {
