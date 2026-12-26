@@ -85,7 +85,7 @@ struct BubbleBodyFooterLayout: Layout {
 
         let footer = subviews[1]
         let footerFloor = footer.sizeThatFits(.unspecified).width
-        let width = max(bodyProbe.width, footerFloor)
+        let width = Self.resolvedWidth(body: bodyProbe.width, footerFloor: footerFloor, proposed: proposal.width)
         // Re-measure the body subtree only when the footer floor widened the
         // bubble past the body's natural width. When `width == bodyProbe.width`
         // (the common case: a multi-word message already wider than its meta
@@ -98,6 +98,12 @@ struct BubbleBodyFooterLayout: Layout {
         }
         let footerHeight = footer.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
         return CGSize(width: width, height: bodyHeight + spacing + footerHeight)
+    }
+
+    /// Le pied élargit une bulle courte, jamais au-delà de la largeur offerte : en très grand texte sa ligne dépasse la
+    /// bulle, et le verbe de la marque se coupait au bord au lieu de passer à la ligne (#26430).
+    static func resolvedWidth(body: CGFloat, footerFloor: CGFloat, proposed: CGFloat?) -> CGFloat {
+        max(body, min(footerFloor, proposed ?? .infinity))
     }
 
     /// Body height to report for a resolved width, reusing the probe height when

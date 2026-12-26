@@ -92,6 +92,10 @@ struct StoryCommentRowView: View, Equatable {
         translationStoryId.map { TranslatableContent(comment: comment, in: .story(storyId: $0, commentId: comment.id)) }
     }
 
+    private var readingLanguage: String? {
+        (translatable.map { translation.version(of: $0) } ?? SpokenVersion(comment: comment)).language
+    }
+
     /// La version affichée quand ce n'est pas l'original — ce qu'« Imager » emporte.
     private var servedTranslation: String? {
         guard let translatable, translation.displayedLanguage(of: translatable) != nil else { return nil }
@@ -260,6 +264,7 @@ struct StoryCommentRowView: View, Equatable {
             usesRelativeFont: true,
             trackedLinks: comment.trackedLinkMap
         )
+            .spokenLanguage(readingLanguage)
             .tint(textColor)
             .lineLimit(Self.maxLines)
             .multilineTextAlignment(.leading)

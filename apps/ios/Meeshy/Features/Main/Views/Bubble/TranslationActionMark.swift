@@ -42,6 +42,12 @@ struct TranslationMarkReading: Equatable {
         }
     }
 
+    /// Le verbe tel qu'il se dit : celui de l'état, sinon celui de la bascule du kit.
+    @MainActor
+    func spokenVerb(locale: Locale) -> String {
+        verb ?? MeeshyTranslationMarkWords.toggle(mode: isShowingOriginal ? .original : .translated, locale: locale)
+    }
+
     private static func running(_ stage: TranslationRequest.Stage.Kind?, locale: Locale) -> String {
         switch stage {
         case .transcription: MeeshyTranslationMarkWords.transcribing(locale: locale)
@@ -82,6 +88,8 @@ struct TranslationActionMark: View {
                 density: .action, status: reading.status, statusInk: statusInk, tint: tint,
                 onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration, verb: reading.verb
             )
+            // Un toucher sans effet ne se présente pas comme un bouton (#26430) ; tenir reste une action nommée.
+            .accessibilityRemoveTraits(reading.tap == .nothing ? .isButton : [])
         }
     }
 

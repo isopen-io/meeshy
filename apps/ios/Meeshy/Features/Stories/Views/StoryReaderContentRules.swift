@@ -72,7 +72,7 @@ enum StoryReaderContentRules {
     // MARK: - Voice Caption
 
     /// - Parameter isRequested: la transcription ne s'affiche QUE sur demande, via le menu « … ».
-    static func voiceCaption(effects: StoryEffects?, isRequested: Bool, languageChain: [String]) -> String? {
+    static func voiceTranscription(effects: StoryEffects?, isRequested: Bool, languageChain: [String]) -> StoryVoiceTranscription? {
         // La transcription ne s'affiche QUE sur demande, via le menu « … »
         // (item 7a).
         guard isRequested else { return nil }
@@ -87,7 +87,7 @@ enum StoryReaderContentRules {
         // customDestination > deviceLocale, override d'exploration en tête),
         // puis la langue PARLÉE d'origine. Jamais une traduction arbitraire.
         return StoryAudioTranscript.resolve(effects: effects,
-                                            preferredLanguages: languageChain)?.content
+                                            preferredLanguages: languageChain)
     }
 
     /// La story porte-t-elle une transcription qu'on puisse afficher ?

@@ -118,6 +118,9 @@ struct ConversationRiverLayer: View {
             },
             // #11233 — le texte que la bulle du Fil AFFICHE (drapeau compris) :
             // « Copier », ouvert depuis la Rivière, copie ce qu'elle montre.
+            version: { message in
+                SpokenVersion(language: MessageExitTransport.displayedVersion(message, in: viewModel).language, originalLanguage: message.originalLanguage)
+            },
             text: { message in MessageExitTransport.displayedText(message, in: viewModel) }
         ))
     }

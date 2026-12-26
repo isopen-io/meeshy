@@ -43,6 +43,12 @@ extension AudioFullscreenPage {
                                  ? item.originalLanguage : selectedLanguage)
     }
 
+    /// La langue des segments affichés : celle de la piste choisie quand elle porte les siens, sinon la langue parlée.
+    private var transcriptLanguage: String? {
+        let chosen = translatedAudios.first { $0.targetLanguage.lowercased() == selectedLanguage.lowercased() && !$0.segments.isEmpty }
+        return chosen?.targetLanguage ?? transcription?.language ?? item.originalLanguage
+    }
+
     private var displaySegments: [TranscriptionDisplaySegment] {
         if selectedLanguage != SocialAudioTrack.originalSentinel,
            let audio = translatedAudios.first(where: { $0.targetLanguage.lowercased() == selectedLanguage.lowercased() }),
@@ -72,6 +78,7 @@ extension AudioFullscreenPage {
         // tick de lecture (#10568) : seule la portée relit le moteur.
         let segments = displaySegments
         let languageColor = currentLangColorHex
+        let language = transcriptLanguage
         if !segments.isEmpty {
             playback { snapshot, _ in
                 AudioFullscreenTranscript(
@@ -89,6 +96,7 @@ extension AudioFullscreenPage {
                     }
                 )
                 .equatable()
+                .spokenLanguage(language)
             }
         } else {
             transcriptionEmptyState

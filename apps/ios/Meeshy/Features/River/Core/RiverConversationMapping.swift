@@ -217,6 +217,7 @@ nonisolated enum RiverConversationMapping {
         messages: [MeeshyMessage],
         viewerId: String,
         text: (MeeshyMessage) -> String,
+        version: (MeeshyMessage) -> SpokenVersion = { _ in SpokenVersion() },
         time: (Date) -> String,
         presence: (MeeshyMessage) -> PresenceState? = { _ in nil },
         here: (MeeshyMessage) -> ConversationHere = { _ in .absent },
@@ -238,6 +239,7 @@ nonisolated enum RiverConversationMapping {
                 colorSeed: displayName(of: message),
                 timeString: resolvedTime,
                 text: displayedText(of: message, text: text),
+                version: spokenVersion(of: message, text: text, version: version),
                 layout: geometry.layout,
                 // #8283 — la face du média cité est élue par la règle PARTAGÉE
                 // des autres modes, qui refuse d'abord tout média protégé.
@@ -516,6 +518,14 @@ nonisolated enum RiverConversationMapping {
     @MainActor static func emojiFontSize(of message: MeeshyMessage, text: (MeeshyMessage) -> String) -> CGFloat? {
         guard !displayedText(of: message, text: text).isEmpty else { return nil }
         return BubbleContent.emojiOnlyResult(of: message).fontSize
+    }
+
+    /// Un avis, un émoji et un contenu voilé ne disent pas de langue.
+    @MainActor static func spokenVersion(
+        of message: MeeshyMessage, text: (MeeshyMessage) -> String, version: (MeeshyMessage) -> SpokenVersion
+    ) -> SpokenVersion {
+        let isSilent = message.messageSource == .system || message.protection().requiresVeil || emojiFontSize(of: message, text: text) != nil
+        return isSilent ? SpokenVersion() : version(message)
     }
 
     static func displayedText(of message: MeeshyMessage, text: (MeeshyMessage) -> String) -> String {

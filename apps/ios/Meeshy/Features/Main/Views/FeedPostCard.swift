@@ -203,12 +203,14 @@ struct FeedPostCard: View {
                     if !isLocationOnlyPost {
                         if isTextExpanded {
                             MessageTextRenderer.render(effectiveContent, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
+                                .spokenLanguage(readingLanguage)
                                 .lineLimit(nil)
                                 .tint(postLinkTint)
                                 .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
                                 .accessibilityAction { onTapPost?(post) }
                         } else {
                             MessageTextRenderer.render(truncation.text + (truncation.isTruncated ? "..." : ""), color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
+                                .spokenLanguage(readingLanguage)
                                 .lineLimit(nil)
                                 .tint(postLinkTint)
                                 .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
@@ -380,6 +382,7 @@ struct FeedPostCard: View {
                             FeedPostLocationMapCard(
                                 place: place,
                                 overlayText: effectiveContent.isEmpty ? nil : effectiveContent,
+                                overlayLanguage: readingLanguage,
                                 onOpen: { fullscreenPlace = BubbleFullscreenPlace(place: place) }
                             )
                         } else {

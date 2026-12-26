@@ -70,6 +70,7 @@ struct FeedPostLocationMapCard: View {
     /// Texte du post posé en overlay bas sur la carte (post « position
     /// seule ») — déjà résolu par le Prisme (`displayContent`/équivalent).
     let overlayText: String?
+    var overlayLanguage: String? = nil
     let onOpen: () -> Void
     var thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider()
 
@@ -137,6 +138,7 @@ struct FeedPostLocationMapCard: View {
         Text(text)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Color.white)
+            .spokenLanguage(overlayLanguage)
             .lineLimit(4)
             .multilineTextAlignment(.leading)
             .padding(.horizontal, MeeshySpacing.md)

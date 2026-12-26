@@ -208,13 +208,11 @@ extension BubbleContent {
         // #9617 — l'avis de capture se compose CHEZ LE LECTEUR (langue
         // d'interface, fuseau) ; son `content` n'est que le repli français.
         // #7759 — la ligne d'arrivées de Meeshy Global, de même.
-        let effective = Self.systemNoticeText(for: message)
-            ?? Self.resolveEffectiveContent(
-            message: message,
-            translations: translations,
-            preferredTranslation: preferredTranslation,
-            activeLangCode: activeLang
+        let notice = Self.systemNoticeText(for: message)
+        let served = Self.displayedVersion(
+            of: message, translations: translations, preferredTranslation: preferredTranslation, activeLangCode: activeLang
         )
+        let effective = notice ?? served.text
         // Emoji-only detection MUST analyze the original `message.content`,
         // not the post-translation `effective`. Translated text may add
         // words for an emoji-only original (or vice-versa); the visual
@@ -233,6 +231,8 @@ extension BubbleContent {
             isEmojiOnly: isEmojiOnly,
             emojiFontSize: emojiResult.fontSize
         ).choosingCardLanguage(activeDisplayLangCode)
+            .spoken(as: notice == nil && message.messageSource != .system
+                ? SpokenVersion(language: served.language, originalLanguage: message.originalLanguage) : SpokenVersion())
         self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
         // --- Traduction ---
         let action = Self.translationAction(of: message, offer: withholdsContent ? nil : translationOffer, languages: languages, chosen: chosen)
@@ -575,8 +575,15 @@ extension BubbleContent {
         preferredTranslation: MessageTranslation?,
         activeDisplayLangCode: String?
     ) -> String {
-        resolveEffectiveContent(
-            message: message,
+        displayedVersion(of: message, translations: translations, preferredTranslation: preferredTranslation,
+                         activeDisplayLangCode: activeDisplayLangCode).text
+    }
+
+    static func displayedVersion(
+        of message: Message, translations: [MessageTranslation], preferredTranslation: MessageTranslation?, activeDisplayLangCode: String?
+    ) -> (text: String, language: String) {
+        displayedVersion(
+            of: message,
             translations: translations,
             preferredTranslation: preferredTranslation,
             activeLangCode: activeLanguage(
@@ -593,23 +600,32 @@ extension BubbleContent {
         preferredTranslation: MessageTranslation?,
         activeLangCode: String
     ) -> String {
+        displayedVersion(of: message, translations: translations, preferredTranslation: preferredTranslation, activeLangCode: activeLangCode).text
+    }
+
+    /// Le texte affiché ET la langue dans laquelle il est écrit : une piste traduite sous une légende qui ne l'est pas
+    /// laisse le texte dans sa langue d'origine.
+    static func displayedVersion(
+        of message: Message, translations: [MessageTranslation], preferredTranslation: MessageTranslation?, activeLangCode: String
+    ) -> (text: String, language: String) {
+        let original = (text: message.content, language: message.originalLanguage)
         let active = activeLangCode.lowercased()
         if active == message.originalLanguage.lowercased() {
-            return message.content
+            return original
         }
         if let direct = translations.first(where: { $0.targetLanguage.lowercased() == active }) {
-            return direct.translatedContent
+            return (direct.translatedContent, direct.targetLanguage)
         }
         if let pref = preferredTranslation,
            pref.targetLanguage.lowercased() == active {
-            return pref.translatedContent
+            return (pref.translatedContent, pref.targetLanguage)
         }
         // Prisme rule #1 — no translation matches the active language, which means
         // the content is already in that language (or no translation exists for it):
         // return the ORIGINAL. Never fall back to the preferred-language translation,
         // which would show content in a language the user did not select.
         // Source: apps/ios/CLAUDE.md "Régles critiques du Prisme".
-        return message.content
+        return original
     }
 
     /// La version choisie, si le message l'a : l'original, ou une langue servie. Une langue encore attendue ne change rien

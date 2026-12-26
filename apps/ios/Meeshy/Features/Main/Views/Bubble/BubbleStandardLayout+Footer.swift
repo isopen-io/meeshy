@@ -7,12 +7,24 @@ import MeeshyUI
 
 extension BubbleStandardLayout {
 
+    // MARK: - Le geste de traduction
+
+    /// L'action de la marque, son toucher et sa feuille : les mêmes au pied de la bulle et dans ses actions nommées.
+    var translationAccessibilityActions: TranslationAccessibilityActions {
+        let action: TranslationAction = content.translation?.markAction ?? .none
+        return TranslationAccessibilityActions(
+            action: action,
+            onToggle: action == .none ? nil : { showLanguage($0) },
+            onExplore: onShowTranslationDetail.map { open in { open(content.translation?.aboutId ?? content.messageId) } }
+        )
+    }
+
     // MARK: - Identity bar (top of bubble for received last-in-group, otherwise meta row)
 
     /// Builds the footer model + actions for this bubble.
     /// - Parameter includesTranslationControls: `false` au pied d'un emoji, qui n'a pas de langue.
     func resolvedFooter(includesTranslationControls: Bool = true, retryBandShown: Bool = false) -> (BubbleFooterModel, BubbleFooterActions) {
-        let translation = includesTranslationControls ? content.translation?.markAction ?? .none : .none
+        let translation = includesTranslationControls ? translationAccessibilityActions : .none
         let sender: SenderIdentity? = showIdentityBar ? SenderIdentity(
             name: content.senderName ?? "?",
             username: SenderIdentity.handle(fromUsername: message.senderUsername),
@@ -33,7 +45,7 @@ extension BubbleStandardLayout {
             isMe: content.isMe,
             isOnline: networkIsOnline,
             sender: sender,
-            translation: translation,
+            translation: translation.action,
             sendStartedAt: message.createdAt, retryBandShown: retryBandShown,
             edit: BubbleEditMark.resolve(editedAt: content.editedAt, isSaving: content.isEditSaving, byModerator: content.editedByModerator), integrity: content.deviceLayerIntegrity, isExternal: content.isExternal
         )
@@ -47,8 +59,8 @@ extension BubbleStandardLayout {
             : nil
 
         let actions = BubbleFooterActions(
-            onToggleTranslation: translation == .none ? nil : { showLanguage($0) },
-            onExploreTranslation: onShowTranslationDetail.map { open in { open(content.translation?.aboutId ?? content.messageId) } },
+            onToggleTranslation: translation.onToggle,
+            onExploreTranslation: translation.onExplore,
             // BUG3 — suppress the footer's own retry button for failed outgoing
             // messages: the orange `BubbleFailedRetryBar` owns the resend so the
             // bubble never shows two competing retry affordances.

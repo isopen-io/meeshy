@@ -10,8 +10,8 @@ import MeeshyUI
 
 extension BubbleStandardLayout {
 
-    var messageAccessibilityLabel: String {
-        var parts: [String] = []
+    var messageAccessibilityLabel: AttributedString {
+        var parts = SpokenLabel()
         if !content.isMe, let senderName = content.senderName {
             parts.append(senderName)
         } else if !content.isMe {
@@ -20,8 +20,8 @@ extension BubbleStandardLayout {
         if let replyLabel = replyAccessibilityLabel {
             parts.append(replyLabel)
         }
-        if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
-            parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
+        if let spokenText = MessageAccessibilityLabelComposer.spokenText(of: content, locale: .current) {
+            parts.append(spokenText)
         }
         if !visualAttachments.isEmpty {
             let imageCount = visualAttachments.filter { $0.type == .image }.count
@@ -57,6 +57,6 @@ extension BubbleStandardLayout {
             let reactionText = summaries.map { "\($0.emoji) \($0.count)" }.joined(separator: ", ")
             parts.append(String(format: String(localized: "a11y.message.reactions", bundle: .main), reactionText))
         }
-        return parts.joined(separator: ", ")
+        return parts.text
     }
 }

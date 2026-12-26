@@ -34,7 +34,18 @@ import MeeshyUI
 enum MessageAccessibilityLabelComposer {
 
     static func compose(_ content: BubbleContent) -> String {
-        var parts: [String] = []
+        String(compose(content, locale: .current).characters)
+    }
+
+    /// Le texte du message dans SA langue de lecture, précédé de « en espagnol » ou « traduit de l'espagnol » quand elle
+    /// n'est pas celle de l'interface (#26430). Site unique des deux bulles. `nil` : rien à lire, ou un contenu flouté.
+    static func spokenText(of content: BubbleContent, locale: Locale) -> AttributedString? {
+        guard let text = content.text, !text.raw.isEmpty, !content.isBlurred else { return nil }
+        return text.version.introduced(BringMarkPresentation.phrase(text.raw, isBring: content.isBring), locale: locale)
+    }
+
+    static func compose(_ content: BubbleContent, locale: Locale) -> AttributedString {
+        var parts = SpokenLabel()
 
         // Un avis système n'est la parole de personne (#12917) : aucun auteur, jamais « Inconnu ».
         if !content.isMe, content.kind != .system {
@@ -50,15 +61,15 @@ enum MessageAccessibilityLabelComposer {
                 parts.append(deliveryStatusAccessibilityLabel(content.meta.deliveryStatus))
             }
             parts.append(contentsOf: MessageProtectionChrome.accessibilityLabels(for: content.chromeProtection))
-            return parts.joined(separator: ", ")
+            return parts.text
         }
 
         if let replyLabel = replyAccessibilityLabel(content.reply) {
             parts.append(replyLabel)
         }
 
-        if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
-            parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
+        if let spokenText = spokenText(of: content, locale: locale) {
+            parts.append(spokenText)
         }
 
         let visual = visualAttachments(content.attachments)
@@ -107,7 +118,7 @@ enum MessageAccessibilityLabelComposer {
             parts.append(String(format: String(localized: "a11y.message.reactions", bundle: .main), reactionText))
         }
 
-        return parts.joined(separator: ", ")
+        return parts.text
     }
 
     // MARK: - Attachments par catégorie — miroir de `BubbleStandardLayout`

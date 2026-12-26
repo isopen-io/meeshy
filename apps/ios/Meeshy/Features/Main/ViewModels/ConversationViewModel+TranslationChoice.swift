@@ -39,6 +39,13 @@ extension ConversationViewModel {
 
     /// - Parameter language: `nil` rend l'original.
     func showLanguage(_ language: String?, for messageId: String) {
+        chooseLanguage(language, for: messageId)
+        let original = messageIndex(for: messageId).map { messages[$0].originalLanguage }
+        tellOutcome(of: [messageId], asked: language.flatMap { MeeshyUser.isSameLanguage($0, original ?? "") ? nil : $0 })
+    }
+
+    /// Le choix seul : le geste d'une suite le fait pour chaque membre, et ne se dit qu'une fois.
+    func chooseLanguage(_ language: String?, for messageId: String) {
         guard let message = messageIndex(for: messageId).map({ messages[$0] }) else { return }
         let chosen = language ?? message.originalLanguage
         translationDesk.noteReading(of: message, to: chosen)
@@ -50,6 +57,31 @@ extension ConversationViewModel {
 
     func showLanguage(_ language: String?, inGroup messageIds: [String]) {
         translationDesk.show(language, inGroup: messageIds)
+        tellOutcome(of: messageIds, asked: language)
+    }
+
+    // MARK: - Dire ce que le geste a donné (#26430)
+
+    private func tellOutcome(of messageIds: [String], asked language: String?) {
+        translationSpeech.ask(language, of: messageIds)
+        translationSpeech.follow(isOnScreen: { _ in true }, state: { translationState(ofSuite: $0) })
+    }
+
+    /// Un message sorti de l'écran revient à la pilule, qui le dira.
+    private func tellOutcomes() {
+        translationSpeech.follow(
+            isOnScreen: { ids in ids.contains { isMessageOnScreen?($0) ?? false } },
+            state: { translationState(ofSuite: $0) }
+        )
+    }
+
+    /// Ce que montre la marque de ces messages, dits du dernier au plus ancien, et la version affichée du membre dont
+    /// elle parle.
+    private func translationState(ofSuite messageIds: [String]) -> TranslationSpeech.State {
+        let suite = messageIds.compactMap { messageIndex(for: $0) }.map { messages[$0] }
+        let mark = TranslationSuite.mark(of: suite.reversed().map { .init(id: $0.id, action: translationAction(for: $0)) })
+        guard let mark, let subject = suite.first(where: { $0.id == mark.about }) else { return .init(action: .none, displayed: nil) }
+        return .init(action: mark.action, displayed: translationDesk.displayedTranslation(of: subject))
     }
 
     /// La traduction que la personne a choisie sur ce message. Extérieur `nil` : aucun choix qui vaille encore.
@@ -66,8 +98,13 @@ extension ConversationViewModel {
     /// Ce que deviennent les demandes des messages de ce fil : seules les rangées touchées se redessinent.
     func followTranslationRequests() {
         translationRequests.underWay(inConversation: conversationId, online: networkMonitor.onlineUpdates)
-            .sink { [weak self] underWay in self?.translationsUnderWay = underWay }
+            .sink { [weak self] underWay in self?.adoptTranslations(underWay: underWay) }
             .store(in: &cancellables)
+    }
+
+    func adoptTranslations(underWay: [String: TranslationUnderWay]) {
+        translationsUnderWay = underWay
+        tellOutcomes()
     }
 }
 
@@ -88,6 +125,7 @@ extension ConversationViewModel: TranslationContentHost {
 
     /// Le socket porte d'ordinaire la traduction ; quand il l'a manquée (app fermée, réseau coupé), le fil la relit.
     func translationArrived(_ entry: TranslationRequestLedger.Entry) async {
+        defer { tellOutcomes() }
         guard case .message(conversationId, let messageId) = entry.place, entry.request.engine == .meeshy,
               let index = messageIndex(for: messageId),
               !translatedLanguages(of: messages[index]).contains(where: { MeeshyUser.isSameLanguage($0, entry.request.targetLanguage) }) else { return }

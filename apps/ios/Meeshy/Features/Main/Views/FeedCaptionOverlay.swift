@@ -52,6 +52,8 @@ struct FeedCaptionOverlay: View {
     /// dans son en-tête, et la directive qui a ouvert la légende aux mosaïques
     /// ne la remet pas en cause.
     var words: Int = wordCount
+    /// La langue de la légende servie, pour la voix de lecture (#26430).
+    var language: String? = nil
 
     /// Le texte servi : les vingt premiers mots, suivis d'un « … » SEULEMENT
     /// s'il reste quelque chose. Une ellipse posée sur une légende complète
@@ -107,6 +109,7 @@ struct FeedCaptionOverlay: View {
             Text(deplie ? Self.full(caption) : abrege)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.white)
+                .spokenLanguage(language)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, MeeshySpacing.mdPlus)

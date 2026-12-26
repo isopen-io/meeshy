@@ -18,6 +18,8 @@ struct RiverBubbleContent: Equatable {
     let colorSeed: String
     let timeString: String
     let text: String
+    /// La langue de lecture de ce texte (#26430).
+    let version: SpokenVersion
     /// §7ter A.6 — verdict de forme de la géométrie source
     /// (`RiverGeometry.layout`), porté PAR BULLE plutôt qu'en lisant la
     /// géométrie complète depuis cette vue (même discipline que `bubble`,
@@ -118,6 +120,7 @@ struct RiverBubbleContent: Equatable {
         colorSeed: String,
         timeString: String,
         text: String,
+        version: SpokenVersion = SpokenVersion(),
         layout: RiverLaneResolver.RiverLayout,
         replyPreview: RiverReplyPreview? = nil,
         systemNotice: RiverSystemNotice? = nil,
@@ -152,6 +155,7 @@ struct RiverBubbleContent: Equatable {
         self.colorSeed = colorSeed
         self.timeString = timeString
         self.text = text
+        self.version = version
         self.layout = layout
         self.replyPreview = replyPreview
         self.systemNotice = systemNotice

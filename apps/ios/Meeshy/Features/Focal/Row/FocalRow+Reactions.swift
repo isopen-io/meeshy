@@ -14,6 +14,24 @@ extension FocalRow {
         )
     }
 
+    /// Le geste de traduction en actions nommées (#26430) : celui que la rangée montre, pour ce message seul quand il est
+    /// élu, pour toute la suite sous son porteur.
+    var translationAccessibilityActions: TranslationAccessibilityActions {
+        guard let translation = content.translation, translation.action != .none, !content.requiresVeil else { return .none }
+        let messageId = content.messageId
+        if input.isFocused {
+            return TranslationAccessibilityActions(
+                action: translation.action, onToggle: { actions.onSetActiveDisplayLanguage?(messageId, $0) },
+                onExplore: actions.onShowTranslationDetail.map { open in { open(messageId) } }
+            )
+        }
+        guard input.carriesGroupLanguageFlags else { return .none }
+        return TranslationAccessibilityActions(
+            action: translation.markAction, onToggle: { actions.onSetActiveDisplayLanguageForGroup?(messageId, $0) },
+            onExplore: actions.onShowTranslationDetail.map { open in { open(translation.aboutId ?? messageId) } }
+        )
+    }
+
     @ViewBuilder
     /// La ligne BASSE — action de traduction et réactions.
     ///
@@ -28,7 +46,10 @@ extension FocalRow {
         // de la propriété. Inoffensif tant que le corps tient en une
         // expression — et un piège dès qu'on y ajoutera une seconde vue, qui
         // ne se monterait alors pas.
-        HStack(alignment: .center, spacing: MeeshySpacing.xsPlus) {
+        let line = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.xsPlus))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: MeeshySpacing.xsPlus))
+        line {
             // Un contenu voilé ne dit pas sa langue : pas d'action. UNE SEULE action par groupe, sur son DERNIER message
             // traduisible (#24663) ; elle vaut pour tout le groupe. La magnification (`focusStrip`) vise UN message.
             if let translation = content.translation, translation.action != .none, !content.requiresVeil, input.carriesGroupLanguageFlags {
@@ -37,6 +58,7 @@ extension FocalRow {
                     onToggle: { actions.onSetActiveDisplayLanguageForGroup?(content.messageId, $0) },
                     onExplore: actions.onShowTranslationDetail.map { open in { open(translation.aboutId ?? content.messageId) } }
                 )
+                .accessibilityHidden(true)
                 .transition(GroupFlagArrival.transition)
             }
             if mountsReactions {

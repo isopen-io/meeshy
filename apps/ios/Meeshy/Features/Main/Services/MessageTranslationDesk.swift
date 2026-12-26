@@ -56,7 +56,7 @@ struct MessageTranslationDesk {
             if language == nil, action != .showOriginal {
                 thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
             } else {
-                thread.showLanguage(language, for: messageId)
+                thread.chooseLanguage(language, for: messageId)
             }
         }
     }

@@ -67,14 +67,6 @@ extension StoryCardView {
                 CaptionWithContentCard(caption: description, excludedPostId: currentStory?.id,
                                        horizontalInset: 20) { shown in
                     MediaCaptionOverlay(caption: shown, isExpanded: isCaptionExpanded,
-                                        // #9075 — une adresse de la légende s'ouvre par
-                                        // le lien suivi `/l/<token>` de la carte servie.
-                                        // Le lien est rendu par le `Text` de la légende,
-                                        // montée AU-DESSUS de la couche de gestes
-                                        // (`zIndex(60)`) : le toucher qui l'ouvre n'avance
-                                        // pas la story.
-                                        trackedLinks: currentStory?.trackedLinkMap ?? [:],
-                                        validUsernames: currentStory?.validMentionUsernames,
                                         horizontalInset: 20,
                                         // Le rail d'actions occupe la bande droite
                                         // (x ≈ 318 → 386 sur un écran de 402).
@@ -99,7 +91,16 @@ extension StoryCardView {
                                         // pour un seul effet, dont l'un venait
                                         // remplacer l'autre.
                                         dimsBackgroundWhenExpanded: false,
-                                        onToggle: onCaptionExpansionToggled)
+                                        onToggle: onCaptionExpansionToggled) { text, size in
+                        // #9075 — une adresse de la légende s'ouvre par le lien suivi `/l/<token>` de la carte servie.
+                        // Le lien est rendu par le `Text` de la légende, montée AU-DESSUS de la couche de gestes
+                        // (`zIndex(60)`) : le toucher qui l'ouvre n'avance pas la story.
+                        MediaCaptionRichText(text, size: size, trackedLinks: currentStory?.trackedLinkMap ?? [:],
+                                             validUsernames: currentStory?.validMentionUsernames)
+                            .spokenLanguage(currentStory.flatMap {
+                                SpokenVersion(story: $0, preferredLanguages: resolvedViewerLanguageChain).language
+                            })
+                    }
                         // **Le bord SUPÉRIEUR de la zone défilante, publié au
                         // lecteur** (#4831) — c'est lui qui sépare « geste né
                         // dans le corpus » (au défilement) de « geste né dans la
@@ -179,6 +180,7 @@ extension StoryCardView {
             VStack {
                 Spacer()
                 Text(transcription)
+                    .spokenLanguage(currentVoiceLanguage)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
                     .foregroundStyle(Color.white)
                     .multilineTextAlignment(.center)

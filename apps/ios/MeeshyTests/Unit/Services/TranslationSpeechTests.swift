@@ -12,14 +12,12 @@ final class TranslationSpeechTests: XCTestCase {
     @MainActor
     private final class Stage {
         nonisolated deinit {}
-        var state: TranslationSpeech.State?
         var isOnScreen = true
         var said: [String] = []
         lazy var speech = TranslationSpeech(locale: { Locale(identifier: "fr") }, say: { [weak self] in self?.said.append($0) })
 
         func becomes(_ action: TranslationAction, displayed: String? = nil) {
-            state = .init(action: action, displayed: displayed)
-            speech.follow(isOnScreen: { [isOnScreen] _ in isOnScreen }, state: { [state] _ in state })
+            speech.follow(isOnScreen: { _ in isOnScreen }, state: { _ in .init(action: action, displayed: displayed) })
         }
 
         func ask(_ language: String?) {

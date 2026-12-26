@@ -116,9 +116,11 @@ extension FeedPostCard {
     /// 2026-09-05, avec un `lineLimit(3)` qui rendait une longueur différente
     /// selon la largeur et le corps de texte.
     func singleMediaCaption(_ media: FeedMedia) -> some View {
-        FeedCaptionOverlay(caption: media.resolvedCaption(
-            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
-        ))
+        let caption = media.resolvedCaption(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post))
+        return FeedCaptionOverlay(
+            caption: caption,
+            language: SpokenVersion(served: caption, among: media.captionTranslations, originalLanguage: media.captionLanguage).language
+        )
     }
 
     @ViewBuilder

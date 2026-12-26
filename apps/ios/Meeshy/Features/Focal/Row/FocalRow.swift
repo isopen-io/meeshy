@@ -24,6 +24,7 @@ import MeeshyUI
 /// (même patron que la bulle historique, `mediaWithReplyContainer`).
 struct FocalRow: View {
     @Environment(\.carouselPresentation) private var carouselPresentation
+    @Environment(\.dynamicTypeSize) var typeSize
     @Environment(\.announcesCapture) private var announcesCapture // #9617 — la surface annonce-t-elle sa capture ?
     let input: FocalRowInput
     let actions: FocalRowActions
@@ -95,9 +96,10 @@ struct FocalRow: View {
         // seconde résolution — le composeur lit `content` seul, comme WS-4
         // le prescrit).
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(MessageAccessibilityLabelComposer.compose(content))
+        .accessibilityLabel(Text(MessageAccessibilityLabelComposer.compose(content, locale: .current)))
         .accessibilityValue(expansionAccessibilityValue)
         .accessibilityActions {
+            translationAccessibilityActions
             quotedZoneAccessibilityActions
             expansionAccessibilityActions
         }

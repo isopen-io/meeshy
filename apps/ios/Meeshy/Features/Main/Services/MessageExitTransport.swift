@@ -59,7 +59,12 @@ enum MessageExitTransport {
     /// Ce que la bulle affiche, dans TOUS les modes de lecture : la Rivière le
     /// lit aussi, pour que « Copier » copie ce qu'elle montre.
     static func displayedText(_ message: Message, in viewModel: ConversationViewModel) -> String {
-        BubbleContent.displayedText(
+        displayedVersion(message, in: viewModel).text
+    }
+
+    /// Ce texte et la langue dans laquelle il est écrit, pour la voix de lecture (#26430).
+    static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {
+        BubbleContent.displayedVersion(
             of: message,
             translations: UnencryptedMessageGate.translations(of: message, in: viewModel),
             preferredTranslation: UnencryptedMessageGate.preferredTranslation(of: message, in: viewModel),

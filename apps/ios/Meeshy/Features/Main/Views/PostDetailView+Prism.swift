@@ -16,6 +16,11 @@ extension PostDetailView {
         translatable.map { translation.text(of: $0) } ?? displayPost?.displayContent ?? ""
     }
 
+    /// La langue dans laquelle ce texte se lit à voix haute (#26430).
+    var readingLanguage: String? {
+        translatable.flatMap { translation.version(of: $0).language }
+    }
+
     /// `[rawURL: token]` outbound-link tracking map du post (nil si aucun lien
     /// tracké → pas de réécriture dans le renderer).
     var postTrackedLinks: [String: String]? {

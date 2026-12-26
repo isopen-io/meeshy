@@ -32,7 +32,21 @@ nonisolated enum StoryCanvasAccessibility {
                       preferredLanguages: [String],
                       voiceTranscript: String?,
                       stickerDescriptions: [String] = []) -> String {
-        var segments: [String] = []
+        String(spokenLabel(index: index, total: total, authorName: authorName, textObjects: textObjects,
+                           preferredLanguages: preferredLanguages, voiceTranscript: voiceTranscript, voiceLanguage: nil,
+                           stickerDescriptions: stickerDescriptions).characters)
+    }
+
+    /// Le même libellé, chaque texte de la scène et la transcription lus dans leur langue (#26430).
+    static func spokenLabel(index: Int,
+                            total: Int,
+                            authorName: String?,
+                            textObjects: [StoryTextObject],
+                            preferredLanguages: [String],
+                            voiceTranscript: String?,
+                            voiceLanguage: String?,
+                            stickerDescriptions: [String] = []) -> AttributedString {
+        var segments = SpokenLabel()
 
         segments.append(String(
             localized: "story.viewer.a11y.position",
@@ -48,12 +62,12 @@ nonisolated enum StoryCanvasAccessibility {
             ))
         }
 
-        let texts = textObjects
-            .map { $0.resolvedText(preferredLanguages: preferredLanguages) }
-            .map(\.trimmed)
-            .filter { !$0.isEmpty }
-        if !texts.isEmpty {
-            segments.append(texts.joined(separator: ". "))
+        let texts = textObjects.compactMap { object -> AttributedString? in
+            let text = object.resolvedText(preferredLanguages: preferredLanguages).trimmed
+            return text.isEmpty ? nil : SpokenVersion(textObject: object, preferredLanguages: preferredLanguages).text(text)
+        }
+        if let first = texts.first {
+            segments.append(texts.dropFirst().reduce(first) { $0 + AttributedString(". ") + $1 })
         }
 
         // Les stickers APRÈS les textes : ils commentent, ils ne portent pas
@@ -64,14 +78,15 @@ nonisolated enum StoryCanvasAccessibility {
         }
 
         if let voiceTranscript, !voiceTranscript.trimmed.isEmpty {
-            segments.append(String(
+            let phrase = String(
                 localized: "story.viewer.a11y.transcript",
                 defaultValue: "Transcription : \(voiceTranscript.trimmed)",
                 bundle: .main
-            ))
+            )
+            segments.append(SpokenVersion(language: voiceLanguage).phrase(phrase, quoting: voiceTranscript.trimmed))
         }
 
-        return segments.joined(separator: ", ")
+        return segments.text
     }
 }
 

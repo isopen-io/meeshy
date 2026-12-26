@@ -182,9 +182,6 @@ extension ReelPageView {
                 MediaCaptionOverlay(
                     caption: shown,
                     isExpanded: descriptionExpanded,
-                    // #9075 — les adresses de la légende s'ouvrent par `/l/`.
-                    trackedLinks: reel.trackedLinkMap,
-                    validUsernames: reel.validMentionUsernames,
                     // **Aucun retrait à elle** (directive porteur 2026-09-01) :
                     // la colonne d'information est déjà posée à 16 pt par
                     // `ReelsPlayerView`, et les 20 pt que la couche ajoutait
@@ -215,7 +212,11 @@ extension ReelPageView {
                     onToggle: {
                         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { descriptionExpanded.toggle() }
                     }
-                )
+                ) { text, size in
+                    // #9075 — les adresses de la légende s'ouvrent par `/l/`.
+                    MediaCaptionRichText(text, size: size, trackedLinks: reel.trackedLinkMap, validUsernames: reel.validMentionUsernames)
+                        .spokenLanguage(descriptionLanguage)
+                }
             }
         }
     }

@@ -83,6 +83,7 @@ struct FocalFocusChrome {
                         onToggle: { actions.onSetActiveDisplayLanguage?(content.messageId, $0) },
                         onExplore: actions.onShowTranslationDetail.map { open in { open(content.messageId) } }
                     )
+                    .accessibilityHidden(true)
                 }
             }
             ForEach(content.reactions, id: \.emoji) { reaction in

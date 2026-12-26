@@ -31,6 +31,7 @@ struct BubbleFooter: View, Equatable {
     @Environment(\.bubbleSenderMoodTap) private var senderMoodTap
     @Environment(\.bubbleSkin) private var skin
     @Environment(\.pendingUploadProgress) private var pendingUpload
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static func == (lhs: BubbleFooter, rhs: BubbleFooter) -> Bool {
         lhs.model == rhs.model && lhs.style == rhs.style && lhs.isDark == rhs.isDark
@@ -124,7 +125,7 @@ struct BubbleFooter: View, Equatable {
                             .font(.footnote.weight(.semibold))
                             .lineLimit(1)
                         roleBadge(sender.role)
-                        metaLeading
+                        if !markTakesItsLine { metaLeading }
                         Spacer(minLength: 4)
                         metaTrailing
                     }
@@ -134,6 +135,15 @@ struct BubbleFooter: View, Equatable {
                             .foregroundStyle(metaColor.opacity(MeeshyOpacity.intense))
                             .lineLimit(1)
                     }
+                    if markTakesItsLine { metaLeading }
+                }
+            }
+        } else if markTakesItsLine {
+            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                metaLeading
+                HStack(spacing: MeeshySpacing.xs) {
+                    Spacer(minLength: 4)
+                    metaTrailing
                 }
             }
         } else {
@@ -144,6 +154,10 @@ struct BubbleFooter: View, Equatable {
             }
         }
     }
+
+    /// Aux tailles d'accessibilité, la marque prend sa ligne : à côté de l'heure et des coches, son verbe se coupait
+    /// (#26430).
+    private var markTakesItsLine: Bool { typeSize.isAccessibilitySize && model.translation != .none }
 
     // MARK: - Overlay style (image / carousel / video)
 
@@ -176,6 +190,8 @@ struct BubbleFooter: View, Equatable {
                 statusInk: model.isMe ? skin.sentInk.color : nil,
                 onToggle: onToggle, onExplore: actions.onExploreTranslation
             )
+            // La bulle est un seul élément : ses actions nommées disent ce geste (`TranslationAccessibilityActions`).
+            .accessibilityHidden(true)
         }
     }
 

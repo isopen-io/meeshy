@@ -139,6 +139,7 @@ extension FeedPostCard {
                         // média-seul (displayContent vide) : évite une ligne fantôme.
                         if !comment.displayContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text(comment.displayContent)
+                                .spokenLanguage(SpokenVersion(comment: comment).language)
                                 .font(.footnote)
                                 .foregroundStyle(theme.textPrimary)
                                 .lineLimit(2)

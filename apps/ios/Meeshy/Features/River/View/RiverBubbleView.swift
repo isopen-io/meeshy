@@ -188,7 +188,7 @@ struct RiverBubbleView: View, Equatable {
             }
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(Text(accessibilityLabel))
         .accessibilityActions {
             quotedMediaAccessibilityAction
             openInThreadAccessibilityAction
@@ -662,10 +662,16 @@ struct RiverBubbleView: View, Equatable {
 
     // MARK: - Accessibilité
 
-    private var accessibilityLabel: String {
-        let body = content.viewOnceChip.map(ViewOnceChip.accessibilityLabel(for:)) ?? content.text
-        var parts = [content.senderDisplayName, body, content.timeString]
-        if content.isBring { parts.insert(BringMarkPresentation.word, at: 1) }
+    private var accessibilityLabel: AttributedString {
+        var parts = SpokenLabel()
+        parts.append(content.senderDisplayName)
+        if content.isBring { parts.append(BringMarkPresentation.word) }
+        if let chip = content.viewOnceChip {
+            parts.append(ViewOnceChip.accessibilityLabel(for: chip))
+        } else {
+            parts.append(content.version.introduced(content.text))
+        }
+        parts.append(content.timeString)
         if let reply = content.replyPreview {
             parts.append(
                 String(
@@ -674,6 +680,6 @@ struct RiverBubbleView: View, Equatable {
                 )
             )
         }
-        return parts.joined(separator: ", ")
+        return parts.text
     }
 }

@@ -110,6 +110,12 @@ struct ReelPageView: View {
         return ReelCaptionMemo.shared.caption(text: text, captions: reel.media.map(\.caption))
     }
 
+    /// La langue de lecture du texte publié ; `nil` pour la légende de scène d'un réel sans texte.
+    var descriptionLanguage: String? {
+        guard audioMedia == nil, let translatable else { return nil }
+        return translation.version(of: translatable).language
+    }
+
     /// True when this active reel is a video so the scrub bar shows only where
     /// there is a seekable timeline (images/audio reels have none here).
     private var isVideoReel: Bool {
