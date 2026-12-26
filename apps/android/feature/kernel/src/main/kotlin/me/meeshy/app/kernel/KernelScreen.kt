@@ -146,7 +146,7 @@ internal fun KernelVaultContent(
                 read = { entry, progress -> viewModel.content(entry, progress) },
                 unlockCategory = { code, category -> viewModel.unlock(code, category, KernelUnlockLaw.warmsRecents(category)) },
                 delete = { viewModel.delete(it) },
-                discardUnreadable = { viewModel.discardUnreadable(it) },
+                discardUnreadable = viewModel::discardUnreadable,
                 categoryEntered = viewModel::categoryEntered,
                 categoryLeft = viewModel::categoryLeft,
                 codePadShown = vault::codePadShown,

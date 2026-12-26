@@ -161,7 +161,7 @@ class KernelViewModel @Inject constructor(
     }
 
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */
-    fun discardUnreadable(category: KernelCategory): Job = viewModelScope.launch { vault?.library?.discardUnreadable(category) }
+    suspend fun discardUnreadable(category: KernelCategory): Boolean = vault?.library?.discardUnreadable(category) ?: true
 
     /** Envoyer sans confirmation (#23822) : les tuiles paraissent tout de suite, le contenu arrive ensuite. */
     fun send(entries: List<KernelEntry>, decoded: Map<String, ByteArray> = emptyMap(), deliver: (KernelPickEvent) -> Unit): Job? =

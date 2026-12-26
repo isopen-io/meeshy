@@ -43,6 +43,7 @@ public class KernelDeposits internal constructor(
     @Volatile
     private var context: Context? = null
     private val provisioning = CopyOnWriteArrayList<Job>()
+    private val converting = CopyOnWriteArrayList<Job>()
 
     /** « Demander le code à chaque ajout » : ce que l'appareil se rappelle ou ce que la passerelle dit, le plus strict. */
     public val requiresCode: Boolean
@@ -119,7 +120,12 @@ public class KernelDeposits internal constructor(
             key?.let { vault.ring.addDeposit(startedAt, it) }
             pins.update { pin -> if (key == null) pin.copy(keys = pin.keys - ours.folder) else pin.pinning(key.scope.vault, mapOf(ours.folder to key.publicKey)) }
         }
-        key?.erase()
+        if (key == null) return
+        key.erase()
+        vault.launch {
+            vault.library.keyArrived(ours.folder)
+            vault.kept.keyArrived(ours.folder)
+        }
     }
 
     /** Une garde qui se ferme laisse une pose en vol finir, un instant : l'appareil ne redemandera pas le code. Rien n'est en vol en mode code. */
@@ -203,8 +209,8 @@ public class KernelDeposits internal constructor(
 
     /**
      * Une passe par ouverture, en arrière-plan : le sceau d'un ajout sans code devient une enveloppe sous la clé du dossier.
-     * Elle retient ses clés AVANT que l'appelant ne les réduise, et s'arrête quand le coffre se ferme. [fromPanel] faux :
-     * la feuille d'ajout, qui en mode code reste le parcours d'avant, à la requête près.
+     * Elle retient ses clés avant que le coffre ne se dise ouvert — la feuille d'ajout les réduit aussitôt —, et s'arrête avec
+     * lui ([closed]). [fromPanel] faux : la feuille d'ajout, qui en mode code reste le parcours d'avant, à la requête près.
      */
     internal fun convertAfterOpening(startedAt: Int, fromPanel: Boolean) {
         val remote = service ?: return
@@ -217,14 +223,16 @@ public class KernelDeposits internal constructor(
             folderKey?.let { folder to KernelDepositConverter(key, it) }
         }.toMap()
         if (folders.isEmpty()) return
-        vault.launch {
-            try {
-                attempt { convertPages(remote, folders, token, startedAt) }
-            } finally {
-                folders.values.forEach { it.erase() }
-            }
+        val job = vault.launch { attempt { convertPages(remote, folders, token, startedAt) } }
+        converting += job
+        job.invokeOnCompletion {
+            folders.values.forEach { it.erase() }
+            converting -= job
         }
     }
+
+    /** Le coffre se ferme : une conversion en vol, qui tient des clés de dossier, s'arrête et les efface. */
+    internal fun closed(): Unit = converting.forEach { it.cancel() }
 
     private suspend fun convertPages(remote: KernelDepositServiceProviding, folders: Map<String, KernelDepositConverter>, token: String, startedAt: Int) {
         var after: String? = null

@@ -83,6 +83,9 @@ internal class KernelWireGateway : KernelTransport {
     /** Joué pendant qu'une page d'éléments, déjà lue côté passerelle, est encore en vol. */
     var whileListing: suspend () -> Unit = {}
 
+    /** Une requête partie attend ici sa réponse ; lever, c'est une coupure. */
+    var beforeAnswer: suspend (KernelRequest) -> Unit = {}
+
     var lastOrigin: String? = null
         private set
 
@@ -93,6 +96,7 @@ internal class KernelWireGateway : KernelTransport {
     override suspend fun send(request: KernelRequest): KernelResponse {
         val body = request.json?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
         tape += line(request, body)
+        beforeAnswer(request)
         return try {
             refusals.remove(request.path)?.let { (status, code) -> refuse(status, code) }
             answer(request, body).also { if (request.path == "me/kernel/items" && request.method == "GET") whileListing() }

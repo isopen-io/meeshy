@@ -1,7 +1,10 @@
 package me.meeshy.core.kernel.vault
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -44,6 +47,19 @@ internal class KernelDepositDevice(private val test: TestScope, private val gate
             if (serving) gateway.deposits = KernelWireGateway.Deposits()
             gateway.tape.clear()
             return gateway
+        }
+
+        /** Ouvre comme la feuille d'ajout : [react] part dès que le coffre se dit ouvert, avant que l'état relu ne réponde. */
+        suspend fun KernelVault.whenOpened(test: TestScope, gateway: KernelWireGateway, react: (KernelVault) -> Unit) {
+            refresh()
+            val status = CompletableDeferred<Unit>()
+            gateway.beforeAnswer = { if (it.path == "me/kernel") status.await() }
+            val opening = test.async { unlock(CODE) }
+            state.first { it.phase == KernelPhase.Open }
+            react(this)
+            status.complete(Unit)
+            opening.await()
+            test.advanceUntilIdle()
         }
 
         fun incoming(category: KernelCategory = KernelCategory.IMAGE) =

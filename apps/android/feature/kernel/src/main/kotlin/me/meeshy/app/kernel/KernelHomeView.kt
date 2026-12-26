@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
@@ -88,7 +90,8 @@ internal class KernelHomeActions(
     val categoryLeft: (KernelCategory) -> Unit,
     val openSettings: () -> Unit,
     val exit: () -> Unit,
-    val discardUnreadable: (KernelCategory) -> Unit = {},
+    /** Faux : le dossier n'a pas pu se relire ou le retrait a échoué, et rien de plus n'est parti. */
+    val discardUnreadable: suspend (KernelCategory) -> Boolean = { true },
     val codePadShown: suspend () -> Unit = {},
     val kept: KernelKeptActions = KernelKeptActions(),
     /** Ouvre la publication ou la communauté là où elle vit, le Kernel refermé d'abord. */
@@ -392,12 +395,16 @@ private fun CategoryContent(
         )
     }
     val unreadable = facts.library.unreadable[category].orEmpty().size
+    val scope = rememberCoroutineScope()
+    var discardFailed by remember(category) { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         if (unreadable > 0) {
             KernelUnreadableDeposits(
                 count = unreadable,
                 enabled = !facts.isWorking,
-                onRemove = { actions.discardUnreadable(category) }.takeIf { category in facts.discardable },
+                failed = discardFailed,
+                onRemove = { discardFailed = false; scope.launch { discardFailed = !actions.discardUnreadable(category) }; Unit }
+                    .takeIf { category in facts.discardable },
             )
         }
         Box(modifier = Modifier.weight(1f)) {
