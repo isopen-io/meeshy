@@ -9,6 +9,7 @@ import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
+import { freeKernelName } from '@/lib/kernel/kernel-names';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { canGoBack } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
@@ -34,7 +35,7 @@ export type KernelScreenProps = {
   readonly onOpenConversation: (place: KernelChatsPlace) => void;
   readonly linkReader?: KernelLinkReader;
   readonly chats?: KernelChatsDoor;
-  readonly readFile?: (file: File) => Promise<KernelIncoming>;
+  readonly readFile?: (file: File, text: KernelText) => Promise<KernelIncoming>;
 };
 
 /** Ce que l'en-tête laisse au code. */
@@ -83,10 +84,13 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
 
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
+    let taken: readonly string[] = [];
     for (const file of files) {
-      const incoming = await readFile(file);
-      const { category } = incoming;
-      if (!isHere.current) return incoming.release();
+      const read = await readFile(file, text);
+      const { category } = read;
+      if (!isHere.current) return read.release();
+      const incoming = { ...read, name: freeKernelName(read.name, taken) };
+      taken = [...taken, incoming.name];
       session.adding.add([incoming], owner);
       setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
     }

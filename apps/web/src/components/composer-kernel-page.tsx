@@ -5,6 +5,7 @@ import { useStore } from 'zustand/react';
 import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { linkOf } from '@/lib/kernel/kernel-kept';
 import { messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry } from '@/lib/kernel/kernel-library';
@@ -82,6 +83,7 @@ type Preparing = { readonly id: string; readonly fraction: number };
 
 /** Déchiffre la sélection en mémoire, puis la joint d'un seul geste : tout, ou rien et on le dit. */
 function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readonly vault: KernelVault }) {
+  const text = useKernelText();
   const [preparing, setPreparing] = useState<Preparing | null>(null);
   const [problem, setProblem] = useState<KernelProblem | null>(null);
   const leaving = useRef(new AbortController());
@@ -102,7 +104,7 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
         setProblem(read.problem);
         return false;
       }
-      sources.set(exportedFile(entry, read.blob), keyOf(entry));
+      sources.set(exportedFile(entry, read.blob, text), keyOf(entry));
     }
     setPreparing(null);
     onJoin([...sources.keys()], (file) => ({ sourceKey: sources.get(file) ?? '', memoryOnly: true }));
@@ -203,7 +205,7 @@ function Staged({ entry, fraction }: { readonly entry: KernelEntry; readonly fra
   return (
     <li data-kernel-staged={entry.id} className="kernel-thumb relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-field" style={{ ...CARD, ...INK_2 }}>
       <Thumbnail entry={entry} />
-      <span className="sr-only">{entry.manifest.name}</span>
+      <span className="sr-only">{shownKernelName(entry.manifest, text)}</span>
       {fraction === null ? null : (
         <span className="absolute inset-0 grid place-items-center text-chip font-bold tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
           {percent}

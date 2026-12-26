@@ -13,6 +13,7 @@ import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chat
 import { tracksLinks } from '@/lib/kernel/kernel-kept-links';
 import { blobOfPiece, originalPieces, portraitOf, servedKept, textOf, trackOf, translatedInto } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry, KernelLibrary } from '@/lib/kernel/kernel-library';
+import { chosenKernelName, shownKernelName } from '@/lib/kernel/kernel-names';
 import { coqueCourante } from '@/lib/native-shell';
 import { initialsOf } from '@/lib/view/conversation';
 import { spokenLanguageName } from '@/lib/view/language-name';
@@ -97,11 +98,13 @@ function Piece({ content, piece, message, languages }: Spoken & { readonly conte
   const [isUnreadable, setIsUnreadable] = useState(false);
   const preview = isUnreadable || piece.role !== 'original' ? null : previewOf(played.mimeType, blob);
   const kind = kindOf(text, preview === null || preview === 'text' ? 'file' : preview).name;
-  const name = piece.name ?? piece.title ?? kind;
+  const chosen = chosenKernelName(piece.name ?? '', piece.mimeType) ?? piece.title;
+  const name = chosen ?? kind;
+  const fileName = chosen ?? shownKernelName({ name: piece.name ?? '', mimeType: played.mimeType, addedAtMs: Date.parse(message.sentAt) }, text);
   const alt = piece.alt === undefined ? null : servedKept(piece.alt, languages).text;
   return (
     <figure data-kernel-piece className="grid justify-items-center gap-2">
-      {url === null ? null : <Shown name={name} label={alt || kind} blob={blob} url={url} preview={preview} isPiece onUnreadable={() => setIsUnreadable(true)} />}
+      {url === null ? null : <Shown name={fileName} label={alt || kind} blob={blob} url={url} preview={preview} isPiece onUnreadable={() => setIsUnreadable(true)} />}
       <figcaption className="grid w-full gap-1 text-body" style={INK}>
         {preview === null || preview === 'text' ? <span dir="auto" className="break-words font-medium">{name}</span> : null}
         {said === null || said.text === '' ? null : <span dir="auto" lang={said.language || undefined} className={WRITTEN}>{said.text}</span>}

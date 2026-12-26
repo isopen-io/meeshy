@@ -276,7 +276,7 @@ describe('garder sans code (#25160)', () => {
     const frozen: typeof fetch = (async () => new Response(new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array([1])) }), { headers: { 'Content-Length': '9' } })) as unknown as typeof fetch;
     const media = { id: 'm1', fileUrl: 'https://media.invalid/a.jpg', mimeType: 'image/jpeg', originalName: 'plage.jpg' };
     let turn = 0;
-    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, signal, idleFetch(30, frozen)) : Promise.resolve(photo())))]);
+    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, signal, kernelTextOf('fr'), idleFetch(30, frozen)) : Promise.resolve(photo())))]);
     await until('arrêté', () => d.seen.ends.length === 1);
     expect([d.seen.ends[0]?.reason, d.leftover.store.getState().map(({ id }) => id), d.leftover.underWay.getState().size]).toEqual(['offline', ['m1'], 0]);
     expect(keepEndPill(d.seen.ends[0]!, kernelTextOf('fr'), () => undefined).action?.label).toBe('Réessayer');

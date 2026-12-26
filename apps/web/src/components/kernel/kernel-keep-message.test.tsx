@@ -280,7 +280,7 @@ describe('les fichiers du message se lisent en mémoire, tous ou aucun (#26055)'
       requests.push([String(input), init?.cache]);
       return answer(String(input));
     }) as typeof fetch;
-    return { result: await itemOf(asked()).read(new AbortController().signal), requests };
+    return { result: await itemOf(asked(), kernelTextOf('fr')).read(new AbortController().signal), requests };
   };
   const pdf = (text: string): Response => new Response(new Blob([text], { type: 'application/pdf' }), { status: 200, headers: { 'content-type': 'application/pdf' } });
 
@@ -299,6 +299,6 @@ describe('les fichiers du message se lisent en mémoire, tous ou aucun (#26055)'
   });
 
   test('l’élément porte l’identifiant du message : le refaire reprend celui qui attend, jamais un second', () => {
-    expect(itemOf(asked())).toMatchObject({ id: 'message:m-1', category: 'KEPT', message: { author: 'Awa', excerpt: 'Deux fichiers', shape: 'several', pieces: 2 } });
+    expect(itemOf(asked(), kernelTextOf('fr'))).toMatchObject({ id: 'message:m-1', category: 'KEPT', message: { author: 'Awa', excerpt: 'Deux fichiers', shape: 'several', pieces: 2 } });
   });
 });

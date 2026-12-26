@@ -13,6 +13,7 @@ import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { linkOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
 import { groupKept, messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
@@ -53,12 +54,12 @@ const facts = (entry: KernelEntry, language: string): string => {
 export function GridCell(cell: CellProps) {
   const { entry, rank } = cell;
   const press = usePress(cell);
-  const { name, durationMs } = entry.manifest;
+  const { durationMs } = entry.manifest;
   const text = useKernelText();
   const factsId = useId();
   const said = [durationMs === undefined ? null : clockOf(durationMs), rankSaid(text, rank)].filter((part) => part !== null);
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-describedby={said.length === 0 ? undefined : factsId} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
+    <button type="button" data-kernel-entry={entry.id} aria-label={shownKernelName(entry.manifest, text)} aria-describedby={said.length === 0 ? undefined : factsId} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
       <Thumbnail entry={entry} />
       {said.length === 0 ? null : (
         <span id={factsId} className="sr-only">
@@ -81,7 +82,7 @@ export function GridCell(cell: CellProps) {
 
 export type RowLine = { readonly glyph: GlyphShape; readonly title: string; readonly detail: string; /** Les mots de quelqu'un, après `detail`. */ readonly excerpt?: string; /** Faux, toucher ne fait rien hors d'une sélection : la ligne n'est pas un bouton. */ readonly opens: boolean };
 
-const fileLine = (text: KernelText, entry: KernelEntry): RowLine => ({ glyph: CATEGORY_GLYPHS[placeOfEntry(entry)], title: entry.manifest.name, detail: facts(entry, text.language), opens: true });
+const fileLine = (text: KernelText, entry: KernelEntry): RowLine => ({ glyph: CATEGORY_GLYPHS[placeOfEntry(entry)], title: shownKernelName(entry.manifest, text), detail: facts(entry, text.language), opens: true });
 
 export function RowCell({ entry, rank, onPress, onHold, line }: CellProps & { readonly line?: RowLine }) {
   const text = useKernelText();

@@ -10,6 +10,7 @@ import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run
 import { prepareKept, type KeptFileReader } from '@/lib/kernel/kernel-kept-prepare';
 import { previewOf } from '@/lib/kernel/kernel-kept-preview';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { lossOf } from '@/lib/kernel/kernel-leftover';
 import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
@@ -36,9 +37,9 @@ async function readFile(media: SavableMedia, signal: AbortSignal, { fetchImpl, i
   return new File([fetched.blob], fetched.fileName, { type: media.mimeType === '' ? fetched.blob.type : media.mimeType });
 }
 
-export async function readMedia(media: SavableMedia, signal: AbortSignal, idle: IdleFetch = idleFetch(STALLED_MS)): Promise<KernelIncoming | KernelProblem> {
+export async function readMedia(media: SavableMedia, signal: AbortSignal, text: KernelText, idle: IdleFetch = idleFetch(STALLED_MS)): Promise<KernelIncoming | KernelProblem> {
   const file = await readFile(media, signal, idle);
-  return typeof file === 'string' ? file : deviceFile(file, SOURCE);
+  return typeof file === 'string' ? file : deviceFile(file, text, SOURCE);
 }
 
 /** Un fichier d'un message entier (#26055), et sa vignette. */
@@ -69,6 +70,12 @@ export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => v
   return { id, kind: 'warning', message: [lost, why, count].filter((part) => part !== null).join(' '), action };
 }
 
+const textNow = async (): Promise<KernelText> => {
+  const language = currentInterfaceLanguage();
+  await loadKernelCatalog(language);
+  return kernelTextOf(language);
+};
+
 /** Une fin arrivée onglet masqué attend qu'on puisse la lire. */
 const whenSeen = (say: () => void): void => {
   if (document.visibilityState !== 'hidden') return say();
@@ -80,10 +87,11 @@ const whenSeen = (say: () => void): void => {
   return document.addEventListener('visibilitychange', seen);
 };
 
-export const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
+export const itemOf = (asked: KernelKeepRequest, text: KernelText): KernelKeepItem => {
   if ('media' in asked) {
     const { media, pieceOnly } = asked;
-    return { id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), ...(pieceOnly === undefined ? {} : { pieceOnly }), read: (signal) => readMedia(media, signal) };
+    const name = shownKernelName({ name: media.originalName, mimeType: media.mimeType, addedAtMs: Date.now() }, text);
+    return { id: media.id, name, category: kernelCategoryOf(media.mimeType), ...(pieceOnly === undefined ? {} : { pieceOnly }), read: (signal) => readMedia({ ...media, originalName: name }, signal, text) };
   }
   if ('message' in asked) {
     const { message: source } = asked;
@@ -94,17 +102,15 @@ export const itemOf = (asked: KernelKeepRequest): KernelKeepItem => {
 };
 
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
-export const openKernelKeep = (asked: KernelKeepRequest, owner: string | null): Promise<void> => openSheet([itemOf(asked)], owner);
+export const openKernelKeep = async (asked: KernelKeepRequest, owner: string | null): Promise<void> => openSheet([itemOf(asked, await textNow())], owner);
 
 /** Reprend, coffre ouvert, ce qu'un lot arrêté n'a pas gardé (#24422). */
 export const resumeKernelKeep = (): Promise<void> => openSheet(kernelSession.leftover.store.getState(), kernelSession.account());
 
 /** `keptBefore` : l'ajout sans code vient d'être refusé, on ne le retente pas ; et ce qu'il avait déjà gardé. */
 async function openSheet(items: readonly KernelKeepItem[], owner: string | null, keptBefore?: readonly KernelFolder[]): Promise<void> {
-  const language = currentInterfaceLanguage();
-  await loadKernelCatalog(language);
+  const text = await textNow();
   if (owner === null || kernelSession.account() !== owner || items.length === 0) return;
-  const text = kernelTextOf(language);
   const isWhole = items.every(({ message }) => message !== undefined);
   const tell = (message: string): void => showFeedbackPill({ id: `kernel-keep:${crypto.randomUUID()}`, kind: 'warning', message });
   const ended = (end: KernelKeepEnd): void => {

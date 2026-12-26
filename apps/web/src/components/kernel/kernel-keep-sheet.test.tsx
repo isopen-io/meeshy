@@ -197,7 +197,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   test('la pièce d’un message, gardée sans lui, le dit avant le code ; un autre média n’en dit rien (#26551)', async () => {
     const media = { id: 'm1', fileUrl: '/files/m1', originalName: 'plage.jpg', mimeType: 'image/jpeg' };
     const said = async (asked: KernelKeepRequest): Promise<string> => {
-      const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', [], { ...itemOf(asked), read: async () => photo() });
+      const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', [], { ...itemOf(asked, kernelTextOf('fr')), read: async () => photo() });
       await s.shows('[data-kernel-code-form]');
       const words = `${lines(s.host)[0]?.textContent} ${announced(s.host)}`;
       await mounter.unmountAll();
