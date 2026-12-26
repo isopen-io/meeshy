@@ -19,6 +19,9 @@ struct KernelKeptShelf: Equatable {
     /// Vide ne se dit qu'une fois tout lu : une page sans ligne, suivie d'une autre, ne le prouve pas.
     var isKnownEmpty: Bool { entries?.isEmpty == true && cursor == nil && !hasFailed }
 
+    /// La suite que personne ne lit encore. Une lecture qui finit la nomme de nouveau, même quand elle rend le même curseur.
+    var awaitedPage: String? { isReading ? nil : cursor }
+
     /// Les puces que ces pages remplissent (#26081) : les liens des publications, ceux des communautés, tout le reste.
     enum Folder: CaseIterable { case conversations, publications, communities }
 

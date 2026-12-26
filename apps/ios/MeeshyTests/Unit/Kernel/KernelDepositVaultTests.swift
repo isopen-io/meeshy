@@ -1,4 +1,5 @@
 import CryptoKit
+import SwiftUI
 import XCTest
 @testable import Meeshy
 @testable import MeeshySDK
@@ -506,6 +507,27 @@ final class KernelDepositVaultTests: XCTestCase {
 
         XCTAssertEqual(Self.texts(model), ["m2"])
         await model.readShelf(fromStart: false)
+        XCTAssertEqual(Self.texts(model), ["m2", "m1"])
+    }
+
+    /// La clé se prouve pendant la première page, qui se relit et finit sur la MÊME suite : une puce sans ligne la demande quand
+    /// même, jusqu'à pouvoir se dire vide.
+    func test_messages_aRereadOfTheSamePage_doesNotLeaveAChipWithoutLinesWaiting() async throws {
+        let bench = KernelDepositBench(messagesByPage: 1)
+        let elsewhere = try await bench.foundMessagesElsewhere()
+        for id in ["m1", "m2"] { try await bench.keepMessage(id, for: elsewhere) }
+        let model = try await bench.open()
+        await bench.messages.whileListing { [gateway = bench.gateway, messages = bench.messages] in
+            await gateway.releaseKeys()
+            await bench.until({ bench.ring.keys[KernelKept.folder] != nil }, "la clé, prouvée")
+            // La relecture dure assez pour que l'écran se redessine avant sa fin.
+            await messages.whileListing { try? await Task.sleep(for: .milliseconds(200)) }
+        }
+
+        let screen = RenderedScreen(KernelKeptShelfView(model: model, folder: .publications, emptySymbol: "link", empty: "vide") { _ in EmptyView() })
+        defer { screen.dismount() }
+
+        await bench.until({ model.keptShelf.isKnownEmpty(.publications) }, "tout est lu, la puce se dit vide")
         XCTAssertEqual(Self.texts(model), ["m2", "m1"])
     }
 
