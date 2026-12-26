@@ -10,6 +10,7 @@ import { quotableNoticeKind } from '@meeshy/shared/utils/quotable-notice';
 import type { Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { isAgentGenerated } from './agent-generated-label';
 import { metadataOf } from './message-metadata';
 
 /**
@@ -37,6 +38,8 @@ export type ForwardAttribution =
 export type MessageBadge =
   | { readonly kind: 'pinned' }
   | { readonly kind: 'forwarded'; readonly attribution: ForwardAttribution }
+  /** Écrit par une intelligence artificielle (#24282) — `agent-generated-label.ts`. */
+  | { readonly kind: 'agentGenerated' }
   /** `byModerator` (#11375) — la dernière modification est celle d'un modérateur de plateforme, à visage découvert. */
   | { readonly kind: 'edited'; readonly byModerator: boolean };
 
@@ -281,7 +284,7 @@ export function forwardLabelOf(attribution: ForwardAttribution, language: Interf
 
 type BadgeFields = Pick<
   Message,
-  'pinnedAt' | 'forwardedFromId' | 'forwardedFromConversationId' | 'forwardedFromConversation' | 'expiresAt' | 'isEdited' | 'editedById'
+  'pinnedAt' | 'forwardedFromId' | 'forwardedFromConversationId' | 'forwardedFromConversation' | 'expiresAt' | 'isEdited' | 'editedById' | 'messageSource' | 'deletedAt'
 >;
 
 /**
@@ -299,6 +302,8 @@ export function badgesOf(message: BadgeFields): readonly MessageBadge[] {
 
   const attribution = forwardAttributionOf(message);
   if (attribution !== null) badges.push({ kind: 'forwarded', attribution });
+
+  if (isAgentGenerated(message)) badges.push({ kind: 'agentGenerated' });
 
   if (message.isEdited) badges.push({ kind: 'edited', byModerator: editedByThirdParty(message) });
 
