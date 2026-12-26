@@ -132,7 +132,7 @@ struct KernelDepositVectorsTests {
         let pair = KernelDepositPair(folder: secret.folder, keyId: secret.keyId, publicKey: secret.publicKey, sealedPrivateKey: secret.sealed)
         let key = try KernelDepositKey(proving: pair, in: vault, folderKey: Self.key(secret.categoryKeyHex), box: KernelDepositBox())
         #expect(key.publicKey == secret.publicKey)
-        #expect(!v.depositSeal.isEmpty)
+        #expect(Set(v.depositSeal.map(\.sealedBy)).isSuperset(of: ["node", "hpke-js", "ios", "android"]))
         for seal in v.depositSeal {
             let dek = try key.itemKey(sealed: seal.sealed, keyId: seal.keyId, clientItemId: seal.clientItemId)
             #expect(dek == Self.key(seal.dekHex), "\(seal.sealedBy)")
@@ -194,7 +194,10 @@ struct KernelDepositVectorsTests {
         #expect(made.pair.sealedPrivateKey.count == 80)
 
         let aad = try KernelCrypto.depositSealAAD(vault, folder: "IMAGE", clientItemId: "c-1", keyId: made.key.keyId)
-        let sealed = try box.seal(dek, to: KernelCrypto.decode(made.key.publicKey), aad: aad).base64URLEncodedKernel()
+        let fresh = try box.seal(dek, to: KernelCrypto.decode(made.key.publicKey), aad: aad)
+        #expect(fresh.count == 81, "l'octet de type, la clé encapsulée, la clé d'élément scellée et son étiquette")
+        #expect(fresh.first == 0x01, "le type que les autres plateformes attendent")
+        let sealed = fresh.base64URLEncodedKernel()
         #expect(sealed.count == 108)
         #expect(try made.key.itemKey(sealed: sealed, keyId: made.key.keyId, clientItemId: "c-1") == dek)
         #expect(throws: (any Error).self) { try made.key.itemKey(sealed: sealed, keyId: made.key.keyId, clientItemId: "c-2") }

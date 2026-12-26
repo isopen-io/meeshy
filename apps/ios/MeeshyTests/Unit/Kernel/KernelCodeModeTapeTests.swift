@@ -148,6 +148,7 @@ final class KernelCodeModeTapeTests: XCTestCase {
     @MainActor
     private final class SilentAnnouncer: KernelKeepAnnouncing {
         nonisolated deinit {}
+        func adding() {}
         func kept(_ toast: FeedbackToast) {}
         func stopped(_ message: String, retry: @escaping () -> Void) {}
         func retryWithdrawn() {}

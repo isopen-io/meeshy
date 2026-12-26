@@ -18,6 +18,12 @@
         },
         {
           "catalog": "app",
+          "iosKey": "kernel.intro.adding.body.messages",
+          "androidName": "kernel_intro_adding_body_messages",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "kernel.pin.useAlphanumeric.recommended",
           "androidName": "kernel_pin_useAlphanumeric_recommended",
           "status": "adopted"

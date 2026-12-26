@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.vault.KernelStateEvent
+import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.location.recentKnownLocation
 import me.meeshy.sdk.socket.MessageSocketManager
@@ -87,6 +88,15 @@ class DeviceKernelPositionSource @Inject constructor(@ApplicationContext private
     }
 }
 
+/** Le compte a-t-il un mot de passe, sans lequel rien ne s'efface (#26091) ? `null` : inconnu. */
+fun interface KernelAccountPassword {
+    suspend fun isSet(): Boolean?
+}
+
+class ServedKernelAccountPassword @Inject constructor(private val auth: AuthRepository) : KernelAccountPassword {
+    override suspend fun isSet(): Boolean? = auth.hasPassword().getOrNull()
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal interface KernelSeamsModule {
@@ -98,6 +108,9 @@ internal interface KernelSeamsModule {
 
     @Binds
     fun bindPosition(impl: DeviceKernelPositionSource): KernelPositionSource
+
+    @Binds
+    fun bindAccountPassword(impl: ServedKernelAccountPassword): KernelAccountPassword
 
     @Binds
     fun bindClock(impl: SystemKernelClock): KernelClock

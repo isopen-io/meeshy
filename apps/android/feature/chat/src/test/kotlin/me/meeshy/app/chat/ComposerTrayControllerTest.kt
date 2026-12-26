@@ -409,6 +409,7 @@ class ComposerTrayControllerTest {
         val batch = requireNotNull(r.tray.takeForSend())
         val upload = requireNotNull(r.tray.uploadItem(batch.items.single(), "photo.jpg", "image/jpeg"))
         assertThat(upload.sizeBytes).isEqualTo(3L)
+        assertThat(upload.memoryOnly).isTrue()
         assertThat(plain).isEqualTo(byteArrayOf(1, 2, 3))
 
         r.tray.release(batch)

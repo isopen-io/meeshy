@@ -100,18 +100,28 @@ export async function startReplicaSet(): Promise<ReplicaSet> {
   return { url: (database) => `mongodb://127.0.0.1:${port}/${database}?replicaSet=rs0`, stop };
 }
 
-/** Les documents que MongoDB examine pendant `run`, par collection : le coût d'une lecture, que la machine soit chargée ou non. */
-export async function examinedBy(prisma: Pick<ReturnType<typeof realPrisma>, '$runCommandRaw'>, run: () => Promise<unknown>): Promise<Readonly<Record<string, number>>> {
+type ProfiledCount = 'docsExamined' | 'nreturned';
+
+const countedBy = (count: ProfiledCount) => async (
+  prisma: Pick<ReturnType<typeof realPrisma>, '$runCommandRaw'>,
+  run: () => Promise<unknown>,
+): Promise<Readonly<Record<string, number>>> => {
   await prisma.$runCommandRaw({ profile: 0 });
   await prisma.$runCommandRaw({ drop: 'system.profile' }).catch(() => undefined);
   await prisma.$runCommandRaw({ profile: 2 });
   await run();
   await prisma.$runCommandRaw({ profile: 0 });
-  const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', projection: { ns: 1, docsExamined: 1 }, batchSize: 5_000 }) as unknown as {
-    readonly cursor: { readonly firstBatch: ReadonlyArray<{ readonly ns: string; readonly docsExamined?: number }> };
+  const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', projection: { ns: 1, [count]: 1 }, batchSize: 5_000 }) as unknown as {
+    readonly cursor: { readonly firstBatch: ReadonlyArray<{ readonly ns: string } & { readonly [name in ProfiledCount]?: number }> };
   };
-  return cursor.firstBatch.reduce<Record<string, number>>((total, { ns, docsExamined = 0 }) => {
-    const collection = ns.slice(ns.indexOf('.') + 1);
-    return { ...total, [collection]: (total[collection] ?? 0) + docsExamined };
+  return cursor.firstBatch.reduce<Record<string, number>>((total, operation) => {
+    const collection = operation.ns.slice(operation.ns.indexOf('.') + 1);
+    return { ...total, [collection]: (total[collection] ?? 0) + (operation[count] ?? 0) };
   }, {});
-}
+};
+
+/** Les documents que MongoDB examine pendant `run`, par collection : le coût d'une lecture, que la machine soit chargée ou non. */
+export const examinedBy = countedBy('docsExamined');
+
+/** Les documents que MongoDB REND pendant `run`, par collection : ce que le processus reçoit et décode. */
+export const returnedBy = countedBy('nreturned');

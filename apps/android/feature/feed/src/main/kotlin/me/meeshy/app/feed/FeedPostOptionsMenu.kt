@@ -27,11 +27,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.PendingSendMenu
-import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.ui.component.kernel.rememberKeepingPermission
-import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -63,18 +63,13 @@ internal fun PostOptionsButton(
     viewerRole: String? = null,
     commentsDisabled: Boolean = false,
     onToggleComments: (() -> Unit)? = null,
-    kernelKeep: PublicationKernelKeep? = null,
+    kernelMark: KernelLinkMark? = null,
     keeping: FeedPostKeeping? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptics = rememberMeeshyHaptics()
-    val keeper = rememberPublicationKernelKeeper()
-    val keepsFiles = keeper.offers(kernelKeep)
-    val sceneKeeper = LocalSceneKernelKeeper.current
-    val renderedWork = keeping?.renderedWork
-    val rendered = keeping?.rendered.takeIf { renderedWork != null && !keepsFiles && sceneKeeper != null && keeper.offersRendered }
+    val keepLink = rememberKernelLinkKeep(kernelMark)
     val permission = rememberKeepingPermission(keeping?.postId.orEmpty(), keeping?.allowed == true, offered = keeping?.offersPermission == true)
-    val shownMedia = LocalPostShownMedia.current
     val context = PostActionContext(
         isOwn = isOwn,
         isBookmarked = isBookmarked,
@@ -85,7 +80,7 @@ internal fun PostOptionsButton(
         viewerRole = viewerRole,
         commentsDisabled = commentsDisabled,
         canToggleComments = onToggleComments != null,
-        canKeepInKernel = keepsFiles || rendered != null,
+        canKeepInKernel = keepLink != null,
         canAllowKeeping = permission != null,
     )
     // Sans effet, une entrée n'est pas offerte ; sans entrée, le bouton « ⋯ » n'est pas dessiné (#12234, #13244).
@@ -126,11 +121,7 @@ internal fun PostOptionsButton(
                     PostAction.Quote -> stringResource(R.string.feed_action_quote) to { onQuote?.invoke(); Unit }
                     PostAction.Bookmark -> stringResource(R.string.feed_action_bookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
                     PostAction.Unbookmark -> stringResource(R.string.feed_action_unbookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
-                    PostAction.KeepInKernel -> stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel) to {
-                        haptics.light()
-                        if (rendered != null && renderedWork != null) sceneKeeper?.invoke(renderedWork, rendered) else kernelKeep?.let { keeper.tap(it.showing(shownMedia?.mediaId)) }
-                        Unit
-                    }
+                    PostAction.KeepInKernel -> stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel) to { haptics.light(); keepLink?.invoke(); Unit }
                     PostAction.Imager -> stringResource(R.string.feed_comment_imagine) to (onImager ?: {})
                     PostAction.Pin -> stringResource(R.string.feed_action_pin) to { haptics.light(); onPin?.invoke(); Unit }
                     PostAction.DisableComments -> stringResource(R.string.feed_action_disable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }

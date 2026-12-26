@@ -139,4 +139,13 @@ class CommunityAccessTest {
             .containsExactly(CommunityHeaderMenuItem.LEAVE, CommunityHeaderMenuItem.REPORT).inOrder()
         assertThat(access(null).headerMenu).containsExactly(CommunityHeaderMenuItem.REPORT)
     }
+
+    @Test
+    fun `Ajouter au Kernel suit les reglages et precede ce qui est rouge, pour tout lecteur (26059)`() {
+        assertThat(CommunityAccess.resolve("me", false, "me", emptyList()).headerMenu(canKeep = true))
+            .containsExactly(CommunityHeaderMenuItem.SETTINGS, CommunityHeaderMenuItem.KEEP_IN_KERNEL).inOrder()
+        assertThat(access("admin").headerMenu(canKeep = true))
+            .containsExactly(CommunityHeaderMenuItem.KEEP_IN_KERNEL, CommunityHeaderMenuItem.LEAVE, CommunityHeaderMenuItem.REPORT).inOrder()
+        assertThat(access(null).headerMenu(canKeep = true)).containsExactly(CommunityHeaderMenuItem.KEEP_IN_KERNEL, CommunityHeaderMenuItem.REPORT).inOrder()
+    }
 }

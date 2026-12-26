@@ -17,7 +17,7 @@
  * dont 62 154 sur un seul compte. Le défaut restait ACTIF : quatorze de ces
  * lignes sont des `content.text_message`, l'axe le plus fréquent.
  *
- * Les trois écritures ci-dessous traitent `null` ET l'absence comme zéro par
+ * Les écritures ci-dessous traitent `null` ET l'absence comme zéro par
  * `$ifNull`, en UNE commande atomique chacune. Un crédit écrit le MÊME montant
  * au compteur et à la poche ; une reprise retire à la poche ce que les
  * compteurs ont rendu. Mais la frappe débite la poche sans toucher aucun
@@ -141,43 +141,6 @@ export async function creditEngagementCounter(
     fields: { count: 1, points: 1 },
   });
   return stateOf(result) ?? { count: credit.count, points: credit.points };
-}
-
-/**
- * Débite EXACTEMENT `points` et `count` actions, ou rien — la frappe.
- *
- * La couverture est une condition de la commande elle-même : une ligne qui ne
- * tient pas ce qu'on lui demande (elle a bougé depuis le plan, ou sa colonne est
- * `null`) n'est pas touchée, et l'appelant reçoit `null`. Un décrément nu y
- * aurait écrit un négatif, ou `null` sur `null`, pendant que le score perdait
- * le prix entier.
- *
- * Rend l'état RESTANT : le compte d'actions dit quels badges s'éteignent.
- */
-export async function debitEngagementCounter(
-  db: EngagementCounterDb,
-  debit: EngagementCounterKey & { readonly points: number; readonly count: number },
-): Promise<EngagementCounterState | null> {
-  const result = await db.$runCommandRaw({
-    findAndModify: COUNTER_COLLECTION,
-    query: {
-      ...rowQuery(debit),
-      ...(debit.points > 0 ? { points: { $gte: debit.points } } : {}),
-      ...(debit.count > 0 ? { count: { $gte: debit.count } } : {}),
-    },
-    update: [
-      {
-        $set: {
-          count: { $subtract: [held('count'), debit.count] },
-          points: { $subtract: [held('points'), debit.points] },
-          updatedAt: '$$NOW',
-        },
-      },
-    ],
-    new: true,
-    fields: { count: 1, points: 1 },
-  });
-  return stateOf(result);
 }
 
 /**

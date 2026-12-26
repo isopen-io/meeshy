@@ -222,6 +222,7 @@ final class KernelVaultModel: ObservableObject {
         self.account = account
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
+        deposits.proved = { [weak self] in self?.depositKeyProved(for: $0) }
         revocations.enroll(self)
     }
 
@@ -254,17 +255,23 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - État
 
-    /// `true` : l'état a été relu.
+    /// `true` : l'état a été relu. Demandé sous un compte qui a changé depuis, il ne dit rien de sûr, ni de l'un ni de l'autre : rien
+    /// ne s'en écrit.
     @discardableResult
     func refresh() async -> Bool {
         guard opaque != nil else { phase = .unavailable; return false }
+        let owner = account()
         do {
             let status = try await service.status()
-            deposits.read(status, account: account())
+            guard account() == owner else {
+                if case .loading = phase { phase = .failed(Self.message(for: CancellationError())) }
+                return false
+            }
+            deposits.read(status, account: owner)
             self.status = status
             phase = Self.phase(for: status, isOpen: holdsKeys)
             return true
-        } catch KernelServiceError.unavailable {
+        } catch KernelServiceError.unavailable where account() == owner {
             phase = .unavailable
         } catch {
             if case .loading = phase { phase = .failed(Self.message(for: error)) }
@@ -389,6 +396,7 @@ final class KernelVaultModel: ObservableObject {
             if !isOpened { door = .closed }
         }
         let startedAt = epoch
+        let owner = account()
         let session = category == nil ? nil : sessionToken
         do {
             let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
@@ -423,7 +431,7 @@ final class KernelVaultModel: ObservableObject {
         } catch {
             if epoch != startedAt, let session { await revokeLeftBehind(session) }
             guard let error = error as? KernelServiceError else { return .error(Self.message(for: error)) }
-            return await outcome(of: error)
+            return await outcome(of: error, under: owner)
         }
     }
 
@@ -458,8 +466,9 @@ final class KernelVaultModel: ObservableObject {
         return try await check.value
     }
 
-    private func outcome(of error: KernelServiceError) async -> UnlockOutcome {
-        if await !refresh(), let paused = KernelPhase.served(by: error, isOpen: holdsKeys) { phase = paused }
+    /// `owner` : le compte de l'essai. Sa pause ne se montre pas sous un autre.
+    private func outcome(of error: KernelServiceError, under owner: String?) async -> UnlockOutcome {
+        if await !refresh(), account() == owner, let paused = KernelPhase.served(by: error, isOpen: holdsKeys) { phase = paused }
         return KernelUnlockVerdict.outcome(of: error)
     }
 

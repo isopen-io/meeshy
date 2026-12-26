@@ -108,7 +108,8 @@ class KernelScreenLawsTest {
     @Test
     fun `les puces filtrent un seul contenu, Réglages ouvre une feuille et reste épinglée`() {
         assertThat(KernelHomeChip.scrolling).containsExactly(
-            KernelHomeChip.RECENTS, KernelHomeChip.IMAGES, KernelHomeChip.VIDEOS, KernelHomeChip.DOCUMENTS, KernelHomeChip.MUSIC,
+            KernelHomeChip.RECENTS, KernelHomeChip.CONVERSATIONS, KernelHomeChip.PUBLICATIONS, KernelHomeChip.COMMUNITIES,
+            KernelHomeChip.IMAGES, KernelHomeChip.VIDEOS, KernelHomeChip.DOCUMENTS, KernelHomeChip.MUSIC,
         ).inOrder()
         assertThat(KernelHomeChip.HOME).isEqualTo(KernelHomeChip.RECENTS)
         assertThat(KernelHomeChip.SETTINGS.filters).isFalse()
@@ -118,6 +119,16 @@ class KernelScreenLawsTest {
         assertThat(KernelHomeChip.MUSIC.folder).isEqualTo(KernelCategory.AUDIO)
         assertThat(KernelHomeChip.IMAGES.showsGrid).isTrue()
         assertThat(KernelHomeChip.DOCUMENTS.showsGrid).isFalse()
+    }
+
+    /** #26059 : une passerelle qui ne garde pas de lien n'a pas de puce vide. */
+    @Test
+    fun `les puces des liens n'existent que si la passerelle en garde`() {
+        assertThat(KernelHomeChip.scrolling(servesKept = true)).isEqualTo(KernelHomeChip.scrolling)
+        assertThat(KernelHomeChip.scrolling(servesKept = false).none { it.showsKept }).isTrue()
+        assertThat(KernelHomeChip.entries.filter { it.showsKept })
+            .containsExactly(KernelHomeChip.CONVERSATIONS, KernelHomeChip.PUBLICATIONS, KernelHomeChip.COMMUNITIES)
+        assertThat(KernelHomeChip.PUBLICATIONS.folder).isNull()
     }
 
     @Test
@@ -150,6 +161,7 @@ class KernelScreenLawsTest {
         assertThat(KernelBack.resolve(confirmingDestroy = true, selecting = true, shown = images, recreating = true)).isEqualTo(KernelBack.CANCEL_DESTROY)
         assertThat(KernelBack.resolve(selecting = true, shown = images, recreating = true)).isEqualTo(KernelBack.END_SELECTION)
         assertThat(KernelBack.resolve(shown = images, recreating = true)).isEqualTo(KernelBack.LEAVE_FOLDER)
+        assertThat(KernelBack.resolve(shown = KernelHomeChip.PUBLICATIONS)).isEqualTo(KernelBack.LEAVE_FOLDER)
         assertThat(KernelBack.resolve(recreating = true)).isEqualTo(KernelBack.LEAVE_ASSISTANT)
         assertThat(KernelBack.resolve()).isEqualTo(KernelBack.CLOSE)
     }

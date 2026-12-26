@@ -124,7 +124,7 @@ struct RecentMediaStrip: View {
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @State private var visible = RecentMediaVisibleWindowBox()
     /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
-    @State private var kernelPending: [RecentMediaAsset]?
+    @State private var kernelPending: RecentMediaKernelPick?
     @State private var kernelPresence = RecentMediaKernelKeepPresence()
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -590,6 +590,7 @@ struct RecentMediaStrip: View {
     private func keepInKernel(_ assets: [PHAsset], from origin: RecentMediaKernelKeepExit.Origin) {
         guard !assets.isEmpty, resolvingId == nil, !session.isBusy else { return }
         session.isBusy = true
+        let owner = AuthManager.shared.activeAccountId
         Task {
             var resolved: [RecentMediaAsset] = []
             for asset in assets {
@@ -604,7 +605,7 @@ struct RecentMediaStrip: View {
             switch RecentMediaKernelKeepDelivery.after(resolved: resolved.count, requested: assets.count,
                                                        stripShown: kernelPresence.isShown, portShown: kernelPresence.portIsShown) {
             case .hand:
-                kernelPending = resolved
+                kernelPending = RecentMediaKernelPick(owner: owner, assets: resolved)
             case .discard:
                 RecentMediaAsset.discardTemporaryCopies(resolved)
             case .discardAndAnnounce(let missing):

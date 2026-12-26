@@ -47,7 +47,7 @@ async function buildApp(prisma: { runCommandRaw: unknown; findMany: unknown }, u
   const user = withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) });
   registerNearbyRoutes(
     app,
-    { user, $runCommandRaw: prisma.runCommandRaw, post: { findMany: prisma.findMany } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,
+    { user, $runCommandRaw: prisma.runCommandRaw, post: { findMany: prisma.findMany, aggregateRaw: jest.fn(async () => []) } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,
     auth(userId),
   );
   await app.ready();

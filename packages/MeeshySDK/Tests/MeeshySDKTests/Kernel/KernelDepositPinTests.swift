@@ -6,11 +6,24 @@ import Testing
 /// Ce que l'appareil garde entre deux ouvertures, et ce qui l'efface (conception § 3).
 struct KernelDepositPinTests {
 
+    private struct Refused: Error {}
+
     private final class Keychain: KeychainStoring, @unchecked Sendable {
         private let lock = NSLock()
         private var values: [String: String] = [:]
+        private var isRefusing = false
+        /// Il rend encore ce qu'il tient, et n'écrit plus.
+        var refusesWrites: Bool {
+            get { lock.withLock { isRefusing } }
+            set { lock.withLock { isRefusing = newValue } }
+        }
         private func name(_ key: String, _ account: String?) -> String { "\(account ?? "")|\(key)" }
-        func save(_ value: String, forKey key: String, account: String?) throws { lock.withLock { values[name(key, account)] = value } }
+        func save(_ value: String, forKey key: String, account: String?) throws {
+            try lock.withLock {
+                guard !isRefusing else { throw Refused() }
+                values[name(key, account)] = value
+            }
+        }
         func load(forKey key: String, account: String?) -> String? { lock.withLock { values[name(key, account)] } }
         func delete(forKey key: String, account: String?) { lock.withLock { values[name(key, account)] = nil } }
         func saveAsync(_ value: String, forKey key: String, account: String?) async throws { try save(value, forKey: key, account: account) }
@@ -78,5 +91,72 @@ struct KernelDepositPinTests {
         #expect(store.pin(for: "compte-b") == nil)
         store.erase(for: "compte-a")
         #expect(store.pin(for: "compte-a") == nil)
+    }
+
+    // MARK: - Le trousseau refuse d'écrire
+
+    private func store(_ keychain: Keychain, _ unwritten: KernelDepositPinBacklog = KernelDepositPinBacklog()) -> KernelDepositPinKeychain {
+        KernelDepositPinKeychain(keychain: keychain, unwritten: unwritten)
+    }
+
+    @Test func aPinThatCannotBeWritten_losesItsKeys_requiresTheCode_andKeepsEveryDueWithdrawal() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        var pin = try pinned()
+        pin.owesWithdrawal(of: "message-1")
+        try store(keychain, unwritten).save(pin, for: "compte-a")
+
+        keychain.refusesWrites = true
+        pin.owesWithdrawal(of: "message-2")
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(pin, for: "compte-a") }
+
+        let held = try #require(store(keychain, unwritten).pin(for: "compte-a"), "toutes les épingles de l'app lisent la même")
+        #expect(held.keys.isEmpty)
+        #expect(held.vaultId == nil)
+        #expect(held.setting == KernelDepositPin.Setting(seal: "s", requiresCode: true, version: 2))
+        #expect(held.dueWithdrawals == ["message-1", "message-2"])
+        #expect(store(keychain, unwritten).pin(for: "compte-b") == nil)
+    }
+
+    @Test func theRefusedPin_isWrittenAsSoonAsTheKeychainAccepts() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        let pin = try pinned()
+        try store(keychain, unwritten).save(pin, for: "compte-a")
+        keychain.refusesWrites = true
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(pin, for: "compte-a") }
+        #expect(store(keychain).pin(for: "compte-a") == pin, "le trousseau tient encore l'ancienne")
+
+        keychain.refusesWrites = false
+        let held = store(keychain, unwritten).pin(for: "compte-a")
+
+        #expect(held?.keys.isEmpty == true)
+        #expect(store(keychain).pin(for: "compte-a") == held, "un prochain lancement ne lit plus l'ancienne")
+    }
+
+    @Test func aPinWrittenAfterARefusal_isTheOneThatCounts() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        let pin = try pinned()
+        keychain.refusesWrites = true
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(pin, for: "compte-a") }
+        keychain.refusesWrites = false
+        try store(keychain, unwritten).save(pin, for: "compte-a")
+        #expect(store(keychain, unwritten).pin(for: "compte-a") == pin)
+    }
+
+    @Test func aWithdrawalTheKeychainStillHolds_isNotForgotten() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        var pin = KernelDepositPin()
+        pin.owesWithdrawal(of: "message-1")
+        try store(keychain, unwritten).save(pin, for: "compte-a")
+        keychain.refusesWrites = true
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(KernelDepositPin(), for: "compte-a") }
+        #expect(store(keychain, unwritten).pin(for: "compte-a")?.dueWithdrawals == ["message-1"])
+    }
+
+    @Test func leavingTheDevice_erasesTheRefusedPinToo() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        keychain.refusesWrites = true
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(try pinned(), for: "compte-a") }
+        store(keychain, unwritten).erase(for: "compte-a")
+        #expect(store(keychain, unwritten).pin(for: "compte-a") == nil)
     }
 }

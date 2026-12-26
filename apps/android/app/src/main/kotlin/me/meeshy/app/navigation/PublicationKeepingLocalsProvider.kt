@@ -16,10 +16,7 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import me.meeshy.app.feed.LocalSceneKernelKeeper
-import me.meeshy.app.feed.SceneKernelKeeper
 import me.meeshy.app.startup.AppLocalsProvider
-import me.meeshy.app.stories.rememberSceneKernelKeep
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.post.PublicationKeepingPermissions
@@ -27,11 +24,7 @@ import me.meeshy.ui.R
 import me.meeshy.ui.component.kernel.KeepingPermissionHost
 import me.meeshy.ui.component.kernel.LocalKeepingPermission
 
-/**
- * La garde du RENDU d'une publication (#22821) dans toute l'application : la coche de l'auteur, et le moteur
- * d'« Enregistrer » qui rend l'œuvre d'un autre avant de la remettre au Kernel. Après [KernelKeepLocalsProvider], dont il
- * lit le verbe.
- */
+/** La permission de garder une publication (#22821) dans toute l'application : la coche de son auteur. */
 class PublicationKeepingLocalsProvider @Inject constructor(
     private val permissions: PublicationKeepingPermissions,
     private val toasts: FeedbackToastCenter,
@@ -43,9 +36,7 @@ class PublicationKeepingLocalsProvider @Inject constructor(
     override fun Provide(content: @Composable () -> Unit) {
         val scope = rememberCoroutineScope()
         val host = remember(scope) { Host(scope) }
-        val sceneKernelKeep = rememberSceneKernelKeep(KERNEL_RENDER_KEY)
-        val sceneKeeper: SceneKernelKeeper = remember(sceneKernelKeep) { { work, scenes -> sceneKernelKeep(work, scenes.items, scenes.accentHex, scenes.provenance) } }
-        CompositionLocalProvider(LocalKeepingPermission provides host, LocalSceneKernelKeeper provides sceneKeeper, content = content)
+        CompositionLocalProvider(LocalKeepingPermission provides host, content = content)
     }
 
     private inner class Host(private val scope: CoroutineScope) : KeepingPermissionHost {
@@ -60,10 +51,6 @@ class PublicationKeepingLocalsProvider @Inject constructor(
                 if (!permissions.set(postId, allowed)) toasts.show(context.getString(R.string.publication_keeping_error), FeedbackToastKind.ERROR)
             }
         }
-    }
-
-    private companion object {
-        const val KERNEL_RENDER_KEY = "kernel-render"
     }
 }
 

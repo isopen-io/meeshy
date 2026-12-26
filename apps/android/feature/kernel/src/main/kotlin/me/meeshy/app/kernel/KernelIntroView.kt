@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,11 +50,13 @@ import me.meeshy.core.kernel.screen.KernelIntroPage
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kernel.kernelServesKept
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyMedallion
 import me.meeshy.ui.component.kit.MeeshyMedallionShape
 import me.meeshy.ui.component.kit.MeeshyMedallionSize
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyMotion
@@ -167,7 +171,9 @@ private fun CompactPage(page: KernelIntroPage, alertsByMail: Boolean, height: Dp
 @Composable
 private fun TallPage(page: KernelIntroPage, alertsByMail: Boolean, height: Dp, largeText: Boolean, scene: @Composable (Modifier) -> Unit) {
     val showsKinds = page == KernelIntroPage.ADDING && height >= ROOMY_HEIGHT
-    val sceneHeight = if (largeText) 170.dp else (height * (if (showsKinds) 0.44f else 0.52f)).coerceIn(130.dp, 380.dp)
+    val servesKept = kernelServesKept()
+    val sceneShare = if (!showsKinds) 0.52f else if (servesKept) 0.34f else 0.44f
+    val sceneHeight = if (largeText) 170.dp else (height * sceneShare).coerceIn(130.dp, 380.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md, Alignment.CenterVertically),
@@ -189,28 +195,46 @@ private fun TallPage(page: KernelIntroPage, alertsByMail: Boolean, height: Dp, l
             modifier = Modifier.semantics { heading() },
         )
         Text(text = introBody(page, alertsByMail), fontSize = MeeshyFontSize.headline, color = MeeshyTheme.tokens.textSecondary, textAlign = TextAlign.Center)
-        if (showsKinds) IntroKinds()
+        if (showsKinds) IntroKinds(servesKept)
     }
 }
 
-/** Ce qui se range dans le Kernel, chaque sorte avec son icône et sa couleur. */
+/** Ce qui se range dans le Kernel, chaque sorte avec son icône et sa couleur ; ce que le serveur ne garde pas encore ne s'annonce pas (#26060). */
 @Composable
-private fun IntroKinds() {
-    Row(modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.xs), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        KernelCategory.entries.forEach { category ->
+private fun IntroKinds(servesKept: Boolean) {
+    Column(modifier = Modifier.padding(top = MeeshySpacing.xs), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
+        if (servesKept) {
+            IntroKindRow(
+                listOf(
+                    IntroKind(R.string.kernel_kept_folder, MeeshyIcons.ChatBubble, MeeshyPalette.TileSaffron),
+                    IntroKind(R.string.kernel_bookmark_folder, MeeshyIcons.Article, MeeshyPalette.TileCoral),
+                    IntroKind(R.string.route_title_communities, MeeshyIcons.GroupsFilled, MeeshyPalette.TileTeal),
+                ),
+            )
+        }
+        IntroKindRow(KernelCategory.entries.map { IntroKind(categoryTitleRes(it), categoryIcon(it), categoryTint(it)) })
+    }
+}
+
+private class IntroKind(@StringRes val title: Int, val icon: ImageVector, val tint: Color)
+
+@Composable
+private fun IntroKindRow(kinds: List<IntroKind>) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+        kinds.forEach { kind ->
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
                 modifier = Modifier.weight(1f),
             ) {
                 MeeshyMedallion(
-                    icon = categoryIcon(category),
-                    tint = categoryTint(category),
+                    icon = kind.icon,
+                    tint = kind.tint,
                     shape = MeeshyMedallionShape.Squircle,
                     size = MeeshyMedallionSize.S44,
                 )
                 Text(
-                    text = categoryTitle(category),
+                    text = stringResource(kind.title),
                     fontSize = MeeshyFontSize.subhead,
                     fontWeight = FontWeight.Medium,
                     color = MeeshyTheme.tokens.textSecondary,
@@ -234,10 +258,17 @@ private fun introTitle(page: KernelIntroPage): String = stringResource(
 @Composable
 private fun introBody(page: KernelIntroPage, alertsByMail: Boolean): String = when (page) {
     KernelIntroPage.PURPOSE -> stringResource(R.string.kernel_setup_welcome_body)
-    KernelIntroPage.ADDING -> stringResource(R.string.kernel_intro_adding_body, stringResource(R.string.kernel_keep_action))
+    KernelIntroPage.ADDING -> kernelAddingBody()
     KernelIntroPage.PRIVACY -> stringResource(R.string.kernel_intro_privacy_body)
     KernelIntroPage.DEFENSE -> stringResource(
         if (alertsByMail) R.string.kernel_intro_defense_body_mail else R.string.kernel_intro_defense_body,
         KernelAttemptPolicy.DESTROY_AT,
     )
 }
+
+/** Le geste qui range : un message aussi, dès que ce serveur en garde (iOS `KernelIntroCopy.body(.adding)`). */
+@Composable
+internal fun kernelAddingBody(): String = stringResource(
+    if (kernelServesKept()) R.string.kernel_intro_adding_body_messages else R.string.kernel_intro_adding_body,
+    stringResource(R.string.kernel_keep_action),
+)

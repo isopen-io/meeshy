@@ -4,7 +4,7 @@ package me.meeshy.sdk.model
 enum class CommunityDetailAction { INVITE, CHANNEL, SETTINGS, JOIN }
 
 /** Les entrées du menu « … » de l'en-tête, dans l'ordre où l'écran les pose. */
-enum class CommunityHeaderMenuItem { SETTINGS, LEAVE, REPORT }
+enum class CommunityHeaderMenuItem { SETTINGS, KEEP_IN_KERNEL, LEAVE, REPORT }
 
 /**
  * Ce que je peux faire dans une communauté — l'unique endroit où la passerelle (`routes/communities/`)
@@ -59,12 +59,15 @@ data class CommunityAccess(
      * Le menu « … » de l'en-tête : réglages pour le créateur, sortie pour un admin qui ne l'est pas (un simple
      * membre quitte depuis la rangée d'actions), « Signaler » pour tout lecteur qui n'est pas le créateur.
      */
-    val headerMenu: List<CommunityHeaderMenuItem>
-        get() = buildList {
-            if (canEditSettings) add(CommunityHeaderMenuItem.SETTINGS)
-            if (isAdmin && canLeave) add(CommunityHeaderMenuItem.LEAVE)
-            if (canReport) add(CommunityHeaderMenuItem.REPORT)
-        }
+    val headerMenu: List<CommunityHeaderMenuItem> get() = headerMenu(canKeep = false)
+
+    /** [canKeep] : « Ajouter au Kernel » (#26059) s'offre à tout lecteur, à la place où iOS pose l'action de l'hôte. */
+    fun headerMenu(canKeep: Boolean): List<CommunityHeaderMenuItem> = buildList {
+        if (canEditSettings) add(CommunityHeaderMenuItem.SETTINGS)
+        if (canKeep) add(CommunityHeaderMenuItem.KEEP_IN_KERNEL)
+        if (isAdmin && canLeave) add(CommunityHeaderMenuItem.LEAVE)
+        if (canReport) add(CommunityHeaderMenuItem.REPORT)
+    }
 
     val showsHeaderMenu: Boolean get() = headerMenu.isNotEmpty()
 

@@ -707,7 +707,24 @@ class ConversationMediaGalleryTest {
         )
 
         assertThat(gallery.exportable).containsExactly(true, false).inOrder()
+        assertThat(gallery.keepable).containsExactly(true, false).inOrder()
         assertThat(gallery.shieldsCapture).isTrue()
+    }
+
+    @Test
+    fun the_photos_of_a_ciphered_message_opened_here_may_be_kept_but_never_leave() {
+        val opened = me.meeshy.sdk.model.MessageExitOffer.Unrestricted.copy(isEncrypted = true, holdsOpenedPiece = true)
+        val photos = listOf(img("a1", "content://me.meeshy.app.e2ee-pieces/1"), img("a2", "content://me.meeshy.app.e2ee-pieces/2"))
+        fun galleryOf(offer: me.meeshy.sdk.model.MessageExitOffer, isViewOnce: Boolean = false) =
+            ConversationMediaGallery.of(listOf(bubble("m1", photos, exitOffer = offer, isViewOnce = isViewOnce)), messageId = "m1", imageIndex = 0)
+
+        assertThat(galleryOf(opened).exportable).containsExactly(false, false)
+        assertThat(galleryOf(opened).keepable).containsExactly(true, true)
+        listOf(
+            galleryOf(opened, isViewOnce = true),
+            galleryOf(opened.copy(holdsBlur = true)),
+            galleryOf(opened.copy(holdsUnknownProtection = true)),
+        ).forEach { assertThat(it.keepable).containsExactly(false, false) }
     }
 
     @Test
@@ -719,6 +736,7 @@ class ConversationMediaGalleryTest {
         )
 
         assertThat(gallery.exportable).containsExactly(true, true)
+        assertThat(gallery.keepable).containsExactly(true, true)
         assertThat(gallery.shieldsCapture).isFalse()
     }
 

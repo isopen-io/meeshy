@@ -69,6 +69,7 @@ struct ThemedBackButton: View {
                 // back affordance stays anchored regardless of pill width
                 Image(systemName: "chevron.backward")
                     .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .bold))
+                    .modifier(DiscGlyphScale())
                     .foregroundStyle(gradientFill)
                     .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
 

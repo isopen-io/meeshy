@@ -2,7 +2,12 @@ package me.meeshy.app.kernel
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicInteger
@@ -31,6 +37,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.kept.KernelKeptLink
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
@@ -38,6 +46,7 @@ import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.After
@@ -270,5 +279,25 @@ class KernelKeepListHostTest {
         assertThat(screen.bottom).isAtMost(568.dp)
         assertThat(lists("photo-0.jpg")).isTrue()
         compose.onNodeWithContentDescription("1").performClick()
+    }
+
+    @Test
+    fun `what a kept link leaves is read in full, however tall the code is`() {
+        val mark = KernelLinkMark.publication("0123456789abcdef01234567", "POST", "Awa", "Un matin")!!
+        val subject = KernelKeptSubject.Link(mark, KernelKeptLink.Post(mark.id, mark.type))
+        compose.setContent {
+            MeeshyTheme {
+                Column {
+                    Box(modifier = Modifier.weight(1f)) {
+                        KernelKeepLayout(emptyList(), subject, vault = null, onPreview = {}, onRemove = {}) { Box(Modifier.fillMaxSize()) }
+                    }
+                    Box(modifier = Modifier.testTag("alone")) { KernelKeepLink(mark) }
+                }
+            }
+        }
+
+        val natural = compose.onNodeWithTag("alone").getUnclippedBoundsInRoot().height
+        val shown = compose.onAllNodesWithContentDescription("Awa", substring = true).onFirst().getUnclippedBoundsInRoot().height
+        assertThat(shown).isEqualTo(natural)
     }
 }

@@ -119,7 +119,7 @@ final class KernelKeepListTests: XCTestCase {
             let copy = FileManager.default.temporaryDirectory.appendingPathComponent("provenance-\(UUID().uuidString).pdf")
             try Data("%PDF".utf8).write(to: copy)
             let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
-            await coordinator.keepInKernel(fetching: { named(copy) })
+            await coordinator.keepInKernel(fetching: { named(copy) }, piece: "a1")
             let kept = try XCTUnwrap(coordinator.kernelBatch?.items.first, name)
             XCTAssertEqual(kept.name, name)
             XCTAssertEqual(kept.provenance, KernelProvenance(author: "Awa", date: sent), name)

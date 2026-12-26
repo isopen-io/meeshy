@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import me.meeshy.core.kernel.scenes.InMemorySceneLibraryMemory
+import me.meeshy.core.kernel.scenes.SceneLibraryAbsent
 import me.meeshy.core.kernel.scenes.SceneMediaCache
 import me.meeshy.core.kernel.scenes.ScenePage
 import me.meeshy.core.kernel.scenes.SceneSource
@@ -237,6 +239,27 @@ class ComposerFilesStateTest {
         assertThat(state(scenes()).filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
         source.registered = false
         assertThat(state(scenes()).filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
+    }
+
+    @Test
+    fun `un serveur sans mes publications retire leurs puces et ramène à Récents`() = runBlocking<Unit> {
+        source.registered = true
+        val memory = InMemorySceneLibraryMemory()
+        fun absent() = SceneSource({ _, _, _ -> throw SceneLibraryAbsent }, SceneMediaCache(), owner = { "moi" }, memory = memory)
+        val withoutScenes = ComposerFilesFilter.entries.filter { it.scenes.isEmpty() }
+        val files = state(absent())
+        val scenes = checkNotNull(files.scenes)
+        files.choose(ComposerFilesFilter.STORIES)
+        assertThat(files.chosen).isEqualTo(ComposerFilesFilter.STORIES)
+
+        val following = launch(start = CoroutineStart.UNDISPATCHED) { scenes.follow() }
+        scenes.show(files.chosen)
+        yield()
+        following.cancel()
+
+        assertThat(files.filters).containsExactlyElementsIn(withoutScenes).inOrder()
+        assertThat(files.chosen).isEqualTo(ComposerFilesFilter.RECENTS)
+        assertThat(state(absent()).filters).containsExactlyElementsIn(withoutScenes).inOrder()
     }
 
     @Test

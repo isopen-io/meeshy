@@ -26,7 +26,7 @@
  *    au plus : le client dit « hors plage » au lieu de perdre le geste en silence.
  */
 
-import type { DailyMission, PrismaClient } from '@meeshy/shared/prisma/client';
+import type { DailyMission, GameDay, Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { isEngagementAxisKey } from '@meeshy/shared/types/engagement';
 import type { GameChestReward, GameMission } from '@meeshy/shared/types/game';
@@ -87,7 +87,10 @@ const OUTSIDE_WINDOW_MEMORY = 10_000;
 /** Le jour du retour (#20218) : le Rêve de ce jour et des deux suivants est allégé. */
 const WELCOME_BACK_USER_SELECT = { gameWelcomeBackDay: true } as const;
 
-const USER_GAME_SELECT = { ...FLAME_USER_SELECT, ...MISSION_PROFILE_USER_SELECT, ...SPARKS_USER_SELECT, ...WELCOME_BACK_USER_SELECT } as const;
+/** Ce que les missions lisent d'un compte : l'appelant qui l'a déjà lu le remet à `ensureToday`. */
+export const USER_GAME_SELECT = { ...FLAME_USER_SELECT, ...MISSION_PROFILE_USER_SELECT, ...SPARKS_USER_SELECT, ...WELCOME_BACK_USER_SELECT } as const;
+
+export type MissionAccount = Prisma.UserGetPayload<{ select: typeof USER_GAME_SELECT }>;
 
 /** Le profil du tirage de `dayKey` : allégé du jour du retour aux deux suivants (#20218). */
 const profileOfDay = (profile: MissionProfile, welcomeDay: string | null | undefined, dayKey: string): MissionProfile =>
@@ -135,6 +138,8 @@ export type MissionDay = {
   readonly rows: readonly DailyMission[];
   /** Le jour du retour en vigueur (#20218), lu ou gravé par ce tirage : la lecture du bloc n'a pas à le relire (#20266). */
   readonly welcomeBackDay?: string | null;
+  /** La mission personnelle de cette journée quand la lecture du jour l'a trouvée ; absente, elle reste à lire. */
+  readonly personal?: DailyMission;
 };
 
 export type SignalOptions = {
@@ -348,9 +353,9 @@ export class MissionService {
     return resolveGameDayKey({ candidate: dayKeyOf(now, timezone), latest: latestOpenedDay(await this.recentMissions(userId)), now });
   }
 
-  /** Le jour et ses missions — tirées au premier accès du jour, jamais retirées. */
-  async ensureToday(userId: string, now: Date = new Date()): Promise<MissionDay> {
-    const user = await this.userRow(userId);
+  /** Le jour et ses missions — tirées au premier accès du jour, jamais retirées. `account` : la ligne déjà lue. */
+  async ensureToday(userId: string, now: Date = new Date(), account?: MissionAccount | null): Promise<MissionDay> {
+    const user = account === undefined ? await this.userRow(userId) : account;
     const recent = await this.recentMissions(userId);
     const dayKey = resolveGameDayKey({ candidate: dayKeyOf(now, user?.timezone), latest: latestOpenedDay(recent), now });
     // Le niveau se lit sur le CYCLE d'étincelles ; l'ouverture des missions, sur le max à vie (#10846).
@@ -371,7 +376,10 @@ export class MissionService {
     // Un tirage INTERROMPU (une écriture tombée entre deux emplacements) se
     // COMPLÈTE : les emplacements posés font foi, seuls les manquants s'écrivent.
     // Le Rêve du jour se fige au tirage : ses trois actes, ou l'acte unique du premier Rêve sous le niveau 5 (#17370).
-    if (isDreamWhole(existing.map((row) => row.slot))) return { dayKey, unlocked, rows: existing, welcomeBackDay: user?.gameWelcomeBackDay ?? null };
+    if (isDreamWhole(existing.map((row) => row.slot))) {
+      const personal = recent.find((row) => row.dayKey === dayKey && row.slot === PERSONAL_MISSION_SLOT);
+      return { dayKey, unlocked, rows: existing, welcomeBackDay: user?.gameWelcomeBackDay ?? null, ...(personal === undefined ? {} : { personal }) };
+    }
     const taken = new Set(existing.map((row) => row.slot));
 
     const [treasury, profile, welcomeDay] = await Promise.all([
@@ -833,12 +841,14 @@ export class MissionService {
     readonly userId: string;
     readonly now?: Date;
     readonly dayKey?: string;
+    /** La journée déjà lue ; `null` : elle n'est pas encore ouverte. */
+    readonly day?: Pick<GameDay, 'chestMintBase'> | null;
   }): Promise<number> {
     const { userId } = params;
     const now = params.now ?? new Date();
     const dayKey = params.dayKey ?? (await this.gameDayKey(userId, (await this.userRow(userId))?.timezone, now));
 
-    const engraved = (await this.gameDay(userId, dayKey))?.chestMintBase;
+    const engraved = (params.day === undefined ? await this.gameDay(userId, dayKey) : params.day)?.chestMintBase;
     if (typeof engraved === 'number') return engraved;
 
     const missions = await this.prisma.dailyMission.findMany({ where: { userId, dayKey }, select: { createdAt: true } });

@@ -271,10 +271,10 @@ class ComposerTrayController @Inject constructor(
 
     /**
      * Le fichier de travail d'une pièce prête, tel qu'il part à la file d'envoi (jamais relu en mémoire) ; `null` s'il a
-     * disparu. Une pièce tenue en mémoire part de là : la file la scelle avant de l'écrire.
+     * disparu. Une pièce tenue en mémoire part de là, marquée : la file la scelle, et aucune copie en clair ne la suit (#24584).
      */
     suspend fun uploadItem(item: PendingAttachment, fileName: String, mimeType: String): MediaUploadItem? {
-        item.held?.let { held -> return held.bytes?.let { MediaUploadItem(it, fileName, mimeType) } }
+        item.held?.let { held -> return held.bytes?.let { MediaUploadItem(it, fileName, mimeType, memoryOnly = true) } }
         return item.localPath?.let { ingestor.uploadItem(it, fileName, mimeType) }
     }
 
