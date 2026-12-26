@@ -28,7 +28,7 @@ import { SharedLocationsMap } from './shared-locations-map';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, settle } = createActMounter();
+const { mount, unmountAll, settle, type } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -220,6 +220,61 @@ describe('les publications sur la carte (#21566)', () => {
     await cycleTo(node, 'list');
     expect(requests.some((request) => request.path.includes('scope=nearby'))).toBe(true);
     expect([...node.querySelectorAll('[data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'))).toEqual(['pres', 'loin']);
+  });
+});
+
+describe('les zones peintes en liste, pour un lecteur d’écran (#21626)', () => {
+  test('en Liste, les zones précèdent les publications et cliquer une zone ouvre la même feuille', async () => {
+    const { deps } = aroundDeps({
+      cells: [
+        { cellLat: 48.86, cellLng: 2.36, count: 3, byType: { POST: 3, REEL: 0, STORY: 0 } },
+        { cellLat: 48.85, cellLng: 2.35, count: 8, byType: { POST: 1, REEL: 6, STORY: 1 } },
+      ],
+      posts: [publication('pres', 'POST', 2.3501, 8)],
+    });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    const sections = [...node.querySelectorAll('[data-map-zone-list], [data-map-publications-list]')];
+    expect(sections.map((section) => section.hasAttribute('data-map-zone-list'))).toEqual([true, false]);
+    const rows = [...node.querySelectorAll('[data-map-zone-row]')];
+    expect(rows.map((row) => row.getAttribute('data-map-zone-row'))).toEqual(['48.85,2.35', '48.86,2.36']);
+    expect(rows[0]?.getAttribute('aria-label')).toContain('8 publications dans cette zone');
+    expect(rows[0]?.getAttribute('aria-label')).toContain('surtout des réels');
+    expect(rows[0]?.getAttribute('aria-label')).not.toMatch(/\d+\s*(km|m)\b/);
+    await click(rows[0]);
+    await settle();
+    expect(document.querySelector('[data-map-zone-sheet]')).not.toBeNull();
+  });
+
+  test('zones sans publication servie : la liste des zones se monte quand même', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 4, byType: { POST: 4, REEL: 0, STORY: 0 } }], posts: [] });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    expect([...node.querySelectorAll('[data-map-zone-row]')].map((row) => row.getAttribute('data-map-zone-row'))).toEqual(['48.85,2.35']);
+    expect(node.querySelector('[data-map-publications-list]')).toBeNull();
+  });
+
+  test('sans cellule : pas de liste de zones, les publications seules restent', async () => {
+    const { deps } = aroundDeps({ posts: [publication('pres', 'POST', 2.3501, 8)] });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(node.querySelector('[data-map-zone-list]')).toBeNull();
+    expect([...node.querySelectorAll('[data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'))).toEqual(['pres']);
+  });
+
+  test('une recherche active masque la liste des zones, comme les halos', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 4, byType: { POST: 4, REEL: 0, STORY: 0 } }] });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(node.querySelector('[data-map-zone-list]')).not.toBeNull();
+    await click(node.querySelector('[data-unified-map-search-open]'));
+    type(node, '[data-unified-map-search-input]', 'marché');
+    await settle();
+    expect(node.querySelector('[data-map-zone-list]')).toBeNull();
   });
 });
 

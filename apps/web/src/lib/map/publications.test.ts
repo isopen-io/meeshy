@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  ALL_PUBLICATION_KINDS,
   DEFAULT_PUBLICATION_MODE,
   densityCellSize,
   densityHaloBackground,
@@ -10,6 +11,7 @@ import {
   DENSITY_REACH_IN_CELLS,
   formatDistance,
   loadsPublications,
+  paintedZones,
   publicationHref,
   publicationsNearestFirst,
   showsDensity,
@@ -88,6 +90,68 @@ describe('les épingles de zone (#21599)', () => {
       [1, 2],
       [2, null],
     ]);
+  });
+});
+
+describe('les zones peintes en liste (#21626)', () => {
+  test('la plus fournie d’abord, sans compte en dernier, type éteint exclu, neutre inclus', () => {
+    const zones = paintedZones(
+      [
+        { cellLat: 1, cellLng: 1, count: 2, byType: { POST: 2, REEL: 0, STORY: 0 } },
+        { cellLat: 2, cellLng: 2, count: 1 },
+        { cellLat: 3, cellLng: 3, count: 9, byType: { POST: 1, REEL: 4, STORY: 3 } },
+        { cellLat: 4, cellLng: 4, count: 2, byType: { POST: 0, REEL: 0, STORY: 0 } },
+        { cellLat: 5, cellLng: 5, count: 3, byType: { POST: 0, REEL: 0, STORY: 0, STATUS: 3 } },
+      ],
+      ALL_PUBLICATION_KINDS,
+    );
+    expect(zones.map((zone) => [zone.cell.cellLat, zone.count])).toEqual([
+      [3, 8],
+      [5, 3],
+      [1, 2],
+      [2, null],
+    ]);
+    expect(zones[0]?.counts).toEqual({ POST: 1, REEL: 4, STORY: 3, STATUS: 0 });
+    expect(zones[1]?.counts).toEqual({ POST: 0, REEL: 0, STORY: 0, STATUS: 3 });
+    expect(zones[3]?.counts).toBeNull();
+  });
+
+  test('un type éteint ne compte pas, et une zone servie sans types se retire dès qu’un filtre est posé', () => {
+    const zones = paintedZones(
+      [
+        { cellLat: 1, cellLng: 1, count: 11, byType: { POST: 1, REEL: 10, STORY: 0 } },
+        { cellLat: 2, cellLng: 2, count: 10, byType: { POST: 0, REEL: 10, STORY: 0 } },
+        { cellLat: 3, cellLng: 3, count: 1 },
+      ],
+      new Set(['POST'] as const),
+    );
+    expect(zones.map((zone) => [zone.cell.cellLat, zone.count])).toEqual([[1, 1]]);
+    expect(zones[0]?.counts).toEqual({ POST: 1, REEL: 0, STORY: 0, STATUS: 0 });
+  });
+
+  test('à égalité, l’ordre servi ; les zones sans compte gardent le leur, en dernier', () => {
+    const zones = paintedZones(
+      [
+        { cellLat: 10, cellLng: 10, count: 1 },
+        { cellLat: 11, cellLng: 11, count: 4, byType: { POST: 2, REEL: 2, STORY: 0 } },
+        { cellLat: 12, cellLng: 12, count: 4, byType: { POST: 4, REEL: 0, STORY: 0 } },
+        { cellLat: 13, cellLng: 13, count: 1 },
+      ],
+      ALL_PUBLICATION_KINDS,
+    );
+    expect(zones.map((zone) => [zone.cell.cellLat, zone.count])).toEqual([
+      [11, 4],
+      [12, 4],
+      [10, null],
+      [13, null],
+    ]);
+    expect(zones[2]?.counts).toBeNull();
+    expect(zones[3]?.counts).toBeNull();
+  });
+
+  test('aucune cellule peinte : aucune zone inventée', () => {
+    expect(paintedZones([], ALL_PUBLICATION_KINDS)).toEqual([]);
+    expect(paintedZones([{ cellLat: 1, cellLng: 1, count: 2, byType: { POST: 0, REEL: 0, STORY: 0 } }], ALL_PUBLICATION_KINDS)).toEqual([]);
   });
 });
 

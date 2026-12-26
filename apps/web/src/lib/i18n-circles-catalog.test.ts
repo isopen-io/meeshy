@@ -85,6 +85,14 @@ describe('le catalogue « Mes cercles »', () => {
     expect(french['talkie.send.limit']).not.toContain('arrêt');
   });
 
+  test('la liste des zones peintes a son titre dans les sept langues (#21626)', async () => {
+    for (const [language, catalog] of await loadAll()) {
+      const title = catalog['map.zone.list.title'];
+      expect({ language, title: typeof title === 'string' && title.trim() !== '' && title !== 'map.zone.list.title' }).toEqual({ language, title: true });
+    }
+    expect((await loadCirclesCatalog('fr'))['map.zone.list.title']).toBe('Zones de publications');
+  });
+
   test('les paramètres se posent là où la langue le veut', async () => {
     await loadCirclesCatalog('de');
     expect(translateCircles('de', 'circles.action.request', { level: 'Vertrauter' })).toBe('Vertrauter anfragen');
