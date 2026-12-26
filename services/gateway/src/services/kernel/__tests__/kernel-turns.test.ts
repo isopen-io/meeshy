@@ -58,6 +58,52 @@ describe('chacun son tour', () => {
     }
   });
 
+  describe('une longueur maximale par coffre (#26565)', () => {
+    const AGAIN = { code: 'UNAVAILABLE', details: { retryAfter: 2 } };
+    /** Deux demandes au plus ; `first` ne répond que lorsqu'on la relâche. */
+    const fullLine = () => {
+      const turns = kernelTurns(5_000, 2);
+      const first = held();
+      const slow = turns('coffre', async () => { await first.until; return 'enfin'; });
+      const second = turns('coffre', async () => 'deuxième');
+      return { turns, first, slow, second };
+    };
+
+    it('au-delà, la demande n’attend pas : elle recommencera, et une réponse libère une place', async () => {
+      const { turns, first, slow, second } = fullLine();
+      const beyond = jest.fn(async () => 'de trop');
+      await expect(turns('coffre', beyond)).rejects.toMatchObject(AGAIN);
+      expect(beyond).not.toHaveBeenCalled();
+      expect(await turns('un autre coffre', async () => 'libre')).toBe('libre');
+      first.release();
+      expect(await Promise.all([slow, second])).toEqual(['enfin', 'deuxième']);
+      expect(await turns('coffre', async () => 'ensuite')).toBe('ensuite');
+    });
+
+    it('un échec libère sa place aussi', async () => {
+      const turns = kernelTurns(5_000, 1);
+      await expect(turns('coffre', async () => { throw new Error('refus'); })).rejects.toThrow('refus');
+      expect(await turns('coffre', async () => 'ensuite')).toBe('ensuite');
+    });
+
+    it('une demande qui a dépassé son tour compte tant qu’elle n’a pas répondu : une base en panne n’accumule rien', async () => {
+      jest.useFakeTimers();
+      try {
+        const { turns, first, slow, second } = fullLine();
+        await jest.advanceTimersByTimeAsync(5_000);
+        expect(await second).toBe('deuxième');
+        const third = held();
+        const waiting = turns('coffre', () => third.until);
+        await expect(turns('coffre', async () => 'de trop')).rejects.toMatchObject(AGAIN);
+        first.release();
+        third.release();
+        await Promise.all([slow, waiting]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
   it('un ajout avec code n’attend pas derrière un dépôt', async () => {
     const w = await kernelWorld();
     const { kernelItem } = w.prisma;

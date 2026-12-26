@@ -457,4 +457,31 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
       expect(await w.start('deux')).toMatchObject({ status: 409, code: 'KERNEL_DEPOSIT_INBOX_FULL' });
     });
   });
+
+  it('une file de 300 demandes par coffre : la suivante lit « réessaie », et la file se vide ensuite (#26565)', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const writing: Writing = { line: async (write) => { await held; return write(); } };
+    const w = await world({ writing });
+    const LINE = 300;
+    const beyond = 5;
+    let refused = 0;
+    let turnedAway!: () => void;
+    const bounded = new Promise<void>((resolve) => { turnedAway = resolve; });
+    const giveUp = setTimeout(turnedAway, 30_000);
+    const all = Promise.all(Array.from({ length: LINE + beyond }, async (_, n) => {
+      const reply = await w.withCode('POST', '/kernel/items', itemBody(`e${n}`));
+      if (reply.status !== 200 && (refused += 1) === beyond) turnedAway();
+      return reply;
+    }));
+    await bounded;
+    clearTimeout(giveUp);
+    expect(refused).toBe(beyond);
+    release();
+    const replies = await all;
+    const turned = replies.filter(({ status }) => status !== 200);
+    expect(turned.map(({ status, code, headers }) => ({ status, code, retryAfter: headers['retry-after'] }))).toEqual(Array(beyond).fill({ status: 503, code: 'KERNEL_UNAVAILABLE', retryAfter: '2' }));
+    expect(await w.items()).toHaveLength(LINE);
+    expect((await w.withCode('POST', '/kernel/items', itemBody('ensuite'))).status).toBe(200);
+  });
 });
