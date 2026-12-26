@@ -52,6 +52,39 @@ describe('le catalogue « Mes cercles »', () => {
     for (const piece of MISSING_PIECES) expect(french[`circles.missing.${piece}`]).toBeDefined();
   });
 
+  test('la limite du talkie dit quinze secondes, en toutes lettres, dans les sept langues — jamais trente', async () => {
+    const fifteen: Readonly<Record<InterfaceLanguage, string>> = {
+      fr: 'quinze',
+      en: 'fifteen',
+      es: 'quince',
+      pt: 'quinze',
+      de: 'fünfzehn',
+      it: 'quindici',
+      ar: 'خمس عشرة',
+    };
+    const thirty: Readonly<Record<InterfaceLanguage, string>> = {
+      fr: 'trente',
+      en: 'thirty',
+      es: 'treinta',
+      pt: 'trinta',
+      de: 'dreißig',
+      it: 'trenta',
+      ar: 'ثلاثون',
+    };
+    expect(Object.keys(fifteen).sort()).toEqual([...SUPPORTED_INTERFACE_LANGUAGES].sort());
+    expect(Object.keys(thirty).sort()).toEqual([...SUPPORTED_INTERFACE_LANGUAGES].sort());
+    for (const [language, catalog] of await loadAll()) {
+      const limit = catalog['talkie.send.limit'].toLowerCase();
+      expect({ language, saysFifteen: limit.includes(fifteen[language]) }).toEqual({ language, saysFifteen: true });
+      expect({ language, saysThirty: limit.includes(thirty[language]) }).toEqual({ language, saysThirty: false });
+      expect({ language, saysThirtyDigit: /30/.test(catalog['talkie.send.limit']) }).toEqual({ language, saysThirtyDigit: false });
+    }
+    // En français, la deuxième clause est positive et au « vous » du web.
+    const french = await loadCirclesCatalog('fr');
+    expect(french['talkie.send.limit']).toContain('votre voix est partie');
+    expect(french['talkie.send.limit']).not.toContain('arrêt');
+  });
+
   test('les paramètres se posent là où la langue le veut', async () => {
     await loadCirclesCatalog('de');
     expect(translateCircles('de', 'circles.action.request', { level: 'Vertrauter' })).toBe('Vertrauter anfragen');

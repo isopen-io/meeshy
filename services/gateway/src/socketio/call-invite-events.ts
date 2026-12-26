@@ -30,7 +30,7 @@ import { loadSalonCommunity, type SalonCommunity } from '../services/conversatio
 import { announceConversationNew } from '../services/conversations/obsoleteCapability';
 import { admitUserToConversationRoom } from './midSessionRoomAdmission';
 import type { NotificationService } from '../services/notifications/NotificationService';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 /**
  * `call:invite-participant` (#8433) — un participant connecté fait sonner un

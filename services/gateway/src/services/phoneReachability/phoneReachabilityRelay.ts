@@ -28,6 +28,7 @@ import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
 import {
   clearReachability,
@@ -79,14 +80,6 @@ export type PhoneReachabilityRelayDeps = {
 
 const logger = enhancedLogger.child({ module: 'phoneReachabilityRelay' });
 const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : 'unknown');
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'état est déjà rangé */
-  }
-};
 
 const iso = (deps: PhoneReachabilityRelayDeps): string => new Date(deps.now()).toISOString();
 

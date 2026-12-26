@@ -169,6 +169,7 @@ final class KernelNewCodeFlowTests: XCTestCase {
                 XCTAssertEqual(screen.frame(labeledPrefix: KernelKeptLabel.title(folder)) != nil, keeps, "\(folder)")
             }
             if keeps { XCTAssertTrue(screen.says(KernelSetupCopy.kernelCode)) }
+            XCTAssertEqual(screen.says(KernelKeptCopy.opensWithKernelCode), keeps, "un pied de section ne pose que sa première vue")
         }
     }
 

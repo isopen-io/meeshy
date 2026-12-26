@@ -6,7 +6,7 @@ import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared
 import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/types/global-search';
 import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { buildLastMessagePreviewTranslations } from '../../routes/conversations/utils/last-message-preview';
 import { applyHistoryFloor, HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../historyFloor';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHidingByConversation, NO_PERSONAL_HIDING } from '../personalHistoryFilter';

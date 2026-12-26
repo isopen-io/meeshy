@@ -242,6 +242,38 @@ final class KernelExportTests: XCTestCase {
         XCTAssertTrue(KernelKeptVoice().load(Self.oneSecondOfSound()), "ces octets se jouent sans fichier")
     }
 
+    /// Dans le panneau, la liste est posée sur du verre : elle ne pose aucun fond opaque.
+    func test_theList_letsWhatIsBehindShow() async throws {
+        let (_, model, entry) = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+        let screen = RenderedScreen(KernelEntryList(model: model, entries: [entry], selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in })
+            .background(Color(red: 1, green: 0, blue: 0)), size: CGSize(width: 402, height: 400))
+        defer { screen.dismount() }
+        let line = try XCTUnwrap(screen.frame(labeledPrefix: entry.manifest.name))
+        let image = try XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))?.cgImage)
+        let scale = CGFloat(image.width) / 402
+        for point in [CGPoint(x: 390, y: line.midY), CGPoint(x: 201, y: 380)] {
+            var rgba = [UInt8](repeating: 0, count: 4)
+            let pixel = try XCTUnwrap(image.cropping(to: CGRect(x: point.x * scale, y: point.y * scale, width: 1, height: 1)))
+            let context = try XCTUnwrap(CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            XCTAssertGreaterThan(rgba[0], 200, "\(point)")
+            XCTAssertLessThan(rgba[1], 60, "un fond opaque cache le verre en \(point)")
+        }
+    }
+
+    /// Un son ouvert a le lecteur du kit et sa durée, jamais le lecteur vidéo du système sur fond noir.
+    func test_viewer_aSound_playsInTheKitPlayer_andWritesNothing() throws {
+        let before = try files()
+        let play = MeeshyWavePlayerWords.toggleLabel(label: "note.wav", isPlaying: false, locale: .current)
+        for (data, isSound) in [(Self.oneSecondOfSound(), true), (Data("abîmé".utf8), false)] {
+            let screen = RenderedScreen(KernelContentView(data: data, manifest: KernelManifest(name: "note.wav", mimeType: "audio/wav", plainSize: data.count)))
+            defer { screen.dismount() }
+            XCTAssertEqual(screen.frame(labeled: play) != nil, isSound, "\(screen.labels)")
+        }
+        XCTAssertEqual(try files().subtracting(before).filter { $0.contains("note") || $0.contains("wav") }, [])
+    }
+
     private func list(_ model: KernelVaultModel, _ entry: KernelEntry, _ selection: KernelSelection) -> RenderedScreen {
         RenderedScreen(KernelEntryList(model: model, entries: [entry], selection: selection, onTouch: { _ in }, onHold: { _ in }),
                        size: CGSize(width: 402, height: 400))
@@ -254,6 +286,17 @@ final class KernelExportTests: XCTestCase {
             let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: sends, onCancel: {}, onSend: {}, onDelete: {}, onExport: {}),
                                         size: CGSize(width: 402, height: 200))
             XCTAssertEqual(screen.frame(labeled: KernelExportCopy.export) != nil, !sends)
+            screen.dismount()
+        }
+    }
+
+    /// Le compte tient sur UNE ligne à côté des trois boutons : jamais « sélec-tionnés » coupé sur trois lignes.
+    func test_selectionBar_managing_saysTheCountOnOneLine() throws {
+        for count in [1, 3, 128] {
+            let screen = RenderedScreen(KernelSelectionBar(count: count, sends: false, onCancel: {}, onSend: {}, onDelete: {}, onExport: {}),
+                                        size: CGSize(width: 402, height: 200))
+            let said = try XCTUnwrap(screen.frame(labeled: KernelHomeCopy.selected(count)), "\(screen.labels)")
+            XCTAssertLessThan(said.height, 30, "\(count)")
             screen.dismount()
         }
     }

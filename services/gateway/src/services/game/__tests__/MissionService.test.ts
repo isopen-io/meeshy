@@ -114,7 +114,7 @@ describe('MissionService.ensureToday — le tirage paresseux', () => {
       calls += 1;
       if (calls === 2) throw new Error('écriture tombée');
       return create(args);
-    }) as typeof create;
+    }) as unknown as typeof create;
 
     await expect(service.ensureToday(USER, NOW)).rejects.toThrow('écriture tombée');
 
