@@ -14,7 +14,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from './happy-d
  * `window` qui n'existe plus : c'est l'innocent qui rougit.
  */
 
-const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined };
 const previousActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
 
 describe('un écran oublié ne survit pas à sa page', () => {
