@@ -45,14 +45,14 @@ public enum class SuggestedReplySituation(public val wire: String) {
 }
 
 public enum class SuggestedReplyItemKind(public val wire: String) {
-    Text("text"),
-    Voice("voice"),
-    Image("image"),
-    Video("video"),
-    Sticker("sticker"),
-    Location("location"),
-    MissedCall("missed-call"),
-    File("file"),
+    Text(wire = "text"),
+    Voice(wire = "voice"),
+    Image(wire = "image"),
+    Video(wire = "video"),
+    Sticker(wire = "sticker"),
+    Location(wire = "location"),
+    MissedCall(wire = "missed-call"),
+    File(wire = "file"),
     ;
 
     public companion object {
