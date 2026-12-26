@@ -176,7 +176,7 @@ extension KernelVaultModel {
 
     /// Un dossier, page après page : chaque page se déchiffre HORS du fil principal et paraît dès qu'elle est
     /// lue — une relecture ne raccourcit jamais une liste déjà montrée, et ne ramène jamais un élément retiré
-    /// pendant qu'elle lisait (#24586). `pageLimit` borne les pages lues.
+    /// pendant qu'elle lisait (#24586), ni une copie réunie que la passerelle sert encore (#26487). `pageLimit` borne les pages lues.
     /// `false` : la relecture n'a pas abouti, ce qui est montré peut dater d'avant elle.
     @discardableResult
     func loadEntries(_ category: KernelCategory, pageLimit: Int = .max) async -> Bool {
@@ -197,7 +197,7 @@ extension KernelVaultModel {
                 guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let rows = await KernelOpenedPage.opening(page.items, categoryKey: ck, depositKey: depositKey)
                 guard isStillOpen(category, under: ck, since: startedAt) else { return false }
-                let gone = Set(removed.dropFirst(removedBefore))
+                let gone = Set(removed.dropFirst(removedBefore)).union(reunion?.retired ?? [])
                 rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
                 unreadable += rows.unreadable

@@ -224,7 +224,7 @@ final class KernelMediaOnceTests: XCTestCase {
 
         try await phone.keep([photo("mer.jpg", sea)])
 
-        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/:id/parts/:n"], "sa marque suffit, si son début est toujours là")
+        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/i1/parts/0"], "sa marque suffit, si son début est toujours là")
         XCTAssertEqual(phone.gateway.tape.filter { $0 == "GET /me/kernel/items" }.count, 1, "une seule lecture du dossier")
     }
 

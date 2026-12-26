@@ -81,6 +81,18 @@ final class KernelReunitingTests: XCTestCase {
         XCTAssertEqual(phone.gateway.items.map(\.isDeposit), [false])
     }
 
+    /// L'accueil relit le dossier pendant que la copie part : la passerelle la sert encore, l'écran ne la remontre pas.
+    func test_aFolderReadAgainDuringTheRemoval_neverBringsTheCopyBack() async throws {
+        let phone = try await phoneWithTheSamePhotoTwice()
+        phone.gateway.cut("DELETE /me/kernel/items/:id", times: 9)
+        let model = try await opened(phone)
+        XCTAssertEqual(phone.gateway.items.count, 2, "pas encore partie")
+
+        await model.loadEntries(.image)
+
+        XCTAssertEqual(model.entries[.image]?.map(\.row.isDeposit), [false])
+    }
+
     func test_theAnswerOfTheRemovalIsLost_theScreenShowsOneRow() async throws {
         let phone = try await phoneWithTheSamePhotoTwice()
         phone.gateway.cut("DELETE /me/kernel/items/:id", afterActing: true, times: 9)

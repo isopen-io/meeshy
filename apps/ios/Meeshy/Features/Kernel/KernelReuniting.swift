@@ -15,7 +15,7 @@ final class KernelReuniting {
     private var spared: Set<String> = []
     /// Les dossiers relus en entier depuis l'ouverture : une page de plus ne les relit pas.
     private var listed: Set<String> = []
-    /// Les copies que l'écran ne montre plus, dans l'ordre.
+    /// Les copies que l'écran ne montre plus jusqu'à la prochaine ouverture, dans l'ordre.
     private(set) var retired: [String] = []
     private let meteredLimit: @Sendable () -> Int?
     /// Un ajout est en route, ou son sort inconnu : il se retirera peut-être, sa ligne ne remplace personne.
@@ -42,7 +42,7 @@ final class KernelReuniting {
     func stop() {
         passes.values.forEach { $0.cancel() }
         passes = [:]
-        (spared, listed) = ([], [])
+        (spared, listed, retired) = ([], [], [])
     }
 
     // MARK: - Quand

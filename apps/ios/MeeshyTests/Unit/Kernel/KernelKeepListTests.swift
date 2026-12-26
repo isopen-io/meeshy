@@ -342,10 +342,12 @@ final class KernelKeepListTests: XCTestCase {
                 .environment(\.composerPanelTint, isPublication ? nil : Color(hex: "E11D48"))
                 .environment(\.scenePhase, .active))
             defer { screen.dismount() }
+            // La feuille monte à son rythme : on attend sa touche, puis la couleur, jamais une durée.
+            try await patiently { screen.frame(labeled: "1") != nil }
             try await settle()
             let empty = try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen)
             XCTAssertTrue(screen.activate(labeled: "1"))
-            try await settle()
+            try await patiently { try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen) > empty + 40 }
             XCTAssertGreaterThan(try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen), empty + 40, "le point saisi garde la marque (\(isPublication))")
         }
     }
@@ -431,6 +433,13 @@ final class KernelKeepListTests: XCTestCase {
     }
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(1_200)) }
+
+    private func patiently(_ isDone: () throws -> Bool) async throws {
+        for _ in 0..<40 {
+            if try isDone() { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+    }
 
     private func photograph(_ screen: RenderedScreen, _ name: String, _ look: Look) {
         guard let image = screen.snapshotPNG().flatMap(UIImage.init(data:)) else { return XCTFail("photo \(name) vide") }
