@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useStore } from 'zustand/react';
 
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { chosenLanguages, hasOtherLanguages, type TranslatableContent } from '@/lib/feed/content-translation';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { translatableStory } from '@/lib/stories/translatable-story';
-import { translationChoiceStore } from '@/lib/translation/choices';
+import { useStandingLanguage } from '@/lib/translation/standing-choice';
 
 export type StoryTranslation = {
   readonly content: TranslatableContent | undefined;
@@ -35,7 +34,7 @@ export function useStoryTranslation({
     () => (story === undefined ? undefined : translatableStory(story, scene === null ? null : { document: scene.document, carrierId: scene.carrierStory.id })),
     [story, scene],
   );
-  const chosen = useStore(translationChoiceStore, (state) => (storyId === undefined ? undefined : state.byContent.get(storyId)));
+  const chosen = useStandingLanguage(content);
   const languages = useMemo(() => chosenLanguages(chosen, content?.originalLanguage, displayLanguages), [chosen, content?.originalLanguage, displayLanguages]);
   const explore = useCallback(() => {
     if (storyId !== undefined) void import('@/lib/translation/sheet-opener').then(({ openTranslationSheet }) => openTranslationSheet(storyId));

@@ -4,7 +4,7 @@ import { relationLevelProvider } from '@/lib/api/relation-level';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { browserFileDeliveryHost } from '@/lib/media/file-delivery-host';
-import { translationChoiceStore } from '@/lib/translation/choices';
+import { standingLanguageOfId } from '@/lib/translation/standing-choice';
 import { accountDisplayStore } from '@/lib/view/use-reader';
 
 import * as exportJobs from './scene-export-jobs';
@@ -39,7 +39,7 @@ export type SceneExportLaunchDeps = {
  * réglage, sinon l'original. `contentKey` est la clé du sujet, `story:<id>` ou `post:<id>`.
  */
 export function exportedLanguagesOf(contentKey: string): readonly string[] {
-  const chosen = translationChoiceStore.getState().byContent.get(contentKey.slice(contentKey.indexOf(':') + 1));
+  const chosen = standingLanguageOfId(contentKey.slice(contentKey.indexOf(':') + 1));
   return prismFor({ readerLanguages: accountDisplayStore.getState().languages, displayLanguage: chosen });
 }
 

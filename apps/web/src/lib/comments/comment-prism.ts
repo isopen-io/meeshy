@@ -6,6 +6,7 @@ import { electServedAudio, type Served, type ServedTrack } from '@/lib/api/prism
 import type { PostComment } from '@/lib/api/publication-comments';
 import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
+import type { ReadContent } from '@/lib/translation/standing-choice';
 
 /**
  * **LE PRISME D'UN COMMENTAIRE, TEXTE ET VOCAL** (#16541) — la jumelle, pour
@@ -51,6 +52,17 @@ export function commentTranslatedLanguages(comment: Pick<PostComment, 'translati
   return [...new Set([...Object.keys(buildPostTranslationRecord(comment.translations)), ...audio])];
 }
 
+type ReadComment = Pick<PostComment, 'content' | 'originalLanguage' | 'translations' | 'media'>;
+
+const voiceOf = (comment: ReadComment): FeedMedia | undefined => (comment.content.trim() === '' ? (comment.media ?? []).find(isAudio) : undefined);
+
+/** Ce que la rangée donne à lire : la langue de son texte, ou celle de sa voix. */
+export const readComment = (comment: ReadComment & Pick<PostComment, 'id'>): ReadContent => ({
+  id: comment.id,
+  originalLanguage: voiceOf(comment)?.transcription?.language ?? comment.originalLanguage ?? '',
+  languages: commentTranslatedLanguages(comment),
+});
+
 export type CommentPrism = {
   /** Les langues descendues — remises aux vocaux de la rangée. */
   readonly prism: readonly string[];
@@ -63,14 +75,14 @@ export type CommentPrism = {
 };
 
 export function commentPrism(params: {
-  readonly comment: Pick<PostComment, 'content' | 'originalLanguage' | 'translations' | 'media'>;
+  readonly comment: ReadComment;
   readonly displayLanguages: readonly string[];
   /** La version choisie sur ce commentaire ; elle l'emporte sur les réglages. */
   readonly chosen: string | undefined;
 }): CommentPrism {
   const { comment, displayLanguages, chosen } = params;
   const commentLanguage = comment.originalLanguage ?? '';
-  const voice = comment.content.trim() === '' ? (comment.media ?? []).find(isAudio) : undefined;
+  const voice = voiceOf(comment);
   const originalLanguage = voice?.transcription?.language ?? commentLanguage;
   const prism = chosenLanguages(chosen, originalLanguage, displayLanguages);
   const text = resolveFeedText({ preferredLanguages: prism, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content, kind: 'comment' });

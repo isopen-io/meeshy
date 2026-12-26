@@ -1,6 +1,7 @@
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+import { buildPostTranslationRecord } from '@meeshy/shared/utils/conversation-helpers';
 import { isRepostable } from '@meeshy/shared/utils/repost-audience';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
@@ -9,6 +10,7 @@ import { compatibilityRendition } from '@/lib/media/video-rendition';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import type { FeedAuthor, FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { shortRelativeTime } from '@/lib/relative-time';
+import type { StandingLanguageOf } from '@/lib/translation/standing-choice';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { resolveMediaAlt, resolveMediaCaption } from '@/lib/api/prism';
@@ -326,13 +328,13 @@ const COMMENTS_PREVIEW_MAX = 3;
 
 type ReadingParams = {
   readonly preferredLanguages: readonly string[];
-  /** La version choisie contenu par contenu (`lib/translation/choices.ts`). */
-  readonly chosen?: ReadonlyMap<string, string> | undefined;
+  /** La version choisie contenu par contenu, tant qu'elle vaut encore (`lib/translation/standing-choice.ts`). */
+  readonly chosen?: StandingLanguageOf | undefined;
 };
 
 function commentsPreviewOf(comments: FeedPost['comments'], { preferredLanguages, chosen }: ReadingParams): { readonly commentsPreview?: readonly FeedCardCommentPreview[] } {
   const preview = (comments ?? []).slice(0, COMMENTS_PREVIEW_MAX).flatMap((comment) => {
-    const languages = chosenLanguages(chosen?.get(comment.id), comment.originalLanguage, preferredLanguages);
+    const languages = chosenLanguages(chosen?.({ id: comment.id, originalLanguage: comment.originalLanguage ?? null, languages: Object.keys(buildPostTranslationRecord(comment.translations)) }), comment.originalLanguage, preferredLanguages);
     const served = resolveFeedText({ preferredLanguages: languages, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content });
     return served.text.trim() === '' ? [] : [{ id: comment.id, author: cardAuthorOf(comment.author), text: served.text, language: served.language }];
   });
@@ -536,7 +538,7 @@ function resolveFeedRepostEmbed(
 
   const { id } = repostOf;
   const translatable = id === undefined || id === '' ? undefined : translatablePost({ ...repostOf, id, media: [] });
-  const preferredLanguages = chosenLanguages(id === undefined ? undefined : reading.chosen?.get(id), repostOf.originalLanguage, reading.preferredLanguages);
+  const preferredLanguages = chosenLanguages(translatable && reading.chosen?.(translatable), repostOf.originalLanguage, reading.preferredLanguages);
 
   const authorName =
     textOrUndefined(repostOf.author?.displayName) ?? textOrUndefined(repostOf.author?.username) ?? FALLBACK_AUTHOR_NAME;
@@ -592,7 +594,7 @@ export function resolveFeedCardModel(
   params: ReadingParams & { readonly now: Date },
 ): FeedCardModel {
   const translatable = translatablePost(post);
-  const preferredLanguages = chosenLanguages(params.chosen?.get(post.id), translatable?.originalLanguage, params.preferredLanguages);
+  const preferredLanguages = chosenLanguages(translatable && params.chosen?.(translatable), translatable?.originalLanguage, params.preferredLanguages);
   const isReel = post.type === 'REEL';
   const content = post.content ?? '';
   const trackingLinks = trackingLinksOf(post);

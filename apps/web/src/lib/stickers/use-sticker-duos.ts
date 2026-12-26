@@ -6,7 +6,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
 import type { Message } from '@/lib/api/types';
-import { place, type PlacedMessage, type PlaceOptions } from '@/lib/grouping';
+import { placeRows, withSuiteMarks, type PlacedMessage, type PlaceOptions } from '@/lib/grouping';
 import { useRevealedOnce } from '@/lib/reading-mode/revealed-once';
 import { stickerOf } from '@/lib/view/message-body';
 
@@ -69,14 +69,16 @@ export function useThreadStickerDuos(params: {
     () => stickerDuoThread(messages, index, language, viewerId, { now: Date.now(), revealedOnce }),
     [messages, index, language, viewerId, revealedOnce],
   );
-  const placed = useMemo(
+  const rows = useMemo(
     () =>
-      place(duos.visible, { locale: interfaceLanguage, ...(translationOf === undefined ? {} : { translationOf }) }).map((row) => {
+      placeRows(duos.visible, { locale: interfaceLanguage }).map((row) => {
         const fusion = duos.fusions.get(row.message.id);
         return fusion === undefined ? row : { ...row, fusion };
       }),
-    [duos, interfaceLanguage, translationOf],
+    [duos, interfaceLanguage],
   );
+  /* À part : une demande qui change d'état ne replace pas le fil, elle ne refait que la marque de sa suite (#26433). */
+  const placed = useMemo(() => withSuiteMarks(rows, { locale: interfaceLanguage, ...(translationOf === undefined ? {} : { translationOf }) }), [rows, interfaceLanguage, translationOf]);
 
   const awaited = duos.awaited;
   useEffect(() => {

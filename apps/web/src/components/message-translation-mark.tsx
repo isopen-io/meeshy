@@ -8,8 +8,9 @@ import { translationEntriesForContent, type TranslationEntry } from '@meeshy/sha
 import type { ShownTranslationAction } from '@meeshy/shared/utils/translation-suite';
 
 import type { Message } from '@/lib/api/types';
-import type { PlacedMessage } from '@/lib/grouping';
+import { sameItems } from '@/lib/grouping';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
@@ -21,10 +22,9 @@ export type MessageTranslation = {
   /** `null` : l'hôte ne fait que lire. Il dit qu'un texte est traduit, sans offrir de geste. */
   readonly host: MessageTranslationHost | null;
   readonly action: ShownTranslationAction;
+  /** L'action est celle d'un AUTRE membre de la suite, dont la demande court, attend ou a échoué (#26433). */
+  readonly about?: Message | undefined;
 };
-
-const sameEntries = (kept: readonly TranslationEntry[], next: readonly TranslationEntry[]): boolean =>
-  kept.length === next.length && kept.every((entry, index) => entry === next[index]);
 
 /**
  * Les demandes de CETTE rangée, à l'identique tant qu'aucune ne change : le registre en garde deux cents,
@@ -34,25 +34,33 @@ function useMessageRequests(message: Message): readonly TranslationEntry[] {
   const kept = useRef<readonly TranslationEntry[]>([]);
   return useStore(translationRequestStore.store, (state) => {
     const next = translationEntriesForContent(state.entries, message);
-    if (!sameEntries(kept.current, next)) kept.current = next;
+    if (!sameItems(kept.current, next)) kept.current = next;
     return kept.current;
   });
 }
 
-/** L'action de traduction d'une rangée, ou `null` : rien à offrir, ou contenu protégé. */
-export function useMessageTranslation(params: { readonly message: Message; readonly chosen: string | undefined; readonly languages: readonly string[]; readonly isProtected: boolean }): MessageTranslation | null {
-  const { message, chosen, languages, isProtected } = params;
+/** L'action de traduction d'une rangée, ou `null` : rien à offrir, ou contenu protégé. `about` : le membre de la suite dont sa marque parle à sa place. */
+export function useMessageTranslation(params: {
+  readonly message: Message;
+  readonly chosen: string | undefined;
+  readonly languages: readonly string[];
+  readonly isProtected: boolean;
+  readonly about?: Message | undefined;
+}): MessageTranslation | null {
+  const { about, languages, isProtected } = params;
+  const message = about ?? params.message;
+  const chosen = about === undefined ? params.chosen : translationChoiceStore.getState().byContent.get(about.id);
   const host = useContext(MessageTranslationContext);
   const requests = useMessageRequests(message);
   return useMemo(() => {
     if (isProtected) return null;
     if (host === null) {
       const isOriginal = isSameLanguage(servedMessageLanguage({ message, chosen, languages }), message.originalLanguage);
-      return isOriginal ? null : { host, action: { action: 'show-original' } };
+      return isOriginal ? null : { host, about, action: { action: 'show-original' } };
     }
     const action = messageTranslationAction({ message, settings: host, chosen, requests, canRequest: host.canRequest(message), isOnline: host.isOnline });
-    return action.action === 'none' ? null : { host, action };
-  }, [host, message, chosen, languages, isProtected, requests]);
+    return action.action === 'none' ? null : { host, about, action };
+  }, [host, about, message, chosen, languages, isProtected, requests]);
 }
 
 /**
@@ -60,24 +68,22 @@ export function useMessageTranslation(params: { readonly message: Message; reado
  * sous un message, qui dit aussi ce qu'il advient d'une demande (#26426). Un
  * toucher montre l'autre version, relance un échec ou ouvre la feuille d'une
  * langue indisponible ; un appui long ouvre la feuille. `members` : la suite
- * de messages dont cette rangée porte l'action. `about` : un AUTRE membre de la
- * suite a échoué, la marque parle de lui et n'agit que sur lui (#26433).
+ * de messages dont cette rangée porte l'action. Une marque qui parle d'un autre
+ * membre n'agit que sur lui (#26433).
  */
 export function MessageTranslationMark({
   translation,
   message,
   members,
-  about,
   onMedia = false,
 }: {
   readonly translation: MessageTranslation;
   readonly message: Message;
   readonly members?: readonly string[] | undefined;
-  readonly about?: PlacedMessage['flagAbout'] | undefined;
   readonly onMedia?: boolean;
 }) {
-  const { host } = translation;
-  const { action, message: subject } = about ?? { action: translation.action, message };
+  const { host, action, about } = translation;
+  const subject = about ?? message;
   const tap = translationMarkTap(action);
   return (
     <MeeshyTranslationMark

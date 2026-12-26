@@ -5,7 +5,7 @@ import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-a
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
-import { translationEntriesForContent } from '@meeshy/shared/utils/translation-request-ledger';
+import { translationEntriesForContent, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 import { followsTranslationSuiteTap } from '@meeshy/shared/utils/translation-suite';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 
@@ -14,11 +14,13 @@ import { useDeviceTranslationCapability } from '@/lib/device-translation/use-dev
 import { useOnline } from '@/lib/net/online';
 import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
+import { sameItems } from '@/lib/grouping';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import type { ConversationOffer } from '@/lib/translation/conversation-offer-port';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { noteReading } from '@/lib/translation/quality';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
+import { standingLanguageOf } from '@/lib/translation/standing-choice';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { displayPrism } from './display-prism';
@@ -28,6 +30,7 @@ import { messageCarriesVoice, messageTranslationAction, translatedKindOf, type M
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
+import { readMessage } from './use-display-language-of';
 import { useTranslationSettings } from './use-display-languages';
 
 /** Demander une traduction ne sert qu'au geste : chargé hors du fil, au repos, pour que le premier geste réponde aussitôt. */
@@ -35,9 +38,14 @@ const loadRequest = () => import('./message-translation-request');
 
 const chosenOf = (messageId: string): string | undefined => translationChoiceStore.getState().byContent.get(messageId);
 
-/** Ce qui déplace une marque : l'état des demandes, jamais leur mesure, qui bouge à chaque instant. */
+/** Ce qui déplace une marque : l'état des demandes, jamais leur mesure ni leur ordre, qui bougent à chaque instant. */
 const requestedStates = ({ entries }: TranslationRequests): string =>
-  Object.entries(entries).map(([key, { request, isUnsent }]) => key + request.state + request.failure + isUnsent).join();
+  Object.entries(entries)
+    .map(([key, { request, isUnsent }]) => key + request.state + request.failure + isUnsent)
+    .sort()
+    .join();
+
+type KnownAction = { readonly chosen: string | undefined; readonly requests: readonly TranslationEntry[]; readonly action: TranslationAction };
 
 /**
  * LA TRADUCTION, POUR TOUT UN FIL (#26314) — ce que chaque rangée peut offrir,
@@ -111,7 +119,7 @@ export function useThreadTranslation(params: {
         const to = asked ?? member.originalLanguage;
         const isThere = isSameLanguage(member.originalLanguage, to) || isTranslated(member);
         if (serverReads(member) && isOpenToTranslation(member)) {
-          const from = servedMessageLanguage({ message: member, chosen: chosenOf(member.id), languages: displayPrism(settings) });
+          const from = servedMessageLanguage({ message: member, chosen: standingLanguageOf(readMessage(member)), languages: displayPrism(settings) });
           noteReading({ contentId: member.id, kind: translatedKindOf(member), originalLanguage: member.originalLanguage, from, to, isThere });
         }
         chooseContentLanguage(member.id, to);
@@ -135,7 +143,20 @@ export function useThreadTranslation(params: {
     () => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet, hasAccount }),
     [settings, canRequest, isOnline, show, hasAccount],
   );
-  /* Une nouvelle identité à chaque choix et à chaque demande qui change d'état : le fil élit alors ses porteurs à nouveau. */
-  const translationOf = useCallback((message: Message) => actionOf(message), [actionOf, chosen, requested]);
+  /* Une nouvelle identité à chaque choix et à chaque demande qui change d'état : le fil élit alors ses porteurs à nouveau.
+     Un message que ce changement ne touche pas garde son action, et sa suite sa marque. */
+  const known = useMemo(() => new WeakMap<Message, KnownAction>(), [actionOf]);
+  const translationOf = useCallback(
+    (message: Message): TranslationAction => {
+      const now = chosenOf(message.id);
+      const requests = translationEntriesForContent(translationRequestStore.store.getState().entries, message);
+      const last = known.get(message);
+      if (last !== undefined && last.chosen === now && sameItems(last.requests, requests)) return last.action;
+      const action = actionOf(message);
+      known.set(message, { chosen: now, requests, action });
+      return action;
+    },
+    [actionOf, known, chosen, requested],
+  );
   return { host, translationOf, conversationOffer };
 }

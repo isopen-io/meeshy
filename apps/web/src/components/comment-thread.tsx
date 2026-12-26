@@ -25,9 +25,10 @@ import { composingPostOf, postCommentImagingOf, storyCommentSupportOf } from '@/
 import { commentInteractionOf, commentNegativeOf, interactionOf } from '@/lib/telemetry/card-context';
 import { commentTapOf } from '@/lib/telemetry/content-taps';
 import { readingTelemetry } from '@/lib/view/reading-telemetry';
+import { readComment } from '@/lib/comments/comment-prism';
 import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
-import { translationChoiceStore } from '@/lib/translation/choices';
+import { standingLanguageOf } from '@/lib/translation/standing-choice';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
@@ -195,7 +196,7 @@ export function CommentThread({
    */
   const [imaging, setImaging] = useState<CommentImageRequest | null>(null);
   const languagesOf = (comment: PostComment) =>
-    chosenLanguages(translationChoiceStore.getState().byContent.get(comment.id), comment.originalLanguage, displayLanguages);
+    chosenLanguages(standingLanguageOf(readComment(comment)), comment.originalLanguage, displayLanguages);
   const servedOf = (comment: PostComment) => ({
     comment,
     servedText: resolveFeedText({ preferredLanguages: languagesOf(comment), originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content }).text,

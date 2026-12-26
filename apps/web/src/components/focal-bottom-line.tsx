@@ -1,5 +1,4 @@
 import type { Message } from '@/lib/api/types';
-import type { PlacedMessage } from '@/lib/grouping';
 import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
@@ -58,7 +57,6 @@ export function FocalBottomLine({
   translation,
   isCarrier,
   members,
-  about,
   reactions,
   myReactions,
   onReact,
@@ -73,8 +71,6 @@ export function FocalBottomLine({
   /** Cette rangée porte l'action de sa suite (#24663). */
   readonly isCarrier: boolean;
   readonly members?: readonly string[] | undefined;
-  /** La marque de la suite parle d'un autre de ses membres (#26433). */
-  readonly about?: PlacedMessage['flagAbout'] | undefined;
   readonly reactions: readonly (readonly [string, number])[];
   readonly myReactions?: readonly string[];
   readonly onReact?: (emoji: string) => void;
@@ -108,7 +104,7 @@ export function FocalBottomLine({
     >
       {translation !== null && isCarrier ? (
         <span className={flagMotion === 'appearing' ? 'thread-flags-appearing flex' : 'flex'} {...(flagMotion === 'appearing' ? { 'data-flags-appearing': '' } : {})}>
-          <MessageTranslationMark translation={translation} message={message} members={members} about={about} />
+          <MessageTranslationMark translation={translation} message={message} members={members} />
         </span>
       ) : null}
       {reactions.map(([glyph, count]) => {

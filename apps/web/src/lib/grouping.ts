@@ -1,5 +1,5 @@
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
-import { translationSuiteMark, type ShownTranslationAction } from '@meeshy/shared/utils/translation-suite';
+import { translationSuiteMark } from '@meeshy/shared/utils/translation-suite';
 
 import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
@@ -84,8 +84,8 @@ export type PlacedMessage = {
    * `carriesGroupFlags`, jamais directement.
    */
   readonly flagGroup?: readonly string[] | null;
-  /** La marque de cette suite parle d'un AUTRE de ses membres, qui a échoué (#26433). */
-  readonly flagAbout?: { readonly message: Message; readonly action: ShownTranslationAction };
+  /** La marque de cette suite parle d'un AUTRE de ses membres : sa demande court, attend le réseau ou a échoué (#26433). */
+  readonly flagAbout?: Message;
 };
 
 export type PlaceOptions = {
@@ -111,18 +111,34 @@ const suiteActionOf = (message: Message, options: PlaceOptions, now: number): Tr
   protectionOf(message, now) === 'standard' && !endToEndSealed(message) ? (options.translationOf ?? alreadyTranslated)(message) : NO_ACTION;
 
 /** La marque d'une suite (#24663, #26433) : la loi partagée `translation-suite` dit qui la porte et de qui elle parle. */
-function withFlagGroups(rows: readonly PlacedMessage[], options: PlaceOptions, now: number): readonly PlacedMessage[] {
-  const runEnds = rows.flatMap((row, i) => (row.tail ? [i] : []));
-  const marks = new Map<Message, Pick<PlacedMessage, 'flagGroup' | 'flagAbout'>>();
-  runEnds.forEach((end, k) => {
-    const start = k === 0 ? 0 : (runEnds[k - 1] ?? -1) + 1;
-    const run = rows.slice(start, end + 1).map(({ message }) => message);
-    const mark = translationSuiteMark(run.map((message) => ({ id: message.id, action: suiteActionOf(message, options, now) })));
-    const [bearer, about] = [mark?.bearer, mark?.about].map((id) => run.find((message) => message.id === id));
-    if (mark == null || bearer === undefined || about === undefined) return;
-    marks.set(bearer, { flagGroup: run.map(({ id }) => id), ...(about === bearer ? {} : { flagAbout: { message: about, action: mark.action } }) });
+const markedSuite = (run: readonly PlacedMessage[], actions: readonly TranslationAction[]): readonly PlacedMessage[] => {
+  const mark = translationSuiteMark(run.map(({ message }, i) => ({ id: message.id, action: actions[i] ?? NO_ACTION })));
+  const about = mark === null || mark.about === mark.bearer ? undefined : run.find(({ message }) => message.id === mark.about)?.message;
+  return run.map((row) => (row.message.id === mark?.bearer ? { ...row, flagGroup: run.map(({ message }) => message.id), ...(about && { flagAbout: about }) } : { ...row, flagGroup: null }));
+};
+
+type KeptSuite = { readonly run: readonly PlacedMessage[]; readonly actions: readonly TranslationAction[]; readonly marked: readonly PlacedMessage[] };
+
+/** Chaque suite, sous sa dernière rangée : sa marque et ses rangées restent les mêmes tant que ni ses messages ni leurs actions ne changent. */
+const keptSuites = new WeakMap<PlacedMessage, KeptSuite>();
+
+export const sameItems = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((item, i) => item === b[i]);
+
+/** Les suites marquées ; `rows` vient de `placeRows`, dont les rangées gardent leur identité quand seules les actions changent. */
+export function withSuiteMarks(rows: readonly PlacedMessage[], options: PlaceOptions): readonly PlacedMessage[] {
+  const now = options.now ?? Date.now();
+  let start = 0;
+  return rows.flatMap((last, i) => {
+    if (!last.tail) return [];
+    const run = rows.slice(start, i + 1);
+    start = i + 1;
+    const actions = run.map(({ message }) => suiteActionOf(message, options, now));
+    const kept = keptSuites.get(last);
+    if (kept !== undefined && sameItems(kept.run, run) && sameItems(kept.actions, actions)) return kept.marked;
+    const marked = markedSuite(run, actions);
+    keptSuites.set(last, { run, actions, marked });
+    return marked;
   });
-  return rows.map((row) => ({ ...row, flagGroup: null, ...marks.get(row.message) }));
 }
 
 /**
@@ -151,8 +167,10 @@ export function mergeTimeline(confirmed: readonly Message[], pending: readonly M
   return voicemailsUnderTheirCall(ordered);
 }
 
-export function place(messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] {
-  const rows = messages.map((message, i) => {
+export const place = (messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] => withSuiteMarks(placeRows(messages, options), options);
+
+export const placeRows = (messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] =>
+  messages.map((message, i) => {
     const previous = messages[i - 1];
     const next = messages[i + 1];
     return {
@@ -165,8 +183,6 @@ export function place(messages: readonly Message[], options: PlaceOptions): read
           : dayLabel(message.createdAt, options),
     };
   });
-  return withFlagGroups(rows, options, options.now ?? Date.now());
-}
 
 /**
  * Les trois libellés relatifs — miroir des paramètres `today`/`yesterday`/

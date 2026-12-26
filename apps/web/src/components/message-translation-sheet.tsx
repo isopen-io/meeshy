@@ -17,9 +17,11 @@ import { translationChoiceStore } from '@/lib/translation/choices';
 import { writeConversationTranslationDisplay } from '@/lib/translation/conversation-setting';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { reportIncorrectTranslation } from '@/lib/translation/quality';
+import { standingLanguage } from '@/lib/translation/standing-choice';
 import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { displayPrism } from '@/lib/view/display-prism';
+import { readMessage } from '@/lib/view/use-display-language-of';
 import { useIsAccountDisplayRead } from '@/lib/view/use-display-languages';
 import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
@@ -63,7 +65,7 @@ export function MessageTranslationSheet({
 
   const { sheet, reported } = useMemo(() => {
     const available = translatedLanguagesOf(message);
-    const displayed = servedMessageLanguage({ message, chosen, languages: displayPrism(host) });
+    const displayed = servedMessageLanguage({ message, chosen: standingLanguage(readMessage(message), chosen, entries), languages: displayPrism(host) });
     const requests = translationEntriesForContent(entries, message).map(({ request }) => request);
     const serverReads = sharedTranslationServerReadsMessage({
       conversationEncryptionMode: encryptionMode,

@@ -257,7 +257,8 @@ export const FocalRow = memo(function FocalRow({
   const senderPresence = usePresence(message.sender, { now });
   const kind = expired ? 'expired' : protectionOf(message, nowMs);
   const isMine = isMineOf(message, viewerId);
-  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard' });
+  /* Élue, la bande qui la remplace vise UN message : le sien. */
+  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard', about: elected ? undefined : place.flagAbout });
 
   /** LA LOUPE ET SON CADRE (#6586/#6588, #8506) — avant tout retour anticipé
    * (règle des Hooks) : un message expiré/système/supprimé n'est jamais élu,
@@ -815,7 +816,6 @@ export const FocalRow = memo(function FocalRow({
               translation={translation}
               isCarrier={carriesGroupFlags(place)}
               members={place.flagGroup ?? undefined}
-              about={place.flagAbout}
               reactions={reactions}
               {...(myReactions === undefined ? {} : { myReactions })}
               {...(flagMotion === undefined ? {} : { flagMotion })}

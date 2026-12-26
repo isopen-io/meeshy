@@ -196,7 +196,7 @@ export function Bubble({
    * (`lib/view/message.ts`, site unique partagé avec `FocalRow`). */
   const checkStatus = checkStatusOf(message, localDelivery);
 
-  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard' });
+  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard', about: place.flagAbout });
 
   if (kind === 'expired') return null;
 
@@ -630,7 +630,7 @@ export function Bubble({
                   {/* « Voir en français » (#26314) — jamais sur un message voilé, une fois par suite. */}
                   {translation === null || !carriesGroupFlags(place) ? null : (
                     <span className={isMine ? 'translation-on-brand translation-on-own-bubble' : undefined}>
-                      <MessageTranslationMark translation={translation} message={message} members={place.flagGroup ?? undefined} about={place.flagAbout} />
+                      <MessageTranslationMark translation={translation} message={message} members={place.flagGroup ?? undefined} />
                     </span>
                   )}
                   <span className="flex-1" />

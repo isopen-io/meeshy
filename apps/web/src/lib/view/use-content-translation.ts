@@ -5,7 +5,7 @@ import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { displayedContentLanguage, isContentVersionMissing } from '@meeshy/shared/utils/translatable-content';
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
 import { automaticContentLanguages } from '@meeshy/shared/utils/translation-display-gate';
-import { contentTranslationAction, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
+import { contentTranslationAction, standingTranslationChoice, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { apiDeps } from '@/lib/api/deps';
@@ -32,14 +32,6 @@ export type ContentTranslation = {
   readonly show: (language: string) => void;
 };
 
-/** La langue montrée : celle qu'on a choisie sur ce contenu, sinon celle que les réglages servent. */
-const displayedLanguageOf = (content: TranslatableContent, chosen: string | undefined, settings: TranslationOfferSettings): string =>
-  displayedContentLanguage({
-    content,
-    choice: chosen === undefined ? null : isSameLanguage(chosen, content.originalLanguage) ? { kind: 'original' } : { kind: 'language', language: chosen },
-    automatic: automaticContentLanguages(settings, content),
-  }) ?? content.originalLanguage;
-
 /**
  * LA TRADUCTION D'UNE PUBLICATION OU D'UN COMMENTAIRE (#26315) — le même geste,
  * les mêmes règles et les mêmes demandes que sous un message. Le texte et les
@@ -57,7 +49,11 @@ export function useContentTranslation(content: TranslatableContent): ContentTran
     () => contentTranslationAction({ content, settings, chosen, requests: entries, canRequest, isOnline }),
     [content, settings, chosen, entries, canRequest, isOnline],
   );
-  const displayed = useMemo(() => displayedLanguageOf(content, chosen, settings), [content, chosen, settings]);
+  /* La langue montrée : le choix fait sur ce contenu tant qu'il vaut encore, sinon ce que les réglages servent. */
+  const displayed = useMemo(
+    () => displayedContentLanguage({ content, choice: standingTranslationChoice({ content, chosen, requests: entries }), automatic: automaticContentLanguages(settings, content) }) ?? content.originalLanguage,
+    [content, chosen, entries, settings],
+  );
   const show = useCallback(
     (language: string): void => {
       chooseContentLanguage(content.id, language);
