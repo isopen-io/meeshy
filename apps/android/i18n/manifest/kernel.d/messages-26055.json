@@ -53,7 +53,8 @@
         { "catalog": "app", "iosKey": "kernel.kept.showOriginal", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.showTranslation", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.kept.poll.mine", "status": "adopted" },
-        { "catalog": "app", "iosKey": "kernel.kept.poll.closed", "status": "adopted" }
+        { "catalog": "app", "iosKey": "kernel.kept.poll.closed", "status": "adopted" },
+        { "androidName": "kernel_viewer_too_heavy", "status": "android-only" }
       ]
     }
   }

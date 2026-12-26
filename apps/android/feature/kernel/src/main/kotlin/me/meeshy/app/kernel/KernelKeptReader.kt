@@ -90,9 +90,8 @@ internal fun KernelKeptReader(entry: KernelKeptEntry, actions: KernelKeptActions
         if (contents != null && piece != null) {
             KernelViewer(
                 id = "${contents.id}@${piece.offset}",
-                name = piece.name ?: stringResource(keptPieceKind(piece.mimeType)),
-                mimeType = piece.mimeType,
-                read = { progress -> actions.bytes(contents, piece, progress) },
+                piece = piece,
+                read = { asked, progress -> actions.bytes(contents, asked, progress) },
                 onClose = { shown = null },
             )
         }

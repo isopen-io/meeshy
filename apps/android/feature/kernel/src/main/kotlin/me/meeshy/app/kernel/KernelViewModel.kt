@@ -154,9 +154,9 @@ class KernelViewModel @Inject constructor(
 
     suspend fun openKept(entry: KernelKeptEntry): KernelKeptOpening? = vault?.kept?.open(entry)
 
-    /** Les octets d'une pièce, en mémoire ; `null` si elle ne se lit pas : ce qui en était lu s'efface. */
-    suspend fun keptBytes(contents: KernelKeptContents, piece: KernelKeptPiece, progress: (Double) -> Unit): ByteArray? {
-        val kept = vault?.kept ?: return null
+    /** Les octets d'une pièce, en mémoire, ou pourquoi elle ne s'ouvre pas ici. */
+    internal suspend fun keptBytes(contents: KernelKeptContents, piece: KernelKeptPiece, progress: (Double) -> Unit): KernelKeptBytes {
+        val kept = vault?.kept ?: return KernelKeptBytes.Failed
         return KernelKeptBytes.read(piece.size) { sink -> kept.read(contents, piece, progress, sink) }
     }
 

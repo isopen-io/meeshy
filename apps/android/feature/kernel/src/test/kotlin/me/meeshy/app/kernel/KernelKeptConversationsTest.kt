@@ -91,7 +91,7 @@ class KernelKeptConversationsTest {
     ).change()
 
     private fun open(message: KernelKeptMessage, languages: List<String> = emptyList()) =
-        screen { KernelKeptMessageView(message, languages, isDeposit = false, read = { _, _ -> null }, onOpen = { read += it.name.orEmpty() }) }
+        screen { KernelKeptMessageView(message, languages, isDeposit = false, read = { _, _ -> KernelKeptBytes.Failed }, onOpen = { read += it.name.orEmpty() }) }
 
     @Test
     fun `kept messages are grouped by conversation, what cannot be placed comes last`() {

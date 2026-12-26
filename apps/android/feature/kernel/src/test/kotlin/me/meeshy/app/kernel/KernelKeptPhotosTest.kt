@@ -77,7 +77,7 @@ class KernelKeptPhotosTest {
     fun `a photo further down is read when it is scrolled to`() {
         open(count = 6, height = 6_400) { piece, _ ->
             asked += piece.name.orEmpty()
-            null
+            KernelKeptBytes.Failed
         }
         eventually { "photo0" in asked }
         assertThat(asked).doesNotContain("photo5")
@@ -89,7 +89,7 @@ class KernelKeptPhotosTest {
 
     @Test
     fun `a photo that fails says so, and tries again on demand`() {
-        val answers = ArrayDeque(listOf(null, redPng()))
+        val answers = ArrayDeque(listOf(KernelKeptBytes.Failed, KernelKeptBytes.Read(redPng())))
         open(count = 1, height = 800) { piece, _ ->
             asked += piece.name.orEmpty()
             answers.removeFirst()
@@ -99,5 +99,15 @@ class KernelKeptPhotosTest {
         compose.onNodeWithText("Try again").performClick()
 
         eventually { asked.size == 2 && !offersRetry() }
+    }
+
+    @Test
+    fun `a photo this phone cannot hold offers no retry that would fail again`() {
+        open(count = 1, height = 800) { piece, _ -> KernelKeptBytes.TooHeavy.also { asked += piece.name.orEmpty() } }
+
+        eventually { asked.size == 1 }
+        compose.waitForIdle()
+
+        assertThat(offersRetry()).isFalse()
     }
 }

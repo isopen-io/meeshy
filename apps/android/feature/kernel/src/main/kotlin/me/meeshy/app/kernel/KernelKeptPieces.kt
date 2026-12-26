@@ -76,7 +76,7 @@ private const val PHOTO_EDGE = 1_600
 private const val PHOTOS_AT_ONCE = 2
 private val STICKER = 160.dp
 
-internal typealias KernelKeptRead = suspend (KernelKeptPiece, (Double) -> Unit) -> ByteArray?
+internal typealias KernelKeptRead = suspend (KernelKeptPiece, (Double) -> Unit) -> KernelKeptBytes
 
 @StringRes
 internal fun keptPieceKind(mimeType: String): Int = keptKind(
@@ -117,15 +117,15 @@ private fun KeptPhoto(
 ) {
     var isSeen by remember(piece) { mutableStateOf(false) }
     val photo = keptPhoto(piece, isSeen, turns, read)
-    val failure = stringResource(R.string.kernel_viewer_error)
+    val failure = photo.failure?.let { stringResource(it) }
     KeptVisual(
         piece, photo.image, languages, onOpen, isSticker,
-        modifier = Modifier.frameOnScreen { if (it) isSeen = true }.semantics { if (photo.hasFailed) stateDescription = failure },
+        modifier = Modifier.frameOnScreen { if (it) isSeen = true }.semantics { failure?.let { stateDescription = it } },
     ) {
-        if (photo.hasFailed) {
+        photo.retry?.let { retry ->
             MeeshyButton(
                 title = stringResource(R.string.kernel_retry),
-                onClick = photo.retry,
+                onClick = retry,
                 icon = MeeshyIcons.Refresh,
                 kind = MeeshyButtonKind.Tinted,
                 size = MeeshyButtonSize.S36,
@@ -171,27 +171,28 @@ private fun ratio(piece: KernelKeptPiece, picture: ImageBitmap?): Float {
     return if (width > 0 && height > 0) width.toFloat() / height else 1f
 }
 
-/** La photo d'une pièce : son image, ou l'échec que [retry] rejoue. */
-private class KeptPhotoState(val image: ImageBitmap?, val hasFailed: Boolean, val retry: () -> Unit)
+/** La photo d'une pièce : son image, ou pourquoi elle manque ; [retry] absent, relire échouerait encore. */
+private class KeptPhotoState(val image: ImageBitmap?, @StringRes val failure: Int?, val retry: (() -> Unit)?)
 
 /** La photo entière, à la taille de l'écran, lue à son tour ; elle s'efface hors de l'écran et se relit au retour. */
 @Composable
 private fun keptPhoto(piece: KernelKeptPiece, isSeen: Boolean, turns: Semaphore, read: KernelKeptRead): KeptPhotoState {
     var attempt by remember(piece) { mutableIntStateOf(0) }
     var image by remember(piece, attempt) { mutableStateOf<ImageBitmap?>(null) }
-    var hasFailed by remember(piece, attempt) { mutableStateOf(false) }
+    var failure by remember(piece, attempt) { mutableStateOf<Int?>(null) }
     val holder = remember(piece, attempt) { KernelPlainHolder() }
     DisposableEffect(holder) { onDispose { holder.wipe() } }
     LaunchedEffect(holder, isSeen) {
         if (!isSeen) return@LaunchedEffect
-        image = turns.withPermit {
-            read(piece) {}?.takeIf(holder::keep)?.let { plain ->
-                val bitmap = decodeErasingOnCancel(plain, PHOTO_EDGE)
+        turns.withPermit {
+            val read = read(piece) {}
+            if (read is KernelKeptBytes.Read && holder.keep(read.plain)) {
+                val bitmap = decodeErasingOnCancel(read.plain, PHOTO_EDGE)
                 holder.wipePlain()
-                bitmap?.takeIf(holder::keep)?.asImageBitmap()
+                image = bitmap?.takeIf(holder::keep)?.asImageBitmap()
             }
+            if (image == null) failure = if (read == KernelKeptBytes.TooHeavy) R.string.kernel_viewer_too_heavy else R.string.kernel_viewer_error
         }
-        hasFailed = image == null
     }
     WhileOffScreen(
         onStopped = {
@@ -200,7 +201,8 @@ private fun keptPhoto(piece: KernelKeptPiece, isSeen: Boolean, turns: Semaphore,
         },
         onBack = { attempt += 1 },
     )
-    return KeptPhotoState(image, hasFailed) { attempt += 1 }
+    val retry = { attempt += 1 }
+    return KeptPhotoState(image, failure, retry.takeIf { failure == R.string.kernel_viewer_error })
 }
 
 /** Un vocal : sa piste traduite et le texte dans la même langue, l'original d'un toucher. */

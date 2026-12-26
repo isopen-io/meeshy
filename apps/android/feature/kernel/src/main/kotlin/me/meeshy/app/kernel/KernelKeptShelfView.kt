@@ -64,8 +64,8 @@ internal class KernelKeptActions(
     val delete: (KernelKeptEntry) -> Unit = {},
     /** Un message entier ; `null` : le coffre s'est fermé. */
     val open: suspend (KernelKeptEntry) -> KernelKeptOpening? = { null },
-    /** Les octets d'une pièce, en mémoire ; `null` : elle ne se lit pas. */
-    val bytes: suspend (KernelKeptContents, KernelKeptPiece, (Double) -> Unit) -> ByteArray? = { _, _, _ -> null },
+    /** Les octets d'une pièce, en mémoire, ou pourquoi elle ne s'ouvre pas ici. */
+    val bytes: suspend (KernelKeptContents, KernelKeptPiece, (Double) -> Unit) -> KernelKeptBytes = { _, _, _ -> KernelKeptBytes.Failed },
     /** Les langues du lecteur, dans l'ordre. */
     val languages: () -> List<String> = { emptyList() },
 )
