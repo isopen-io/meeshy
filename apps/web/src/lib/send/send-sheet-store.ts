@@ -30,6 +30,9 @@ export type SendSheetSource = {
   readonly text?: string | undefined;
 };
 
+/** Ses mots, et le geste ; `leaving` : ce que la feuille tient encore, pièces retirées comprises. */
+export type SheetKeep = { readonly label: string; readonly run: (leaving: SendPayload) => void };
+
 export type SendSheetRequest = {
   readonly payload: SendPayload;
   readonly intent: SendSheetIntent;
@@ -61,7 +64,9 @@ export type SendSheetRequest = {
   /** Ce qui part d'un message (#25346). Absent d'une sélection : la feuille partage alors son propre texte. */
   readonly source?: SendSheetSource;
   /** « Ajouter au Kernel » (#26192), posé par l'entrée qui l'offre déjà à son menu : même offre, même geste. */
-  readonly keep?: { readonly label: string; readonly run: () => void } | undefined;
+  readonly keep?: SheetKeep | undefined;
+  /** L'entrée ne sait pas encore si le Kernel est servi : le bouton paraît à sa réponse. */
+  readonly askKeep?: () => Promise<SheetKeep | undefined>;
 };
 
 export type SendSheetState = {

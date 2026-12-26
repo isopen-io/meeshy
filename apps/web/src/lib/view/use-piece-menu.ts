@@ -10,7 +10,7 @@ import { isMessagePiecesCatalogLoaded, translateMessagePieces } from '@/lib/i18n
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { findCachedConversation } from '@/lib/api/conversations';
 import { kernelOffer } from '@/lib/kernel/kernel-offer';
-import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-store';
+import { openSendSheet, type SheetKeep } from '@/lib/send/send-sheet-store';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 
 import type { AttachmentReactionOutcome } from './attachment-reaction';
@@ -76,7 +76,7 @@ export const prewarmPieceReaction = (): void => {
 };
 
 /** « Ajouter au Kernel » tel que la feuille « Envoyer » le reçoit (#26192) : le mot du menu, et son geste. */
-export const keepInSheet = (run: (() => void) | null): SendSheetRequest['keep'] => {
+export const keepInSheet = (run: (() => void) | null): SheetKeep | undefined => {
   const lang = currentInterfaceLanguage();
   return run === null || !isMessagePiecesCatalogLoaded(lang) ? undefined : { label: translateMessagePieces(lang, 'message.menu.keep'), run };
 };

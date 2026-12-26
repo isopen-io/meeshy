@@ -8,7 +8,7 @@ import { messagesQueryKey } from '@/lib/api/messages';
 import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
-import { kernelOffer, type KernelKeepRequest } from '@/lib/kernel/kernel-offer';
+import { kernelOffer, type KernelKeepRequest, type KernelSharedRequest } from '@/lib/kernel/kernel-offer';
 import { sendSheetStore, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -47,7 +47,7 @@ async function menuOn(one: Message) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(messagesQueryKey('c-a'), { pages: [{ messages: [one], hasOlder: false, nextCursor: null }], pageParams: [undefined] });
   queryClient.setQueryData(conversationQueryKey('c-a'), { id: 'c-a', type: 'group', title: 'Famille', isMember: true, encryptionMode: null });
-  const asked: KernelKeepRequest[] = [];
+  const asked: (KernelKeepRequest | KernelSharedRequest)[] = [];
   kernelOffer.keep = (request) => void asked.push(request);
   let latest: ReturnType<typeof useMessageMenu> | undefined;
   function Harness() {
@@ -163,7 +163,7 @@ describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la mêm
     const request = await menu.send();
     expect(request?.source).toEqual({ message: one, text: 'Rendez-vous à 8 h' });
     expect(request?.keep?.label).toBe('Ajouter au Kernel');
-    request?.keep?.run();
+    request?.keep?.run(request.payload);
     expect(menu.asked).toMatchObject([{ message: { message: one } }]);
   });
 
@@ -173,7 +173,7 @@ describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la mêm
     const menu = await menuOn(received({ attachments: [first, second] }));
     const request = await menu.send('a-2');
     expect(request?.source).toEqual({ piece: second });
-    request?.keep?.run();
+    request?.keep?.run(request.payload);
     expect(menu.asked).toEqual([{ media: second, pieceOnly: true }]);
   });
 
@@ -181,7 +181,8 @@ describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la mêm
     serve('media');
     const photo = piece('a-1');
     const menu = await menuOn(received({ attachments: [photo] }));
-    (await menu.send())?.keep?.run();
+    const request = await menu.send();
+    request?.keep?.run(request.payload);
     expect(menu.asked).toEqual([{ media: photo, pieceOnly: true }]);
     expect((await (await menuOn(received())).send())?.keep).toBe(undefined);
   });

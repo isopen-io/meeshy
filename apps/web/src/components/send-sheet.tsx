@@ -12,7 +12,7 @@ import { sendQueue } from '@/lib/send/send-queue-instance';
 import { MAX_SEND_CAPTION, planSend, publishOffered, targetKeyOf, type PublishFormat, type SendGrouping, type SendPayload, type SendTarget } from '@/lib/send/send-sheet-plan';
 import { failedKeysOf, pendingKeysOf, queuedKeysOf, type SendRun, type SendRunState, type SendSheetPorts } from '@/lib/send/send-sheet-run';
 import { browserFileDeliveryHost, type FileDeliveryHost } from '@/lib/media/file-delivery-host';
-import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
+import type { SendSheetRequest, SheetKeep } from '@/lib/send/send-sheet-store';
 import { shareDestinationOf } from '@/lib/send/share-destination';
 import { sharePlanOf } from '@/lib/send/share-entry';
 import { sourceExits, type ShareOutOutcome } from '@/lib/send/source-exits';
@@ -99,6 +99,20 @@ function useRunState(run: SendRun | null): SendRunState | null {
   return useSyncExternalStore(run?.subscribe ?? subscribeNothing, run?.getState ?? nothing, run?.getState ?? nothing);
 }
 
+/** « Ajouter au Kernel » tel que l'entrée l'offre, ou dès qu'elle le sait. */
+function useKeep({ keep, askKeep }: SendSheetRequest): SheetKeep | undefined {
+  const [known, setKnown] = useState<SheetKeep>();
+  useEffect(() => {
+    if (askKeep === undefined) return undefined;
+    let isShown = true;
+    void askKeep().then((answer) => (isShown ? setKnown(answer) : undefined), () => undefined);
+    return () => {
+      isShown = false;
+    };
+  }, [askKeep]);
+  return keep ?? known;
+}
+
 type SizeUnit = { readonly unit: 'gigabyte' | 'megabyte' | 'kilobyte'; readonly bytes: number; readonly fractionDigits: number };
 
 const KILOBYTES: SizeUnit = { unit: 'kilobyte', bytes: 1024, fractionDigits: 0 };
@@ -180,6 +194,7 @@ export function SendSheet({
   const [planError, setPlanError] = useState<MessageRef | null>(null);
   const [notice, setNotice] = useState('');
   const [sharingOut, setSharingOut] = useState(false);
+  const keep = useKeep(request);
   const counted = useRef(false);
   const launched = useRef(false);
 
@@ -360,7 +375,6 @@ export function SendSheet({
        chemin hors Meeshy, plein et bien visible ; à côté, l'enregistrement et la copie. */
     if (plan.actions.includes('share-out') && shareOut !== null) list.push({ id: 'share-out', label: say('sendSheet.moreOptions'), glyph: 'share', onPress: shareOut, busy: sharingOut, prominent: true });
     /* « AJOUTER AU KERNEL » (#26192) : la feuille se ferme, puis celle du Kernel s'ouvre — la place et le geste de l'iPhone. */
-    const { keep } = request;
     if (keep !== undefined && plan.flame === null && !plan.blurInherited) {
       list.push({
         id: 'keep',
@@ -368,7 +382,7 @@ export function SendSheet({
         glyph: 'keep',
         onPress: () => {
           onClose();
-          keep.run();
+          keep.run(payload);
         },
       });
     }

@@ -1,10 +1,10 @@
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
 import { coqueCourante } from '@/lib/native-shell';
-import { openSendSheet } from '@/lib/send/send-sheet-store';
 
 import { listenNativeShares, readNativeShare } from './native-inbox';
 import { startNativeShareInbox } from './native-runtime';
+import { openIncomingShare } from './open-incoming';
 
 /**
  * Le câblage réel de la boîte de réception de la coque (#8884) — appelé par
@@ -18,5 +18,5 @@ export const startNativeShareInboxInShell = (): (() => void) | null =>
     sessionStore,
     read: (coque) => readNativeShare({ coque }),
     listen: listenNativeShares,
-    open: openSendSheet,
+    open: openIncomingShare,
   });

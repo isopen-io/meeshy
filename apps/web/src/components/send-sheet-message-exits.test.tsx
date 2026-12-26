@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 
 import { attachmentDefaults, message, minutesAgo } from '@/lib/api/fixtures-base';
 import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadSendSheetCatalog } from '@/lib/i18n-send-sheet-catalog';
 import { createSendQueue, memorySendQueueStorage } from '@/lib/send/send-queue';
+import type { SendPayload } from '@/lib/send/send-sheet-plan';
 import type { SendSheetPorts } from '@/lib/send/send-sheet-run';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { forwardRequestOf } from '@/lib/view/forward';
@@ -205,6 +207,19 @@ describe('« Ajouter au Kernel » dans la feuille « Envoyer » (#26192)', () =>
     const host = await open(wholeMessage(received(), { keep }), system().platform, () => void steps.push('ferme'));
     await mounter.click(buttonNamed(host, 'Ajouter au Kernel'));
     expect(steps).toEqual(['ferme', 'garde']);
+  });
+
+  test('un partage reçu demande d’abord si le Kernel est servi : le bouton paraît quand on le sait, et garde ce qui reste choisi', async () => {
+    const files = [new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' })];
+    const kept: unknown[] = [];
+    let answer: (keep: { readonly label: string; readonly run: (leaving: SendPayload) => void } | undefined) => void = () => undefined;
+    const askKeep = () => new Promise<Parameters<typeof answer>[0]>((resolve) => (answer = resolve));
+    const host = await open({ intent: 'share', payload: { kind: 'files', files }, askKeep }, system().platform);
+    expect(offered(host)).not.toContain('keep');
+    await act(async () => answer({ label: 'Ajouter au Kernel', run: (leaving) => void kept.push(leaving) }));
+    await mounter.click(host.querySelector('[data-send-piece-remove="0"]'));
+    await mounter.click(buttonNamed(host, 'Ajouter au Kernel'));
+    expect(kept).toEqual([{ kind: 'files', files: [files[1]] }]);
   });
 
   test('absent quand l’entrée ne l’offre pas, et une fois l’envoi parti', async () => {

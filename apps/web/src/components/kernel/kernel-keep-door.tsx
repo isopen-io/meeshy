@@ -12,8 +12,9 @@ import { previewOf } from '@/lib/kernel/kernel-kept-preview';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { lossOf } from '@/lib/kernel/kernel-leftover';
-import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
+import type { KernelKeepRequest, KernelSharedRequest } from '@/lib/kernel/kernel-offer';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
+import { sharedTextFile } from '@/lib/kernel/shared-text';
 import { idleFetch, type IdleFetch } from '@/lib/media/idle-fetch';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
@@ -29,6 +30,7 @@ const STALLED_MS = 60_000;
 
 /** D'où vient ce qu'on garde, scellé dans son manifeste : le mot des apps (`KernelKeepSource`). */
 const SOURCE = 'conversation';
+const FROM_DEVICE = 'files';
 
 /** Le fichier en mémoire seulement, jusqu'à son chiffrement : jamais sur le disque, jamais dans un cache. */
 async function readFile(media: SavableMedia, signal: AbortSignal, { fetchImpl, isStalled }: IdleFetch): Promise<File | KernelProblem> {
@@ -90,6 +92,17 @@ const whenSeen = (say: () => void): void => {
   return document.addEventListener('visibilitychange', seen);
 };
 
+const fileItem = (file: File, index: number, text: KernelText): KernelKeepItem => ({
+  id: `file:${index}:${crypto.randomUUID()}`,
+  name: shownKernelName({ name: file.name, mimeType: file.type, addedAtMs: Date.now() }, text),
+  category: kernelCategoryOf(file.type),
+  read: () => deviceFile(file, text, FROM_DEVICE),
+});
+
+/** Ce qu'une autre app a partagé fait un lot : ses fichiers, puis son texte en document. */
+export const itemsOf = (asked: KernelKeepRequest | KernelSharedRequest, text: KernelText): readonly KernelKeepItem[] =>
+  'files' in asked ? [...asked.files, ...(asked.text === undefined ? [] : [sharedTextFile(asked.text)])].map((file, index) => fileItem(file, index, text)) : [itemOf(asked, text)];
+
 export const itemOf = (asked: KernelKeepRequest, text: KernelText): KernelKeepItem => {
   if ('media' in asked) {
     const { media, pieceOnly } = asked;
@@ -105,7 +118,7 @@ export const itemOf = (asked: KernelKeepRequest, text: KernelText): KernelKeepIt
 };
 
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
-export const openKernelKeep = async (asked: KernelKeepRequest, owner: string | null): Promise<void> => openSheet([itemOf(asked, await textNow())], owner);
+export const openKernelKeep = async (asked: KernelKeepRequest | KernelSharedRequest, owner: string | null): Promise<void> => openSheet(itemsOf(asked, await textNow()), owner);
 
 /** Reprend, coffre ouvert, ce qu'un lot arrêté n'a pas gardé (#24422). */
 export const resumeKernelKeep = (): Promise<void> => openSheet(kernelSession.leftover.store.getState(), kernelSession.account());
