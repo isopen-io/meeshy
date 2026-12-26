@@ -183,7 +183,7 @@ export function MessageDetailSheet({
               onClose();
               act.onKeep?.();
             }}
-            className="flex w-full items-center gap-2.5 px-4 text-start text-body"
+            className="flex w-full items-center gap-2.5 px-4 text-start text-body active:opacity-70"
             style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
           >
             <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={18} style={{ color: 'var(--accent)' }} />
