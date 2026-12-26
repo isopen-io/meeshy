@@ -14,6 +14,9 @@ import org.junit.Test
  * Ses fichiers ne s'énumèrent pas : ils se déduisent de leurs imports, dans tous les modules. `feature/kernel/build.gradle.kts`
  * déclare les mêmes sources en entrées de sa tâche de test : sans cela, un lot qui ne touche qu'un consommateur trouverait
  * la tâche à jour en cache, et le témoin serait vert sans avoir rien relu (relecture de la PR #24478).
+ *
+ * Une pièce du Kernel choisie pour un message (#24444) continue sa route dans des fichiers qui n'importent rien du Kernel :
+ * la zone, l'envoi, les aperçus. Ces porteurs se déduisent des types qui tiennent ou déclarent un contenu en mémoire.
  */
 class KernelNoDiskTest {
 
@@ -49,16 +52,43 @@ class KernelNoDiskTest {
      */
     private val kernel = Regex("""\bme\.meeshy\.(core|app|sdk)\.kernel\b(?!\.scenes\.)""")
 
+    /** Ce qui porte une pièce tenue en mémoire : son contenu, la pièce de la zone qui le tient, le drapeau qui la suit à l'envoi. */
+    private val heldInMemory = Regex("""\b(HeldContent|PendingAttachment|memoryOnly)\b""")
+
+    private fun carriesHeldContent(lines: List<String>): Boolean = lines.any(heldInMemory::containsMatchIn)
+
+    /** Ces porteurs servent aussi les pièces ordinaires, qui ont un fichier : le nommer n'est rien, en écrire un se discute. */
+    private val carrierForbidden: List<Pair<String, Regex>> = forbidden.filterNot { (token, _) -> token == "java.io.File" } +
+        listOf("outputStream(", "bufferedWriter(", "createNewFile").map { it to Regex(Regex.escape(it)) }
+
+    /**
+     * Les voies déjà ouvertes chez ces porteurs, et pourquoi une pièce tenue en mémoire n'y passe pas : elle est scellée
+     * avant l'écriture, écartée par le code qui précède, ou le journal ne dit que la panne.
+     */
+    private val carrierExceptions: Map<String, Set<String>> = mapOf(
+        // La pièce tenue en mémoire n'a pas d'adresse : `kernelWorkFile` la refuse d'abord.
+        "ComposerPieceKernelKeep.kt" to setOf("FileProvider"),
+        // La file d'envoi : chaque octet passe par le sceau de l'appareil.
+        "MediaBlobFiles.kt" to setOf("FileOutputStream"),
+        "MediaBlobStore.kt" to setOf("Timber"),
+        // Les retouches et copies nettoyées d'une pièce qui a un fichier.
+        "MediaEdit.kt" to setOf("FileOutputStream", "RandomAccessFile"),
+        "OutgoingMediaSanitizer.kt" to setOf("cacheDir"),
+        // L'aperçu, la copie jouable et la copie nette refusent d'abord `memoryOnly`.
+        "PendingMediaPreviews.kt" to setOf("cacheDir", "outputStream("),
+        "UploadedMediaSeeder.kt" to setOf("Timber"),
+    )
+
     private fun isOfTheKernel(lines: List<String>): Boolean = lines.any(kernel::containsMatchIn)
 
     private fun androidRoot(): File = generateSequence(File(".").absoluteFile) { it.parentFile }
         .firstOrNull { File(it, "settings.gradle.kts").isFile && File(it, "core/kernel/src/main").isDirectory }
         ?: throw AssertionError("Racine d'apps/android introuvable depuis ${File(".").absolutePath}")
 
-    private fun sources(): List<File> = androidRoot().walkTopDown()
+    private fun sources(isRead: (List<String>) -> Boolean = ::isOfTheKernel): List<File> = androidRoot().walkTopDown()
         .onEnter { !(it.name == "build" && File(it.parentFile, "build.gradle.kts").isFile) }
         .filter { it.isFile && it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath }
-        .filter { isOfTheKernel(it.readLines()) }
+        .filter { isRead(it.readLines()) }
         .toList()
 
     private fun code(file: File): List<Pair<Int, String>> = file.readLines()
@@ -71,7 +101,15 @@ class KernelNoDiskTest {
     private fun excused(file: File, line: String): Boolean =
         line.startsWith(savedStateImport) || namedExceptions.any { (name, declaration) -> file.name == name && declares(line, declaration) }
 
-    private fun caught(line: String): List<String> = forbidden.filter { (_, pattern) -> pattern.containsMatchIn(line) }.map { it.first }
+    private fun caught(line: String, among: List<Pair<String, Regex>> = forbidden): List<String> =
+        among.filter { (_, pattern) -> pattern.containsMatchIn(line) }.map { it.first }
+
+    /** Les voies ouvertes chez les porteurs d'une pièce tenue en mémoire, par fichier et par jeton. */
+    private fun carrierWays(): List<Pair<String, String>> = sources(::carriesHeldContent)
+        .flatMap { file -> code(file).flatMap { (_, line) -> caught(line, carrierForbidden) }.map { file.name to it } }
+        .distinct()
+
+    private fun isKnown(way: Pair<String, String>): Boolean = way.second in carrierExceptions[way.first].orEmpty()
 
     @Test
     fun `aucune source du Kernel ne fait sortir une donnée de la mémoire du processus`() {
@@ -91,6 +129,31 @@ class KernelNoDiskTest {
         val stale = namedExceptions.filterNot { (name, declaration) -> lines.any { (file, line) -> file == name && declares(line, declaration) } }
 
         assertThat(stale).isEmpty()
+    }
+
+    @Test
+    fun `aucun porteur d'une pièce tenue en mémoire n'ouvre une voie de plus vers le disque`() {
+        assertThat(carrierWays().filterNot(::isKnown)).isEmpty()
+    }
+
+    @Test
+    fun `chaque voie connue d'un porteur existe encore`() {
+        val known = carrierExceptions.flatMap { (name, tokens) -> tokens.map { name to it } }
+
+        assertThat(carrierWays().filter(::isKnown)).containsExactlyElementsIn(known)
+    }
+
+    @Test
+    fun `les porteurs d'une pièce tenue en mémoire sont lus sans rien importer du Kernel`() {
+        val names = sources(::carriesHeldContent).map { it.name }
+
+        assertThat(names).containsAtLeast(
+            "HeldContent.kt", "ComposerTrayController.kt", "HeldContentImage.kt", "ChatComposerController.kt", "MediaUploadItem.kt",
+            "MediaBlobStore.kt", "MediaGroupUploader.kt", "OutgoingMediaSanitizer.kt", "PendingMediaPreviews.kt", "UploadedMediaSeeder.kt",
+        )
+        assertThat(sources().map { it.name }).containsNoneOf("HeldContent.kt", "MediaBlobStore.kt", "MediaGroupUploader.kt")
+        assertThat(caught("item.held?.bytes?.let { file.outputStream().use { out -> out.write(it) } }", carrierForbidden)).containsExactly("outputStream(")
+        assertThat(caught("import java.io.File", carrierForbidden)).isEmpty()
     }
 
     @Test

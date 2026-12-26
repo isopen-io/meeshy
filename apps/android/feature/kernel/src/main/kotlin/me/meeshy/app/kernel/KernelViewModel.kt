@@ -13,12 +13,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelKeptContents
+import me.meeshy.core.kernel.vault.KernelKeptEntry
+import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelOpenVaults
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.core.kernel.vault.KernelProblem
@@ -50,6 +54,8 @@ class KernelViewModel @Inject constructor(
     private val account: KernelKeepAccount,
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
     private val position: KernelPositionSource = KernelPositionSource { null },
+    private val password: KernelAccountPassword = KernelAccountPassword { null },
+    private val bookmarks: KernelBookmarkSource = KernelBookmarkSource.None,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -107,6 +113,8 @@ class KernelViewModel @Inject constructor(
 
     suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
 
+    suspend fun accountHasPassword(): Boolean? = password.isSet()
+
     suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 
     suspend fun create(code: String, kind: KernelCodeKind?): KernelCreateOutcome = vault?.create(code, kind) ?: KernelCreateOutcome.FAILED
@@ -127,6 +135,29 @@ class KernelViewModel @Inject constructor(
     fun delete(entries: List<KernelEntry>): Job = viewModelScope.launch {
         val library = vault?.library ?: return@launch
         entries.forEach { library.delete(it) }
+    }
+
+    /** Une lecture neuve à chaque ouverture : rien de ce qui est servi ne survit au Kernel fermé. */
+    internal fun liveBookmarks(): KernelLiveBookmarks = KernelLiveBookmarks(bookmarks, clock::now)
+
+    suspend fun reloadKept() {
+        vault?.kept?.reload(readerLanguages())
+    }
+
+    suspend fun loadMoreKept() {
+        vault?.kept?.loadMore()
+    }
+
+    fun deleteKept(entry: KernelKeptEntry): Job = viewModelScope.launch { vault?.kept?.delete(entry) }
+
+    fun readerLanguages(): List<String> = account.readerLanguages()
+
+    suspend fun openKept(entry: KernelKeptEntry): KernelKeptOpening? = vault?.kept?.open(entry)
+
+    /** Les octets d'une pièce, en mémoire, ou pourquoi elle ne s'ouvre pas ici. */
+    internal suspend fun keptBytes(contents: KernelKeptContents, piece: KernelKeptPiece, progress: (Double) -> Unit): KernelKeptBytes {
+        val kept = vault?.kept ?: return KernelKeptBytes.Failed
+        return KernelKeptBytes.read(piece.size) { sink -> kept.read(contents, piece, progress, sink) }
     }
 
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */

@@ -33,6 +33,7 @@ internal class KernelFlowActions(
     val pauseElapsed: suspend () -> Unit,
     val retry: () -> Unit,
     val leave: () -> Unit,
+    val accountHasPassword: suspend () -> Boolean? = { null },
 )
 
 /**
@@ -51,7 +52,6 @@ internal fun KernelVaultFlow(
     onSettingUp: (Boolean) -> Unit,
     actions: KernelFlowActions,
     padModifier: Modifier = Modifier.fillMaxSize(),
-    hint: String? = null,
     open: @Composable (requestDestroy: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -64,6 +64,7 @@ internal fun KernelVaultFlow(
             onDestroy = actions.destroy,
             onCreatePassword = actions.createPassword,
             onClose = { destroying = false },
+            accountHasPassword = actions.accountHasPassword,
         )
         return
     }
@@ -96,7 +97,6 @@ internal fun KernelVaultFlow(
             onCancel = actions.leave,
             door = state.door,
             padModifier = padModifier,
-            hint = hint,
             codeKind = state.status?.codeKind,
             onShown = vault::codePadShown,
         )

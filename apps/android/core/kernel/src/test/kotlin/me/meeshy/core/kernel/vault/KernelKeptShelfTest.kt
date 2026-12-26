@@ -18,13 +18,16 @@ import me.meeshy.core.kernel.kept.KernelKeptDraft
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
+import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.kept.keptMessage
 import me.meeshy.core.kernel.kept.keptPiece
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelStatus
+import me.meeshy.sdk.model.KernelLinkMark
 import org.junit.Test
 
 class KernelKeptShelfTest {
@@ -603,5 +606,93 @@ class KernelKeptShelfTest {
         testScheduler.advanceUntilIdle()
 
         assertThat(vault.kept.state.value.entries).hasSize(1)
+    }
+
+    @Test
+    fun `un message fige se garde deux fois s'il le faut, et le portillon relu avant la validation l'arrete`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        fun parcel(refusal: KernelKeptRefusal?) =
+            KernelKeptParcel.of(KernelKeptSubject.Message("m1", "Awa", "Bonjour", "text", emptyList(), null), draft()) { refusal }
+        assertThat(vault.kept.keep(parcel(null), "me")).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(vault.kept.keep(parcel(null), "me")).isEqualTo(KernelKeepOutcome.Kept("k1"))
+
+        val gone = parcel(KernelKeptRefusal.GONE)
+        assertThat(vault.kept.keep(gone, "me")).isEqualTo(KernelKeepOutcome.Refused(KernelKeptRefusal.GONE))
+        assertThat(gone.draft.isSpent).isTrue()
+        vault.kept.reload()
+        assertThat(vault.kept.state.value.entries).hasSize(2)
+    }
+
+    private fun link(id: String, type: String = "POST") =
+        (KernelKeptDraft.compose(KernelKeptLink(KernelKeptLink.Post(id, type), "2026-12-23T10:00:00.000Z"), "me", 1_800_000_000_000L) as KernelKeptComposition.Ready).draft
+
+    /** #26059 : garder deux fois la même publication n'en fait qu'un signet, même loin dans le dossier. */
+    @Test
+    fun `un lien deja garde se retrouve par ce qu'il designe, a travers les pages`() = runTest {
+        val vault = opened(FakeKeptGateway(pageSize = 1))
+        listOf("p1", "p2", "p3").forEach { vault.keep(link(it)) }
+
+        assertThat(vault.kept.find(KernelKeptLink.Post("p1", "REEL"))?.id).isEqualTo("k0")
+        assertThat(vault.kept.find(KernelKeptLink.Post("p9", "POST"))).isNull()
+        assertThat(vault.kept.find(KernelKeptLink.Community("p1"))).isNull()
+    }
+
+    @Test
+    fun `garder un lien deja garde ne depose rien et le dit`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        fun parcel(id: String) = KernelKeptParcel.of(KernelLinkMark(KernelLinkMark.Subject.PUBLICATION, id, "POST", "", null), "me", 1_800_000_000_000L)!!
+        assertThat(vault.kept.keep(parcel("p1"), "me")).isEqualTo(KernelKeepOutcome.Kept("k0"))
+
+        val again = parcel("p1")
+        assertThat(vault.kept.keep(again, "me")).isEqualTo(KernelKeepOutcome.AlreadyKept)
+        assertThat(again.draft.isSpent).isTrue()
+        assertThat(gateway.deposits).hasSize(1)
+
+        gateway.loseCommitAnswer = true
+        val doubted = parcel("p2")
+        assertThat(vault.kept.keep(doubted, "me")).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+        assertThat(vault.kept.keep(doubted, "me")).isEqualTo(KernelKeepOutcome.Kept("k1"))
+    }
+
+    @Test
+    fun `une liste qui ne se lit pas, ou un Kernel qui se ferme, ne retrouve rien et rend la main`() = runTest {
+        val gateway = FakeKeptGateway(pageSize = 1)
+        val vault = opened(gateway)
+        listOf("p1", "p2").forEach { vault.keep(link(it)) }
+        gateway.onList = { throw KernelServiceError.Unavailable }
+        assertThat(vault.kept.find(KernelKeptLink.Post("p1", "POST"))).isNull()
+
+        gateway.onList = { vault.leave() }
+        assertThat(vault.kept.find(KernelKeptLink.Post("p1", "POST"))).isNull()
+    }
+
+    /** L'ajout sans écran sort du Kernel avant de proposer « Réessayer » : le brouillon échoué doit y survivre. */
+    @Test
+    fun `un brouillon echoue que l'appelant reprend survit a la sortie du Kernel`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        gateway.onUpload = { throw KernelServiceError.Unavailable }
+        val held = link("p1")
+        val left = link("p2")
+        assertThat(vault.keep(held)).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+        assertThat(vault.keep(left)).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+
+        vault.kept.release(held)
+        vault.leave().join()
+
+        assertThat(held.isSpent).isFalse()
+        assertThat(left.isSpent).isTrue()
+        gateway.onUpload = {}
+        vault.unlock("1234")
+        assertThat(vault.keep(held)).isInstanceOf(KernelKeepOutcome.Kept::class.java)
+    }
+
+    @Test
+    fun `un brouillon oublie ne garde ni sa cle ni son lien`() {
+        val draft = link("p1")
+        draft.discard()
+        assertThat(draft.isSpent).isTrue()
     }
 }

@@ -1,9 +1,10 @@
 package me.meeshy.core.kernel.scenes
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.KernelLinkMark
 import org.junit.Test
 
-/** #24446 — mes publications par scène, et ce que chacune laisse entrer dans le Kernel. */
+/** #24446 — mes publications par scène, et le lien que chacune laisse au Kernel. */
 class SceneSectionsTest {
     private fun media(id: String, post: String, index: Int = 0, count: Int = 1, type: String = "POST", at: String = "2026-12-01T10:00:00.000Z", copy: Boolean? = null, excerpt: String? = null) =
         SceneMedia(id = id, mimeType = "image/jpeg", fileUrl = "/f/$id.jpg", origin = SceneMedia.Origin(post, type, at, index, count, copy, excerpt))
@@ -21,28 +22,11 @@ class SceneSectionsTest {
         assertThat(sections.last().items.map { it.id }).containsExactly("a", "b").inOrder()
     }
 
+    /** #26059 : un lien, jamais une copie — la même règle pour une page coupée et pour la copie d'une story d'un autre. */
     @Test
-    fun `a publication offers all its medias or the one touched`() {
-        val section = SceneSections.of(listOf(media("a", "p1", 0, 2), media("b", "p1", 1, 2))).single()
-        val keep = section.keep(section.items[1]) { "https://gate.test$it" }!!
-        assertThat(keep.whole.map { it.url }).containsExactly("https://gate.test/f/a.jpg", "https://gate.test/f/b.jpg").inOrder()
-        assertThat(keep.asksFirst).isTrue()
-        assertThat(keep.shownPosition).isEqualTo(2)
-    }
-
-    @Test
-    fun `a publication cut by the page offers the touched media alone`() {
-        val section = SceneSections.of(listOf(media("a", "p1", 0, 3), media("b", "p1", 1, 3))).single()
-        val keep = section.keep(section.items[0])!!
-        assertThat(keep.whole.map { it.id }).containsExactly("a")
-        assertThat(keep.asksFirst).isFalse()
-    }
-
-    @Test
-    fun `the copy of another one's story closes the whole section, and so does a media from elsewhere`() {
-        val section = SceneSections.of(listOf(media("a", "p1", 0, 2, "STORY"), media("b", "p1", 1, 2, "STORY", copy = true))).single()
-        assertThat(section.keep(section.items[0])).isNull()
-        assertThat(SceneSections.of(listOf(media("a", "p1"))).single().keep(media("z", "p9"))).isNull()
+    fun `a scene keeps the link of its whole publication, whatever media is touched`() {
+        val section = SceneSections.of(listOf(media("a", "p1", 0, 3, "story"), media("b", "p1", 1, 3, "story", copy = true, excerpt = "La Plage"))).single()
+        assertThat(section.mark()).isEqualTo(KernelLinkMark(KernelLinkMark.Subject.PUBLICATION, "p1", "STORY", "", "La Plage"))
     }
 
     @Test

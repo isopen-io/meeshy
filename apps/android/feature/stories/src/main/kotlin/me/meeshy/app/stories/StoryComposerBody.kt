@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import me.meeshy.app.stories.composer.scene.ComposerSceneInvite
 import me.meeshy.app.stories.composer.scene.sceneInviteShown
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.PublicationKeepingPermission
 import me.meeshy.sdk.model.composer.ComposerAudienceSelection
 import me.meeshy.sdk.model.composer.ComposerEditingChrome
 import me.meeshy.sdk.model.composer.ComposerHistoryPlace
@@ -536,7 +537,7 @@ private fun moreEntriesOf(state: StoryComposerUiState, sceneExport: SceneExportH
             canPickBackground = StoryComposerEraseReducer.canPickBackground(state),
             hasSomethingToErase = StoryComposerEraseReducer.hasSomethingToErase(state),
             captionsSlides = state.variant.captionsSlides,
-            offersKeepingPermission = !state.editing && state.draft.repostOfId.isNullOrBlank(),
+            offersKeepingPermission = PublicationKeepingPermission.IS_SERVED && !state.editing && state.draft.repostOfId.isNullOrBlank(),
         ),
     )
 

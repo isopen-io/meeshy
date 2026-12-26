@@ -35,6 +35,11 @@ public data class GalleryPage(
      */
     val isProtected: Boolean = false,
     /**
+     * La page peut-elle entrer au Kernel ? La même chose que sortir de Meeshy, sauf pour une photo chiffrée OUVERTE ici, qui
+     * ne s'enregistre ni ne se partage mais que le coffre rescelle ([MessageExitOffer.mayBeKept], #24618).
+     */
+    val mayBeKept: Boolean = !isProtected,
+    /**
      * Une pièce qui disparaît (vue unique, flou, flamme — #9574) : la visionneuse, fenêtre à part, s'exclut des
      * captures et ne copie rien dans le cache disque d'images tant qu'elle la montre.
      */
@@ -100,6 +105,9 @@ public data class ConversationGallery(
 
     /** Per page, whether the piece may leave Meeshy (save, share) — false for a protected one. */
     val exportable: List<Boolean> get() = pages.map { !it.isProtected }
+
+    /** Per page, whether the piece may enter the Kernel ([GalleryPage.mayBeKept]). */
+    val keepable: List<Boolean> get() = pages.map { it.mayBeKept }
 
     /** Android ne protège qu'une fenêtre entière : une seule page qui disparaît ferme celle de la visionneuse. */
     val shieldsCapture: Boolean get() = pages.any { it.shieldsCapture }
@@ -186,6 +194,7 @@ public object ConversationMediaGallery {
                         createdAtIso = createdAtIso,
                         alt = it.alt,
                         isProtected = isProtected || !message.exitOffer.offers(MessageExit.SAVE),
+                        mayBeKept = !isProtected && message.exitOffer.mayBeKept,
                         shieldsCapture = isProtected || message.exitOffer.capture.shieldsCapture(),
                         messageId = message.messageId,
                         attachmentId = it.attachmentId,

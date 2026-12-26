@@ -18,7 +18,7 @@ import me.meeshy.core.kernel.vault.KernelLibraryState
 
 private const val PIXELS = 8
 
-private fun redPng(): ByteArray {
+internal fun redPng(): ByteArray {
     val bitmap = Bitmap.createBitmap(PIXELS, PIXELS, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
     return ByteArrayOutputStream().use { out ->
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)

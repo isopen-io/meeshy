@@ -1,8 +1,13 @@
 package me.meeshy.sdk.media
 
+import java.io.ByteArrayInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.RandomAccessFile
+import java.io.SequenceInputStream
+import java.util.Collections
 
 /**
  * One change a scrubber plans on a media (#13551). Every change keeps the length of what it touches — a box becomes a
@@ -128,8 +133,15 @@ internal object MediaRewrite {
  */
 internal class MediaPlan(val pieces: List<Piece>, val edits: List<MediaEdit> = emptyList()) {
     sealed interface Piece {
-        class Source(val from: Long, val to: Long) : Piece
-        class Literal(val bytes: ByteArray) : Piece
+        val length: Long
+
+        class Source(val from: Long, val to: Long) : Piece {
+            override val length: Long get() = to - from
+        }
+
+        class Literal(val bytes: ByteArray) : Piece {
+            override val length: Long get() = bytes.size.toLong()
+        }
     }
 
     init {
@@ -137,7 +149,7 @@ internal class MediaPlan(val pieces: List<Piece>, val edits: List<MediaEdit> = e
         require(ranges.all { it.from <= it.to } && ranges.zipWithNext().all { (a, b) -> a.to <= b.from }) { "source pieces must ascend" }
     }
 
-    val length: Long get() = pieces.sumOf { piece -> if (piece is Piece.Source) piece.to - piece.from else (piece as Piece.Literal).bytes.size.toLong() }
+    val length: Long get() = pieces.sumOf { it.length }
 
     /** Whether the plan gives back [media] octet for octet — nothing to write, the original leaves as it is. */
     fun isIdentity(media: MediaBytes): Boolean {
@@ -171,6 +183,67 @@ internal class MediaPlan(val pieces: List<Piece>, val edits: List<MediaEdit> = e
 
         /** The source cut at [length], with [edits] — the shape of every same-length scrubber. */
         fun edited(length: Long, edits: List<MediaEdit>): MediaPlan = MediaPlan(listOf(Piece.Source(0, length)), edits)
+    }
+}
+
+/**
+ * [plan] applied to [source] as it is READ (#24584): what [MediaRewrite.write] streams to a file, without the file. The
+ * cleaned form of a [MediaUploadItem.memoryOnly] piece is this source — nothing of it is written anywhere.
+ */
+internal class PlannedSource(private val source: MediaUploadSource, private val plan: MediaPlan) : MediaUploadSource {
+    override val size: Long = plan.length
+
+    override fun open(offset: Long): InputStream {
+        require(offset in 0..size) { "offset $offset outside 0..$size" }
+        var skipped = offset
+        val streams = plan.pieces.mapNotNull { piece ->
+            val length = piece.length
+            val from = minOf(skipped, length)
+            skipped -= from
+            if (from == length) return@mapNotNull null
+            when (piece) {
+                is MediaPlan.Piece.Literal -> ByteArrayInputStream(piece.bytes, from.toInt(), (length - from).toInt())
+                is MediaPlan.Piece.Source -> EditedRange(source, piece.from + from, piece.to, plan.edits)
+            }
+        }
+        return SequenceInputStream(Collections.enumeration(streams))
+    }
+
+    /** `[from, to)` of [source] with [edits] applied window by window, in their PLAN order. Opens the source on its first read. */
+    private class EditedRange(
+        private val source: MediaUploadSource,
+        from: Long,
+        private val to: Long,
+        private val edits: List<MediaEdit>,
+    ) : InputStream() {
+        private var at = from
+        private var input: InputStream? = null
+
+        override fun read(): Int {
+            val one = ByteArray(1)
+            return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (at >= to) return -1
+            val window = ByteArray(minOf(len.toLong(), to - at, WINDOW_BYTES).toInt())
+            val opened = input ?: source.open(at).also { input = it }
+            val count = opened.read(window, 0, window.size)
+            if (count < 0) throw EOFException("source ended at $at, $to planned")
+            edits.forEach { it.applyTo(window, at, count) }
+            window.copyInto(b, off, 0, count)
+            at += count
+            return count
+        }
+
+        override fun close() {
+            input?.close()
+        }
+    }
+
+    private companion object {
+        const val WINDOW_BYTES = 64L * 1024
     }
 }
 

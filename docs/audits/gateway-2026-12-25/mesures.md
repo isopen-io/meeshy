@@ -122,11 +122,22 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Contrôle de blocage (5 000 membres) | durée | 49,2 ms | 2,2 ms | #26466 |
 | Savoir à qui l'on a déjà écrit en tête-à-tête | durée | 1 440,9 ms | 16,4 ms | #26473 |
 | Premières lectures simultanées du code de parrainage (30 paires) | paires de codes différents | 30 | 0 | #26473 |
+| 20 publications de 500 commentaires, listes par mot-dièse, à proximité et de recherche | commentaires lus | 10 000 | 60 | #26460 |
+| Réactions d'un commentaire (16 000 du même émoji) | lignes lues | 16 000 | 1 | #26455 |
+| Deux demandes d'ami simultanées, 20 paires | demandes écrites | 40 | 20 | #26473 |
+| Une demande d'ami seule | durée | 4,4 ms | 7,9 ms | #26473 |
+| Convertir un parrainage (8 000 lignes, avec index) | documents lus | 8 000 | 1 | #26461 |
+| Liens d'une conversation, mes liens, mes jetons (8 000 lignes, avec index) | documents lus | 8 000 | 4 | #26461 |
+| Bloc de jeu d'un joueur classé | requêtes | 41 | 33 | #26477 |
+| | durée médiane | 66 ms | 50 ms | |
 
 
-**Le seul recul** : un retrait de commentaire isolé coûte 3 ms de plus, le prix de l'exactitude (il ne peut plus être décompté deux fois).
+**Trois reculs, chacun le prix d'un résultat juste**
+- Un retrait de commentaire isolé coûte 3 ms de plus : il ne peut plus être décompté deux fois.
+- Une demande d'ami coûte 3,5 ms de plus : la paire n'en garde plus deux.
+- Le classement « réponses reçues » coûte 95 ms de plus : le compte du premier était faux.
 
-Les index de #26461 ne produisent leur effet qu'une fois la migration `2026-12-26-hot-read-indexes.mongodb.js` jouée.
+Les index de #26461 ne produisent leur effet qu'une fois les migrations `2026-12-26-hot-read-indexes.mongodb.js` et `2026-12-26-link-and-token-indexes.mongodb.js` jouées.
 
 ## 3. La passerelle entière, avant et après
 

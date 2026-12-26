@@ -77,9 +77,9 @@ export class SeasonService {
   }
 
   /** La saison en cours pour ce compte (son fuseau), `null` avant la première. */
-  private async currentNumber(userId: string, now: Date, forWrite = false): Promise<number | null> {
+  private async currentNumber(userId: string, now: Date, forWrite = false, known?: { readonly timezone: string | null }): Promise<number | null> {
     const [row, schedule] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }),
+      known ?? this.prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }),
       forWrite ? seasonScheduleForWrite(this.prisma) : seasonSchedule(this.prisma),
     ]);
     return scheduledSeasonOfMoment(schedule, { dayKey: dayKeyOf(now, row?.timezone), minuteOfDay: minuteOfDayInTimezone(now, row?.timezone) });
@@ -127,8 +127,9 @@ export class SeasonService {
     if (pending !== undefined) pending.catch(() => undefined);
   }
 
-  async state(userId: string, now: Date = new Date(), forWrite = false): Promise<SeasonState> {
-    const number = await this.currentNumber(userId, now, forWrite);
+  /** `known` : le fuseau que l'appelant a déjà lu. */
+  async state(userId: string, now: Date = new Date(), forWrite = false, known?: { readonly timezone: string | null }): Promise<SeasonState> {
+    const number = await this.currentNumber(userId, now, forWrite, known);
     if (number === null) return NO_SEASON;
     const row = await this.prisma.gameSeason.findUnique({
       where: { userId_number: { userId, number } },

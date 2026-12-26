@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.SocialMediaGallery
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
@@ -46,8 +47,7 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.fullscreen.icon
-import me.meeshy.ui.component.kernel.GalleryKernelKeep
-import me.meeshy.ui.component.kernel.rememberGalleryPageKeep
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.component.video.VideoStageChromeAutoHide
 import me.meeshy.ui.component.video.VideoStageSoundButton
 import me.meeshy.ui.component.video.VideoStageTrack
@@ -70,7 +70,7 @@ import me.meeshy.ui.theme.MeeshySpacing
  * [onCommentMedia] émet la page dont on veut parler à l'hôte (qui en tire la citation `postMediaId`) ; le bouton n'est
  * offert que si [canCommentMedia] l'accepte — un média de commentaire ne se cite pas.
  *
- * [kernelKeep] rend ce que la page demande au Kernel (#24654) : « Ajouter au Kernel » suit alors « Enregistrer ».
+ * [kernelMark] rend le lien que la page garde au Kernel (#26059) : « Ajouter au Kernel » suit alors « Enregistrer ».
  */
 @Composable
 public fun MeeshyMediaViewer(
@@ -84,7 +84,7 @@ public fun MeeshyMediaViewer(
     onCommentMedia: ((GalleryPage) -> Unit)? = null,
     scenePage: (@Composable BoxScope.(page: GalleryPage, isActive: Boolean) -> Unit)? = null,
     onImageSaved: ((Result<Unit>) -> Unit)? = null,
-    kernelKeep: GalleryKernelKeep? = null,
+    kernelMark: (GalleryPage) -> KernelLinkMark? = { null },
 ) {
     if (gallery.isEmpty) return
     ViewerDialog(onDismissRequest = onDismiss, properties = viewerDialogProperties(secure = false)) {
@@ -99,7 +99,7 @@ public fun MeeshyMediaViewer(
             onCommentMedia = onCommentMedia,
             scenePage = scenePage,
             onImageSaved = onImageSaved,
-            kernelKeep = kernelKeep,
+            kernelMark = kernelMark,
         )
     }
 }
@@ -116,7 +116,7 @@ internal fun MediaViewerContent(
     onCommentMedia: ((GalleryPage) -> Unit)? = null,
     scenePage: (@Composable BoxScope.(page: GalleryPage, isActive: Boolean) -> Unit)? = null,
     onImageSaved: ((Result<Unit>) -> Unit)? = null,
-    kernelKeep: GalleryKernelKeep? = null,
+    kernelMark: (GalleryPage) -> KernelLinkMark? = { null },
 ) {
     val pages = gallery.pages
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, pages.lastIndex), pageCount = { pages.size })
@@ -153,7 +153,7 @@ internal fun MediaViewerContent(
         canSave = onImageSaved != null && GalleryImageSaver.isSupported,
         canShare = true,
     )
-    val keepPage = rememberGalleryPageKeep(kernelKeep, page)
+    val keepPage = rememberKernelLinkKeep(kernelMark(page))
     val menuEntries = MediaGalleryActions.menu(
         AudioFullscreenOffer.None,
         canSave = ImageViewerExit.Save in exits,

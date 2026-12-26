@@ -96,6 +96,8 @@ internal fun MessageActionsSheet(
     onSaveMedia: () -> Unit = {},
     /** #24445 — le Kernel est là pour garder (`LocalKernelKeep`) ; sans lui, « Ajouter au Kernel » n'existe pas. */
     offersKernel: Boolean = false,
+    /** #26055 — le serveur garde des messages, et celui-ci peut l'être entier. */
+    keepsWholeMessage: Boolean = false,
     onKeepInKernel: () -> Unit = {},
     onSharePiece: (attachmentId: String) -> Unit = {},
     onTranscription: () -> Unit = {},
@@ -119,11 +121,13 @@ internal fun MessageActionsSheet(
         nowMillis = nowMillis,
         signalClearance = signalClearance,
         offersKernel = offersKernel,
+        keepsWholeMessage = keepsWholeMessage,
     )
-    val entryFacts = bubble.menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis, offersKernel)
+    val entryFacts = bubble.menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis, offersKernel, keepsWholeMessage)
+    val kernelYields = MessageMenuEntries.kernelYields(entryFacts)
     val shareTitle = stringResource(R.string.chat_action_share)
-    val tiers = remember(ctx, bubble.isViewOnce, bubble.isDeleted) {
-        MessageActionResolver.split(MessageActionMenu.actions(ctx), contentHidden = bubble.isViewOnce || bubble.isDeleted)
+    val tiers = remember(ctx, bubble.isViewOnce, bubble.isDeleted, kernelYields) {
+        MessageActionResolver.split(MessageActionMenu.actions(ctx), contentHidden = bubble.isViewOnce || bubble.isDeleted, kernelYields = kernelYields)
     }
     val shownActions = if (showAllActions) tiers.primary + tiers.more else tiers.primary
     val rows = shownActions.map { action ->

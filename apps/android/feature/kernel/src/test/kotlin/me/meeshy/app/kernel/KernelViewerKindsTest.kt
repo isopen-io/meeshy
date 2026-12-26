@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +40,16 @@ class KernelViewerKindsTest {
         compose.onNodeWithText("Try again").performClick()
         compose.waitUntil(5_000) { shows("bonjour") }
         assertThat(reads).isEqualTo(2)
+    }
+
+    @Test
+    fun `a kept piece this phone cannot hold says the copy is intact, without a retry that would fail again`() {
+        val film = KernelKeptPiece(KernelKeptPiece.ORIGINAL, 0, 200L * 1_024 * 1_024, "video/mp4", name = "film.mp4")
+        compose.setContent { MeeshyTheme { KernelViewer("k1", film, read = { _, _ -> KernelKeptBytes.TooHeavy }, onClose = {}) } }
+
+        compose.waitUntil(5_000) { shows("This file is too heavy for this phone. It stays intact in your Kernel.") }
+        assertThat(shows("film.mp4")).isTrue()
+        assertThat(shows("Try again")).isFalse()
     }
 
     @Test

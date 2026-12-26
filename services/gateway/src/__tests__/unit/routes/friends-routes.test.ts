@@ -14,6 +14,7 @@
 import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { withFriendRequestPassage } from '../../helpers/friend-request-passage';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 jest.mock('../../../services/CacheStore', () => ({ ...(jest.requireActual('../../../services/CacheStore') as object), getCacheStore: () => ({ del: async () => undefined }) }));
@@ -241,7 +242,7 @@ async function buildApp(
 
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
-  app.decorate('prisma', makePrisma(prismaOpts) as unknown);
+  app.decorate('prisma', withFriendRequestPassage(makePrisma(prismaOpts)) as unknown);
   app.decorate('notificationService', notifService);
   app.decorate('socialEvents', socialEventsDecor);
   if (fullOpts.socketIOHandler) app.decorate('socketIOHandler', fullOpts.socketIOHandler);

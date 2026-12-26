@@ -25,6 +25,7 @@ internal fun BubbleContent.actionContext(
     nowMillis: Long = System.currentTimeMillis(),
     signalClearance: ConversationClearance = ConversationClearance.UNKNOWN,
     offersKernel: Boolean = false,
+    keepsWholeMessage: Boolean = false,
 ): MessageActionContext = MessageActionContext(
     isDeleted = isDeleted,
     isPending = isPending,
@@ -49,7 +50,7 @@ internal fun BubbleContent.actionContext(
     canWrite = canWrite,
     isEndToEndSealed = isEndToEndSealed,
     isEndToEndRegime = isEndToEndSealed || isEndToEndOpened || conversationIsEndToEnd,
-    entries = MessageMenuEntries.offers(menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis, offersKernel)),
+    entries = MessageMenuEntries.offers(menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis, offersKernel, keepsWholeMessage)),
     signalClearance = signalClearance,
     isReadByServer = isReadByServer,
 )

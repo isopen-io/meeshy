@@ -3,12 +3,14 @@ package me.meeshy.app.stories
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.feed.LocalSocialTranslations
 import me.meeshy.app.feed.rememberContentShareOut
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.composer.StoryRepostAudience
 import me.meeshy.sdk.model.share.ShareCard
@@ -19,7 +21,7 @@ import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryTranscriptState
 import me.meeshy.ui.component.kernel.KeepingPermissionControl
 import me.meeshy.ui.component.kernel.rememberKeepingPermission
-import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.share.LocalShareLauncher
@@ -69,12 +71,11 @@ internal fun rememberStoryViewerActions(
     onEditStory: ((String) -> Unit)?,
     onComposeStory: ((String) -> Unit)?,
     imager: (() -> Unit)? = null,
-    keepRendered: (() -> Unit)? = null,
 ): StoryViewerActions {
     val shareLauncher = LocalShareLauncher.current
     val context = LocalContext.current
     val shareOut = rememberContentShareOut()
-    val keeper = rememberPublicationKernelKeeper()
+    val keepLink = rememberKernelLinkKeep(remember(currentItem, state.authorName) { currentItem?.let { KernelLinkMark.of(it, state.authorName) } })
     val permission = rememberKeepingPermission(state.currentStoryId.orEmpty(), state.allowsKeeping, offered = state.offersKeepingPermission && state.currentStoryId != null)
     val translations = LocalSocialTranslations.current
     val texts by viewModel.translation.content.collectAsStateWithLifecycle()
@@ -117,11 +118,7 @@ internal fun rememberStoryViewerActions(
             if (StoryTranscriptState.isAvailable(currentItem?.storyEffects)) put(StoryOptionsMenuEntry.Transcript, transcriptMenuEntry(chrome, haptics))
             texts?.takeIf { translations.view(it).canExplore }?.let { put(StoryOptionsMenuEntry.Translate, translateMenuEntry(haptics) { translations.openSheet(it) }) }
             imager?.let { put(StoryOptionsMenuEntry.Imager, imagerMenuEntry(it, haptics)) }
-            val files = state.kernelKeep?.takeIf(keeper::offers)
-            when {
-                files != null -> put(StoryOptionsMenuEntry.KeepInKernel, kernelKeepMenuEntry(haptics) { keeper.tap(files) })
-                keepRendered != null && state.keepsRendered && keeper.offersRendered -> put(StoryOptionsMenuEntry.KeepInKernel, kernelKeepMenuEntry(haptics, keepRendered))
-            }
+            keepLink?.let { put(StoryOptionsMenuEntry.KeepInKernel, kernelKeepMenuEntry(haptics, it)) }
             permission?.let { put(StoryOptionsMenuEntry.AllowKeeping, keepingPermissionMenuEntry(it, haptics)) }
         },
     )
@@ -139,7 +136,7 @@ private fun keepingPermissionMenuEntry(permission: KeepingPermissionControl, hap
         },
     )
 
-/** « Ajouter au Kernel » : les médias bruts de MA story, ou le rendu de celle d'un autre quand il le permet. */
+/** « Ajouter au Kernel » : le lien de la story, la mienne ou celle d'un autre (#26059). */
 private fun kernelKeepMenuEntry(haptics: MeeshyHaptics, keep: () -> Unit): StoryMenuEntryAction =
     StoryMenuEntryAction(
         labelRes = me.meeshy.ui.R.string.viewer_keep_in_kernel,

@@ -18,6 +18,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,8 @@ const BASE_BROADCAST = {
   translatedSubjects: {},
   translatedBodies: {},
   targeting: {},
+  sentCount: 0,
+  failedCount: 0,
 };
 
 const USER_FR = {
@@ -66,7 +69,7 @@ function makePrisma(opts: {
 
   let batchCalls = 0;
 
-  return {
+  return withRawBroadcastWrites({
     adminBroadcast: {
       findUnique: jest.fn<any>().mockResolvedValue(broadcast),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
@@ -83,7 +86,7 @@ function makePrisma(opts: {
     userPreferences: {
       findMany: jest.fn<any>().mockResolvedValue(userPrefs),
     },
-  };
+  });
 }
 
 function makeEmailService(sendResult: { success: boolean; error?: string } = { success: true }) {
@@ -303,7 +306,7 @@ describe('BroadcastSenderJob.execute', () => {
 
   it('marks broadcast as FAILED and persists error message when outer try block crashes', async () => {
     const prisma = makePrisma();
-    (prisma.adminBroadcast.findUnique as jest.Mock<any>).mockRejectedValue(new Error('DB down'));
+    (prisma.user.count as jest.Mock<any>).mockRejectedValue(new Error('DB down'));
     const emailService = makeEmailService();
     const sut = new BroadcastSenderJob(prisma as any, emailService as any);
 
@@ -343,7 +346,7 @@ describe('BroadcastSenderJob.execute', () => {
     await promise;
 
     expect(prisma.adminBroadcast.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { totalRecipients: 3 } }),
+      expect.objectContaining({ data: expect.objectContaining({ totalRecipients: 3 }) }),
     );
   });
 

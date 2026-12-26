@@ -274,26 +274,28 @@ export class CommentReactionService {
       throw new Error('Invalid emoji format');
     }
 
-    const reactions = await this.prisma.commentReaction.findMany({
-      where: {
-        commentId,
-        emoji: sanitized
-      },
-      select: { userId: true }
-    });
-
-    const userIds = reactions.map(r => r.userId);
-
-    const hasCurrentUser = reactions.some(r =>
-      currentUserId && r.userId === currentUserId
-    );
+    const userIds = await this.reactorsOf(commentId, sanitized);
 
     return {
       emoji: sanitized,
-      count: reactions.length,
+      count: userIds.length,
       userIds,
-      hasCurrentUser
+      hasCurrentUser: currentUserId !== undefined && userIds.includes(currentUserId)
     };
+  }
+
+  /**
+   * Un ancien iPhone installé décode `userIds` et y cherche son propre cœur : la liste part donc entière. La base la
+   * rend en UN document : décoder une ligne par réacteur occupait le processus à chaque diffusion.
+   */
+  private async reactorsOf(commentId: string, emoji: string): Promise<string[]> {
+    const [reactors] = await this.prisma.commentReaction.aggregateRaw({
+      pipeline: [
+        { $match: { commentId: { $oid: commentId }, emoji } },
+        { $group: { _id: null, userIds: { $push: { $toString: '$userId' } } } },
+      ],
+    }) as unknown as readonly { readonly userIds: string[] }[];
+    return reactors?.userIds ?? [];
   }
 
   async getUserReactions(userId: string): Promise<CommentReactionData[]> {

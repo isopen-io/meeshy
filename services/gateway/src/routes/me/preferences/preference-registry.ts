@@ -266,21 +266,6 @@ export async function readJsonPreferenceColumn(
 }
 
 /**
- * L'état complet d'UNE catégorie : ses défauts, comblés par le stocké.
- * La projection que servent le `GET` d'un alias et la base de fusion du `PATCH`.
- */
-export async function resolveCompleteCategory(
-  prisma: PrismaClient,
-  userId: string,
-  category: PreferenceCategory
-): Promise<PreferenceDocument> {
-  return resolveComplete(
-    PREFERENCE_REGISTRY[category].defaults,
-    await readStoredCategory(prisma, userId, category)
-  );
-}
-
-/**
  * L'état complet de PLUSIEURS catégories, en une lecture de la ligne.
  *
  * L'agrégat coûtait deux requêtes (la ligne entière + le résolveur de

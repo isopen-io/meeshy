@@ -1,8 +1,6 @@
 package me.meeshy.app.stories
 
-import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.game.GameMomentPresence
-import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.sdk.util.resolveServedImageUrl
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -29,7 +27,6 @@ import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.EngagementSessions
 import me.meeshy.sdk.model.EngagementSurface
 import me.meeshy.sdk.model.PublicationKeepingPermission
-import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.QualifiedView
 import me.meeshy.sdk.model.StoryGroup
@@ -695,7 +692,6 @@ class StoryViewerViewModel @Inject constructor(
         }
         _prefetch.value = StoryPrefetchPlanner.planWindow(playback, prefetchDirection.observe(playback))
         val isOwnStory = playback.currentGroup?.userId == sessionRepository.currentUserId
-        val storyAuthor = playback.authorName
         _state.value = StoryViewerUiState(
             authorName = playback.authorName,
             slides = slides,
@@ -720,11 +716,8 @@ class StoryViewerViewModel @Inject constructor(
             authorPresence = playback.currentGroup?.authorPresence?.takeUnless { playback.currentGroup?.userId == sessionRepository.currentUserId },
             commentsDisabled = currentItem?.commentsDisabled == true,
             commentsClosed = currentItem?.commentsClosed == true,
-            keepsRendered = currentItem?.let(PublicationKeepingPermission::allowsRendered) == true,
             offersKeepingPermission = currentItem?.let { PublicationKeepingPermission.isOffered(it, isOwnStory) } == true,
             allowsKeeping = currentItem?.allowKeeping == true,
-            kernelKeep = currentItem?.let { item -> PublicationKernelKeep.of(item, isOwnStory, storyAuthor) { resolveMediaUrl(it, config.apiBaseUrl) } },
-            kernelProvenance = currentItem?.let { KeepProvenance.of(it, storyAuthor) },
         )
     }
 

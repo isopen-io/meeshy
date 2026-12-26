@@ -98,7 +98,7 @@ describe('GET /posts/nearby', () => {
   it('test_nearby_queriesPublicVisibilityOnly_evenWithHugeRadius', async () => {
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     const findMany = jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([]);
-    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=1000`,
     });
 
@@ -143,7 +143,7 @@ describe('GET /posts/nearby', () => {
       { id: 'bbbbbbbbbbbbbbbbbbbbbbbb', content: 'far post', type: 'POST' },
       { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', content: 'near post', type: 'POST' },
     ]);
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
     });
 
@@ -164,7 +164,7 @@ describe('GET /posts/nearby', () => {
       const ids = (args as { where: { id: { in: string[] } } }).where.id.in;
       return ids.map((id) => ({ id, content: 'x', type: 'POST' }));
     });
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5&limit=20`,
     });
 
@@ -181,7 +181,7 @@ describe('GET /posts/nearby', () => {
   it('test_nearby_noResults_returnsEmptyWithoutQueryingPosts', async () => {
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     const findMany = jest.fn();
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
     });
     expect(res.statusCode).toBe(200);
@@ -202,7 +202,7 @@ describe('GET /posts/nearby', () => {
       cursor: { firstBatch: [{ _id: oid('aaaaaaaaaaaaaaaaaaaaaaaa'), distanceMeters: 10 }] },
     });
     const findMany = jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([]);
-    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
     });
 
@@ -267,7 +267,7 @@ describe('GET /posts/nearby/density', () => {
     const res = await densite([
       { cellLat: 48.86, cellLng: 2.35, count: 12, post: 7, reel: 4, story: 1 },
       { cellLat: 48.87, cellLng: 2.36, count: 3, post: 0, reel: 3, story: 0 },
-    ], { post: { findMany } });
+    ], { post: { findMany, aggregateRaw: jest.fn(async () => []) } });
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toEqual([

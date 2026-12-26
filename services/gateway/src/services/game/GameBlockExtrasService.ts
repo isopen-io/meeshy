@@ -25,7 +25,8 @@ import { AtlasService } from './AtlasService';
 import { DuoService } from './DuoService';
 import { GameProfileService } from './GameProfileService';
 import { GamePhotoService } from './GamePhotoService';
-import { LeagueService } from './LeagueService';
+import type { LeagueFacts } from './LeagueAccess';
+import { LeagueService, type LeaguePlacement } from './LeagueService';
 import { READ_ONLY_CREDIT } from './MissionService';
 import { SeasonService } from './SeasonService';
 import { TrophyService } from './TrophyService';
@@ -43,6 +44,8 @@ export type ExtrasBase = {
   readonly flameDays: number;
   readonly balance: number;
   readonly timezone: string | null;
+  /** Ce que la loi des ligues lit du compte, quand l'appelant l'a déjà lu. */
+  readonly leagueFacts?: LeagueFacts;
   readonly now?: Date;
 };
 
@@ -109,17 +112,23 @@ export class GameBlockExtrasService {
     }
   }
 
+  /** Le pseudonyme du joueur : parmi ceux de son groupe quand il est placé, lu seul sinon. */
+  private async pseudonym(userId: string, { group }: LeaguePlacement): Promise<string | null> {
+    return group === null ? this.league.pseudonyms.current(userId) : (group.names.get(userId) ?? null);
+  }
+
   /** Les extensions, ou `null` quand une lecture a échoué : le bloc part sans elles. */
   async build(base: ExtrasBase): Promise<GameBlockExtras | null> {
     const now = base.now ?? new Date();
-    const reading = this.league.reading(base.userId, now);
+    const reading = this.league.reading(base.userId, now, base.leagueFacts);
     try {
+      const placing = this.league.placement(base.userId, now, reading);
       const [placement, friends, pseudonym, duo, season, trophies, atlas, settings, schedule] = await Promise.all([
-        this.league.placement(base.userId, now, reading),
+        placing,
         this.league.friendsFacts(base.userId, now, reading),
-        this.league.pseudonyms.current(base.userId),
-        this.duo.current(base.userId, now),
-        this.seasons.state(base.userId, now),
+        placing.then((placed) => this.pseudonym(base.userId, placed)),
+        this.duo.current(base.userId, now, base),
+        this.seasons.state(base.userId, now, false, base),
         this.trophies.list(base.userId),
         this.atlas.state(base.userId),
         reading.settings(),
