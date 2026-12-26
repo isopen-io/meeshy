@@ -46,8 +46,6 @@
   "Ban(createdAt)",
   "Ban(userId)",
   "Ban(userId, liftedAt)",
-  "BloodLocationConsultation(observedId, consultedAt)",
-  "BloodLocationPoint(ownerId, recordedAt)",
   "CallParticipant(callSessionId)",
   "CallParticipant(participantId)",
   "CallSession(conversationId)",
