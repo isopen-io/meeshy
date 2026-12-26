@@ -27,7 +27,7 @@
 
 import { PSEUDO_MAX, PSEUDO_MIN, pseudoRacine } from '@meeshy/shared/utils/registration-identity';
 
-import { candidatsDePseudo } from '../../utils/username-candidates';
+import { candidatsDePseudo, pseudoIndisponible } from '../../utils/username-candidates';
 
 /**
  * Longueur de la racine quand il faut lui coller quatre chiffres : 12 + 4 = 16,
@@ -112,7 +112,7 @@ export async function generateUsername(
   });
   const occupes = new Set(pris.map((u) => u.username.toLowerCase()));
 
-  const libre = candidats.find((c) => c.length >= PSEUDO_MIN && !occupes.has(c.toLowerCase()));
+  const libre = candidats.find((c) => c.length >= PSEUDO_MIN && !pseudoIndisponible(c) && !occupes.has(c.toLowerCase()));
   if (libre) return libre;
 
   const base = racine.slice(0, RACINE_AVEC_SUFFIXE);

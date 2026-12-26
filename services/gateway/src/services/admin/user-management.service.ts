@@ -1,4 +1,5 @@
 import { PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
+import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import {
   FullUser,
   UserFilters,
@@ -407,7 +408,7 @@ export class UserManagementService {
       },
       select: { id: true },
     });
-    if (taken) throw new AdminIdentifierTakenError('username', await this.freeUsernameCandidates(username));
+    if (taken || isReservedAgentUsername(username)) throw new AdminIdentifierTakenError('username', await this.freeUsernameCandidates(username));
   }
 
   /** Best-effort : une suggestion qui échoue ne change pas un 409 en 500. */

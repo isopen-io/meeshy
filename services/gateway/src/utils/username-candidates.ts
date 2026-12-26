@@ -24,6 +24,7 @@
  */
 
 import { usernameMinLength } from '@meeshy/shared/types/api-schemas/auth';
+import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 
 /** Combien de candidats tester — en UNE requête, pas dix. */
 const CANDIDATS_TESTES = 6;
@@ -31,6 +32,11 @@ const CANDIDATS_TESTES = 6;
 /** Un pseudo que l'inscription refuserait pour sa longueur (#13825) n'est jamais « disponible ». */
 export function pseudoSousLePlancher(pseudo: string): boolean {
   return pseudo.trim().length < usernameMinLength;
+}
+
+/** Pris sans interroger la base : trop court, ou réservé à l'agent Meeshy (#24283). */
+export function pseudoIndisponible(pseudo: string): boolean {
+  return pseudoSousLePlancher(pseudo) || isReservedAgentUsername(pseudo);
 }
 
 /**
@@ -48,6 +54,6 @@ export function candidatsDePseudo(base: string): string[] {
     `${racine}${racine.length}`,
     `the${racine}`,
   ]
-    .filter((candidat) => candidat.length >= usernameMinLength)
+    .filter((candidat) => !pseudoIndisponible(candidat))
     .slice(0, CANDIDATS_TESTES);
 }

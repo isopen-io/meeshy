@@ -8,7 +8,7 @@
  * - Trusted devices: Extended duration (configurable via SESSION_EXPIRY_TRUSTED_DAYS)
  */
 
-import { assertAccountMeetsMinimumAge } from './auth/minimum-age-gate';
+import { assertAccountIsAPerson, assertAccountMeetsMinimumAge } from './auth/minimum-age-gate';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { SessionLoginMethod } from '@meeshy/shared/utils/client-session';
@@ -201,6 +201,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionD
   // n'ouvre aucune session, quelle que soit la porte (mot de passe, lien
   // magique, second facteur, vérification d'adresse).
   await assertAccountMeetsMinimumAge(db, userId, new Date());
+  await assertAccountIsAPerson(db, userId);
   const { ip, geoData, deviceInfo, client } = requestContext;
 
   // Hash the token for storage

@@ -53,6 +53,7 @@ import {
 } from '../../utils/normalize';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { searchTokensFor } from '../../utils/search-tokens';
+import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import { calculateProfileCompletionRate } from '../../utils/profile-completion';
 import { hashPassword } from '../../utils/password-hash';
 import { candidatsDePseudo } from '../../utils/username-candidates';
@@ -412,7 +413,7 @@ export async function registerAccount(
       })
     : existant;
 
-  if (pseudoPris) {
+  if (pseudoPris || isReservedAgentUsername(normalizedUsername)) {
     // Le pseudo GÉNÉRÉ a déjà été vérifié libre ; cette branche ne se
     // rencontre donc que pour un pseudo DEMANDÉ — ou dans la course entre la
     // génération et cette lecture, où un refus reste la bonne réponse.

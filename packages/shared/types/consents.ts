@@ -68,6 +68,19 @@ export function isGameConsentPurpose(value: string): value is GameConsentPurpose
 }
 
 /**
+ * L'accord à l'agent Meeshy (#24284) : sans lui, aucun message ne part vers le
+ * fournisseur d'IA. Servi à CÔTÉ de `consents` (`agentConsents`), pour la même
+ * raison que ceux du jeu, et écrit par la même porte.
+ */
+export const AGENT_CONSENT_PURPOSES = ['ai-agent'] as const;
+
+export type AgentConsentPurpose = (typeof AGENT_CONSENT_PURPOSES)[number];
+
+export function isAgentConsentPurpose(value: string): value is AgentConsentPurpose {
+  return (AGENT_CONSENT_PURPOSES as readonly string[]).includes(value);
+}
+
+/**
  * Le PARENT DIRECT de chaque `purpose`, `null` pour la racine — la source
  * unique de la hiérarchie depuis #4709. `analytics` et `voice-data` sont
  * tous deux enfants de `data-processing` et ne dépendent pas l'un de

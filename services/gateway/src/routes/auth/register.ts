@@ -23,7 +23,7 @@ import { depreciee } from '../../utils/deprecation';
 import { AuthRouteContext, formatUserResponse } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendError, sendBadRequest, sendInternalError } from '../../utils/response.js';
-import { candidatsDePseudo, pseudoSousLePlancher } from '../../utils/username-candidates';
+import { candidatsDePseudo, pseudoIndisponible } from '../../utils/username-candidates';
 import { validatePasswordStrength } from '../../utils/password-strength';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { pendingSessionTokenForAccount } from '../../services/auth/email-verification-watch';
@@ -616,7 +616,7 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
         const demande = username.trim();
         // Un pseudo sous le plancher (#13825) n'est pas « disponible » : la
         // soumission le refuserait. La base n'est pas même interrogée.
-        const pris = pseudoSousLePlancher(demande) || await fastify.prisma.user.findFirst({
+        const pris = pseudoIndisponible(demande) || await fastify.prisma.user.findFirst({
           where: { username: { equals: demande, mode: 'insensitive' } },
           select: { id: true }
         });

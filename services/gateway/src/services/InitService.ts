@@ -12,6 +12,7 @@ import { PASSWORD_MIN_LENGTH } from '@meeshy/shared/utils/validation-primitives'
 import { UserAuditAction } from '@meeshy/shared/types';
 import { maySeedEmailVerification, seedAccountEmail, seedAccounts, type SeedAccount } from './seed-accounts';
 import { ensureWorldConversation } from './world/worldConversation';
+import { ensureOfficialAgentAccount } from './official-agent/seed';
 import { isWorldSeedEnabled, worldReservedIdentitiesFromEnv } from './world/worldReservedMembers';
 
 /**
@@ -498,6 +499,15 @@ export class InitService {
         '[INIT] ❌ World Wide non semée — la landing n\'offrira aucune entrée invité tant qu\'un démarrage ne l\'aura pas posée',
         error,
       );
+    }
+  }
+
+  /** NON FATALE : sans ce compte, l'agent est annoncé indisponible, et rien d'autre ne change. */
+  async ensureOfficialAgentAccount(): Promise<void> {
+    try {
+      await ensureOfficialAgentAccount(this.prisma, logger);
+    } catch (error) {
+      logger.error('[INIT] ❌ Compte officiel de l\'agent non semé — l\'agent Meeshy reste indisponible', error);
     }
   }
 
