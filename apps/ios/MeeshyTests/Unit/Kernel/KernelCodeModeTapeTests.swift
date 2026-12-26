@@ -6,7 +6,8 @@ import XCTest
 @testable import Meeshy
 
 /// #25158 — la bande témoin du parcours AVEC code : la suite exacte des requêtes de quatre ajouts, enregistrée avant
-/// l'ajout sans code. Quand « Demander le code à chaque ajout » est activé, elle ne change pas d'une requête.
+/// l'ajout sans code. Quand « Demander le code à chaque ajout » est activé, elle ne change pas d'une requête. Seule différence depuis
+/// #26486 : un message cherche d'abord s'il est déjà là, dans la liste déchiffrée sur l'appareil.
 @MainActor
 final class KernelCodeModeTapeTests: XCTestCase {
 
@@ -54,7 +55,8 @@ final class KernelCodeModeTapeTests: XCTestCase {
             try await stage.keep(KernelKeptVaultTests.parcel())
 
             let folder = ["POST /me/kernel/folders {folder,wrappedKey}"]
-            let expected = [Self.vaultOpening, folder, Array(Self.newItem(in: "KEPT").prefix(3)), Self.end].flatMap { $0 }
+            let alreadyThere = ["GET /me/kernel/items?category=KEPT&limit=60"]
+            let expected = [Self.vaultOpening, folder, alreadyThere, Array(Self.newItem(in: "KEPT").prefix(3)), Self.end].flatMap { $0 }
             XCTAssertEqual(gateway.tape, expected, server)
         }
     }

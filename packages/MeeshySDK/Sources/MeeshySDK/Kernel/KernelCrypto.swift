@@ -100,6 +100,15 @@ public enum KernelCrypto {
         try JSONDecoder().decode(KernelManifest.self, from: try openManifestJSON(sealed, dek: dek))
     }
 
+    /// Le manifeste d'un média et son objet (#26485). Une écriture douteuse ôte l'objet, jamais le média. `contentDigest` : l'empreinte
+    /// RECALCULÉE du contenu, quand l'appelant l'a ; elle l'emporte sur la marque.
+    public static func openManifest(_ sealed: String, dek: SymmetricKey, folder: KernelCategory, partCount: Int,
+                                    contentDigest: String? = nil) throws -> (manifest: KernelManifest, object: KernelObjectReading?) {
+        let json = try openManifestJSON(sealed, dek: dek)
+        return (try JSONDecoder().decode(KernelManifest.self, from: json),
+                KernelObjectReading(of: json, folder: folder.rawValue, partCount: partCount, contentDigest: contentDigest))
+    }
+
     /// Le manifeste d'un élément gardé (`KEPT`) : mêmes octets associés, un JSON que l'appelant compose et lit.
     static func sealManifestJSON(_ json: Data, dek: SymmetricKey) throws -> String {
         try seal(json, key: dek, aad: "manifest:v\(version)").base64URLEncodedKernel()
@@ -264,9 +273,12 @@ public struct KernelManifest: Codable, Sendable, Equatable {
     public let addedAt: Date
     /// D'où vient l'élément (pellicule, fichiers, conversation, composer), pour le journal de l'utilisateur.
     public let source: String?
+    /// La marque de l'objet (#26485). Elle ne se lit pas ici : `KernelObjectReading` la vérifie.
+    let object: String?
 
     public init(name: String, mimeType: String, plainSize: Int, width: Int? = nil, height: Int? = nil,
-                durationMs: Int? = nil, thumbnail: Data? = nil, addedAt: Date = Date(), source: String? = nil) {
+                durationMs: Int? = nil, thumbnail: Data? = nil, addedAt: Date = Date(), source: String? = nil,
+                object: KernelObject? = nil) {
         self.name = name
         self.mimeType = mimeType
         self.plainSize = plainSize
@@ -276,6 +288,22 @@ public struct KernelManifest: Codable, Sendable, Equatable {
         self.thumbnail = thumbnail
         self.addedAt = addedAt
         self.source = source
+        self.object = object?.mark
+    }
+
+    /// Une marque mal typée vaut absente : elle ne coûte jamais un média.
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        name = try fields.decode(String.self, forKey: .name)
+        mimeType = try fields.decode(String.self, forKey: .mimeType)
+        plainSize = try fields.decode(Int.self, forKey: .plainSize)
+        width = try fields.decodeIfPresent(Int.self, forKey: .width)
+        height = try fields.decodeIfPresent(Int.self, forKey: .height)
+        durationMs = try fields.decodeIfPresent(Int.self, forKey: .durationMs)
+        thumbnail = try fields.decodeIfPresent(Data.self, forKey: .thumbnail)
+        addedAt = try fields.decode(Date.self, forKey: .addedAt)
+        source = try fields.decodeIfPresent(String.self, forKey: .source)
+        object = try? fields.decodeIfPresent(String.self, forKey: .object)
     }
 }
 

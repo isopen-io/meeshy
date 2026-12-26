@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { Glyph } from '@/components/glyph';
 import { RowIcon } from '@/components/grouped-section';
 import type { PreferencesPatch } from '@/lib/api/app-preferences';
+import { autoTranslationPatch } from '@/lib/api/app-preferences-actions';
 import { isDeviceTranslationCatalogLoaded, loadDeviceTranslationCatalog, translateDeviceTranslation } from '@/lib/i18n-device-translation-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { spokenLanguageName } from '@/lib/view/language-name';
@@ -27,12 +28,6 @@ export function useDeviceTranslationCatalog(language: InterfaceLanguage): boolea
   }, [language]);
   return isDeviceTranslationCatalogLoaded(language);
 }
-
-/** Le choix part avec la langue vers laquelle traduire : le serveur s'en sert pour ce qu'il écrit lui-même. */
-export const autoTranslationPatch = (enabled: boolean, language: InterfaceLanguage): PreferencesPatch => ({
-  translationDisplay: enabled ? 'translated' : 'original',
-  translationLanguage: language,
-});
 
 /**
  * « TRADUIRE AUTOMATIQUEMENT EN FRANÇAIS » (#26314) — un choix volontaire,

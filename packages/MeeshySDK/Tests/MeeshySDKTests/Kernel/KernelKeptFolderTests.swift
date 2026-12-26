@@ -280,6 +280,34 @@ struct KernelKeptFolderTests {
         #expect(entries.map { $0.summary == .unreadable } == [false, true, false, false, false])
     }
 
+    @Test("chaque ligne lisible dit son objet et sa marque ; un octet douteux ôte l'objet, jamais la ligne")
+    func objects() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        guard case .ready(let link) = KernelKeptDraft.compose(KernelKeptLink(.post(id: "p1", type: "REEL"), keptAt: "2026-12-25T10:00:00.000Z"), account: "me") else {
+            Issue.record("refusé")
+            return
+        }
+        let itemKey = try #require(draft.body).itemKey, json = try #require(draft.body).manifestJSON
+        _ = try await folder.keep(draft) { nil }
+        _ = try await folder.keep(link) { nil }
+        let entries = try await folder.page(preferredLanguages: []).entries
+        let listed = try #require(entries.last?.object).version, kept = try #require(draft.object).version
+        #expect(listed.isSame(as: kept))
+        #expect(entries.map(\.object) == [link.object, draft.object])
+        #expect(entries.map { $0.object?.mark } == [.held, .held])
+
+        let doubtful = try KernelCrypto.sealManifestJSON(json.dropLast() + Data(#","plus":""#.utf8) + [0xFF] + Data(#""}"#.utf8), dek: itemKey)
+        await gateway.serve { row in
+            KernelKeptRow(id: row.id, clientItemId: row.clientItemId, partCount: row.partCount, encryptedManifest: row.id == "k0" ? doubtful : "AAAA",
+                          wrappedDek: row.wrappedDek, createdAt: row.createdAt)
+        }
+        let after = try await folder.page(preferredLanguages: []).entries
+        #expect(after.allSatisfy { $0.object == nil })
+        #expect(after.map(\.summary) == [.unreadable, entries[1].summary])
+    }
+
     @Test("un élément servi à la place d'un autre est illisible")
     func swapped() async throws {
         let gateway = FakeKeptGateway()

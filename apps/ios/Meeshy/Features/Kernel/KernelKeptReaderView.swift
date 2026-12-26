@@ -146,7 +146,7 @@ struct KernelKeptMessageView: View {
         ForEach(Array(message.pieces.enumerated()), id: \.offset) { rank, piece in
             if piece.role != KernelKeptPiece.translatedAudio {
                 if let reason = reasonHidden(rank) {
-                    MeeshyNote([piece.name, reason].compactMap { $0 }.joined(separator: "\n"), lead: .systemImage("doc.fill"))
+                    MeeshyNote([piece.chosenName, reason].compactMap { $0 }.joined(separator: "\n"), lead: .systemImage("doc.fill"))
                 } else if piece.mimeType.hasPrefix("audio/") {
                     KernelKeptVoiceView(pieces: message.pieces, bytes: bytes, rank: rank, languages: languages)
                 } else {
