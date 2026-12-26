@@ -20,11 +20,42 @@ enum MessageGroupFlagCarrier {
         let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)
         guard let index = window.index else { return true }
         return MessageGroupRules.carriesGroupLanguageFlags(at: index, in: window.records) { record in
-            guard record.deletedAt == nil, let viewModel,
-                  var message = store.domainMessage(for: record.localId, currentUserId: currentUserId) else { return false }
-            ThreadVisitState.applyDeviceClear(to: &message, from: viewModel)
-            return viewModel.translationAction(for: message) != .none
+            action(of: record, store: store, viewModel: viewModel, currentUserId: currentUserId) != .none
         }
+    }
+
+    /// La marque de la suite que porte cette rangée, quand elle dit l'échec d'un AUTRE membre (#26433) ; `nil` : elle dit
+    /// l'action du porteur. La loi est `TranslationSuite` ; la suite entière ne se lit que si une demande y a échoué.
+    static func failure(
+        borneBy localId: String,
+        prep: MessageListSnapshotPrep?,
+        store: MessageStore,
+        viewModel: ConversationViewModel?,
+        currentUserId: String
+    ) -> TranslationSuite.Mark? {
+        let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)
+        guard let index = window.index, let viewModel else { return nil }
+        let suite = MessageGroupRules.members(endingAt: index, in: window.records)
+        guard suite.contains(where: { viewModel.translationsUnderWay[messageId(of: $0)]?.hasFailure == true }) else { return nil }
+        let members = suite.reversed().map { record in
+            TranslationSuite.Member(
+                id: messageId(of: record), action: action(of: record, store: store, viewModel: viewModel, currentUserId: currentUserId))
+        }
+        guard let mark = TranslationSuite.mark(of: members), mark.bearer == messageId(of: window.records[index]),
+              mark.about != mark.bearer else { return nil }
+        return mark
+    }
+
+    private static func messageId(of record: MessageRecord) -> String { record.serverId ?? record.localId }
+
+    /// Ce que ce membre propose au lecteur, demandes comprises ; `.none` pour un message supprimé, protégé ou lisible.
+    private static func action(
+        of record: MessageRecord, store: MessageStore, viewModel: ConversationViewModel?, currentUserId: String
+    ) -> TranslationAction {
+        guard record.deletedAt == nil, let viewModel,
+              var message = store.domainMessage(for: record.localId, currentUserId: currentUserId) else { return .none }
+        ThreadVisitState.applyDeviceClear(to: &message, from: viewModel)
+        return viewModel.translationAction(for: message)
     }
 
     /// #25457 — ce que la QUEUE d'un groupe porte et qui la quitte quand un message du même groupe arrive :

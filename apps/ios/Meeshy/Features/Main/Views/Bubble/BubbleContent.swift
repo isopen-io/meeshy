@@ -155,6 +155,13 @@ nonisolated struct BubbleContent: Equatable {
         let activeLangCode: String
         let originalLangCode: String
         let action: TranslationAction
+        /// La marque de la suite parle d'un AUTRE de ses membres, qui a échoué (#26433).
+        var suiteFailure: TranslationSuite.Mark? = nil
+
+        /// Ce que montre la marque au pied du porteur ; `action` reste ce que propose CE message.
+        var markAction: TranslationAction { suiteFailure?.action ?? action }
+        /// Le membre dont la marque parle, quand ce n'est pas celui-ci.
+        var aboutId: String? { suiteFailure?.about }
     }
 
     struct Reply: Equatable {

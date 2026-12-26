@@ -51,11 +51,12 @@ struct MessageTranslationDesk {
         for messageId in messageIds {
             guard let index = thread.messageIndex(for: messageId) else { continue }
             let message = thread.messages[index]
-            switch (thread.translationAction(for: message), language) {
-            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): thread.showLanguage(asked, for: messageId)
-            case (.showOriginal, nil): thread.showLanguage(nil, for: messageId)
-            case (.translate, nil) where thread.bubbleLanguageSelections[message.id] != nil: thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
-            default: continue
+            let action = thread.translationAction(for: message)
+            guard TranslationSuite.follows(action, isChosen: thread.bubbleLanguageSelections[message.id] != nil, tapped: language) else { continue }
+            if language == nil, action != .showOriginal {
+                thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
+            } else {
+                thread.showLanguage(language, for: messageId)
             }
         }
     }

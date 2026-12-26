@@ -12,7 +12,7 @@ extension BubbleStandardLayout {
     /// Builds the footer model + actions for this bubble.
     /// - Parameter includesTranslationControls: `false` au pied d'un emoji, qui n'a pas de langue.
     func resolvedFooter(includesTranslationControls: Bool = true, retryBandShown: Bool = false) -> (BubbleFooterModel, BubbleFooterActions) {
-        let translation = includesTranslationControls ? content.translation?.action ?? .none : .none
+        let translation = includesTranslationControls ? content.translation?.markAction ?? .none : .none
         let sender: SenderIdentity? = showIdentityBar ? SenderIdentity(
             name: content.senderName ?? "?",
             username: SenderIdentity.handle(fromUsername: message.senderUsername),
@@ -48,7 +48,7 @@ extension BubbleStandardLayout {
 
         let actions = BubbleFooterActions(
             onToggleTranslation: translation == .none ? nil : { showLanguage($0) },
-            onExploreTranslation: onShowTranslationDetail.map { open in { open(content.messageId) } },
+            onExploreTranslation: onShowTranslationDetail.map { open in { open(content.translation?.aboutId ?? content.messageId) } },
             // BUG3 — suppress the footer's own retry button for failed outgoing
             // messages: the orange `BubbleFailedRetryBar` owns the resend so the
             // bubble never shows two competing retry affordances.

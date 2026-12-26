@@ -44,7 +44,8 @@ enum MessageGroupRules {
     /// **Le porteur des drapeaux du groupe** (#24663) : le DERNIER membre
     /// TRADUISIBLE du groupe, jamais le dernier tout court. Un groupe qui finit
     /// par un sticker, un emoji seul ou un média sans texte garde ainsi ses
-    /// drapeaux sur le message qui a quelque chose à traduire.
+    /// drapeaux sur le message qui a quelque chose à traduire. C'est l'élection de `TranslationSuite` (#26433), lue
+    /// depuis une rangée : la suite ne se parcourt que jusqu'au premier membre qui la prend.
     static func carriesGroupLanguageFlags(
         at index: Int,
         in messages: [MessageRecord],

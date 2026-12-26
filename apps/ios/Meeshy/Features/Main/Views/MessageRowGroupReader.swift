@@ -14,16 +14,29 @@ struct MessageRowGroupReader {
     /// Ids de MESSAGE (`serverId ?? localId`, clé de `bubbleLanguageSelections`), du dernier au plus ancien, du
     /// groupe qui se termine à `messageId` : le choix de langue du porteur vaut pour tout le groupe (#24663).
     func messageIds(inGroupEndingAt messageId: String) -> [String] {
-        let localId = prep?.serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
-        let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)
+        let window = MessageRowGrouping.displayedWindow(of: localId(of: messageId), prep: prep, store: store)
         guard let lastIndex = window.index else { return [messageId] }
         return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
     }
 
     /// Le toucher de la marque d'une suite, posé sur son porteur (bulle ou rangée plate) : chaque membre prend la
-    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424).
+    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424). Une marque qui dit l'échec d'un
+    /// autre membre ne relance que lui (#26433).
     func showLanguage(_ language: String?, inGroupEndingAt messageId: String) {
-        viewModel?.showLanguage(language, inGroup: messageIds(inGroupEndingAt: messageId))
+        if let failure = suiteFailure(borneBy: localId(of: messageId)) {
+            viewModel?.showLanguage(language, for: failure.about)
+        } else {
+            viewModel?.showLanguage(language, inGroup: messageIds(inGroupEndingAt: messageId))
+        }
+    }
+
+    /// La marque de la suite que porte cette rangée, quand elle parle d'un AUTRE de ses membres.
+    func suiteFailure(borneBy localId: String) -> TranslationSuite.Mark? {
+        MessageGroupFlagCarrier.failure(borneBy: localId, prep: prep, store: store, viewModel: viewModel, currentUserId: currentUserId)
+    }
+
+    private func localId(of messageId: String) -> String {
+        prep?.serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
     }
 
     /// Le nombre de messages du bloc qui commence à cette rangée, elle comprise.

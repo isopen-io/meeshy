@@ -89,6 +89,12 @@ extension TranslationRequestLedger.Entry {
         Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .pending),
              place: .message(conversationId: "c1", messageId: id), isAnnounced: false, isUnsent: false)
     }
+
+    /// La demande d'un message, qui a échoué et peut se retenter.
+    static func failed(message id: String, to language: String) -> Self {
+        Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .failed, failure: .timeout),
+             place: .message(conversationId: "c1", messageId: id), isAnnounced: true, isUnsent: false)
+    }
 }
 
 @MainActor

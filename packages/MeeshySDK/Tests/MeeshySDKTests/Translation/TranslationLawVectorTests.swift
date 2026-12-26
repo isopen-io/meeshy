@@ -131,6 +131,24 @@ struct TranslationLawVectorTests {
         }
     }
 
+    @Test func suite() throws {
+        try Self.replay("translation-suite", atLeast: 23) { raw in
+            let input = try #require(raw as? JSON)
+            let members = try (input["members"] as? [JSON] ?? []).map(Self.suiteMember)
+            guard let mark = TranslationSuite.mark(of: members.map(\.member)) else {
+                return ["mark": NSNull(), "follow": [String]()] as JSON
+            }
+            var asked: String?
+            if case .translate(let language, _, _, _) = mark.action { asked = language }
+            let reached = mark.about == mark.bearer ? members : members.filter { $0.member.id == mark.about }
+            let follow = reached
+                .filter { TranslationSuite.follows($0.member.action, isChosen: $0.isChosen, tapped: asked) }
+                .map(\.member.id)
+            let shown: JSON = ["bearer": mark.bearer, "about": mark.about, "action": Self.json(mark.action)]
+            return ["mark": shown, "follow": follow] as JSON
+        }
+    }
+
     @Test func engine() throws {
         try Self.replay("translation-engine", atLeast: 15) { raw in
             let input = try #require(raw as? JSON)
@@ -248,6 +266,27 @@ struct TranslationLawVectorTests {
             requestedAt: .distantPast, updatedAt: .distantPast
         )
         return TranslationRequestLedger.Entry(request: request, place: nil, isAnnounced: false, isUnsent: isUnsent)
+    }
+
+    private static func suiteMember(_ raw: JSON) throws -> (member: TranslationSuite.Member, isChosen: Bool) {
+        let id = try #require(raw["id"] as? String)
+        let isChosen = try #require(raw["isChosen"] as? Bool)
+        return (TranslationSuite.Member(id: id, action: try action(raw["action"])), isChosen)
+    }
+
+    private static func action(_ raw: Any?) throws -> TranslationAction {
+        let read = try #require(raw as? JSON)
+        switch read["action"] as? String {
+        case "none":
+            return TranslationAction.none
+        case "show-original":
+            return TranslationAction.showOriginal
+        default:
+            let language = try #require(read["language"] as? String)
+            let state = try #require(TranslationAction.State(rawValue: read["state"] as? String ?? ""))
+            let stage = (read["stage"] as? String).flatMap(TranslationRequest.Stage.Kind.init(rawValue:))
+            return TranslationAction.translate(language: language, state: state, stage: stage, progress: (read["progress"] as? NSNumber)?.doubleValue)
+        }
     }
 
     private static func target(_ raw: Any?) throws -> TranslationRequest.Target {

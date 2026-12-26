@@ -127,6 +127,25 @@ class TranslationLawVectorParityTest {
     }
 
     @Test
+    fun `la marque d'une suite`() = replay("translation-suite", atLeast = 23) { raw ->
+        val members = raw.jsonObject.getValue("members").jsonArray.map { it.jsonObject }.map { member ->
+            TranslationSuite.Member(checkNotNull(member.text("id")), action(member.getValue("action").jsonObject)) to member.flag("isChosen")
+        }
+        val mark = TranslationSuite.mark(members.map { (member, _) -> member })
+        val asked = (mark?.action as? TranslationAction.Translate)?.language
+        val follow = members
+            .filter { (member, _) -> mark != null && (mark.about == mark.bearer || member.id == mark.about) }
+            .filter { (member, isChosen) -> TranslationSuite.follows(member.action, isChosen, asked) }
+        buildJsonObject {
+            put(
+                "mark",
+                mark?.let { JsonObject(mapOf("bearer" to JsonPrimitive(it.bearer), "about" to JsonPrimitive(it.about), "action" to json(it.action))) } ?: JsonNull,
+            )
+            put("follow", JsonArray(follow.map { (member, _) -> JsonPrimitive(member.id) }))
+        }
+    }
+
+    @Test
     fun `le moteur`() = replay("translation-engine", atLeast = 15) { raw ->
         val input = raw.jsonObject
         val decision = TranslationEngineDecision.resolve(
@@ -248,6 +267,17 @@ class TranslationLawVectorParityTest {
                 updatedAt = filler,
             ),
             isUnsent = checkNotNull((raw["isUnsent"] as? JsonPrimitive)?.booleanOrNull),
+        )
+    }
+
+    private fun action(raw: JsonObject): TranslationAction = when (raw.text("action")) {
+        "none" -> TranslationAction.None
+        "show-original" -> TranslationAction.ShowOriginal
+        else -> TranslationAction.Translate(
+            language = checkNotNull(raw.text("language")),
+            state = TranslationAction.State.entries.first { it.wire == raw.text("state") },
+            stage = raw.text("stage")?.let { wire -> TranslationRequest.StageKind.entries.first { it.wire == wire } },
+            progress = (raw["progress"] as? JsonPrimitive)?.doubleOrNull,
         )
     }
 
