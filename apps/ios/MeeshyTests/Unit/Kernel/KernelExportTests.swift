@@ -300,6 +300,41 @@ final class KernelExportTests: XCTestCase {
         XCTAssertFalse(broken)
     }
 
+    /// Le Kernel quitté pendant que le son se prépare : il ne se pose plus, donc ne sonne jamais.
+    func test_aVoiceLeftWhileItLoads_neverPlays() async throws {
+        let opus = try Self.oneSecondOfOpus()
+        let voice = KernelKeptVoice()
+        let loading = Task { await voice.load(opus, mimeType: "audio/ogg") }
+        await Task.yield()
+        voice.unload()
+        let loads = await loading.value
+        XCTAssertFalse(loads)
+        XCTAssertFalse(voice.isLoaded)
+        let again = await voice.load(opus, mimeType: "audio/ogg")
+        XCTAssertTrue(again, "un nouveau toucher le recharge")
+        voice.unload()
+    }
+
+    /// La feuille du vocal fermée pendant le téléchargement : la lecture s'arrête là.
+    func test_keptVoiceView_closedWhileItReads_stopsReading() async throws {
+        let ended = Ended()
+        let screen = RenderedScreen(KernelKeptVoiceView(pieces: [KernelKeptPiece(mimeType: "audio/wav")], bytes: { _, _ in
+            do { try await Task.sleep(for: .seconds(30)) } catch { ended.cancelled = true; throw error }
+            return Data()
+        }, rank: 0, languages: []), size: CGSize(width: 402, height: 400))
+        XCTAssertTrue(screen.activate(labeled: MeeshyWavePlayerWords.toggleLabel(label: KernelKeptCopy.kind("audio"), isPlaying: false, locale: .current)))
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertFalse(ended.cancelled)
+        screen.dismount()
+        for _ in 0..<100 where !ended.cancelled { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(ended.cancelled)
+    }
+
+    @MainActor private final class Ended {
+        var cancelled = false
+        nonisolated deinit {}
+    }
+
     private func list(_ model: KernelVaultModel, _ entry: KernelEntry, _ selection: KernelSelection) -> RenderedScreen {
         RenderedScreen(KernelEntryList(model: model, entries: [entry], selection: selection, onTouch: { _ in }, onHold: { _ in }),
                        size: CGSize(width: 402, height: 400))

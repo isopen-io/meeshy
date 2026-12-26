@@ -192,6 +192,20 @@ final class KernelNewCodeFlowTests: XCTestCase {
         XCTAssertEqual(model.mode(of: .video), .inherited, "\(phone.gateway.tape)")
     }
 
+    /// « Annuler » pendant que le code se vérifie : le dossier s'est ouvert, son code ne se retire ni maintenant ni plus tard.
+    func test_ownCodeRequest_cancelledWhileTheCodeIsChecked_removesNothing() {
+        var request = KernelOwnCodeRequest(asked: .video)
+        request.asked = nil
+        XCTAssertFalse(request.opened(.video))
+        XCTAssertNil(request.takeReopened())
+        request.asked = .audio
+        XCTAssertFalse(request.opened(.video), "le code d'un autre dossier")
+        XCTAssertTrue(request.opened(.audio))
+        XCTAssertNil(request.asked)
+        XCTAssertEqual(request.takeReopened(), .audio)
+        XCTAssertNil(request.takeReopened(), "une seule fois")
+    }
+
     /// Un refus se dit : l'interrupteur resté allumé ne suffit pas.
     @MainActor
     func test_turningOffAFolderCode_refused_saysWhy() async throws {

@@ -13,6 +13,8 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
     @Published private(set) var progress = 0.0
     private var player: (any KernelSoundEngine)?
     private var clock: Task<Void, Never>?
+    /// Change à chaque chargement et à chaque sortie : un son prêt trop tard ne se pose plus.
+    private var turn = 0
 
     var isLoaded: Bool { player != nil }
     var duration: Double { player?.duration ?? 0 }
@@ -22,7 +24,9 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
         stop()
         player = nil
         progress = 0
-        guard let engine = await Self.engine(for: data, mimeType: mimeType), !Task.isCancelled else { return false }
+        turn += 1
+        let mine = turn
+        guard let engine = await Self.engine(for: data, mimeType: mimeType), mine == turn, !Task.isCancelled else { return false }
         player = engine
         return true
     }
@@ -34,6 +38,7 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
     }
 
     func unload() {
+        turn += 1
         stop()
         player = nil
         progress = 0
@@ -142,6 +147,7 @@ struct KernelKeptVoiceView: View {
     @StateObject private var voice = KernelKeptVoice()
     @State private var showsOriginal = false
     @State private var phase: Phase = .idle
+    @State private var reading: Task<Void, Never>?
 
     private enum Phase { case idle, loading, ready, failed }
 
@@ -155,11 +161,11 @@ struct KernelKeptVoiceView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             if phase == .failed {
                 MeeshyMediaTransferControl(state: .failed, isPlayable: false, caption: KernelViewerCopy.failed, size: .s48,
-                                           onRetry: { Task { await toggle() } })
+                                           onRetry: { toggle() })
             } else {
                 MeeshyWavePlayer(label: KernelKeptCopy.kind("audio"), progress: voice.progress, isPlaying: voice.isPlaying,
                                  duration: seconds, phase: phase == .loading ? .buffering : .ready,
-                                 onToggle: { Task { await toggle() } }, onScrub: voice.isLoaded ? { voice.seek(to: $0) } : nil)
+                                 onToggle: { toggle() }, onScrub: voice.isLoaded ? { voice.seek(to: $0) } : nil)
             }
             if let text = transcript.text {
                 Text(text).font(MeeshyFont.relative(MeeshyFont.bodySize)).textSelection(.enabled)
@@ -168,29 +174,42 @@ struct KernelKeptVoiceView: View {
             if KernelKeptTranscriptChoice.resolve(original, languages: languages).isTranslated {
                 MeeshyButton(showsOriginal ? KernelKeptCopy.showTranslation : KernelKeptCopy.showOriginal, systemImage: "translate",
                              kind: .text, size: .s36) {
-                    voice.unload()
-                    phase = .idle
+                    silence()
                     showsOriginal.toggle()
                 }
             }
         }
-        .onDisappear { voice.unload() }
+        .onDisappear { silence() }
     }
 
     private var seconds: Double { voice.isLoaded ? voice.duration : Double(track.durationMs ?? 0) / 1000 }
 
-    private func toggle() async {
+    private func toggle() {
         if voice.isLoaded { return voice.toggle() }
         guard phase != .loading else { return }
         phase = .loading
+        reading = Task { await read() }
+    }
+
+    /// Le Kernel quitté ou la langue changée : ce qui se lisait encore ne sonnera pas.
+    private func silence() {
+        reading?.cancel()
+        reading = nil
+        voice.unload()
+        phase = .idle
+    }
+
+    private func read() async {
         do {
             let wanted = track
             let data = try await bytes(KernelKeptTranscriptChoice.trackRank(of: rank, in: pieces, language: transcript.language)) { _ in }
             guard wanted == track, !Task.isCancelled else { return }
-            phase = await voice.load(data, mimeType: wanted.mimeType) ? .ready : .failed
-            if phase == .ready { voice.play() }
+            let plays = await voice.load(data, mimeType: wanted.mimeType)
+            guard !Task.isCancelled else { return }
+            phase = plays ? .ready : .failed
+            if plays { voice.play() }
         } catch {
-            phase = .failed
+            if !Task.isCancelled { phase = .failed }
         }
     }
 }
