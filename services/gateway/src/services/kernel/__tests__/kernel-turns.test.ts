@@ -1,6 +1,6 @@
 /** Une demande de place à la fois par coffre (#25158), et aucune qui retienne les autres. */
 import { itemBody, kernelWorld } from './kernel-deposit-world';
-import { kernelTurns } from '../kernel-turns';
+import { kernelLine, kernelTurns } from '../kernel-turns';
 
 const held = () => {
   let release!: () => void;
@@ -58,11 +58,16 @@ describe('chacun son tour', () => {
     }
   });
 
-  describe('une longueur maximale par coffre (#26565)', () => {
+  describe('une longueur maximale (#26565)', () => {
     const AGAIN = { code: 'UNAVAILABLE', details: { retryAfter: 2 } };
+    const boundedTurns = (longest: number): ReturnType<typeof kernelTurns> => {
+      const line = kernelLine(longest);
+      const turns = kernelTurns(5_000);
+      return (key, ask) => line(key, () => turns(key, ask));
+    };
     /** Deux demandes au plus ; `first` ne répond que lorsqu'on la relâche. */
     const fullLine = () => {
-      const turns = kernelTurns(5_000, 2);
+      const turns = boundedTurns(2);
       const first = held();
       const slow = turns('coffre', async () => { await first.until; return 'enfin'; });
       const second = turns('coffre', async () => 'deuxième');
@@ -81,7 +86,7 @@ describe('chacun son tour', () => {
     });
 
     it('un échec libère sa place aussi', async () => {
-      const turns = kernelTurns(5_000, 1);
+      const turns = boundedTurns(1);
       await expect(turns('coffre', async () => { throw new Error('refus'); })).rejects.toThrow('refus');
       expect(await turns('coffre', async () => 'ensuite')).toBe('ensuite');
     });
@@ -101,6 +106,43 @@ describe('chacun son tour', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+  });
+
+  describe('la base ne répond plus du tout (#26565)', () => {
+    const LINE = 300;
+    type World = Awaited<ReturnType<typeof kernelWorld>>;
+    const soon = <T>(answer: Promise<T>) => {
+      let timer: NodeJS.Timeout;
+      const late = new Promise<string>((resolve) => { timer = setTimeout(() => resolve('attend encore'), 1_000); });
+      return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+    };
+
+    it.each([
+      ['dépôts', (w: World, name: string) => w.start(name)],
+      ['ajouts avec code', (w: World, name: string) => w.withCode('POST', '/kernel/items', itemBody(name))],
+    ])('%s : une demande compte dès son arrivée ; au-delà de 300, la suivante est refusée sans rien lire', async (_what, ask) => {
+      const w = await kernelWorld();
+      const frozen = held();
+      const allIn = held();
+      let reads = 0;
+      for (const table of [w.prisma.kernelVault, w.prisma.kernelSession]) {
+        const { findUnique } = table;
+        table.findUnique = async (args: unknown) => {
+          reads += 1;
+          if (reads === LINE) allIn.release();
+          await frozen.until;
+          return findUnique(args);
+        };
+      }
+      const waiting = Array.from({ length: LINE }, (_, n) => ask(w, `e${n}`));
+      await allIn.until;
+      expect(await soon(ask(w, 'de-trop'))).toMatchObject({ status: 503, code: 'KERNEL_UNAVAILABLE', headers: { 'retry-after': '2' } });
+      expect(reads).toBe(LINE);
+      frozen.release();
+      const codes = (await Promise.all(waiting)).map(({ code }) => code);
+      expect(codes).not.toContain('KERNEL_UNAVAILABLE');
+      expect((await ask(w, 'ensuite')).code).not.toBe('KERNEL_UNAVAILABLE');
     });
   });
 

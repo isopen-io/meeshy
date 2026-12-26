@@ -47,7 +47,7 @@ import { depositQuota, kernelSizeBucket } from './kernel-quota';
 import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom, type Replaced } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
-import { kernelTurns } from './kernel-turns';
+import { kernelLine, kernelTurns } from './kernel-turns';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 /** 0x05 : le type X25519 d'une clé publique sérialisée par libsignal. */
@@ -94,6 +94,7 @@ const requireNoCode = (vault: KernelVault): void => {
 export class KernelDepositService {
   private readonly prisma: KernelPrisma;
   private readonly now: () => Date;
+  private readonly line = kernelLine();
   private readonly turns = kernelTurns();
 
   constructor(private readonly options: Options) {
@@ -161,6 +162,14 @@ export class KernelDepositService {
   // ── C. Commencer un dépôt ──────────────────────────────────────────────────
 
   async create(userId: string, body: KernelDepositCreateBody): Promise<KernelDepositCreateReply> {
+    return this.line(userId, async () => {
+      const asking = await this.openTo(userId, body);
+      return this.turns(asking.vault.vaultId, () => untilSettled(() => this.placeDeposit(asking)));
+    });
+  }
+
+  /** Ce que le coffre et le corps permettent, avant de demander une place. */
+  private async openTo(userId: string, body: KernelDepositCreateBody): Promise<Asking> {
     const vault = await this.options.vaults.activeVault(userId);
     requireNoCode(vault);
     await this.requireNotPaused(vault.id);
@@ -176,8 +185,7 @@ export class KernelDepositService {
       const wait = await this.options.budget.spendToken(userId);
       if (wait) throw overBudget(wait);
     };
-    const asking: Asking = { userId, vault: scopeOf(vault), body, spendToken, known: new Set() };
-    return this.turns(vault.id, () => untilSettled(() => this.placeDeposit(asking)));
+    return { userId, vault: scopeOf(vault), body, spendToken, known: new Set() };
   }
 
   /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */

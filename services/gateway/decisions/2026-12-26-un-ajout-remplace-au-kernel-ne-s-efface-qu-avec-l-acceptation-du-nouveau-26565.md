@@ -13,8 +13,8 @@
 
 **La file**
 
-- **300 demandes sans réponse par coffre et par passerelle**, une file pour les dépôts, une pour les ajouts avec code. C'est ce qu'un compte peut commencer de dépôts en une heure : au-delà, attendre ne servirait à rien. Les apps, elles, ajoutent un élément à la fois. Les 250 demandes simultanées des témoins passent.
-- **On compte jusqu'à la réponse, pas jusqu'à la fin du tour.** Sinon une base en panne laisserait s'accumuler des demandes de cinq secondes en cinq secondes.
+- **300 demandes sans réponse par compte et par passerelle**, une file pour les dépôts, une pour les ajouts avec code. C'est ce qu'un compte peut commencer de dépôts en une heure : au-delà, attendre ne servirait à rien. Les apps, elles, ajoutent un élément à la fois. Les 250 demandes simultanées des témoins passent.
+- **On compte de l'arrivée à la réponse.** Pas à partir du tour : une base qui ne répond plus retient les demandes dans la lecture du coffre, bien avant. Pas jusqu'à la fin du tour : elles s'accumuleraient de cinq secondes en cinq secondes. D'où un compte par personne, seul connu à l'arrivée ; elle n'a qu'un coffre.
 - **Au-delà : `503 KERNEL_UNAVAILABLE`, `Retry-After: 2`.** Les apps installées lisent déjà ce refus et passent au code.
 
 **La pause**
