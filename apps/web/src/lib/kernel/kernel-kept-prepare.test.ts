@@ -83,6 +83,13 @@ describe('un message se fige avec ses fichiers (#26055)', () => {
     expect(files.asked).toEqual(['a', 'b']);
   });
 
+  test('des fichiers trop lourds ensemble se refusent avant d’en télécharger un seul', async () => {
+    const files = served({ a: [1], b: [2] });
+    const half = { fileSize: KERNEL_LIMITS.maxPlainSize / 2 };
+    expect(await prepare(source({ attachments: [{ ...attachment('a'), ...half }, { ...attachment('b'), ...half }, attachment('c')] }), files.read)).toBe('message-too-large');
+    expect(files.asked).toEqual([]);
+  });
+
   test('un fichier vide ne se garde pas', async () => expect(await prepare(source({ attachments: [attachment('a')] }), served({ a: [] }).read)).toBe('generic'));
 
   test('quatre vignettes au plus', async () => {

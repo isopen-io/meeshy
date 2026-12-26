@@ -96,6 +96,7 @@ export async function prepareKept(source: KernelKeptSource, read: KeptReaders, s
   if (typeof whole === 'string') return whole;
   const { body: draft, media } = composeKept(whole);
   if (isBare(draft)) return 'kept:gone';
+  if (paddedKeptContentSize(media.reduce((sum, { fileSize = 0 }) => sum + fileSize, 0)) === null) return 'message-too-large';
   const address = participantAvatarOf(source.message.sender);
   const portrait = address === undefined ? undefined : await read.portrait(address);
   const files = await readAll(media, read.file, signal);
