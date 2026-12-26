@@ -16,8 +16,8 @@ import {
 
 const logger = enhancedLogger.child({ module: 'BroadcastInAppSenderJob' });
 
-/** Les traductions sont prêtes. `SENDING` : l'e-mail est parti entre la réservation et la lecture. */
-const SENDABLE_STATUSES: ReadonlySet<string> = new Set(['READY', 'SENDING', 'SENT']);
+/** Les traductions sont prêtes. `SENDING`, `FAILED` : l'e-mail est parti, ou a échoué, depuis la réservation. */
+const SENDABLE_STATUSES: ReadonlySet<string> = new Set(['READY', 'SENDING', 'SENT', 'FAILED']);
 const BATCH_SIZE = 100;
 
 type InAppNotifier = Pick<NotificationService, 'createSystemNotification'>;
