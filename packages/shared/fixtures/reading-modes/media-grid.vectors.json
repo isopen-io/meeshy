@@ -1,10 +1,10 @@
 {
-  "$format": "{ _label, input: { width, spacing?, ratios: [largeur/hauteur | null] }, expected: null | { height, cells: [{ x, y, width, height }] } } — la grille de médias d'une bulle de 2 à 4 pièces (`utils/media-grid.ts`, #25144) : chaque pièce garde le RAPPORT de son média (largeur/hauteur), borné à [0,6 ; 1,8], 4/3 quand il est inconnu. Deux pièces : une rangée justifiée, hauteur d'au moins 0,5 × largeur. Trois : un héros à gauche (60 % de la largeur utile), deux cases empilées à droite, hauteur d'au moins 0,55 × largeur. Quatre ou plus : deux rangées justifiées, chacune dans [0,3 ; 0,5] × largeur ; au-delà de quatre, seules les quatre premières comptent. Une seule pièce, aucune, ou une largeur nulle : `null` (le solo a ses propres lois). `x`, `y` depuis le coin haut-gauche de la grille. Écrits par un oracle Python indépendant de la loi TS, jamais générés en l'exécutant (arrondis à 6 décimales).",
+  "$format": "{ _label, input: { width, spacing?, ratios: [largeur/hauteur | null] }, expected: null | { height, cells: [{ x, y, width, height }] } } — la grille de médias d'une bulle de 2 à 4 pièces (`utils/media-grid.ts`, #25144) : chaque pièce garde le RAPPORT de son média (largeur/hauteur), borné à [0,6 ; 1,8], 4/3 quand il est inconnu. Deux pièces : une rangée justifiée, jamais plus basse que 0,3 × largeur. Trois : un héros à gauche (60 % de la largeur utile), deux cases empilées à droite, hauteur d'au moins 0,55 × largeur. Quatre ou plus : deux rangées justifiées, chacune dans [0,3 ; 0,5] × largeur ; au-delà de quatre, seules les quatre premières comptent. Une seule pièce, aucune, ou une largeur nulle : `null` (le solo a ses propres lois). `x`, `y` depuis le coin haut-gauche de la grille. Écrits par un oracle Python indépendant de la loi TS, jamais générés en l'exécutant (arrondis à 6 décimales).",
   "vectors": [
     {
-      "_label": "deux-paysages-4-3-se-posent-cote-a-cote-a-la-hauteur-plancher",
+      "_label": "deux-paysages-4-3-se-posent-cote-a-cote-sans-rognage",
       "input": {"width": 300, "ratios": [1.333333, 1.333333]},
-      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}]}
+      "expected": {"height": 111.75, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 0, "width": 149.0, "height": 111.75}]}
     },
     {
       "_label": "deux-portraits-3-4-montent-a-la-hauteur-de-leur-rapport",
@@ -12,24 +12,29 @@
       "expected": {"height": 198.666667, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 198.666667}, {"x": 151.0, "y": 0, "width": 149.0, "height": 198.666667}]}
     },
     {
+      "_label": "deux-panoramas-1-8-touchent-le-plancher-de-0-3-fois-la-largeur",
+      "input": {"width": 300, "ratios": [1.8, 1.8]},
+      "expected": {"height": 90.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 90.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 90.0}]}
+    },
+    {
       "_label": "un-paysage-16-9-et-un-portrait-9-16-se-partagent-la-largeur-au-prorata",
       "input": {"width": 300, "ratios": [1.777778, 0.5625]},
-      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 222.803738, "height": 150.0}, {"x": 224.803738, "y": 0, "width": 75.196262, "height": 150.0}]}
+      "expected": {"height": 125.327103, "cells": [{"x": 0, "y": 0, "width": 222.803738, "height": 125.327103}, {"x": 224.803738, "y": 0, "width": 75.196262, "height": 125.327103}]}
     },
     {
       "_label": "deux-rapports-inconnus-valent-4-3",
       "input": {"width": 300, "ratios": [null, null]},
-      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}]}
+      "expected": {"height": 111.75, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 0, "width": 149.0, "height": 111.75}]}
     },
     {
       "_label": "un-rapport-nul-ou-negatif-vaut-4-3",
       "input": {"width": 300, "ratios": [0, -1]},
-      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}]}
+      "expected": {"height": 111.75, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 0, "width": 149.0, "height": 111.75}]}
     },
     {
       "_label": "un-rapport-extreme-est-borne-a-0-6-et-1-8",
       "input": {"width": 300, "ratios": [0.2, 5]},
-      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 74.5, "height": 150.0}, {"x": 76.5, "y": 0, "width": 223.5, "height": 150.0}]}
+      "expected": {"height": 124.166667, "cells": [{"x": 0, "y": 0, "width": 74.5, "height": 124.166667}, {"x": 76.5, "y": 0, "width": 223.5, "height": 124.166667}]}
     },
     {
       "_label": "trois-un-heros-portrait-fixe-la-hauteur-des-deux-cases-de-droite",
@@ -74,7 +79,7 @@
     {
       "_label": "un-autre-interstice-reduit-d-autant-la-largeur-utile",
       "input": {"width": 300, "spacing": 4, "ratios": [1.333333, 0.75]},
-      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 189.44, "height": 150.0}, {"x": 193.44, "y": 0, "width": 106.56, "height": 150.0}]}
+      "expected": {"height": 142.08, "cells": [{"x": 0, "y": 0, "width": 189.44, "height": 142.08}, {"x": 193.44, "y": 0, "width": 106.56, "height": 142.08}]}
     },
     {
       "_label": "une-seule-piece-n-est-pas-une-grille",

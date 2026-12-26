@@ -11,11 +11,13 @@
  * leur cadre (rognage minimal : le cadre épouse déjà le média).
  *
  *   - 2 pièces : une rangée JUSTIFIÉE — hauteur commune `(largeur utile) ÷ (r0 + r1)`,
- *     largeurs au prorata des rapports, hauteur d'au moins 0,5 × largeur ;
+ *     largeurs au prorata des rapports, jamais plus basse que 0,3 × largeur (deux
+ *     paysages 4/3 se posent côte à côte SANS rognage) ;
  *   - 3 pièces : un héros à gauche (60 % de la largeur utile) dont la hauteur suit
  *     son rapport (au moins 0,55 × largeur), deux cases empilées à droite ;
  *   - 4 pièces et plus : deux rangées justifiées de deux, chacune entre 0,3 et
- *     0,5 × largeur. Au-delà de quatre, seules les quatre premières comptent
+ *     0,5 × largeur (le même plancher qu'une paire ; le plafond évite une bulle de quatre portraits
+ *     haute de deux écrans). Au-delà de quatre, seules les quatre premières comptent
  *     (le « +N » appartient à l'appelant).
  *
  * Une seule pièce, aucune, ou une largeur nulle : `null` — le solo a ses propres
@@ -42,10 +44,10 @@ export const MEDIA_GRID_RATIO_MAX = 1.8;
 /** Au-delà, les pièces ne se dessinent plus dans la grille (le « +N » est à l'appelant). */
 export const MEDIA_GRID_MAX_CELLS = 4;
 
-const PAIR_MIN_HEIGHT = 0.5;
+/** Une rangée n'est jamais plus basse : en dessous, une vignette devient une bande. */
+const ROW_MIN_HEIGHT = 0.3;
 const HERO_SHARE = 0.6;
 const HERO_MIN_HEIGHT = 0.55;
-const QUAD_ROW_MIN_HEIGHT = 0.3;
 const QUAD_ROW_MAX_HEIGHT = 0.5;
 
 export type MediaGridCell = {
@@ -97,7 +99,7 @@ const justifiedRow = (
 };
 
 const pairLayout = ([first, second]: readonly number[], width: number, spacing: number): MediaGridLayout => {
-  const row = justifiedRow(first ?? 1, second ?? 1, width, spacing, { min: PAIR_MIN_HEIGHT, max: Infinity });
+  const row = justifiedRow(first ?? 1, second ?? 1, width, spacing, { min: ROW_MIN_HEIGHT, max: Infinity });
   return {
     height: row.height,
     cells: [
@@ -124,7 +126,7 @@ const heroLayout = ([hero]: readonly number[], width: number, spacing: number): 
 };
 
 const quadLayout = (ratios: readonly number[], width: number, spacing: number): MediaGridLayout => {
-  const heights = { min: QUAD_ROW_MIN_HEIGHT, max: QUAD_ROW_MAX_HEIGHT };
+  const heights = { min: ROW_MIN_HEIGHT, max: QUAD_ROW_MAX_HEIGHT };
   const top = justifiedRow(ratios[0] ?? 1, ratios[1] ?? 1, width, spacing, heights);
   const bottom = justifiedRow(ratios[2] ?? 1, ratios[3] ?? 1, width, spacing, heights);
   const bottomY = top.height + spacing;
