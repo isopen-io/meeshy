@@ -47,7 +47,7 @@ extension BubbleStandardLayout {
         if content.editedAt != nil {
             parts.append(BubbleEditMark.accessibilityLabel(byModerator: content.editedByModerator))
         }
-        if content.isBring { parts.append(BringMarkPresentation.word) }
+        parts.append(contentsOf: MessageOriginLabels.spoken(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated))
         if content.isPinned {
             parts.append(String(localized: "a11y.message.pinned", bundle: .main))
         }

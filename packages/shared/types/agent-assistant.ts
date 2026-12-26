@@ -40,7 +40,7 @@ export type AgentSettings = z.infer<typeof AgentSettingsSchema>;
 export const AgentSettingsPatchSchema = AgentSettingsSchema.partial().strict();
 export type AgentSettingsPatch = z.infer<typeof AgentSettingsPatchSchema>;
 
-/** `language: null` : la langue de l'interface de la personne. */
+/** `language: null` : la langue du message auquel l'agent répond. */
 export const AGENT_SETTINGS_DEFAULTS: AgentSettings = {
   tone: 'friendly',
   length: 'short',

@@ -57,6 +57,9 @@ struct SettingsRowContent: Equatable {
                                       hint: String(localized: "settings.notifications.open.hint",
                                                    defaultValue: "Sons, vibrations et ce qui vous est notifié", bundle: .main),
                                       sheet: .notifications)
+        case .agent:
+            return SettingsRowContent(icon: AgentWording.iconName, title: AgentWording.title, color: MeeshyColors.brandPrimaryHex,
+                                      accessibilityLabel: AgentWording.title, hint: AgentWording.rowHint, sheet: .agent)
         case .mediaDownload:
             return SettingsRowContent(icon: "arrow.down.circle.fill", title: String(localized: "settings.media.download.title", bundle: .main),
                                       color: MeeshyColors.warningHex, accessibilityLabel: String(localized: "settings.media.download.a11y", bundle: .main),

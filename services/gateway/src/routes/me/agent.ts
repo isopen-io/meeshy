@@ -35,7 +35,7 @@ const settingsSchema = {
   properties: {
     tone: { type: 'string', enum: [...AGENT_TONES] },
     length: { type: 'string', enum: [...AGENT_REPLY_LENGTHS] },
-    language: { type: 'string', nullable: true, description: "Langue des réponses ; null : celle de l'interface" },
+    language: { type: 'string', nullable: true, description: "Langue des réponses ; null : celle du message" },
     interests: { type: 'array', items: { type: 'string' } },
     avoid: { type: 'array', items: { type: 'string' } },
   },
