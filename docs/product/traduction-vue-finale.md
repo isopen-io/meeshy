@@ -89,20 +89,27 @@ Une suite est le groupe de messages consécutifs d'une même personne que la lis
 
 ### Loi 5 · Au deuxième geste, l'offre de traduire la conversation
 
-- **Quand** : une deuxième suite vient d'être traduite à la demande pendant la même visite ; aucun réglage n'est posé sur la conversation ni sur le compte ; l'offre n'a jamais été montrée dans cette conversation ; un moteur a le droit de traduire (dans une conversation chiffrée de bout en bout : l'appareil).
+- **Quand** : une deuxième suite vient d'être traduite à la demande pendant la même visite ; la conversation hérite du réglage général et le compte ne traduit pas déjà (un compte réglé sur l'original n'empêche pas l'offre : c'est une exception pour UNE conversation) ; l'offre n'a jamais été montrée dans cette conversation ; un moteur a le droit de traduire (dans une conversation chiffrée de bout en bout : l'appareil). Un refus du moteur ne la consomme pas : elle paraîtra à l'occasion suivante.
 - **Où** : la bande au-dessus du champ de saisie, « Toujours traduire cette conversation · Activer ». Ordre de la bande : mentions, question de langue, détail d'une protection, offre de traduction, emojis. Elle ne pousse pas le fil et ne couvre aucun message.
-- **Activer** écrit le réglage de la conversation, avec retour immédiat. « Cette conversation est traduite · Annuler » reste quelques secondes ; « Annuler » remet « Comme le réglage général ».
-- **Une fois, sans insister** : elle part si on écrit, si on envoie, si on quitte le fil ou si on la ferme, et ne revient pas. Le réglage reste dans la feuille et dans l'onglet Options.
-- C'est une règle pure dans `packages/shared/utils/`, avec ses vecteurs et ses miroirs. Le seuil de deux suites est dans la règle, pas dans les écrans.
+- **Activer** écrit le réglage de la conversation, avec retour immédiat. « Cette conversation est traduite · Annuler » reste cinq secondes ; « Annuler », pendant ce temps, remet « Comme le réglage général ». Passé ce délai, la confirmation est partie et le réglage reste.
+- **Une fois, sans insister** : elle part si on écrit, si on envoie, si on quitte le fil ou si on la ferme, et ne revient pas. Elle part aussi quand son réglage est tranché ailleurs (la conversation reçoit un réglage, ou le compte se met à traduire). Le réglage reste dans la feuille et dans l'onglet Options.
+- C'est une règle pure, `packages/shared/utils/conversation-translation-offer.ts`, avec ses vecteurs et ses miroirs. Le seuil de deux suites et la durée de la confirmation sont dans la règle, pas dans les écrans ; l'hôte lui remet le compte des suites, la mémoire « déjà montrée » de la conversation et l'instant de chaque geste, et applique ce qu'elle rend.
 
 ### Loi 6 · La feuille porte le réglage
 
 Une rangée de réglage en tête de K58, rendue par `translation-sheet.ts` et écrite par l'hôte avec retour immédiat :
 
-- sous un message : « Toujours traduire cette conversation » (réglage de la conversation) ;
+- sous un contenu d'une conversation (message, vocal, légende, transcription) : « Toujours traduire cette conversation » (réglage de la conversation) ;
 - sous un post, un commentaire, un réel ou une story : « Traduire automatiquement en français » (réglage du compte).
 
 Lancer ou arrêter la traduction d'une conversation prend deux gestes : appui long sur une marque, puis l'interrupteur.
+
+- **Dans la loi** : `resolveTranslationSheet()` reçoit, en option, ce que l'hôte sait du réglage (`setting`) et rend la rangée (`setting`), ou `null`. Sans cette entrée, elle rend exactement la feuille d'avant. Vecteurs : `translation-sheet.vectors.json`. Les miroirs Swift et Kotlin passent les mêmes vecteurs, dans le même lot.
+  - **La portée est dite par l'hôte**, jamais déduite du genre de contenu : `conversation` (il remet le réglage de la conversation et celui du compte) ou `account` (il remet celui du compte).
+  - **L'état** : allumée quand le mode d'avant le contenu est `translated` (`translationDisplayMode`, sans seconde écriture de l'héritage). Quand ni la conversation ni le compte n'ont tranché, les règles du serveur décident paire par paire, et la rangée est éteinte.
+  - **Ce que l'interrupteur écrit** est rendu par la loi (`writes`), pour qu'aucun hôte ne le décide. Sous une conversation : `inherit` chaque fois que le réglage du compte donne déjà l'état voulu, sinon `translated` ou `original`. Sur le compte : `translated` pour allumer, `original` pour éteindre, un choix explicite qui gagne sur les règles du serveur.
+  - **La langue** que nomme la rangée du compte est celle de l'interface.
+  - **Pas de rangée** pour une session anonyme, qui n'a pas de compte pour tenir un réglage ; ni sous une conversation chiffrée de bout en bout sans appareil capable de traduire, tant que la rangée serait éteinte : l'interrupteur n'aurait aucun effet. Une rangée allumée reste toujours, pour qu'on puisse l'éteindre. Être hors ligne ne la retire pas, un contenu protégé non plus.
 
 ### Loi 7 · Une voix s'écoute, et se nomme
 
