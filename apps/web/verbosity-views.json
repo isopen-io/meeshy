@@ -379,8 +379,7 @@
     },
     {
       "name": "links-communities-community",
-      "path": "/links/communities/:community",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/links/communities/cm1"
     },
     {
       "name": "links-share",
@@ -388,13 +387,11 @@
     },
     {
       "name": "links-share-link",
-      "path": "/links/share/:link",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/links/share/mshy_equipe-deploiement_7f3a"
     },
     {
       "name": "links-share-link-arrivals",
-      "path": "/links/share/:link/arrivals",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/links/share/mshy_equipe-deploiement_7f3a/arrivals"
     },
     {
       "name": "links-share-new",
@@ -406,8 +403,7 @@
     },
     {
       "name": "links-tracking-token",
-      "path": "/links/tracking/:token",
-      "uncovered": "route paramétrée sans identifiant de fixture désigné"
+      "path": "/links/tracking/rentree"
     },
     {
       "name": "links-tracking-new",
