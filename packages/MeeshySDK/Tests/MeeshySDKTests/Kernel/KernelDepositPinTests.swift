@@ -12,10 +12,16 @@ struct KernelDepositPinTests {
         private let lock = NSLock()
         private var values: [String: String] = [:]
         private var isRefusing = false
+        private var isUnreadable = false
         /// Il rend encore ce qu'il tient, et n'écrit plus.
         var refusesWrites: Bool {
             get { lock.withLock { isRefusing } }
             set { lock.withLock { isRefusing = newValue } }
+        }
+        /// Il tient toujours ses valeurs, et ne les rend plus : comme un trousseau vide, vu d'ici.
+        var refusesReads: Bool {
+            get { lock.withLock { isUnreadable } }
+            set { lock.withLock { isUnreadable = newValue } }
         }
         private func name(_ key: String, _ account: String?) -> String { "\(account ?? "")|\(key)" }
         func save(_ value: String, forKey key: String, account: String?) throws {
@@ -24,7 +30,7 @@ struct KernelDepositPinTests {
                 values[name(key, account)] = value
             }
         }
-        func load(forKey key: String, account: String?) -> String? { lock.withLock { values[name(key, account)] } }
+        func load(forKey key: String, account: String?) -> String? { lock.withLock { isUnreadable ? nil : values[name(key, account)] } }
         func delete(forKey key: String, account: String?) { lock.withLock { values[name(key, account)] = nil } }
         func saveAsync(_ value: String, forKey key: String, account: String?) async throws { try save(value, forKey: key, account: account) }
         func loadAsync(forKey key: String, account: String?) async -> String? { load(forKey: key, account: account) }
@@ -154,6 +160,50 @@ struct KernelDepositPinTests {
         hardened.harden()
         #expect(throws: Refused.self) { try store(keychain).save(hardened, for: "compte-a") }
         #expect(store(keychain).pin(for: "compte-a") == pin)
+    }
+
+    /// Un retrait que l'ancienne ne nomme pas ne la garde pas : elle ne le sauverait pas, et ses clés resserviraient.
+    @Test func aWithdrawalTheOldPinDoesNotName_doesNotKeepIt() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        var pin = try pinned()
+        try store(keychain, unwritten).save(pin, for: "compte-a")
+        keychain.refusesWrites = true
+        pin.owesWithdrawal(of: "message-1")
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(pin, for: "compte-a") }
+
+        #expect(store(keychain).pin(for: "compte-a") == nil, "au prochain lancement, aucune clé : le code se demande")
+        #expect(store(keychain, unwritten).pin(for: "compte-a")?.dueWithdrawals == ["message-1"], "l'app ouverte s'en souvient")
+    }
+
+    /// Illisible n'est pas vide : l'ancienne nomme peut-être un message à retirer.
+    @Test func aKeychainThatCannotBeRead_losesNoDueWithdrawal() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        var pin = try pinned()
+        pin.owesWithdrawal(of: "message-1")
+        try store(keychain, unwritten).save(pin, for: "compte-a")
+        keychain.refusesReads = true
+        keychain.refusesWrites = true
+        var hardened = KernelDepositPin()
+        hardened.harden()
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(hardened, for: "compte-a") }
+
+        keychain.refusesReads = false
+        #expect(store(keychain, unwritten).pin(for: "compte-a")?.dueWithdrawals == ["message-1"])
+        #expect(store(keychain).pin(for: "compte-a") == pin)
+    }
+
+    @Test func theOldPinOfAnUnreadableKeychain_isGoneOnceItReadsAgain() throws {
+        let keychain = Keychain(), unwritten = KernelDepositPinBacklog()
+        try store(keychain, unwritten).save(try pinned(), for: "compte-a")
+        keychain.refusesReads = true
+        keychain.refusesWrites = true
+        var hardened = KernelDepositPin()
+        hardened.harden()
+        #expect(throws: Refused.self) { try store(keychain, unwritten).save(hardened, for: "compte-a") }
+
+        keychain.refusesReads = false
+        #expect(store(keychain, unwritten).pin(for: "compte-a")?.keys.isEmpty == true)
+        #expect(store(keychain).pin(for: "compte-a") == nil, "au prochain lancement, aucune clé : le code se demande")
     }
 
     @Test func aPinWrittenAfterARefusal_isTheOneThatCounts() throws {

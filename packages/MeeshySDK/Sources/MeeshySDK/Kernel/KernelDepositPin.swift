@@ -134,7 +134,7 @@ public enum KernelDepositSettingRule {
 }
 
 /// `pin(for:)` rend ce qui FAIT FOI. Après un `save` qui lève, ce n'est plus l'ancienne épingle : aucune clé, le code exigé, les
-/// retraits dus gardés, et l'écriture se retente. L'ancienne quitte l'appareil, sauf si un retrait y est encore dû.
+/// retraits dus gardés, et l'écriture se retente. L'ancienne quitte l'appareil dès qu'elle se lit, sauf si ELLE nomme un retrait dû.
 public protocol KernelDepositPinStoring: Sendable {
     func pin(for account: String) -> KernelDepositPin?
     func save(_ pin: KernelDepositPin, for account: String) throws
@@ -173,7 +173,7 @@ public struct KernelDepositPinKeychain: KernelDepositPinStoring {
         let written = read(for: account)
         guard var strict = unwritten[account] else { return written }
         for id in written?.dueWithdrawals ?? [] { strict.owesWithdrawal(of: id) }
-        if (try? write(strict, for: account)) != nil { unwritten[account] = nil }
+        if (try? write(strict, for: account)) != nil { unwritten[account] = nil } else { drop(written, for: account) }
         return strict
     }
 
@@ -183,7 +183,7 @@ public struct KernelDepositPinKeychain: KernelDepositPinStoring {
             unwritten[account] = nil
         } catch {
             unwritten[account] = pin.strict
-            dropOutdated(for: account, whenReplacedBy: pin)
+            drop(read(for: account), for: account)
             throw error
         }
     }
@@ -193,9 +193,10 @@ public struct KernelDepositPinKeychain: KernelDepositPinStoring {
         keychain.delete(forKey: Self.key, account: account)
     }
 
-    /// L'ancien enregistrement resservirait au prochain lancement (#26581). Un retrait dû ne vit que là : il l'y garde.
-    private func dropOutdated(for account: String, whenReplacedBy pin: KernelDepositPin) {
-        guard pin.dueWithdrawals.isEmpty, read(for: account)?.dueWithdrawals.isEmpty != false else { return }
+    /// L'ancien enregistrement resservirait au prochain lancement (#26581) : il s'efface une fois LU, s'il ne nomme aucun retrait dû.
+    /// Rien de lu ne dit pas « rien d'écrit » : le trousseau peut être illisible un moment. Dans le doute, rien ne s'efface.
+    private func drop(_ outdated: KernelDepositPin?, for account: String) {
+        guard let outdated, outdated.dueWithdrawals.isEmpty else { return }
         keychain.delete(forKey: Self.key, account: account)
     }
 
