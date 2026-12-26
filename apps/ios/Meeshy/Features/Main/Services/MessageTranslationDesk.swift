@@ -46,7 +46,7 @@ struct MessageTranslationDesk {
 
     // MARK: - Choisir pour une suite
 
-    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui attend encore.
+    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui n'a pas abouti.
     func show(_ language: String?, inGroup messageIds: [String]) {
         for messageId in messageIds {
             guard let index = thread.messageIndex(for: messageId) else { continue }
