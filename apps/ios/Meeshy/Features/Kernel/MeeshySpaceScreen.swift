@@ -8,12 +8,17 @@ struct MeeshySpaceScreen: View {
     let onClose: () -> Void
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @Environment(\.routerCommands) private var router
-    @StateObject private var taking = MeeshySpaceTaking()
+    @StateObject private var taking: MeeshySpaceTaking
     @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
     @State private var filter: MeeshySpaceFilter = .scenes
     @State private var sent: SentPieces?
     @State private var composed: ShareComposeHandoffConsumer.PendingCompose?
     @State private var isPreparing = false
+
+    init(onClose: @escaping () -> Void, taking: @autoclosure @escaping () -> MeeshySpaceTaking = MeeshySpaceTaking()) {
+        self.onClose = onClose
+        _taking = StateObject(wrappedValue: taking())
+    }
 
     private struct SentPieces: Identifiable {
         let id = UUID()
