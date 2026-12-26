@@ -250,19 +250,36 @@ public object KernelKeptComposer {
 
 /**
  * **Les liens suivis redeviennent l'adresse d'origine** : `m+jeton` et `…/l/jeton` disent à Meeshy qui ouvre quoi. Une copie
- * gardée n'en porte aucun ; un jeton inconnu reste écrit, et le lecteur ne l'ouvre pas.
+ * gardée n'en porte aucun ; un jeton inconnu reste écrit, et le lecteur ne l'ouvre pas. Le texte se lit de gauche à droite,
+ * comme l'app en fait des liens : du code, un e-mail ou l'adresse d'un autre domaine passent en entier, sans changer. Mêmes
+ * morceaux et mêmes cas que l'iPhone et le web (`kernel-kept-links.vectors.json`).
  */
 public class KernelKeptLinks(tokensByAddress: Map<String, String>) {
     private val addresses = buildMap { tokensByAddress.forEach { (address, token) -> putIfAbsent(token, address) } }
 
     public fun restored(text: String): String =
-        if (addresses.isEmpty()) text else TRACKED.replace(text) { addresses[it.groupValues[1]] ?: it.value }
+        if (addresses.isEmpty()) text else LINKS.replace(text) { link -> tokenOf(link)?.let(addresses::get) ?: link.value }
 
     public companion object {
-        private val TRACKED = Regex("""(?:https?://[^\s/()\[\]]+/l/|\bm\+)([A-Za-z0-9_-]+)""")
+        private const val FENCE = """(?:^|\n)[ \t]{0,3}```[ \t]*[A-Za-z0-9_+#.-]*[ \t]*(?=\n)[\s\S]*?(?:\n[ \t]{0,3}```[ \t]*(?=\n|$)|$)"""
+        private const val CODE = """`[^`\n]+`"""
+        private const val EMAIL = """(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+"""
+        private const val HTTP = """(?:(?<![@A-Za-z0-9_])|(?<=__))https?://"""
+        private const val WWW = """(?:(?<![\p{L}\p{N}_./@-])|(?<=__))www\."""
+        private const val MEESHY = """(?:[A-Za-z0-9-]+\.)*[mM][eE][eE][sS][hH][yY]\.[mM][eE]\.?(?::[0-9]+)?/[lL]/"""
+        private const val TOKEN = """([A-Za-z0-9_-]*[A-Za-z0-9])"""
+        private const val AFTER = """(?:(?=[/?#])[A-Za-z0-9_.:/?#@!$&'+,;=%-]*[A-Za-z0-9/=&%+$-])?"""
+        private const val REST = """[A-Za-z0-9_.~:/?#@!$&'*+,;=%-]*"""
+        private const val TRACKED = "(?:$HTTP(?:[A-Za-z0-9_.~!$&'+,;=:%-]*@)?|$WWW)$MEESHY$TOKEN$AFTER"
+        private const val SHORT = """(?<![A-Za-z0-9])m\+""" + TOKEN
+        private const val OTHER = "(?:$HTTP|$WWW)$REST(?:(?:\\($REST\\)|\\[$REST\\])$REST)*"
+
+        private val LINKS = Regex(listOf(FENCE, CODE, EMAIL, TRACKED, SHORT, OTHER).joinToString("|"))
+
+        private fun tokenOf(link: MatchResult): String? = link.groupValues.drop(1).firstOrNull(String::isNotEmpty)
 
         /** Un lien suivi que la carte ne connaissait pas : le texte s'affiche alors sans lien. */
-        public fun tracks(text: String): Boolean = TRACKED.containsMatchIn(text)
+        public fun tracks(text: String): Boolean = LINKS.findAll(text).any { tokenOf(it) != null }
     }
 }
 

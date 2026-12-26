@@ -240,9 +240,24 @@ enum KernelKeptComposer {
 }
 
 /// **Les liens suivis redeviennent l'adresse d'origine** : `m+jeton` et `…/l/jeton` disent à Meeshy qui ouvre quoi. Une
-/// copie gardée n'en porte aucun ; un jeton inconnu reste écrit, et le lecteur ne l'ouvre pas.
+/// copie gardée n'en porte aucun ; un jeton inconnu reste écrit, et le lecteur ne l'ouvre pas. Le texte se lit de gauche à
+/// droite, comme l'app en fait des liens : du code, un e-mail ou l'adresse d'un autre domaine passent en entier, sans
+/// changer. Mêmes morceaux et mêmes cas qu'Android et le web (`kernel-kept-links.vectors.json`).
 nonisolated struct KernelKeptLinks {
-    private static let pattern = #"(?:https?://[^\s/()\[\]]+/l/|\bm\+)([A-Za-z0-9_-]+)"#
+    private static let fence = #"(?:^|\n)[ \t]{0,3}```[ \t]*[A-Za-z0-9_+#.-]*[ \t]*(?=\n)[\s\S]*?(?:\n[ \t]{0,3}```[ \t]*(?=\n|$)|$)"#
+    private static let code = #"`[^`\n]+`"#
+    private static let email = #"(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+"#
+    private static let http = #"(?:(?<![@A-Za-z0-9_])|(?<=__))https?://"#
+    private static let www = #"(?:(?<![\p{L}\p{N}_./@-])|(?<=__))www\."#
+    private static let meeshy = #"(?:[A-Za-z0-9-]+\.)*[mM][eE][eE][sS][hH][yY]\.[mM][eE]\.?(?::[0-9]+)?/[lL]/"#
+    private static let token = #"([A-Za-z0-9_-]*[A-Za-z0-9])"#
+    private static let after = #"(?:(?=[/?#])[A-Za-z0-9_.:/?#@!$&'+,;=%-]*[A-Za-z0-9/=&%+$-])?"#
+    private static let rest = #"[A-Za-z0-9_.~:/?#@!$&'*+,;=%-]*"#
+    private static let tracked = #"(?:\#(http)(?:[A-Za-z0-9_.~!$&'+,;=:%-]*@)?|\#(www))\#(meeshy)\#(token)\#(after)"#
+    private static let short = #"(?<![A-Za-z0-9])m\+\#(token)"#
+    private static let other = #"(?:\#(http)|\#(www))\#(rest)(?:(?:\(\#(rest)\)|\[\#(rest)\])\#(rest))*"#
+    private static let pattern = [fence, code, email, tracked, short, other].joined(separator: "|")
+
     private let addresses: [String: String]
 
     init(_ tokensByAddress: [String: String]) {
@@ -250,17 +265,24 @@ nonisolated struct KernelKeptLinks {
     }
 
     func restored(in text: String) -> String {
-        guard !addresses.isEmpty, let regex = try? NSRegularExpression(pattern: Self.pattern) else { return text }
-        let source = text as NSString
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
-        return matches.reversed().reduce(text) { result, match in
-            guard let address = addresses[source.substring(with: match.range(at: 1))] else { return result }
-            return (result as NSString).replacingCharacters(in: match.range, with: address)
+        guard !addresses.isEmpty else { return text }
+        return Self.links(in: text as NSString).reversed().reduce(text) { result, link in
+            guard let address = addresses[link.token] else { return result }
+            return (result as NSString).replacingCharacters(in: link.range, with: address)
         }
     }
 
     /// Un lien suivi que la carte ne connaissait pas : le texte s'affiche alors sans lien.
     static func tracks(_ text: String) -> Bool {
-        text.range(of: pattern, options: .regularExpression) != nil
+        !links(in: text as NSString).isEmpty
+    }
+
+    private static func links(in text: NSString) -> [(range: NSRange, token: String)] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let matches = regex.matches(in: text as String, range: NSRange(location: 0, length: text.length))
+        return matches.compactMap { match -> (range: NSRange, token: String)? in
+            guard let token = [match.range(at: 1), match.range(at: 2)].first(where: { $0.location != NSNotFound }) else { return nil }
+            return (range: match.range, token: text.substring(with: token))
+        }
     }
 }

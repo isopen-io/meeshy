@@ -15,6 +15,8 @@ import me.meeshy.core.kernel.sharedFixture
 import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelKeptSummary
 import me.meeshy.sdk.model.ReferenceAccess
+import me.meeshy.sdk.model.TrackedLink
+import me.meeshy.sdk.model.trackedLinkMap
 import org.junit.Test
 
 /** Un signet (#26059) : un lien et une date, jamais une copie. */
@@ -22,9 +24,19 @@ class KernelKeptLinkTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
-    private data class Vectors(val read: List<Read>) {
+    private data class Vectors(val read: List<Read>, val tracked: Tracked) {
         @Serializable
         data class Read(val label: String, val json: String, val partCount: Int, val expected: String, val kind: String? = null, val body: JsonObject? = null)
+
+        /** Ce que devient un lien suivi dans la copie d'un message (#26613). */
+        @Serializable
+        data class Tracked(val links: List<TrackedLink>, val restored: List<Restored>, val unknown: List<Written>, val untracked: List<Written>)
+
+        @Serializable
+        data class Restored(val label: String, val text: String, val expected: String)
+
+        @Serializable
+        data class Written(val label: String, val text: String)
     }
 
     @Serializable
@@ -51,9 +63,29 @@ class KernelKeptLinkTest {
 
     private fun draft(link: KernelKeptLink) = (KernelKeptDraft.compose(link, "me", 1_800_000_000_000L) as KernelKeptComposition.Ready).draft
 
+    private val vectors by lazy { json.decodeFromString(Vectors.serializer(), sharedFixture("kernel-kept-links.vectors.json")) }
+
+    @Test
+    fun `chaque ecriture d'un lien suivi redevient l'adresse d'origine, rien d'autre ne change`() {
+        val links = KernelKeptLinks(vectors.tracked.links.trackedLinkMap())
+        assertThat(vectors.tracked.restored.size).isAtLeast(25)
+        vectors.tracked.restored.forEach { assertWithMessage(it.label).that(links.restored(it.text)).isEqualTo(it.expected) }
+    }
+
+    @Test
+    fun `un lien suivi inconnu reste ecrit et ne s'ouvre pas, une autre adresse s'ouvre`() {
+        val links = KernelKeptLinks(vectors.tracked.links.trackedLinkMap())
+        assertThat(listOf(vectors.tracked.unknown.size, vectors.tracked.untracked.size)).containsExactly(5, 5)
+        vectors.tracked.unknown.forEach {
+            assertWithMessage(it.label).that(links.restored(it.text)).isEqualTo(it.text)
+            assertWithMessage(it.label).that(KernelKeptLinks.tracks(it.text)).isTrue()
+        }
+        vectors.tracked.untracked.forEach { assertWithMessage(it.label).that(KernelKeptLinks.tracks(it.text)).isFalse() }
+    }
+
     @Test
     fun `chaque lecture partagee rend la meme issue, et le lien seul`() {
-        val read = json.decodeFromString(Vectors.serializer(), sharedFixture("kernel-kept-links.vectors.json")).read
+        val read = vectors.read
         assertThat(read.size).isAtLeast(15)
         read.forEach { vector ->
             val reading = KernelKept.read(vector.json, vector.partCount)

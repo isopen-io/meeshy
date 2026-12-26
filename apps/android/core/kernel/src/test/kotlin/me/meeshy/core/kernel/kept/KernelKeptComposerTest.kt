@@ -88,7 +88,7 @@ class KernelKeptComposerTest {
     fun `un lien suivi redevient l'adresse d'origine, un jeton inconnu reste ecrit`() {
         val kept = kept(
             source(
-                message("Va sur m+abc ou https://meeshy.test/l/abc puis m+zzz") {
+                message("Va sur m+abc ou https://meeshy.me/l/abc puis m+zzz") {
                     copy(trackingLinks = listOf(TrackedLink(url = "https://exemple.org/a?b=1", token = "abc")))
                 },
             ),
