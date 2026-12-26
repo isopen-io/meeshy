@@ -71,6 +71,12 @@ describe('les adresses d’un message gardé (#26550)', () => {
     expect(links('[data-kernel-kept-text]')).toEqual([]);
   });
 
+  test('un lieu s’ouvre dans une carte, sans dire d’où l’on vient', async () => {
+    const { host } = await reading({ messageType: 'location', place: { latitude: 48.8566, longitude: 2.3522, name: 'Le Marais' } });
+    const link = [...host.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent?.includes('Le Marais'));
+    expect([link?.href.includes('48.8566'), link?.target, link?.rel]).toEqual([true, '_blank', 'noopener noreferrer']);
+  });
+
   test('la légende d’une pièce suit la même règle', async () => {
     const { host, links } = await reading({ messageType: 'image' }, [{ mimeType: 'image/jpeg', bytes: 'photo', caption: { text: 'https://exemple.fr/album' } }]);
     await mounter.settleUntil(() => host.querySelector('figcaption a') !== null, 'la légende');

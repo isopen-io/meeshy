@@ -107,6 +107,11 @@ describe('les liens suivis redeviennent l’adresse d’origine', () => {
     expect(text?.translations).toEqual([{ language: 'en', text: 'Menu: https://exemple.org/menu' }]);
   });
 
+  test('une traduction encore chiffrée n’en est pas une', () => {
+    const translations = [{ targetLanguage: 'fr', translatedContent: 'c2NlbGzDqQ==', isEncrypted: true }, { targetLanguage: 'es', translatedContent: 'Hola' }];
+    expect(body({ translations }).text?.translations).toEqual([{ language: 'es', text: 'Hola' }]);
+  });
+
   test('un jeton inconnu reste écrit', () => expect(body({ content: 'm+Zz', trackingLinks }).text?.content).toBe('m+Zz'));
 });
 
@@ -230,6 +235,8 @@ describe('ce que le message cite', () => {
     ['un message à vue unique', { ...quoted, effectFlags: MESSAGE_EFFECT_FLAGS.VIEW_ONCE }, undefined],
     ['un message supprimé', { ...quoted, deletedAt: new Date() }, undefined],
     ['un message dont une pièce est floutée', { ...quoted, attachments: [attachment('a', { isBlurred: true })] }, undefined],
+    ['un message dont une pièce est floutée, dite par ses seuls effets', { ...quoted, attachments: [attachment('a', { effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED })] }, undefined],
+    ['un message dont une pièce est chiffrée', { ...quoted, attachments: [attachment('a'), attachment('b', { isEncrypted: true })] }, undefined],
     ['un message que le fil sait supprimé', quoted, { ...quoted, deletedAt: new Date() }],
     ['un message que la citation dit flouté et pas le fil', { ...quoted, isBlurred: true }, quoted],
     ['un message que rien ne décrit', undefined, undefined],

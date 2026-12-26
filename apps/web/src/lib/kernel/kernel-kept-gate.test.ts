@@ -44,6 +44,7 @@ describe('ce que le fil sait d’un message, lu fermé', () => {
   for (const [label, change, expected] of [
     ['supprimé', { deletedAt: new Date(NOW) }, 'gone'],
     ['échu', { expiresAt: new Date(NOW - 1) }, 'gone'],
+    ['dont l’échéance ne se lit pas', { expiresAt: 'bientôt' }, 'gone'],
     ['qui disparaîtra', { ephemeralDuration: 30 }, 'protected'],
     ['qui part après lecture', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ }, 'protected'],
     ['à vue unique', { isViewOnce: true }, 'protected'],
@@ -74,6 +75,14 @@ describe('ce que le fil sait d’un message, lu fermé', () => {
   ] as readonly (readonly [string, KernelKeptRefusal])[]) {
     test(`« ${field} » absent : le message ne se garde pas`, () => expect(refusal({ [field]: undefined })).toBe(expected));
   }
+
+  for (const field of ['isViewOnce', 'isBlurred', 'isEncrypted']) {
+    test(`« ${field} » absent d’une pièce : le message ne se garde pas`, () => expect(refusal({ attachments: [piece, { ...piece, id: 'a2', [field]: undefined }] })).toBe(field === 'isEncrypted' ? 'undecrypted' : 'protected'));
+  }
+
+  test('une pièce qui ne dit rien de ses effets n’en a pas : sa vue unique et son flou, eux, sont dits', () => {
+    expect(refusal({ attachments: [{ ...piece, effectFlags: undefined }] })).toBeNull();
+  });
 
   test('un envoi en échec, ou une conversation qu’on ne lit plus', () => {
     expect(refusal({}, { failed: true })).toBe('notSent');

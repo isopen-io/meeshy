@@ -138,6 +138,7 @@ describe('le parcours sans code, Kernel fermé', () => {
       now: bench.now,
     });
     expect(depositObstacleOf(await failureOf(flaky.deposit(file, decision.pin, live())))).toBe('unanswered');
+    expect(file.validation.isPending()).toBe(true);
     lost = false;
     expect((await flaky.decide(['DOCUMENT'], [file.provenance.current()])).kind).toBe('deposit');
     await flaky.deposit(file, decision.pin, live());
@@ -169,6 +170,7 @@ describe('le parcours sans code, Kernel fermé', () => {
     bench.gateway.deposits.served.available = true;
     const cut = createKernelDepositor({ service: createKernelDepositService(async (request) => (request.path.includes('/parts/') ? bench.gateway.refuse(400, 'KERNEL_INVALID_INPUT') : bench.gateway.transport(request))), box: depositBox, pins: browser.pins, account: LEA, now: bench.now });
     expect(depositObstacleOf(await failureOf(cut.deposit(file, decision.pin, live())))).toBe('needs-code');
+    expect(file.validation.isPending()).toBe(false);
     await vault.unlock(CODE);
     expect(await vault.library.add(file)).toEqual({ kept: true });
     const [item] = [...bench.gateway.items.values()];

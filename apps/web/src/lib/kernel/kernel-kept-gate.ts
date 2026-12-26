@@ -67,7 +67,7 @@ const LOCAL_ID = 'cid_';
 
 type Veil = { readonly isViewOnce?: boolean | null; readonly isBlurred?: boolean | null; readonly effectFlags?: number | null };
 
-/** Tout ce qui n'est pas DIT ouvert est fermé. */
+/** Une pièce dont la vue unique ou le flou n'est pas DIT absent est fermée ; ses effets, facultatifs, ne font qu'en ajouter. */
 const isOpened = ({ isViewOnce, isBlurred, effectFlags }: Veil): boolean =>
   isViewOnce === false && isBlurred === false && ((effectFlags ?? 0) & (MESSAGE_EFFECT_FLAGS.VIEW_ONCE | MESSAGE_EFFECT_FLAGS.BLURRED)) === 0;
 
