@@ -88,12 +88,17 @@ const readerCalls = async (prisma: PrismaClient, userId: string, windowStart: Da
   };
 };
 
-const journalAccess = (reader: ReaderCalls): Prisma.CallSessionWhereInput => ({
-  OR: [
-    { conversationId: { in: reader.conversationIds } },
-    { id: { in: unique([...reader.lines.map((line) => line.callSessionId), ...reader.invitedIds]) } }
-  ]
-});
+const readsNoCall = (reader: ReaderCalls): boolean =>
+  reader.conversationIds.length === 0 && reader.lines.length === 0 && reader.invitedIds.length === 0;
+
+/** Une branche vide ne s'écrit pas : à côté d'un `in: []`, MongoDB n'emploie plus aucun index et relit tous les appels. */
+const journalAccess = (reader: ReaderCalls): Prisma.CallSessionWhereInput => {
+  const callIds = unique([...reader.lines.map((line) => line.callSessionId), ...reader.invitedIds]);
+  const byCall = { id: { in: callIds } };
+  if (reader.conversationIds.length === 0) return byCall;
+  const byConversation = { conversationId: { in: reader.conversationIds } };
+  return callIds.length === 0 ? byConversation : { OR: [byConversation, byCall] };
+};
 
 /**
  * L'ONGLET « MANQUÉS » D'UN LECTEUR (#18242) : un appel qu'il n'a pas lancé, et
@@ -213,6 +218,7 @@ export async function listCallHistory(
   if (conversationIds !== null && conversationIds.length === 0) return { items: [], hasMore: false, nextCursor: undefined };
 
   const reader = await readerCalls(prisma, userId, windowStart);
+  if (readsNoCall(reader)) return { items: [], hasMore: false, nextCursor: undefined };
   const scope = await journalScope(prisma, userId, windowStart, reader);
   // Type d'appel (#8203) : `isVideo` est posé à la création ; un appel plus
   // ancien que ce champ (non encore rattrapé par la migration 020) n'en porte
@@ -396,8 +402,10 @@ export async function hideCallFromHistory(
 /** Vide le journal de `userId` — pour lui seul — et rend le nombre d'appels effacés. */
 export async function clearCallHistory(prisma: PrismaClient, userId: string): Promise<number> {
   const windowStart = new Date(Date.now() - CALL_HISTORY_WINDOW_MS);
+  const reader = await readerCalls(prisma, userId, windowStart);
+  if (readsNoCall(reader)) return 0;
   const result = await prisma.callSession.updateMany({
-    where: await journalScope(prisma, userId, windowStart, await readerCalls(prisma, userId, windowStart)),
+    where: await journalScope(prisma, userId, windowStart, reader),
     data: { hiddenForUserIds: { push: userId } }
   });
   return result.count;
