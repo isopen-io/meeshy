@@ -44,13 +44,15 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
     }
 
-    /// Le coffre s'ouvre avant que son état soit lu, comme à la création : ses paires partent à la lecture, une seule fois.
+    /// Aucun état n'a pu se lire, comme après une création sur un réseau faible : les paires partent quand même, une seule fois.
     func test_theVaultOpensBeforeItsStatusIsRead_offersItsKeysOnce() async throws {
         let bench = KernelDepositBench()
         let model = try bench.makeModel()
+        await bench.service.failStatusReads()
         let outcome = await model.unlock(code: "code-du-kernel-1")
         XCTAssertEqual(outcome, .opened)
         await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier")
+        await bench.service.failStatusReads(false)
         await model.refresh()
         await bench.settled()
         let calls = await bench.gateway.calls
