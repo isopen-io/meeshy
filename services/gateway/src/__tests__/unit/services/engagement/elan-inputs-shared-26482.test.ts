@@ -35,6 +35,7 @@ function makeAccount() {
     engagementQuota: { upsert: jest.fn(async () => ({ count: 1 })), update: jest.fn(async () => ({ count: 1 })), updateMany: jest.fn(async () => ({ count: 0 })), create: jest.fn(async () => ({})), findUnique: jest.fn(async () => null) },
     conversationEngagement: { findUnique: jest.fn(async () => null), upsert: jest.fn(async () => ({})) },
     user: { findUnique: jest.fn(async () => ({ ...contact })), update: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
+    $transaction: jest.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma)),
     $runCommandRaw: routeCounterWrites(counterWrite as never, jest.fn(async () => ({ ok: 1, value: { engagementScore: 0 } })) as never),
   } as unknown as PrismaClient;
   /** Un module de plus : chacun construit son propre moteur. */
@@ -62,6 +63,16 @@ describe('l’élan se lit une fois par compte et par minute, tous modules confo
     const account = makeAccount();
 
     await account.module().recordActivity('u-1', 'content.text_message');
+    await account.module().recordActivity('u-1', 'comment.text');
+
+    expect(account.credited.at(-1)).toEqual({ axisKey: 'comment.text', points: priceOf('comment.text') * 2 });
+  });
+
+  it('la famille d’un crédit du jeu compte pour le geste suivant', async () => {
+    const account = makeAccount();
+    await account.module().recordActivity('u-1', 'comment.text');
+
+    await account.module().creditGamePoints('u-1', 5, 'content.text_message');
     await account.module().recordActivity('u-1', 'comment.text');
 
     expect(account.credited.at(-1)).toEqual({ axisKey: 'comment.text', points: priceOf('comment.text') * 2 });
