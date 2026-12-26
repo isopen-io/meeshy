@@ -389,11 +389,13 @@ Faible. Un double de test qui compte les appels dans un ordre précis peut deman
 
 ## temps-reel-complet-6 · Les liens de partage et les jetons de parrainage n'ont pas d'index sur les champs par lesquels on les cherche
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26461
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (19565fdd538) · **Issue** : #26461
 
 **Où** : `src/services/conversations/shareLinkClosure.ts:28-36`, `src/services/conversations/orphanedSalonLinks.ts:22`, `src/socketio/deleteShareLinksRevokingGuests.ts:39`, `src/routes/links/user.ts:78-81`, `src/services/referrals/referralFunnel.ts:92`
 
-**Vérifié dans le code** : packages/shared/prisma/schema.prisma:1069 : le modèle ConversationShareLink n'a aucun @@index, AffiliateToken non plus ; la migration 2026-12-26-hot-read-indexes.mongodb.js ne cite ni l'un ni l'autre.
+**Vérifié dans le code** : Trois index servent les liens d'une conversation, mes liens et mes jetons. 8 000 lignes par collection : 8 000 documents lus avant, 4 après.
+
+**Ce qui reste** : Jouer la migration 2026-12-26-link-and-token-indexes.mongodb.js, staging d'abord.
 
 ### Preuve
 
