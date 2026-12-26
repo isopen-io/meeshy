@@ -86,6 +86,24 @@ nonisolated struct KernelOpenedRow: Sendable {
 nonisolated struct KernelOpenedPage: Sendable {
     var opened: [KernelOpenedRow] = []
     var unreadable: [KernelItemRow] = []
+
+    @concurrent static func opening(_ rows: [KernelItemRow], categoryKey: SymmetricKey,
+                                    depositKey: KernelDepositKey?) async -> KernelOpenedPage {
+        rows.reduce(into: KernelOpenedPage()) { page, row in
+            if let manifest = try? manifest(of: row, categoryKey: categoryKey, depositKey: depositKey) {
+                page.opened.append(KernelOpenedRow(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:))))
+            } else if row.isDeposit {
+                page.unreadable.append(row)
+            }
+        }
+    }
+
+    /// La DEK d'un élément est scellée sous son identifiant CLIENT : une DEK
+    /// ne passe pas d'un élément à l'autre.
+    static func manifest(of row: KernelItemRow, categoryKey: SymmetricKey, depositKey: KernelDepositKey?) throws -> KernelManifest {
+        let dek = try KernelCrypto.itemKey(of: row, folderKey: categoryKey, depositKey: depositKey)
+        return try KernelCrypto.openManifest(row.encryptedManifest, dek: dek)
+    }
 }
 
 /// La copie pour envoi (#23824) : quelques parts lues EN MÊME TEMPS, et une progression qui garde le dernier
@@ -124,7 +142,7 @@ extension KernelVaultModel {
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
                 guard epoch == startedAt else { return }
-                let rows = await Self.openRows(page.items, categoryKey: ck, depositKey: depositKey)
+                let rows = await KernelOpenedPage.opening(page.items, categoryKey: ck, depositKey: depositKey)
                 guard epoch == startedAt else { return }
                 let gone = Set(removed.dropFirst(removedBefore))
                 rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
@@ -178,29 +196,11 @@ extension KernelVaultModel {
         return false
     }
 
-    @concurrent nonisolated private static func openRows(_ rows: [KernelItemRow], categoryKey: SymmetricKey,
-                                                         depositKey: KernelDepositKey?) async -> KernelOpenedPage {
-        rows.reduce(into: KernelOpenedPage()) { page, row in
-            if let manifest = try? manifest(of: row, categoryKey: categoryKey, depositKey: depositKey) {
-                page.opened.append(KernelOpenedRow(row: row, manifest: manifest, image: manifest.thumbnail.flatMap(UIImage.init(data:))))
-            } else if row.isDeposit {
-                page.unreadable.append(row)
-            }
-        }
-    }
-
     /// Les noms déjà pris dans une catégorie (N11) : une catégorie lisible pas
     /// encore ouverte est listée d'abord, pour qu'un nouveau nom ne la répète pas.
     func takenNames(in category: KernelCategory) async -> Set<String> {
         if entries[category] == nil, isReadable(category) { await loadEntries(category) }
         return Set(entries.values.joined().map(\.manifest.name))
-    }
-
-    /// La DEK d'un élément est scellée sous son identifiant CLIENT : une DEK
-    /// ne passe pas d'un élément à l'autre.
-    nonisolated static func manifest(of row: KernelItemRow, categoryKey: SymmetricKey, depositKey: KernelDepositKey?) throws -> KernelManifest {
-        let dek = try KernelCrypto.itemKey(of: row, folderKey: categoryKey, depositKey: depositKey)
-        return try KernelCrypto.openManifest(row.encryptedManifest, dek: dek)
     }
 
     // MARK: - Ranger (N11)
@@ -236,7 +236,9 @@ extension KernelVaultModel {
             // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
             uncertain.remove(incoming.id)
             if !created.isCommitted {
-                try await sendParts(of: incoming, to: created.id, partCount: partCount, dek: dek, token: token, since: startedAt)
+                let transfer = KernelItemTransfer(itemId: created.id, partCount: partCount, dek: dek, service: service, session: token)
+                try await transfer.send(incoming.data) { try stillInside(since: startedAt) }
+                try await commit(incoming, as: created.id, token: token)
             }
             guard epoch == startedAt else { return true }
             show(KernelEntry(id: created.id, row: KernelItemRow(
@@ -264,22 +266,10 @@ extension KernelVaultModel {
         await refresh()
     }
 
-    /// Chaque part, scellée puis envoyée à son tour, puis la validation. Un
-    /// nouvel essai sur un élément en attente renvoie toutes ses parts : la
-    /// passerelle les remplace, scellées sous la même DEK.
-    private func sendParts(of incoming: KernelIncoming, to itemId: String, partCount: Int,
-                           dek: SymmetricKey, token: String, since startedAt: Int) async throws {
-        for index in 0..<partCount {
-            try stillInside(since: startedAt)
-            let part = try await Self.seal(incoming.data, part: index, dek: dek)
-            try stillInside(since: startedAt)
-            let upload = KernelSignpost.begin(.upload)
-            defer { KernelSignpost.end(upload) }
-            try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: token)
-        }
-        try stillInside(since: startedAt)
-        let commit = KernelSignpost.begin(.commit)
-        defer { KernelSignpost.end(commit) }
+    /// La validation : elle seule range l'élément.
+    private func commit(_ incoming: KernelIncoming, as itemId: String, token: String) async throws {
+        let interval = KernelSignpost.begin(.commit)
+        defer { KernelSignpost.end(interval) }
         uncertain.insert(incoming.id)
         do {
             try await service.commitItem(itemId: itemId, session: token)
@@ -307,13 +297,12 @@ extension KernelVaultModel {
         let dek = try KernelCrypto.itemKey(of: entry.row, folderKey: ck, depositKey: deposits.keys[entry.row.category.rawValue])
         let interval = KernelSignpost.begin(.read)
         defer { KernelSignpost.end(interval) }
-        let total = entry.row.partCount
+        let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: service, session: token)
         let data: Data
         do {
-            data = try await Self.readParts(itemId: entry.id, partCount: total, plainSize: entry.manifest.plainSize, dek: dek,
-                                            service: service, session: token) { [weak self] done in
+            data = try await transfer.read(plainSize: entry.manifest.plainSize) { [weak self] done in
                 guard let self, self.epoch == startedAt else { return false }
-                progress(KernelReading.fraction(received: done, of: total))
+                progress(KernelReading.fraction(received: done, of: transfer.partCount))
                 return true
             }
         } catch {
@@ -323,52 +312,6 @@ extension KernelVaultModel {
         guard epoch == startedAt else { throw KernelLeftDuringOperation() }
         progress(1)
         return data
-    }
-
-    /// Les parts d'un élément, `KernelReading.width` à la fois, chacune ouverte par la tâche qui l'a lue puis rangée
-    /// à son rang. `received` est consulté à chaque part : `false` (on a quitté le Kernel) arrête tout. Une taille
-    /// scellée qui ne répond pas au nombre de parts servi est refusée.
-    @concurrent nonisolated private static func readParts(itemId: String, partCount count: Int, plainSize: Int,
-                                                          dek: SymmetricKey, service: any KernelServiceProviding,
-                                                          session: String,
-                                                          received: @escaping @MainActor (Int) -> Bool) async throws -> Data {
-        var content = try KernelContentAssembler(plainSize: plainSize)
-        guard content.partCount == count else { throw KernelCrypto.Failure.malformed }
-        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
-            var launched = 0
-            var done = 0
-            func launch(_ index: Int) {
-                group.addTask {
-                    (index, try await openedPart(itemId: itemId, index: index, count: count, dek: dek, service: service, session: session))
-                }
-            }
-            while launched < min(KernelReading.width, count) {
-                launch(launched)
-                launched += 1
-            }
-            while let part = try await group.next() {
-                try content.place(part.1, part: part.0)
-                done += 1
-                guard await received(done) else {
-                    group.cancelAll()
-                    throw CancellationError()
-                }
-                if launched < count {
-                    launch(launched)
-                    launched += 1
-                }
-            }
-        }
-        return try content.finish()
-    }
-
-    /// Une part lue puis ouverte seule : sa forme scellée ne survit pas à la tâche.
-    @concurrent nonisolated private static func openedPart(itemId: String, index: Int, count: Int, dek: SymmetricKey,
-                                                           service: any KernelServiceProviding, session: String) async throws -> Data {
-        let sealed = try await service.downloadPart(itemId: itemId, index: index, session: session)
-        let interval = KernelSignpost.begin(.openPart)
-        defer { KernelSignpost.end(interval) }
-        return try KernelCrypto.openPart(sealed, part: index, partCount: count, dek: dek)
     }
 
     // MARK: - Envoyer (#23822, #23823)
@@ -428,14 +371,6 @@ extension KernelVaultModel {
     /// Ce que la passerelle accepte : au plus `KernelCrypto.maxParts` parts.
     nonisolated static func fitsTheKernel(plainSize: Int) -> Bool {
         plainSize <= KernelCrypto.maxPlainSize
-    }
-
-    /// Une part à la fois, hors du fil principal : une vidéo de réel projetée
-    /// depuis son fichier ne tient jamais plus d'une part scellée en mémoire.
-    @concurrent nonisolated private static func seal(_ data: Data, part: Int, dek: SymmetricKey) async throws -> Data {
-        let interval = KernelSignpost.begin(.seal)
-        defer { KernelSignpost.end(interval) }
-        return try KernelCrypto.sealPart(data, part: part, dek: dek)
     }
 
     /// `true` : l'élément n'existe plus. `false` : il reste, `lastError` dit pourquoi.

@@ -728,7 +728,7 @@ final class KernelVaultModelTests: XCTestCase {
         let after = await service.itemRequests.count
         XCTAssertEqual(after, before, "aucune relecture par élément")
         let shown = try XCTUnwrap(model.entries[.image]?.first)
-        XCTAssertEqual(try KernelVaultModel.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
+        XCTAssertEqual(try KernelOpenedPage.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
                        "la ligne montrée s'ouvre comme celle que servira la passerelle")
     }
 
