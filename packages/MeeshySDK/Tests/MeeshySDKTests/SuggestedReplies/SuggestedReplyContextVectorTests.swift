@@ -8,14 +8,14 @@ import Testing
 @Suite("SuggestedReplyContextLaw — les vecteurs partagés")
 struct SuggestedReplyContextVectorTests {
 
-    struct Input: Decodable {
+    struct Input: Decodable, Sendable {
         let items: [ThreadItemVector]
         let witness: WitnessVector
         let now: Int64
     }
 
-    struct Expected: Decodable {
-        struct Entry: Decodable {
+    struct Expected: Decodable, Sendable {
+        struct Entry: Decodable, Sendable {
             let speaker: String
             let text: String
             let language: String?

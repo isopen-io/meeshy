@@ -8,7 +8,7 @@ import Testing
 @Suite("SuggestedReplySituationClassifier — les vecteurs partagés")
 struct SuggestedReplySituationVectorTests {
 
-    struct Input: Decodable {
+    struct Input: Decodable, Sendable {
         let text: String?
         let language: String?
         let kind: String?

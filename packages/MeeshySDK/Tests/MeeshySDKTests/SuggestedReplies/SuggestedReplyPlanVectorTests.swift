@@ -8,7 +8,7 @@ import Testing
 @Suite("SuggestedReplyPlanLaw — les vecteurs partagés")
 struct SuggestedReplyPlanVectorTests {
 
-    struct Input: Decodable {
+    struct Input: Decodable, Sendable {
         let items: [ThreadItemVector]
         let witness: WitnessVector
         let now: Int64
@@ -36,7 +36,7 @@ struct SuggestedReplyPlanVectorTests {
         }
     }
 
-    struct Expected: Decodable, Equatable {
+    struct Expected: Decodable, Equatable, Sendable {
         let kind: String
         let reason: String?
         let anchorId: String?

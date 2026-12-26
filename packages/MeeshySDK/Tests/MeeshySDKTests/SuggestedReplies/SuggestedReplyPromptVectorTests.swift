@@ -10,18 +10,18 @@ import Testing
 @Suite("SuggestedReplyPrompt — les vecteurs partagés")
 struct SuggestedReplyPromptVectorTests {
 
-    struct EntryVector: Decodable {
+    struct EntryVector: Decodable, Sendable {
         let speaker: String
         let text: String
         let language: String?
     }
 
-    struct Input: Decodable {
+    struct Input: Decodable, Sendable {
         let replyLanguage: String
         let entries: [EntryVector]
     }
 
-    struct Expected: Decodable {
+    struct Expected: Decodable, Sendable {
         let instructions: String
         let prompt: String
     }

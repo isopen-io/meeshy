@@ -51,9 +51,13 @@ enum SuggestedReplyVectorFiles {
     }
 }
 
+/// Les suites gardent leurs vecteurs dans un `static let` : sous Swift 6, il doit être
+/// `Sendable`, et un générique ne l'est pas de lui-même.
+extension SuggestedReplyVectorFiles.Case: Sendable where Input: Sendable, Expected: Sendable {}
+
 // MARK: - Les formes lues dans les fichiers
 
-struct ThreadItemVector: Decodable {
+struct ThreadItemVector: Decodable, Sendable {
     let id: String
     let role: String
     let speaker: String
@@ -101,7 +105,7 @@ struct ThreadItemVector: Decodable {
     }
 }
 
-struct WitnessVector: Decodable {
+struct WitnessVector: Decodable, Sendable {
     let displayed: [String]?
     let revealed: [String]?
     let opened: [String]?
@@ -117,7 +121,7 @@ struct WitnessVector: Decodable {
     }
 }
 
-struct ReplyVector: Decodable, Equatable {
+struct ReplyVector: Decodable, Equatable, Sendable {
     let stance: String
     let text: String
 

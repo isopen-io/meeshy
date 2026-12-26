@@ -8,12 +8,12 @@ import Testing
 @Suite("SuggestedReplyOutputLaw — les vecteurs partagés")
 struct SuggestedReplyOutputVectorTests {
 
-    struct CandidateVector: Decodable {
+    struct CandidateVector: Decodable, Sendable {
         let stance: String?
         let text: String?
     }
 
-    struct Input: Decodable {
+    struct Input: Decodable, Sendable {
         let candidates: [CandidateVector]
         let replyLanguage: String
         let incomingText: String?
