@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.app.audio.MiniPlayerDisplay
 import me.meeshy.app.audio.MiniPlayerViewModel
 import me.meeshy.app.chat.ChatViewModel
+import me.meeshy.sdk.chat.ChatRouterBus
 import me.meeshy.sdk.model.MeeshyMediaConsumption
 import me.meeshy.sdk.model.QueuedAudio
 import me.meeshy.sdk.model.media.PlaybackSpeed
@@ -98,7 +99,9 @@ class MediaOverlayHostTest {
     private fun show(callPillShown: Boolean = false, screenCoversChrome: Boolean = false) {
         compose.setContent {
             controller = rememberNavController()
-            val navigator = remember(controller) { AppNavigator(controller, RouteTracker(), PresentedSurfaceRegistry(), NavigationRequests()) }
+            val navigator = remember(controller) {
+                AppNavigator(controller, RouteTracker(), PresentedSurfaceRegistry(), NavigationRequests(), ChatRouterBus())
+            }
             Column {
                 MediaTopBarSlot(controller, navigator, callPillShown, screenCoversChrome, viewModel)
                 NavHost(controller, startDestination = "home") {

@@ -6,14 +6,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flow
 import me.meeshy.sdk.chat.ChatRouterBus
 import me.meeshy.sdk.model.navigation.ChatRouterDelivery
 import me.meeshy.sdk.model.navigation.ReplyContextRequest
@@ -27,16 +25,20 @@ sealed interface ChatRouterEvent {
 /**
  * Les demandes du routeur au fil ouvert (iOS `ConversationRouterWatch`) : atterrir sur un message, ouvrir la recherche,
  * contexte de réponse. Ramassées à l'ouverture ET à chaud (le fil est déjà visible quand la demande arrive), UNE fois
- * et seulement pour CETTE conversation : la demande d'une autre n'est ni consommée ni brûlée.
+ * et seulement pour CETTE conversation : la demande d'une autre n'est ni consommée ni brûlée. C'est l'écran VISIBLE qui
+ * les ramasse, en collectant [events] : la même conversation, empilée sous une autre page, ne lui prend rien.
  */
 class ChatRouterController @Inject constructor(
     private val bus: ChatRouterBus,
 ) : ChatController {
 
-    private val channel = Channel<ChatRouterEvent>(Channel.BUFFERED)
+    private var conversationId: String? = null
 
     /** Les événements à appliquer, dans l'ordre : atterrissage puis recherche. */
-    val events: Flow<ChatRouterEvent> = channel.receiveAsFlow()
+    val events: Flow<ChatRouterEvent> = flow {
+        val shown = conversationId ?: return@flow
+        bus.state.collect { deliver(bus.consume(shown)) }
+    }
 
     private val _replyContext = MutableStateFlow<ReplyContextRequest?>(null)
 
@@ -48,22 +50,13 @@ class ChatRouterController @Inject constructor(
     }
 
     override fun attach(host: ChatControllerHost) {
-        host.scope.launch {
-            bus.state.collect {
-                try {
-                    deliver(bus.consume(host.conversationId))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                }
-            }
-        }
+        conversationId = host.conversationId
     }
 
-    private fun deliver(delivery: ChatRouterDelivery) {
-        delivery.highlightMessageId?.let { channel.trySend(ChatRouterEvent.Highlight(it)) }
-        if (delivery.openSearch) channel.trySend(ChatRouterEvent.OpenSearch)
+    private suspend fun FlowCollector<ChatRouterEvent>.deliver(delivery: ChatRouterDelivery) {
         delivery.replyContext?.let { _replyContext.value = it }
+        delivery.highlightMessageId?.let { emit(ChatRouterEvent.Highlight(it)) }
+        if (delivery.openSearch) emit(ChatRouterEvent.OpenSearch)
     }
 }
 
