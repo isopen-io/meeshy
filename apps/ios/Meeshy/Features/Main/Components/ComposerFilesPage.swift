@@ -370,7 +370,7 @@ struct ComposerFilesPage: View {
             await kernelKeep.keepInKernel(fetching: {
                 guard let url = try? await ComposerFileCopier.copy(file) else { return nil }
                 return file.kernelFile(at: url)
-            }, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
+            }, piece: file.id, discard: { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) })
         }
     }
 

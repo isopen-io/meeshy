@@ -168,11 +168,13 @@ Faible. Forme de réponse inchangée. L'ordre repose sur l'alphabet des trois st
 
 ## compte-complet-4 · Deux envois simultanés créent deux demandes d'amitié pour la même paire
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : corrigé (febbc9a2c9f) · **Issue** : #26473
 
 **Où** : `src/routes/directory/friend-requests-core.ts:119-123`, `src/routes/directory/friend-requests-core.ts:156-170`, `src/services/relations/relationRequestGate.ts:76-94`
 
-**Vérifié dans le code** : services/gateway/src/routes/directory/friend-requests-core.ts:119 et 156 : la vérification puis la création restent séparées, sans verrou par paire ni contrainte d'unicité.
+**Vérifié dans le code** : Deux demandes simultanées, du même côté ou croisées, n'en laissent qu'une. MongoDB réel, 20 paires et deux envois ensemble : 40 demandes avant, 20 après, sans erreur. Un envoi seul passe de 4,4 à 7,9 ms.
+
+**Ce qui reste** : Poser un index unique sur la paire après avoir compté les doublons déjà en base.
 
 ### Preuve
 

@@ -36,7 +36,7 @@ struct KernelKeptList: View {
 
     private func row(_ entry: KernelKeptEntry) -> some View {
         KernelKeptRowView(entry: entry, onOpen: { reading = entry })
-            .modifier(KernelKeptRowActions(onDelete: deletes ? { pendingDelete = entry } : nil))
+            .modifier(KernelKeptRowActions(onDelete: deletes && model.canDeleteKept(entry) ? { pendingDelete = entry } : nil))
     }
 }
 
@@ -65,7 +65,7 @@ struct KernelKeptShelfView<Rows: View>: View {
                              primary: MeeshyStateBlockAction(title: KernelKeepCopy.retry) { Task { await model.readShelf(fromStart: true) } },
                              art: .none, announces: true)
         } else if !shelf.isKnownEmpty(folder) {
-            KernelKeptPlaceholders().task(id: shelf.cursor) { await model.readShelf(fromStart: false) }
+            KernelKeptPlaceholders().task(id: shelf.awaitedPage) { await model.readShelf(fromStart: false) }
         } else {
             // Le bloc d'état du kit exige une sortie, ou tient sur une ligne : ici la phrase entière EST la marche à suivre.
             VStack(spacing: MeeshySpacing.lg) {

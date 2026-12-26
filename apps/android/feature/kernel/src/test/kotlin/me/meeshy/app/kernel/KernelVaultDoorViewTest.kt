@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,12 +9,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CompletableDeferred
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVaultDoor
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -63,5 +67,24 @@ class KernelVaultDoorViewTest {
         show()
         compose.onNodeWithContentDescription("Vault closed").assertDoesNotExist()
         compose.onNodeWithContentDescription("5").assertExists()
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `conversations take their place in the vault once the server keeps messages, never in an empty one`() {
+        val keeping = KeptServing(false)
+        var filled by mutableStateOf(4)
+        compose.setContent {
+            CompositionLocalProvider(LocalKernelKeep provides keeping) { Box { KernelVaultArt(160.dp, filled = filled) { 1f } } }
+        }
+        compose.onNodeWithTag(KERNEL_VAULT_CONVERSATIONS_TAG).assertDoesNotExist()
+
+        keeping.servesKept.value = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(KERNEL_VAULT_CONVERSATIONS_TAG).assertExists()
+
+        filled = 0
+        compose.waitForIdle()
+        compose.onNodeWithTag(KERNEL_VAULT_CONVERSATIONS_TAG).assertDoesNotExist()
     }
 }

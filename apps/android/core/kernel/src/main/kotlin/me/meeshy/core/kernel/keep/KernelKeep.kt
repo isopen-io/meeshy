@@ -5,11 +5,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.kept.KernelKeptSource
 import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.MimeTypeResolver
 
 /**
@@ -50,6 +52,10 @@ public class KernelKeepRequest(
     /** Le même média, dont l'hôte dit la provenance. */
     public fun from(provenance: KeepProvenance?): KernelKeepRequest =
         KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance, isStillPermitted)
+
+    /** Le même média, gardé seulement si l'hôte le permet encore une fois ses octets lus. */
+    public fun permittedWhile(isPermitted: suspend () -> Boolean): KernelKeepRequest =
+        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance, isPermitted)
 
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
@@ -123,6 +129,15 @@ public interface KernelKeeping {
      */
     public fun gesture(): (List<KernelKeepRequest>) -> Unit = { keep(it) }
 
+    /** Cette passerelle sert-elle le dossier gardé (#26059) ? Inconnu ou non : ni un lien, ni un message entier ne se garde. */
+    public val servesKept: StateFlow<Boolean> get() = NOT_SERVED
+
+    /** Garde le lien d'une publication ou d'une communauté, jamais une copie. */
+    public fun keep(mark: KernelLinkMark) {}
+
+    /** Garde un message ENTIER (#26055) : ses fichiers se lisent tous en mémoire, ou rien n'est gardé. */
+    public fun keep(source: KernelKeptSource) {}
+
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
     public fun refresh() {}
 
@@ -134,6 +149,8 @@ public interface KernelKeeping {
         }
     }
 }
+
+private val NOT_SERVED: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /** Quand « Ajouter au Kernel » existe : un compte INSCRIT (un invité n'a pas de Kernel), un client OPAQUE, un `/me/kernel` servi. */
 public object KernelKeepOffer {

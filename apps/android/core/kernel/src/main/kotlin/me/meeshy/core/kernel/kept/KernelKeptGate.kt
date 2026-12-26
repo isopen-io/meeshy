@@ -36,7 +36,9 @@ public data class KernelKeptFacts(
     val hasLivePlace: Boolean,
     val isSent: Boolean,
     val isDecrypted: Boolean,
-)
+) {
+    public companion object
+}
 
 /** Le portillon d'une garde, lu DEUX fois : au geste, puis juste avant la validation. Fermé dans le doute. */
 public object KernelKeptGate {

@@ -425,6 +425,7 @@ final class KernelBackgroundKeepTests: XCTestCase {
         var keptToasts: [FeedbackToast] = []
         var stops: [(message: String, retry: () -> Void)] = []
         var refusals: [String] = []
+        func adding() {}
         func kept(_ toast: FeedbackToast) { keptToasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append((message, retry)) }
         func refused(_ message: String) { refusals.append(message) }

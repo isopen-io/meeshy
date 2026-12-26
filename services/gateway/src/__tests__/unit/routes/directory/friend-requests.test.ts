@@ -63,6 +63,7 @@ const MASQUE = { showOnline: false, showLastSeenTimestamp: false };
 
 import { directoryFriendRequestsRoutes } from '../../../../routes/directory/friend-requests';
 import { decodePageCursor, type CursorSort } from '../../../../utils/cursor-pagination';
+import { withFriendRequestPassage } from '../../../helpers/friend-request-passage';
 
 /** L'ordre TOTAL de la liste — relu ici tel que la route le déclare (#4900). */
 const ORDRE_DEMANDES: CursorSort = [
@@ -146,7 +147,7 @@ function prismaDouble(opts: Options = {}) {
 async function monter(opts: Options = {}) {
   const prisma = prismaDouble(opts);
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', prisma as never);
+  app.decorate('prisma', withFriendRequestPassage(prisma) as never);
   app.decorate('notificationService', null);
   app.decorate('socialEvents', null);
   app.decorate('authenticate', async (req: any) => {

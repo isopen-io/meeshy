@@ -90,12 +90,30 @@ describe('POST /:id/send-inapp', () => {
     ['jamais lancée, colonne nulle', { inAppSentAt: null, inAppCompletedAt: null }, 200],
     ['en cours', { inAppSentAt: new Date(), inAppCompletedAt: null }, 409],
     ['terminée', { inAppSentAt: new Date(), inAppCompletedAt: new Date() }, 200],
-    ['interrompue, sans signe de vie depuis onze minutes', { inAppSentAt: new Date(0), inAppCompletedAt: null, updatedAt: new Date(Date.now() - 11 * MINUTE) }, 200],
+    ['interrompue avant les reprises, sans signe de vie depuis onze minutes', { inAppSentAt: new Date(0), inAppCompletedAt: null, updatedAt: new Date(Date.now() - 11 * MINUTE) }, 200],
+    ['interrompue, et qui reprendra seule', { inAppSentAt: new Date(0), inAppCompletedAt: null, inAppRunId: 'r1', updatedAt: new Date(Date.now() - 11 * MINUTE) }, 409],
   ])('%s', async (_cas, over, code) => {
     const app = await build(worldWith({ status: 'SENT', ...over }));
 
     expect((await post(app, 'send-inapp')).statusCode).toBe(code);
     expect(mockInAppRuns).toHaveBeenCalledTimes(code === 200 ? 1 : 0);
+    await app.close();
+  });
+});
+
+describe('une fois réservé, l’envoi part : il partirait sinon tout seul, après une réponse d’échec', () => {
+  it.each([
+    ['send', mockEmailRuns, { emailRunId: expect.any(String) }],
+    ['send-inapp', mockInAppRuns, { inAppRunId: expect.any(String) }],
+  ] as const)('%s : le journal d’administration en panne ne rend pas une erreur', async (action, runs, claimed) => {
+    const world = worldWith({ status: 'READY' });
+    world.prisma.adminAuditLog.create = async () => { throw new Error('mongo blip'); };
+    const app = await build(world);
+
+    expect((await post(app, action)).statusCode).toBe(200);
+
+    expect(world.broadcast()).toMatchObject(claimed);
+    expect(runs.mock.calls).toEqual([[BROADCAST_ID, Object.values(claimed)[0]]]);
     await app.close();
   });
 });

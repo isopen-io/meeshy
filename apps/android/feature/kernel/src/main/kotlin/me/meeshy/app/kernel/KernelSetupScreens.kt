@@ -219,7 +219,7 @@ internal fun KernelSetupReady(ownCount: Int, onOpen: () -> Unit) {
             )
         }
         MeeshyNote(
-            text = stringResource(R.string.kernel_intro_adding_body, stringResource(R.string.kernel_keep_action)),
+            text = kernelAddingBody(),
             lead = MeeshyNoteLead.Icon(MeeshyIcons.Lock),
         )
     }

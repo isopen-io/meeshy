@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.meeshy.sdk.model.RenderedKeepWork
 import me.meeshy.sdk.model.StorySlideDuration
 import me.meeshy.sdk.model.composer.StoryRepostAudience
 import me.meeshy.sdk.model.story.StoryReplyRules
@@ -112,9 +111,7 @@ fun StoryViewerScreen(
     )
     val cardImager = LocalPostCardImager.current
     val imager: (() -> Unit)? = cardImager?.let { open -> { storyImagerRequest(currentItem, slide, state, videoExport)?.let(open) } }
-    val keepRender = rememberRenderedKernelKeep()
     val actions = rememberStoryViewerActions(
-        keepRendered = { currentItem?.let { videoExport.renderWhole(onRendered = keepRender(RenderedKeepWork.Story(it), state.kernelProvenance)) } },
         imager = imager,
         state = state,
         currentItem = currentItem,

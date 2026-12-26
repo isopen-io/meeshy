@@ -31,6 +31,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import { matchesWhere, type MongoDoc, type WhereShape } from '../../../services/posts/__tests__/helpers/mongoWhereMatcher';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 const BROADCAST = {
   id: 'bc-6581',
@@ -115,7 +116,7 @@ describe('BroadcastSenderJob — le canal e-mail n’écrit jamais à une adress
     const prisma = makePrisma([HUMAIN, ...SEMES]);
     const { sent, service } = makeEmailService();
 
-    await new BroadcastSenderJob(prisma as never, service as never).execute('bc-6581');
+    await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, service as never).execute('bc-6581');
 
     expect(sent).toEqual(['zuymanto@gmail.com']);
   });
@@ -126,7 +127,7 @@ describe('BroadcastSenderJob — le canal e-mail n’écrit jamais à une adress
       const prisma = makePrisma(SEMES.filter((u) => u.email === email));
       const { sent, service } = makeEmailService();
 
-      await new BroadcastSenderJob(prisma as never, service as never).execute('bc-6581');
+      await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, service as never).execute('bc-6581');
 
       expect(sent).toEqual([]);
     },
@@ -138,7 +139,7 @@ describe('BroadcastSenderJob — le canal e-mail n’écrit jamais à une adress
     const prisma = makePrisma([HUMAIN, redirige, SEMES[2]]);
     const { sent, service } = makeEmailService();
 
-    await new BroadcastSenderJob(prisma as never, service as never).execute('bc-6581');
+    await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, service as never).execute('bc-6581');
 
     // `atabeth@meeshy.me` n'est plus une adresse de seed : elle redevient un
     // destinataire ordinaire. C'est la CONFIGURATION qui décide, pas une liste figée.
@@ -150,7 +151,7 @@ describe('BroadcastSenderJob — le canal e-mail n’écrit jamais à une adress
     const prisma = makePrisma([HUMAIN, majuscules]);
     const { sent, service } = makeEmailService();
 
-    await new BroadcastSenderJob(prisma as never, service as never).execute('bc-6581');
+    await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, service as never).execute('bc-6581');
 
     expect(sent).toEqual(['zuymanto@gmail.com']);
   });
@@ -160,7 +161,7 @@ describe('BroadcastSenderJob — le canal e-mail n’écrit jamais à une adress
     const prisma = makePrisma([jamaisVerifie]);
     const { sent, service } = makeEmailService();
 
-    await new BroadcastSenderJob(prisma as never, service as never).execute('bc-6581');
+    await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, service as never).execute('bc-6581');
 
     expect(sent).toEqual([]);
   });
