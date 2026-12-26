@@ -121,11 +121,20 @@ extension ConversationComposerState {
         kernelPieceIds.contains(attachmentId) ? [.atomic, .completeFileProtection] : .atomic
     }
 
-    /// Le dérivé d'une pièce du Kernel écrit par un autre (la vidéo rendue par
-    /// la scène) reçoit la même protection que sa copie.
-    func protectRetouchedFile(_ url: URL, of attachmentId: String) {
-        guard kernelPieceIds.contains(attachmentId) else { return }
-        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+    /// Où s'écrit la retouche d'une pièce : celle du Kernel reste dans le dossier de ses copies.
+    func retouchFolder(for attachmentId: String) -> URL {
+        guard kernelPieceIds.contains(attachmentId) else { return FileManager.default.temporaryDirectory }
+        return (try? KernelExitFile.home()) ?? KernelExitFile.folder
+    }
+
+    /// Le dérivé d'une pièce du Kernel écrit par un autre (la vidéo rendue par la scène, le son recoupé) reçoit la même
+    /// protection que sa copie, et la rejoint.
+    func adoptRetouchedFile(_ url: URL, of attachmentId: String) -> URL {
+        guard kernelPieceIds.contains(attachmentId) else { return url }
+        let files = FileManager.default
+        try? files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+        let adopted = retouchFolder(for: attachmentId).appendingPathComponent(url.lastPathComponent)
+        return (try? files.moveItem(at: url, to: adopted)) != nil ? adopted : url
     }
 }
 

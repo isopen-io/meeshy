@@ -33,6 +33,32 @@ final class KernelExitTests: XCTestCase {
         XCTAssertEqual(sourcesEntries(), before)
     }
 
+    /// #26581 — une copie qu'un arrêt de l'app a laissée part au lancement suivant, sans attendre une semaine ; celle du
+    /// lancement en cours reste.
+    func test_kernelExit_leftByAnEarlierLaunch_isGoneAtTheNextOne() throws {
+        let item = KernelPickedItem(data: Data("secret".utf8), name: "contrat.pdf", mimeType: "application/pdf")
+        let copy = try XCTUnwrap(ComposerFileImporter.importKernelExits([item]).copies.first)
+        let files = FileManager.default
+        let tmp = files.temporaryDirectory.appendingPathComponent("lancement-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: copy.tempURL)
+            try? FileManager.default.removeItem(at: tmp)
+        }
+        XCTAssertTrue(KernelExitFile.holds(copy.tempURL))
+        let exits = tmp.appendingPathComponent(KernelExitFile.folder.lastPathComponent, isDirectory: true)
+        let current = exits.appendingPathComponent(copy.tempURL.deletingLastPathComponent().lastPathComponent, isDirectory: true)
+        let earlier = exits.appendingPathComponent("lancement-precedent", isDirectory: true)
+        for folder in [current, earlier] {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("secret".utf8).write(to: folder.appendingPathComponent("contrat.pdf"))
+        }
+
+        TemporaryMediaSweeper.sweep(in: tmp)
+
+        XCTAssertFalse(files.fileExists(atPath: earlier.path))
+        XCTAssertTrue(files.fileExists(atPath: current.appendingPathComponent("contrat.pdf").path))
+    }
+
     /// #23823 — la vignette déchiffrée du manifeste voyage avec la copie : la zone d'envoi montre l'image.
     func test_kernelExit_carriesItsThumbnail_andItsArrival() throws {
         let thumbnail = Data([0xFF, 0xD8, 0xFF])

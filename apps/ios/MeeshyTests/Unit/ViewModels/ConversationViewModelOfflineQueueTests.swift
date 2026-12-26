@@ -735,6 +735,18 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func test_removeFailedMessage_erasesTheKernelCopy_evenWhenNothingHoldsItAnymore() async throws {
+        let fx = try await makeFixture(isOnline: true)
+        let copy = try KernelExitFile.home().appendingPathComponent("\(UUID().uuidString).jpg")
+        try Data([1, 2, 3]).write(to: copy)
+        addTeardownBlock { try? FileManager.default.removeItem(at: copy) }
+        _ = try await failedPiece("m_kernel_left", file: copy, fixture: fx)
+
+        fx.sut.removeFailedMessage(messageId: "m_kernel_left")
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+    }
+
     /// A `.failed` text-only message (no attachments) keeps the existing
     /// resend-in-place behaviour — `content` + `replyToId` are all
     /// `sendMessage` needs to recreate it faithfully, so no outbox reset

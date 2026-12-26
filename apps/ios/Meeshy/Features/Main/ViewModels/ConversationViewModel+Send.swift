@@ -437,8 +437,10 @@ extension ConversationViewModel {
     }
 
     func removeFailedMessage(messageId: String) {
-        startupDependencies.endToEndClear.pendingPieces.release(of: messages.first { $0.id == messageId }?.attachments ?? [])
+        let pieces = messages.first { $0.id == messageId }?.attachments ?? []
+        startupDependencies.endToEndClear.pendingPieces.release(of: pieces)
         collaborators.unsentPieces.forget(messageId)
+        KernelExitFile.erase(of: pieces)
         Task { [weak self] in
             guard let self else { return }
             let persistence = messagePersistence
