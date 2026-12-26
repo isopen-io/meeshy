@@ -234,8 +234,9 @@ final class AudioMediaViewRenderTests: XCTestCase {
         let user = MeeshyUser(id: "u1", username: "u1", displayName: "U1", systemLanguage: "es", deviceLocale: "xx")
         withCurrentUser(user) {
             let sut = AudioMediaView.makeForTest(
-                originalLanguage: "fr",
-                translatedAudios: [makeTranslatedAudio(lang: "es"), makeTranslatedAudio(lang: "de")]
+                // Ni l'original ni l'autre piste ne sont une langue de l'app : celle du simulateur ne décide rien.
+                originalLanguage: "sv",
+                translatedAudios: [makeTranslatedAudio(lang: "es"), makeTranslatedAudio(lang: "pl")]
             )
             XCTAssertEqual(sut.resolvedPreferredTranscriptionLanguage, "es")
         }

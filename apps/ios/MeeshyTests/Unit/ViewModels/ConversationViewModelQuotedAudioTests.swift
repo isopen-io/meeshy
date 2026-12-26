@@ -21,7 +21,8 @@ final class ConversationViewModelQuotedAudioTests: XCTestCase {
 
     // MARK: - Factories
 
-    private func makeSUT(systemLanguage: String? = "fr") -> (ConversationViewModel, MockAudioPlaybackEngine, ConversationAudioCoordinator) {
+    private func makeSUT(systemLanguage: String? = "fr", translates: Bool = true) -> (ConversationViewModel, MockAudioPlaybackEngine, ConversationAudioCoordinator) {
+        if translates { translateAutomatically() } else { TranslationDisplayStore.shared.reset() }
         let auth = MockAuthManager()
         auth.simulateLoggedIn(user: MeeshyUser(id: Self.userId, username: "bob", displayName: "Bob", systemLanguage: systemLanguage))
         let pool = try! DatabaseQueue()
@@ -38,7 +39,8 @@ final class ConversationViewModelQuotedAudioTests: XCTestCase {
             reactionService: MockReactionService(),
             reportService: MockReportService(),
             messageSocket: MockMessageSocket(),
-            dependencies: ConversationDependencies(persistence: MessagePersistenceActor(dbWriter: pool))
+            dependencies: ConversationDependencies(persistence: MessagePersistenceActor(dbWriter: pool),
+                                                   interfaceLanguages: PinnedInterfaceLanguage(systemLanguage))
         )
         vm.start()
         let engine = MockAudioPlaybackEngine()
@@ -104,6 +106,20 @@ final class ConversationViewModelQuotedAudioTests: XCTestCase {
         XCTAssertEqual(coordinator.activeContext?.attachmentId, "a1")
         XCTAssertEqual(coordinator.activeContext?.messageId, "m1")
         XCTAssertEqual(coordinator.queueCount, 1, "une citation ne met pas en file les vocaux qui suivent l'original")
+    }
+
+    /// Sans réglage, un vocal cité joue sa voix d'origine, même quand une piste traduite existe (#26310).
+    func test_toggleQuotedAudio_withoutAutomaticTranslation_playsTheOriginal() async {
+        let (vm, engine, _) = makeSUT(translates: false)
+        vm.messages = [makeVoiceMessage(id: "m1", attachment: makeVoice(id: "a1", fileUrl: "https://cdn/a1-en.m4a"))]
+        vm.messageTranslatedAudiosByAttachment["a1"] = [frenchTrack(for: "a1", url: "https://cdn/a1-fr.m4a")]
+        await Task.yield()
+        XCTAssertTrue(vm.toggleQuotedAudio(reference(to: "m1")))
+        XCTAssertEqual(engine.lastPlayedUrl, "https://cdn/a1-en.m4a")
+
+        let tracks = ReplyReference.QuotedAudioTracks(originalLanguage: "en", urlsByLanguage: ["fr": "https://cdn/far-fr.m4a"])
+        XCTAssertTrue(vm.toggleQuotedAudio(reference(to: "far", fileUrl: "https://cdn/far-en.m4a", tracks: tracks)))
+        XCTAssertEqual(engine.lastPlayedUrl, "https://cdn/far-en.m4a")
     }
 
     func test_toggleQuotedAudio_secondTouch_pausesInsteadOfRestarting() async {

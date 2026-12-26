@@ -88,6 +88,7 @@ function buildDefaultPrisma() {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findMany: jest.fn<any>().mockResolvedValue([]), // resolveConversationEntry — vide = primo-arrivant
+      count: jest.fn<any>().mockResolvedValue(0), // les invités présents par ce lien
       create: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: PART_ID, avatar: null, ...data })),
       update: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: PART_ID, avatar: null, ...data })),
     },
@@ -319,8 +320,9 @@ describe('POST /conversations/join/:linkId — maxUses (#4353, TDD : ce bloc tom
 
   it('409 LINK_EXHAUSTED quand `maxConcurrentUsers` est atteint — côté INSCRIT', async () => {
     (app as any).prisma.conversationShareLink.findFirst.mockResolvedValueOnce({
-      ...mockShareLink, maxConcurrentUsers: 5, currentConcurrentUsers: 5,
+      ...mockShareLink, maxConcurrentUsers: 5,
     });
+    (app as any).prisma.participant.count.mockResolvedValueOnce(5);
     const res = await postJoin(app);
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toBe('LINK_EXHAUSTED');

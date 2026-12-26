@@ -78,7 +78,7 @@ describe('USABLE_ACCOUNT_WHERE — le client Prisma généré accepte la loi par
       prisma.user.findFirst({ where: { id: ID, ...USABLE_ACCOUNT_WHERE }, select: { id: true } })],
     ['findUnique + clé unique ÉTENDUE (canMentionUser) — la forme la moins attestée', (prisma) =>
       prisma.user.findUnique({ where: { id: ID, ...USABLE_ACCOUNT_WHERE }, select: { id: true } })],
-    ['count sur une RELATION `user: { is: … }` (community-online-count)', (prisma) =>
+    ['count sur une RELATION `user: { is: … }`', (prisma) =>
       prisma.communityMember.count({ where: { communityId: ID, user: { is: USABLE_ACCOUNT_WHERE } } })],
     ['findMany + `role: { in }` (TEAM_COLLEAGUES_WHERE, _globalAdminUserIds)', (prisma) =>
       prisma.user.findMany({ where: { role: { in: ['MODERATOR'] }, ...USABLE_ACCOUNT_WHERE }, select: { id: true } })],

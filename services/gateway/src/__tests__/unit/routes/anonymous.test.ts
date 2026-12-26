@@ -147,9 +147,12 @@ describe('POST /anonymous/join/:linkId', () => {
   });
 
   it('returns 409 LINK_EXHAUSTED when max concurrent users reached', async () => {
-    (app as any).prisma.conversationShareLink.findFirst.mockResolvedValueOnce({ ...mockShareLink, maxConcurrentUsers: 10, currentConcurrentUsers: 10 });
+    (app as any).prisma.conversationShareLink.findFirst.mockResolvedValueOnce({ ...mockShareLink, maxConcurrentUsers: 10 });
+    (app as any).prisma.participant.count.mockResolvedValueOnce(10);
+    (app as any).prisma.participant.create.mockClear();
     const res = await app.inject({ method: 'POST', url: '/anonymous/join/' + LINK_ID, payload: { firstName: 'Bob', lastName: 'Smith', language: 'fr' } });
     expect(res.statusCode).toBe(409);
+    expect((app as any).prisma.participant.create).not.toHaveBeenCalled();
   });
 
   it('returns 403 when language not allowed', async () => {

@@ -129,7 +129,11 @@ final class KernelOpenPresenter {
     }
 
     /// Referme aussi ce que le Kernel a présenté : `host.dismiss` n'aurait fermé que l'écran du dessus.
-    func close() { host?.presentingViewController?.dismiss(animated: true) }
+    /// Déjà en train de partir, un second « Fermer » emporterait l'écran du dessous.
+    func close() {
+        guard let host, !host.isBeingDismissed else { return }
+        host.presentingViewController?.dismiss(animated: true)
+    }
 
     private static func topViewController() -> UIViewController? {
         var top = DeviceLayout.activeWindow?.rootViewController
@@ -144,6 +148,8 @@ final class KernelOpenPresenter {
 /// écran plus haut, il n'est pas parti.
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
     var onGone: (() -> Void)?
+
+    nonisolated deinit {}
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
