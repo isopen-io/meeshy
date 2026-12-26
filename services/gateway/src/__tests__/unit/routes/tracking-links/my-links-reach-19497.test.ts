@@ -319,7 +319,7 @@ const inLinkIds = (pipeline: unknown): string[] => {
   const ids: string[] = [];
   walk(pipeline, (node) => {
     const condition = node.trackingLinkId as Doc | undefined;
-    if (condition && '$in' in condition) {
+    if (condition && typeof condition === 'object' && '$in' in condition) {
       ids.push(...(condition.$in as Doc[]).map((entry) => String(entry.$oid)));
     }
   });
@@ -407,7 +407,7 @@ describe('GET /tracking-links/user/me — la portée des 7 jours (#19497)', () =
     expect(servedLinks(res).map((link) => link.id)).toEqual([LINK_A]);
     expect(trackingLinkFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: { createdBy: CALLER } }));
     expect(aggregateRaw).toHaveBeenCalledTimes(1);
-    const [{ pipeline }] = aggregateRaw.mock.calls as unknown as Array<[{ pipeline: Doc[] }]>;
+    const [[{ pipeline }]] = aggregateRaw.mock.calls as unknown as Array<[{ pipeline: Doc[] }]>;
     expect(inLinkIds(pipeline)).toEqual([LINK_A]);
   });
 
@@ -438,9 +438,9 @@ describe('GET /tracking-links/user/me — la portée des 7 jours (#19497)', () =
     expect(res.body).not.toContain('203.0.113.99');
     expect(res.body).not.toContain('secret fingerprint');
 
-    const [call] = aggregateRaw.mock.calls as unknown as Array<[{ pipeline: Doc[] }]>;
-    expect(dateToStringTimezones(call.pipeline)).toEqual(expect.arrayContaining(['UTC']));
-    expect(dateToStringTimezones(call.pipeline).every((zone) => zone === 'UTC')).toBe(true);
-    expect(clickedAtGteBounds(call.pipeline)).toContain(new Date(utcMidnight().getTime() - 6 * 86_400_000).toISOString());
+    const [[{ pipeline }]] = aggregateRaw.mock.calls as unknown as Array<[{ pipeline: Doc[] }]>;
+    expect(dateToStringTimezones(pipeline)).toEqual(expect.arrayContaining(['UTC']));
+    expect(dateToStringTimezones(pipeline).every((zone) => zone === 'UTC')).toBe(true);
+    expect(clickedAtGteBounds(pipeline)).toContain(new Date(utcMidnight().getTime() - 6 * 86_400_000).toISOString());
   });
 });
