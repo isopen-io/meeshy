@@ -257,6 +257,7 @@ public class OutboxDrainer(
             when (val sent = sendUnder(ticket, sender, row)) {
                 Attempt.Closed -> Step.Held
                 Attempt.Claimed -> Step.Claimed
+                Attempt.Dropped -> Step.Cancelled
                 is Attempt.Sent -> record(kind, row, sent.result)
             }
         } ?: Step.Claimed
@@ -337,17 +338,26 @@ public class OutboxDrainer(
      */
     private suspend fun sendUnder(ticket: AccountTicket?, sender: MutationSender, row: OutboxEntity): Attempt {
         val send: suspend () -> Attempt = {
-            outbox.reserve(row.cmid, now())
-                ?.let { reserved -> Attempt.Sent(withMutationId(row.cmid) { sender.send(reserved) }) } ?: Attempt.Claimed
+            outbox.reserve(row.cmid, now())?.let { reserved -> request(sender, reserved) } ?: Attempt.Claimed
         }
         val fence = fence
         if (fence == null || ticket == null) return send()
         return fence.guard(ticket, send)?.takeIf { fence.isCurrent(ticket) } ?: Attempt.Closed
     }
 
+    /** The request of a reserved row. An upload's stops with its row ([OutboxRepository.uploading], #26580). */
+    private suspend fun request(sender: MutationSender, row: OutboxEntity): Attempt {
+        val send: suspend () -> SendResult = { withMutationId(row.cmid) { sender.send(row) } }
+        val result = if (row.kindEnum == OutboxKind.UPLOAD_MEDIA) outbox.uploading(row.cmid, send) else send()
+        return result?.let(Attempt::Sent) ?: Attempt.Dropped
+    }
+
     private sealed interface Attempt {
         data class Sent(val result: SendResult) : Attempt
         data object Claimed : Attempt
+
+        /** The person removed the upload while it was leaving: its request stopped, nothing is owed (#26580). */
+        data object Dropped : Attempt
         data object Closed : Attempt
     }
 

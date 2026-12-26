@@ -203,7 +203,7 @@ class OutboxRepository @Inject constructor(
      */
     suspend fun stateOf(cmid: String): OutboxState? = outboxDao.find(cmid)?.stateEnum
 
-    private val liveSends: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val live = LiveSends()
 
     /**
      * #14697 — [pass] runs with [cmid] held LIVE in this process: a concurrent flush pass's [recoverInflight] leaves it alone,
@@ -213,14 +213,14 @@ class OutboxRepository @Inject constructor(
      * between, so a row found `INFLIGHT` under it is still the one [reserve] gave this pass. Whatever changed it meanwhile (a
      * cut, a new try, a removal) took that state away, and the failure of the old request no longer concerns it.
      */
-    suspend fun <T : Any> sendingLive(cmid: String, pass: suspend () -> T): T? {
-        if (!liveSends.add(cmid)) return null
-        try {
-            return pass()
-        } finally {
-            liveSends -= cmid
-        }
-    }
+    suspend fun <T : Any> sendingLive(cmid: String, pass: suspend () -> T): T? = live.hold(cmid, pass)
+
+    /**
+     * #26580 — [send] is the request of the upload [cmid]: removing its row ([discard], the bubble that waited for it) stops it, so
+     * a piece the person took back does not go on leaving. `null` when that happened, or when the row was gone already.
+     */
+    suspend fun <T : Any> uploading(cmid: String, send: suspend () -> T): T? =
+        live.request(cmid) { outboxDao.find(cmid)?.let { send() } }
 
     /**
      * #15677 — a pass sends [cmid] only once it RESERVED it ([OutboxDao.claimPending]): two overlapping passes that both read the
@@ -365,7 +365,7 @@ class OutboxRepository @Inject constructor(
      */
     suspend fun reclaimStaleInflight(staleAfterMs: Long = STALE_INFLIGHT_MS): Int {
         val at = now()
-        return outboxDao.reclaimStaleInflightExcept(liveSends.toList(), staleBefore = at - staleAfterMs, now = at)
+        return outboxDao.reclaimStaleInflightExcept(live.cmids, staleBefore = at - staleAfterMs, now = at)
     }
 
     /** Grave [payload] sur la ligne [cmid] : ce qu'une tentative a déjà acquis (pièces téléversées) survit au rejeu. */
@@ -466,7 +466,7 @@ class OutboxRepository @Inject constructor(
      * que plus aucune ligne n'attend. Une ligne déjà en vol n'est pas touchée (sa requête est partie). Les observateurs de
      * l'issue se terminent à vide : un envoi annulé n'en publiera jamais. La ligne optimiste de la bulle se retire côté
      * `MessageSendCoordinator.cancelPendingSend`. [onUploadDropped] reçoit chaque téléversement retiré, une fois la file à
-     * jour : ses octets, que la file ne connaît pas, partent tout de suite aussi (#26580).
+     * jour : ses octets, que la file ne connaît pas, partent tout de suite aussi, et sa requête en cours s'arrête (#26580).
      *
      * @return `true` quand une ligne a été retirée.
      */
@@ -503,6 +503,7 @@ class OutboxRepository @Inject constructor(
     }
 
     private suspend fun forgetUpload(cmid: String, onUploadDropped: suspend (String) -> Unit) {
+        live.cut(cmid)
         registry.end(cmid)
         onUploadDropped(cmid)
     }
@@ -610,10 +611,11 @@ class OutboxRepository @Inject constructor(
      * Removes a row outright — a user **discarding** a permanently-failed mutation
      * (e.g. an exhausted story publish they no longer want to retry). Unknown
      * `cmid`s are a no-op. Unlike [markSucceeded] this signals no outcome: it is a
-     * deliberate user removal, not a delivery.
+     * deliberate user removal, not a delivery. An upload leaving at that moment stops ([uploading]).
      */
     suspend fun discard(cmid: String) {
         outboxDao.deleteAll(listOf(cmid))
+        live.cut(cmid)
         registry.end(cmid)
     }
 
@@ -654,7 +656,7 @@ class OutboxRepository @Inject constructor(
      * Crash-safe recovery (ARCHITECTURE.md §5) — any orphaned `INFLIGHT` row becomes `PENDING`; a row a live pass of this
      * process is still sending ([sendingLive]) is not orphaned (#14697).
      */
-    suspend fun recoverInflight(): Int = outboxDao.resetInflightExcept(liveSends.toList(), now())
+    suspend fun recoverInflight(): Int = outboxDao.resetInflightExcept(live.cmids, now())
 
     /**
      * The account a write beginning NOW belongs to (#13555) — taken by a caller when the user ACTS, before any work that

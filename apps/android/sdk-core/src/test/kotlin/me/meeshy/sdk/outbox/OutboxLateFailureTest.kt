@@ -2,6 +2,10 @@ package me.meeshy.sdk.outbox
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.media.MediaOnlineOnly
 import org.junit.Test
@@ -107,5 +111,50 @@ class OutboxLateFailureTest {
 
         assertThat(sent).isEqualTo(1)
         assertThat(outbox.row("piece")).isNull()
+    }
+
+    /** [remove] retire la pièce pendant que sa requête dure encore ; rend ce que la requête est devenue et les pièces parties. */
+    private fun removedWhileSending(remove: suspend (OutboxRepository) -> Unit) = withOwnedOutbox { outbox, db ->
+        db.queueUpload()
+        db.outboxDao().upsert(outboxRow("next", OutboxKind.UPLOAD_MEDIA, OutboxLanes.MEDIA, updatedAt = 2_000L))
+        db.outboxDao().upsert(outboxRow("message", OutboxKind.SEND_MESSAGE, "message:c1", dependsOn = OutboxDependencyKey.encode(setOf("piece"))))
+        val started = CompletableDeferred<Unit>()
+        var wasCut = false
+        val settled = mutableListOf<String>()
+        val drainer = drainer(outbox, settled) { row ->
+            if (row.cmid == "next") return@drainer SendResult.SuccessWithId("a2")
+            started.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                wasCut = true
+            }
+        }
+
+        val report = coroutineScope {
+            val pass = async { drainer.drainLane(OutboxLanes.MEDIA) }
+            started.await()
+            remove(outbox)
+            pass.await()
+        }
+
+        assertThat(wasCut).isTrue()
+        assertThat(report).isEqualTo(DrainReport(delivered = 1, exhausted = 0, stoppedOnTransientFailure = false))
+        assertThat(outbox.row("piece")).isNull()
+        assertThat(settled).isEmpty()
+    }
+
+    @Test
+    fun `removing the failed bubble stops the request of its piece, and the pieces behind it leave`() =
+        removedWhileSending { it.clearSendMessageRow("message") }
+
+    @Test
+    fun `a piece taken off while it leaves stops leaving`() = removedWhileSending { it.discard("piece") }
+
+    @Test
+    fun `a piece removed before its request began never leaves`() = withOwnedOutbox { outbox, db ->
+        db.queueUpload()
+        outbox.discard("piece")
+        assertThat(outbox.uploading("piece") { "sent" }).isNull()
     }
 }
