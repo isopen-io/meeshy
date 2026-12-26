@@ -491,6 +491,8 @@
 		132C2FAEB995A0699188DCDA /* ComposerSceneFrise.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0CB3ECC1B129BCFF23CFC72 /* ComposerSceneFrise.swift */; };
 		133000844460D2EBF47297CC /* EphemeralExpiryTriageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F879754A50CD166AE15B0A0 /* EphemeralExpiryTriageTests.swift */; };
 		13316DA69F8F42C7F7065387 /* ConversationViewModelTranslationChoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BB0BCBB4A839B87AAB31695 /* ConversationViewModelTranslationChoiceTests.swift */; };
+		BD83DF67712EFBF6EE755103 /* ConversationThreadTranslationSettingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 742983554970B83CB3B565C8 /* ConversationThreadTranslationSettingTests.swift */; };
+		D851D4A4B9B711F614DA0583 /* ConversationTranslationVisitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BA7228FEFF01E10ADD1483F /* ConversationTranslationVisitTests.swift */; };
 		1338EFDB2CFDB33F958E2863 /* KernelSetupKindChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 351642F65F8D5BBAF5AB206A /* KernelSetupKindChoice.swift */; };
 		1341B85E66760AC0BC5E18EB /* ConversationViewModelElapsedEphemeralTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CE9E53137EBA19C12894E12 /* ConversationViewModelElapsedEphemeralTests.swift */; };
 		1346C5E7DEEACD885F6B02DA /* ComposerAttachmentChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F0984CFF4B29000A99389D /* ComposerAttachmentChip.swift */; };
@@ -5025,6 +5027,7 @@
 		D75719E834BD1744F0907548 /* ConversationPreviewWidthLawTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 109C54BEA7C77E9DFDE5EC0D /* ConversationPreviewWidthLawTests.swift */; };
 		D7585AD2FEBA0945A2D48280 /* RecorderStartOutcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8832E44FA7DED8612E61F64 /* RecorderStartOutcome.swift */; };
 		D77A8667042A80AEDA7D3FF1 /* ComposerMentionBandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CDFF21FA63812073394577B /* ComposerMentionBandTests.swift */; };
+		ED2B60FABFA14F2AB00C866C /* ComposerTranslationOfferBandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709B593FB30F5E4AA6BA56CE /* ComposerTranslationOfferBandTests.swift */; };
 		D77CF18B0789377454C75B0F /* CallKitProviderConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6269702117112A17792E3AED /* CallKitProviderConfiguration.swift */; };
 		D79B42E91E5629D3CFE171A6 /* PostGalleryLotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C77314CDB49BF581D5571F43 /* PostGalleryLotTests.swift */; };
 		D79EEB52400E7682372DD1CC /* ComposerLiveLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9890BCD27029BEA604B6FBE8 /* ComposerLiveLook.swift */; };
@@ -6770,6 +6773,7 @@
 		1CD5CDF4876147C8060ECA98 /* Router+StoryReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Router+StoryReply.swift"; sourceTree = "<group>"; };
 		1CDFE22B20B25AFA214916A9 /* OnboardingRecetteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingRecetteTests.swift; sourceTree = "<group>"; };
 		1CDFF21FA63812073394577B /* ComposerMentionBandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMentionBandTests.swift; sourceTree = "<group>"; };
+		709B593FB30F5E4AA6BA56CE /* ComposerTranslationOfferBandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerTranslationOfferBandTests.swift; sourceTree = "<group>"; };
 		1CE324619B1413AD76C47957 /* VoiceSetupSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSetupSheet.swift; sourceTree = "<group>"; };
 		1CFFAFA02143A5984FBBFEB1 /* CharacterCountLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CharacterCountLabel.swift; sourceTree = "<group>"; };
 		1D0480C0F488BE58EAA4DEC9 /* LentilleFocusElection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LentilleFocusElection.swift; sourceTree = "<group>"; };
@@ -7103,6 +7107,8 @@
 		2BA1FAF6F6856BC1C96B3DF6 /* ComposerSheetChoicesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSheetChoicesTests.swift; sourceTree = "<group>"; };
 		2BA62A933484CF8C894B2D18 /* ConversationLinkTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationLinkTargetTests.swift; sourceTree = "<group>"; };
 		2BB0BCBB4A839B87AAB31695 /* ConversationViewModelTranslationChoiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationViewModelTranslationChoiceTests.swift; sourceTree = "<group>"; };
+		742983554970B83CB3B565C8 /* ConversationThreadTranslationSettingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationThreadTranslationSettingTests.swift; sourceTree = "<group>"; };
+		1BA7228FEFF01E10ADD1483F /* ConversationTranslationVisitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationTranslationVisitTests.swift; sourceTree = "<group>"; };
 		2BB68444F0B6C1A4C5DBC8F2 /* MessageTranslationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageTranslationSheet.swift; sourceTree = "<group>"; };
 		2BC323139AF3FCC842D35A1C /* LocationPlaceNamer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationPlaceNamer.swift; sourceTree = "<group>"; };
 		2BD50062D2FD804C12B1CED5 /* ContentLinkCardProportionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentLinkCardProportionsTests.swift; sourceTree = "<group>"; };
@@ -14938,6 +14944,7 @@
 				4F98967B3855DCCFD1615200 /* ComposerToolRowSetsTests.swift */,
 				4E1553512CC704C72DC9BE9C /* ComposerTourbillonAndQuickEmojiSourceGuardTests.swift */,
 				F7507574DE20626720006CA2 /* ComposerTrailingRailTests.swift */,
+				709B593FB30F5E4AA6BA56CE /* ComposerTranslationOfferBandTests.swift */,
 				D95EC087ADDC5DCB3EB4CCCA /* ComposerTransparentAndConditionalSendSourceGuardTests.swift */,
 				86E603A2AAA70892036290AE /* ComposerTriggerOutlineTests.swift */,
 				1033997B3725132BF5A0D7DB /* ComposerTrimRuleTests.swift */,
@@ -18827,7 +18834,9 @@
 				184FF09F7295CBBCABD79C43 /* ConversationSocketHandlerTests+Attentes.swift */,
 				F174F570154E11BFBE0A5AF6 /* ConversationStateStoreDeadLoadingBooleansSourceGuardTests.swift */,
 				236500E5B411F7A5E463B928 /* ConversationThreadDecryptionTests.swift */,
+				742983554970B83CB3B565C8 /* ConversationThreadTranslationSettingTests.swift */,
 				22B651199C7242B13A7B4506 /* ConversationTranslationE2EEGuardTests.swift */,
+				1BA7228FEFF01E10ADD1483F /* ConversationTranslationVisitTests.swift */,
 				341A1FBDE63578267687BE63 /* ConversationViewModelAfterReadTests.swift */,
 				9720F3F208F2EB4B48D7062A /* ConversationViewModelAudioTests.swift */,
 				3E08FFF5F280686C26514B19 /* ConversationViewModelCacheTests.swift */,
@@ -24116,6 +24125,7 @@
 				BF92F5C608339845B72EEE55 /* ComposerMediaStripTests.swift in Sources */,
 				4C2CE874CAEEB21B2404D8FE /* ComposerMeeshySpaceActionTests.swift in Sources */,
 				D77A8667042A80AEDA7D3FF1 /* ComposerMentionBandTests.swift in Sources */,
+				ED2B60FABFA14F2AB00C866C /* ComposerTranslationOfferBandTests.swift in Sources */,
 				F932BD05D14EFEF22DEA7572 /* ComposerMentionControllerBoxTests.swift in Sources */,
 				C55E3FF4D94E8DC451F958F0 /* ComposerMentionStripContrastTests.swift in Sources */,
 				A0B7C96A0E0A20BA184E0863 /* ComposerMoodBarePublishTests.swift in Sources */,
@@ -24490,6 +24500,8 @@
 				2A684E993BDDBD191622FEA2 /* ConversationViewModelStickerTests.swift in Sources */,
 				B873ACD4F6F9C251D63FD448 /* ConversationViewModelTests.swift in Sources */,
 				13316DA69F8F42C7F7065387 /* ConversationViewModelTranslationChoiceTests.swift in Sources */,
+				BD83DF67712EFBF6EE755103 /* ConversationThreadTranslationSettingTests.swift in Sources */,
+				D851D4A4B9B711F614DA0583 /* ConversationTranslationVisitTests.swift in Sources */,
 				5BCF0C6D8D97A17F826AEFDA /* ConversationViewModelTranslationTests.swift in Sources */,
 				D6B7BAB4FF4AE3B507645F90 /* ConversationViewModelWriteRestrictionTests.swift in Sources */,
 				F59E6B038502C1DCB5603C22 /* ConversationViewReadingModeAffordanceTests.swift in Sources */,

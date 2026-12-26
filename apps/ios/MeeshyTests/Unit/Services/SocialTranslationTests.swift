@@ -23,6 +23,14 @@ final class SocialTranslationTests: XCTestCase {
         let socket: MockSocialSocket
         let center: TranslationRequestCenter
         let network: FakeNetworkMonitor
+        let displays: TranslationDisplayStore
+        let accounts: AccountWrites
+    }
+
+    @MainActor
+    private final class AccountWrites {
+        nonisolated deinit {}
+        var preferences = ApplicationPreferences()
     }
 
     private static func makeSUT(
@@ -33,10 +41,13 @@ final class SocialTranslationTests: XCTestCase {
         let center = TranslationRequestCenter.isolated(service: service, announcer: announcer)
         let socket = MockSocialSocket()
         let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
+        let displays = TranslationDisplayStore(suiteName: "meeshy.tests.social-translation.\(UUID().uuidString)")
+        let accounts = AccountWrites()
         let sut = SocialTranslation(
-            center: center, store: TranslationDisplayStore(suiteName: "meeshy.tests.social-translation.\(UUID().uuidString)"), socket: socket, reader: { signedIn ? reader : nil }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }, network: network
+            center: center, store: displays, socket: socket, reader: { signedIn ? reader : nil }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }, network: network,
+            settingWriter: TranslationSettingWriter(updateAccount: { $0(&accounts.preferences) }, sayRefused: {})
         )
-        return Setup(sut: sut, service: service, socket: socket, center: center, network: network)
+        return Setup(sut: sut, service: service, socket: socket, center: center, network: network, displays: displays, accounts: accounts)
     }
 
     func test_byDefault_theOriginalIsShown_evenWhenATranslationIsThere() {
@@ -160,6 +171,51 @@ final class SocialTranslationTests: XCTestCase {
 
         XCTAssertTrue(setup.center.ledger.requests(for: voice.target).isEmpty)
         XCTAssertEqual(setup.sut.text(of: voice), "original.m4a")
+    }
+
+    // MARK: - La rangée de réglage de la feuille (#26428)
+
+    func test_sheet_rulesTheAccount_andTheContentBehindFollows() async throws {
+        let setup = Self.makeSUT()
+        let content = Self.post(translations: ["fr": "Bonjour"])
+        setup.sut.appear(content)
+        XCTAssertEqual(setup.sut.sheetLaw(for: content, isOnline: true).setting, .account(isOn: false, language: "fr", writes: "translated"))
+
+        setup.displays.adoptAccount("translated")
+        try await waitUntil { setup.sut.text(of: content) == "Bonjour" }
+
+        XCTAssertEqual(setup.sut.sheetLaw(for: content, isOnline: true).setting, .account(isOn: true, language: "fr", writes: "original"))
+    }
+
+    func test_sheet_withoutAnAccount_hasNoSettingRow() {
+        let setup = Self.makeSUT(signedIn: false)
+        XCTAssertNil(setup.sut.sheetLaw(for: Self.post(), isOnline: true).setting)
+    }
+
+    func test_switchingTheRow_writesTheAccountChoice_withItsLanguage() {
+        let setup = Self.makeSUT()
+        setup.sut.change(.account(isOn: false, language: "fr", writes: "translated"), of: Self.post())
+        XCTAssertEqual(setup.accounts.preferences.translationDisplay, "translated")
+        XCTAssertEqual(setup.accounts.preferences.translationLanguage, "fr")
+
+        setup.sut.change(.account(isOn: true, language: "fr", writes: "original"), of: Self.post())
+        XCTAssertEqual(setup.accounts.preferences.translationDisplay, "original")
+    }
+
+    /// La voix d'un message, en plein écran : elle vit dans une conversation, et c'est elle que la rangée règle.
+    func test_voiceOfAMessage_isRuledByItsConversation() async throws {
+        let setup = Self.makeSUT()
+        let voice = TranslatableContent(
+            target: .init(kind: .attachment, id: "v1"), place: .message(conversationId: "c1", messageId: "m1"), kind: .voice,
+            text: "Hello", originalLanguage: "en", translations: ["fr": "Bonjour"]
+        )
+        setup.sut.appear(voice)
+        XCTAssertEqual(setup.sut.sheetLaw(for: voice, isOnline: true).setting, .conversation(isOn: false, writes: "translated"))
+
+        setup.displays.adoptConversations(["c1": "translated"])
+        try await waitUntil { setup.sut.displayedLanguage(of: voice) == "fr" }
+
+        XCTAssertEqual(setup.sut.sheetLaw(for: voice, isOnline: true).setting, .conversation(isOn: true, writes: "inherit"))
     }
 
     private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async throws {

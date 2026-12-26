@@ -206,6 +206,22 @@ final class PollComposeViewModelTests: XCTestCase {
         XCTAssertEqual(service.createCalls.first?.request.anonymous, false)
     }
 
+    /// Envoyer un sondage retire l'offre de tout traduire (#26427) : le fil l'apprend quand il est parti, jamais avant.
+    func test_send_tellsTheThread_onlyOnceThePollHasLeft() async {
+        for (result, expected) in [(Result<PollCreation, Error>.success(makeCreation()), 1), (.failure(rejection(.e2eeUnsupported)), 0)] {
+            var told = 0
+            let sut = PollComposeViewModel(
+                conversationId: "conversation-1", originalLanguage: "fr", service: makeService(result), mayCreate: { true },
+                onSent: { told += 1 })
+            sut.question = "Où dîner ?"
+            fill(sut, with: ["Pizza", "Sushi"])
+
+            _ = await sut.send()
+
+            XCTAssertEqual(told, expected)
+        }
+    }
+
     func test_send_invalidDraft_neverReachesTheService() async {
         let service = makeService()
         let sut = makeSUT(service: service, question: "Où dîner ?", options: ["Pizza"])

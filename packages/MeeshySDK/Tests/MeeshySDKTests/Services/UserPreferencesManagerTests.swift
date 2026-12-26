@@ -554,6 +554,51 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertTrue(Set(body.keys).isDisjoint(with: refused), "clés refusées dans le corps : \(Set(body.keys).intersection(refused).sorted())")
     }
 
+    // MARK: - Un réglage refusé revient à ce que la passerelle sert (#26428)
+
+    /// Le corps mis en file pour `application`, et l'identifiant sous lequel son issue se dira.
+    private func queuedApplicationMutation(in pool: DatabaseQueue) async throws -> String {
+        let records = try await pool.read { db in try OutboxRecord.fetchAll(db) }
+        let payloads = try records.map { try JSONDecoder().decode(UpdateSettingsPayload.self, from: $0.payload) }
+        return try XCTUnwrap(payloads.last { $0.category == PreferenceCategory.application.rawValue }).clientMutationId
+    }
+
+    private func chooseAutomaticTranslation(serving mock: MockPreferenceService) async throws -> String {
+        let pool = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: pool)
+        await OfflineQueue.shared.configure(pool: pool)
+        await OfflineQueue.shared.clearAll()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        manager.updateApplication { $0.translationDisplay = "translated" }
+        await manager.resumeOrphanedPendingSyncs([.application])
+        return try await queuedApplicationMutation(in: pool)
+    }
+
+    func test_sync_refusedForGood_returnsToWhatTheGatewayServes() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        XCTAssertEqual(manager.application.translationDisplay, "translated")
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        for _ in 0..<200 where manager.application.translationDisplay != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+
+        XCTAssertNil(manager.application.translationDisplay)
+    }
+
+    func test_sync_refusedForGood_keepsANewerChoice() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        manager.updateApplication { $0.translationDisplay = "original" }
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(manager.application.translationDisplay, "original")
+    }
+
     // MARK: - namesUserLevelCategory (scope de la diffusion — décision pure)
     //
     // `user:preferences-updated` est une UNION de trois scopes sur un seul nom
