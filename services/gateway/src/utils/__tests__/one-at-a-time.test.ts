@@ -45,6 +45,18 @@ describe('oneAtATime', () => {
     );
   });
 
+  it('une passe bloquée se redit une fois par heure, pas à chaque battement', async () => {
+    const { logger, pass } = setup(() => new Promise<void>(() => undefined));
+
+    pass();
+    for (let minute = 0; minute < 180; minute += 1) {
+      await jest.advanceTimersByTimeAsync(HOUR_MS / 60);
+      pass();
+    }
+
+    expect(logger.error.mock.calls.map(([message]) => message.match(/for (\d+) min/)?.[1])).toEqual(['60', '120', '180']);
+  });
+
   it('une passe en échec rend la place', async () => {
     const run = jest.fn(() => Promise.reject(new Error('base indisponible')));
     const { logger, pass } = setup(run);
