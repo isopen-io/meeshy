@@ -13,6 +13,7 @@ extension KernelBackgroundKeep {
     }
 
     /// `true` : rien à montrer, le lot part sans code, part déjà, ou n'est pas au compte de l'app. `false` : le pavé doit s'ouvrir.
+    /// Une pièce que le code garde encore ne repart pas sans lui.
     func takes(_ batch: KernelKeepBatch) async -> Bool {
         guard owner() == batch.owner else { return refuse(batch) }
         guard !isUnderWay(batch) else { return true }
@@ -20,10 +21,10 @@ extension KernelBackgroundKeep {
         guard owner() == batch.owner else { return refuse(batch) }
         guard !isUnderWay(batch) else { return true }
         guard case .deposit(let pin) = decision, let asking = batch.owner else { return false }
-        let underWay = piecesUnderWay
+        let underWay = piecesUnderWay.union(piecesUnderCode(for: asking))
         var fresh = batch
         fresh.items.removeAll { $0.piece.map(underWay.contains) ?? false }
-        deposit(fresh, under: pin, for: asking)
+        if fresh.message != nil || !fresh.items.isEmpty { deposit(fresh, under: pin, for: asking) }
         announcer.adding()
         return true
     }

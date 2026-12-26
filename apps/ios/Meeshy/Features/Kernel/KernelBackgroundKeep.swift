@@ -35,10 +35,10 @@ final class KernelBackgroundKeep {
     private struct Run {
         let model: KernelVaultModel
         let owner: String?
+        var items: [KernelIncoming] = []
         var task: Task<Void, Never>?
         var silenced = false
         var parcel: KernelKeptParcel?
-        var shares: Set<String> = []
     }
 
     /// Ce qui attend un nouvel essai, message ou médias : tenu par le toast seul, vidé dès que le Kernel ou le compte se ferme.
@@ -138,9 +138,14 @@ final class KernelBackgroundKeep {
     /// Une garde tient-elle ce partage, en vol ou prête à être reprise ? Sa fiche ne se sert alors pas une seconde fois.
     func holds(share shareId: String) -> Bool {
         let resumable = [waiting].compactMap { $0 } + Array(doubts.values)
-        return runs.values.contains { $0.shares.contains(shareId) }
+        return runs.values.contains { $0.items.shares.contains(shareId) }
             || depositRuns.values.contains { $0.batch.shares.contains(shareId) }
             || resumable.contains { $0.items.shares.contains(shareId) }
+    }
+
+    /// Les pièces que ce compte garde encore, sous le code qu'il a donné.
+    func piecesUnderCode(for account: String) -> Set<String> {
+        Set(runs.values.filter { $0.owner == account && !$0.silenced }.flatMap { $0.items.compactMap(\.piece) })
     }
 
     /// Garde `items` à partir de `kept` sous `model`, déjà ouvert. Rend la tâche, que les témoins attendent.
@@ -152,7 +157,7 @@ final class KernelBackgroundKeep {
         items.forEach { doubts[$0.id.uuidString] = nil }
         model.narrowKeys(to: Set(items.map(\.category)))
         model.lastError = nil
-        runs[key] = Run(model: model, owner: owner(), shares: items.shares)
+        runs[key] = Run(model: model, owner: owner(), items: items)
         let task = Task { [weak self] in
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
