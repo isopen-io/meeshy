@@ -48,6 +48,8 @@ actor FakeKeptGateway: KernelKeptServiceProviding {
     }
     func serve(_ change: @escaping @Sendable (KernelKeptRow) -> KernelKeptRow) { served = change }
     func forgetDownloads() { downloads = [] }
+    /// Les fichiers partent, les lignes restent servies.
+    func dropParts() { parts = [:] }
 
     func status() async throws -> KernelStatus {
         statusReads += 1

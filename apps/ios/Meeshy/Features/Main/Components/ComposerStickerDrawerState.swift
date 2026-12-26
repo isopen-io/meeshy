@@ -110,6 +110,8 @@ struct ComposerDrawerSelection: Equatable {
     var searchesEverywhere: Set<ComposerDrawerTab> = []
     /// Ce que les pages ont dit d'elles-mêmes : `false`, rien à y chercher.
     var searchable: [ComposerDrawerTab: Bool] = [:]
+    /// Les onglets dont la page montre en ce moment son propre envoi : le panneau efface le sien.
+    var selfSending: Set<ComposerDrawerTab> = []
     /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.
     var emojiFilter: ComposerEmojiShelf.Filter?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
@@ -118,6 +120,13 @@ struct ComposerDrawerSelection: Equatable {
     /// Ce que le panneau sait du Kernel et de mes scènes, lu à son ouverture (`ComposerCapabilityWatch`, #23181, #22601).
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
     var mediaLibraryVerdict: GatewayCapabilityVerdict = .unknown
+
+    mutating func page(_ tab: ComposerDrawerTab, sendsItself sends: Bool) {
+        guard sends != selfSending.contains(tab) else { return }
+        if sends { selfSending.insert(tab) } else { selfSending.remove(tab) }
+    }
+
+    func sendsItself(_ page: ComposerDrawerTab?) -> Bool { page.map(selfSending.contains) ?? false }
 
     mutating func clearSearch(_ tab: ComposerDrawerTab) {
         searches[tab] = nil
