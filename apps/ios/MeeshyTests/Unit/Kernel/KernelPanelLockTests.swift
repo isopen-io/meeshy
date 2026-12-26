@@ -366,11 +366,13 @@ final class KernelPanelLockTests: XCTestCase {
         return (model, service)
     }
 
-    static func grant(exportKey: Data, masterKey: SymmetricKey, ownCode: Set<KernelCategory>, target: String) throws -> KernelSessionGrant {
+    /// `folderKey` : la clé du dossier que `target` ouvre, pour y sceller des lignes.
+    static func grant(exportKey: Data, masterKey: SymmetricKey, ownCode: Set<KernelCategory>, target: String,
+                      folderKey: SymmetricKey = KernelCrypto.randomKey()) throws -> KernelSessionGrant {
         let wrappedMk = try KernelCrypto.wrapMasterKey(masterKey, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
         let categories = try KernelCategory.allCases.compactMap { category -> String? in
-            let ck = KernelCrypto.randomKey()
             if target == "VAULT" {
+                let ck = KernelCrypto.randomKey()
                 guard !ownCode.contains(category) else {
                     return "{\"category\":\"\(category.rawValue)\",\"mode\":\"OWN_CODE\",\"wrappedKey\":null}"
                 }
@@ -379,7 +381,7 @@ final class KernelPanelLockTests: XCTestCase {
             }
             guard category.rawValue == target else { return nil }
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: masterKey, categoryExportKey: exportKey, category: category.rawValue)
-            let wrapped = try KernelCrypto.wrapCategoryKey(ck, with: wrapping, category: category.rawValue)
+            let wrapped = try KernelCrypto.wrapCategoryKey(folderKey, with: wrapping, category: category.rawValue)
             return "{\"category\":\"\(category.rawValue)\",\"mode\":\"OWN_CODE\",\"wrappedKey\":\"\(wrapped)\"}"
         }
         let masterKeyField = target == "VAULT" ? ",\"wrappedMasterKey\":\"\(wrappedMk)\"" : ""

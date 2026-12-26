@@ -68,6 +68,7 @@ class KernelBackgroundKeepTest {
     fun `a keep of several items reads each folder and the state once, at the end`() = runBlocking {
         val gateway = KeepGateway()
         val parts = KeepParts(gateway, appScope)
+        until { gateway.reads.isNotEmpty() }
         val vault = openVault(gateway)
         gateway.reads.clear()
 

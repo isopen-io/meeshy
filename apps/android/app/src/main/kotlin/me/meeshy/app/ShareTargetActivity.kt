@@ -125,21 +125,21 @@ class ShareTargetActivity : ComponentActivity() {
             onOpenConversation = ::openConversation,
             onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
             onSendAttempted = intake::onSendAttempted,
-            onKeepInKernel = ::keepInKernel
+            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> keepInKernel(text, items, ready.pieces) }
                 .takeIf { kernelOffered && ready.guestRefusals.isEmpty() },
         )
     }
 
     /** La garde ne part pas — une autre se prépare, ou le Kernel vient de se fermer : la feuille reste, et le dit. */
-    private fun keepInKernel(text: String?, items: List<MediaUploadItem>) {
-        intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items), text)
+    private fun keepInKernel(text: String?, items: List<MediaUploadItem>, pieces: Map<MediaUploadItem, String>) {
+        intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items, pieces), text)
         if (intake.keptInKernel) return
         val reason = if (kernelKeep.isPreparing.value) KernelR.string.kernel_keep_preparing else KernelR.string.kernel_error_unavailable
         Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
     }
 
-    private fun sharedFiles(items: List<MediaUploadItem>): List<KernelSharedFile> = items.map { item ->
-        KernelSharedFile(item.fileName, item.mimeType, item.sizeBytes) { item.source.open(0L) }
+    private fun sharedFiles(items: List<MediaUploadItem>, pieces: Map<MediaUploadItem, String>): List<KernelSharedFile> = items.map { item ->
+        KernelSharedFile(item.fileName, item.mimeType, item.sizeBytes, pieces[item]) { item.source.open(0L) }
     }
 
     /** La feuille se ferme ; les copies partent avec le partage ([ShareIntakeViewModel.onCleared]) ou après l'envoi. */

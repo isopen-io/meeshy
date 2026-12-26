@@ -18,7 +18,8 @@ import org.junit.Test
 /**
  * LA BANDE TÉMOIN DU MODE CODE (#25158, § 9.3) : ce que l'appareil demandait à la passerelle pour un ajout AVANT qu'on
  * puisse ajouter sans code, enregistré sur le parcours d'alors. Le réglage « Demander le code à chaque ajout » doit la
- * rejouer à la requête près. Ces listes ne se remettent pas à jour pour faire passer un lot.
+ * rejouer à la requête près. Ces listes ne se remettent pas à jour pour faire passer un lot. Un seul ordre a changé
+ * depuis, dans les deux modes : l'état se lit avant chaque code, et plus après (#26547).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class KernelCodeModeTapeTest {
@@ -149,14 +150,14 @@ class KernelCodeModeTapeTest {
         const val LOCK = "POST me/kernel/lock session {}"
         val OPENING = listOf(
             STATUS,
+            STATUS,
             "POST me/kernel/unlock/start {target,startLoginRequest}",
             "POST me/kernel/unlock/finish {loginId,finishLoginRequest}",
-            STATUS,
         )
         val OPENING_FOLDER = listOf(
+            STATUS,
             "POST me/kernel/unlock/start session {target,startLoginRequest}",
             "POST me/kernel/unlock/finish session {loginId,finishLoginRequest}",
-            STATUS,
         )
 
         fun part(id: String) = "PUT me/kernel/items/$id/parts/0 session <octets>"
