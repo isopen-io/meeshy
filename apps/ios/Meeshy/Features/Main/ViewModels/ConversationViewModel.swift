@@ -792,7 +792,7 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         let languages = ReaderPrism.displayed(
             readerLanguages: preferredLanguages, kind: .message,
             settings: translationDisplays.settings(for: conversationId),
-            interfaceLanguage: AppGroupInterfaceLanguageStore().publishedCode)
+            interfaceLanguage: startupDependencies.interfaceLanguages.publishedCode)
         if _cachedDisplayedLanguages != languages {
             _cachedDisplayedLanguages = languages
             translationResolutionCache.removeAll()

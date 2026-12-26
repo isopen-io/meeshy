@@ -374,13 +374,11 @@ Une republication recrée `createdAt`, donc rien ne se perd de ce côté. Le seu
 
 ## social-8 · « Qui m'a bloqué ? » balaie toute la table User à chaque fil et chaque présence : l'index prévu pour cette question n'est jamais utilisé.
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (ad390703fd9) · **Issue** : #26459
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (04c286a2f1c) · **Issue** : #26459
 
 **Où** : `src/utils/blocking.ts:153`, `../../packages/shared/prisma/schema.prisma:685`, `src/socketio/separatedRooms.ts:272`, `src/services/calls/callHistoryList.ts:47`, `src/services/notifications/contact-joined.ts:237`, `src/services/notifications/contact-recently-active.ts:149`, `src/routes/directory/people.ts:198`, `src/routes/users/preferences.ts:691`
 
-**Vérifié dans le code** : services/gateway/src/utils/blocking.ts:153-184 : findBlockerIds passe par findRaw, donc par l'index, et getBlockRelatedUserIds s'en sert (même correctif rejoué dans bf27ac699c7).
-
-**Ce qui reste** : services/gateway/src/socketio/separatedRooms.ts:272 pose encore la même question avec hasSome, forme qui ne se sert pas de l'index (réponse gardée 5 s en cache).
+**Vérifié dans le code** : Une diffusion ne lit plus que les comptes qui ont bloqué ses auteurs : 307 comptes lus avant, 4 après.
 
 ### Preuve
 

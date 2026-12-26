@@ -3,6 +3,7 @@ import CryptoKit
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Meeshy
 
@@ -157,6 +158,264 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertFalse(model.isReadable(.image))
         XCTAssertTrue(seen.allSatisfy { !$0.isAccepted })
         XCTAssertEqual(model.door, .closed)
+    }
+
+    // MARK: - La vibration du code (#25157)
+
+    /// Rien ne vibre tant que la réponse n'est pas là ; l'impact doux accompagne la porte qui s'entrouvre.
+    func test_codeHaptic_accepted_playsOnceWithTheDoor_neverBeforeTheAnswer() async throws {
+        let (model, service) = try locked()
+        await service.holdUnlockFinish()
+        await service.hold(.items)
+        let tape = HapticTape()
+        let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {}), tape: tape)
+        defer { screen.dismount() }
+
+        try await enter("284917", on: screen)
+        await service.untilUnlockFinishWaits()
+        XCTAssertEqual(tape.played, [], "le code est parti, personne n'a répondu")
+
+        await service.releaseUnlockFinish()
+        await service.untilWaiting(at: .items)
+        XCTAssertEqual(tape.played, [.soft])
+
+        await service.release(.items)
+        try await until("l'ouverture finie") { !model.isWorking }
+        XCTAssertEqual(tape.played, [.soft], "un seul impact pour un code accepté")
+    }
+
+    func test_codeHaptic_refused_playsTheFailureAlone() async throws {
+        let (model, service) = try locked()
+        await service.rejectNextUnlock(with: try Self.failure())
+        let tape = HapticTape()
+        let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {}), tape: tape)
+        defer { screen.dismount() }
+
+        try await enter("284917", on: screen)
+        try await until("le refus") { !tape.played.isEmpty }
+
+        XCTAssertEqual(tape.played, [.error])
+    }
+
+    func test_codeHaptic_ofANewCode_playsForEachAcceptedCode_andTheFailureForARefusedOne() async throws {
+        let tape = HapticTape()
+        let screen = codeScreen(KernelNewCodeSheet(title: "Nouveau code") { _, _ in
+            tape.playedWhenSaving = tape.played
+            return true
+        }, tape: tape)
+        defer { screen.dismount() }
+
+        try await enter("123456", on: screen)
+        try await until("le refus") { tape.played == [.error] }
+        try await enter("284917", on: screen)
+        try await until("le premier code") { tape.played == [.error, .soft] }
+        try await enter("284917", on: screen)
+        try await until("le code posé") { tape.played == [.error, .soft, .soft] }
+
+        XCTAssertEqual(tape.playedWhenSaving, [.error, .soft], "le code confirmé ne vibre qu'une fois posé")
+    }
+
+    /// La création : un code trivial et une confirmation qui diffère vibrent l'échec, les bons vibrent doucement.
+    func test_codeHaptic_ofTheSetup_followsEachAnswer() async throws {
+        let (model, _) = try locked()
+        model.setupFlow.start()
+        model.setupFlow.chooseKind(.digits)
+        model.setupFlow.continueFromKind()
+        let tape = HapticTape()
+        let screen = codeScreen(KernelSetupView(model: model, onClose: {}), tape: tape)
+        defer { screen.dismount() }
+
+        for (code, answers) in [("123456", [.error]), ("284917", [.error, .soft]), ("284916", [.error, .soft, .error]),
+                                ("284917", [.error, .soft, .error, .soft])] as [(String, [HapticSignature.Intent])] {
+            try await enter(code, on: screen)
+            try await until("la réponse à \(code)") { tape.played == answers }
+            // Le pavé quitté s'efface : une touche ne se prend pas chez lui.
+            try await Task.sleep(for: .milliseconds(600))
+        }
+        XCTAssertEqual(model.setupFlow.step, .consent)
+    }
+
+    /// Le code à lettres, que la création propose d'abord, répond de la même façon.
+    func test_codeHaptic_ofTheSetup_withLetters_followsEachAnswer() async throws {
+        let (model, _) = try locked()
+        model.setupFlow.start()
+        model.setupFlow.continueFromKind()
+        model.setupFlow.draft = "tulipe-4-lune"
+        let tape = HapticTape()
+        let screen = codeScreen(KernelSetupView(model: model, onClose: {}), tape: tape)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.activate(labeled: KernelSetupCopy.continueLabel))
+        try await until("le code accepté") { tape.played == [.soft] }
+        for (typed, answers) in [("tulipe-5-lune", [.soft, .error]),
+                                 ("tulipe-4-lune", [.soft, .error, .soft])] as [(String, [HapticSignature.Intent])] {
+            // L'étape quittée s'efface : on n'écrit pas dans son champ.
+            try await Task.sleep(for: .milliseconds(600))
+            let field = try XCTUnwrap(KernelEraseTests.fields(in: screen.root.window ?? screen.root).last)
+            field.becomeFirstResponder()
+            field.insertText(typed)
+            field.resignFirstResponder()
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertTrue(screen.activate(labeled: KernelSetupCopy.continueLabel))
+            try await until("la réponse à \(typed)") { tape.played == answers }
+        }
+        XCTAssertEqual(model.setupFlow.step, .consent)
+    }
+
+    @MainActor
+    private final class HapticTape {
+        nonisolated deinit {}
+        var played: [HapticSignature.Intent] = []
+        var playedWhenSaving: [HapticSignature.Intent] = []
+    }
+
+    private func codeScreen(_ content: some View, tape: HapticTape) -> RenderedScreen {
+        RenderedScreen(content.environment(\.scenePhase, .active).environment(\.kernelCodeHaptic) { tape.played.append($0) })
+    }
+
+    private func enter(_ code: String, on screen: RenderedScreen) async throws {
+        for key in code {
+            XCTAssertTrue(screen.activate(labeled: String(key)), "la touche \(key) ne répond pas")
+            try await Task.sleep(for: .milliseconds(60))
+        }
+    }
+
+    private func until(_ what: String, _ condition: () -> Bool) async throws {
+        for _ in 0..<250 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(condition(), what)
+    }
+
+    // MARK: - Le mouvement (#26080)
+
+    /// Un code faux sur le vrai écran : le coffre bouge et revient à sa place ; animations réduites, il ne bouge pas.
+    func test_wrongCode_theVaultShakes_unlessMotionIsReduced() async throws {
+        for reduced in [false, true] {
+            let (model, service) = try locked()
+            await service.rejectNextUnlock(with: try Self.failure())
+            let tape = HapticTape()
+            let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
+                .environment(\.meeshyForceReduceMotion, reduced), tape: tape)
+            defer { screen.dismount() }
+            try await Task.sleep(for: .milliseconds(300))
+            let vault = try XCTUnwrap(screen.frame(labeled: KernelVaultDoor.closed.spoken)).insetBy(dx: -12, dy: 0)
+            let rest = try pixels(screen, in: vault)
+
+            try await enter("284917", on: screen)
+            let frames = try await film(screen, in: vault, count: 90)
+
+            XCTAssertEqual(tape.played, [.error], "le refus est arrivé pendant le film")
+            XCTAssertEqual(frames.contains { Self.differs($0, rest) }, !reduced)
+            XCTAssertFalse(Self.differs(try pixels(screen, in: vault), rest), "le coffre revient à sa place")
+        }
+    }
+
+    /// Animations réduites : le coffre ouvert paraît en fondu, sans que la porte pivote. Une porte qui pivote passe
+    /// au-dessus du coffre, là où ni le coffre fermé ni le coffre ouvert ne dessinent rien.
+    func test_accepted_underReducedMotion_theOpenVaultFadesIn_withoutSwinging() async throws {
+        let air = CGRect(x: 0, y: 0, width: 260, height: 68), whole = CGRect(x: 0, y: 0, width: 260, height: 260)
+        for reduced in [false, true] {
+            let bench = DoorBench()
+            let screen = RenderedScreen(BenchedDoor(bench: bench).environment(\.meeshyForceReduceMotion, reduced), size: whole.size, hostSafeArea: false)
+            defer { screen.dismount() }
+            try await Task.sleep(for: .milliseconds(300))
+            let closed = try (whole: pixels(screen, in: whole), air: pixels(screen, in: air))
+            var passing = 0, swings = 0
+            for _ in 0..<3 {
+                bench.door = .opening(1)
+                let frames = try await film(screen, in: whole, count: 40)
+                let open = try (whole: pixels(screen, in: whole), air: pixels(screen, in: air))
+                passing += frames.filter { Self.differs($0, closed.whole) && Self.differs($0, open.whole) }.count
+                // `air` est le haut de l'image : ses lignes sont les premières.
+                swings += frames.filter { Self.darkens($0, beyond: closed.air, and: open.air) }.count
+                bench.door = .closed
+                _ = try await film(screen, in: air, count: 40)
+            }
+            XCTAssertGreaterThan(passing, 0, "réduites \(reduced) : l'ouverture se voit passer")
+            XCTAssertEqual(swings > 0, !reduced, "réduites \(reduced)")
+        }
+    }
+
+    /// #26081 — le coffre ouvert porte une pastille par sorte gardée, dans sa couleur ; un coffre vide n'en montre aucune.
+    func test_vaultArt_showsWhatIsKept_onlyWhenServed_andNeverEmpty() throws {
+        for (served, filled) in [(true, 4), (false, 4), (true, 0)] {
+            // Un coffre vide ne dessine aucun symbole : sans ce nom, l'arbre rendu serait muet.
+            let screen = RenderedScreen(KernelVaultArt(side: 200, filled: filled, isClosed: false).environment(\.kernelHoldsKept, served)
+                .frame(width: 400, height: 400).background(Color.white)
+                .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: "coffre")),
+                size: CGSize(width: 400, height: 400), hostSafeArea: false)
+            defer { screen.dismount() }
+            // `pixels` lit ce qui est déjà peint : on laisse passer un premier rendu.
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            for folder in KernelKeptShelf.Folder.allCases {
+                let place = KernelKeptDisc.offset(folder, side: 200)
+                let image = try pixels(screen, in: CGRect(x: 200 + place.width - 30, y: 170, width: 60, height: 60))
+                XCTAssertEqual(Self.count(of: KernelKeptLabel.tint(folder), in: image) > 60, served && filled > 0, "\(folder) \(served) \(filled)")
+            }
+        }
+    }
+
+    private static func count(of color: Color, in image: [UInt8]) -> Int {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let wanted = [red, green, blue].map { Int(($0 * 255).rounded()) }
+        return stride(from: 0, to: image.count, by: 4).count { start in
+            (0..<3).allSatisfy { abs(Int(image[start + $0]) - wanted[$0]) <= tolerance }
+        }
+    }
+
+    @MainActor
+    private final class DoorBench: ObservableObject {
+        nonisolated deinit {}
+        @Published var door = KernelVaultDoor.closed
+    }
+
+    private struct BenchedDoor: View {
+        @ObservedObject var bench: DoorBench
+
+        var body: some View {
+            KernelVaultDoorView(door: bench.door, side: 120).frame(width: 260, height: 260).background(Color.white)
+        }
+    }
+
+    private func film(_ screen: RenderedScreen, in area: CGRect, count: Int) async throws -> [[UInt8]] {
+        var frames: [[UInt8]] = []
+        for _ in 0..<count {
+            frames.append(try pixels(screen, in: area))
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return frames
+    }
+
+    /// Ce que l'écran montre à cet instant, animation en cours comprise.
+    private func pixels(_ screen: RenderedScreen, in area: CGRect) throws -> [UInt8] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let view = screen.root
+        let image = UIGraphicsImageRenderer(bounds: area.integral, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let source = try XCTUnwrap(image.cgImage)
+        let (width, height) = (source.width, source.height)
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        let isDrawn = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return try XCTUnwrap(isDrawn ? buffer : nil)
+    }
+
+    private static let tolerance = 16
+
+    private static func differs(_ image: [UInt8], _ other: [UInt8]) -> Bool {
+        guard image != other else { return false }
+        return image.count != other.count || image.indices.contains { abs(Int(image[$0]) - Int(other[$0])) > tolerance }
+    }
+
+    /// Un point plus sombre que dans les deux états.
+    private static func darkens(_ image: [UInt8], beyond one: [UInt8], and other: [UInt8]) -> Bool {
+        zip(one, other).enumerated().contains { index, ends in Int(image[index]) + tolerance < Int(min(ends.0, ends.1)) }
     }
 
     // MARK: - La place

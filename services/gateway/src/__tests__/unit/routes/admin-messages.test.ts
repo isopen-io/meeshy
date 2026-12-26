@@ -24,6 +24,7 @@ jest.mock('../../../validation/admin-schemas.js', () => ({
 // ---------------------------------------------------------------------------
 
 import { messagesRoutes } from '../../../routes/admin/messages';
+import { answeringRankings } from '../../helpers/ranked-rows';
 
 // ---------------------------------------------------------------------------
 // Shared constants
@@ -73,7 +74,8 @@ async function buildApp(role = 'ADMIN', prismaOverrides: any = {}): Promise<Fast
       registeredUser: { id: USER_ID, role },
     };
   });
-  app.decorate('prisma', makePrisma(prismaOverrides) as any);
+  const prisma = makePrisma(prismaOverrides);
+  app.decorate('prisma', { ...prisma, message: { ...prisma.message, aggregateRaw: answeringRankings(prisma.message.aggregateRaw) } } as any);
   await app.register(messagesRoutes);
   await app.ready();
   return app;

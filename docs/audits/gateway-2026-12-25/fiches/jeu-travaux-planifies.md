@@ -4,11 +4,11 @@
 
 ## jeu-travaux-planifies-1 · Un placement de ligue interrompu (déploiement, erreur Mongo d'une seconde) n'est jamais repris : la semaine reste à moitié vide et presque tous les joueurs retombent en ligue Quartz la semaine suivante
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (e3c63c51445) · **Issue** : #26477
 
 **Où** : `src/services/game/LeagueSettlement.ts:288`, `src/services/game/LeagueSettlement.ts:310`, `src/services/game/LeagueSettlement.ts:354`, `src/services/game/LeagueSettlement.ts:385`, `src/services/game/LeagueSettlement.ts:405`, `src/jobs/game-league.ts:73`
 
-**Vérifié dans le code** : src/services/game/LeagueSettlement.ts:288 rend toujours 0 dès qu'un groupe existe, chaque groupe est encore écrit avant ses membres sans reprise (createGroup, ligne 405), et un joueur sans ligne retombe en quartz (ligne 310).
+**Vérifié dans le code** : 90 joueurs, 3 ligues, arrêt au 11e membre : 10 placés sur 90 avant, 90 sur 90 au passage suivant après.
 
 ### Preuve
 
@@ -60,11 +60,11 @@ Un joueur qui quitte la ligue en cours de semaine ne doit pas être remis dans s
 
 ## jeu-travaux-planifies-2 · Une diffusion e-mail ciblée sur les inactifs saute des destinataires : la page suivante est comptée sur une liste qui rétrécit pendant l'envoi
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26478
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (5d8965fe9f7) · **Issue** : #26478
 
 **Où** : `src/jobs/broadcast-sender.ts:57`, `src/jobs/broadcast-sender.ts:69`, `src/jobs/broadcast-sender.ts:77`, `src/jobs/broadcast-sender.ts:132`, `src/jobs/broadcast-inapp-sender.ts:78`, `src/jobs/broadcast-inapp-sender.ts:84`, `src/jobs/broadcast-recipients.ts`
 
-**Vérifié dans le code** : Les deux jobs avancent toujours par rang avec skip et un tri par createdAt (src/jobs/broadcast-sender.ts:57-69 et 132, src/jobs/broadcast-inapp-sender.ts:78-84), et l'e-mail lit encore les préférences une personne à la fois.
+**Vérifié dans le code** : 200 comptes, 20 retours par page : 153 e-mails sur 193 attendus avant, 193 après, aucun désabonné écrit.
 
 ### Preuve
 
@@ -112,11 +112,13 @@ L'ordre d'envoi passe de la date de création à l'identifiant (presque identiqu
 
 ## jeu-travaux-planifies-3 · Une diffusion interrompue par un redémarrage reste « en cours d'envoi » pour toujours, et deux clics rapprochés envoient l'e-mail deux fois à tout le monde
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26478
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (d7e4849eac0) · **Issue** : #26478
 
 **Où** : `src/routes/admin/broadcasts.ts:511`, `src/routes/admin/broadcasts.ts:516`, `src/routes/admin/broadcasts.ts:542`, `src/routes/admin/broadcasts.ts:572`, `src/routes/admin/broadcasts.ts:576`, `src/routes/admin/broadcasts.ts:595`, `src/jobs/broadcast-sender.ts:57`, `src/jobs/broadcast-inapp-sender.ts:88`, `src/jobs/broadcast-inapp-sender.ts:120`
 
-**Vérifié dans le code** : La route d'envoi lit le statut puis écrit SENDING sans condition (src/routes/admin/broadcasts.ts:511-522), aucune reprise ni curseur n'existe au démarrage, et le canal dans l'application lance toujours toute la page d'un coup (src/jobs/broadcast-inapp-sender.ts:88).
+**Vérifié dans le code** : Même correction que administration-portes-4 ; la progression s'écrit après chaque e-mail (5d8965fe9f7).
+
+**Ce qui reste** : Reprendre une diffusion là où elle s'est arrêtée (deux champs à ajouter au schéma).
 
 ### Preuve
 
@@ -163,13 +165,13 @@ schema.prisma est touché par la PR #26450 : faire l'étape 2 après sa fusion. 
 
 ## jeu-travaux-planifies-5 · Chaque gain de points recalcule le bloc de jeu en 40 requêtes, dont 9 sur la collection des comptes, même quand aucun appareil n'est connecté
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (ad390703fd9) · **Issue** : #26477
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (0fffa98bb07) · **Issue** : #26477
 
 **Où** : `src/services/game/GameBlockExtrasService.ts:116`, `src/services/game/GameBlockService.ts:77`, `src/services/game/LeagueService.ts:172`, `src/services/game/LeagueService.ts:190`, `src/services/game/LeagueService.ts:252`, `src/services/game/LeagueService.ts:256`, `src/services/game/LeagueService.ts:260`, `src/services/game/GameStateBroadcast.ts:149`, `src/services/engagement/EngagementService.ts:880`
 
-**Vérifié dans le code** : La lecture « qui m'a bloqué » passe maintenant par son index au lieu de parcourir tous les comptes (src/utils/blocking.ts:153, index schema.prisma:685) ; mais publish calcule toujours le bloc sans regarder si un appareil écoute (src/services/game/GameStateBroadcast.ts:144-149).
+**Vérifié dans le code** : Sans appareil connecté, aucun bloc de jeu n'est calculé, avec ou sans Redis : 600 requêtes avant pour 20 gains, 0 après. Un bloc de joueur classé : 40 requêtes avant, 37 après.
 
-**Ce qui reste** : Ne plus calculer le bloc quand aucun appareil n'écoute, et lire une seule fois les faits de ligue, les réglages et les blocages partagés par placement et friendsFacts (GameBlockExtrasService.ts:117-118, LeagueService.ts:172 et 252).
+**Ce qui reste** : Regrouper les lectures des missions, du duo et de la saison dans le même bloc.
 
 ### Preuve
 
@@ -216,11 +218,13 @@ src/services/game/__tests__/GameStateBroadcast.test.ts : `listeners: () => 0`, `
 
 ## jeu-travaux-planifies-6 · Le résumé quotidien charge en mémoire toutes les notifications non lues de la plateforme, puis réécrit leur état de livraison avec une copie ancienne et efface « push envoyé »
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26478
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (a5e7676aec6) · **Issue** : #26478
 
 **Où** : `src/jobs/notification-digest.ts:97`, `src/jobs/notification-digest.ts:134`, `src/jobs/notification-digest.ts:206`, `src/jobs/notification-digest.ts:247`, `src/services/notifications/NotificationService.ts:3407`
 
-**Vérifié dans le code** : src/jobs/notification-digest.ts:134 charge toujours toutes les notifications non lues sans limite, la ligne 247 réécrit tout l'objet delivery depuis une copie ancienne, et markPushDelivered relit puis réécrit de même (src/services/notifications/NotificationService.ts:3407-3421).
+**Vérifié dans le code** : Un compte à la fois, par pages de 100 : plus grosse réponse 1 286 113 octets avant, 12 613 après. Un push livré n'est plus effacé, un résumé interrompu reprend.
+
+**Ce qui reste** : services/notifications/NotificationService.ts, markPushDelivered : relit puis réécrit encore l'état de livraison entier ; employer jobs/notification-delivery.ts.
 
 ### Preuve
 
@@ -270,11 +274,11 @@ Employer une mise à jour par pipeline, atomique et tolérante à null comme à 
 
 ## jeu-travaux-planifies-7 · La récompense de fin de saison est perdue pour toujours si l'écriture de la Gloire échoue une seule fois après la réclamation de l'étape 40
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (ac555b7b9eb) · **Issue** : #26477
 
 **Où** : `src/services/game/SeasonService.ts:169`, `src/services/game/SeasonService.ts:195`, `src/services/game/SeasonService.ts:290`, `src/services/game/SeasonService.ts:295`
 
-**Vérifié dans le code** : La Gloire, le trophée et settledAt sont toujours écrits hors du try/catch après la réclamation (src/services/game/SeasonService.ts:195-203), et alreadyClaimed rend encore gloryGained: 0 sans rien reprendre (ligne 298).
+**Vérifié dans le code** : Crédit en échec à l'étape 40 : 0 de Gloire avant, 5 000 et un trophée au nouvel essai après, jamais deux fois.
 
 ### Preuve
 
@@ -318,11 +322,11 @@ Faible. La réponse d'un nouvel essai peut désormais annoncer un gain avec le s
 
 ## jeu-travaux-planifies-8 · Un joueur d'un duo réussi n'est jamais payé si son crédit échoue une fois : le code dit « réclamation rendue », mais personne ne la reprend
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (f207751a97f) · **Issue** : #26477
 
 **Où** : `src/services/game/DuoService.ts:371`, `src/services/game/DuoService.ts:377`, `src/services/game/DuoService.ts:379`, `src/services/game/DuoService.ts:421`, `src/services/game/DuoService.ts:433`, `src/services/game/DuoService.ts:438`
 
-**Vérifié dans le code** : expireOld ne lit toujours que les duos invited ou active (src/services/game/DuoService.ts:424), ferme le duo même si le paiement échoue (ligne 438), et les étoiles perdues restent muettes (ligne 379).
+**Vérifié dans le code** : Une part de duo dont le crédit échoue est repayée pendant 21 jours, une seule fois.
 
 ### Preuve
 

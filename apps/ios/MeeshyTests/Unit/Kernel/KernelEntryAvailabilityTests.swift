@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import UIKit
 @testable import Meeshy
 import MeeshySDK
@@ -52,6 +53,56 @@ final class KernelEntryAvailabilityTests: XCTestCase {
         let verdict = await KernelEntryAvailability.resolve(hasClient: true, memory: memory, origin: Self.origin) { reads += 1 }
         XCTAssertEqual(reads, 0)
         XCTAssertEqual(verdict, .absent)
+    }
+
+    // MARK: - Mes scènes : la puce attend le verdict, et l'écran le suit
+
+    @MainActor private final class SeenScenes {
+        nonisolated deinit {}
+        var verdict: GatewayCapabilityVerdict = .unknown
+        var reads = 0
+    }
+
+    private func watch(_ seen: SeenScenes, memory: GatewayCapabilityMemory, reads: Bool,
+                       _ read: @escaping @MainActor () -> Void) -> RenderedScreen {
+        RenderedScreen(Text(verbatim: "espace").modifier(MediaLibraryVerdictWatch(
+            verdict: Binding(get: { seen.verdict }, set: { seen.verdict = $0 }), reads: reads, memory: memory,
+            readScenes: {
+                seen.reads += 1
+                read()
+            })), size: CGSize(width: 402, height: 200))
+    }
+
+    func test_scenes_unknownServer_areReadOnce_andTheScreenFollowsWhatIsLearned() async throws {
+        let memory = memory()
+        let seen = SeenScenes()
+        let screen = watch(seen, memory: memory, reads: true) {
+            memory.observe(.mediaLibrary, origin: GatewayCapabilityMemory.currentOrigin, status: 404, body: Self.routeNotFound)
+        }
+        defer { screen.dismount() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(seen.reads, 1)
+        XCTAssertEqual(seen.verdict, .absent)
+
+        memory.observe(.mediaLibrary, origin: GatewayCapabilityMemory.currentOrigin, status: 200, body: Data())
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(seen.verdict, .served, "la route déployée depuis paraît sans quitter l'écran")
+        XCTAssertEqual(seen.reads, 1)
+    }
+
+    func test_scenes_areNotRead_whereTheirChipWouldNotShow_norWhenAlreadyKnown() async throws {
+        let unknown = SeenScenes()
+        let elsewhere = watch(unknown, memory: memory(), reads: false) {}
+        defer { elsewhere.dismount() }
+        let known = memory()
+        known.observe(.mediaLibrary, origin: GatewayCapabilityMemory.currentOrigin, status: 200, body: Data())
+        let served = SeenScenes()
+        let screen = watch(served, memory: known, reads: true) {}
+        defer { screen.dismount() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(unknown.reads, 0)
+        XCTAssertEqual(served.reads, 0)
+        XCTAssertEqual(served.verdict, .served)
     }
 }
 

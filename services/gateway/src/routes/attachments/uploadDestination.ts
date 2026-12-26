@@ -54,3 +54,8 @@ export async function discardFilePart(file: Readable): Promise<void> {
 export function isFileSizeOverflow(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'FST_REQ_FILE_TOO_LARGE';
 }
+
+/** Plus de fichiers que `limits.files` : @fastify/multipart arrête la lecture (#26467). */
+export function isTooManyFiles(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'FST_FILES_LIMIT';
+}

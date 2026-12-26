@@ -192,3 +192,41 @@ describe('les extensions du bloc game', () => {
     expect(block!.achievementRarities).toBeUndefined();
   });
 });
+
+describe('le bloc ne pose chaque question qu’une fois (#26477)', () => {
+  /** Combien de fois la base a été interrogée par cette lecture, pour ce joueur. */
+  const countCalls = <T extends object>(model: T, method: keyof T, counts: (args: never) => boolean = () => true) => {
+    const read = (model[method] as unknown as (args: never) => unknown).bind(model);
+    const calls: unknown[] = [];
+    Object.assign(model, {
+      [method]: (args: never) => {
+        if (counts(args)) calls.push(args);
+        return read(args);
+      },
+    });
+    return () => calls.length;
+  };
+
+  const placed = (db: FakeGameDb) => {
+    veteran(db);
+    db.leaguePseudonym.rows.push({ id: 'p1', userId: USER, pseudonym: 'Colibri-0001' });
+    db.leagueGroupWeek.rows.push({ id: 'g', groupId: 'G1', weekKey: WEEK, league: 'jade', timezone: 'UTC', snapshotDay: '2026-10-14', snapshot: {} });
+    db.leagueMembership.rows.push({ id: 'm1', userId: USER, weekKey: WEEK, groupId: 'G1', league: 'jade' });
+  };
+
+  it('blocages, faits de ligue et réglages du joueur : une lecture chacun par bloc', async () => {
+    const db = fakeGameDb();
+    placed(db);
+    const user = db.prisma.user as unknown as { findRaw: unknown; findUnique: unknown };
+    const profile = db.prisma.gameProfile as unknown as { findUnique: unknown };
+    const blockers = countCalls(user, 'findRaw');
+    const blocked = countCalls(user, 'findUnique', (args: { select?: { blockedUserIds?: boolean } }) => args.select?.blockedUserIds === true);
+    const leagueFacts = countCalls(user, 'findUnique', (args: { select?: { publicLeagueConsentAt?: boolean } }) => args.select?.publicLeagueConsentAt === true);
+    const settings = countCalls(profile, 'findUnique', (args: { select?: { showcaseVisibility?: boolean } }) => args.select?.showcaseVisibility === true);
+
+    const block = await build(db);
+
+    expect(block!.league!.current).toMatchObject({ groupId: 'G1' });
+    expect({ blockers: blockers(), blocked: blocked(), leagueFacts: leagueFacts(), settings: settings() }).toEqual({ blockers: 1, blocked: 1, leagueFacts: 1, settings: 1 });
+  });
+});

@@ -21,6 +21,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
+import { withBlockRawRead } from '../../__tests__/helpers/block-raw-read';
 import { createSeparatedRoomsResolver, resetSeparationCacheForTests } from '../separatedRooms';
 
 jest.mock('../../utils/logger-enhanced', () => ({
@@ -42,7 +43,7 @@ function prismaFidele(carte: Carte, options?: { readonly sansColonne?: boolean; 
     const ids: string[] = args?.where?.id?.in ?? [];
     return ids.map((id) => ({ id, blockedUserIds: [...(carte[id] ?? [])] }));
   });
-  return { prisma: { user: { findMany } } as unknown as PrismaClient, findMany };
+  return { prisma: { user: withBlockRawRead({ findMany }) } as unknown as PrismaClient, findMany };
 }
 
 const resolveur = (carte: Carte, options?: Parameters<typeof prismaFidele>[1]) =>

@@ -34,6 +34,7 @@ struct KernelRootView: View {
             }
             .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
             .modifier(KernelPrivacyShield())
+            .environment(\.kernelHoldsKept, model.servesMessages)
     }
 
     @ViewBuilder private var content: some View {
@@ -118,12 +119,13 @@ nonisolated struct KernelPickStart: Sendable, Equatable {
 }
 
 /// Ce que l'accueil du Kernel remet à l'hôte, pièce par pièce (#23823) :
-/// l'annonce, la progression de la lecture, l'arrivée ou l'échec.
+/// l'annonce, la progression de la lecture, l'arrivée ou l'échec. `left` : on est sorti du Kernel avant qu'elle arrive.
 nonisolated enum KernelPickEvent: Sendable {
     case started(KernelPickStart)
     case progressed(id: String, fraction: Double)
     case delivered(id: String, KernelPickedItem)
     case failed(id: String)
+    case left(id: String)
 }
 
 /// Masque le contenu dans le sélecteur d'apps et pendant une capture d'écran.

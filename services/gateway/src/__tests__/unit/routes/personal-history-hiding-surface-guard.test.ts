@@ -109,9 +109,8 @@ const SURFACES: Record<string, Classification> = {
   'conversations/threads.ts': { kind: 'applies', reads: 1, applications: 2 },
 
   // `messages-list-views.ts` — le résolveur d'ids des VUES de la collection
-  // unique (#4340). Ses DEUX lectures sont les deux moitiés de la recherche
-  // (terme dans le contenu, terme dans les traductions) et chacune porte son
-  // `applyPersonalHistoryHiding` : 2 lectures, 2 applications, aucun écart.
+  // unique (#4340). La recherche a DEUX moitiés, une par fichier (#26457), et chacune
+  // porte son `applyPersonalHistoryHiding` : le terme dans le contenu, puis dans les traductions.
   //
   // Le masquage y est appliqué UNE SECONDE FOIS — le site partagé de
   // `messages-list.ts` le pose déjà sur la page finale. La redondance est
@@ -120,7 +119,8 @@ const SURFACES: Record<string, Classification> = {
   // site partagé en fait tomber trois (la recherche survit), et le retirer des
   // DEUX en fait tomber quatre. Deux gardes indépendantes sur le même chemin,
   // et c'est le régime voulu pour une porte qui sert quatre vues.
-  'conversations/messages-list-views.ts': { kind: 'applies', reads: 2, applications: 2 },
+  'conversations/messages-list-views.ts': { kind: 'applies', reads: 1, applications: 1 },
+  'conversations/messages-list-translated-term.ts': { kind: 'applies', reads: 2, applications: 1 },
 
   // ── Exemptes, avec leur raison ────────────────────────────────────────────
   // #26456 — l'aperçu d'une ligne, qui était imbriqué dans la lecture des conversations.
@@ -179,7 +179,7 @@ const SURFACES: Record<string, Classification> = {
   },
   'user-stats.ts': {
     kind: 'exempt',
-    reads: 3,
+    reads: 2,
     why:
       "Statistiques d'activité sur les messages ENVOYÉS par l'utilisateur. Un " +
       'message retiré de sa vue reste un message qu\'il a envoyé.',
@@ -221,7 +221,7 @@ const SURFACES: Record<string, Classification> = {
   // quatre lectures sont des `aggregateRaw` (paires de traduction, utilisateurs
   // distincts par langue, volumes quotidiens), invisibles jusque-là.
   'admin/languages.ts': { kind: 'exempt', reads: 4, why: 'Surface admin/modération.' },
-  'admin/system-rankings.ts': { kind: 'exempt', reads: 3, why: 'Surface admin/modération.' },
+  'admin/system-rankings.ts': { kind: 'exempt', reads: 1, why: 'Surface admin/modération.' },
   // `admin/users.ts` a tenu 4 lectures, puis 2, puis AUCUNE — et il sort donc
   // de ce registre. Le trajet, dans l'ordre :
   //   4 → 2 (#4333 c.3) : `GET /admin/conversations/:id/messages` (2 des 4
@@ -229,11 +229,7 @@ const SURFACES: Record<string, Classification> = {
   //   propre fichier — voir l'entrée `admin/conversation-messages-sovereign.ts`
   //   ci-dessous, déjà EXEMPTE elle aussi.
   //   2 → 0 (#4284) : les deux portes qui lisent `Report` sont parties dans
-  //   `admin/user-reports.ts`, le fichier ayant franchi le budget de taille
-  //   (< 1000 lignes, `route-file-size-budget.test.ts`). Même découpage par
-  //   RESPONSABILITÉ que `admin/agent.ts` → `admin/agent-configs.ts` juste
-  //   au-dessus, et même conséquence ici : aucune lecture n'a disparu, elle
-  //   a changé de fichier, comme `users/preferences.ts` plus bas (#4161).
+  //   `admin/user-reports.ts` (budget de taille). Aucune lecture n'a disparu.
   // La lecture de messages de `admin/user-reports.ts` est la jointure de
   // `GET /admin/users/:userId/reported-messages` : `Report.reportedEntityId`
   // est polymorphe, donc la porte énumère les participations puis les messages
@@ -275,25 +271,22 @@ const SURFACES: Record<string, Classification> = {
   // de la période (`aggregateRaw` sur `Message`) — un dénombrement, aucun contenu.
   'admin/analytics.ts': { kind: 'exempt', reads: 5, why: 'Surface admin/modération.' },
   'admin/dashboard.ts': { kind: 'exempt', reads: 3, why: 'Surface admin/modération.' },
-  // 4 → 3 (#4161) : `GET /users/:userId/stats` recopiait `computeUserStats`
-  // agrégation par agrégation, l'une d'elles lisant `Message`. Il DÉLÈGUE
-  // désormais, et la lecture a suivi le calcul dans `user-stats.ts`, surface
-  // déjà déclarée. Aucune lecture n'a disparu : elle a changé de fichier.
-  // 3 → 2 (#4859) : `totalMessages` était calculé par une requête dédiée
-  // (`message.count` sans filtre de date) dont le résultat n'était jamais
-  // servi — l'API rend la valeur de `messagesThisWeek` sous cette clé. La
-  // lecture retirée était une requête gaspillée, pas une garde de masquage.
-  'users/preferences.ts': { kind: 'exempt', reads: 2, why: 'Compteurs de préférences.' },
+  // #26481 — un dénombrement (`groupBy`), et l'aperçu que `dashboardRecentPreview.ts` résout (PREVIEW_SURFACES).
+  'users/dashboardReads.ts': { kind: 'exempt', reads: 1, why: "L'aperçu lu est remplacé par `resolveVisibleLastMessages`, gardé par PREVIEW_SURFACES." },
 };
 
 /**
- * Les DEUX routes qui reçoivent un aperçu de ligne. La lecture vit dans
- * `utils/list-rows.ts`, et c'est la ROUTE qui masque ce qu'elle en reçoit : un
- * dénombrement des lectures ne dit rien de cela, d'où leur déclaration séparée.
+ * Les routes qui reçoivent un aperçu de ligne, et le fichier qui le MASQUE. La
+ * lecture vit dans `utils/list-rows.ts` : un dénombrement des lectures ne dit
+ * rien de cela, d'où leur déclaration séparée.
  */
 // conversations/core.ts → conversations/core-list.ts (#4284 : GET
 // /conversations, seule route de ce fichier à porter l'aperçu).
-const PREVIEW_SURFACES = ['conversations/core-list.ts', 'conversations/search.ts'];
+const PREVIEW_SURFACES: Readonly<Record<string, string>> = {
+  'conversations/core-list.ts': 'conversations/core-list.ts',
+  'conversations/search.ts': 'conversations/search.ts',
+  'users/dashboardReads.ts': 'users/dashboardRecentPreview.ts',
+};
 
 const SOCKETIO_DIR = join(__dirname, '../../../socketio');
 
@@ -352,13 +345,12 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // lecture des CANDIDATS avis de la fenêtre (identité et marque, aucun contenu)
   // dont il tire ce qu'il écarte — d'où une application pour deux lectures.
   'unreadCountOfParticipant.ts': { kind: 'applies', reads: 2, applications: 1 },
-  // #9709 — le rattrapage traduit l'historique pour le lecteur qui ARRIVE : ce
-  // qu'il a masqué de sa vue (historique effacé, messages supprimés pour lui)
-  // ne lui est pas retraduit. Un invité sans compte n'a rien à masquer.
+  // #9709 — le rattrapage traduit l'historique pour le lecteur qui ARRIVE : ce qu'il a masqué de sa vue (historique
+  // effacé, messages supprimés pour lui) ne lui est pas retraduit. Un invité sans compte n'a rien à masquer.
   'message-translation/ArrivalHistoryBackfill.ts': { kind: 'applies', reads: 1, applications: 1 },
-  // #19200 — « En commun », Liens : fenêtre de compte et page ; le masquage personnel est jugé EN MÉMOIRE
-  // (`hiddenFromReader`, marqueurs exigés par `IN_MEMORY_HIDING_SURFACES`), la fenêtre compte ce que la page sert.
+  // #19200, #26473 — « En commun », liens et pièces : masquage jugé EN MÉMOIRE (`IN_MEMORY_HIDING_SURFACES`), la fenêtre compte ce que la page sert.
   'relations/sharedLinks.ts': { kind: 'applies', reads: 2, applications: 0 },
+  'relations/sharedMedia.ts': { kind: 'applies', reads: 1, applications: 0 },
 
   /**
    * #5759 — les succès de « parole » et « retouche ». Trois lectures, toutes
@@ -514,6 +506,9 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "qu'un message effacé de l'historique personnel d'un lecteur ne serait " +
       'jamais marqué livré pour lui — donc compté non lu à vie.',
   },
+  // #26474 et #26481 — des ids pour retirer des notifications, et des dénombrements de ce qu'on a ÉCRIT : rien n'est servi.
+  'conversations/obsoleteConversation.ts': { kind: 'exempt', reads: 1, why: 'Lit les ids dont les notifications partent avec la conversation : masquer en laisserait survivre.' },
+  'messaging/authoredMessages.ts': { kind: 'exempt', reads: 1, why: "Compte les messages ENVOYÉS par la personne : en retirer un de sa vue ne l'efface pas de ce compte." },
   'conversations/globalArrivalsNotice.ts': {
     kind: 'exempt',
     reads: 1,
@@ -785,6 +780,7 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * ce qu'il garde.
    */
   'relations/sharedLinks.ts': ['loadPersonalHistoryHidingByConversation(', 'hiddenFromReader('],
+  'relations/sharedMedia.ts': ['loadPersonalHistoryHidingByConversation(', 'hiddenByReader(row, hiding)', 'filter((row) => servable(row, hiding))'],
   'ConversationBridgeService.ts': [
     'loadPersonalHistoryHidingByUser(',
     'exclusiveFloorMsFor(',
@@ -992,8 +988,11 @@ describe('personal history hiding — dénombrement des surfaces de lecture', ()
     const receiving = walk(ROUTES_DIR)
       .map((full) => ({ relative: full.slice(ROUTES_DIR.length + 1), source: readFileSync(full, 'utf8') }))
       .filter(({ source }) => /await (completeListRows|loadRowRelations)\(/.test(source) && !/export async function loadRowRelations/.test(source))
-      .map(({ relative, source }) => [relative, source.includes('resolveVisibleLastMessages(')]);
+      .map(({ relative }) => relative);
+    const unmasked = Object.values(PREVIEW_SURFACES)
+      .filter((resolver) => !readFileSync(join(ROUTES_DIR, resolver), 'utf8').includes('resolveVisibleLastMessages('));
 
-    expect(Object.fromEntries(receiving)).toEqual(Object.fromEntries(PREVIEW_SURFACES.map((relative) => [relative, true])));
+    expect(receiving.sort()).toEqual(Object.keys(PREVIEW_SURFACES).sort());
+    expect(unmasked).toEqual([]);
   });
 });

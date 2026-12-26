@@ -406,12 +406,12 @@ describe('PATCH …/ban — les AUTRES appareils du banni', () => {
  */
 describe('PATCH …/ban et …/unban — l\'effectif ENTIER pour l\'admin du groupe', () => {
   const BIG_AUDIENCE = [
-    { id: 'part-admin', userId: 'user-admin', role: 'admin', user: { role: 'USER' } },
-    ...Array.from({ length: 249 }, (_, i) => ({
+    { id: 'part-admin', userId: 'user-admin', role: 'admin' },
+    { id: 'part-staff', userId: 'user-staff', role: 'member' },
+    ...Array.from({ length: 248 }, (_, i) => ({
       id: `part-big-${i}`,
       userId: null,
       role: 'member',
-      user: null,
     })),
   ];
 
@@ -423,6 +423,7 @@ describe('PATCH …/ban et …/unban — l\'effectif ENTIER pour l\'admin du gro
         findFirst,
         findMany: jest.fn<any>().mockResolvedValue(BIG_AUDIENCE),
       },
+      user: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'user-staff', role: 'MODERATOR' }]) },
     });
     app.decorate('socketIOHandler', {
       getManager: () => ({ getIO: () => io, invalidateParticipantCache: jest.fn() }),
@@ -454,6 +455,7 @@ describe('PATCH …/ban et …/unban — l\'effectif ENTIER pour l\'admin du gro
     const delivered = roomDeliveries(io._sendsFor('conversation:participant-banned'));
     expect(delivered.get(`conversation:${CONV_ID}`)).not.toHaveProperty('memberCount');
     expect(delivered.get('user:user-admin')).toMatchObject({ memberCount: 250 });
+    expect(delivered.get('user:user-staff')).toMatchObject({ memberCount: 250 });
   });
 
   it('sert 250 à l\'admin du groupe sur la levée', async () => {
@@ -467,5 +469,6 @@ describe('PATCH …/ban et …/unban — l\'effectif ENTIER pour l\'admin du gro
     const delivered = roomDeliveries(io._sendsFor('conversation:participant-unbanned'));
     expect(delivered.get(`conversation:${CONV_ID}`)).not.toHaveProperty('memberCount');
     expect(delivered.get('user:user-admin')).toMatchObject({ memberCount: 250 });
+    expect(delivered.get('user:user-staff')).toMatchObject({ memberCount: 250 });
   });
 });

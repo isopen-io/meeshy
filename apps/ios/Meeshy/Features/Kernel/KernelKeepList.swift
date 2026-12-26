@@ -29,16 +29,17 @@ struct KernelKeepLine: Identifiable {
 
     /// Un message se garde entier : une seule ligne, quel que soit le nombre de ses fichiers. D'une publication ou d'une communauté, le lien.
     init(_ parcel: KernelKeptParcel) {
+        let when = parcel.date.map { KernelProvenance(author: nil, date: $0).line() }
         guard parcel.subject == .message else {
             let kind = KernelBookmarkCopy.kind(parcel.messageType)
             id = parcel.messageId
             thumbnail = nil
             symbol = KernelBookmarkCopy.symbol(parcel.messageType)
             title = parcel.author.isEmpty ? kind : parcel.author
-            subtitle = parcel.excerpt ?? (parcel.author.isEmpty ? nil : kind)
+            subtitle = Self.joined(when, parcel.excerpt ?? (parcel.author.isEmpty ? nil : kind))
             folder = KernelBookmarkCopy.folder(parcel.subject)
             folderSymbol = "link"
-            spoken = [title, kind, parcel.excerpt].compactMap { $0 }.joined(separator: ", ") + ". " + KernelBookmarkCopy.linkOnly
+            spoken = [title, when, kind, parcel.excerpt].compactMap { $0 }.joined(separator: ", ") + ". " + KernelBookmarkCopy.linkOnly
             hasPreview = false
             return
         }
@@ -47,11 +48,17 @@ struct KernelKeepLine: Identifiable {
         thumbnail = parcel.thumbnail
         symbol = KernelKeptCopy.symbol(parcel.messageType)
         title = parcel.author
-        subtitle = excerpt
+        subtitle = Self.joined(when, excerpt)
         folder = KernelKeptCopy.folder
         folderSymbol = "bubble.left.fill"
-        spoken = "\(parcel.author), \(excerpt). \(KernelKeptCopy.goesTo(parcel.shape))"
+        spoken = "\([parcel.author, when, excerpt].compactMap { $0 }.joined(separator: ", ")). \(KernelKeptCopy.goesTo(parcel.shape))"
         hasPreview = parcel.reading != nil
+    }
+
+    /// La date d'abord : un long extrait se coupe, elle non.
+    private static func joined(_ when: String?, _ what: String?) -> String? {
+        let parts = [when, what].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     static func lines(items: [KernelIncoming], message: KernelKeptParcel?) -> [KernelKeepLine] {

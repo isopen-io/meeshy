@@ -115,8 +115,9 @@ struct ComposerDrawerSelection: Equatable {
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()
-    /// Ce que le panneau sait du Kernel, lu à son ouverture (`ComposerKernelVerdictWatch`, #23181).
+    /// Ce que le panneau sait du Kernel et de mes scènes, lu à son ouverture (`ComposerCapabilityWatch`, #23181, #22601).
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
+    var mediaLibraryVerdict: GatewayCapabilityVerdict = .unknown
 
     mutating func clearSearch(_ tab: ComposerDrawerTab) {
         searches[tab] = nil
@@ -127,11 +128,12 @@ struct ComposerDrawerSelection: Equatable {
     /// garde ce qu'il a lu.
     static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
         ComposerDrawerSelection(tab: .stickers, stickerFilter: .suggested, recents: current.recents,
-                                kernelVerdict: current.kernelVerdict)
+                                kernelVerdict: current.kernelVerdict, mediaLibraryVerdict: current.mediaLibraryVerdict)
     }
 
     /// L'appui long sur l'emoji ou le sticker de la ligne ouvre le panneau d'emojis en grand (#24353, C3, F2).
     static func emojis(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
-        ComposerDrawerSelection(tab: .emoji, recents: current.recents, kernelVerdict: current.kernelVerdict)
+        ComposerDrawerSelection(tab: .emoji, recents: current.recents, kernelVerdict: current.kernelVerdict,
+                                mediaLibraryVerdict: current.mediaLibraryVerdict)
     }
 }

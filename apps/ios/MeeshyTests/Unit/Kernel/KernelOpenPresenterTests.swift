@@ -53,10 +53,59 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertFalse(interruption.isActive)
     }
 
+    /// Réglages ou visionneuse ouverts par-dessus : « Fermer » emporte tout, le Kernel compris.
+    func test_close_withAScreenOnTop_closesTheKernelToo() async throws {
+        let root = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
+        sut.open { Text(verbatim: "Kernel") }
+        try await wait { root.presentedViewController?.viewIfLoaded?.window != nil && root.presentedViewController?.isBeingPresented == false }
+        let kernel = try XCTUnwrap(root.presentedViewController), cover = UIViewController()
+        kernel.present(cover, animated: false)
+        try await wait { cover.viewIfLoaded?.window != nil && !cover.isBeingPresented }
+
+        sut.close()
+        try await wait { root.presentedViewController == nil && !interruption.isActive }
+
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
+    }
+
+    /// Deux touchers sur « Fermer » : le second ne ferme pas la fiche posée dessous.
+    func test_closingTwice_leavesTheScreenBelow() async throws {
+        let root = UIViewController(), below = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        root.present(below, animated: false)
+        try await wait { below.viewIfLoaded?.window != nil && !below.isBeingPresented }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { below })
+        sut.open { Text(verbatim: "Kernel") }
+        try await wait { below.presentedViewController?.viewIfLoaded?.window != nil && below.presentedViewController?.isBeingPresented == false }
+
+        sut.close()
+        sut.close()
+        try await wait { !interruption.isActive }
+        try await Task.sleep(for: .milliseconds(600))
+
+        XCTAssertNil(below.presentedViewController)
+        XCTAssertTrue(root.presentedViewController === below)
+    }
+
     func test_refusedPresentation_holdsNothing() {
         let root = Refusing(), interruption = PlaybackInterruption()
         KernelOpenPresenter(interruption: interruption, top: { root }).open { Text(verbatim: "Kernel") }
         XCTAssertFalse(interruption.isActive, "rien n'est passé devant : rien ne se fige")
+    }
+
+    /// « Réessayer » que le système refuse de montrer : l'appelant l'apprend, et la feuille ne passe pas pour affichée.
+    func test_aRefusedRetrySheet_isSaid_andHoldsNoShare() {
+        let root = Refusing(), sut = KernelKeepRetryPresenter(top: { root })
+        var shared = KernelIncoming(data: Data([1]), name: "plage.jpg", mimeType: "image/jpeg", category: .image, source: "conversation")
+        shared.sharedPiece = KernelSharedPiece(shareId: "partage-1", id: "0")
+
+        XCTAssertFalse(sut.askCode(KernelKeepBatch(items: [shared], isRetry: true, owner: "compte-a")))
+        XCTAssertFalse(sut.holds(share: "partage-1"))
     }
 
     func test_interruption_pausesTheStory_soItsEndNeverComes() {

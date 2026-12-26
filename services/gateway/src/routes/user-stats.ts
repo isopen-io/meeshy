@@ -3,6 +3,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { sendInternalError } from '../utils/response';
 import { countAuthorContent, type ContentCountReader } from '../services/posts/authorContentCounts';
+import { authoredMessageCounter } from '../services/messaging/authoredMessages';
 import type { CacheStore } from '../services/CacheStore';
 import { logError } from '../utils/logger.js';
 import { getBlockRelatedUserIds } from '../utils/blocking';
@@ -421,6 +422,7 @@ export async function userStatsRoutes(fastify: FastifyInstance, options: UserSta
         // est bornée au JOUR UTC que sa clé dénote — c'est-à-dire précisément
         // l'ensemble que la boucle JS retenait pour cette clé. Aucune valeur
         // servie ne bouge, sous n'importe quel fuseau.
+        const countAuthored = await authoredMessageCounter(fastify.prisma, userId);
         const timeline = await Promise.all(
           Array.from({ length: days }, (_, index) => {
             const jour = new Date();
@@ -429,8 +431,7 @@ export async function userStatsRoutes(fastify: FastifyInstance, options: UserSta
             const debut = new Date(`${date}T00:00:00.000Z`);
             const fin = new Date(debut.getTime() + 24 * 60 * 60 * 1000);
 
-            const where = { sender: { userId }, deletedAt: null, createdAt: { gte: debut, lt: fin } };
-            return fastify.prisma.message.count({ where }).then((messages: number) => ({ date, messages }));
+            return countAuthored({ deletedAt: null, createdAt: { gte: debut, lt: fin } }).then((messages) => ({ date, messages }));
           })
         );
 

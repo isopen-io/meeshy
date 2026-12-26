@@ -20,54 +20,78 @@
  * encore si la cible est en ligne. Ce lot ne part pas avant la décision du
  * porteur sur la parade (#18014).
  *
- * La lecture est bornée : la base ne rend que les membres actifs DANS LA
- * FENÊTRE, jamais toute la communauté, et au plus {@link ONLINE_COUNT_SCAN_CAP}.
+ * La base ne rend que les comptes actifs DANS LA FENÊTRE, et au plus
+ * {@link ONLINE_COUNT_SCAN_CAP}. Les comptes se cherchent par leurs identifiants,
+ * en langage Mongo : demandés par la relation `user`, ils se joignaient un par un
+ * à toute la communauté, deux fois ; et Prisma traduit une longue liste en autant
+ * d'égalités, au coût de son carré (#26473).
  */
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   getUserPresenceStatus,
   PRESENCE_IDLE_WINDOW_MS,
 } from '@meeshy/shared/utils/user-presence';
-import { isUsableAccount, USABLE_ACCOUNT_WHERE } from './relations/usableAccount';
 import type { PrivacyPreferencesService } from './PrivacyPreferencesService';
 
 export const ONLINE_COUNT_ANONYMITY_FLOOR = 10;
 export const ONLINE_COUNT_SCAN_CAP = 1000;
 
 export type OnlineCountParams = {
-  readonly prisma: Pick<PrismaClient, 'communityMember'>;
+  readonly prisma: Pick<PrismaClient, 'communityMember' | 'user'>;
   readonly privacy: Pick<PrivacyPreferencesService, 'getPreferencesForUsers'>;
   readonly communityId: string;
   readonly viewerId: string;
   readonly now?: Date;
 };
 
+type RawAccount = {
+  readonly _id: { readonly $oid: string };
+  readonly isOnline?: boolean;
+  readonly lastActiveAt?: { readonly $date: string } | null;
+};
+
+/** `USABLE_ACCOUNT_WHERE` en langage Mongo, où `null` apparie AUSSI le champ absent. */
+const USABLE_ACCOUNT_FILTER = { isActive: true, deletedAt: null, deactivatedAt: null } as const;
+
+const readUsableAccounts = async (
+  prisma: OnlineCountParams['prisma'],
+  ids: readonly string[],
+  { filter = {}, projection, limit }: { readonly filter?: Prisma.InputJsonObject; readonly projection: Prisma.InputJsonObject; readonly limit: number },
+): Promise<readonly RawAccount[]> =>
+  (await prisma.user.findRaw({
+    filter: { ...USABLE_ACCOUNT_FILTER, ...filter, _id: { $in: ids.map(($oid) => ({ $oid })) } },
+    options: { projection, limit },
+  })) as unknown as readonly RawAccount[];
+
+const isOnlineAt = (now: Date) => ({ isOnline, lastActiveAt }: RawAccount): boolean =>
+  getUserPresenceStatus({ isOnline, lastActiveAt: lastActiveAt?.$date }, now.getTime()) === 'online';
+
+/** Le plancher compte des ADHÉSIONS à un compte vivant : dix comptes suffisent à le savoir franchi. */
+async function reachesAnonymityFloor(prisma: OnlineCountParams['prisma'], memberIds: readonly string[]): Promise<boolean> {
+  if (memberIds.length < ONLINE_COUNT_ANONYMITY_FLOOR) return false;
+  const usable = await readUsableAccounts(prisma, memberIds, { projection: { _id: 1 }, limit: ONLINE_COUNT_ANONYMITY_FLOOR });
+  const usableIds = new Set(usable.map((account) => account._id.$oid));
+  return memberIds.filter((id) => usableIds.has(id)).length >= ONLINE_COUNT_ANONYMITY_FLOOR;
+}
+
 export async function countOnlineMembers(params: OnlineCountParams): Promise<number | null> {
   const { prisma, privacy, communityId, viewerId } = params;
   const now = params.now ?? new Date();
-  const others = { communityId, isActive: true, userId: { not: viewerId } };
-  const living = USABLE_ACCOUNT_WHERE;
 
-  const population = await prisma.communityMember.count({ where: { ...others, user: { is: living } } });
-  if (population < ONLINE_COUNT_ANONYMITY_FLOOR) return null;
+  const members = await prisma.communityMember.findMany({
+    where: { communityId, isActive: true, userId: { not: viewerId } },
+    select: { userId: true },
+  });
+  const memberIds = members.map((member) => member.userId);
+  if (!(await reachesAnonymityFloor(prisma, memberIds))) return null;
 
   const since = new Date(now.getTime() - PRESENCE_IDLE_WINDOW_MS);
-  const rows = await prisma.communityMember.findMany({
-    where: { ...others, user: { is: { OR: [{ isOnline: true }, { lastActiveAt: { gte: since } }] } } },
-    select: {
-      userId: true,
-      user: { select: { isOnline: true, lastActiveAt: true, isActive: true, deactivatedAt: true, deletedAt: true } },
-    },
-    take: ONLINE_COUNT_SCAN_CAP,
+  const recent = await readUsableAccounts(prisma, memberIds, {
+    filter: { $or: [{ isOnline: true }, { lastActiveAt: { $gte: { $date: since.toISOString() } } }] },
+    projection: { isOnline: 1, lastActiveAt: 1 },
+    limit: ONLINE_COUNT_SCAN_CAP,
   });
-
-  const onlineIds = [
-    ...new Set(
-      rows
-        .filter((row) => isUsableAccount(row.user) && getUserPresenceStatus(row.user, now.getTime()) === 'online')
-        .map((row) => row.userId),
-    ),
-  ];
+  const onlineIds = recent.filter(isOnlineAt(now)).map((account) => account._id.$oid);
   if (onlineIds.length === 0) return 0;
 
   const prefs = await privacy.getPreferencesForUsers(onlineIds.map((id) => ({ id, isAnonymous: false })));

@@ -55,7 +55,6 @@ jest.mock('../../../utils/logger', () => ({
 }));
 
 import { createSendHarness, ALICE_PARTICIPANT, ALICE_SESSION, BOB, CONVERSATION } from './e2ee-send-harness';
-import { conversationStatsService } from '../../ConversationStatsService';
 import { conversationMessageStatsService } from '../../ConversationMessageStatsService';
 
 const SENTINEL = 'sentinelle-secrete-42';
@@ -100,7 +99,6 @@ describe('GW-12 — la ligne d’un message chiffré de bout en bout ne garde ri
     await postSaveEffects();
 
     const languages = [
-      ...(conversationStatsService.updateOnNewMessage as jest.Mock).mock.calls.map((call) => call[2]),
       ...(conversationMessageStatsService.onNewMessage as jest.Mock).mock.calls.map((call) => call[5]),
     ];
     expect(languages.length).toBeGreaterThan(0);
