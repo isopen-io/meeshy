@@ -93,6 +93,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
 }
 
 const photo = (): KernelIncoming => secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' });
+const listingsOf = (paths: readonly string[]): number => paths.filter((path) => path.startsWith('GET /items?')).length;
 
 describe('« Ajouter au Kernel » (#22603)', () => {
   test('le code, puis le média se range et la feuille dit où', async () => {
@@ -270,6 +271,14 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     await s.says('2 médias gardés dans le Kernel');
     expect(s.host.querySelector('[role="status"]')?.textContent).toContain('Déjà dans ton Kernel : 2');
     expect(s.bench.gateway.items.size).toBe(3);
+  });
+
+  test('un lot de quatre ne lit son dossier qu’une fois (#26631)', async () => {
+    const s = await sheet(async () => photo(), madeWith('port'), 'u:lea', [picture('m2', 'port'), picture('m3', 'sable'), picture('m4', 'dune')]);
+    const before = listingsOf(s.bench.gateway.paths());
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(listingsOf(s.bench.gateway.paths()) - before).toBe(1);
   });
 
   test('un lot dont tout était là : une seule phrase, sans compte (#26489)', async () => {

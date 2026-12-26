@@ -73,6 +73,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
   const remaining = (): readonly KernelKeepItem[] => claim.items.filter((item) => !done.has(item.id) && !isDropped(item));
   const { vault, adding, refreshOpen, exit } = session.keep();
   const life = new AbortController();
+  const lot = Symbol('lot');
   /** Le média qui passe : lu, puis rangé. */
   let current: KernelKeepItem | null = null;
   let reading = false;
@@ -167,7 +168,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
       if (!isAllowed || !isOpen()) return;
       if (!isReadable(incoming)) return isAlone ? end('needs-code') : undefined;
       handed = true;
-      return adding.add([incoming], owner);
+      return adding.add([incoming], owner, lot);
     }
     const waiting = adding.store.getState().find((entry) => entry.incoming === incoming);
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });

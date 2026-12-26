@@ -533,6 +533,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const closeCategories = (categories: readonly KernelCategory[]): void => {
     ring.close(categories);
+    library.forgetFolders(categories);
     deposits?.followFolders();
     store.setState(({ library: { entries, listing, failed, unreadable } }) => ({
       library: {

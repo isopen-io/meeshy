@@ -6,6 +6,7 @@ import vectors from '../../../../../packages/shared/fixtures/kernel-object.vecto
 import { CODE, kernelBench, settle } from '@/test-support/kernel-bench';
 import { kernelDepositBench, settled } from '@/test-support/kernel-deposit-bench';
 import type { FakeKernelGateway } from '@/test-support/fake-kernel-gateway';
+import { paged, reader } from '@/test-support/kernel-pages';
 import { stubGlobal } from '@/test-support/global-patch';
 
 import { concatBytes, utf8, type Bytes } from './bytes';
@@ -115,25 +116,6 @@ const sentSince = (gateway: FakeKernelGateway) => {
   return () => gateway.paths().slice(from).map((path) => path.split('?')[0] ?? '');
 };
 const downloads = (paths: readonly string[]) => paths.filter((path) => path.startsWith('GET') && path.includes('/parts/'));
-
-/** Une passerelle qui sert les dossiers page par page ; `broken` : la page qui ne vient pas. */
-const paged = (gateway: FakeKernelGateway, size: number, broken?: number): KernelTransport => async (request) => {
-  const reply = await gateway.transport(request);
-  const url = new URL(request.path, 'https://kernel.test');
-  if (request.method !== 'GET' || url.pathname !== ITEMS || reply.status !== 200) return reply;
-  const page = Number(url.searchParams.get('cursor') ?? 0);
-  if (page === broken) return gateway.refuse(500, 'INTERNAL_ERROR');
-  const { data } = JSON.parse(new TextDecoder().decode(reply.body)) as { readonly data: readonly unknown[] };
-  const hasMore = (page + 1) * size < data.length;
-  const body = { success: true, data: data.slice(page * size, (page + 1) * size), pagination: { nextCursor: hasMore ? String(page + 1) : null, hasMore } };
-  return { status: 200, body: new TextEncoder().encode(JSON.stringify(body)) };
-};
-
-async function reader(transport: KernelTransport): Promise<KernelVault> {
-  const vault = createKernelVault({ service: createKernelService({ transport }), opaque: opaqueEngine, now: () => NOW });
-  expect(await vault.unlock(CODE)).toEqual({ kind: 'opened' });
-  return vault;
-}
 
 describe('un média déjà gardé ne se garde pas une seconde fois (C2)', () => {
   test('même contenu, autre nom, autre porte : rien n’est envoyé', async () => {
