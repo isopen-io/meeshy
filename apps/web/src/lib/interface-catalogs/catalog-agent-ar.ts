@@ -41,7 +41,7 @@ const ar = {
   'agent.consent.cancel': 'ليس الآن',
   'agent.forget.action': 'نسيان محادثتنا',
   'agent.forget.title': 'نسيان محادثتكما؟',
-  'agent.forget.message': 'تُحذف المحادثة مع الوكيل في كل مكان، لديك ولديه. لا يمكن التراجع. يبقى الوكيل مفعّلًا ويحتفظ بإعداداتك.',
+  'agent.forget.message': 'تُحذف محادثتكما في كل مكان نهائيًا. تبقى إعداداتك.',
   'agent.forget.confirm': 'نسيان كل شيء',
   'agent.forget.cancel': 'إلغاء',
   'agent.forget.done': 'تم نسيان محادثتكما.',

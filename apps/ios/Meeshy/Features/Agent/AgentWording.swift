@@ -17,7 +17,7 @@ nonisolated enum AgentWording {
     }
 
     static var intro: String {
-        String(localized: "agent.intro", defaultValue: "Une intelligence artificielle à qui écrire en privé. Elle ne lit que votre conversation.", bundle: .main)
+        String(localized: "agent.intro", defaultValue: "Une IA à qui écrire en privé. Elle ne lit que votre conversation.", bundle: .main)
     }
 
     static var switchTitle: String {
@@ -123,7 +123,7 @@ nonisolated enum AgentWording {
     }
 
     static var dataMasked: String {
-        String(localized: "agent.data.masked", defaultValue: "Avant l'envoi, Meeshy retire les noms, numéros, adresses e-mail et liens qu'il reconnaît.", bundle: .main)
+        String(localized: "agent.data.masked", defaultValue: "Avant l'envoi, Meeshy retire noms, numéros, e-mails et liens qu'il reconnaît.", bundle: .main)
     }
 
     static var dataOnlyThis: String {
@@ -171,7 +171,7 @@ nonisolated enum AgentWording {
     }
 
     static var forgetMessage: String {
-        String(localized: "agent.forget.message", defaultValue: "La conversation avec l'agent est supprimée partout, pour toi comme pour lui. C'est définitif. L'agent reste activé et garde tes réglages.", bundle: .main)
+        String(localized: "agent.forget.message", defaultValue: "Votre conversation est supprimée partout, définitivement. Tes réglages restent.", bundle: .main)
     }
 
     static var forgetConfirm: String {

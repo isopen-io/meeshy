@@ -422695,37 +422695,37 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vor dem Senden entfernt Meeshy die Namen, Nummern, E-Mail-Adressen und Links, die es erkennt."
+            "value": "Vor dem Senden entfernt Meeshy Namen, Nummern, E-Mails und Links, die es erkennt."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before sending, Meeshy removes the names, phone numbers, email addresses and links it recognises."
+            "value": "Before sending, Meeshy removes names, numbers, emails and links it recognises."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antes de enviar, Meeshy quita los nombres, números, correos y enlaces que reconoce."
+            "value": "Antes de enviar, Meeshy quita nombres, números, correos y enlaces que reconoce."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Avant l'envoi, Meeshy retire les noms, numéros, adresses e-mail et liens qu'il reconnaît."
+            "value": "Avant l'envoi, Meeshy retire noms, numéros, e-mails et liens qu'il reconnaît."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prima dell'invio, Meeshy toglie i nomi, i numeri, gli indirizzi e-mail e i link che riconosce."
+            "value": "Prima dell'invio, Meeshy toglie nomi, numeri, e-mail e link che riconosce."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antes do envio, o Meeshy retira os nomes, números, e-mails e links que reconhece."
+            "value": "Antes do envio, o Meeshy retira nomes, números, e-mails e links que reconhece."
           }
         }
       }
@@ -423535,43 +423535,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تُحذف المحادثة مع الوكيل في كل مكان، لديك ولديه. لا يمكن التراجع. يبقى الوكيل مفعّلًا ويحتفظ بإعداداتك."
+            "value": "تُحذف محادثتكما في كل مكان نهائيًا. تبقى إعداداتك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Unterhaltung mit dem Agenten wird überall gelöscht, bei dir und bei ihm. Das ist endgültig. Der Agent bleibt aktiviert und behält deine Einstellungen."
+            "value": "Eure Unterhaltung wird überall endgültig gelöscht. Deine Einstellungen bleiben."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The conversation with the agent is deleted everywhere, for you and for it. This can't be undone. The agent stays on and keeps your settings."
+            "value": "Your conversation is deleted everywhere, for good. Your settings stay."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La conversación con el agente se elimina en todas partes, para ti y para él. Es definitivo. El agente sigue activado y conserva tus ajustes."
+            "value": "Vuestra conversación se elimina en todas partes, para siempre. Tus ajustes se quedan."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La conversation avec l'agent est supprimée partout, pour toi comme pour lui. C'est définitif. L'agent reste activé et garde tes réglages."
+            "value": "Votre conversation est supprimée partout, définitivement. Tes réglages restent."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La conversazione con l'agente viene eliminata ovunque, per te e per lui. È definitivo. L'agente resta attivo e conserva le tue impostazioni."
+            "value": "La vostra conversazione viene eliminata ovunque, per sempre. Le impostazioni restano."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A conversa com o agente é apagada em todos os lugares, para você e para ele. É definitivo. O agente continua ativado e mantém seus ajustes."
+            "value": "A conversa de vocês é apagada em todos os lugares, de vez. Seus ajustes ficam."
           }
         }
       }
@@ -423729,37 +423729,37 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine künstliche Intelligenz, der du privat schreiben kannst. Sie liest nur eure Unterhaltung."
+            "value": "Eine KI, der du privat schreiben kannst. Sie liest nur eure Unterhaltung."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An artificial intelligence you can write to in private. It only reads your conversation with it."
+            "value": "An AI you can write to in private. It only reads your conversation with it."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una inteligencia artificial a la que escribir en privado. Solo lee vuestra conversación."
+            "value": "Una IA a la que escribir en privado. Solo lee vuestra conversación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une intelligence artificielle à qui écrire en privé. Elle ne lit que votre conversation."
+            "value": "Une IA à qui écrire en privé. Elle ne lit que votre conversation."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un'intelligenza artificiale a cui scrivere in privato. Legge solo la vostra conversazione."
+            "value": "Un'IA a cui scrivere in privato. Legge solo la vostra conversazione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uma inteligência artificial para quem escrever em particular. Ela só lê a conversa de vocês."
+            "value": "Uma IA para quem escrever em particular. Ela só lê a conversa de vocês."
           }
         }
       }
