@@ -42,7 +42,7 @@ internal fun KernelKeptConversations(state: KernelKeptState, actions: KernelKept
         KernelKeptGroup.arrange(entries).forEach { group ->
             header(group)
             items(group.entries, key = { it.id }) { entry ->
-                KernelKeptRow(onDelete = { asked = entry }.takeIf { deletes }) {
+                KernelKeptRow(onDelete = { asked = entry }.takeIf { deletes && state.canDelete(entry) }) {
                     KeptMessageRow(entry, now(), onOpen = { onOpen(entry) }.takeIf { entry.summary is KernelKeptSummary.Message })
                 }
             }

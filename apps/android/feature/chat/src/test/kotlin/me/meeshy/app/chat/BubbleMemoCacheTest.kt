@@ -8,6 +8,7 @@ import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.e2ee.libsignal.EndToEndDeviceLimit
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MeeshyUser
 import org.junit.Test
@@ -187,6 +188,20 @@ class BubbleMemoCacheTest {
         assertThat(buildArgs(memo, refused, currentUser = me).isLocationRefused).isFalse()
         assertThat(buildArgs(memo, sending, currentUser = me).isAttachmentRightRefused).isFalse()
         assertThat(buildArgs(memo, plain, currentUser = me).isAttachmentRightRefused).isFalse()
+    }
+
+    @Test
+    fun `#26549 a Kernel piece cut on its way says it needs the network, on its failed bubble only`() {
+        val me = MeeshyUser(id = "me", username = "me")
+        val cut = message("k", senderId = "me").copy(sendState = LocalSendState.FAILED, lastError = MediaOnlineOnly.REASON)
+        val sending = message("s", senderId = "me").copy(sendState = LocalSendState.SENDING, lastError = MediaOnlineOnly.REASON)
+        val plain = message("p", senderId = "me").copy(sendState = LocalSendState.FAILED, lastError = "Transient delivery failure")
+        val memo = BubbleMemoCache()
+
+        assertThat(buildArgs(memo, cut, currentUser = me).isOnlineOnly).isTrue()
+        assertThat(buildArgs(memo, cut, currentUser = me).isMediaLost).isFalse()
+        assertThat(buildArgs(memo, sending, currentUser = me).isOnlineOnly).isFalse()
+        assertThat(buildArgs(memo, plain, currentUser = me).isOnlineOnly).isFalse()
     }
 
     @Test

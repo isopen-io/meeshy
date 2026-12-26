@@ -99,8 +99,9 @@ class KernelKeepViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        if (isLeaving) return
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false, lastPosition = position::lastKnown, preparePosition = position::prepare)
+        // Le client se charge lentement : le compte a pu changer, et l'épingle du premier ne suit pas le Kernel du suivant.
+        if (isLeaving || !isMine) return
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner, account), isPanel = false, lastPosition = position::lastKnown, preparePosition = position::prepare)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
@@ -162,8 +163,8 @@ class KernelKeepViewModel @Inject constructor(
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code
      * parti se vérifie jusqu'au bout, même la feuille fermée : laissé en plan, ce serait une ouverture interrompue.
      */
-    suspend fun unlock(code: String, category: KernelCategory?): KernelUnlockOutcome? = withContext(NonCancellable) {
-        mine?.unlock(code, category, warmsRecents = false)
+    suspend fun unlock(code: String, category: KernelCategory?, lastTryAccepted: Boolean = false): KernelUnlockOutcome? = withContext(NonCancellable) {
+        mine?.unlock(code, category, warmsRecents = false, lastTryAccepted)
     }
 
     /** La croix, avant la garde : sortir, les clés s'effacent avant que la feuille ne parte. */

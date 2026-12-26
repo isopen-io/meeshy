@@ -254,7 +254,7 @@ internal fun KernelSetupOwnCodesPending(
     categories: Set<KernelCategory>,
     state: KernelVaultState,
     assistant: KernelSetupAssistant,
-    onUnlock: suspend (String) -> KernelUnlockOutcome?,
+    onUnlock: suspend (KernelCodeTry) -> KernelUnlockOutcome?,
 ) {
     val names = categories.sortedBy { it.ordinal }.map { categoryTitle(it) }
     val body = stringResource(R.string.kernel_setup_pending_body, ListFormatter.getInstance(LocalConfiguration.current.locales[0]).format(names))
@@ -300,7 +300,7 @@ internal fun KernelSetupOwnCodesPending(
                 isWorking = state.isWorking,
                 createdWhileLeaving = state.createdWhileLeaving,
                 creationUnconfirmed = state.creationUnconfirmed,
-                onUnlock = { code -> onUnlock(code).also { if (it == KernelUnlockOutcome.Opened) assistant.applyPendingCodes() } },
+                onUnlock = { attempt -> onUnlock(attempt).also { if (it == KernelUnlockOutcome.Opened) assistant.applyPendingCodes() } },
                 onCancel = keep.onClick,
                 codeKind = state.status?.codeKind,
                 door = state.door,

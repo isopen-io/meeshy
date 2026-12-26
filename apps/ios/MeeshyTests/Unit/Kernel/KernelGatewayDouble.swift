@@ -56,6 +56,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var alertPosition: Bool?
     private var attempts: [[String: Any]] = []
     private var isCreated: Bool
+    /// Les codes faux de suite, comptés pour TOUS les appareils, et ce qu'ils ont déclenché.
+    private var ledger: (failures: Int, lockedUntil: Date?, isErased: Bool) = (0, nil, false)
 
     /// `isCreated: false` : aucun Kernel encore, un appareil le crée.
     init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true) {
@@ -126,6 +128,13 @@ final class KernelGatewayDouble: @unchecked Sendable {
     var alertPositionConsent: Bool? { lock.withLock { alertPosition } }
     /// La position jointe à chaque fin d'essai, dans l'ordre ; `nil` : le champ n'y est pas.
     var attemptPositions: [[String: Double]?] { lock.withLock { attempts.map { $0["position"] as? [String: Double] } } }
+
+    /// Des codes faux comptés depuis un autre appareil ; au dixième, le Kernel s'efface.
+    func countFailures(_ failures: Int, lockedUntil: Date? = nil) {
+        lock.withLock { ledger = (failures, lockedUntil, failures >= KernelAttemptPolicy.destroyAt) }
+    }
+    var failures: Int { lock.withLock { ledger.failures } }
+    var isErased: Bool { lock.withLock { ledger.isErased } }
 
     // MARK: - Se brancher
 
@@ -208,19 +217,29 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private var status: String {
         guard isCreated else { return #"{"state":"NONE","supportedFolders":["KEPT"]}"# }
+        guard !ledger.isErased else { return #"{"state":"DESTROYED","reason":"FAILURES","supportedFolders":["KEPT"]}"# }
         let categories = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
         }
         let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
+        let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures)
         return """
-        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
-         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"supportedFolders":["KEPT"],
+        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,\(tries),
+         "nextConsequence":"\(plan.consequence.rawValue)","nextPauseMs":\(plan.lockFor * 1_000),"supportedFolders":["KEPT"],
          "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}],
          "categories":[\(categories.joined(separator: ","))],
          "deposit":{"available":\(available),"requiresCode":\(setting.requiresCode),"settingVersion":\(setting.version),
                     "unconverted":\(unconverted),"folders":[\(folders.joined(separator: ","))]}}
         """
+    }
+
+    /// Le compte tel que l'état et un code refusé le disent.
+    private var tries: String {
+        let until = ledger.lockedUntil.map { #","lockedUntil":"\#($0.ISO8601Format())""# } ?? ""
+        let left = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures).attempts
+        let isLast = !ledger.isErased && KernelAttemptPolicy.nextFailureDestroys(failures: ledger.failures)
+        return #""consecutiveFailures":\#(ledger.failures),"attemptsBeforeNextConsequence":\#(left),"nextFailureDestroys":\#(isLast)\#(until)"#
     }
 
     private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
@@ -248,9 +267,18 @@ final class KernelGatewayDouble: @unchecked Sendable {
         if step != "start" { attempts.append(json) }
         switch step {
         case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
-        case "finish": return Self.ok(try grant(for: target))
-        default: return Self.refusal(403, "KERNEL_WRONG_CODE")
+        case "finish":
+            ledger = (0, nil, false)
+            return Self.ok(try grant(for: target))
+        default: return wrongCode()
         }
+    }
+
+    private func wrongCode() -> (Int, Data) {
+        let next = ledger.failures + 1, outcome = KernelAttemptPolicy.outcome(afterFailures: next)
+        let until = outcome.lockFor > 0 ? Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + outcome.lockFor).rounded()) : nil
+        ledger = (next, until, outcome.destroy)
+        return (403, Data(#"{"success":false,"error":"non","code":"KERNEL_WRONG_CODE","destroyed":\#(outcome.destroy),\#(tries)}"#.utf8))
     }
 
     private func grant(for target: String) throws -> String {

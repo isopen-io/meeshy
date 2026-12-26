@@ -4,11 +4,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.deposit.KernelDepositOpening
 import me.meeshy.core.kernel.deposit.KernelDepositPinStore
 import me.meeshy.core.kernel.deposit.KernelVolatileDepositPins
+import me.meeshy.core.kernel.deposit.following
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.screen.KernelCodeKind
@@ -67,7 +70,7 @@ public class KernelVault(
     private val crypto: CoroutineDispatcher = Dispatchers.Default,
     keptService: KernelKeptServiceProviding? = service as? KernelKeptServiceProviding,
     depositService: KernelDepositServiceProviding? = service as? KernelDepositServiceProviding,
-    depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
+    private val depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
     /** L'écran du Kernel ; faux pour la feuille « Ajouter au Kernel ». */
     private val isPanel: Boolean = true,
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
@@ -132,25 +135,29 @@ public class KernelVault(
         reread()
     }
 
-    /** `true` : l'état a été relu. */
+    /** `true` : l'état a été relu. Demandé sous un compte qui a changé depuis, il ne vaut pour personne : rien ne s'en écrit. */
     private suspend fun reread(): Boolean {
         if (opaque == null) {
             mutable.update { it.copy(phase = KernelPhase.Unavailable) }
             return false
         }
         try {
-            val status = service.status()
-            deposits.statusRead(status)
+            val status = depositPins.following(service::status)
             mutable.update {
                 it.copy(status = status, statusReads = it.statusReads + 1, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
             }
             return true
-        } catch (error: KernelServiceError.Unavailable) {
-            mutable.update { it.copy(phase = KernelPhase.Unavailable) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            mutable.update { if (it.phase == KernelPhase.Loading) it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error))) else it }
+            val isGone = error is KernelServiceError.Unavailable && depositPins.isCurrent
+            mutable.update {
+                when {
+                    isGone -> it.copy(phase = KernelPhase.Unavailable)
+                    it.phase == KernelPhase.Loading -> it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error)))
+                    else -> it
+                }
+            }
         }
         return false
     }
@@ -238,8 +245,10 @@ public class KernelVault(
     /**
      * `warmsRecents` : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se dire ouvert — le
      * pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
+     * `lastTryAccepted` : l'avertissement du dernier essai vient d'être accepté ; sans lui, cet essai-là ne part pas
+     * ([KernelUnlockOutcome.LastTry]).
      */
-    public suspend fun unlock(code: String, category: KernelCategory? = null, warmsRecents: Boolean = false): KernelUnlockOutcome {
+    public suspend fun unlock(code: String, category: KernelCategory? = null, warmsRecents: Boolean = false, lastTryAccepted: Boolean = false): KernelUnlockOutcome {
         val opaque = opaque ?: return KernelUnlockOutcome.Failed(KernelProblem.UNAVAILABLE)
         if (isAway) return KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
         return working {
@@ -251,8 +260,15 @@ public class KernelVault(
             var opened = false
             moveDoor(KernelVaultDoor.Checking, category)
             try {
-                val position = alertPosition()
-                val login = opaque.startLogin(code)
+                // L'état se relit pendant le calcul du code : une lecture par ouverture, et rien ne part avant sa réponse.
+                val (held, login) = coroutineScope {
+                    val reading = async(start = CoroutineStart.UNDISPATCHED) { heldBack(lastTryAccepted) }
+                    val login = opaque.startLogin(code)
+                    reading.await() to login
+                }
+                val position = if (held == null) alertPosition() else null
+                if (epoch != startedAt || isAway || !depositPins.isCurrent) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
+                if (held != null) return@working held
                 val started = service.unlockStart(target, login.request, session)
                 val done = opaque.finishLogin(code, login.state, started.loginResponse)
                     ?: return@working outcome(service.unlockAbort(started.loginId, position))
@@ -269,11 +285,10 @@ public class KernelVault(
                     }
                     if (epoch != startedAt) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
                 }
-                opened = publishIfInside(startedAt) { moveDoor(KernelVaultDoor.reading(1, 1), category) }
-                refresh()
-                if (ring.isOpen() && state.value.phase is KernelPhase.Locked) mutable.update { it.copy(phase = KernelPhase.Open) }
-                deposits.convertAfterOpening(startedAt, isPanel)
-                owed.afterOpening(isPanel)
+                opened = publishIfInside(startedAt) {
+                    moveDoor(KernelVaultDoor.reading(1, 1), category)
+                    mutable.update(::afterRightCode)
+                }
                 KernelUnlockOutcome.Opened
             } catch (error: KernelServiceError) {
                 outcome(error)
@@ -287,6 +302,18 @@ public class KernelVault(
                 if (!opened) moveDoor(KernelVaultDoor.Closed, category)
             }
         }
+    }
+
+    /** L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais (#26547). */
+    private suspend fun heldBack(lastTryAccepted: Boolean): KernelUnlockOutcome? {
+        val isRead = reread()
+        return KernelPhases.heldBack(state.value, isRead, lastTryAccepted)
+    }
+
+    /** Un code juste a remis les essais à zéro : l'état lu juste avant l'envoi vaut toujours, rien ne se relit. */
+    private fun afterRightCode(state: KernelVaultState): KernelVaultState {
+        val status = state.status?.afterRightCode() ?: return state
+        return state.copy(status = status, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
     }
 
     /** Ce que l'alerte de cet essai portera : rien sans l'accord du propriétaire, et une position illisible n'arrête jamais un essai. */
@@ -322,9 +349,11 @@ public class KernelVault(
         return KernelUnlockOutcome.Failed(problem)
     }
 
-    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587). */
+    /** La pause ou l'effacement qu'un refus vient de servir se montre même si la relecture échoue (#24587) ; jamais sous un autre compte. */
     private suspend fun outcome(error: KernelServiceError): KernelUnlockOutcome {
-        if (!reread()) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
+        if (!reread() && depositPins.isCurrent) {
+            KernelPhases.served(error, ring.isOpen(), clock())?.let { served -> mutable.update { it.copy(phase = served) } }
+        }
         return when (error) {
             is KernelServiceError.WrongCode -> {
                 val failure = error.failure
@@ -369,12 +398,11 @@ public class KernelVault(
                 }
             }
             val added = key.use { ring.addCategory(startedAt, category, it, expiresAt, found.proven.values) }
-            if (!added) found.erase()
-            if (added) {
-                mutable.update { it.copy(openedCategories = ring.openedCategories()) }
-                deposits.opened(startedAt, found)
+            if (!added) {
+                found.erase()
+                return false
             }
-            return added
+            return opened(startedAt, found) { it.copy(openedCategories = ring.openedCategories()) }
         }
         val wrappedMasterKey = grant.wrappedMasterKey ?: return false
         val (opened, keptKey, found) = handOver<Triple<Pair<ByteArray, Map<KernelCategory, ByteArray>>, ByteArray?, KernelDepositOpening>>(
@@ -436,7 +464,7 @@ public class KernelVault(
             return false
         }
         adoption.previous?.let(::revoke)
-        mutable.update {
+        return opened(startedAt, deposits) {
             it.copy(
                 openedCategories = ring.openedCategories(),
                 createdWhileLeaving = false,
@@ -444,8 +472,17 @@ public class KernelVault(
                 phase = if (announces) KernelPhase.Open else it.phase,
             )
         }
-        this.deposits.opened(startedAt, deposits)
-        return true
+    }
+
+    /**
+     * Tout ce que l'ouverture lance retient ses clés AVANT que le coffre ne se dise ouvert : l'appelant peut les réduire dès
+     * qu'il le lit. `false` : on est sorti entre-temps, rien ne s'annonce.
+     */
+    private fun opened(startedAt: Int, found: KernelDepositOpening, announce: (KernelVaultState) -> KernelVaultState): Boolean {
+        deposits.opened(startedAt, found)
+        deposits.convertAfterOpening(startedAt, isPanel)
+        owed.afterOpening(isPanel)
+        return publishIfInside(startedAt) { mutable.update(announce) }
     }
 
     // Verrouillage
@@ -473,6 +510,7 @@ public class KernelVault(
     /** Ce que l'ouverture a donné, sans toucher à l'assistant : une recréation de l'activité le retrouve à son étape. */
     private fun forgetOpened(): String? {
         val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget() } }
+        deposits.closed()
         grace.reset()
         mutable.update {
             it.copy(

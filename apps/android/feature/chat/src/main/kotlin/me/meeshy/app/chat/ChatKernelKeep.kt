@@ -111,7 +111,7 @@ internal val PiecePage.kernelKeepRequest: KernelKeepRequest?
         if (isProtected || !showsOriginal) return null
         val address = url?.takeIf(KernelKeepAddress::isFetchable) ?: return null
         val kind = mimeType ?: if (isVideo) VIDEO_KIND else IMAGE_KIND
-        return KernelKeepRequest(address, KernelKeepSource.CONVERSATION, name = name, mimeType = kind)
+        return KernelKeepRequest(address, KernelKeepSource.CONVERSATION, name = name, mimeType = kind, piece = attachmentId)
     }
 
 /**
@@ -139,6 +139,7 @@ internal fun ApiMessage.fullscreenKernelKeepRequest(
         height = piece.height,
         durationMs = piece.duration?.takeIf { it > 0 }?.toLong(),
         provenance = kernelProvenance,
+        piece = piece.id,
     )
 }
 
@@ -151,14 +152,18 @@ private fun clearAddress(url: String, openedHere: Boolean): String? =
 
 private fun imageRequest(image: BubbleImage): KernelKeepRequest? {
     if (image.isProtected || image.isBlurred || image.isViewOnce) return null
-    return KernelKeepRequest(image.url, KernelKeepSource.CONVERSATION, mimeType = IMAGE_KIND, width = image.width, height = image.height)
+    return KernelKeepRequest(
+        image.url, KernelKeepSource.CONVERSATION, mimeType = IMAGE_KIND, width = image.width, height = image.height, piece = image.attachmentId,
+    )
 }
 
 private fun fileRequest(file: BubbleFile): KernelKeepRequest? {
     if (file.isSealed || file.isProtected || file.isContactCard) return null
     val url = file.url ?: return null
     val kind = file.mimeType ?: if (file.isVideo) VIDEO_KIND else null
-    return KernelKeepRequest(url, KernelKeepSource.CONVERSATION, name = file.name, mimeType = kind, width = file.width, height = file.height)
+    return KernelKeepRequest(
+        url, KernelKeepSource.CONVERSATION, name = file.name, mimeType = kind, width = file.width, height = file.height, piece = file.attachmentId,
+    )
 }
 
 /** Un son se garde par sa voix d'ORIGINE, jamais par la piste traduite que la bulle joue. */
@@ -167,7 +172,7 @@ private fun audioRequest(audio: BubbleAudio): KernelKeepRequest? {
     val url = audio.originalUrl ?: audio.url ?: return null
     return KernelKeepRequest(
         url, KernelKeepSource.CONVERSATION, name = audio.fileName, mimeType = AUDIO_KIND,
-        durationMs = audio.durationSeconds?.let { it * MILLIS_PER_SECOND },
+        durationMs = audio.durationSeconds?.let { it * MILLIS_PER_SECOND }, piece = audio.attachmentId,
     )
 }
 
