@@ -599,6 +599,20 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertEqual(manager.application.translationDisplay, "original")
     }
 
+    /// Le choix plus récent est déjà en file, donc plus « en attente d'envoi » : la passerelle sert encore l'ancien.
+    func test_sync_refusedForGood_keepsANewerChoiceAlreadyQueued() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        manager.updateApplication { $0.translationDisplay = "original" }
+        await manager.resumeOrphanedPendingSyncs([.application])
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(manager.application.translationDisplay, "original")
+    }
+
     // MARK: - namesUserLevelCategory (scope de la diffusion — décision pure)
     //
     // `user:preferences-updated` est une UNION de trois scopes sur un seul nom

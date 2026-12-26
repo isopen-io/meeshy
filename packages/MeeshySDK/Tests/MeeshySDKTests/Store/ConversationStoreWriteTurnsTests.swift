@@ -31,6 +31,11 @@ final class ConversationStoreWriteTurnsTests: XCTestCase {
             answers.removeFirst().resume(throwing: MeeshyError.server(statusCode: 403, message: "refusé"))
         }
 
+        /// Ce que `APIClient` lève vraiment sur un 403.
+        func forbid() {
+            answers.removeFirst().resume(throwing: MeeshyError.forbidden(reason: "refusé", body: nil))
+        }
+
         func loseConnection() {
             answers.removeFirst().resume(throwing: URLError(.timedOut))
         }
@@ -196,6 +201,20 @@ final class ConversationStoreWriteTurnsTests: XCTestCase {
         _ = await (first.value, second.value)
         let final = await shown(setup)
         XCTAssertEqual(final, "translated")
+    }
+
+    func test_accessRefused_comesBack_andIsNotRetriedForever() async {
+        let setup = await makeSetup(display: "original")
+        let only = choose("translated", in: setup)
+        await wait("l’envoi") { await setup.writer.asked.count == 1 }
+        await setup.writer.forbid()
+
+        let isKept = await only.value
+        XCTAssertFalse(isKept)
+        let final = await shown(setup)
+        XCTAssertEqual(final, "original")
+        let pending = await setup.outbox.pendingCount(for: "conv-1")
+        XCTAssertEqual(pending, 0)
     }
 
     // MARK: - Le retour du réseau, qui vide la file sans attendre son tour
