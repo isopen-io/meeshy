@@ -202,14 +202,13 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let service = MockKernelService(status: try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","ready":true}"#.utf8)))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
-        await service.failStatusReads()
         // À la seconde : la date voyage en ISO 8601.
         let until = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 3_600).rounded())
         await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
         {"consecutiveFailures":3,"lockedUntil":"\(until.ISO8601Format())","destroyed":false,"attemptsBeforeNextConsequence":1,"nextFailureDestroys":false}
         """.utf8)))
 
-        let outcome = await model.unlock(code: "123456")
+        let outcome = await service.outcomeWhenTheStatusIsLostAfterTheCode { await model.unlock(code: "123456") }
 
         XCTAssertEqual(outcome, .paused(until))
         XCTAssertEqual(model.phase, .pausedUntil(until, failures: 3))
@@ -236,16 +235,15 @@ final class KernelNewCodeFlowTests: XCTestCase {
         }
     }
 
-    /// L'état a été lu avant la pause, et ne se relit pas : le refus la porte, il la montre.
+    /// L'état a été lu avant la pause, et ne se relit plus ensuite : le refus la porte, il la montre.
     func test_aCodeRefusedByThatPause_showsIt_evenWhenTheRereadingFails() async throws {
         let service = MockKernelService(status: try interrupted(until: nil))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
-        await service.failStatusReads()
         let until = Self.inSeconds(290)
         await service.refuseNextUnlock(with: .attemptInProgress(until: until, interrupted: true))
 
-        let outcome = await model.unlock(code: "123456")
+        let outcome = await service.outcomeWhenTheStatusIsLostAfterTheCode { await model.unlock(code: "123456") }
 
         XCTAssertEqual(model.phase, .pausedUntil(until, failures: 0, interrupted: true))
         guard case .error(let line) = outcome else { return XCTFail("\(outcome)") }
@@ -272,10 +270,10 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let service = MockKernelService(status: try interrupted(until: nil), grant: try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey()))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()), backgroundTasks: RecordingBackgroundTasks())
         _ = await model.unlock(code: "123456")
-        await service.failStatusReads()
         await service.refuseNextUnlock(with: .attemptInProgress(until: Self.inSeconds(300), interrupted: true))
 
-        guard case .error(let line) = await model.unlock(code: "123456", category: .image) else { return XCTFail("un refus") }
+        let outcome = await service.outcomeWhenTheStatusIsLostAfterTheCode { await model.unlock(code: "123456", category: .image) }
+        guard case .error(let line) = outcome else { return XCTFail("un refus") }
 
         XCTAssertNotEqual(line, Self.generic)
         XCTAssertEqual(model.phase, .open)

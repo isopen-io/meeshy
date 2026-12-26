@@ -53,4 +53,23 @@ struct KernelAttemptPolicyTests {
             #expect(KernelAttemptPolicy.minimumTimeToDestroy(destroyAt: v.destroyAt) * 1000 == v.expected)
         }
     }
+
+    /// Un code juste accepté remet l'état tenu ici à ce que la passerelle servirait, sans le relire (#26547).
+    @Test func aRightCode_bringsTheHeldStatusBackToZero_andKeepsTheRest() throws {
+        let nine = Data("""
+        {"state":"ACTIVE","ready":true,"consecutiveFailures":9,"lockedUntil":"2099-01-01T00:00:00Z","unlockRetryAt":"2099-01-01T00:00:00Z",
+         "attemptsBeforeNextConsequence":1,"nextConsequence":"destroy","nextPauseMs":0,"nextFailureDestroys":true,"destroyAt":10,
+         "categories":[{"category":"IMAGE","mode":"INHERITED","itemCount":2}]}
+        """.utf8)
+        let opened = try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: nine).afterRightCode()
+
+        #expect(opened.consecutiveFailures == 0)
+        #expect(opened.nextFailureDestroys == false)
+        #expect(opened.lockedUntil == nil)
+        #expect(opened.unlockRetryAt == nil)
+        #expect(opened.attemptsBeforeNextConsequence == 3)
+        #expect(opened.nextConsequence == "pause")
+        #expect(opened.nextPauseMs == 3_600_000)
+        #expect(opened.categories?.first?.itemCount == 2)
+    }
 }

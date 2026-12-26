@@ -928,11 +928,11 @@ final class KernelVaultModelTests: XCTestCase {
 
     private static let decoder = MeeshyCoders.decoder(.api)
 
-    static func status(failures: Int, before: Int, lockedUntil: String? = nil) throws -> KernelStatus {
+    static func status(failures: Int, before: Int, lockedUntil: String? = nil, nextFailureDestroys: Bool = false) throws -> KernelStatus {
         let until = lockedUntil.map { "\"lockedUntil\":\"\($0)\"," } ?? ""
         let json = """
         {"state":"ACTIVE","ready":true,\(until)"consecutiveFailures":\(failures),"attemptsBeforeNextConsequence":\(before),
-         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,
+         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":\(nextFailureDestroys),
          "categories":[{"category":"IMAGE","mode":"INHERITED","itemCount":2},{"category":"VIDEO","mode":"INHERITED","itemCount":0},
                        {"category":"DOCUMENT","mode":"INHERITED","itemCount":0},{"category":"AUDIO","mode":"INHERITED","itemCount":0}]}
         """

@@ -161,7 +161,7 @@ struct KernelUnlockView: View {
         switch outcome {
         case .wrong: String(localized: "kernel.unlock.wrong", defaultValue: "Code incorrect.")
         case .error(let message): message
-        case .opened, .paused, .destroyed: nil
+        case .opened, .paused, .destroyed, .lastTry: nil
         }
     }
 
@@ -181,14 +181,20 @@ struct KernelUnlockView: View {
         // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
         guard isAbandoned?() != true else { return }
         submitting = true
+        // Accepté à l'instant, pour le compte d'essais que l'écran montre : un accord d'avant ne vaut pas pour un autre.
+        let accepted = confirmedLastChance && Self.lockLine(host: info, lastFailure: lastFailure).nextFailureDestroys
         Task {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
                                              warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
-                                             accepted: { haptic(.soft) })
+                                             lastTryAccepted: accepted, accepted: { haptic(.soft) })
             if outcome == .opened {
                 if category == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
                 return onOpened()
+            }
+            if outcome == .lastTry {
+                (confirmedLastChance, warning) = (false, nil)
+                return
             }
             if let line = Self.warning(for: outcome) { warning = line }
             if let next = Self.failure(after: outcome) { lastFailure = next }

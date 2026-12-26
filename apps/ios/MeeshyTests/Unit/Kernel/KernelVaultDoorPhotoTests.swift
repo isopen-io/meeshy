@@ -76,7 +76,6 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
         await scene.service.hold(.items)
         try await enter(on: scene.screen)
         await scene.service.untilUnlockFinishWaits()
-        await scene.service.hold(.status)
         try await settle()
         XCTAssertEqual(scene.model.door, .checking)
         photograph(scene.screen, "\(host.rawValue)-2-verification", look)
@@ -87,20 +86,20 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
             try await settle()
             XCTAssertEqual(scene.model.door, .ajar)
             photograph(scene.screen, "\(host.rawValue)-3-entrouvert", look)
-            await scene.service.release(.items)
-        }
-        await scene.service.untilWaiting(at: .status)
-        try await settle()
-        if host == .feuille {
-            // La feuille se ferme dès le code accepté : ce qu'on voit d'elle pendant ce geste.
-            photograph(scene.screen, "\(host.rawValue)-3-entrouvert", look)
+            // Le dernier dossier lu, l'accueil remplace le pavé : la porte se photographie un dossier avant.
+            let folders = await scene.service.waiting(at: .items)
+            for _ in 1..<max(folders, 1) { await scene.service.releaseOne(.items) }
+            try await settle()
+            XCTAssertEqual(scene.model.door, .reading(folders - 1, of: folders))
+            photograph(scene.screen, "\(host.rawValue)-4-presque-ouvert", look)
         } else {
-            XCTAssertEqual(scene.model.door, .opening(1))
-            photograph(scene.screen, "\(host.rawValue)-4-ouvert", look)
+            try await settle()
+            // La feuille se ferme dès le code accepté : ce qu'on voit d'elle pendant ce geste.
+            if host == .dossier { XCTAssertEqual(scene.model.door, .opening(1)) }
+            photograph(scene.screen, "\(host.rawValue)-\(host == .feuille ? "3-entrouvert" : "4-ouvert")", look)
         }
         scene.screen.dismount()
         await scene.service.release(.items)
-        await scene.service.release(.status)
     }
 
     private func wrongCode(_ host: Host, look: Look) async throws {
@@ -144,13 +143,13 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
         let scene = try await staged(host, look: Look(), reduceMotion: reduceMotion)
         defer { scene.screen.dismount() }
         await scene.service.rejectNextUnlock(with: try Self.firstFailure())
-        // Comme la vraie passerelle : l'état relu après le refus compte déjà l'échec.
-        await scene.service.serveStatus(try KernelVaultModelTests.status(failures: 1, before: 2))
         await scene.service.holdUnlockFinish()
         let vaultRow = try XCTUnwrap(scene.screen.nodes.first { $0.label == KernelVaultDoor.closed.spoken }).frame.midY
         let titleRow = try XCTUnwrap(scene.screen.nodes.first { $0.label == KernelUnlockView.title(category: host == .dossier ? .image : nil) }).frame.midY
         try await enter(on: scene.screen)
         await scene.service.untilUnlockFinishWaits()
+        // Comme la vraie passerelle : l'état relu après le refus compte déjà l'échec.
+        await scene.service.serveStatus(try KernelVaultModelTests.status(failures: 1, before: 2))
         let rest = try edges(of: scene.screen, rows: [vaultRow, titleRow])
         await scene.service.releaseUnlockFinish()
 

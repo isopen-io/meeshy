@@ -1,6 +1,17 @@
 import Foundation
 import MeeshySDK
 
+/// L'issue d'un code tapé, pour le coffre comme pour un dossier à code propre.
+nonisolated enum KernelUnlockOutcome: Equatable {
+    case opened
+    case wrong(KernelLockInfo)
+    case paused(Date)
+    case destroyed
+    /// Un échec de plus effacerait le Kernel et personne ne l'a accepté : le code n'est pas parti (#26547).
+    case lastTry
+    case error(String)
+}
+
 /// Ce que la passerelle a servi, lu comme une phase de l'écran. Les échéances sont déjà en heure de l'appareil (#24587).
 nonisolated extension KernelPhase {
     static func of(_ status: KernelStatus, isOpen: Bool, now: Date) -> KernelPhase {
@@ -22,17 +33,20 @@ nonisolated extension KernelPhase {
         }
     }
 
-    /// La pause qu'un refus vient de servir : elle se montre même si la relecture de l'état échoue.
+    /// La pause ou l'effacement qu'un refus vient de servir : ils se montrent même si la relecture de l'état échoue.
     /// Une attente due à des ouvertures interrompues ne ferme pas un Kernel déjà ouvert.
     static func served(by error: KernelServiceError, isOpen: Bool, now: Date = Date()) -> KernelPhase? {
         switch error {
         case .wrongCode(let failure):
-            guard !failure.destroyed, let until = failure.lockedUntil, until > now else { return nil }
+            if failure.destroyed { return .destroyed(at: now, cause: .failures) }
+            guard let until = failure.lockedUntil, until > now else { return nil }
             return .pausedUntil(until, failures: failure.consecutiveFailures)
         case .locked(let until?, let failures) where until > now:
             return .pausedUntil(until, failures: failures)
         case .attemptInProgress(let until?, interrupted: true) where until > now && !isOpen:
             return .pausedUntil(until, failures: 0, interrupted: true)
+        case .destroyed:
+            return .destroyed(at: nil, cause: .unknown)
         default:
             return nil
         }

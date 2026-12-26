@@ -37,9 +37,22 @@ nonisolated struct KernelLockInfo: Equatable {
     var nextFailureDestroys: Bool
 }
 
-/// Ce que le pavé dit d'un essai refusé par la passerelle.
+/// Ce que le pavé dit d'un essai retenu ici, ou refusé par la passerelle.
 enum KernelUnlockVerdict {
-    static func outcome(of error: KernelServiceError) -> KernelVaultModel.UnlockOutcome {
+    /// Ce qui retient un code, l'état tout juste relu ; `nil` : il peut partir (#26547). `isRead` faux : l'état n'a pas répondu,
+    /// rien ne dit si cet essai serait le dernier.
+    static func heldBack(in phase: KernelPhase, _ info: KernelLockInfo, isRead: Bool, lastTryAccepted: Bool) -> KernelUnlockOutcome? {
+        let unknown = phase == .unavailable ? KernelServiceError.unavailable : KernelServiceError.server(status: 0)
+        guard isRead else { return .error(KernelVaultModel.message(for: unknown)) }
+        switch phase {
+        case .locked, .open: return info.nextFailureDestroys && !lastTryAccepted ? .lastTry : nil
+        case .pausedUntil(let until, _, _): return .paused(until)
+        case .destroyed: return .destroyed
+        case .loading, .unavailable, .intro, .failed: return .error(KernelVaultModel.message(for: unknown))
+        }
+    }
+
+    static func outcome(of error: KernelServiceError) -> KernelUnlockOutcome {
         switch error {
         case .wrongCode(let failure):
             if failure.destroyed { return .destroyed }
@@ -372,19 +385,14 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - Ouverture (N3, N9)
 
-    enum UnlockOutcome: Equatable {
-        case opened
-        case wrong(KernelLockInfo)
-        case paused(Date)
-        case destroyed
-        case error(String)
-    }
+    typealias UnlockOutcome = KernelUnlockOutcome
 
     /// `warmsRecents` (#23671, #23824) : le coffre ouvert déchiffre la première page de chaque dossier AVANT de se
     /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
-    /// `forKeeping` : le code ne sert qu'à garder. `accepted` : appelé quand la porte s'entrouvre.
+    /// `forKeeping` : le code ne sert qu'à garder. `accepted` : appelé quand la porte s'entrouvre. `lastTryAccepted` :
+    /// l'avertissement du dernier essai vient d'être accepté ; sans lui, cet essai-là ne part pas (`.lastTry`).
     func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false,
-                accepted: () -> Void = {}) async -> UnlockOutcome {
+                lastTryAccepted: Bool = false, accepted: () -> Void = {}) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         guard !isAway, category == nil || !isReduced else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
@@ -399,7 +407,17 @@ final class KernelVaultModel: ObservableObject {
         let owner = account()
         let session = category == nil ? nil : sessionToken
         do {
-            let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
+            // L'état se relit pendant le calcul du code : une lecture par ouverture, et rien n'est parti avant sa réponse.
+            async let refusal = heldBack(lastTryAccepted: lastTryAccepted)
+            let login = try await opaque.startLogin(code: code)
+            let held = await refusal
+            guard epoch == startedAt, account() == owner else {
+                // Quitté, sa session est déjà révoquée ; fermé par un autre appareil, elle ne l'est par personne.
+                if closedBy == .stateChanged, let session { await revokeLeftBehind(session) }
+                return .error(Self.message(for: KernelServiceError.sessionRequired))
+            }
+            if let held { return held }
+            let (grant, opened) = try await verify(code, login, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
             guard epoch == startedAt, !isAway else {
                 KernelTrace.note(.unlockDropped(startedAt: startedAt), epoch: epoch)
                 await revokeLeftBehind(grant.sessionToken)
@@ -421,10 +439,9 @@ final class KernelVaultModel: ObservableObject {
                 }
                 guard epoch == startedAt else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
             }
-            // Les clés sont là et ce qui devait se lire est lu : la porte finit de s'ouvrir pendant la relecture de l'état.
+            // Les clés sont là et ce qui devait se lire est lu. Un code juste a remis les essais à zéro : rien à relire.
             if holdsTheKey { door = .opening(1) }
-            await refresh()
-            // Une relecture en échec ne laisse pas au pavé un coffre que ses clés ont ouvert.
+            status = status?.afterRightCode()
             if masterKey != nil, case .locked = phase { phase = .open }
             isOpened = holdsTheKey && masterKey != nil
             return .opened
@@ -433,6 +450,12 @@ final class KernelVaultModel: ObservableObject {
             guard let error = error as? KernelServiceError else { return .error(Self.message(for: error)) }
             return await outcome(of: error, under: owner)
         }
+    }
+
+    /// L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais.
+    private func heldBack(lastTryAccepted: Bool) async -> UnlockOutcome? {
+        let isRead = await refresh()
+        return KernelUnlockVerdict.heldBack(in: phase, lockInfo, isRead: isRead, lastTryAccepted: lastTryAccepted)
     }
 
     /// Le Kernel s'est refermé pendant l'essai : la session dont il se servait ne reste ouverte nulle part. Celle que
@@ -444,16 +467,12 @@ final class KernelVaultModel: ObservableObject {
 
     /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme
     /// une ouverture interrompue, et plusieurs peuvent imposer une pause. L'appelant décide ensuite s'il reste quelque chose à ouvrir.
-    private func verify(_ code: String, target: String, session: String?,
+    private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?,
                         with opaque: KernelOpaqueClient) async throws -> (grant: KernelSessionGrant, exportKey: String) {
         let service = service
-        let startedAt = epoch
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
         let check = Task { () async throws -> (grant: KernelSessionGrant, exportKey: String) in
             defer { lease.end() }
-            let login = try await opaque.startLogin(code: code)
-            // Rien n'est encore parti : une sortie ici ne coûte aucun essai.
-            guard epoch == startedAt else { throw KernelServiceError.sessionRequired }
             let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
             guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
                 throw await service.unlockAbort(loginId: started.loginId, position: alertPosition.position(for: status))
@@ -466,9 +485,9 @@ final class KernelVaultModel: ObservableObject {
         return try await check.value
     }
 
-    /// `owner` : le compte de l'essai. Sa pause ne se montre pas sous un autre.
+    /// `owner` : le compte de l'essai. Sa pause ou son effacement ne se montre pas sous un autre.
     private func outcome(of error: KernelServiceError, under owner: String?) async -> UnlockOutcome {
-        if await !refresh(), account() == owner, let paused = KernelPhase.served(by: error, isOpen: holdsKeys) { phase = paused }
+        if await !refresh(), account() == owner, let served = KernelPhase.served(by: error, isOpen: holdsKeys) { phase = served }
         return KernelUnlockVerdict.outcome(of: error)
     }
 
