@@ -112,6 +112,7 @@ struct CommentComposerFoldModifier: ViewModifier {
             }
             content
                 .environment(\.composerFoldControl, foldControl(isFolded: isFolded))
+                .environment(\.composerIsFolded, isFolded)
                 .frame(height: isFolded ? 0 : nil, alignment: .top)
                 // AUCUNE découpe (#10802) : un `.clipped()` ici range le champ
                 // dans un conteneur UIKit que SwiftUI recrée pendant la montée

@@ -32,7 +32,7 @@ struct MessageTranslationDesk {
         serverMayTranslate(message) && DeviceTranslationEligibility.isUnprotected(message)
     }
 
-    private func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
+    func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
         devices.requester(for: thread.conversationId)?.offersOnDemand(messageId: message.id, to: language) == true
     }
 
@@ -42,6 +42,22 @@ struct MessageTranslationDesk {
 
     private static func hasText(_ message: Message) -> Bool {
         !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // MARK: - Choisir pour une suite
+
+    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui attend encore.
+    func show(_ language: String?, inGroup messageIds: [String]) {
+        for messageId in messageIds {
+            guard let index = thread.messageIndex(for: messageId) else { continue }
+            let message = thread.messages[index]
+            switch (thread.translationAction(for: message), language) {
+            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): thread.showLanguage(asked, for: messageId)
+            case (.showOriginal, nil): thread.showLanguage(nil, for: messageId)
+            case (.translate, nil) where thread.bubbleLanguageSelections[message.id] != nil: thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
+            default: continue
+            }
+        }
     }
 
     // MARK: - Demander
@@ -137,7 +153,8 @@ struct MessageTranslationDesk {
             supportedLanguages: serverReads ? LanguageData.serverTranslationCodes : LanguageData.allLanguages.map(\.code)
                 .filter { deviceMayTranslate(message, to: $0) },
             engine: translationEngine(for: message, serverReads: serverReads, isOnline: isOnline),
-            transcript: transcriptState(of: message, serverReads: serverReads)
+            transcript: transcriptState(of: message, serverReads: serverReads),
+            setting: settingContext
         ))
     }
 

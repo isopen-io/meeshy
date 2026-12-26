@@ -1,3 +1,4 @@
+import Combine
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
@@ -10,18 +11,28 @@ struct MessageTranslationSheet: ViewModifier {
     @ObservedObject var requests: TranslationRequestCenter
     @ObservedObject var network: NetworkMonitor
     @State private var voiceSetup: VoiceSetupDestination?
+    /// Le réglage que la rangée montre a pu changer, ici ou ailleurs : la feuille ouverte se relit (#26428).
+    @State private var settingRevision = 0
 
     private var message: Message? {
         messageId.flatMap { viewModel.messageIndex(for: $0) }.map { viewModel.messages[$0] }
+    }
+
+    private var law: TranslationSheetLaw? {
+        _ = settingRevision
+        return message.map { viewModel.translationDesk.sheetLaw(for: $0, isOnline: network.isOnline) }
     }
 
     func body(content: Content) -> some View {
         content
             .meeshyTranslationSheet(
                 isPresented: Binding(get: { message != nil }, set: { if !$0 { messageId = nil } }),
-                law: message.map { viewModel.translationDesk.sheetLaw(for: $0, isOnline: network.isOnline) },
+                law: law,
                 actions: actions
             )
+            .onReceive(NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange).receive(on: DispatchQueue.main)) { _ in
+                if messageId != nil { settingRevision &+= 1 }
+            }
             .sheet(item: $voiceSetup) { VoiceSetupSheet(destination: $0) }
             .onAppear {
                 requests.attach(viewModel)
@@ -59,7 +70,8 @@ struct MessageTranslationSheet: ViewModifier {
             configureVoice: {
                 messageId = nil
                 voiceSetup = VoiceSetupDestination.resolve(.voice, state: .current())
-            }
+            },
+            changeSetting: { viewModel.translationDesk.change($0) }
         )
     }
 }
