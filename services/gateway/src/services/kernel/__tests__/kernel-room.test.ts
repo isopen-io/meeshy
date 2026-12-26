@@ -123,6 +123,33 @@ describe('la place', () => {
     });
   });
 
+  describe('une ligne qui en remplace une autre (#26565)', () => {
+    const FILES = new Error('stockage injoignable');
+    const replace = (h: ReturnType<typeof harness>, row: object, old: object, removeFiles: (keys: readonly string[]) => Promise<void>) =>
+      admitItem(h.prisma as never, row as never, { tokenHash: null, rooms: async () => [h.room], withdraw: () => withdrawItem(h.prisma as never, row as never, async () => undefined), replaced: { item: old as never, removeFiles } });
+
+    it('prend sa place et son identifiant ; ses parts partent ensuite, et leur panne n’est pas un refus', async () => {
+      mockLog.error.mockClear();
+      const h = harness({ items: 1 });
+      const old = { ...h.admitted(5), depositSeal: null };
+      h.prisma.kernelItem.rows[0]!.depositSeal = null;
+      const row = h.awaiting(9);
+      expect(await replace(h, row, old, async () => { expect(h.left()).toEqual([9]); throw FILES; })).toMatchObject({ id: row.id, clientItemId: old.clientItemId, depositTokenHash: null });
+      expect(h.prisma.kernelItem.rows).toEqual([expect.objectContaining({ id: row.id, clientItemId: old.clientItemId })]);
+      expect(mockLog.error.mock.calls).toEqual([['kernel parts of a replaced item not removed', expect.objectContaining({ message: FILES.message }), { itemId: old.id }]]);
+    });
+
+    it('celle d’avant a changé depuis : elle reste, avec ses parts, et l’appelant relit', async () => {
+      const h = harness({ items: 1 });
+      const old = { ...h.admitted(5), depositSeal: 'lu' };
+      h.prisma.kernelItem.rows[0]!.depositSeal = 'autre';
+      const removed = jest.fn();
+      expect(await replace(h, h.awaiting(9), old, removed)).toBeNull();
+      expect(h.left()).toEqual([5]);
+      expect(removed).not.toHaveBeenCalled();
+    });
+  });
+
   it('une ligne décidée par un autre appel ne se décide pas deux fois', async () => {
     const h = harness({ items: 1 });
     h.admitted(5);

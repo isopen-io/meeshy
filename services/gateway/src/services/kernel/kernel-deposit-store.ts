@@ -11,10 +11,9 @@ import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_LIMITS, isKernelFolder, type
 import type { KernelCategoryKey, KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { KernelServiceError, kernelRetryLater } from './kernel-errors';
-import { kernelPartKeys } from './kernel-erase';
 import { isClientItemId, isSealedKey, partsMatchCipherSize, sealedManifestBytes } from './kernel-kept-store';
 import { kernelSizeBucket, sessionQuota } from './kernel-quota';
-import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem } from './kernel-room';
+import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, provisionalItemId, requireRoom, withdrawItem, type RemoveFiles } from './kernel-room';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 const logger = enhancedLogger.child({ module: 'KernelDeposit' });
@@ -23,7 +22,6 @@ const logger = enhancedLogger.child({ module: 'KernelDeposit' });
 export const kernelDepositsEnabled = (): boolean => process.env.KERNEL_DEPOSIT_ENABLED === 'true';
 
 export type VaultEpoch = { readonly vaultId: string; readonly epoch: number };
-export type RemoveFiles = (keys: readonly string[]) => Promise<void>;
 
 /** Un dépôt que personne n'a encore converti, en cours ou gardé. */
 export const UNCONVERTED = { NOT: unset('depositKeyId') } as const;
@@ -97,35 +95,17 @@ type NewItem = Omit<Prisma.KernelItemUncheckedCreateInput, 'id' | 'storageKey' |
 
 /**
  * Crée une ligne avec son `_id` tiré d'avance et son `storageKey`, en UNE
- * écriture ; elle attend sa place, `admitItem` la lui donne. `replacing` : le
- * dépôt en cours qu'elle remplace, tel qu'il a été LU, supprimé dans la même
- * transaction ; ses parts partent ensuite. `null` : une autre requête est passée
- * avant, il faut relire. `sameLease` : seulement si son jeton n'a pas été
- * renouvelé depuis.
+ * écriture ; elle attend sa place, `admitItem` la lui donne. `replaced` : le
+ * dépôt en cours qu'elle remplacera s'il lui cède sa place ; il reste entier
+ * jusque-là. `null` : une autre requête est passée avant, il faut relire.
  */
-export async function placeItem(
-  prisma: KernelPrisma,
-  item: NewItem,
-  { replacing, removeFiles }: { readonly replacing: { readonly item: KernelItem; readonly sameLease?: boolean } | null; readonly removeFiles: RemoveFiles },
-): Promise<KernelItem | null> {
+export async function placeItem(prisma: KernelPrisma, item: NewItem, replaced: KernelItem | null): Promise<KernelItem | null> {
   const id = new ObjectId().toHexString();
-  const data = { ...item, id, storageKey: kernelStorageKey(item.vaultId, id), state: 'PENDING', depositTokenHash: awaitingHash(item.depositTokenHash ?? id) };
+  const waiting = { id, storageKey: kernelStorageKey(item.vaultId, id), state: 'PENDING', depositTokenHash: awaitingHash(item.depositTokenHash ?? id) };
   try {
-    if (!replacing) return await prisma.kernelItem.create({ data });
-    const { item: old, sameLease } = replacing;
-    const replaced = await settledWrite(prisma, async (tx) => {
-      const gone = await tx.kernelItem.deleteMany({
-        where: { id: old.id, vaultId: old.vaultId, state: 'PENDING', depositSeal: old.depositSeal, ...(sameLease ? { depositTokenHash: old.depositTokenHash, depositExpiresAt: old.depositExpiresAt } : {}) },
-      });
-      if (gone.count === 1) await tx.kernelItem.create({ data });
-      return gone;
-    });
-    if (replaced !== 1) return null;
-    await removeFiles(kernelPartKeys(old));
-    return await prisma.kernelItem.findFirst({ where: { id } });
+    return await prisma.kernelItem.create({ data: { ...item, ...waiting, clientItemId: replaced ? provisionalItemId(id) : item.clientItemId } });
   } catch (error) {
-    const winner = await prisma.kernelItem.findFirst({ where: { vaultId: item.vaultId, clientItemId: item.clientItemId } });
-    if (winner && winner.id !== replacing?.item.id) return null;
+    if (!replaced && await prisma.kernelItem.findFirst({ where: { vaultId: item.vaultId, clientItemId: item.clientItemId } })) return null;
     throw error;
   }
 }
@@ -160,7 +140,7 @@ export function readSessionItem(input: SessionItemInput) {
 }
 
 /**
- * L'ajout avec code : crée, reprend, ou remplace un dépôt en cours. Un élément
+ * L'ajout avec code : crée, reprend, ou remplace un dépôt en cours, qui reste entier si l'ajout est refusé. Un élément
  * déjà déposé se rend tel quel : il est gardé, il n'y a rien à envoyer.
  */
 export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input: ReturnType<typeof readSessionItem>, removeFiles: RemoveFiles): Promise<KernelItem> {
@@ -171,7 +151,8 @@ export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input
     return [sessionQuota(vault)];
   };
   const withdraw = (item: KernelItem) => withdrawItem(prisma, item, removeFiles);
-  const admit = (item: KernelItem) => admitItem(prisma, item, { tokenHash: null, rooms, withdraw: () => withdraw(item) });
+  const admit = (item: KernelItem, replaced?: KernelItem | null) =>
+    admitItem(prisma, item, { tokenHash: null, rooms, withdraw: () => withdraw(item), replaced: replaced ? { item: replaced, removeFiles } : undefined });
   return untilSettled(async () => {
     const existing = await prisma.kernelItem.findFirst({ where: { vaultId, clientItemId: input.clientItemId } });
     // La réponse livre la clé de l'élément : elle ne sort que par le dossier où il est rangé.
@@ -183,8 +164,8 @@ export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input
       return prisma.kernelItem.update({ where: { id: existing.id }, data: { storageKey: kernelStorageKey(vaultId, existing.id) } });
     }
     await requireRoom(prisma, [sessionQuota(vault)], input.cipherSize, existing?.id);
-    const item = await placeItem(prisma, { ...input, vaultId, epoch }, { replacing: existing && { item: existing }, removeFiles });
-    return item && admit(item);
+    const item = await placeItem(prisma, { ...input, vaultId, epoch }, existing);
+    return item && admit(item, existing);
   });
 }
 

@@ -21,7 +21,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { loggablePrismaError } from '../../utils/prisma-error-log';
 import { kernelPartKeys } from './kernel-erase';
 import { kernelRetryLater } from './kernel-errors';
-import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+import { settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 
 const logger = enhancedLogger.child({ module: 'Kernel' });
 
@@ -71,6 +71,9 @@ async function usedSpace(prisma: KernelPrisma, ...where: Prisma.KernelItemWhereI
   return buckets.map(({ cipherSize, _count }) => ({ items: _count._all, bytes: cipherSize * _count._all })).reduce(plus, { items: 0, bytes: 0 });
 }
 
+/** Une ligne remplacée cède sa place : elle ne compte pas contre celle qui la prend. */
+const allBut = (replacedId?: string): Prisma.KernelItemWhereInput[] => (replacedId ? [{ NOT: { id: replacedId } }] : []);
+
 /** Trois secondes d'attente au plus : la requête qu'on attend a pu s'arrêter avant de décider. */
 const TURNS = 11;
 /** De plus en plus espacées : des dizaines de demandes qui relisent sans pause ralentiraient celles qui décident. */
@@ -83,9 +86,8 @@ const pause = (turn: number) => new Promise((resolve) => setTimeout(resolve, Mat
  * `replacedId` : la ligne que celle-ci remplace.
  */
 export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRoom[], bytes: number, replacedId?: string, turn = 1): Promise<void> {
-  const others = replacedId ? [{ NOT: { id: replacedId } }] : [];
   const tooSmall = async (among: readonly KernelRoom[], only: Prisma.KernelItemWhereInput) => {
-    const used = await Promise.all(among.map(({ where }) => usedSpace(prisma, where, ...others, only)));
+    const used = await Promise.all(among.map(({ where }) => usedSpace(prisma, where, ...allBut(replacedId), only)));
     return among.filter(({ limit }, n) => !holds(limit, plus(used[n]!, line(bytes))));
   };
   const taken = await tooSmall(rooms, counted());
@@ -101,8 +103,12 @@ export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRo
 
 /** `behind` : elle tiendrait avec ce qui est admis, pas derrière celles qui attendent avant elle. */
 type Verdict = 'admitted' | 'waiting' | 'behind' | 'refused';
+/** Une ligne écrite, et celle qui lui cédera sa place. */
+type Candidate = { readonly id: string; readonly replacedId?: string };
 
-async function verdictOf(prisma: KernelPrisma, { where, limit }: KernelRoom, id: string): Promise<Verdict> {
+async function verdictOf(prisma: KernelPrisma, room: KernelRoom, { id, replacedId }: Candidate): Promise<Verdict> {
+  const { limit } = room;
+  const where = { AND: [room.where, ...allBut(replacedId)] };
   if (holds(limit, await usedSpace(prisma, where, counted()))) return 'admitted';
   // Dans cet ordre : une ligne admise entre les deux lectures manque au compte, et fait attendre un tour au lieu de refuser.
   const admitted = await usedSpace(prisma, where, ADMITTED);
@@ -119,17 +125,22 @@ async function verdictOf(prisma: KernelPrisma, { where, limit }: KernelRoom, id:
 }
 
 /** Vrai : elle tient. Faux : devancée, elle se retire et redemande. */
-async function untilDecided(prisma: KernelPrisma, id: string, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<boolean> {
+async function untilDecided(prisma: KernelPrisma, candidate: Candidate, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<boolean> {
   const asked = await rooms();
-  const verdicts = await Promise.all(asked.map((room) => verdictOf(prisma, room, id)));
+  const verdicts = await Promise.all(asked.map((room) => verdictOf(prisma, room, candidate)));
   const full = asked.find((_, n) => verdicts[n] === 'refused');
   if (full) throw await full.full();
   if (verdicts.includes('behind')) return false;
   if (!verdicts.includes('waiting')) return true;
   if (turn >= TURNS) throw kernelRetryLater();
   await pause(turn);
-  return untilDecided(prisma, id, rooms, turn + 1);
+  return untilDecided(prisma, candidate, rooms, turn + 1);
 }
+
+export type RemoveFiles = (keys: readonly string[]) => Promise<void>;
+
+/** Le dépôt en cours que la ligne admise remplace, tel qu'il a été LU ; `sameLease` : seulement si son jeton n'a pas été renouvelé depuis. */
+export type Replaced = { readonly item: KernelItem; readonly sameLease?: boolean; readonly removeFiles: RemoveFiles };
 
 type Admission = {
   /** L'empreinte que porte la ligne admise ; nulle pour un ajout avec code. */
@@ -137,6 +148,22 @@ type Admission = {
   /** Relu à chaque tour, APRÈS l'écriture : l'appelant y relit aussi si le coffre accepte encore cette ligne. */
   readonly rooms: () => Promise<readonly KernelRoom[]>;
   readonly withdraw: () => Promise<unknown>;
+  readonly replaced?: Replaced;
+};
+
+/** Tant que l'élément qu'elle remplace garde le sien, une ligne porte un identifiant qu'aucun appareil ne peut demander. */
+export const provisionalItemId = (id: string): string => `attente:${id}`;
+
+/** L'admission est UNE écriture : la ligne remplacée s'efface dans celle qui admet la nouvelle, ou aucune des deux ne change. */
+const admission = (item: KernelItem, tokenHash: string | null, replaced?: Replaced) => async (tx: KernelTx): Promise<{ count: number }> => {
+  if (isAbandonedWait(item)) throw kernelRetryLater();
+  const mine = { id: item.id, state: 'PENDING', depositTokenHash: item.depositTokenHash };
+  if (!replaced) return tx.kernelItem.updateMany({ where: mine, data: { depositTokenHash: tokenHash } });
+  // Lue d'abord : disparue, rien ne s'efface à sa place.
+  if (!(await tx.kernelItem.findFirst({ where: mine, select: { id: true } }))) return { count: 0 };
+  const { item: { id, vaultId, clientItemId, depositSeal, depositTokenHash, depositExpiresAt }, sameLease } = replaced;
+  const gone = await tx.kernelItem.deleteMany({ where: { id, vaultId, state: 'PENDING', depositSeal, ...(sameLease ? { depositTokenHash, depositExpiresAt } : {}) } });
+  return gone.count === 1 ? tx.kernelItem.updateMany({ where: mine, data: { depositTokenHash: tokenHash, clientItemId } }) : gone;
 };
 
 /**
@@ -145,26 +172,23 @@ type Admission = {
  * relire, et redemander. Un retrait qui échoue va au journal du serveur : le refus
  * rendu est toujours celui d'origine.
  */
-export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenHash, rooms, withdraw }: Admission): Promise<KernelItem | null> {
+export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenHash, rooms, withdraw, replaced }: Admission): Promise<KernelItem | null> {
+  const logged = (what: string, itemId: string) => (error: unknown) => logger.error(what, loggablePrismaError(error), { itemId });
   // Restée malgré tout, la ligne n'ouvre rien, cesse bientôt de compter, et le balayage l'efface.
-  const giveUp = () => withdraw().catch((error: unknown) => logger.error('kernel item not withdrawn', loggablePrismaError(error), { itemId: item.id }));
+  const giveUp = () => withdraw().catch(logged('kernel item not withdrawn', item.id));
   try {
-    if (!(await untilDecided(prisma, item.id, rooms))) {
-      await giveUp();
-      return null;
-    }
-    const admitted = await settledWrite(prisma, async (tx) => {
-      if (isAbandonedWait(item)) throw kernelRetryLater();
-      return tx.kernelItem.updateMany({
-        where: { id: item.id, state: 'PENDING', depositTokenHash: item.depositTokenHash },
-        data: { depositTokenHash: tokenHash },
-      });
-    });
-    return admitted === 1 ? { ...item, depositTokenHash: tokenHash } : null;
+    const fits = await untilDecided(prisma, { id: item.id, replacedId: replaced?.item.id }, rooms);
+    const admitted = fits && (await settledWrite(prisma, admission(item, tokenHash, replaced))) === 1;
+    // Tenant et pourtant non admise, elle a été décidée par un autre appel, donc elle est à lui ; une remplaçante n'est connue que d'ici.
+    if (!fits || (!admitted && replaced)) await giveUp();
+    if (!admitted) return null;
   } catch (refusal) {
     await giveUp();
     throw refusal;
   }
+  if (!replaced) return { ...item, depositTokenHash: tokenHash };
+  await replaced.removeFiles(kernelPartKeys(replaced.item)).catch(logged('kernel parts of a replaced item not removed', replaced.item.id));
+  return { ...item, clientItemId: replaced.item.clientItemId, depositTokenHash: tokenHash };
 }
 
 /**
@@ -172,7 +196,7 @@ export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenH
  * autre appel, elle est à lui. Son jeton ne se compare pas : un autre appel au
  * même sceau a pu le renouveler, et redemandera.
  */
-export async function withdrawItem(prisma: KernelPrisma, item: Pick<KernelItem, 'id' | 'storageKey' | 'partCount'>, removeFiles: (keys: readonly string[]) => Promise<void>): Promise<void> {
+export async function withdrawItem(prisma: KernelPrisma, item: Pick<KernelItem, 'id' | 'storageKey' | 'partCount'>, removeFiles: RemoveFiles): Promise<void> {
   const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, ...WAITING } }));
   if (withdrawn === 1) await removeFiles(kernelPartKeys(item));
 }

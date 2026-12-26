@@ -44,7 +44,7 @@ import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { partsMatchCipherSize } from './kernel-kept-store';
 import { depositQuota, kernelSizeBucket } from './kernel-quota';
-import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from './kernel-room';
+import { admitItem, awaitingHash, isAbandonedWait, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom, type Replaced } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelTurns } from './kernel-turns';
@@ -80,6 +80,7 @@ type Placed = {
   readonly token: string;
   readonly rooms: () => readonly KernelRoom[];
   readonly withdraw: () => Promise<unknown>;
+  readonly replaced?: Replaced;
 };
 
 const invalid = (reason: string) => new KernelServiceError('INVALID_INPUT', { reason });
@@ -211,24 +212,29 @@ export class KernelDepositService {
       depositPartSizes: Array.from({ length: body.partCount }, () => 0),
       depositTokenHash: hashKernelToken(token),
       depositExpiresAt: this.leaseEnd(),
-    }, {
-      // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
-      replacing: existing && { item: existing, sameLease: true },
-      removeFiles: this.removeFiles,
+    }, existing);
+    return item && this.admit(asking, {
+      item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles),
+      // Repris entre la lecture et l'admission, il a de nouveau un écrivain vivant.
+      replaced: existing ? { item: existing, sameLease: true, removeFiles: this.removeFiles } : undefined,
     });
-    return item && this.admit(asking, { item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
   }
 
-  /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu : encore ouvert à un ajout sans code, à cette époque. */
-  private async admit({ userId, vault, known }: Asking, { item, token, rooms, withdraw }: Placed): Promise<KernelDepositCreateReply | null> {
-    known.add(item.depositTokenHash);
+  /** Le coffre tel qu'il est au moment d'accepter : ouvert à un ajout sans code, à cette époque. */
+  private async requireStillOpen({ userId, vault }: Asking): Promise<void> {
+    const current = await this.options.vaults.activeVault(userId);
+    requireNoCode(current);
+    if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+  }
+
+  /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu. */
+  private async admit(asking: Asking, { item, token, rooms, withdraw, replaced }: Placed): Promise<KernelDepositCreateReply | null> {
+    asking.known.add(item.depositTokenHash);
     const openRooms = async () => {
-      const current = await this.options.vaults.activeVault(userId);
-      requireNoCode(current);
-      if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+      await this.requireStillOpen(asking);
       return rooms();
     };
-    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms: openRooms, withdraw });
+    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms: openRooms, withdraw, replaced });
     return admitted && this.started(admitted, token);
   }
 

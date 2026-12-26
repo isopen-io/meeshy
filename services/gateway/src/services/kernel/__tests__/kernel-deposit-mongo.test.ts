@@ -14,6 +14,7 @@ import { kernelDepositGate } from '../kernel-deposit-gate';
 import { rollbackKernelDeposits } from '../kernel-deposit-rollback';
 import { KERNEL_VAULT_QUOTA } from '../kernel-quota';
 import { awaitingHash, isAwaitingRoom } from '../kernel-room';
+import { KERNEL_PENDING_ITEM_TTL_MS, sweepKernel } from '../kernel-sweep';
 import { EPOCH, SESSION, itemBody, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
 import { sealedKey } from './kernel-sealed-fixtures';
 
@@ -24,6 +25,18 @@ const together = <T>(run: (n: number) => Promise<T>, times = TOGETHER) => Promis
 /** Un élément d'un Gio, tel que les appareils le déclarent. */
 const GIB = 1024 ** 3;
 const HEAVY = { cipherSize: GIB, partCount: Math.ceil(GIB / (7 * 1024 * 1024 + 196)) };
+/** Ce qui se passe autour de l'écriture d'une ligne d'élément : `line` écrit, ou retient, ou laisse le monde changer juste après. */
+type Writing = { line: <T>(write: () => Promise<T>) => Promise<T> };
+const writeAsUsual: Writing['line'] = (write) => write();
+/** Une fois la prochaine ligne écrite, et avant que sa place soit décidée. */
+const onceWritten = (writing: Writing, meanwhile: () => Promise<unknown>) => {
+  writing.line = async (write) => {
+    writing.line = writeAsUsual;
+    const row = await write();
+    await meanwhile();
+    return row;
+  };
+};
 /** L'échange OPAQUE a ses propres témoins : ici, le code est toujours juste. */
 const RIGHT_CODE = { startLogin: async () => ({ loginResponse: 'r', serverLoginState: 'etat' }), finishLogin: async () => true } as unknown as KernelOpaqueServer;
 
@@ -41,8 +54,9 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
   });
 
   /** Une base neuve par témoin, avec les index que déclare la migration nommée. */
-  const world = async ({ uniqueKeys = true, ...options }: { provisioned?: readonly KernelFolder[]; uniqueKeys?: boolean; opaque?: KernelOpaqueServer; depositsEnabled?: undefined } = {}) => {
-    const prisma = realPrisma(mongo.url(`kernel_${(databases += 1)}`));
+  const world = async ({ uniqueKeys = true, writing, ...options }: { provisioned?: readonly KernelFolder[]; uniqueKeys?: boolean; opaque?: KernelOpaqueServer; depositsEnabled?: undefined; writing?: Writing } = {}) => {
+    const client = realPrisma(mongo.url(`kernel_${(databases += 1)}`));
+    const prisma = writing ? client.$extends({ query: { kernelItem: { create: ({ args, query }) => writing.line(() => query(args)) } } }) as unknown as typeof client : client;
     clients.push(prisma);
     for (const { collection, key, unique } of KERNEL_CONTACT_SUGGESTION_INDEXES) {
       if (!collection.startsWith('Kernel') || (collection === 'KernelCategoryKey' && !uniqueKeys)) continue;
@@ -350,5 +364,97 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect((await w.items()).map(({ id }) => id)).toEqual([kept]);
     await w.deposit('garde');
     expect(await run()).toEqual({ erased: 0, remaining: 1 });
+  });
+
+  describe('remplacer un ajout en cours : l’ancien ne s’efface qu’avec l’acceptation du nouveau (#26565)', () => {
+    const FULL = KERNEL_VAULT_QUOTA.bytes / GIB;
+    /** Un dépôt dont la part est arrivée, un coffre dont les lignes s'écrivent sous surveillance. */
+    const started = async () => {
+      const writing: Writing = { line: writeAsUsual };
+      const w = await world({ writing });
+      const { data } = await w.start('un');
+      await w.part(data.id, data.depositToken, Buffer.from('déjà envoyé'));
+      return { w, writing, id: data.id as string, token: data.depositToken as string, before: await w.row(data.id) };
+    };
+    const names = async (w: World) => (await w.items()).filter(({ clientItemId }) => !clientItemId.startsWith('x')).map(({ id }) => id);
+    const byCode = (w: World, change: Record<string, unknown> = {}) => w.withCode('POST', '/kernel/items', itemBody('un', change));
+
+    it('par le code, refusé au moment d’accepter : le dépôt garde ses parts et son jeton, et se finit sans rien renvoyer', async () => {
+      const { w, writing, id, token, before } = await started();
+      onceWritten(writing, () => settled(w, FULL, { cipherSize: GIB }));
+      expect(await byCode(w)).toMatchObject({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+      expect(await names(w)).toEqual([id]);
+      expect(await w.row(id)).toEqual(before);
+      expect(await w.commit(id, token)).toMatchObject({ status: 200, data: { id, state: 'DEPOSITED' } });
+      expect(await w.reread(id)).toBe('déjà envoyé');
+    });
+
+    it('par un autre dépôt, refusé au moment d’accepter : l’ancien reprend au même sceau, ses parts en place', async () => {
+      const { w, writing, id, before } = await started();
+      w.advance(KERNEL_DEPOSIT_LIMITS.tokenTtlMs);
+      onceWritten(writing, () => w.setVault({ depositRequiresCodeAt: w.now() }));
+      expect(await w.start('un', { depositSeal: sealOf('autre') })).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_CODE_REQUIRED' });
+      expect(await names(w)).toEqual([id]);
+      expect(await w.row(id)).toEqual(before);
+      await w.setVault({ depositRequiresCodeAt: null });
+      const again = await w.start('un');
+      expect(again).toMatchObject({ status: 200, data: { id } });
+      expect(await w.commit(id, again.data.depositToken)).toMatchObject({ status: 200, data: { id, state: 'DEPOSITED' } });
+      expect(await w.reread(id)).toBe('déjà envoyé');
+    });
+
+    it('la demande s’arrête en chemin : l’ancien reste entier, et le balayage efface la ligne qui n’a jamais compté', async () => {
+      const { w, writing, id, token, before } = await started();
+      onceWritten(writing, () => Promise.reject(new Error('passerelle arrêtée')));
+      expect((await byCode(w)).status).toBe(500);
+      expect(await w.row(id)).toEqual(before);
+      expect(await w.commit(id, token)).toMatchObject({ status: 200, data: { id, state: 'DEPOSITED' } });
+      expect(await byCode(w)).toMatchObject({ status: 200, data: { id, state: 'DEPOSITED' } });
+      expect(await names(w)).toHaveLength(2);
+      await sweepKernel(w.prisma as never, { now: new Date(Date.now() + 2 * KERNEL_PENDING_ITEM_TTL_MS), removeFiles: async (keys) => { for (const key of keys) await w.store.remove(key); } });
+      expect(await names(w)).toEqual([id]);
+      expect([...w.store.files.entries()]).toEqual([[`kernel/${w.vaultId}/${id}/0`, Buffer.from('déjà envoyé')]]);
+    });
+
+    it('l’ancien se valide pendant que le nouveau attend : il est gardé, entier, et le nouveau s’efface', async () => {
+      const { w, writing, id, token } = await started();
+      onceWritten(writing, () => w.commit(id, token));
+      expect(await byCode(w)).toMatchObject({ status: 200, data: { id, state: 'DEPOSITED' } });
+      expect(await names(w)).toEqual([id]);
+      expect(await w.reread(id)).toBe('déjà envoyé');
+    });
+
+    it('accepté : une seule ligne porte l’élément, et les parts de l’ancien partent', async () => {
+      const { w, writing, id } = await started();
+      let during: string[] = [];
+      onceWritten(writing, async () => { during = await names(w); });
+      const reply = await byCode(w);
+      expect(reply).toMatchObject({ status: 200, data: { state: 'PENDING' } });
+      expect(during).toContain(id);
+      expect(await w.items()).toEqual([expect.objectContaining({ id: reply.data.id, clientItemId: 'un', depositTokenHash: null, depositSeal: null })]);
+      expect([...w.store.files.keys()]).toEqual([]);
+    });
+
+    it('huit remplacements ensemble, par deux passerelles : un seul est accepté, les autres le rejoignent', async () => {
+      const { w } = await started();
+      const other = await w.otherGateway();
+      const replies = await together((n) => (n % 2 ? w : other).withCode('POST', '/kernel/items', itemBody('un')));
+      const rows = await w.items();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ clientItemId: 'un', state: 'PENDING', depositTokenHash: null });
+      for (const { status, code, data } of replies) {
+        if (status === 200) expect(data.id).toBe(rows[0]!.id);
+        else expect({ status, code }).toEqual({ status: 503, code: 'KERNEL_UNAVAILABLE' });
+      }
+      expect(accepted(replies).length).toBeGreaterThan(0);
+    });
+
+    it('la dernière place du coffre : le nouveau prend celle de l’ancien', async () => {
+      const { w, id } = await started();
+      await w.prisma.kernelItem.update({ where: { id }, data: { depositExpiresAt: new Date(0) } });
+      await settled(w, KERNEL_DEPOSIT_LIMITS.inboxItems - 1, { ...PENDING_DEPOSIT, state: 'DEPOSITED', depositTokenHash: null });
+      expect(await w.start('un', { depositSeal: sealOf('autre') })).toMatchObject({ status: 200 });
+      expect(await w.start('deux')).toMatchObject({ status: 409, code: 'KERNEL_DEPOSIT_INBOX_FULL' });
+    });
   });
 });
