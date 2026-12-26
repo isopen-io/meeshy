@@ -176,6 +176,10 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
             type: 'boolean',
             description: 'Count unique visitors (default true)'
           },
+          countsUniqueVisitors: {
+            type: 'boolean',
+            description: 'Alias of countUnique sent by iOS (#19503); both names must agree when both are present'
+          },
           name: {
             type: 'string',
             maxLength: 32,

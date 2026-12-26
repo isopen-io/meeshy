@@ -12,13 +12,16 @@ import { INTERNAL_TRACKING_TARGET_TYPES } from './internal-target';
  * domaine de la requête (fallback fixe `meeshy.me`, jamais `localhost`, pour
  * qu'un lien partagé ne casse pas selon qui le rouvre).
  */
-export function enrichTrackingLink(link: TrackingLink): TrackingLink & { fullUrl?: string; countUnique: boolean } {
+export function enrichTrackingLink(link: TrackingLink): TrackingLink & { fullUrl?: string; countUnique: boolean; countsUniqueVisitors: boolean } {
   const trackingService = new TrackingLinkService(null as any);
   const fullUrl = trackingService.buildTrackingUrl(link.token);
+  const countUnique = link.countUnique !== false;
 
   return {
     ...link,
-    countUnique: link.countUnique !== false,
+    countUnique,
+    // Alias servi sous le nom envoyé par iOS (#19503) : même colonne, même valeur.
+    countsUniqueVisitors: countUnique,
     fullUrl
   };
 }
@@ -36,6 +39,8 @@ export const createTrackingLinkSchema = z.object({
   targetType: z.enum(INTERNAL_TRACKING_TARGET_TYPES).optional(),
   targetId: z.string().regex(OBJECT_ID_REGEX).optional(),
   countUnique: z.boolean().optional(),
+  // Alias d'entrée de `countUnique` (#19503, iOS) : normalisé vers le nom canonique ci-dessous.
+  countsUniqueVisitors: z.boolean().optional(),
   name: z.string().max(32).optional(),
   campaign: z.string().max(100).optional(),
   source: z.string().max(100).optional(),
@@ -50,7 +55,14 @@ export const createTrackingLinkSchema = z.object({
 }).refine((body) => body.targetType !== undefined || body.originalUrl !== undefined, {
   message: 'originalUrl est requis sans cible Meeshy',
   path: ['originalUrl']
-});
+}).refine((body) => body.countUnique === undefined || body.countsUniqueVisitors === undefined || body.countUnique === body.countsUniqueVisitors, {
+  message: 'countUnique et countsUniqueVisitors doivent être concordants',
+  path: ['countsUniqueVisitors']
+}).transform((body) => ({
+  ...body,
+  // Un seul nom canonique en aval (persistance, `linkLabels`) : l'alias ne vit qu'à l'entrée.
+  countUnique: body.countUnique ?? body.countsUniqueVisitors
+}));
 
 /** Le nom et les UTM qu'un `PATCH` peut changer (#19412) ; `null` les efface. */
 export const updateTrackingLinkLabelsSchema = z.object({

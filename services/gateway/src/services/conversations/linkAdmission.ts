@@ -51,22 +51,12 @@
  * désormais la vraie IP du visiteur, pas celle du conteneur Traefik.
  * `allowedIpRanges` est donc RÉEL et reste appliqué ci-dessous.
  *
- * `allowedCountries`, lui, reste DÉCORATIF : `extractCountryFromIP`
- * (l'ancienne fonction locale de `routes/anonymous.ts`, RETIRÉE par ce lot —
- * la loi d'admission ne l'appelle plus) devinait un pays sur le premier
- * octet de l'IP et retombait sur `'FR'` — aucun lien avec `trustProxy`,
- * aucune base GeoIP derrière. Un contrôle qui admet ou refuse au hasard, tout
- * en laissant
- * l'opérateur du lien croire qu'il filtre par pays, est PIRE qu'une absence de
- * contrôle : il donne une fausse garantie. La décision retenue ICI (critère 5
- * de #4167) est de RETIRER son application de la loi d'admission plutôt que
- * de l'appliquer sur une donnée qu'on ne sait pas lire — en attendant une
- * vraie base GeoIP (MaxMind/IP2Location) ou le retrait du champ côté API et
- * affichage client, décision hors du territoire de ce lot (voir le rapport de
- * livraison de #4167 — `apps/web`, `routes/links/creation.ts` n'y sont pas).
- * `allowedCountries` n'apparaît donc plus dans la séquence ci-dessous ; le
- * champ reste lu et STOCKÉ (pour la future vraie implémentation), jamais
- * évalué.
+ * `allowedCountries` était DÉCORATIF sous #4167 : l'ancienne
+ * `extractCountryFromIP` devinait un pays sur le premier octet de l'IP.
+ * La base GeoIP locale est en place (#9609) : #19503 réapplique le champ
+ * ci-dessous, lu sur `request.ip` via `GeoIPService.lookup`. Une liste
+ * non vide et aucun pays lu (base absente, adresse inconnue) REFUSE
+ * (fail-closed) — jamais d'admission silencieuse sur une restriction demandée.
  *
  * ─── LE `bannissement` D'UN INVITÉ SANS COMPTE ───────────────────────────────
  *
@@ -95,6 +85,7 @@ import {
 } from './conversationEntryAdmission';
 import { isIpInRange } from '../../utils/ip-range';
 import { newMemberRefusal, type NewMemberRefusalCode } from './newMemberAdmission';
+import { GeoIPService } from '../GeoIPService';
 
 /** D'où vient qui entre — jamais du CHEMIN appelé, toujours de la créance. */
 export type LinkAdmissionIdentity =
@@ -117,6 +108,8 @@ export interface LinkAdmissionShareLink {
   readonly maxUniqueSessions: number | null;
   readonly currentUniqueSessions: number;
   readonly allowedIpRanges: readonly string[];
+  // #19503 — absent (appelant minimal) ou vide = aucune restriction par pays.
+  readonly allowedCountries?: readonly string[];
   readonly requireAccount: boolean;
 }
 
@@ -134,6 +127,8 @@ export type LinkAdmissionRefusalCode =
   | 'CONVERSATION_CLOSED'
   | 'LINK_EXHAUSTED'
   | 'REGION_NOT_ALLOWED'
+  /** #19503 — pays lu dans la base GeoIP locale hors `allowedCountries`, ou aucun pays lu (fail-closed). */
+  | 'COUNTRY_NOT_ALLOWED'
   | 'ACCOUNT_REQUIRED'
   | 'BANNED'
   /**
@@ -222,8 +217,8 @@ async function isFullOfGuests(prisma: LinkAdmissionReader, linkId: string, place
 }
 
 /**
- * La loi, une fois. Voir le doc-tête du fichier pour l'ordre et les deux
- * décisions (`allowedCountries` retiré, `allowedIpRanges` réel).
+ * La loi, une fois. Voir le doc-tête du fichier pour l'ordre : `allowedCountries`
+ * et `allowedIpRanges` sont tous deux réels (#19503, #4167).
  */
 export async function admitLinkEntry(
   params: AdmitLinkEntryParams
@@ -265,7 +260,17 @@ export async function admitLinkEntry(
     return refuse(409, 'LINK_EXHAUSTED', 'Ce lien a atteint sa limite de sessions');
   }
 
-  // `allowedCountries` : DÉLIBÉRÉMENT absent — cf. doc-tête § décision 2026-08-29.
+  if (link.allowedCountries !== undefined && link.allowedCountries.length > 0) {
+    let country: string | null = null;
+    try {
+      country = (await new GeoIPService().lookup(request.ip))?.country?.toUpperCase() ?? null;
+    } catch {
+      country = null;
+    }
+    if (country === null || !link.allowedCountries.some((allowed) => allowed.toUpperCase() === country)) {
+      return refuse(403, 'COUNTRY_NOT_ALLOWED', 'Accès non autorisé depuis votre pays');
+    }
+  }
 
   if (link.allowedIpRanges.length > 0) {
     const allowed = link.allowedIpRanges.some((range) => isIpInRange(request.ip, range));
