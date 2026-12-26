@@ -5976,6 +5976,9 @@
 		FFF3E2F99B328BFE708786E8 /* BookmarksViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C61914589B7116F0DE7CFBF /* BookmarksViewModelTests.swift */; };
 		4ED1070CD466498123ED7BA1 /* MockSuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F2DD71DC5C780CF3235070 /* MockSuggestedReplyEngine.swift */; };
 		02613D4836EC5D504E277B3D /* SuggestedRepliesCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */; };
+		DDF0F7E47ADFA8F1BB16AAD1 /* FoundationModelsSuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58488CCBCE508DFDFB2179B3 /* FoundationModelsSuggestedReplyEngine.swift */; };
+		21517774F4A5248881DF98CA /* SuggestedRepliesCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507B3BD820D42173316F24ED /* SuggestedRepliesCoordinator.swift */; };
+		640925AFF51EBF2CF961F687 /* SuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -11950,6 +11953,9 @@
 		FFFC803B0ED32FFFC97F7416 /* ConversationDashboardView+Sentiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationDashboardView+Sentiment.swift"; sourceTree = "<group>"; };
 		C9F2DD71DC5C780CF3235070 /* MockSuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockSuggestedReplyEngine.swift; sourceTree = "<group>"; };
 		4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedRepliesCoordinatorTests.swift; sourceTree = "<group>"; };
+		58488CCBCE508DFDFB2179B3 /* FoundationModelsSuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationModelsSuggestedReplyEngine.swift; sourceTree = "<group>"; };
+		507B3BD820D42173316F24ED /* SuggestedRepliesCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedRepliesCoordinator.swift; sourceTree = "<group>"; };
+		2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedReplyEngine.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -17988,6 +17994,7 @@
 				2B05174834DA3221455F8718 /* WidgetDataManager.swift */,
 				D92861107A41951735BFAE7D /* E2EE */,
 				5D0437EB41FCF83CB2CDAEAF /* MoodSpotlight */,
+				CA918D87D8C2DA9638C18C85 /* SuggestedReplies */,
 				7B4CF053F2A61DC0F15CEB0C /* RecentUsage */,
 			);
 			path = Services;
@@ -19729,6 +19736,16 @@
 			isa = PBXGroup;
 			children = (
 				4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */,
+			);
+			path = SuggestedReplies;
+			sourceTree = "<group>";
+		};
+		CA918D87D8C2DA9638C18C85 /* SuggestedReplies */ = {
+			isa = PBXGroup;
+			children = (
+				58488CCBCE508DFDFB2179B3 /* FoundationModelsSuggestedReplyEngine.swift */,
+				507B3BD820D42173316F24ED /* SuggestedRepliesCoordinator.swift */,
+				2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */,
 			);
 			path = SuggestedReplies;
 			sourceTree = "<group>";
@@ -21638,6 +21655,9 @@
 				13801933081CC2947AC527E8 /* DeterministicDigestBuilder.swift in Sources */,
 				A3331DA1BAA4D809212DBFB8 /* DeviceLayout.swift in Sources */,
 				6FA86DDC37B3626DCF1E108E /* DeviceTranslationCoordinator.swift in Sources */,
+				640925AFF51EBF2CF961F687 /* SuggestedReplyEngine.swift in Sources */,
+				21517774F4A5248881DF98CA /* SuggestedRepliesCoordinator.swift in Sources */,
+				DDF0F7E47ADFA8F1BB16AAD1 /* FoundationModelsSuggestedReplyEngine.swift in Sources */,
 				D4CB409856ACDDED158D654A /* DeviceTranslationEngine.swift in Sources */,
 				06BE18DE8A41BB43A017ACA6 /* DeviceTranslationRequesting.swift in Sources */,
 				247F010327AA236C453959A2 /* DiffableTypes.swift in Sources */,
