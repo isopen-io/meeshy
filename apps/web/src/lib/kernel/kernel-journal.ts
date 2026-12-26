@@ -26,8 +26,22 @@ const EVENTS: ReadonlyMap<string, KernelJournalEvent> = new Map([
 
 export const KERNEL_JOURNAL_KINDS: readonly string[] = [...EVENTS.keys()];
 
-/** Ce qu'une ligne du journal raconte, prêt à montrer et à dire. */
+/** Ce qu'une ligne du journal raconte, prêt à montrer et à dire. Une passerelle ancienne tait le type : reste l'issue. */
 export function journalLineOf({ kind, succeeded }: Pick<KernelAttemptRow, 'kind' | 'succeeded'>): { readonly name: KernelKey; readonly mark: KernelJournalMark } {
+  if (kind === '') return succeeded ? { name: 'kernel.attempt.succeeded', mark: 'succeeded' } : { name: 'kernel.attempt.failed', mark: 'failed' };
   const { name, mark } = EVENTS.get(kind) ?? OTHER;
   return { name, mark: mark === 'outcome' ? (succeeded ? 'succeeded' : 'failed') : mark };
+}
+
+type Marks = readonly (readonly [mark: string, name: string])[];
+
+/** L'ordre compte : un Android dit aussi « Linux », un iPhone « like Mac OS X ». */
+const SYSTEMS: Marks = [['iPhone', 'iPhone'], ['iPad', 'iPad'], ['Android', 'Android'], ['okhttp', 'Android'], ['Macintosh', 'Mac'], ['Darwin', 'iOS'], ['Windows', 'Windows'], ['Linux', 'Linux']];
+/** L'ordre compte : Edge et Opera disent aussi « Chrome », et Chrome « Safari ». */
+const APPS: Marks = [['Meeshy', 'Meeshy'], ['Edg', 'Edge'], ['OPR/', 'Opera'], ['Firefox/', 'Firefox'], ['FxiOS/', 'Firefox'], ['Chrome/', 'Chrome'], ['CriOS/', 'Chrome'], ['Safari/', 'Safari']];
+
+/** Un appareil lisible, tiré du texte brut noté par la passerelle : l'app et le système, jamais plus (`KernelJournalDevice` d'iOS). Illisible, il se montre tel quel. */
+export function journalDeviceOf(agent: string): string {
+  const known = [APPS, SYSTEMS].flatMap((marks) => marks.find(([mark]) => agent.includes(mark))?.[1] ?? []);
+  return known.length === 0 ? agent : known.join(' · ');
 }

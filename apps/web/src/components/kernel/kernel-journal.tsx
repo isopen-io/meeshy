@@ -4,7 +4,7 @@ import { GlyphSvg } from '@/components/glyph';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { KernelKey } from '@/lib/i18n-kernel';
-import { journalLineOf, type KernelJournalMark } from '@/lib/kernel/kernel-journal';
+import { journalDeviceOf, journalLineOf, type KernelJournalMark } from '@/lib/kernel/kernel-journal';
 import type { KernelAttemptsRead, KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelAttemptRow } from '@/lib/kernel/kernel-wire';
 
@@ -29,13 +29,13 @@ function JournalRow({ row }: { readonly row: KernelAttemptRow }) {
   const { name, mark } = journalLineOf(row);
   const { glyph, color, outcome } = MARKS[mark];
   const at = new Date(row.at);
-  const where = [row.location, row.ip, row.device].filter((part) => part !== null);
+  const where = [row.location, row.ip, row.device === null ? null : journalDeviceOf(row.device)].filter((part) => part !== null);
   return (
     <li className="grid gap-1 px-4 py-3" data-kernel-attempt={mark}>
       <span className="flex items-start gap-2 text-body" style={INK}>
         <span className="mt-0.5 shrink-0" style={{ color }}><GlyphSvg glyph={KERNEL_GLYPHS[glyph]} size={20} /></span>
         <span data-kernel-attempt-name>{text.say(name)}</span>
-        {outcome === undefined ? null : <span className="sr-only">{text.say(outcome)}</span>}
+        {outcome === undefined || outcome === name ? null : <span className="sr-only">{text.say(outcome)}</span>}
       </span>
       <span className="break-words text-caption" style={FACTS}>
         <time dir="auto" dateTime={at.toISOString()}>{at.toLocaleString(text.language, { dateStyle: 'medium', timeStyle: 'short' })}</time>
