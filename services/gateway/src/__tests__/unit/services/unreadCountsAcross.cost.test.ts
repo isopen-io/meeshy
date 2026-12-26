@@ -53,6 +53,21 @@ describe('le non-lu d’un destinataire se compte par lot (#26453)', () => {
     expect(prisma.message.aggregateRaw).toHaveBeenCalledTimes(1);
     expect(prisma.message.findMany).not.toHaveBeenCalled();
   });
+
+  it('les participations se lisent une fois, et la muette ne se compte pas (#26466)', async () => {
+    const { prisma } = base();
+    const muted = conversationIds[7];
+    prisma.userConversationPreferences.findMany.mockImplementation((async ({ where }: { where: { isMuted?: boolean } }) =>
+      (where.isMuted ? [{ conversationId: muted }] : [])) as never);
+
+    const state = await computeConversationUnreadState(prisma as never, READER);
+
+    expect(state.badge).toBe(119);
+    expect(state.byConversation.has(muted)).toBe(false);
+    expect(prisma.participant.findMany).toHaveBeenCalledTimes(1);
+    const { select } = (prisma.participant.findMany.mock.calls as unknown as [[{ select: object }]])[0][0];
+    expect(select).toEqual({ id: true, userId: true, conversationId: true, joinedAt: true, bannedAt: true });
+  });
 });
 
 describe('les destinataires se comptent quelques-uns à la fois, même si personne ne les attend (#26453)', () => {

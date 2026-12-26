@@ -225,7 +225,7 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'socketio/MeeshySocketIOManager.ts': 2759,
   // #26467 — ranger une traduction vit dans `MessageTranslationStore.ts`, retenir les pistes déjà livrées dans `DeliveredTracks.ts`.
   'services/message-translation/MessageTranslationService.ts': 2633,
-  'services/MessageReadStatusService.ts': 2163,
+  'services/MessageReadStatusService.ts': 2151,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
   'socketio/handlers/MessageHandler.ts': 1635,
