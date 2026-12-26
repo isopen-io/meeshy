@@ -172,7 +172,7 @@
   "src/routes/translation-jobs.ts": 2,
   "src/routes/translation-non-blocking.ts": 1,
   "src/routes/translation-requests.ts": 1,
-  "src/routes/translation.ts": 4,
+  "src/routes/translation.ts": 3,
   "src/routes/two-factor.ts": 6,
   "src/routes/uploads/tus-handler.ts": 3,
   "src/routes/user-deletions.ts": 9,
