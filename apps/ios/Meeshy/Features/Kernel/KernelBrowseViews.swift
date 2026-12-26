@@ -23,8 +23,7 @@ struct KernelEntryGrid: View {
             ForEach(entries) { entry in
                 KernelSealedTile(entry: entry, isSelecting: selection.isActive, number: selection.number(of: entry.id))
                     .contentShape(Rectangle())
-                    .modifier(OpensCard { onTouch(entry) })
-                    .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+                    .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
                     .onAppear { if entry.id == entries.last?.id { onReachEnd() } }
@@ -53,6 +52,7 @@ struct KernelEntryList: View {
                     KernelSoundButton { try await sound(of: entry, progress: $0) }
                 }
             }
+            .listRowBackground(Color.clear)
             .swipeActions(allowsFullSwipe: false) {
                 Button(role: .destructive) { pendingDelete = entry } label: {
                     Label(KernelHomeCopy.delete, systemImage: "trash")
@@ -60,6 +60,7 @@ struct KernelEntryList: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .alert(KernelHomeCopy.deleteQuestion(1),
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {
@@ -84,8 +85,7 @@ struct KernelEntryList: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .modifier(OpensCard { onTouch(entry) })
-        .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+        .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
@@ -220,7 +220,15 @@ struct KernelSelectionBar: View {
             MeeshyButton(KernelHomeCopy.cancel, kind: .text, action: onCancel)
             Spacer(minLength: 0)
             if !sends {
-                Text(KernelHomeCopy.selected(count)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                // Sans la place de la phrase, le nombre seul : elle se coupait sur trois lignes.
+                ViewThatFits(in: .horizontal) {
+                    Text(KernelHomeCopy.selected(count))
+                    Text(LocalizedNumber.exact(count))
+                }
+                .lineLimit(1)
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(KernelHomeCopy.selected(count))
                 Spacer(minLength: 0)
             }
             if sends {

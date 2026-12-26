@@ -184,6 +184,31 @@ struct KernelSoundButton: View {
     }
 }
 
+/// **Un son ouvert** : le lecteur du kit, sa durée et son glissé. Ses octets restent en mémoire ; des octets que
+/// l'appareil ne sait pas jouer le disent.
+struct KernelSoundPlayer: View {
+    let data: Data
+    let manifest: KernelManifest
+    @StateObject private var voice = KernelKeptVoice()
+    @State private var isUnreadable = false
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.xl) {
+            MeeshyMedallion(systemImage: KernelCategoryLabel.icon(.audio), size: .s96)
+            if isUnreadable {
+                Text(KernelViewerCopy.failed).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else {
+                MeeshyWavePlayer(label: manifest.name, progress: voice.progress, isPlaying: voice.isPlaying,
+                                 duration: voice.isLoaded ? voice.duration : Double(manifest.durationMs ?? 0) / 1000,
+                                 onToggle: { voice.toggle() }, onScrub: { voice.seek(to: $0) })
+            }
+        }
+        .padding(MeeshySpacing.xl)
+        .onAppear { isUnreadable = !voice.load(data) }
+        .onDisappear { voice.unload() }
+    }
+}
+
 /// La transcription servie et la piste qui la dit.
 struct KernelKeptTranscriptChoice: Equatable {
     let text: String?
