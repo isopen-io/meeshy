@@ -22,17 +22,21 @@ final class SocialTranslationTests: XCTestCase {
         let service: MockTranslationRequestsService
         let socket: MockSocialSocket
         let center: TranslationRequestCenter
+        let network: FakeNetworkMonitor
     }
 
-    private static func makeSUT(signedIn: Bool = true) -> Setup {
+    private static func makeSUT(
+        signedIn: Bool = true, isOnline: Bool = true, announcer: (any TranslationAnnouncing)? = nil
+    ) -> Setup {
         let service = MockTranslationRequestsService()
-        let center = TranslationRequestCenter.isolated(service: service)
+        let network = FakeNetworkMonitor(isOnline: isOnline)
+        let center = TranslationRequestCenter.isolated(service: service, announcer: announcer)
         let socket = MockSocialSocket()
         let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         let sut = SocialTranslation(
-            center: center, store: TranslationDisplayStore(suiteName: "meeshy.tests.social-translation.\(UUID().uuidString)"), socket: socket, reader: { signedIn ? reader : nil }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }
+            center: center, store: TranslationDisplayStore(suiteName: "meeshy.tests.social-translation.\(UUID().uuidString)"), socket: socket, reader: { signedIn ? reader : nil }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }, network: network
         )
-        return Setup(sut: sut, service: service, socket: socket, center: center)
+        return Setup(sut: sut, service: service, socket: socket, center: center, network: network)
     }
 
     func test_byDefault_theOriginalIsShown_evenWhenATranslationIsThere() {
@@ -161,5 +165,101 @@ final class SocialTranslationTests: XCTestCase {
     private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async throws {
         for _ in 0..<100 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
         XCTAssertTrue(condition())
+    }
+
+    // MARK: - Ce qui arrive à la demande (#26426)
+
+    @MainActor
+    private final class PillRecord {
+        nonisolated deinit {}
+        var pills: [TranslationAnnouncer.Pill] = []
+    }
+
+    private func eventually(_ what: String, until isDone: () -> Bool) async throws {
+        for _ in 0..<200 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(isDone(), what)
+    }
+
+    func test_askedOffline_waitsForTheNetwork_thenRunsWhenItReturns() async throws {
+        let setup = Self.makeSUT(isOnline: false)
+        setup.service.answer = .failure(URLError(.notConnectedToInternet))
+        let content = Self.post()
+        setup.sut.appear(content)
+
+        setup.sut.show("fr", of: content)
+        XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .waiting))
+
+        setup.network.offlineTransitions.send(false)
+        try await eventually("la marque suit le retour du réseau") {
+            setup.sut.action(for: content) == .translate(language: "fr", state: .pending)
+        }
+    }
+
+    func test_aRowWithoutARequest_isNotRedrawnByTheNetwork() {
+        let setup = Self.makeSUT(isOnline: false)
+        setup.sut.appear(Self.post())
+        XCTAssertEqual(setup.sut.underWay, TranslationUnderWay())
+    }
+
+    func test_aRowWhoseRequestIsAtTheServer_isNotRedrawnByTheNetwork() {
+        let setup = Self.makeSUT(isOnline: false)
+        let content = Self.post()
+        setup.sut.appear(content)
+
+        setup.center.receive(.fixture(content.target, state: .running))
+
+        XCTAssertEqual(setup.sut.underWay.requests.count, 1)
+        XCTAssertTrue(setup.sut.underWay.isOnline)
+    }
+
+    func test_aFailure_saysRetry_andTheSameGestureAsksAgain() async throws {
+        let setup = Self.makeSUT()
+        let content = Self.post()
+        setup.sut.appear(content)
+        setup.sut.show("fr", of: content)
+        try await eventually("la première demande part") { !setup.service.asked.isEmpty }
+
+        setup.center.receive(.fixture(content.target, state: .failed, failure: .timeout, at: Date()))
+        XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .failed))
+
+        let before = setup.service.asked.count
+        setup.sut.show("fr", of: content)
+        XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .pending))
+        try await eventually("la demande repart") { setup.service.asked.count > before }
+    }
+
+    func test_aFinalFailure_saysUnavailable() {
+        let setup = Self.makeSUT()
+        let content = Self.post()
+        setup.sut.appear(content)
+        setup.sut.show("fr", of: content)
+
+        setup.center.receive(.fixture(content.target, state: .failed, failure: .unsupportedPair, at: Date()))
+
+        XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .unavailable))
+    }
+
+    /// L'échec que la marque montre sous les yeux est tenu pour annoncé : aucune pilule, ni alors ni plus tard. Celui
+    /// d'un contenu qu'on a quitté garde la sienne, une fois.
+    func test_aFailureUnderTheEyes_isHeldAsAnnounced_andOneLeftBehindKeepsItsPill() async throws {
+        let record = PillRecord()
+        let setup = Self.makeSUT(announcer: TranslationAnnouncer(show: { pill, _ in record.pills.append(pill) }))
+        let content = Self.post()
+        setup.sut.appear(content)
+        setup.sut.show("fr", of: content)
+
+        setup.center.receive(.fixture(content.target, state: .failed, failure: .timeout, at: Date()))
+
+        XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .failed))
+        XCTAssertEqual(setup.center.ledger.entries(for: content.target).map(\.isAnnounced), [true])
+        await setup.center.sync()
+        try await Task.sleep(for: TranslationAnnouncer.grouping + .milliseconds(200))
+        XCTAssertEqual(record.pills, [])
+
+        setup.sut.show("fr", of: content)
+        setup.sut.leave()
+        setup.center.receive(.fixture(content.target, state: .failed, failure: .timeout, at: Date().addingTimeInterval(60)))
+        try await Task.sleep(for: TranslationAnnouncer.grouping + .milliseconds(200))
+        XCTAssertEqual(record.pills.map(\.tone), [.error])
     }
 }

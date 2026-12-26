@@ -60,16 +60,14 @@ struct MeeshyTranslationMarkTests {
         #expect(!Self.recipe(mode: .translated).glyphIsMuted)
     }
 
-    @Test("à l'appui seule la bascule répond : échelle 0,94, encre à 62 % ; en cours elle s'efface à 50 % et ignore un second toucher")
+    @Test("à l'appui seule la bascule répond : échelle 0,94, encre à 62 % ; en cours elle ignore un second toucher")
     func recipe_pressAndPending() throws {
         let measures = try #require(try KitAtomVectors.load(Self.file)["mesures"] as? [String: Double])
         let pressed = Self.recipe(isPressed: true)
         #expect(pressed.toggleScale == measures["pressedScale"])
         #expect(pressed.toggleInkOpacity == measures["pressedInk"])
         #expect(Self.recipe(isPressed: false).toggleScale == 1)
-        let pending = Self.recipe(isPending: true)
-        #expect(pending.toggleOpacity == measures["pending"])
-        #expect(!pending.acceptsToggle)
+        #expect(!Self.recipe(status: .pending(progress: nil)).acceptsToggle)
         #expect(Self.recipe().acceptsToggle)
     }
 
@@ -111,7 +109,7 @@ struct MeeshyTranslationMarkTests {
         #expect(action.showsToggle && action.acceptsToggle)
         #expect(!action.showsMention && !action.showsSeparator && !action.wrapsToggle)
         #expect(action.tapTarget == 44)
-        #expect(!Self.recipe(density: .action, isPending: true).acceptsToggle)
+        #expect(!Self.recipe(density: .action, status: .pending(progress: nil)).acceptsToggle)
     }
 
     @Test("le verbe nomme la langue proposée, dans la langue de l'interface")
@@ -147,10 +145,10 @@ struct MeeshyTranslationMarkTests {
                                mode: MeeshyTranslationMarkMode = .translated,
                                hasToggle: Bool = true,
                                isPressed: Bool = false,
-                               isPending: Bool = false,
+                               status: MeeshyTranslationMarkStatus = .ready,
                                width: Double = 390,
                                reduceMotion: Bool = false) -> MeeshyTranslationMarkRecipe {
         MeeshyTranslationMarkRecipe.resolve(density: density, mode: mode, hasToggle: hasToggle, isPressed: isPressed,
-                                            isPending: isPending, width: width, reduceMotion: reduceMotion)
+                                            status: status, width: width, reduceMotion: reduceMotion)
     }
 }

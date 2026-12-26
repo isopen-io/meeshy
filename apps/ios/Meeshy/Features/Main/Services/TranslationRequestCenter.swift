@@ -15,6 +15,31 @@ protocol TranslationContentHost: AnyObject {
     func display(language: String, contentId: String)
 }
 
+/// Ce que l'appareil sait des demandes d'UN contenu, et le réseau pour les lire (#26426). La marque en tire ce qu'elle
+/// dit : en cours, en attente du réseau, à retenter, indisponible.
+nonisolated struct TranslationUnderWay: Equatable, Sendable {
+    let requests: [TranslationRequestLedger.Entry]
+    /// Vrai aussi hors ligne quand aucune demande n'attend de partir : une bascule du réseau ne redessine alors rien.
+    let isOnline: Bool
+
+    init(requests: [TranslationRequestLedger.Entry] = [], isOnline: Bool = true) {
+        self.requests = requests
+        self.isOnline = isOnline || !requests.contains(where: \.isToSend)
+    }
+}
+
+extension NetworkMonitorProviding {
+    /// Le réseau, maintenant puis à chaque bascule, livré sur le fil principal.
+    var onlineUpdates: AnyPublisher<Bool, Never> {
+        isOfflinePublisher
+            .receive(on: DispatchQueue.main)
+            .map { !$0 }
+            .prepend(isOnline)
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+}
+
 /// **Les demandes de traduction de ce compte (#26314).** Elles survivent à la feuille, à l'écran et à l'app : le
 /// registre est gardé par compte, repart au retour du réseau et s'efface à la déconnexion. Miroir de
 /// `apps/web/src/lib/translation/{requests,live}.ts`. Aucun texte ne passe ici.
@@ -51,6 +76,7 @@ final class TranslationRequestCenter: ObservableObject {
     private let currentAccount: @MainActor () -> String?
     private let now: () -> Date
     private let announcer: any TranslationAnnouncing
+    private let isAppActive: @MainActor () -> Bool
     private var account: String?
     private var hosts: [WeakHost] = []
     private var lastSync: Date?
@@ -62,7 +88,8 @@ final class TranslationRequestCenter: ObservableObject {
         currentAccount: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
         now: @escaping () -> Date = Date.init,
         announcer: any TranslationAnnouncing = TranslationAnnouncer(),
-        quality: TranslationQualityReporter? = nil
+        quality: TranslationQualityReporter? = nil,
+        isAppActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
     ) {
         self.quality = quality ?? TranslationQualityReporter()
         self.service = service
@@ -70,6 +97,7 @@ final class TranslationRequestCenter: ObservableObject {
         self.currentAccount = currentAccount
         self.now = now
         self.announcer = announcer
+        self.isAppActive = isAppActive
         MessageSocketManager.shared.translationRequestUpdated
             .receive(on: DispatchQueue.main)
             .sink { [weak self] served in self?.receive(served) }
@@ -88,14 +116,12 @@ final class TranslationRequestCenter: ObservableObject {
         Task { await sync() }
     }
 
-    /// Les langues en route pour chaque message d'une conversation : seules les rangées touchées se redessinent.
-    func underWay(inConversation conversationId: String) -> AnyPublisher<[String: [String]], Never> {
-        $ledger
-            .map { ledger in
-                Dictionary(ledger.entries.values.compactMap { entry -> (String, [String])? in
-                    guard case .message(conversationId, let messageId) = entry.place, !entry.request.state.isSettled else { return nil }
-                    return (messageId, [entry.request.targetLanguage])
-                }, uniquingKeysWith: { Array(Set($0 + $1)).sorted() })
+    /// Les demandes de chaque message d'une conversation, et le réseau : seules les rangées touchées se redessinent.
+    func underWay(inConversation conversationId: String, online: AnyPublisher<Bool, Never>) -> AnyPublisher<[String: TranslationUnderWay], Never> {
+        let requests = $ledger.map { $0.entriesByMessage(inConversation: conversationId) }
+        return Publishers.CombineLatest(requests, online)
+            .map { byMessage, isOnline in
+                byMessage.mapValues { TranslationUnderWay(requests: $0, isOnline: isOnline) }
             }
             .removeDuplicates()
             .eraseToAnyPublisher()
@@ -193,10 +219,9 @@ final class TranslationRequestCenter: ObservableObject {
         if entry.request.state != .failed {
             for host in hosts { Task { await host.translationArrived(entry) } }
         }
-        let isActive = UIApplication.shared.applicationState == .active
         announcer.announce(
             entry,
-            isVisible: isActive && hosts.contains { $0.shows(contentId: entry.contentId) },
+            isVisible: isAppActive() && hosts.contains { $0.shows(contentId: entry.contentId) },
             isProtected: entry.request.failure == .contentGone || hosts.contains { $0.isClosedToReader(contentId: entry.contentId) },
             see: { [weak self] in self?.open(entry) },
             retry: { [weak self] in self?.openSheet(entry) }

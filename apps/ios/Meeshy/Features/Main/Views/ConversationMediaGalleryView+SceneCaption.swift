@@ -46,7 +46,7 @@ struct GalleryCaptionBlock: View {
     /// La marque posée entre la légende et « voir moins ». `nil` : rien à en dire, aucun emplacement vide.
     private var mark: AnyView? {
         guard translation.action(for: content) != .none else { return nil }
-        return AnyView(SocialTranslationMark(content: content, translation: translation, tint: .white))
+        return AnyView(SocialTranslationMark(content: content, translation: translation, tint: .white, statusInk: .white))
     }
 
     var body: some View {

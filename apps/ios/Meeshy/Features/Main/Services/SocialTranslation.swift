@@ -4,7 +4,7 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Ce qu'une rangée sait de la traduction de SON contenu (#26315)** — une publication, un commentaire, une légende :
-/// la langue qu'on y a choisie, ses demandes en route et les versions arrivées depuis qu'elle est à l'écran. Elle vaut
+/// la langue qu'on y a choisie, ce que deviennent ses demandes et les versions arrivées depuis qu'elle est à l'écran. Elle vaut
 /// partout où ce contenu paraît, que la liste qui le porte écoute le serveur ou non.
 @MainActor
 final class SocialTranslation: ObservableObject {
@@ -14,7 +14,7 @@ final class SocialTranslation: ObservableObject {
     static let arrivalGrace: TimeInterval = 0.8
 
     @Published private(set) var chosen: String?
-    @Published private(set) var requests: [TranslationRequest] = []
+    @Published private(set) var underWay = TranslationUnderWay()
     @Published private(set) var arrived: [String: String] = [:]
     @Published private(set) var settings: TranslationDisplayStore.Settings
     @Published var isSheetOpen = false
@@ -23,6 +23,7 @@ final class SocialTranslation: ObservableObject {
     private let center: TranslationRequestCenter
     private let store: TranslationDisplayStore
     private let socket: any SocialSocketProviding
+    private let network: any NetworkMonitorProviding
     private let reader: @MainActor () -> MeeshyUser?
     private let readInterfaceLanguage: () -> String
     private var interfaceLanguage: String
@@ -35,11 +36,13 @@ final class SocialTranslation: ObservableObject {
         socket: any SocialSocketProviding = SocialSocketManager.shared,
         reader: @escaping @MainActor () -> MeeshyUser? = { AuthManager.shared.currentUser },
         interfaceLanguage: @escaping () -> String = { AppGroupInterfaceLanguageStore().publishedCode ?? "fr" },
-        reread: @escaping @Sendable @concurrent (TranslatableContent, String) async -> String? = SocialTranslationReread.version
+        reread: @escaping @Sendable @concurrent (TranslatableContent, String) async -> String? = SocialTranslationReread.version,
+        network: any NetworkMonitorProviding = NetworkMonitor.shared
     ) {
         self.center = center
         self.store = store
         self.socket = socket
+        self.network = network
         self.reader = reader
         self.readInterfaceLanguage = interfaceLanguage
         self.interfaceLanguage = interfaceLanguage()
@@ -73,6 +76,11 @@ final class SocialTranslation: ObservableObject {
         content.adding(arrived).action(chosen: chosen, offer: offer(for: content))
     }
 
+    /// La marque a quelque chose à proposer sous ce contenu ; `nil` : rien à traduire ici.
+    func offersMark(for content: TranslatableContent?) -> Bool {
+        content.map { action(for: $0) != .none } ?? false
+    }
+
     /// La feuille a quelque chose à dire de ce contenu.
     func offersSheet(for content: TranslatableContent) -> Bool {
         content.hasText && (mayRequest(content) || !content.adding(arrived).translations.isEmpty)
@@ -87,7 +95,7 @@ final class SocialTranslation: ObservableObject {
     private func offer(for content: TranslatableContent) -> TranslationOffer {
         TranslationOffer(
             settings: settings, interfaceLanguage: interfaceLanguage, readerLanguages: ReaderPrism.resolve(for: reader()),
-            canRequest: mayRequest(content), runningLanguages: requests.filter { !$0.state.isSettled }.map(\.targetLanguage)
+            canRequest: mayRequest(content), requests: underWay.requests, isOnline: underWay.isOnline
         )
     }
 
@@ -103,7 +111,7 @@ final class SocialTranslation: ObservableObject {
             originalLanguage: content.originalLanguage,
             displayedLanguage: displayedLanguage(of: content),
             availableLanguages: known.translations.keys.sorted(),
-            requests: requests.map(TranslationSheetLaw.Request.init),
+            requests: underWay.requests.map { TranslationSheetLaw.Request($0.request) },
             interfaceLanguage: interfaceLanguage,
             profileLanguages: ReaderPrism.resolve(for: reader()),
             supportedLanguages: canRequest ? LanguageData.serverTranslationCodes : [],
@@ -183,10 +191,8 @@ final class SocialTranslation: ObservableObject {
         cancellables.removeAll()
         let target = content.target
         let contentId = content.place.contentId
-        center.$ledger
-            .map { $0.requests(for: target) }
-            .removeDuplicates()
-            .sink { [weak self] in self?.adopt(requests: $0) }
+        Publishers.CombineLatest(center.$ledger.map { $0.entries(for: target) }.removeDuplicates(), network.onlineUpdates)
+            .sink { [weak self] requests, isOnline in self?.adopt(requests: requests, isOnline: isOnline) }
             .store(in: &cancellables)
         center.$sheetContentId
             .filter { [isVoice = content.kind == .voice] in $0 == contentId && !isVoice }
@@ -217,8 +223,9 @@ final class SocialTranslation: ObservableObject {
         }
     }
 
-    private func adopt(requests: [TranslationRequest]) {
-        if self.requests != requests { self.requests = requests }
+    private func adopt(requests: [TranslationRequestLedger.Entry], isOnline: Bool) {
+        let current = TranslationUnderWay(requests: requests, isOnline: isOnline)
+        if underWay != current { underWay = current }
     }
 
     private func adoptSettings() {
