@@ -5974,6 +5974,8 @@
 		FFE54AA27B72D4B64FC16157 /* TranslucentSheetBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7420533A383AB2BF952213FA /* TranslucentSheetBackground.swift */; };
 		FFED9B8CFE65C4CDB63AF5FE /* PlayerBannerCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38F3CA8E230DF5C2635B9989 /* PlayerBannerCopy.swift */; };
 		FFF3E2F99B328BFE708786E8 /* BookmarksViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C61914589B7116F0DE7CFBF /* BookmarksViewModelTests.swift */; };
+		4ED1070CD466498123ED7BA1 /* MockSuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F2DD71DC5C780CF3235070 /* MockSuggestedReplyEngine.swift */; };
+		02613D4836EC5D504E277B3D /* SuggestedRepliesCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -11946,6 +11948,8 @@
 		FFF2F94A7AD092B812A24453 /* CatalogueStickerRecall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatalogueStickerRecall.swift; sourceTree = "<group>"; };
 		FFF55A8CBE43DF973B016654 /* PrismPreviewVectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrismPreviewVectorTests.swift; sourceTree = "<group>"; };
 		FFFC803B0ED32FFFC97F7416 /* ConversationDashboardView+Sentiment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConversationDashboardView+Sentiment.swift"; sourceTree = "<group>"; };
+		C9F2DD71DC5C780CF3235070 /* MockSuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockSuggestedReplyEngine.swift; sourceTree = "<group>"; };
+		4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedRepliesCoordinatorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -13945,6 +13949,7 @@
 				26D376FD4E1B1A7D4174F1B8 /* MockCallHistoryService.swift */,
 				9AE11BFF0E439EEE3C80AC51 /* MockCommunityService.swift */,
 				416945DDAD53B10EDDDEC254 /* MockComposerAutosaveStore.swift */,
+				C9F2DD71DC5C780CF3235070 /* MockSuggestedReplyEngine.swift */,
 				E8338589DD848AFED76FF96A /* MockComposerCaptureCamera.swift */,
 				156D2053374C0DDC14F5A8C1 /* MockContactDirectoryService.swift */,
 				D41A2A8ADE2BFB8C1E1848BF /* MockContactSyncService.swift */,
@@ -14525,6 +14530,7 @@
 				FEF38E3D047682661CD7F272 /* WidgetPresenceContractTests.swift */,
 				B26746C8D05D72EDC0D3942B /* XcodeCloudBuildNumberGuardTests.swift */,
 				1C572E7AC204BD30C9671215 /* CallFrames */,
+				0EFBFCE28DA8532DD94E1D86 /* SuggestedReplies */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -19719,6 +19725,14 @@
 			path = LiveActivity;
 			sourceTree = "<group>";
 		};
+		0EFBFCE28DA8532DD94E1D86 /* SuggestedReplies */ = {
+			isa = PBXGroup;
+			children = (
+				4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */,
+			);
+			path = SuggestedReplies;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -24525,6 +24539,7 @@
 				5B43502889C673D816B1F395 /* DetailMosaicBackgroundSoundTests.swift in Sources */,
 				7AB26013F39EDE08BC84522C /* DetailSceneSoundHeaderTests.swift in Sources */,
 				01EEB21A952C1DCD6501F7BB /* DeviceTranslationCoordinatorTests.swift in Sources */,
+				02613D4836EC5D504E277B3D /* SuggestedRepliesCoordinatorTests.swift in Sources */,
 				4481DFCB7C9EFDD3A23C80FC /* DiffuseVeilGuardTests.swift in Sources */,
 				F15D44680416547BE89BD669 /* DigestBuilderTests.swift in Sources */,
 				5A2620278C922A9455B29852 /* DirectionsLauncherTests.swift in Sources */,
@@ -25111,6 +25126,7 @@
 				C4D4E1144499626C421B3B3F /* MockCallHistoryService.swift in Sources */,
 				DAFD4A2BDE9BC03473597284 /* MockCommunityService.swift in Sources */,
 				88ECC3CCED43ED8A5D0811C2 /* MockComposerAutosaveStore.swift in Sources */,
+				4ED1070CD466498123ED7BA1 /* MockSuggestedReplyEngine.swift in Sources */,
 				7398EEAD493C93138D467A13 /* MockComposerCaptureCamera.swift in Sources */,
 				C2F1E26C73D0F32EB4A92BD9 /* MockContactDirectoryService.swift in Sources */,
 				9853BD0DD85C8CC1740D2655 /* MockContactSyncService.swift in Sources */,
