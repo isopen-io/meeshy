@@ -1,0 +1,36 @@
+## Les comptes des membres d'une grande conversation se lisent par parts (#26586)
+
+**Date** : 2026-12-26 · **Statut** : accepté
+
+### Contexte
+
+`participant.findMany({ select: { …, user: { select: … } } })` fait une jointure que Prisma écrit comme une égalité par compte. MongoDB l'évalue pour chaque document : le temps croît comme le carré du nombre de membres. Une quinzaine de lectures sont dans ce cas, dont celles de chaque message envoyé.
+
+### Décision
+
+Une extension posée au client de la passerelle (`utils/prisma-member-accounts.ts`), comme celle des listes vides (#26570) : les membres se lisent sans leur compte, puis les comptes par parts de cent, et chaque ligne retrouve le sien. Les sites n'ont pas changé.
+
+Une petite conversation garde la jointure : une seconde requête lui coûtait 1 à 2 ms. Sa taille ne se sait qu'après l'avoir lue, donc une lecture qui s'est révélée courte (300 membres au plus) est retenue, dans une liste bornée à 5 000. L'oubli coûte deux millisecondes et ne change jamais le résultat.
+
+### Mesure
+
+Vrai MongoDB 8, Prisma 6.19.3, médianes de 30 passages :
+
+| membres | lecture avant | lecture après | annonce d'un message avant | après |
+|---|---|---|---|---|
+| 10 | 2,5 ms | 3,2 ms | 6,2 ms | 5,6 ms |
+| 50 | 4,7 ms | 5,0 ms | 8,7 ms | 7,8 ms |
+| 300 | 19,3 ms | 19,4 ms | 32,3 ms | 29,3 ms |
+| 5 000 | 2 123 ms | 240 ms | 2 172 ms | 290 ms |
+
+Jusqu'à 300 membres les requêtes sont les mêmes qu'avant : l'écart est celui de la mesure.
+
+### Écarté
+
+- **`QUERY_BATCH_SIZE`**, le découpage du moteur de Prisma : sans effet sur MongoDB (2 requêtes et 1 945 ms à 5 000, avec ou sans).
+- **Un correctif par site** : une quinzaine d'endroits à tenir, et le suivant l'oublierait.
+- **Une requête brute** : plus rapide encore (99 ms), mais sans types, sans dates converties et sans les colonnes calculées du client.
+
+### Ce qui reste à Prisma
+
+Une sélection avec `omit`, une page de 300 lignes au plus, et toute lecture dans une transaction : le client d'origine ne verrait pas ce que la transaction vient d'écrire. Ce dernier point se lit dans `__internalParams`, que Prisma ne documente pas : un témoin sur vrai MongoDB rougit s'il disparaît.
