@@ -5,7 +5,7 @@
  * @jest-environment node
  */
 import { afterAll, beforeAll, expect, it } from '@jest/globals';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { describeWithMongod, realPrisma, returnedBy, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { sharedMedia, sharedMediaKindOf, type SharedAttachmentKind, type SharedScope } from '../sharedMedia';
 
 const minute = (n: number) => new Date(Date.UTC(2026, 5, 1, 0, n));
@@ -60,6 +60,7 @@ describeWithMongod('sharedMedia', () => {
     scope = {
       conversationIds: [duo, group],
       historyFloor: { AND: [{ OR: [{ conversationId: duo }, { conversationId: group, createdAt: { gte: minute(2) } }] }] },
+      floors: new Map([[group, minute(2)]]),
       readerParticipantIds: new Map(),
     };
   }, 60_000);
@@ -86,5 +87,18 @@ describeWithMongod('sharedMedia', () => {
   it.each(['image', 'video', 'audio', 'file'] as const)('le genre « %s » rend exactement les pièces que la mémoire y classe', async (kind) => {
     const everything = await walk(undefined, 100);
     expect(await walk(kind, 1)).toEqual(everything.filter((name) => sharedMediaKindOf(name) === kind));
+  });
+
+  it('deux cents messages sans pièce de plus ne font rien rendre de plus à la base', async () => {
+    const silent = await conversation('sans-piece');
+    const { id: senderId } = await prisma.participant.create({ data: { conversationId: silent, type: 'user', userId: viewerId, displayName: 'V', permissions: {}, sessionTokenHash: 'sans-piece' } });
+    await prisma.message.createMany({
+      data: Array.from({ length: 200 }, (_, n) => ({ conversationId: silent, senderId, content: 'x', originalLanguage: 'fr', createdAt: minute(n), deletedAt: null })),
+    });
+    const wider: SharedScope = { ...scope, conversationIds: [...scope.conversationIds, silent], historyFloor: {} };
+    const open: SharedScope = { ...scope, historyFloor: {} };
+    const returned = (within: SharedScope) => returnedBy(prisma, () => sharedMedia(prisma, { scope: within, viewerId, targetId: viewerId, kind: 'image', limit: 30 }));
+
+    expect(await returned(wider)).toEqual(await returned(open));
   });
 });

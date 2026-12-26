@@ -327,8 +327,8 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // effacé, messages supprimés pour lui) ne lui est pas retraduit. Un invité sans compte n'a rien à masquer.
   'message-translation/ArrivalHistoryBackfill.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #19200, #26473 — « En commun », liens et pièces : masquage jugé EN MÉMOIRE (`IN_MEMORY_HIDING_SURFACES`), la fenêtre compte ce que la page sert.
+  // Les pièces (`relations/sharedMedia.ts`) ne lisent plus `Message` elles-mêmes (#26558) : `attachments/newestPieces.ts` les désigne.
   'relations/sharedLinks.ts': { kind: 'applies', reads: 2, applications: 0 },
-  'relations/sharedMedia.ts': { kind: 'applies', reads: 1, applications: 0 },
 
   /**
    * #5759 — les succès de « parole » et « retouche ». Trois lectures, toutes
