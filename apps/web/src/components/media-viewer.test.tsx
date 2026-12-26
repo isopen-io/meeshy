@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes, type RendrePrototype } from '@/test-support/prototype-patch';
 import { scriptedGateway } from '@/test-support/scripted-transport';
 import { messagesOf } from '@/lib/api/fixtures';
 import { POST_SCENE_CLIP_A, POST_SCENE_TEXT, POST_SCENES_MIXED } from '@/lib/api/fixtures-feed';
@@ -41,6 +42,7 @@ const attachmentsOf = (messageId: string): readonly Attachment[] => {
 };
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let rendreMedia: RendrePrototype = () => undefined;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -55,19 +57,29 @@ beforeAll(async () => {
   // à la différence de `VideoTile`. Impossible de stubber l'ÉLÉMENT après
   // coup (l'effet tourne dans le MÊME `act()` que le premier rendu) : on
   // stubbe le PROTOTYPE, une fois, pour tout ce fichier.
-  HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
-    this.dispatchEvent(new Event('play'));
-    return Promise.resolve();
-  };
-  HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
-    this.dispatchEvent(new Event('pause'));
-  };
-  HTMLMediaElement.prototype.load = function load(this: HTMLMediaElement) {
-    this.dispatchEvent(new Event('emptied'));
-  };
+  const proto = HTMLMediaElement.prototype;
+  rendreMedia = patchPrototypes([
+    [proto, 'play', {
+      value: function play(this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('play'));
+        return Promise.resolve();
+      },
+    }],
+    [proto, 'pause', {
+      value: function pause(this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('pause'));
+      },
+    }],
+    [proto, 'load', {
+      value: function load(this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('emptied'));
+      },
+    }],
+  ]);
 });
 
 afterAll(async () => {
+  rendreMedia();
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();

@@ -187,11 +187,53 @@ const descriptorAccessors = (ts, node) => {
   return { getter, setter, known: true };
 };
 
+/** Chemin en point d'un identifiant ou d'un accès en point (`original`, `original.scroll`), `null` sinon. */
+const pathOf = (ts, node) => {
+  const courant = deplier(ts, node);
+  if (!courant) return null;
+  if (ts.isIdentifier(courant)) return courant.text;
+  if (ts.isPropertyAccessExpression(courant)) {
+    const base = pathOf(ts, courant.expression);
+    return base ? `${base}.${courant.name.text}` : null;
+  }
+  return null;
+};
+
+/** La lecture d'une propriété de prototype (`X.prototype.p`, `proto.p`, clé littérale), `null` sinon. */
+const prototypePropertyRead = (ts, nodeBrut, alias) => {
+  const node = deplier(ts, nodeBrut);
+  if (!node) return null;
+  if (ts.isPropertyAccessExpression(node)) {
+    const target = prototypeTarget(ts, node.expression, alias);
+    return target ? { target, property: node.name.text } : null;
+  }
+  if (ts.isElementAccessExpression(node)) {
+    const target = prototypeTarget(ts, node.expression, alias);
+    const property = literalKey(ts, node.argumentExpression);
+    return target && property ? { target, property } : null;
+  }
+  return null;
+};
+
+/** Vrai si le nœud est dans un rappel `afterEach` / `afterAll` : il s'exécute APRÈS le test, quel que soit son ordre dans le fichier. */
+const dansApres = (ts, node) => {
+  let parent = node.parent;
+  while (parent) {
+    if (ts.isCallExpression(parent) && ts.isIdentifier(parent.expression) && (parent.expression.text === 'afterEach' || parent.expression.text === 'afterAll')) {
+      return true;
+    }
+    parent = parent.parent;
+  }
+  return false;
+};
+
 /**
  * Relève, dans UN fichier, chaque site qui touche un prototype.
  *
- * `kind` : `assign` (affectation), `define` (defineProperty), `capture`
- * (getOwnPropertyDescriptor), `remove` (delete / deleteProperty).
+ * `kind` : `assign` (affectation, avec `rhsChemin`), `define`
+ * (defineProperty), `capture` (getOwnPropertyDescriptor), `remove`
+ * (delete / deleteProperty), `read` (lecture capturée dans une liaison,
+ * avec `chemin`).
  */
 export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
   const ast = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -200,16 +242,56 @@ export const collectPrototypeSites = (ts, source, fileName = 'x.test.tsx') => {
   const lineOf = (node) => ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
 
   const visit = (node) => {
+    // const original = X.prototype.p — lecture capturée dans une liaison.
+    if (ts.isVariableDeclaration(node) && node.initializer && ts.isIdentifier(node.name)) {
+      const lecture = prototypePropertyRead(ts, node.initializer, alias);
+      if (lecture) {
+        sites.push({ kind: 'read', target: lecture.target, property: lecture.property, chemin: node.name.text, line: lineOf(node) });
+      }
+      // const original = { play: proto.play } — porteur en littéral d'objet.
+      if (ts.isObjectLiteralExpression(node.initializer)) {
+        for (const prop of node.initializer.properties) {
+          if (!ts.isPropertyAssignment(prop)) continue;
+          const cleProp = prop.name && ts.isIdentifier(prop.name) ? prop.name.text : literalKey(ts, prop.name);
+          const lectureProp = cleProp ? prototypePropertyRead(ts, prop.initializer, alias) : null;
+          if (lectureProp) {
+            sites.push({
+              kind: 'read',
+              target: lectureProp.target,
+              property: lectureProp.property,
+              chemin: `${node.name.text}.${cleProp}`,
+              line: lineOf(node),
+            });
+          }
+        }
+      }
+    }
+
     // X.prototype.p = v
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
       const left = deplier(ts, node.left);
+      let estAssign = false;
       if (ts.isPropertyAccessExpression(left)) {
         const target = prototypeTarget(ts, left.expression, alias);
-        if (target) sites.push({ kind: 'assign', target, property: left.name.text, line: lineOf(node) });
+        if (target) {
+          estAssign = true;
+          sites.push({ kind: 'assign', target, property: left.name.text, line: lineOf(node), rhsChemin: pathOf(ts, node.right), differe: dansApres(ts, node) });
+        }
       } else if (ts.isElementAccessExpression(left)) {
         const target = prototypeTarget(ts, left.expression, alias);
         const property = literalKey(ts, left.argumentExpression);
-        if (target && property) sites.push({ kind: 'assign', target, property, line: lineOf(node) });
+        if (target && property) {
+          estAssign = true;
+          sites.push({ kind: 'assign', target, property, line: lineOf(node), rhsChemin: pathOf(ts, node.right), differe: dansApres(ts, node) });
+        }
+      }
+      if (!estAssign) {
+        // original = X.prototype.p / original.scroll = X.prototype.p — lecture capturée.
+        const chemin = pathOf(ts, left);
+        const lecture = chemin ? prototypePropertyRead(ts, node.right, alias) : null;
+        if (lecture) {
+          sites.push({ kind: 'read', target: lecture.target, property: lecture.property, chemin, line: lineOf(node) });
+        }
       }
     }
 
@@ -284,7 +366,58 @@ export const verdict = (sites, appartient) => {
   const rendus = new Set(sites.filter((s) => s.kind === 'remove').map((s) => `${s.target}.${s.property}`));
   const captures = new Set(sites.filter((s) => s.kind === 'capture').map((s) => `${s.target}.${s.property}`));
 
-  for (const site of sites) {
+  // Rendu par lecture : un segment de poses sur une même cle est rendu quand
+  // une de ses affectations réaffecte un chemin lu AVANT la première pose du
+  // segment. Une lecture prise après la première pose, ou d'une autre cle,
+  // ne ferme pas le segment ; une pose après un segment fermé en ouvre un
+  // nouveau, qui demande son propre retour.
+  const rendusParLecture = new Set();
+  {
+    const parCle = new Map();
+    sites.forEach((site, index) => {
+      if (site.kind !== 'assign') return;
+      const cle = `${site.target}.${site.property}`;
+      if (!parCle.has(cle)) parCle.set(cle, []);
+      parCle.get(cle).push({ index, site });
+    });
+    for (const [cle, assignements] of parCle) {
+      let segment = [];
+      let cheminsValides = new Set();
+      for (const { index, site } of assignements) {
+        if (segment.length === 0) {
+          cheminsValides = new Set(
+            sites
+              .filter((s, i) => i < index && s.kind === 'read' && `${s.target}.${s.property}` === cle)
+              .map((s) => s.chemin)
+              .filter(Boolean),
+          );
+        }
+        segment.push(index);
+        if (site.rhsChemin && cheminsValides.has(site.rhsChemin)) {
+          for (const i of segment) rendusParLecture.add(i);
+          segment = [];
+          cheminsValides = new Set();
+        }
+      }
+    }
+  }
+
+  // Une restauration dans un `afterEach` / `afterAll` rend la cle, même
+  // écrite avant la pose dans le fichier : c'est son exécution qui compte.
+  const clesDifferees = new Set();
+  sites.forEach((site, index) => {
+    if (site.kind !== 'assign' || !site.differe || !site.rhsChemin) return;
+    const cle = `${site.target}.${site.property}`;
+    if (
+      sites.some(
+        (s, i) => i < index && s.kind === 'read' && `${s.target}.${s.property}` === cle && s.chemin === site.rhsChemin,
+      )
+    ) {
+      clesDifferees.add(cle);
+    }
+  });
+
+  for (const [index, site] of sites.entries()) {
     if (site.kind === 'helper') {
       if (!site.resultUsed) {
         manquements.push({
@@ -323,6 +456,18 @@ export const verdict = (sites, appartient) => {
         pourquoi: `\`${site.property}\` n'est PAS une propriété propre de \`${site.target}.prototype\` : cette affectation crée une propriété PROPRE qui masque l'originale pour tout le reste du processus, et aucun \`Reflect.deleteProperty\` ne la retire.`,
       });
       continue;
+    }
+
+    // Une propriété PROPRE posée par affectation brute se rend comme un
+    // `define` : descripteur capturé, ou lecture capturée avant la pose puis
+    // réaffectée. Un `delete` ne la rend pas : la supprimer n'est pas la rendre.
+    if (site.kind === 'assign' && propre && !captures.has(cle) && !rendusParLecture.has(index) && !clesDifferees.has(cle)) {
+      manquements.push({
+        regle: 'non-rendu',
+        line: site.line,
+        quoi: cle,
+        pourquoi: `le descripteur d'origine de \`${site.property}\` n'est jamais capturé (\`Object.getOwnPropertyDescriptor\`) et aucune lecture capturée avant la pose n'est réaffectée : l'espion reste posé pour tout le reste du processus.`,
+      });
     }
 
     if (site.kind === 'define') {
@@ -409,6 +554,7 @@ const selfTest = (ts) => {
       Element: new Set(['animate', 'scrollIntoView', 'getBoundingClientRect']),
       HTMLElement: new Set(['offsetHeight']),
       HTMLMediaElement: new Set(['play']),
+      HTMLDialogElement: new Set(['show']),
     };
     if (!table[cible]) return null;
     return table[cible].has(propriete);
@@ -427,9 +573,53 @@ const selfTest = (ts) => {
   verifier(regles('window.HTMLElement.prototype.animate = original;') === 'ombre', 'l’ombre écrite via `window.` doit être refusée.');
   verifier(regles("HTMLElement.prototype['animate'] = original;") === 'ombre', 'l’ombre écrite en accès indexé doit être refusée.');
 
-  // 3. Une affectation sur une propriété PROPRE est saine.
-  verifier(regles('HTMLMediaElement.prototype.play = spy;') === '', 'une affectation sur une propriété propre ne doit pas rougir.');
-  verifier(regles('Element.prototype.animate = spy;') === '', 'une affectation sur `Element.prototype.animate` (propre) ne doit pas rougir.');
+  // 3. Une affectation sur une propriété PROPRE jamais rendue est refusée (#24561).
+  verifier(regles('HTMLMediaElement.prototype.play = spy;') === 'non-rendu', `une affectation propre jamais rendue doit rougir, obtenu « ${regles('HTMLMediaElement.prototype.play = spy;')} ».`);
+  verifier(regles('Element.prototype.animate = spy;') === 'non-rendu', `une affectation sur \`Element.prototype.animate\` (propre) jamais rendue doit rougir, obtenu « ${regles('Element.prototype.animate = spy;')} ».`);
+  verifier(regles("HTMLMediaElement.prototype['play'] = spy;") === 'non-rendu', 'une affectation propre par accès indexé jamais rendue doit rougir.');
+  verifier(regles('Element.prototype.animate = spy;\ndelete Element.prototype.animate;') === 'non-rendu', 'un `delete` ne rend pas une propriété propre.');
+
+  // 3 bis. Le pas-de-deux par lecture d'une propriété propre passe.
+  verifier(
+    regles('const original = Element.prototype.animate;\nElement.prototype.animate = spy;\nElement.prototype.animate = original;') === '',
+    'lecture avant la pose puis réaffectation : rien attendu.',
+  );
+  verifier(
+    regles('let originalAnimate;\noriginalAnimate = Element.prototype.animate;\nElement.prototype.animate = spy;\nif (originalAnimate !== undefined) Element.prototype.animate = originalAnimate;') === '',
+    'lecture affectée à un `let` avant la pose puis réaffectation : rien attendu.',
+  );
+  verifier(
+    regles('const original = {};\noriginal.scroll = Element.prototype.scrollIntoView;\nElement.prototype.scrollIntoView = spy;\nElement.prototype.scrollIntoView = original.scroll;') === '',
+    'lecture portée par un objet puis réaffectation par le même chemin : rien attendu.',
+  );
+  verifier(
+    regles('const proto = HTMLMediaElement.prototype;\nconst original = proto.play;\nproto.play = spy;\nproto.play = original;') === '',
+    'lecture et réaffectation via un alias de prototype : rien attendu.',
+  );
+  verifier(
+    regles('const originalShow = globalThis.HTMLDialogElement?.prototype.show;\nHTMLDialogElement.prototype.show = spy;\nHTMLDialogElement.prototype.show = originalShow;') === '',
+    'lecture par chaîne optionnelle puis réaffectation : rien attendu.',
+  );
+  verifier(
+    regles('const avant = Object.getOwnPropertyDescriptor(Element.prototype, \'animate\');\nElement.prototype.animate = spy;') === '',
+    'capture du descripteur avant une affectation propre : rien attendu.',
+  );
+  verifier(
+    regles('Element.prototype.animate = spy;\nconst original = Element.prototype.animate;\nElement.prototype.animate = original;').includes('non-rendu'),
+    'une lecture capturée APRÈS la pose ne rend rien.',
+  );
+  verifier(
+    regles('const original = Element.prototype.animate;\nElement.prototype.animate = spy;\nElement.prototype.animate = original;\nElement.prototype.animate = autreEspion;') === 'non-rendu',
+    'une seconde pose après un retour, sans nouveau retour, doit rougir.',
+  );
+  verifier(
+    regles('const proto = HTMLMediaElement.prototype;\nconst original = { play: proto.play };\nproto.play = spy;\nproto.play = original.play;') === '',
+    'lecture portée par un littéral d’objet puis réaffectation par le même chemin : rien attendu.',
+  );
+  verifier(
+    regles('const original = Element.prototype.animate;\nafterEach(() => { Element.prototype.animate = original; });\nElement.prototype.animate = spy;') === '',
+    'restauration dans un `afterEach` écrit avant la pose : rien attendu (exécution différée).',
+  );
 
   // 4. L'ACCESSEUR SANS MUTATEUR, et le non-rendu, sont deux manquements distincts.
   const accesseur = "Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get() { return 10; } });";
@@ -472,7 +662,7 @@ const selfTest = (ts) => {
   const aliasDefine = "const proto = HTMLElement.prototype;\nObject.defineProperty(proto, 'animate', { value: spy, configurable: true });";
   verifier(regles(aliasDefine) === 'non-rendu', `un defineProperty via alias doit rougir, obtenu « ${regles(aliasDefine)} ».`);
   const aliasSain = "const proto = HTMLMediaElement.prototype;\nproto.play = spy;";
-  verifier(regles(aliasSain) === '', 'un alias vers une propriété propre ne doit pas rougir.');
+  verifier(regles(aliasSain) === 'non-rendu', 'un alias vers une propriété propre jamais rendue doit rougir.');
   const aliasDeAlias = "const a = HTMLElement.prototype;\nconst b = a;\nb.animate = spy;";
   verifier(regles(aliasDeAlias) === 'ombre', `un alias d'alias doit être suivi, obtenu « ${regles(aliasDeAlias)} ».`);
 
@@ -502,7 +692,7 @@ const selfTest = (ts) => {
     for (const echec of echecs) console.error(`AVEUGLE : ${echec}`);
     return 1;
   }
-  console.log('self-test : 30/30 vérifications passées (ombre, alias local, accesseur nu, non-rendu, `rendre` jeté, classe introuvable, lecture AST).');
+  console.log('self-test : 43/43 vérifications passées (ombre, alias local, accesseur nu, non-rendu, propriété propre jamais rendue, pas-de-deux par lecture, `rendre` jeté, classe introuvable, lecture AST).');
   return 0;
 };
 
