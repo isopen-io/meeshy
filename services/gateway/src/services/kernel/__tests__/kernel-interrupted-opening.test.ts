@@ -426,16 +426,44 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     expect(await refusalOf(h.begin())).toBeNull();
   });
 
-  it('un code juste que la base n’a pas pu inscrire, trop sollicitée : la place est rendue, et l’essai suivant ouvre', async () => {
-    let crowded = false;
-    const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); crowded = true; return proven; } }));
-    const { $transaction } = h.prisma;
-    h.prisma.$transaction = (run) => (crowded ? Promise.reject(Object.assign(new Error('write conflict'), { code: 'P2034' })) : $transaction(run));
-    expect(await refusalOf(h.attempt(CODE))).toMatchObject({ code: 'P2034' });
-    h.prisma.$transaction = $transaction;
-    expect(h.ledger()).toMatchObject({ pendingLoginId: null });
-    expect(await h.attempt(CODE)).toBe(true);
-    expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+  describe('un code juste que la base n’a pas pu inscrire : la place est rendue, et l’essai suivant ouvre', () => {
+    /** `lose` casse la base une fois le code prouvé, et rend de quoi la réparer. */
+    const lost = async (lose: (prisma: Awaited<ReturnType<typeof openedVault>>['prisma']) => () => void) => {
+      let repair: (() => void) | null = null;
+      const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); repair ??= lose(h.prisma); return proven; } }));
+      expect(await refusalOf(h.attempt(CODE))).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+      repair!();
+      expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    };
+
+    it.each([
+      ['trop sollicitée', 'P2034', 'write conflict'],
+      ['trop lente', 'P2028', 'Transaction already closed: a query cannot be executed on an expired transaction'],
+      ['injoignable', 'P1001', 'connection refused'],
+    ])('%s (%s)', async (_what, code, message) => lost((prisma) => {
+      const { $transaction } = prisma;
+      prisma.$transaction = () => Promise.reject(Object.assign(new Error(message), { code }));
+      return () => { prisma.$transaction = $transaction; };
+    }));
+
+    it('dès la lecture des clés', async () => lost(({ kernelCategoryKey }) => {
+      const { findMany } = kernelCategoryKey;
+      kernelCategoryKey.findMany = () => Promise.reject(new Error('connection refused'));
+      return () => { kernelCategoryKey.findMany = findMany; };
+    }));
+
+    it('place que la base ne peut pas rendre non plus : la réponse invite quand même à recommencer', async () => {
+      const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); down = true; return proven; } }));
+      let down = false;
+      const { $transaction, kernelAttemptLedger } = h.prisma;
+      const { updateMany } = kernelAttemptLedger;
+      const unlessDown = <T>(run: () => Promise<T>) => (down ? Promise.reject(new Error('connection refused')) : run());
+      h.prisma.$transaction = (run) => unlessDown(() => $transaction(run));
+      kernelAttemptLedger.updateMany = (args: unknown) => unlessDown(() => updateMany(args));
+      expect(await refusalOf(h.attempt(CODE))).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+    });
   });
 
   it('une requête que la bibliothèque refuse rend la place aussitôt', async () => {
