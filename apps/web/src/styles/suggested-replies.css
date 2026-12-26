@@ -1,0 +1,47 @@
+/* LES RÉPONSES SUGGÉRÉES (#22910) — au-dessus du composer, la rangée du kit en mode
+   « actions ». Vide, la région n'a aucune hauteur : rien ne bouge tant que rien n'est
+   prêt. Prête, elle entre une fois, en `transform` + `opacity`, et ne change plus. */
+@layer components {
+  .suggested-replies:not(:empty) {
+    padding-block-end: 0.5rem;
+  }
+
+  .suggested-replies > * {
+    animation: suggested-replies-in var(--motion-morph-duration) var(--motion-morph) both;
+  }
+}
+
+/* L'ACCENT DE LA CONVERSATION — le kit ne teinte que les puces sélectionnées, et une
+   puce d'action ne l'est jamais : la teinte se pose sur le fond de la puce, hors couche,
+   comme le fond qu'elle remplace (`kit-chip-row.css`). */
+.suggested-replies .kit-chip__fill {
+  background-color: var(--accent, var(--color-ios-brand));
+}
+
+@keyframes suggested-replies-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes suggested-replies-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suggested-replies > * {
+    animation-name: suggested-replies-fade;
+  }
+}

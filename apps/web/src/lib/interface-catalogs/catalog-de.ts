@@ -968,6 +968,7 @@ const de = {
   ...deComposerLine,
   'composer.viewOnce.active': 'Einmalansicht aktiv',
   'conversation.composer.fold': 'Nachrichtenleiste einklappen',
+  'conversation.composer.suggestedReplies': 'Antwortvorschläge',
   'conversation.composer.unfold': 'Nachrichtenleiste anzeigen',
   'composer.protection.ephemeral.state': 'Ephemerer Modus aktiv',
   'composer.protection.blur.state': 'Unschärfemodus aktiv',
