@@ -93,6 +93,11 @@ export interface UploadResult {
   voicemailCallId?: string;
 }
 
+/** Une pièce non gardée : son rang dans l'envoi, et ce qui l'a arrêtée. */
+export type UploadFailure = { readonly index: number; readonly error: unknown };
+
+export type UploadBatch = { readonly uploaded: readonly UploadResult[]; readonly failed: readonly UploadFailure[] };
+
 export interface EncryptedUploadResult extends UploadResult {
   encryptionMetadata: {
     encryptionKey: string;
@@ -713,7 +718,8 @@ export class UploadProcessor {
   }
 
   /**
-   * Upload multiple fichiers
+   * Garde les pièces d'un envoi, l'une après l'autre. Une pièce qui échoue n'emporte pas les autres : elle est rendue
+   * dans `failed`, avec son rang dans l'envoi.
    */
   async uploadMultiple(
     files: FileToUpload[],
@@ -721,23 +727,22 @@ export class UploadProcessor {
     isAnonymous: boolean = false,
     messageId?: string,
     metadataMap?: Map<number, any>
-  ): Promise<UploadResult[]> {
-    const results: UploadResult[] = [];
+  ): Promise<UploadBatch> {
+    const uploaded: UploadResult[] = [];
+    const failed: UploadFailure[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
+    for (const [index, file] of files.entries()) {
       try {
-        const fileMetadata = metadataMap?.get(i);
-        const result = await this.uploadFile(file, userId, isAnonymous, messageId, fileMetadata);
-        results.push(result);
+        uploaded.push(await this.uploadFile(file, userId, isAnonymous, messageId, metadataMap?.get(index)));
         logger.info('Fichier uploadé', { filename: file.filename, sizeMB: (file.size / (1024 * 1024)).toFixed(1) });
       } catch (error) {
         logger.error('Erreur upload fichier', error as Error);
+        failed.push({ index, error });
       }
     }
 
-    logger.info('Résultat upload', { uploaded: results.length, total: files.length });
-    return results;
+    logger.info('Résultat upload', { uploaded: uploaded.length, total: files.length });
+    return { uploaded, failed };
   }
 
   /**

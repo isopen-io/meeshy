@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 private final class StubKeepResolver: MediaSaveSourceResolving, @unchecked Sendable {
@@ -749,6 +750,23 @@ final class KernelKeepEverywhereTests: XCTestCase {
         XCTAssertFalse(KernelPendingKeep.offers(type: .location, file: file, viewerIsRegistered: true, kernelAvailable: true))
     }
 
+    /// D'une publication, le Kernel garde le lien : sa pièce jointe ne s'y copie pas (#26059).
+    func test_aPieceTakenFromAPublication_isNeverCopiedToTheKernel() {
+        var state = ConversationComposerState()
+        let url = URL(fileURLWithPath: "/tmp/x.jpg")
+        func piece(_ key: String?) -> String {
+            state.appendFilePiece(ImportedFileCopy(tempURL: url, fileName: "x.jpg", mimeType: "image/jpeg", fileSize: 1, sourceKey: key))
+        }
+        let scene = piece("scene.a"), sent = piece("attachment.b"), mine = piece(nil)
+
+        let kept = [scene, sent, mine].map {
+            KernelPendingKeep.file(type: .image, at: url, originalName: "x.jpg", mimeType: nil, viewerIsRegistered: true,
+                                   kernelAvailable: true, isFromPublication: state.isFromPublication($0)) != nil
+        }
+
+        XCTAssertEqual(kept, [false, true, true])
+    }
+
     /// La pièce gardée porte son nom d'origine, sinon celui de son fichier ; rien n'est rendu quand l'offre est absente.
     func test_aPendingPiece_isKeptUnderItsOriginalName_elseItsFileName() {
         let url = URL(fileURLWithPath: "/tmp/IMG_0001.jpg")
@@ -845,11 +863,50 @@ final class KernelKeepEverywhereTests: XCTestCase {
             ("Features/Main/Components/ComposerFilesPage.swift", "KernelKeepMenuButton("),
             ("Features/Main/Views/ConversationPendingAttachmentTile.swift", "KernelKeepMenuButton(action: onKeepInKernel)"),
             ("Features/Main/Views/ConversationView+ComposerAttachments.swift", "onKeepInKernel:"),
+            ("Features/Main/Views/Bubble/BubbleAttachmentView.swift", "KernelKeepableDocument("),
+            ("Features/Main/Components/MediaHub/ConversationMediaHubView.swift", "KernelKeepableDocument("),
         ]
         for (path, marker) in surfaces {
             let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
             XCTAssertTrue(source.contains(marker), "\(path) n'offre pas « Ajouter au Kernel »")
         }
+    }
+
+    /// #23088 — chaque écran d'une conversation ou d'une publication, et le compositeur, donnent leur couleur à la feuille du code.
+    func test_hostSurfaces_giveTheirColourToTheCode() throws {
+        let surfaces = [
+            ("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift", ".environment(\\.composerPanelTint, Color(hex: accentColor))"),
+            ("Features/Main/Views/ConversationMediaGalleryView+Menu.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, Color(hex: accentColor))"),
+            ("Features/Main/Views/AudioFullscreenPage.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, accent)"),
+            ("Features/Kernel/KernelKeepSheet.swift", ".mediaSaveFlow(coordinator).environment(\\.composerPanelTint, Color(hex: sheet.accentColor))"),
+            ("Features/Composer/MeeshyComposerHost+Pickers.swift", "accentColor: ComposerAddPanelSeed.accentColor(of: selectedFormat"),
+            ("Features/Main/Views/FeedPostCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),
+            ("Features/Main/Views/ReelFeedCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentHex)"),
+            ("Features/Main/Views/PostDetailView+Presentations.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),
+            ("Features/Main/Views/ReelsPlayerView.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: currentReel?.authorColor)"),
+            ("Features/Stories/Views/StoryViewerSheets.swift", ".mediaSaveFlow(kernelKeep, accentColor: currentGroup?.avatarColor)"),
+        ]
+        for (path, marker) in surfaces {
+            let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(source.contains(marker), "\(path) laisse la marque au code")
+        }
+    }
+
+    /// #22602 — la fiche plein écran d'un document offre « Ajouter au Kernel », sous le verdict du « ⋯ ».
+    func test_documentFullSheet_keepsWhatTheMenuKeeps_withItsAuthorAndDate() {
+        let sentAt = Date(timeIntervalSince1970: 1_796_000_000)
+        func kept(isBlurred: Bool = false, isRegistered: Bool = true, served: Bool = true, fileUrl: String = "https://staging.meeshy.me/note.pdf") -> MediaSaveRequest? {
+            let document = MessageAttachment(id: "d1", messageId: "m1", fileName: "note.pdf", mimeType: "application/pdf", fileUrl: fileUrl, isBlurred: isBlurred)
+            return KernelKeepableDocument(sheet: DocumentFullSheet(attachment: document, docType: .detect(from: document), accentColor: "6366F1"),
+                                          provenance: KernelProvenance(author: "Awa", date: sentAt),
+                                          context: KernelKeepContext(isRegistered: isRegistered), kernelAvailable: served).request
+        }
+        XCTAssertEqual(kept()?.attachmentId, "d1")
+        XCTAssertEqual(kept()?.provenance, KernelProvenance(author: "Awa", date: sentAt))
+        XCTAssertNil(kept(isBlurred: true), "une pièce protégée ne se garde pas")
+        XCTAssertNil(kept(isRegistered: false), "un invité n'a pas de Kernel")
+        XCTAssertNil(kept(served: false))
+        XCTAssertNil(kept(fileUrl: ""), "rien à copier")
     }
 
     /// Une scène se garde quel que soit son genre : publication, réel, story passent par la même porte.

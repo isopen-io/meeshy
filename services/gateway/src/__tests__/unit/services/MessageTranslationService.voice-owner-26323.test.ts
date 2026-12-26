@@ -78,7 +78,7 @@ async function dispatch(options: {
     messageId: 'm', attachmentId: options.attachmentId ?? 'att-copy', conversationId: 'c', senderId: options.attachmentId === 'att-original' ? AUTHOR : FORWARDER,
     audioUrl: '/a', audioPath: '/a', audioDurationMs: 1, targetLanguages: ['fr'],
   });
-  return mockZmqClient.sendAudioProcessRequest.mock.calls[0]?.[0] as Record<string, any>;
+  return { ...(mockZmqClient.sendAudioProcessRequest.mock.calls[0]?.[0] as Record<string, any>), reads: voiceModel.mock.calls.map(([query]: any[]) => query) };
 }
 
 describe('processAudioAttachment — à qui est la voix (#26323)', () => {
@@ -98,6 +98,14 @@ describe('processAudioAttachment — à qui est la voix (#26323)', () => {
     const sent = await dispatch({ cloning: [AUTHOR], pieces: { 'att-original': ORIGINAL, 'att-copy': FORWARDED } });
     expect(sent).toMatchObject({ generateVoiceClone: true, senderId: FORWARDER, originalSenderId: AUTHOR });
     expect(sent.existingVoiceProfile.userId).toBe(AUTHOR);
+  });
+
+  it('ne lit du profil vocal que ce qui part au translator, et rien quand aucune voix ne se clone (#26467)', async () => {
+    const pieces = { 'att-original': ORIGINAL };
+    const cloned = await dispatch({ cloning: [AUTHOR], pieces, attachmentId: 'att-original' });
+    expect(cloned.reads).toEqual([{ where: { userId: AUTHOR }, select: { userId: true, profileId: true, embedding: true, qualityScore: true } }]);
+    expect(Object.keys(cloned.existingVoiceProfile).sort()).toEqual(['embedding', 'profileId', 'qualityScore', 'userId']);
+    expect((await dispatch({ cloning: [], pieces, attachmentId: 'att-original' })).reads).toEqual([]);
   });
 
   it('remonte plusieurs transferts jusqu’à l’auteur', async () => {

@@ -160,8 +160,8 @@ describe('le balayage ne bénit que la branche CANONIQUE', () => {
  *
  * Reste vrai, et mesuré ci-dessous : une constante sous une RELATION, une
  * FABRIQUE, un TERNAIRE. La première n'est pas théorique —
- * `services/community-online-count.ts` écrit `user: { is: living }`, et c'est
- * l'un des sites de `USABLE_ACCOUNT_WHERE`.
+ * `services/community-online-count.ts` écrivait `user: { is: living }` jusqu'à
+ * #26473.
  *
  * « Inventaire VIDE » signifie donc « aucune égalité nue que CET instrument sait
  * voir », jamais « aucune égalité nue » : c'est la leçon 261, et elle vaut de

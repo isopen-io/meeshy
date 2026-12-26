@@ -18,6 +18,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 import { getUserInCommon } from '../../../../routes/users/in-common';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
 import { matchesNegation } from '../../../helpers/mongo-where';
+import { aggregateRawIn } from '../../../helpers/raw-aggregate';
 
 const V = '65a0000000000000000000a1'; // le lecteur
 const T = '65a0000000000000000000b2'; // la cible
@@ -204,8 +205,8 @@ const prisma = () =>
     participant: table(() => store.participants),
     conversation: table(() => store.conversations),
     conversationShareLink: table(() => []),
-    messageAttachment: table(() => store.attachments),
-    message: table(() => store.messages),
+    messageAttachment: { ...table(() => store.attachments), aggregateRaw: jest.fn(aggregateRawIn(() => store.attachments)) },
+    message: table(() => [...store.messages, ...store.attachments.map((piece) => ({ id: piece.messageId, ...piece.message }))]),
     userConversationPreferences: table(() => []),
     userMessageDeletion: table(() => store.deletions),
     userPreferences: table(() => store.preferences),
@@ -554,6 +555,34 @@ describe('les médias des conversations partagées', () => {
     expect(second.items[0].id).not.toBe(first.items[0].id);
     const files = (await get(T, '?parts=media&mediaKind=file')).body.data.parts.media;
     expect(files.items.map((i: AnyRow) => i.mimeType)).toEqual(['application/zip']);
+  });
+
+  // #26473 — le curseur comparait la seule date : deux pièces nées à la même milliseconde perdaient la seconde en bas de page.
+  it('deux pièces de la même milliseconde sortent toutes les deux, chacune sur sa page', async () => {
+    mediaStore();
+    const at = new Date(Date.UTC(2026, 5, 2));
+    store.attachments = [attachment('k1', 'image/jpeg'), attachment('k1', 'image/jpeg', { createdAt: at }), attachment('k1', 'image/jpeg', { createdAt: at })];
+    await build();
+    const page = async (cursor?: string) =>
+      (await get(T, `?parts=media&limit=1${cursor ? `&cursor=${cursor}` : ''}`)).body.data.parts.media.items[0]?.id as string;
+    const first = await page();
+    const second = await page(first);
+    const third = await page(second);
+    expect(new Set([first, second])).toEqual(new Set(store.attachments.slice(1).map((piece) => piece.id)));
+    expect(third).toBe(store.attachments[0]!.id);
+  });
+
+  // #26473 — le filtre par la relation `message` joignait chaque pièce de la plateforme à son message.
+  it('ne cherche jamais les pièces par la relation de leur message', async () => {
+    mediaStore();
+    store.attachments = [attachment('k1', 'image/jpeg'), attachment('k3', 'image/jpeg')];
+    await build();
+    expect((await get(T, '?parts=media')).body.data.parts.media.items).toHaveLength(1);
+    const pieces = (app as unknown as AnyRow).prisma.messageAttachment;
+    expect(pieces.findMany.mock.calls.flatMap(([args]: AnyRow[]) => Object.keys(args.where))).toEqual(['id', 'id']);
+    expect(pieces.aggregateRaw.mock.calls.map(([args]: AnyRow[]) => args.pipeline[0].$match.messageId)).toEqual(
+      Array.from({ length: 2 }, () => ({ $in: [{ $oid: store.attachments[0]!.messageId }] })),
+    );
   });
 
   it('exclut vue unique, éphémère, flouté, chiffré et l’effet posé par son seul bit — ni listés ni comptés', async () => {

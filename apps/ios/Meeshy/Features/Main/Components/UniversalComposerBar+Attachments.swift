@@ -37,8 +37,8 @@ extension UniversalComposerBar {
             ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                                 accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole, isUnderLibrary: panelDetent == .whole && panelStage.library != nil,
-                                 restingHeight: attachmentPanelDetents.openingHeight,
+                                 accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole,
+                                 restingHeight: attachmentPanelDetents.openingHeight, attached: plusCount,
                                  onClosePanel: { closeAttachMenu() }) {
                 ComposerPanelGrabHandle(stage: panelStage, color: mutedColor, onClose: { closeAttachMenu() })
             } recents: {
@@ -46,10 +46,10 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
-        .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
+        .modifier(ComposerCapabilityWatch(drawer: $drawerSelection, shown: drawerSelection.tab, offer: addPanelSeed.offer, serves: { drawerPages?.serves($0) == true }))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .modifier(ComposerLibraryMorphStage(stage: panelStage, onClose: { closeAttachMenu() }))
+        .modifier(ComposerPanelPull(stage: panelStage, onClose: { closeAttachMenu() }))
         .opacity(panelFades ? 0 : 1)
     }
 
@@ -61,7 +61,7 @@ extension UniversalComposerBar {
             wired: offer,
             stickers: resolvedStickerDrawer,
             stickerState: offer.sticker ? stickerDrawerState : nil,
-            onStickerPicked: { onAnyInteraction?(); HapticFeedback.light() },
+            onStickerPicked: { onAnyInteraction?() },
             emoji: { onAnyInteraction?(); text += $0 }, emojiState: offer.emoji ? .bar(selection: $drawerSelection) : nil,
             inline: drawerPages,
             door: { tab in onAnyInteraction?(); carouselDoor(for: tab)() },
@@ -84,7 +84,7 @@ extension UniversalComposerBar {
     var panelSendVerb: MeeshyAddPanelVerb? {
         ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode,
                                          currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil),
-                                         barSends: ComposerTrailingSlot.barSends(items: trailingItems, fieldFocused: isFocused)).map { action in
+                                         barSends: panelDetent != .whole && ComposerTrailingSlot.barSends(items: trailingItems, fieldFocused: isFocused)).map { action in
             MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
                                identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
         }
@@ -124,9 +124,8 @@ extension UniversalComposerBar {
 
     var panelStage: ComposerPanelStage {
         .init(drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
-              grown: .of(chosen: drawerSelection.tab, seed: addPanelSeed, offer: drawerOffer,
-                         servesLibrary: inlineLibrary != nil && ComposerInlineLibrary.isSupported),
-              source: inlineLibrary, selection: recentStripSelectionIds, reduceMotion: reduceMotion)
+              grownTitle: ComposerWholeGallery.grownTitle(chosen: drawerSelection.tab, seed: addPanelSeed, offer: drawerOffer),
+              reduceMotion: reduceMotion)
     }
 
     /// Le relais de « Toute la photothèque » (porte Galerie) : la photothèque, la sélection en cours des récents comprise.
@@ -136,7 +135,6 @@ extension UniversalComposerBar {
     /// s'étire vers le haut, la feuille prolonge le geste et, à son retour, le tiroir est là (#22110,
     /// `ComposerLibraryHandoff`). Reduce Motion garde le chemin direct.
     func openFullPhotoLibrary(preselecting ids: [String]) {
-        if showAttachOptions, panelStage.becomesLibrary(preselecting: ids) { return }
         let present: () -> Void = { onPhotoLibraryPreselecting.map { $0(ids) } ?? onPhotoLibrary?() }
         guard !reduceMotion else { return present() }
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
@@ -311,7 +309,6 @@ extension UniversalComposerBar {
             onIngest([file])
         case nil: return
         }
-        HapticFeedback.medium()
     }
 }
 

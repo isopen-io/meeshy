@@ -7,16 +7,18 @@ struct KernelPublicationMark: Equatable, Sendable {
     let postId: String
     /// Le genre servi (`POST`, `REEL`, `STORY`…).
     let type: String
-    /// Ce que la feuille en dit, en mémoire : ni l'un ni l'autre n'entre dans le Kernel.
+    /// Ce que la feuille en dit, en mémoire : rien de cela n'entre dans le Kernel.
     let author: String
     let excerpt: String?
+    let date: Date?
 
-    init(postId: String, type: String?, author: String, excerpt: String?) {
+    init(postId: String, type: String?, author: String, excerpt: String?, date: Date? = nil) {
         self.postId = postId
         self.type = type.flatMap { $0.isEmpty ? nil : $0.uppercased() } ?? "POST"
         self.author = author
         let line = excerpt?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.excerpt = line.isEmpty ? nil : line
+        self.date = date
     }
 }
 
@@ -25,37 +27,40 @@ extension KernelPublicationMark {
     @MainActor
     init?(_ post: FeedPost) {
         guard !post.id.isEmpty, !PendingPublicationMarker.isPending(postId: post.id) else { return nil }
-        self.init(postId: post.id, type: post.type, author: post.author, excerpt: post.displayContent)
+        self.init(postId: post.id, type: post.type, author: post.author, excerpt: post.displayContent, date: post.timestamp)
     }
 
     @MainActor
     init?(_ story: StoryItem, in group: StoryGroup?) {
         guard !story.id.isEmpty, !PendingStoryMarker.isPending(storyId: story.id) else { return nil }
-        self.init(postId: story.id, type: "STORY", author: group?.username ?? "", excerpt: story.content)
+        self.init(postId: story.id, type: "STORY", author: group?.username ?? "", excerpt: story.content, date: story.createdAt)
     }
 
-    /// Une scène de l'onglet Meeshy : sa publication entière, quel que soit le média touché.
+    /// Une scène de l'onglet Meeshy : sa publication entière, quel que soit le média touché. La copie de la story d'un
+    /// autre n'est pas l'œuvre de `author` : personne n'est nommé (#26502).
     init(_ media: KernelService.SceneMedia, author: String) {
-        self.init(postId: media.origin.postId, type: media.origin.type, author: author, excerpt: media.origin.excerpt)
+        self.init(postId: media.origin.postId, type: media.origin.type,
+                  author: media.origin.copiesAnotherOnesWork ? "" : author, excerpt: media.origin.excerpt,
+                  date: media.origin.createdAt)
     }
 }
 
 extension KernelKeptPreparer {
     static func prepare(_ mark: KernelPublicationMark, account: String?, now: Date = Date()) -> KernelKeptPreparation {
         prepare(link: .post(id: mark.postId, type: mark.type), id: mark.postId, type: mark.type, title: mark.author,
-                excerpt: mark.excerpt, subject: .publication, account: account, now: now)
+                excerpt: mark.excerpt, subject: .publication, date: mark.date, account: account, now: now)
     }
 
     /// Un signet se fige sans rien lire : ni réseau, ni fichier, ni portillon à relire.
     static func prepare(link target: KernelKeptLink.Target, id: String, type: String, title: String, excerpt: String?,
-                        subject: KernelKeptParcel.Subject, account: String?, now: Date) -> KernelKeptPreparation {
+                        subject: KernelKeptParcel.Subject, date: Date? = nil, account: String?, now: Date) -> KernelKeptPreparation {
         let link = KernelKeptLink(target, keptAt: KernelKeptComposer.instant(now))
         guard let account, case .ready(let draft) = KernelKeptDraft.compose(link, account: account, addedAt: now) else {
             return .refused(KernelVaultModel.message(for: KernelCrypto.Failure.malformed))
         }
         return .ready(KernelKeptParcel(draft: draft, messageId: id, author: title, excerpt: excerpt,
                                        messageType: type, shape: .text, thumbnail: nil, categories: [],
-                                       recheck: { nil }, subject: subject))
+                                       recheck: { nil }, subject: subject, date: date))
     }
 }
 

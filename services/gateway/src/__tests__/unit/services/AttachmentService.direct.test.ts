@@ -959,11 +959,11 @@ describe('AttachmentService — direct-access methods', () => {
     });
 
     it('uploadMultiple delegates to uploadProcessor', async () => {
-      mockUploadProcessor.uploadMultiple.mockResolvedValue([]);
+      mockUploadProcessor.uploadMultiple.mockResolvedValue({ uploaded: [], failed: [] });
       const svc = new AttachmentService(makePrisma() as PrismaClient);
       const result = await svc.uploadMultiple([], USER_ID);
       expect(mockUploadProcessor.uploadMultiple).toHaveBeenCalledWith([], USER_ID, false, undefined, undefined);
-      expect(result).toEqual([]);
+      expect(result).toEqual({ uploaded: [], failed: [] });
     });
 
     it('createTextAttachment delegates to uploadProcessor', async () => {

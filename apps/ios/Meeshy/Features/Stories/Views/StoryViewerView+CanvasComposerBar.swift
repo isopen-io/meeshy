@@ -61,7 +61,6 @@ struct StoryComposerBarView: View {
     @State private var commentAttachments: [ComposerAttachment] = []
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
-    @State private var inlineLibrary = ComposerInlineLibrary()
     @State private var showCommentFilePicker: Bool = false
     @State private var pendingPlace: SharedPlace? = nil
     /// Ce que la barre dit de SON contenu (texte, enregistrement).
@@ -244,9 +243,6 @@ struct StoryComposerBarView: View {
     /// fichiers), retouche, caméra, sticker, et la pièce d'un envoi refusé.
     private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
         bar
-        .environment(\.composerInlineLibrary, inlineLibrary.serving(limit: 1) {
-            CommentAttachmentIntake.stage($0, into: $commentAttachments, limit: Self.mediaLimit)
-        })
         .photosPicker(
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,

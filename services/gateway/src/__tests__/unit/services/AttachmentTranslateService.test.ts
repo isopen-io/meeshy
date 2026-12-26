@@ -36,9 +36,6 @@ jest.mock('@meeshy/shared/prisma/client', () => {
       // Le compte derrière un participant : ces témoins nomment les deux pareil.
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ userId: where.id }))
     },
-    userVoiceModel: {
-      findUnique: jest.fn()
-    },
     // La personne qui parle accepte le clonage : ses pistes clonées se resservent (#26323).
     user: {
       findUnique: jest.fn(async () => ({
@@ -126,19 +123,6 @@ const servePieces = (prisma: any, ...pieces: ReadonlyArray<Record<string, any>>)
   prisma.messageAttachment.findUnique
     .mockReset()
     .mockImplementation(async ({ where }: { where: { id: string } }) => pieces.find((piece) => piece.id === where.id) ?? null);
-
-const createMockVoiceModel = (overrides: Record<string, any> = {}) => ({
-  profileId: 'vfp_user123',
-  userId: 'user123',
-  embedding: Buffer.from('mock-embedding'),
-  qualityScore: 0.9,
-  fingerprint: {},
-  voiceCharacteristics: {},
-  version: 1,
-  audioCount: 5,
-  totalDurationMs: 15000,
-  ...overrides
-});
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TESTS
@@ -260,7 +244,6 @@ describe('AttachmentTranslateService', () => {
           .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
           .mockResolvedValueOnce({ transcription: null })
           .mockResolvedValueOnce({ translations: null });
-        prisma.userVoiceModel.findUnique.mockResolvedValue(null);
         mockAudioTranslateService.translateSync.mockResolvedValue({
           translationId: 'trans-123',
           originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
@@ -358,7 +341,6 @@ describe('AttachmentTranslateService', () => {
 
   describe('translateAudio()', () => {
     beforeEach(() => {
-      prisma.userVoiceModel.findUnique.mockResolvedValue(null);
     });
 
     describe('Cache Hit (all languages already translated)', () => {
@@ -502,7 +484,6 @@ describe('AttachmentTranslateService', () => {
           message: { id: 'msg-fwd', conversationId: 'conv-123', senderId: 'user-forwarder' }
         });
 
-        const voiceModel = createMockVoiceModel({ userId: 'user-original' });
 
         // Call sequence:
         // 1. Get forwarded attachment for translate()
@@ -517,8 +498,6 @@ describe('AttachmentTranslateService', () => {
           .mockResolvedValueOnce({ transcription: null })                       // 4
           .mockResolvedValueOnce({ translations: null });                       // 5
 
-        // Voice profile lookup is for 'user-original' (because useOriginalVoice=true and originalSenderId='user-original')
-        prisma.userVoiceModel.findUnique.mockResolvedValue(voiceModel);
         mockAudioTranslateService.translateSync.mockResolvedValue({
           translationId: 'trans-123',
           originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
@@ -534,8 +513,7 @@ describe('AttachmentTranslateService', () => {
         expect(mockAudioTranslateService.translateSync).toHaveBeenCalledWith(
           'user-forwarder',
           expect.objectContaining({
-            originalSenderId: 'user-original',
-            useOriginalVoice: true
+            originalSenderId: 'user-original'
           })
         );
       });
@@ -612,7 +590,6 @@ describe('AttachmentTranslateService', () => {
         .mockResolvedValueOnce({ transcription: null })                           // 4
         .mockResolvedValueOnce({ translations: null });                           // 5
 
-      prisma.userVoiceModel.findUnique.mockResolvedValue(null);
       mockAudioTranslateService.translateSync.mockResolvedValue({
         translationId: 'trans-123',
         originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
@@ -653,7 +630,6 @@ describe('AttachmentTranslateService', () => {
         .mockResolvedValueOnce({ transcription: null })                           // 6
         .mockResolvedValueOnce({ translations: null });                           // 7
 
-      prisma.userVoiceModel.findUnique.mockResolvedValue(null);
       mockAudioTranslateService.translateSync.mockResolvedValue({
         translationId: 'trans-123',
         originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
@@ -713,7 +689,6 @@ describe('AttachmentTranslateService', () => {
         return Promise.resolve({ forwardedFromAttachmentId: null, message: { senderId: 'user-end' } });
       });
 
-      prisma.userVoiceModel.findUnique.mockResolvedValue(null);
       mockAudioTranslateService.translateSync.mockResolvedValue({
         translationId: 'trans-123',
         originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
@@ -728,142 +703,6 @@ describe('AttachmentTranslateService', () => {
 
       expect(result.success).toBe(true);
       // The chain should be cut off at MAX_CHAIN_DEPTH
-    });
-  });
-
-  // =========================================================================
-  // _getVoiceProfile() - VOICE PROFILE RETRIEVAL
-  // =========================================================================
-
-  describe('_getVoiceProfile()', () => {
-    it('should return voice profile data when it exists', async () => {
-      const voiceModel = createMockVoiceModel({
-        userId: 'user-123',
-        profileId: 'vfp_user123',
-        embedding: Buffer.from('voice-embedding-data'),
-        qualityScore: 0.92,
-        fingerprint: { pitch: 150, tempo: 1.0 },
-        voiceCharacteristics: { gender: 'male', age: 30 },
-        version: 2,
-        audioCount: 10,
-        totalDurationMs: 30000
-      });
-
-      const attachment = createMockAttachment();
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(attachment)
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-        .mockResolvedValueOnce({ transcription: null })
-        .mockResolvedValueOnce({ translations: null });
-      prisma.userVoiceModel.findUnique.mockResolvedValue(voiceModel);
-      mockAudioTranslateService.translateSync.mockResolvedValue({
-        translationId: 'trans-123',
-        originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
-        translations: [],
-        processingTimeMs: 1000
-      });
-
-      await service.translate('user-123', 'att-123', {
-        targetLanguages: ['fr']
-      });
-
-      expect(mockAudioTranslateService.translateSync).toHaveBeenCalledWith(
-        'user-123',
-        expect.objectContaining({
-          existingVoiceProfile: expect.objectContaining({
-            profileId: 'vfp_user123',
-            userId: 'user-123',
-            qualityScore: 0.92
-          })
-        })
-      );
-    });
-
-    it('should return null when voice profile does not exist', async () => {
-      const attachment = createMockAttachment();
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(attachment)
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-        .mockResolvedValueOnce({ transcription: null })
-        .mockResolvedValueOnce({ translations: null });
-      prisma.userVoiceModel.findUnique.mockResolvedValue(null);
-      mockAudioTranslateService.translateSync.mockResolvedValue({
-        translationId: 'trans-123',
-        originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
-        translations: [],
-        processingTimeMs: 1000
-      });
-
-      await service.translate('user-123', 'att-123', {
-        targetLanguages: ['fr']
-      });
-
-      expect(mockAudioTranslateService.translateSync).toHaveBeenCalledWith(
-        'user-123',
-        expect.objectContaining({
-          existingVoiceProfile: undefined
-        })
-      );
-    });
-
-    it('should return null when voice model has no embedding', async () => {
-      const voiceModel = createMockVoiceModel({
-        embedding: null
-      });
-
-      const attachment = createMockAttachment();
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(attachment)
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-        .mockResolvedValueOnce({ transcription: null })
-        .mockResolvedValueOnce({ translations: null });
-      prisma.userVoiceModel.findUnique.mockResolvedValue(voiceModel);
-      mockAudioTranslateService.translateSync.mockResolvedValue({
-        translationId: 'trans-123',
-        originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
-        translations: [],
-        processingTimeMs: 1000
-      });
-
-      await service.translate('user-123', 'att-123', {
-        targetLanguages: ['fr']
-      });
-
-      expect(mockAudioTranslateService.translateSync).toHaveBeenCalledWith(
-        'user-123',
-        expect.objectContaining({
-          existingVoiceProfile: undefined
-        })
-      );
-    });
-
-    it('should return null on DB error', async () => {
-      const attachment = createMockAttachment();
-      prisma.messageAttachment.findUnique
-        .mockResolvedValueOnce(attachment)
-        .mockResolvedValueOnce({ forwardedFromAttachmentId: null, message: { senderId: 'user-123' } })
-        .mockResolvedValueOnce({ transcription: null })
-        .mockResolvedValueOnce({ translations: null });
-      prisma.userVoiceModel.findUnique.mockRejectedValue(new Error('DB connection failed'));
-      mockAudioTranslateService.translateSync.mockResolvedValue({
-        translationId: 'trans-123',
-        originalAudio: { transcription: 'Hello', language: 'en', durationMs: 3000, confidence: 0.95 },
-        translations: [],
-        processingTimeMs: 1000
-      });
-
-      // Should not throw, should gracefully handle
-      const result = await service.translate('user-123', 'att-123', {
-        targetLanguages: ['fr']
-      });
-
-      expect(result.success).toBe(true);
-      expect(mockAudioTranslateService.translateSync).toHaveBeenCalledWith(
-        'user-123',
-        expect.objectContaining({
-          existingVoiceProfile: undefined
-        })
-      );
     });
   });
 

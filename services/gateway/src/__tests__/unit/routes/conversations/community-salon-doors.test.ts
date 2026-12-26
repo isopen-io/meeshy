@@ -317,7 +317,6 @@ async function inviter(monde: Monde) {
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({
         id: CONV_ID, title: 'Salon', type: 'group', isActive: true, closedAt: null, communityId: COMMUNITY,
-        participants: [{ id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo', user: { id: ACTOR, username: 'demo', role: 'USER' } }],
       }),
       update: jest.fn<any>().mockResolvedValue(undefined),
     },
@@ -329,7 +328,7 @@ async function inviter(monde: Monde) {
     },
     participant: {
       findMany: jest.fn<any>().mockResolvedValue(monde.ancienneLigne ? [ligneAncienne(monde.ancienneLigne)] : []),
-      findFirst: jest.fn<any>(relectureRejointe(monde)),
+      findFirst: jest.fn<any>(async (a: any) => (a.where.userId === ACTOR ? { id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo' } : relectureRejointe(monde)())),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
       findUnique: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', anonymousSession: null, user: bob }),
       update: jest.fn<any>(rejointe(monde)),

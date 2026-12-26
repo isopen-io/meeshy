@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount';
+import { withPlatformTitles } from '../../socketio/withPlatformTitles';
 import { differsOrUnset } from '../../utils/prisma-unset';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
 
@@ -35,7 +36,7 @@ import type { ConversationRoomEmitter } from '../../socketio/emitToConversationP
  * cher qu'un élargissement (`USER_PREFERENCES_COMMUNITY_REORDERED`).
  */
 export async function announceMemberArrival(params: {
-  readonly prisma: Pick<PrismaClient, 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'participant' | 'user'>;
   readonly io: ConversationRoomEmitter | null | undefined;
   readonly conversationId: string;
   /**
@@ -54,18 +55,18 @@ export async function announceMemberArrival(params: {
   if (!io) return;
 
   try {
-    const audience = await prisma.participant.findMany({
+    const audience = await withPlatformTitles(prisma, await prisma.participant.findMany({
       // `differsOrUnset`, et pas un `NOT` nu : sous MongoDB un champ ABSENT
       // n'est pas un champ nul, donc `NOT: { userId }` ne matche PAS les lignes
       // sans compte — l'éventail perdrait tous les invités de lien, qui sont
       // précisément des destinataires légitimes (ils voient l'effectif, ils ne
       // peuvent simplement pas en être le SUJET, cf. le doc ci-dessus).
       where: { conversationId, isActive: true, ...differsOrUnset('userId', arrival.userId) },
-      // `role` et `user.role` en plus des deux identités : les deux titres qui
-      // ouvrent l'effectif ENTIER (`canViewExactMemberCount`), que l'éventail
-      // doit connaître PAR DESTINATAIRE.
-      select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-    });
+      // `role`, puis le rôle de plateforme : les deux titres qui ouvrent
+      // l'effectif ENTIER (`canViewExactMemberCount`), que l'éventail doit
+      // connaître PAR DESTINATAIRE.
+      select: { id: true, userId: true, role: true },
+    }));
 
     emitConversationMemberCountEvent({
       io,

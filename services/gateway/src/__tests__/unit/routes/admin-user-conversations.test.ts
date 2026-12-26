@@ -64,6 +64,7 @@ function createMockPrisma(opts: PrismaOpts) {
       count: jest.fn(async () => opts.total ?? (opts.conversations?.length ?? 0)),
       findUnique: jest.fn(async () => (opts.conversationExists === false ? null : { id: '507f1f77bcf86cd799439c01' })),
     },
+    post: { findMany: jest.fn(async () => [{ id: 'post-1' }]) },
     postMedia: {
       findMany: jest.fn(async () => opts.postMedia ?? []),
       count: jest.fn(async () => opts.postMediaCount ?? (opts.postMedia?.length ?? 0)),

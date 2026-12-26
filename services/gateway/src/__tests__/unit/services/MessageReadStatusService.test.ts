@@ -4784,7 +4784,7 @@ describe('MessageReadStatusService', () => {
   describe('markMessagesAsRead — notification sync error swallowed', () => {
     it('completes normally when participant.findUnique throws during notification sync', async () => {
       // participant.findUnique throws inside the notification-sync try block
-      mockPrisma.participant.findUnique.mockRejectedValue(new Error('participant lookup fail'));
+      mockPrisma.participant.findUnique.mockRejectedValueOnce(new Error('participant lookup fail'));
 
       // L'intention est « ne jette pas » : la panne de synchronisation des
       // notifications est avalée. La méthode rend désormais le nombre d'entrées

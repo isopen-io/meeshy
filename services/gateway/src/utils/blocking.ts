@@ -158,6 +158,27 @@ export async function findBlockerIds(prisma: Pick<PrismaClient, 'user'>, userId:
   return rows.map((row) => row._id.$oid);
 }
 
+export type BlockerRow = { readonly id: string; readonly blockedUserIds: readonly string[] };
+
+/**
+ * Who blocked ANY of `userIds`, with their list — same index, same reason as
+ * {@link findBlockerIds}: Prisma's `hasSome` reads the whole collection.
+ */
+export async function findBlockersOfAny(
+  prisma: Pick<PrismaClient, 'user'>,
+  userIds: readonly string[]
+): Promise<BlockerRow[]> {
+  if (userIds.length === 0) return [];
+  const rows = (await prisma.user.findRaw({
+    filter: { blockedUserIds: { $in: userIds.map((id) => ({ $oid: id })) } },
+    options: { projection: { _id: 1, blockedUserIds: 1 } },
+  })) as unknown as ReadonlyArray<{
+    readonly _id: { readonly $oid: string };
+    readonly blockedUserIds?: ReadonlyArray<{ readonly $oid: string }>;
+  }>;
+  return rows.map((row) => ({ id: row._id.$oid, blockedUserIds: (row.blockedUserIds ?? []).map((id) => id.$oid) }));
+}
+
 /**
  * The FULL bidirectional block set for one user — every id that blocked them or
  * that they blocked — resolved without a candidate list.

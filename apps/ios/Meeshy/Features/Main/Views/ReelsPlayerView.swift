@@ -189,7 +189,7 @@ struct ReelsPlayerView: View {
             )
         }
         .modifier(ReelShareSheets(sent: $sentReel, onClose: onClose, onSave: sentReelSave))
-        .mediaSaveFlow(mediaSaveCoordinator)
+        .mediaSaveFlow(mediaSaveCoordinator, accentColor: currentReel?.authorColor)
         .postEditCover(item: $editingReel) { reel, draft in
             await viewModel.updatePost(reel.id, content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
         }

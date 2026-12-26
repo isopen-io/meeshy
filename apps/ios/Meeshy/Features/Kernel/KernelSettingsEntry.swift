@@ -27,6 +27,7 @@ struct KernelSettingsEntry: View {
             MeeshyGroupCard(surface: .accent, tint: MeeshyColors.brandPrimary, label: "\(Self.open). \(Self.summary)", onPress: { isPresented = true }) {
                 layout {
                     KernelVaultArt(side: 84).accessibilityHidden(true)
+                        .environment(\.kernelHoldsKept, KernelKeptAvailability.shared.verdict() == .served)
                     VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
                         Text(Self.open).font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
                         Text(Self.summary).font(MeeshyFont.relative(MeeshyFont.subheadSize))
@@ -77,11 +78,11 @@ struct KernelSettingsSheet: View {
 /// Le Kernel se présente donc au-dessus de ce qui est présenté à cet instant —
 /// une feuille posée à la racine y serait refusée sans bruit —, code demandé.
 ///
-/// Un panneau d'ajout encore à l'écran passe d'abord (#22948, décision 21) : le
-/// toast y mène à l'onglet « My Kernel », sans feuille par-dessus la conversation.
-///
 /// Tant qu'il est là, il passe devant ce qui joue : une story se fige au lieu
 /// de finir dessous et de le refermer avec son lecteur (#26059).
+///
+/// Un panneau d'ajout encore à l'écran passe d'abord (#22948, décision 21) : le
+/// toast y mène à l'onglet « My Kernel », sans feuille par-dessus la conversation.
 @MainActor
 final class KernelOpenPresenter {
     nonisolated deinit {}
@@ -95,12 +96,12 @@ final class KernelOpenPresenter {
     private let presentsSheet: (@MainActor () -> Void)?
 
     /// `presentsSheet` : ce qui remplace la feuille UIKit (témoins).
-    init(interruption: PlaybackInterruption = .shared,
-         top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() },
-         presentsSheet: (@MainActor () -> Void)? = nil) {
+    init(presentsSheet: (@MainActor () -> Void)? = nil,
+         interruption: PlaybackInterruption = .shared,
+         top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() }) {
+        self.presentsSheet = presentsSheet
         self.interruption = interruption
         self.top = top
-        self.presentsSheet = presentsSheet
     }
 
     /// Retenu faiblement, et interrogé au toucher : un panneau parti ne répond plus.
@@ -111,12 +112,14 @@ final class KernelOpenPresenter {
     func open() {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
         if let inline { return inline.openKernel() }
-        if let presentsSheet { return presentsSheet() }
-        open { KernelHostedScenePhase { KernelSettingsSheet(onClose: { [weak self] in self?.close() }) } }
+        guard let presentsSheet else {
+            return open { KernelHostedScenePhase { KernelSettingsSheet(onClose: { [weak self] in self?.close() }) } }
+        }
+        presentsSheet()
     }
 
     func open(@ViewBuilder _ sheet: () -> some View) {
-        guard host?.presentingViewController == nil, let top = top() else { return }
+        guard host?.presentingViewController == nil || host?.isBeingDismissed == true, let top = top() else { return }
         let controller = KernelOpenController(rootView: sheet())
         controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
         top.present(controller, animated: true)
@@ -126,9 +129,11 @@ final class KernelOpenPresenter {
         interruption.begin(by: Self.holder)
     }
 
+    /// Referme aussi ce que le Kernel a présenté : `host.dismiss` n'aurait fermé que l'écran du dessus.
+    /// Déjà en train de partir, un second « Fermer » emporterait l'écran du dessous.
     func close() {
-        host?.dismiss(animated: true)
-        host = nil
+        guard let host, !host.isBeingDismissed else { return }
+        host.presentingViewController?.dismiss(animated: true)
     }
 
     private static func topViewController() -> UIViewController? {
@@ -137,6 +142,21 @@ final class KernelOpenPresenter {
             top = presented
         }
         return top
+    }
+}
+
+/// Dit son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte emporté. Couvert par un
+/// écran plus haut, il n'est pas parti.
+private final class KernelOpenController<Content: View>: UIHostingController<Content> {
+    var onGone: (() -> Void)?
+
+    nonisolated deinit {}
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed || presentingViewController == nil else { return }
+        onGone?()
+        onGone = nil
     }
 }
 
@@ -177,19 +197,6 @@ struct KernelInlineHostProbe: UIViewRepresentable {
         }
 
         func openKernel() { onOpen?() }
-    }
-}
-
-/// Dit son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte emporté. Couvert par un
-/// écran plus haut, il n'est pas parti.
-private final class KernelOpenController<Content: View>: UIHostingController<Content> {
-    var onGone: (() -> Void)?
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        guard isBeingDismissed || presentingViewController == nil else { return }
-        onGone?()
-        onGone = nil
     }
 }
 

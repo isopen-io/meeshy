@@ -79,7 +79,8 @@ struct SocialTranslated: ViewModifier {
 
 /// La marque de traduction sous le lecteur d'une voix : elle bascule la piste et la transcription ensemble.
 struct SocialVoiceTranslated: ViewModifier {
-    let voice: SocialVoiceSelection
+    /// Sur le tas : la sélection porte le média entier, et la carte du fil la garderait dans son `Body` (#24909).
+    @Indirect var voice: SocialVoiceSelection
     let place: TranslationRequestLedger.Place
     var tint: Color? = nil
 

@@ -35,7 +35,7 @@ extension UniversalComposerBar {
             }
         } label: {
             Image(systemName: fold.symbol)
-                .font(.footnote.weight(.bold))
+                .font(.footnote.weight(.bold)).modifier(DiscGlyphScale())
                 .foregroundColor(iconTint)
                 .frame(width: 30, height: 30)
                 .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
@@ -164,7 +164,6 @@ struct ComposerCameraDoorButton: View {
     private func fireLongPress(_ open: () -> Void) {
         hold.fire()
         onInteraction?()
-        HapticFeedback.medium()
         open()
     }
 }

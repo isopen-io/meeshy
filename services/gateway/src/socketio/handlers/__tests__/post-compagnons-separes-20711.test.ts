@@ -37,6 +37,7 @@ import { SocialEventsHandler } from '../SocialEventsHandler';
 import { resetSeparationCacheForTests } from '../../separatedRooms';
 import { withMentions } from '../../../services/posts/postReferences';
 import { WIRE_BROADCAST } from '../../../services/posts/storyEffectsV3';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -84,7 +85,7 @@ function fauxPrisma(blocages: Blocages) {
   const carte = (): Readonly<Record<string, readonly string[]>> =>
     typeof blocages === 'string' ? {} : blocages;
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: any) => {
         if (blocages === 'panne') throw new Error('mongo indisponible');
         if (args?.where?.blockedUserIds?.hasSome) {
@@ -106,7 +107,7 @@ function fauxPrisma(blocages: Blocages) {
         if (blocages === 'panne') throw new Error('mongo indisponible');
         return { blockedUserIds: [...(carte()[args?.where?.id] ?? [])] };
       }),
-    },
+    }),
     userRelation: { findMany: jest.fn(async () => []) },
     friendRequest: {
       findMany: jest.fn(async () => [

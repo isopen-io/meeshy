@@ -78,12 +78,37 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | « Qui m'a bloqué ? », 2 000 candidats | durée | 867 ms | 6 ms | #26459 |
 | Filtre « en ligne » d'un groupe (2 000 membres, 501 en ligne) | membres trouvés | 1 | 501 | #26479 |
 | Lire un arriéré de 200 messages (1 000 membres, 300 connectés) | accusés écrits aux sockets | 60 000 | 585 | #26475 |
+| Arriver dans un groupe de 20 056 messages | lignes lues | 20 057 | 1 | #26466 |
+| Pastilles d'un groupe ancien | durée | 445 ms | 61 ms | #26466 |
+| Envoyer un message, 5 000 connectés | recalcul des statistiques | 171 ms | 0 | #26466 |
+| Page lointaine de la recherche dans un fil | durée | 18 468 ms | 2 ms | #26457 |
+| Tableau de bord personnel | durée | 699 à 978 ms | 34 à 74 ms | #26481 |
+| Chronologie personnelle | durée | 414 à 482 ms | 36 à 45 ms | #26481 |
+| Classement « réactions reçues » (10 000 messages, 10 000 réactions) | durée | 17 000 ms | 550 ms | #26481 |
+| Classement « messages envoyés » (même base) | durée | 620 ms | 80 ms | #26481 |
+| Classement « réponses reçues » (même base) | durée | 45 ms | 140 ms | #26481 |
+|  | compte du premier | 3 (faux) | 10 |  |
+| Supprimer une conversation | documents lus en trop | 2 080 | 602 au plus | #26474 |
+| Diffuser à une salle | comptes lus pour les blocages | 307 | 4 | #26459 |
+| Démarrer une passerelle | clients de push Apple ouverts | 20 | 2 | #26468 |
+| 20 gains de points sans appareil connecté | requêtes | 600 | 0 | #26477 |
+| Diffusion à 193 personnes, 20 retours par page | e-mails partis | 153 | 193 | #26478 |
+| Trois demandes d'envoi simultanées, 25 essais | départs multiples | 25 | 0 | #26478 |
+| Placement de ligue arrêté au 11e membre sur 90 | joueurs placés au passage suivant | 10 | 90 | #26477 |
+| Résumé quotidien, 15 000 notifications | plus grosse réponse | 1 286 113 octets | 12 613 octets | #26478 |
 | Premières statistiques d'une conversation de 28 883 messages | durée | 154 629 ms | 6 892 ms | #26457 |
 | Dix lecteurs des mêmes statistiques (2 878 messages) | durée | 9 034 ms | 438 ms | #26457 |
 | | documents lus | 37 830 | 4 039 | |
 | Un commentaire sur une publication de 5 000 | durée | 45 ms | 27 ms, 11 ms avec index | #26460, #26461 |
 | Supprimer un commentaire | durée | 30,2 ms | 0,7 ms avec index | #26461 |
 | Quitter une conversation | durée | 17,9 ms | 1,4 ms avec index | #26461 |
+| Départ d'un groupe de 5 000 membres | durée | 2 291 ms | 86 ms | #26473 |
+| Retrait d'un membre (5 000 membres) | durée | 2 083 ms | 85 ms | #26473 |
+| Bannissement (5 000 membres) | durée | 2 475 ms | 104 ms | #26473 |
+| Invitation dans un groupe de 5 000 membres | durée | 2 919 ms | 284 ms | #26473 |
+| Compter un échange, à chaque message (5 000 membres) | documents lus | 4 980 | 1 | #26473 |
+| « N en ligne » d'une communauté de 5 000 membres | durée | 792 ms | 136 ms | #26473 |
+| Médias « En commun » (30 000 messages) | durée | 2 207 ms | 624 ms | #26473 |
 
 
 **Le seul recul** : un retrait de commentaire isolé coûte 3 ms de plus, le prix de l'exactitude (il ne peut plus être décompté deux fois).

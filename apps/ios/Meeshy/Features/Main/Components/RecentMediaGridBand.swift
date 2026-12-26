@@ -18,11 +18,14 @@ struct RecentMediaGridBandWiring {
 /// **La bande de la Galerie**, juste au-dessus des puces de filtre (directive porteur, #25154) :
 /// `[ (−) [ ] (+) ]` la densité et son retour à la taille d'origine, à gauche ; le champ de recherche
 /// (« mai 2025 », « vidéos », un album) ; puis, en sélection, `[ Envoyer (n) | ⌄ ]` à sa droite, le chevron du
-/// bouton portant les autres actions (Kernel, annuler). Une rangée quand elle tient, deux sinon.
+/// bouton portant les autres actions (Kernel, annuler). **Toujours UNE rangée** (#26511) : en sélection la densité
+/// cède sa place (le pincement la garde), et un mot trop long se réduit à son glyphe et au compte.
 struct RecentMediaGridBand: View {
     let wiring: RecentMediaGridBandWiring
     @ObservedObject var session: RecentMediaGridSession
     let tint: Color
+    /// L'envoi de l'hôte quand sa barre s'est retirée ; une sélection en cours passe devant lui.
+    let verb: MeeshyAddPanelVerb?
 
     @FocusState private var searchFocused: Bool
 
@@ -34,10 +37,11 @@ struct RecentMediaGridBand: View {
         String(localized: "composer.gallery.fewerImages", defaultValue: "Moins d'images", bundle: .main)
     }
 
-    init(wiring: RecentMediaGridBandWiring, tint: Color) {
+    init(wiring: RecentMediaGridBandWiring, tint: Color, verb: MeeshyAddPanelVerb? = nil) {
         self.wiring = wiring
         self.session = wiring.session
         self.tint = tint
+        self.verb = verb
     }
 
     private var options: RecentMediaSelectionOptions {
@@ -47,24 +51,10 @@ struct RecentMediaGridBand: View {
 
     var body: some View {
         if RecentMediaBandLaw.shows(selectionActive: session.selection.isActive, expanded: wiring.expanded || searchFocused) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    density
-                    search
-                    if session.selection.isActive { selectionControls }
-                }
-                VStack(spacing: MeeshySpacing.xs) {
-                    HStack(spacing: MeeshySpacing.sm) {
-                        density
-                        search
-                    }
-                    if session.selection.isActive {
-                        HStack(spacing: MeeshySpacing.sm) {
-                            Spacer(minLength: 0)
-                            selectionControls
-                        }
-                    }
-                }
+            HStack(spacing: MeeshySpacing.sm) {
+                if RecentMediaBandLaw.showsDensity(selectionActive: session.selection.isActive, hasVerb: verb != nil) { density }
+                search
+                trailing.layoutPriority(1)
             }
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xs)
@@ -73,6 +63,22 @@ struct RecentMediaGridBand: View {
             .adaptiveOnChange(of: session.query) { _, query in
                 RecentMediaSearch.match(query, collections: wiring.collections).map(wiring.onSearch)
             }
+        }
+    }
+
+    /// À droite de la recherche : les actions de la sélection, sinon l'envoi de l'hôte.
+    @ViewBuilder
+    private var trailing: some View {
+        if session.selection.isActive {
+            ViewThatFits(in: .horizontal) {
+                selectionControls(compact: false)
+                selectionControls(compact: true)
+            }
+        } else if let verb {
+            MeeshyButton(verb.title, kind: .primary, size: .s36, tint: tint, action: verb.perform)
+                .disabled(!verb.isEnabled)
+                .accessibilityIdentifier(verb.identifier ?? "")
+                .transition(.opacity)
         }
     }
 
@@ -100,7 +106,7 @@ struct RecentMediaGridBand: View {
             }
         }
         .padding(.horizontal, MeeshySpacing.sm)
-        .frame(minWidth: 150, minHeight: 44)
+        .frame(minWidth: 120, maxWidth: .infinity, minHeight: 44)
         .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
     }
 
@@ -160,15 +166,16 @@ struct RecentMediaGridBand: View {
     }
 
     /// `[ Envoyer (n) | ⌄ ]` : le bouton envoie, son chevron porte les autres actions. Un seul bouton, deux zones.
-    private var selectionControls: some View {
+    private func selectionControls(compact: Bool) -> some View {
         HStack(spacing: 0) {
             Button { ask(options.primary) } label: {
                 HStack(spacing: MeeshySpacing.xs) {
                     if session.isBusy { ProgressView().tint(.white).scaleEffect(0.7) }
-                    Text(title(options.primary))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+                    if compact, !session.isBusy { Image(systemName: symbol(options.primary)) }
+                    Text(compact ? session.selection.count.formatted() : title(options.primary))
                         .lineLimit(1)
                 }
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
                 .padding(.leading, MeeshySpacing.md)
                 .padding(.trailing, MeeshySpacing.sm)
                 .frame(minHeight: 44)
@@ -176,6 +183,7 @@ struct RecentMediaGridBand: View {
             }
             .buttonStyle(.plain)
             .disabled(!options.isEnabled(options.primary))
+            .accessibilityLabel(title(options.primary))
             .accessibilityIdentifier("composer.gallery.selection.primary")
             Rectangle()
                 .fill(Color.white.opacity(0.35))

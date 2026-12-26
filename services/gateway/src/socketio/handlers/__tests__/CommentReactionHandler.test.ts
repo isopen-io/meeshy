@@ -11,6 +11,7 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { CommentReactionHandler } from '../CommentReactionHandler';
 import type { Socket } from 'socket.io';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
@@ -117,11 +118,11 @@ function makePrisma(overrides: Record<string, any> = {}): PrismaClient {
     // Lue par la diffusion d'activité (#20236) : aucun blocage ici, donc aucune
     // exclusion. Une lecture ABSENTE fermerait la diffusion — c'est voulu en
     // production, et un double muet en ferait un faux rouge ici.
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findFirst: jest.fn<any>().mockResolvedValue(null),
-    },
+    }),
     postComment: {
       findUnique: jest.fn<any>().mockResolvedValue({
         authorId: 'comment-author-1',

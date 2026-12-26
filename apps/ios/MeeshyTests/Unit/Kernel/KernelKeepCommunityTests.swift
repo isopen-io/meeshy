@@ -46,8 +46,8 @@ final class KernelKeepCommunityTests: XCTestCase {
     }
 
     func test_keepMark_opensTheSheet_onItsLink() async {
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
-        await coordinator.keepInKernel(mark, account: { "u1" })
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { "u1" })
+        await coordinator.keepInKernel(mark)
         XCTAssertEqual(coordinator.kernelBatch?.message?.messageId, Self.id)
         XCTAssertEqual(coordinator.kernelBatch?.message?.subject, .community)
         XCTAssertEqual(coordinator.kernelBatch?.items.isEmpty, true)

@@ -4,11 +4,11 @@
 
 ## architecture-1 · Le service de push existe en deux exemplaires dans le même processus, et son initialisation n'est pas protégée contre les appels simultanés : des clients APNs orphelins fuient, et le disjoncteur affiché n'est pas celui des messages.
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (c688147bb99) · **Issue** : #26468
 
 **Où** : `src/socketio/MeeshySocketIOManager.ts:1720`, `src/services/PushNotificationService.ts:196`, `src/services/PushNotificationService.ts:227`, `src/services/PushNotificationService.ts:253`, `src/services/PushNotificationService.ts:980`, `src/utils/circuitBreaker.ts:415`, `src/services/admin/platform-probes.ts:92`
 
-**Vérifié dans le code** : Un second exemplaire est toujours construit (src/socketio/MeeshySocketIOManager.ts:1291 et src/services/PushNotificationService.ts:985), et initialize() ne pose initialized = true qu'à la fin (PushNotificationService.ts:249-320), sans garde contre les appels simultanés.
+**Vérifié dans le code** : Un seul service de push par passerelle : 20 clients APNs ouverts avant, 2 après (un par environnement Apple).
 
 ### Preuve
 

@@ -16,7 +16,7 @@ struct KernelKeptShelf: Equatable {
     var isKnownEmpty: Bool { entries?.isEmpty == true && cursor == nil && !hasFailed }
 
     /// Les puces que ces pages remplissent (#26081) : les liens des publications, ceux des communautés, tout le reste.
-    enum Folder { case conversations, publications, communities }
+    enum Folder: CaseIterable { case conversations, publications, communities }
 
     func entries(of folder: Folder) -> [KernelKeptEntry]? {
         entries?.filter { $0.folder == folder }

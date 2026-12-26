@@ -560,4 +560,79 @@ final class ConversationOpeningClearsSurfacesTests: XCTestCase {
         }
         XCTAssertGreaterThan(callFiles, 3)
     }
+
+    // MARK: - Le message visé, quand la conversation monte sous des feuilles qui partent (#26056)
+
+    private let target = "0000000000000000000000d1"
+
+    private func makeConsumer(_ router: Router, _ id: String, loaded: Bool = true, loadAround: @escaping @MainActor (String) async -> Void = { _ in },
+                              scrollTo: @escaping (String) -> Void) -> ConversationHighlightConsumer {
+        ConversationHighlightConsumer(router: router, conversationId: id, isLoaded: { _ in loaded }, loadAround: loadAround, scrollTo: scrollTo)
+    }
+
+    /// Le Kernel sur Sécurité : la conversation montée entre les deux départs est démontée puis remontée. La première
+    /// vue emportait la demande, la seconde restait en bas du fil.
+    func test_highlight_viewRemountedWhileSheetsLeave_theSecondViewStillLands() async {
+        let router = Router(surfaces: PresentedSurfaceRegistry())
+        let conversation = makeConversation()
+        router.navigateToConversation(conversation, highlightMessageId: target)
+        var reached: [String] = []
+
+        let first = Task { await makeConsumer(router, conversation.id) { reached.append("démontée \($0)") }.consume() }
+        try? await Task.sleep(for: .milliseconds(50))
+        first.cancel()
+        await first.value
+        await makeConsumer(router, conversation.id) { reached.append($0) }.consume()
+
+        XCTAssertEqual(reached, [target])
+        XCTAssertNil(router.pendingHighlightMessageId, "servie, la demande ne vise pas la prochaine ouverture")
+    }
+
+    func test_highlight_waitsForEveryClosingSheet() async {
+        let registry = PresentedSurfaceRegistry()
+        let sheet = registry.declare(.sheet, answer: { .closes }) {}
+        let router = Router(surfaces: registry, surfaceHandoff: .milliseconds(400))
+        let conversation = makeConversation()
+        router.navigateToConversation(conversation, highlightMessageId: target)
+        var reached: [String] = []
+
+        let opening = Task { await makeConsumer(router, conversation.id) { reached.append($0) }.consume() }
+        try? await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(reached, [], "une feuille descend encore : la vue peut être remontée")
+
+        registry.retire(sheet)
+        await opening.value
+        XCTAssertEqual(reached, [target])
+    }
+
+    func test_highlight_conversationLeftBeforeLanding_isForgotten() async {
+        let router = Router(surfaces: PresentedSurfaceRegistry())
+        let conversation = makeConversation()
+        router.navigateToConversation(conversation, highlightMessageId: target)
+
+        let opening = Task { await makeConsumer(router, conversation.id) { _ in XCTFail("on est reparti") }.consume() }
+        try? await Task.sleep(for: .milliseconds(50))
+        router.popToRoot()
+        opening.cancel()
+        await opening.value
+
+        XCTAssertNil(router.pendingHighlightMessageId, "elle ne ferait pas sauter la prochaine ouverture du même fil")
+        XCTAssertNil(router.pendingHighlightConversationId)
+    }
+
+    func test_highlight_askedTwiceByTheSameView_landsOnce() async {
+        let router = Router(surfaces: PresentedSurfaceRegistry())
+        let conversation = makeConversation()
+        router.navigateToConversation(conversation, highlightMessageId: target)
+        var loads = 0
+        var reached: [String] = []
+        let consumer = makeConsumer(router, conversation.id, loaded: false, loadAround: { _ in loads += 1 }) { reached.append($0) }
+
+        async let startup: Void = consumer.consume()
+        async let change: Void = consumer.consume()
+        _ = await (startup, change)
+
+        XCTAssertEqual(loads, 1)
+        XCTAssertEqual(reached, [target])
+    }
 }

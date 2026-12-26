@@ -247,10 +247,13 @@ nonisolated enum ComposerKeepingPermission {
         format == .post || format == .reel || format == .story
     }
 
-    static func isOffered(format: ComposerFormat, origin: ComposerOrigin) -> Bool {
+    static func isOffered(format: ComposerFormat, origin: ComposerOrigin, isServed: Bool = KeepingPermission.isServed) -> Bool {
         switch origin {
         case .edit, .repost: return false
-        default: return offers(format)
+        default: return isServed && offers(format)
         }
     }
+
+    /// Un brouillon d'avant la fermeture du réglage ne donne pas une permission que plus rien n'affiche.
+    static func restored(_ saved: Bool, isServed: Bool = KeepingPermission.isServed) -> Bool { saved && isServed }
 }

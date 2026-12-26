@@ -512,7 +512,7 @@ struct FeedPostCard: View {
         )
         .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
         .modifier(MediaZoomScope())
-        .mediaSaveFlow(mediaSaveCoordinator)
+        .mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)
         #if DEBUG
         .onAppear { VitrineRendu.shared.signaler(.fil) }
         #endif

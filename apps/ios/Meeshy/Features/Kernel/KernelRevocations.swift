@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import MeeshySDK
 
@@ -7,14 +8,38 @@ import MeeshySDK
 @MainActor
 final class KernelRevocations {
     nonisolated deinit {}
-    static let shared = KernelRevocations(exits: [.shared, .suspending])
+    static let shared = KernelRevocations(exits: [.shared, .suspending], losses: accountLosses, closeScreens: {
+        KernelOpenPresenter.shared.close()
+        KernelKeepRetryPresenter.shared.close()
+    })
     private let vaults = NSHashTable<KernelVaultModel>.weakObjects()
     private var underWay: [UUID: (revocation: Task<Void, Never>, patience: KernelPatience)] = [:]
     /// Une session finit : ce que cette sortie coupe se tait.
     private(set) var isLeavingAll = false
 
-    init(exits: [SessionEndingHooks] = []) {
+    private let closeScreens: @MainActor () -> Void
+    private var lossSubscription: AnyCancellable?
+
+    /// `losses` : le compte est parti sans passer par `exits`. `closeScreens` : un Kernel présenté par UIKit survivrait à
+    /// l'écran de connexion, posé devant lui.
+    init(exits: [SessionEndingHooks] = [], losses: AnyPublisher<Void, Never>? = nil, closeScreens: @escaping @MainActor () -> Void = {}) {
+        self.closeScreens = closeScreens
         for exit in exits { exit.add { [weak self] in await self?.leaveAll() } }
+        lossSubscription = losses?.sink { [weak self] in MainActor.assumeIsolated { self?.accountLost() } }
+    }
+
+    /// Le serveur a clos la session, ou le compte actif a été retiré de l'appareil : aucun crochet de sortie ne passe.
+    private static var accountLosses: AnyPublisher<Void, Never> {
+        let removed = AuthManager.shared.$currentUser.map { $0 == nil }.removeDuplicates().dropFirst().filter { $0 }.map { _ in () }
+        return AuthManager.shared.sessionInvalidated.merge(with: removed).eraseToAnyPublisher()
+    }
+
+    /// Les clés s'effacent dans l'instant, sans attendre le réseau : ce compte n'a plus de jeton.
+    func accountLost() {
+        isLeavingAll = true
+        defer { isLeavingAll = false }
+        vaults.allObjects.forEach { $0.leave(.accountEnded) }
+        closeScreens()
     }
 
     func enroll(_ vault: KernelVaultModel) { vaults.add(vault) }
@@ -44,6 +69,7 @@ final class KernelRevocations {
         defer { isLeavingAll = false }
         let open = vaults.allObjects
         open.forEach { $0.leave(.accountEnded) }
+        closeScreens()
         await Self.finish(hurry())
         let working = open.filter { $0.isWorking }
         guard !working.isEmpty else { return }

@@ -57,7 +57,7 @@ describe('GET /admin/posts?state=', () => {
     expect(whereOf()).toMatchObject({ visibility: 'PRIVATE' });
     findMany.mockClear();
     await app.inject({ method: 'GET', url: '/posts?state=expired' });
-    expect(whereOf()).toMatchObject({ expiresAt: { lte: expect.any(Date) } });
+    expect(whereOf()).toMatchObject({ expiresAt: { not: null, lte: expect.any(Date) } });
     await app.close();
   });
 
