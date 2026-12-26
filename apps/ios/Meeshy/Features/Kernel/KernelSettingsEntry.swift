@@ -49,9 +49,14 @@ struct KernelSettingsEntry: View {
 /// le toast « Gardé dans … · Ouvrir » la montent.
 struct KernelSettingsSheet: View {
     /// Montée par UIKit (`KernelOpenPresenter`), la feuille se referme par lui.
-    var onClose: (() -> Void)?
-    @StateObject private var model = KernelVaultModel.forNewScreen()
+    private let onClose: (() -> Void)?
+    @StateObject private var model: KernelVaultModel
     @Environment(\.dismiss) private var dismiss
+
+    init(model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel.forNewScreen(), onClose: (() -> Void)? = nil) {
+        _model = StateObject(wrappedValue: model())
+        self.onClose = onClose
+    }
 
     var body: some View {
         NavigationStack {
