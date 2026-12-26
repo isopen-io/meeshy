@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
@@ -205,7 +206,7 @@ final class KernelExportTests: XCTestCase {
         model.setEntries([entry], for: .audio)
         phone.gateway.forgetTape()
 
-        await model.readMissingDuration(of: entry, from: Self.oneSecondOfSound())
+        await model.readMissing(of: entry, from: Self.oneSecondOfSound())
 
         XCTAssertNotNil(model.entries[.audio]?.first?.manifest.durationMs)
         XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
@@ -239,7 +240,8 @@ final class KernelExportTests: XCTestCase {
 
         XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/\(entry.id)/parts/0"])
         XCTAssertEqual(try files().subtracting(before).filter { $0.contains("note") || $0.contains("wav") }, [], "aucun clair sur le disque")
-        XCTAssertTrue(KernelKeptVoice().load(Self.oneSecondOfSound()), "ces octets se jouent sans fichier")
+        let plays = await KernelKeptVoice().load(Self.oneSecondOfSound(), mimeType: "audio/wav")
+        XCTAssertTrue(plays, "ces octets se jouent sans fichier")
     }
 
     /// Dans le panneau, la liste est posée sur du verre : elle ne pose aucun fond opaque.
@@ -263,15 +265,39 @@ final class KernelExportTests: XCTestCase {
     }
 
     /// Un son ouvert a le lecteur du kit et sa durée, jamais le lecteur vidéo du système sur fond noir.
-    func test_viewer_aSound_playsInTheKitPlayer_andWritesNothing() throws {
+    func test_viewer_aSound_playsInTheKitPlayer_andWritesNothing() async throws {
         let before = try files()
         let play = MeeshyWavePlayerWords.toggleLabel(label: "note.wav", isPlaying: false, locale: .current)
-        for (data, isSound) in [(Self.oneSecondOfSound(), true), (Data("abîmé".utf8), false)] {
-            let screen = RenderedScreen(KernelContentView(data: data, manifest: KernelManifest(name: "note.wav", mimeType: "audio/wav", plainSize: data.count)))
+        for (data, mimeType, isSound) in [(Self.oneSecondOfSound(), "audio/wav", true), (try Self.oneSecondOfOpus(), "audio/ogg", true),
+                                          (Data("abîmé".utf8), "audio/wav", false)] {
+            let screen = RenderedScreen(KernelContentView(data: data, manifest: KernelManifest(name: "note.wav", mimeType: mimeType, plainSize: data.count)))
             defer { screen.dismount() }
-            XCTAssertEqual(screen.frame(labeled: play) != nil, isSound, "\(screen.labels)")
+            for _ in 0..<100 where screen.says(KernelViewerCopy.failed) == isSound { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(screen.frame(labeled: play) != nil, isSound, "\(mimeType) \(screen.labels)")
+            XCTAssertEqual(screen.says(KernelViewerCopy.failed), !isSound, mimeType)
         }
         XCTAssertEqual(try files().subtracting(before).filter { $0.contains("note") || $0.contains("wav") }, [])
+    }
+
+    /// Un vocal WhatsApp (Ogg/Opus) : le lecteur simple le refuse, il se joue, avance et se rejoue quand même.
+    func test_anOggVoice_playsToItsEnd_andAgain() async throws {
+        let opus = try Self.oneSecondOfOpus()
+        XCTAssertNotEqual(try? AVAudioPlayer(data: opus).prepareToPlay(), true, "sans ce refus, le témoin ne prouve rien")
+        let voice = KernelKeptVoice()
+        let loads = await voice.load(opus, mimeType: "audio/ogg")
+        XCTAssertTrue(loads)
+        XCTAssertEqual(voice.duration, 1, accuracy: 0.25)
+        for _ in 0..<2 {
+            voice.play()
+            XCTAssertTrue(voice.isPlaying)
+            for _ in 0..<100 where voice.isPlaying { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertFalse(voice.isPlaying)
+            XCTAssertEqual(voice.progress, 1)
+        }
+        voice.unload()
+        XCTAssertFalse(voice.isLoaded)
+        let broken = await voice.load(Data("abîmé".utf8), mimeType: "audio/ogg")
+        XCTAssertFalse(broken)
     }
 
     private func list(_ model: KernelVaultModel, _ entry: KernelEntry, _ selection: KernelSelection) -> RenderedScreen {
@@ -290,6 +316,19 @@ final class KernelExportTests: XCTestCase {
         }
     }
 
+    /// À la largeur d'un iPhone, la phrase entière : le nombre seul ne dit pas ce qu'il compte.
+    func test_selectionBar_managing_saysThePhrase_onAnIPhone() throws {
+        for count in [1, 12, 120] {
+            let screen = RenderedScreen(KernelSelectionBar(count: count, sends: false, onCancel: {}, onSend: {}, onDelete: {}, onExport: {}),
+                                        size: CGSize(width: 375, height: 200))
+            defer { screen.dismount() }
+            let said = try XCTUnwrap(screen.frame(labeled: KernelHomeCopy.selected(count)), "\(screen.labels)")
+            let phrase = (KernelHomeCopy.selected(count) as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .caption1)])
+            XCTAssertGreaterThan(said.width, phrase.width * 0.95)
+            XCTAssertNotNil(screen.frame(labeled: KernelHomeCopy.delete))
+        }
+    }
+
     /// Le compte tient sur UNE ligne à côté des trois boutons : jamais « sélec-tionnés » coupé sur trois lignes.
     func test_selectionBar_managing_saysTheCountOnOneLine() throws {
         for count in [1, 3, 128] {
@@ -299,6 +338,22 @@ final class KernelExportTests: XCTestCase {
             XCTAssertLessThan(said.height, 30, "\(count)")
             screen.dismount()
         }
+    }
+
+    /// Une seconde de son en Ogg/Opus.
+    private static func oneSecondOfOpus() throws -> Data {
+        try XCTUnwrap(Data(base64Encoded: """
+        T2dnUwACAAAAAAAAAABRi/SwAAAAAOeimD8BE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAFGL9LABAAAAeJTCXQE+T3B1c1RhZ3MNAAAATGF2ZjYzLjE2LjEwMAEAAAAd
+        AAAAZW5jb2Rlcj1MYXZjNjMuMjQuMTAwIGxpYm9wdXNPZ2dTAACAuwAAAAAAAFGL9LACAAAAbAlQSTINFg8PDxIQEw0REA0QEBEOFQ0QDg8ODhAPDA4ODg0NDgsNDg0OCwsODBALDQ0O
+        DgsODQiDbYLQHP3qSf4BP8AIpxqlq/ryRdNu5zt1esUQ7swv0LzgCKEvEOSEYb9hM1x9hGx8CKE40HcyqlxL7V1flQrwCKE40Hcyql5SjyBgjm+QCKFMwD3q5pmNDiIWsloMXqcQCKE4
+        0Hcyqla+uSRlyWhfIAig30jG6dz5l3tGJ86GfuWaZJgIoTjQdzKqVz3+ccwGCKE40Hcyql6USXXiIrS7E4AIoUgDRtVSc2HLULufowmECKE40HcyqlabbpH6OwihONB3Mqpb8L4gRxL3
+        hbAIoS8Q5F37iI0CxkrvNdTOCKE40Hcyql5YTBMq2ToRjoAIoUgDRtVSfcnuNh18sAihOM78BkY9tnHDO1/WKw2+Fo6tgAihONB3MqpeUskrtuMIoS8Q5F37iIz2o0qGeYY4CKE40Hcy
+        ql6P9uRoAYAIoUgDRtVSfcniGjIRIYAIoS8Q5KP4gsEPHMeO1wihSANG1VJ9bEVxZ0zYCKLxiPcY6RGQ7ccFAUMz7AiigS78AjMYNsU5915+4Aiii4Sx5bMg7W3pgAiii4SxuwKQhrMD
+        dQVRCKKLhLHic1JO4SN2m7oIoouEseWzIO1uZoKp8AiigS78AjMYNsU58qAIOpRFnjEwX+xtncEeCDquAmrKin92VcEAbIAIO2S1njE4n7OU7Qg6lEWeMTBiVh72c7AIOpRFni8xbbP3
+        KjmGgAg6lEWeLxulT1V4M60IOpEGop5LmBKbG6G+nwg6lEWeMTie3GhjCDqURZ4xMEbNwvMIOpRFni8xbbfQgum9gAg6lEWeLxuNHDzv8Qg6kQainnddOTvZ5qELXWAIOpRFnjE4n7OU
+        7Qg6lEWeMTC+DlwsBCoIOpRFni8xcsVDWcbICDqURZ4vHHXwiy9HtYAIOpEGop5L6oqrNNpt0Ag6lEWeMTBV34LwCDqURZ4xMMK5htxZp8AIOpRFni8xR0/axq24T2dnUwAEuLwAAAAA
+        AABRi/SwAwAAAAqqZcwBDwgGOn5CN68Eqrxayw2WIA==
+        """, options: .ignoreUnknownCharacters))
     }
 
     /// Un WAV d'une seconde : 8 000 échantillons de 8 bits, un canal.

@@ -11,18 +11,26 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
 
     @Published private(set) var isPlaying = false
     @Published private(set) var progress = 0.0
-    private var player: AVAudioPlayer?
+    private var player: (any KernelSoundEngine)?
     private var clock: Task<Void, Never>?
 
     var isLoaded: Bool { player != nil }
     var duration: Double { player?.duration ?? 0 }
 
-    /// `false` : ces octets ne se jouent pas.
-    func load(_ data: Data) -> Bool {
+    /// `false` : ces octets ne se jouent pas, ou plus personne ne les attend.
+    func load(_ data: Data, mimeType: String) async -> Bool {
         stop()
-        player = try? AVAudioPlayer(data: data)
+        player = nil
         progress = 0
-        return player?.prepareToPlay() ?? false
+        guard let engine = await Self.engine(for: data, mimeType: mimeType), !Task.isCancelled else { return false }
+        player = engine
+        return true
+    }
+
+    /// `AVAudioPlayer` refuse l'Ogg/Opus des vocaux WhatsApp, qu'`AVPlayer` sait lire.
+    private static func engine(for data: Data, mimeType: String) async -> (any KernelSoundEngine)? {
+        if let simple = try? AVAudioPlayer(data: data), simple.prepareToPlay() { return simple }
+        return await KernelStreamedSound(data, mimeType: mimeType)
     }
 
     func unload() {
@@ -65,7 +73,7 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
         MediaSessionCoordinator.shared.releaseAfterUserPause()
     }
 
-    private func follow(_ player: AVAudioPlayer) {
+    private func follow(_ player: any KernelSoundEngine) {
         clock?.cancel()
         clock = Task { [weak self] in
             while player.isPlaying {
@@ -77,6 +85,52 @@ final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
             self.stop()
         }
     }
+}
+
+/// Ce qui joue les octets d'un son.
+@MainActor
+private protocol KernelSoundEngine: AnyObject {
+    var duration: TimeInterval { get }
+    var currentTime: TimeInterval { get set }
+    var isPlaying: Bool { get }
+    func play() -> Bool
+    func pause()
+}
+
+extension AVAudioPlayer: @MainActor KernelSoundEngine {}
+
+/// Un son qu'`AVPlayer` lit par le chargeur en mémoire : rien ne s'écrit sur le disque.
+@MainActor
+private final class KernelStreamedSound: KernelSoundEngine {
+    nonisolated deinit {}
+    let duration: TimeInterval
+    private let loader: KernelMemoryResourceLoader
+    private let player: AVPlayer
+
+    init?(_ data: Data, mimeType: String) async {
+        let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType, label: "me.meeshy.kernel.sound")
+        guard let asset = loader.asset(scheme: "meeshy-memory"), let isPlayable = try? await asset.load(.isPlayable), isPlayable,
+              let duration = try? await asset.load(.duration).seconds, duration.isFinite, duration > 0 else { return nil }
+        self.loader = loader
+        self.duration = duration
+        let item = AVPlayerItem(asset: asset)
+        MediaPolicyMonitor.shared.adopt(item, role: .watched)
+        player = AVPlayer(playerItem: item)
+    }
+
+    var currentTime: TimeInterval {
+        get { player.currentTime().seconds }
+        set { player.seek(to: CMTime(seconds: newValue, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) }
+    }
+
+    var isPlaying: Bool { player.timeControlStatus != .paused }
+
+    func play() -> Bool {
+        player.play()
+        return true
+    }
+
+    func pause() { player.pause() }
 }
 
 /// Le vocal et sa transcription : la langue lue est celle qu'on entend (la piste suit le texte, jamais une descente à part).
@@ -133,7 +187,7 @@ struct KernelKeptVoiceView: View {
             let wanted = track
             let data = try await bytes(KernelKeptTranscriptChoice.trackRank(of: rank, in: pieces, language: transcript.language)) { _ in }
             guard wanted == track, !Task.isCancelled else { return }
-            phase = voice.load(data) ? .ready : .failed
+            phase = await voice.load(data, mimeType: wanted.mimeType) ? .ready : .failed
             if phase == .ready { voice.play() }
         } catch {
             phase = .failed
@@ -144,6 +198,7 @@ struct KernelKeptVoiceView: View {
 /// **Lire un son depuis sa ligne** (#22774) : ses octets viennent en mémoire au premier toucher, un seul son joue à la
 /// fois, et il se tait dès que la ligne s'en va : défilée, en sélection, ou le Kernel quitté.
 struct KernelSoundButton: View {
+    let mimeType: String
     let bytes: @MainActor (@escaping @MainActor (Double) -> Void) async throws -> Data
     @StateObject private var voice = KernelKeptVoice()
     @State private var transfer: MeeshyMediaTransferState = .ready
@@ -162,7 +217,9 @@ struct KernelSoundButton: View {
             do {
                 let data = try await bytes { if reading != nil { transfer = .downloading(progress: $0) } }
                 guard !Task.isCancelled else { return }
-                guard voice.load(data) else {
+                let plays = await voice.load(data, mimeType: mimeType)
+                guard !Task.isCancelled else { return }
+                guard plays else {
                     voice.unload()
                     transfer = .failed
                     return
@@ -204,7 +261,10 @@ struct KernelSoundPlayer: View {
             }
         }
         .padding(MeeshySpacing.xl)
-        .onAppear { isUnreadable = !voice.load(data) }
+        .task {
+            let plays = await voice.load(data, mimeType: manifest.mimeType)
+            if !Task.isCancelled { isUnreadable = !plays }
+        }
         .onDisappear { voice.unload() }
     }
 }

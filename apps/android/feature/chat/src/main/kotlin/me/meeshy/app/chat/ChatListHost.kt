@@ -646,9 +646,11 @@ internal fun ChatListHost(
         // Le Résumé vivant : une surcouche qui FOND (0,18 s) sur le fil, qui reste composé dessous —
         // revenir au Script retrouve la position de défilement, aucune liste n'est reconstruite.
         val summaryMode = host.readingMode?.state?.mode == ConversationReadingMode.SUMMARY
+        val nothingToSummarize = summaryMode && remember(state.messages) { LivingSummaryProjection.hasNothingToSummarize(state.messages) }
+        LaunchedEffect(nothingToSummarize) { if (nothingToSummarize) host.readingMode?.leaveEmptySummary?.invoke() }
         val modeFadeMs = if (reduceMotion) 0 else MODE_FADE_MS
         AnimatedVisibility(
-            visible = summaryMode,
+            visible = summaryMode && !nothingToSummarize,
             enter = fadeIn(tween(modeFadeMs)),
             exit = fadeOut(tween(modeFadeMs)),
         ) {

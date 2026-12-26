@@ -23,6 +23,10 @@ struct KernelSettingsView: View {
     var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var changingCode = false
     @State private var ownCodeFor: KernelCategory?
+    /// Le dossier refermé dont on retire le code : il faut d'abord ce code.
+    @State private var closedFolder: KernelCategory?
+    @State private var reopened: KernelCategory?
+    @State private var refusal: String?
     @State private var destroying = false
     @State private var replaying = false
     @Environment(\.dismiss) private var dismiss
@@ -74,6 +78,16 @@ struct KernelSettingsView: View {
                 await model.setOwnCode(code, for: category)
             }
         }
+        .sheet(item: $closedFolder, onDismiss: removeReopened) { category in
+            NavigationStack {
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { closedFolder = nil }, onOpened: {
+                    reopened = category
+                    closedFolder = nil
+                })
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(KernelHomeCopy.cancel) { closedFolder = nil } } }
+            }
+        }
+        .modifier(KernelRefusalAlert(message: $refusal))
         .sheet(isPresented: $replaying) {
             KernelIntroReplaySheet(alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil)
         }
@@ -84,9 +98,33 @@ struct KernelSettingsView: View {
         Binding(
             get: { model.mode(of: category) == .ownCode },
             set: { enabled in
-                if enabled { ownCodeFor = category } else { Task { _ = await model.removeOwnCode(for: category) } }
+                if enabled { ownCodeFor = category } else { turnOffOwnCode(of: category) }
             })
     }
+
+    private func turnOffOwnCode(of category: KernelCategory) {
+        Task {
+            switch await model.turnOffOwnCode(of: category) {
+            case .removed: break
+            case .needsItsCode: closedFolder = category
+            case .refused(let reason): refusal = reason
+            }
+        }
+    }
+
+    private func removeReopened() {
+        guard let category = reopened else { return }
+        reopened = nil
+        turnOffOwnCode(of: category)
+    }
+}
+
+/// Ce que « couper le code propre » d'un dossier a donné.
+nonisolated enum KernelOwnCodeRemoval: Equatable {
+    case removed
+    /// Le dossier est refermé : seul son code le rouvre, et sans lui rien ne se retire.
+    case needsItsCode
+    case refused(String)
 }
 
 /// Saisie et confirmation d'un nouveau code (changement, code de catégorie) ; « Annuler » la quitte sans rien changer (#22845).

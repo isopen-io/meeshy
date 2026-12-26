@@ -12,9 +12,9 @@
  * hors pic. Retour arrière : `db.CallSession.dropIndex('CallSession_invitedUserIds_idx')`.
  *
  * Exécution (DRY_RUN=1 pour simuler) :
- *   docker exec -i -e DRY_RUN=1 meeshy-database-staging mongosh meeshy --quiet < 2026-12-26-call-invitation-index.mongodb.js
- *   docker exec -i meeshy-database-staging mongosh meeshy --quiet < 2026-12-26-call-invitation-index.mongodb.js
- * En production, le même avec `meeshy-database`. Vérification (attendu : IXSCAN) :
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-call-invitation-index.mongodb.js DRY_RUN=1
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-call-invitation-index.mongodb.js
+ * En production, le même avec `production` et le feu vert (FEU_VERT). Vérification (attendu : IXSCAN) :
  *   db.CallSession.find({ invitedUserIds: new ObjectId() }).explain().queryPlanner.winningPlan
  */
 
