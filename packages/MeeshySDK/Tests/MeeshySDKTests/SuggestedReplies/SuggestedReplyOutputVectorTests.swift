@@ -27,7 +27,7 @@ struct SuggestedReplyOutputVectorTests {
     @Test("le fichier est lu, et couvre les listes gardées comme le refus entier")
     func fileIsReadAndCoversBothOutcomes() throws {
         let cases = try SuggestedReplyVectorFiles.load("output", as: Input.self, expecting: [ReplyVector]?.self)
-        #expect(cases.count >= 21)
+        #expect(cases.count >= 24)
         #expect(cases.contains { $0.expected == nil })
         #expect(cases.contains { $0.expected != nil })
     }
