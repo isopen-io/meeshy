@@ -19,7 +19,7 @@ import type { CacheStore } from '../../../services/CacheStore';
 import { deliveryQueueSealer } from '../../../services/deliveryQueueSealing';
 import { enqueueForOfflineParticipants } from '../../../socketio/offlineParticipantQueue';
 import { deliverTextTranslation } from '../../../socketio/deliverTextTranslation';
-import { syncConversationListOnNewMessage } from '../../../socketio/postMessageSyncFanOut';
+import { enqueueNewMessageForOffline } from '../../../socketio/postMessageSyncFanOut';
 import type { OfflineParticipantQueueParams } from '../../../socketio/offlineParticipantQueue';
 
 const MASTER_A = Buffer.alloc(32, 3).toString('base64');
@@ -304,27 +304,27 @@ describe('les deux sites qui enfilent du texte déclarent le régime', () => {
     expect(enfile[0]?.atRest).toBe(true);
   });
 
-  it('message:new (REST) d’une conversation server part scellé, même si la charge ne dit pas son mode', async () => {
+  it('message:new d’une conversation server part scellé, même si la charge ne dit pas son mode', async () => {
     const calls: unknown[][] = [];
     const prisma = {
       participant: { findMany: jest.fn(async () => [{ id: 'p-2', userId: 'u-2', user: null, language: 'fr', joinedAt: new Date() }]) },
     };
 
-    await syncConversationListOnNewMessage(
+    await enqueueNewMessageForOffline(
       {
         prisma: prisma as never,
-        io: { to: () => ({ emit: () => undefined }) } as never,
-        readStatusService: {} as never,
         deliveryQueue: { enqueue: async (...args: unknown[]) => { calls.push(args); } },
         connectedUsers: new Map(),
       },
       {
-        normalizedId: CONV,
+        conversationId: CONV,
         message: { id: MSG, conversationId: CONV, senderId: 'p-1', content: SECRET, encryptionMode: 'server', createdAt: new Date() } as never,
-        broadcastPayload: { id: MSG, conversationId: CONV, content: SECRET } as never,
-        resolvedSenderId: 'u-1',
+        participants: undefined,
+        payload: { id: MSG, conversationId: CONV, content: SECRET } as never,
+        offlineSigned: { kind: 'as-is' },
+        liveAudience: 'conversation-room',
       },
-    ).catch(() => undefined);
+    );
 
     expect(calls[0]?.[2]).toEqual({ sealAtRest: true });
   });

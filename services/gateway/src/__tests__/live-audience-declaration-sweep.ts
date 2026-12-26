@@ -521,13 +521,8 @@ export const RELAIS_RESOLUS: ReadonlyArray<{
       "câblage du port remis à `deliverCallSummaryEdit` — `(queued) => this.enqueueOfflineMessageMutation(queued)` ; le composeur `callSummaryEditedDelivery` déclare",
   },
   {
-    key: 'socketio/handlers/MessageHandler.ts#enqueueForOfflineParticipants#1',
+    key: 'socketio/handlers/MessageHandler.ts#enqueueForOfflineParticipants#0',
     resolution:
       "corps de `_enqueueOfflineEventForParticipants` — son type de paramètre déclare `liveAudience`, et ses deux appelants (édition, suppression) le posent",
-  },
-  {
-    key: 'socketio/postMessageSyncFanOut.ts#enqueueForOfflineParticipants#0',
-    resolution:
-      "corps de `syncConversationListOnNewMessage` — `...(params.liveAudience ? { liveAudience } : {})` ; le composeur (`MeeshySocketIOManager._broadcastNewMessage`) déclare `messageNewLiveAudience(readerPlan)`",
   },
 ];
