@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
-import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
@@ -159,21 +157,7 @@ class KernelViewModel @Inject constructor(
     /** Les octets d'une pièce, en mémoire ; `null` si elle ne se lit pas : ce qui en était lu s'efface. */
     suspend fun keptBytes(contents: KernelKeptContents, piece: KernelKeptPiece, progress: (Double) -> Unit): ByteArray? {
         val kept = vault?.kept ?: return null
-        val plain = ByteArray(piece.size.takeIf { it in 1..KernelKeepIncoming.MAX_IN_MEMORY }?.toInt() ?: return null)
-        var read = 0
-        try {
-            kept.read(contents, piece, progress) { part ->
-                part.copyInto(plain, read)
-                read += part.size
-            }
-            return plain
-        } catch (cancelled: CancellationException) {
-            plain.fill(0)
-            throw cancelled
-        } catch (_: Exception) {
-            plain.fill(0)
-            return null
-        }
+        return KernelKeptBytes.read(piece.size) { sink -> kept.read(contents, piece, progress, sink) }
     }
 
     /** « Retirer les ajouts illisibles » d'un dossier (#25158) ; le coffre va au bout même l'écran parti. */

@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptPlace
@@ -52,6 +54,7 @@ import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.formattedCoordinates
 import me.meeshy.sdk.model.location.PlaceLabels
+import me.meeshy.ui.appearance.frameOnScreen
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonSize
@@ -68,6 +71,9 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 private const val PHOTO_EDGE = 1_600
+
+/** Les photos lues à la fois : leurs octets tiennent en mémoire le temps de la lecture, et le tas d'un téléphone est petit. */
+private const val PHOTOS_AT_ONCE = 2
 private val STICKER = 160.dp
 
 internal typealias KernelKeptRead = suspend (KernelKeptPiece, (Double) -> Unit) -> ByteArray?
@@ -85,11 +91,12 @@ internal fun keptPieceKind(mimeType: String): Int = keptKind(
 /** Les pièces d'origine, dans l'ordre ; la piste traduite se lit avec le vocal qu'elle traduit. Un toucher ouvre la visionneuse du Kernel. */
 @Composable
 internal fun KernelKeptPieces(message: KernelKeptMessage, languages: List<String>, read: KernelKeptRead, onOpen: (KernelKeptPiece) -> Unit) {
+    val turns = remember(message) { Semaphore(PHOTOS_AT_ONCE) }
     message.pieces.forEachIndexed { rank, piece ->
         if (piece.role == KernelKeptPiece.TRANSLATED_AUDIO) return@forEachIndexed
         when (KernelViewerKind.of(piece.mimeType)) {
-            KernelViewerKind.PICTURE -> KeptVisual(piece, read, languages, isSticker = message.sticker != null) { onOpen(piece) }
-            KernelViewerKind.VIDEO -> KeptVisual(piece, read = null, languages, isSticker = false) { onOpen(piece) }
+            KernelViewerKind.PICTURE -> KeptPhoto(piece, read, turns, languages, isSticker = message.sticker != null) { onOpen(piece) }
+            KernelViewerKind.VIDEO -> KeptVisual(piece, picture = null, languages, onOpen = { onOpen(piece) }) { MeeshyMedallion(icon = MeeshyIcons.Play) }
             KernelViewerKind.SOUND -> KeptVoice(message.pieces, rank, languages, onOpen)
             else -> KeptFile(piece) { onOpen(piece) }
         }
@@ -98,24 +105,62 @@ internal fun KernelKeptPieces(message: KernelKeptMessage, languages: List<String
     }
 }
 
-/** Une photo se charge seule derrière son aperçu ([read]) ; une vidéo ne montre que lui et attend un toucher. */
+/** Une photo se charge seule derrière son aperçu, une fois à l'écran ; si elle ne se charge pas, elle le dit et se redemande. */
 @Composable
-private fun KeptVisual(piece: KernelKeptPiece, read: KernelKeptRead?, languages: List<String>, isSticker: Boolean, onOpen: () -> Unit) {
+private fun KeptPhoto(
+    piece: KernelKeptPiece,
+    read: KernelKeptRead,
+    turns: Semaphore,
+    languages: List<String>,
+    isSticker: Boolean,
+    onOpen: () -> Unit,
+) {
+    var isSeen by remember(piece) { mutableStateOf(false) }
+    val photo = keptPhoto(piece, isSeen, turns, read)
+    val failure = stringResource(R.string.kernel_viewer_error)
+    KeptVisual(
+        piece, photo.image, languages, onOpen, isSticker,
+        modifier = Modifier.frameOnScreen { if (it) isSeen = true }.semantics { if (photo.hasFailed) stateDescription = failure },
+    ) {
+        if (photo.hasFailed) {
+            MeeshyButton(
+                title = stringResource(R.string.kernel_retry),
+                onClick = photo.retry,
+                icon = MeeshyIcons.Refresh,
+                kind = MeeshyButtonKind.Tinted,
+                size = MeeshyButtonSize.S36,
+            )
+        }
+    }
+}
+
+/** Une image ou son aperçu, à sa proportion ; une vidéo ne montre que lui et attend un toucher. */
+@Composable
+private fun KeptVisual(
+    piece: KernelKeptPiece,
+    picture: ImageBitmap?,
+    languages: List<String>,
+    onOpen: () -> Unit,
+    isSticker: Boolean = false,
+    modifier: Modifier = Modifier,
+    over: @Composable () -> Unit,
+) {
     val preview = keptPreview(remember(piece) { piece.preview?.bytes() })
-    val picture = read?.let { keptPicture(piece, it) } ?: preview
+    val shown = picture ?: preview
     val label = piece.alt?.served(languages) ?: stringResource(keptPieceKind(piece.mimeType))
     val width = if (isSticker) Modifier.widthIn(max = STICKER) else Modifier.fillMaxWidth()
     Box(
         contentAlignment = Alignment.Center,
         modifier = width
-            .aspectRatio(ratio(piece, picture))
+            .aspectRatio(ratio(piece, shown))
             .clip(RoundedCornerShape(if (isSticker) 0.dp else MeeshyRadius.lg))
             .background(MeeshyTheme.tokens.surfaceFill)
             .clickable(role = Role.Button, onClick = onOpen)
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .then(modifier),
     ) {
-        picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
-        if (read == null) MeeshyMedallion(icon = MeeshyIcons.Play)
+        shown?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+        over()
     }
 }
 
@@ -126,18 +171,27 @@ private fun ratio(piece: KernelKeptPiece, picture: ImageBitmap?): Float {
     return if (width > 0 && height > 0) width.toFloat() / height else 1f
 }
 
-/** La photo entière, à la taille de l'écran ; elle s'efface hors de l'écran et se relit au retour. */
+/** La photo d'une pièce : son image, ou l'échec que [retry] rejoue. */
+private class KeptPhotoState(val image: ImageBitmap?, val hasFailed: Boolean, val retry: () -> Unit)
+
+/** La photo entière, à la taille de l'écran, lue à son tour ; elle s'efface hors de l'écran et se relit au retour. */
 @Composable
-private fun keptPicture(piece: KernelKeptPiece, read: KernelKeptRead): ImageBitmap? {
+private fun keptPhoto(piece: KernelKeptPiece, isSeen: Boolean, turns: Semaphore, read: KernelKeptRead): KeptPhotoState {
     var attempt by remember(piece) { mutableIntStateOf(0) }
     var image by remember(piece, attempt) { mutableStateOf<ImageBitmap?>(null) }
+    var hasFailed by remember(piece, attempt) { mutableStateOf(false) }
     val holder = remember(piece, attempt) { KernelPlainHolder() }
     DisposableEffect(holder) { onDispose { holder.wipe() } }
-    LaunchedEffect(holder) {
-        val plain = read(piece) {}?.takeIf(holder::keep) ?: return@LaunchedEffect
-        val bitmap = decodeErasingOnCancel(plain, PHOTO_EDGE)
-        holder.wipePlain()
-        if (bitmap != null && holder.keep(bitmap)) image = bitmap.asImageBitmap()
+    LaunchedEffect(holder, isSeen) {
+        if (!isSeen) return@LaunchedEffect
+        image = turns.withPermit {
+            read(piece) {}?.takeIf(holder::keep)?.let { plain ->
+                val bitmap = decodeErasingOnCancel(plain, PHOTO_EDGE)
+                holder.wipePlain()
+                bitmap?.takeIf(holder::keep)?.asImageBitmap()
+            }
+        }
+        hasFailed = image == null
     }
     WhileOffScreen(
         onStopped = {
@@ -146,7 +200,7 @@ private fun keptPicture(piece: KernelKeptPiece, read: KernelKeptRead): ImageBitm
         },
         onBack = { attempt += 1 },
     )
-    return image
+    return KeptPhotoState(image, hasFailed) { attempt += 1 }
 }
 
 /** Un vocal : sa piste traduite et le texte dans la même langue, l'original d'un toucher. */
