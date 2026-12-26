@@ -8,7 +8,8 @@
         { "catalog": "app", "iosKey": "kernel.item.addedWithoutCode", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.item.unreadableDeposit", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.deposit.unreadable.remove", "status": "adopted" },
-        { "androidName": "kernel_error_full", "status": "android-only" }
+        { "androidName": "kernel_error_full", "status": "android-only" },
+        { "catalog": "app", "iosKey": "kernel.keep.adding", "status": "adopted" }
       ]
     }
   }

@@ -5,7 +5,8 @@ import SwiftUI
 /// Ce que le journal du Kernel raconte (#24492), d'après le type que sert la passerelle. Un type que cette version ne connaît
 /// pas se dit d'un mot neutre ; un type absent (passerelle ancienne) laisse la ligne sans nom.
 nonisolated enum KernelJournalEvent: Equatable, CaseIterable {
-    case opened, openFailed, openInterrupted, paused, created, codeChanged, folderCodeChanged, erased, erasedByOwner, erasureBlocked, unknown
+    case opened, openFailed, openInterrupted, interruptedNotice, paused, created, codeChanged, folderCodeChanged, depositSettingChanged
+    case erased, erasedByOwner, erasureBlocked, unknown
 
     init?(kind: String?) {
         guard let kind else { return nil }
@@ -13,10 +14,12 @@ nonisolated enum KernelJournalEvent: Equatable, CaseIterable {
         case "KERNEL_UNLOCKED": .opened
         case "KERNEL_UNLOCK_FAILED": .openFailed
         case "KERNEL_UNLOCK_INTERRUPTED": .openInterrupted
+        case "KERNEL_INTERRUPTED_NOTICE": .interruptedNotice
         case "KERNEL_LOCKED": .paused
         case "KERNEL_CREATED": .created
         case "KERNEL_CODE_CHANGED": .codeChanged
         case "KERNEL_CATEGORY_CODE_CHANGED": .folderCodeChanged
+        case "KERNEL_DEPOSIT_SETTING_CHANGED": .depositSettingChanged
         case "KERNEL_DESTROYED": .erased
         case "KERNEL_DESTROYED_BY_OWNER": .erasedByOwner
         case "KERNEL_DESTROY_PASSWORD_BLOCKED": .erasureBlocked
@@ -24,11 +27,11 @@ nonisolated enum KernelJournalEvent: Equatable, CaseIterable {
         }
     }
 
-    /// Une pause ou un effacement n'a ni réussi ni échoué, et l'issue d'un type inconnu ne se devine pas.
+    /// Une pause, un avis envoyé ou un effacement n'a ni réussi ni échoué, et l'issue d'un type inconnu ne se devine pas.
     var hasOutcome: Bool {
         switch self {
-        case .paused, .erased, .erasedByOwner, .unknown: false
-        case .opened, .openFailed, .openInterrupted, .created, .codeChanged, .folderCodeChanged, .erasureBlocked: true
+        case .interruptedNotice, .paused, .erased, .erasedByOwner, .unknown: false
+        case .opened, .openFailed, .openInterrupted, .created, .codeChanged, .folderCodeChanged, .depositSettingChanged, .erasureBlocked: true
         }
     }
 
@@ -37,10 +40,12 @@ nonisolated enum KernelJournalEvent: Equatable, CaseIterable {
         case .opened: String(localized: "kernel.journal.opened", defaultValue: "Ouverture")
         case .openFailed: String(localized: "kernel.journal.openFailed", defaultValue: "Code incorrect")
         case .openInterrupted: String(localized: "kernel.journal.openInterrupted", defaultValue: "Ouverture interrompue")
+        case .interruptedNotice: String(localized: "kernel.journal.interruptedNotice", defaultValue: "Avis envoyé : ouvertures interrompues")
         case .paused: String(localized: "kernel.journal.paused", defaultValue: "Kernel mis en pause")
         case .created: String(localized: "kernel.journal.created", defaultValue: "Création du Kernel")
         case .codeChanged: String(localized: "kernel.journal.codeChanged", defaultValue: "Changement de code")
         case .folderCodeChanged: String(localized: "kernel.journal.folderCodeChanged", defaultValue: "Changement du code d'un dossier")
+        case .depositSettingChanged: String(localized: "kernel.journal.depositSettingChanged", defaultValue: "Changement du réglage d'ajout")
         case .erased: String(localized: "kernel.journal.erased", defaultValue: "Kernel effacé")
         case .erasedByOwner: String(localized: "kernel.journal.erasedByOwner", defaultValue: "Kernel effacé à ta demande")
         case .erasureBlocked: String(localized: "kernel.journal.erasureBlocked", defaultValue: "Effacement refusé")
@@ -50,10 +55,11 @@ nonisolated enum KernelJournalEvent: Equatable, CaseIterable {
 
     var symbol: String? {
         switch self {
+        case .interruptedNotice: "envelope.circle.fill"
         case .paused: "pause.circle.fill"
         case .erased, .erasedByOwner: "trash.circle.fill"
         case .unknown: "circle.fill"
-        case .opened, .openFailed, .openInterrupted, .created, .codeChanged, .folderCodeChanged, .erasureBlocked: nil
+        case .opened, .openFailed, .openInterrupted, .created, .codeChanged, .folderCodeChanged, .depositSettingChanged, .erasureBlocked: nil
         }
     }
 }

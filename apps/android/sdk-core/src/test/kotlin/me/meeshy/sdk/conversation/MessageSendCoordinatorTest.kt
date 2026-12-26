@@ -5,6 +5,7 @@ import java.time.Instant
 import kotlinx.serialization.decodeFromString
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.PendingMediaPreview
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -360,6 +361,24 @@ class MessageSendCoordinatorTest {
         assertThat(harness.database.messageDao().find(cid)).isNull()
         assertThat(harness.outbox.row(cid)).isNull()
         assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+
+    @Test
+    fun `a Kernel piece cut on its way says so on its bubble, and tapping it sends it again`() = runHarnessTest { harness ->
+        val coordinator = coordinator(harness)
+        val cid = coordinator.sendOptimistic("c1", "salut", "fr", sender)
+        harness.outbox.markExhausted(cid, MediaOnlineOnly.REASON)
+        coordinator.markSendFailed(cid, MediaOnlineOnly.REASON)
+
+        assertThat(harness.database.messageDao().find(cid)!!.lastError).isEqualTo(MediaOnlineOnly.REASON)
+        coordinator.retrySend(cid)
+
+        val row = harness.database.messageDao().find(cid)!!
+        assertThat(row.sendState).isEqualTo(LocalSendState.SENDING.name)
+        assertThat(harness.outbox.deliverable("message:c1").map { it.cmid }).containsExactly(cid)
+
+        coordinator.markSendFailed(cid, "Refused: HTTP 403")
+        assertThat(harness.database.messageDao().find(cid)!!.lastError).isNull()
     }
 
     @Test

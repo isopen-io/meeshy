@@ -57,6 +57,27 @@ nonisolated struct KernelIncoming: Identifiable {
     var photoAssetId: String?
     /// De qui et de quand : pour la feuille seulement, jamais dans le manifeste.
     var provenance: KernelProvenance?
+    /// L'empreinte de ces octets (#26486), scellée au manifeste. `nil` : personne n'a cherché s'ils étaient déjà gardés.
+    private(set) var object: KernelObject?
+
+    /// `goOn` lève quand ces octets ne doivent plus se lire.
+    func identified(goOn: @Sendable @concurrent () async throws -> Void = { try Task.checkCancellation() }) async throws -> KernelIncoming {
+        var incoming = self
+        incoming.object = try await Self.object(of: data, goOn: goOn)
+        return incoming
+    }
+
+    /// Part après part, `goOn` consulté avant chacune.
+    @concurrent static func object(of data: Data, goOn: @Sendable @concurrent () async throws -> Void = { try Task.checkCancellation() })
+        async throws -> KernelObject? {
+        let partBytes = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        var digests: [Data] = []
+        for part in 0..<KernelCrypto.partCount(plainSize: data.count) {
+            try await goOn()
+            digests.append(try KernelObject.partDigest(data.dropFirst(part * partBytes).prefix(partBytes)))
+        }
+        return KernelObject.media(contentDigest: try KernelObject.contentDigest(digests))
+    }
 
     /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, et un son sa durée, tirées du clair en
     /// mémoire (#23119, #23820, #22774) : toutes les entrées passent par là.
@@ -67,7 +88,7 @@ nonisolated struct KernelIncoming: Identifiable {
         var duration = durationMs ?? video?.durationMs
         if duration == nil { duration = await KernelVideoPoster.soundDurationMs(from: data, mimeType: mimeType) }
         return KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width ?? video?.width,
-                              height: height ?? video?.height, durationMs: duration, thumbnail: vignette, source: source)
+                              height: height ?? video?.height, durationMs: duration, thumbnail: vignette, source: source, object: object)
     }
 }
 
@@ -145,9 +166,9 @@ extension KernelVaultModel {
             var pages = 0
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
-                guard epoch == startedAt else { return false }
+                guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let rows = await KernelOpenedPage.opening(page.items, categoryKey: ck, depositKey: depositKey)
-                guard epoch == startedAt else { return false }
+                guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let gone = Set(removed.dropFirst(removedBefore))
                 rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
@@ -164,10 +185,16 @@ extension KernelVaultModel {
             guard !unreadable.isEmpty, let proven = deposits.keys[category.rawValue], proven.keyId != depositKey?.keyId else { return true }
             return await loadEntries(category, pageLimit: pageLimit)
         } catch {
-            guard epoch == startedAt, !Self.isCancellation(error) else { return false }
+            guard epoch == startedAt, !KernelErrorWords.isCancellation(error) else { return false }
             handle(error)
             return false
         }
+    }
+
+    /// Une page demandée avant que le Kernel, ou CE dossier, ne se referme n'écrit plus rien. Rouvert entre-temps, le dossier a
+    /// retrouvé la même clé : la page est la sienne.
+    private func isStillOpen(_ category: KernelCategory, under ck: SymmetricKey, since startedAt: Int) -> Bool {
+        epoch == startedAt && (try? key(for: category)) == ck
     }
 
     // MARK: - Tout déchiffrer dès le code (#23824)
@@ -178,13 +205,12 @@ extension KernelVaultModel {
     /// `progress` : combien de dossiers sont lus, sur combien à lire ; dit à chaque dossier, jamais estimé.
     func decodeEverything(firstPagesOnly: Bool = false, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async {
         let folders = KernelCategory.allCases.filter {
-            isReadable($0) && !listing.contains($0)
-                && KernelFeed.needsListing(listed: listedCount(of: $0), served: servedCount(of: $0))
+            isReadable($0) && !listing.contains($0) && needsListing($0)
         }
         let pageLimit = firstPagesOnly ? 1 : Int.max
         await withTaskGroup(of: Void.self) { group in
             for category in folders {
-                group.addTask { await self.loadEntries(category, pageLimit: pageLimit) }
+                group.addTask { await self.readToTheEnd(category, pageLimit: pageLimit) }
             }
             var done = 0
             for await _ in group {
@@ -194,14 +220,21 @@ extension KernelVaultModel {
         }
     }
 
-    private func listedCount(of category: KernelCategory) -> Int? {
-        entries[category].map { $0.count + (unreadableDeposits[category]?.count ?? 0) }
+    /// Hors d'atteinte de l'annulation : l'accueil en demande une autre dès qu'un compte change, et elle saute ce dossier, déjà
+    /// en lecture (#26552). Le sien changé entre-temps, il se relit.
+    private func readToTheEnd(_ category: KernelCategory, pageLimit: Int) async {
+        await Task {
+            var served: Int?
+            repeat {
+                served = servedCount(of: category)
+                guard await loadEntries(category, pageLimit: pageLimit) else { return }
+            } while isReadable(category) && servedCount(of: category) != served && needsListing(category)
+        }.value
     }
 
-    nonisolated static func isCancellation(_ error: Error) -> Bool {
-        if error is CancellationError { return true }
-        if let urlError = error as? URLError { return urlError.code == .cancelled }
-        return false
+    private func needsListing(_ category: KernelCategory) -> Bool {
+        let listed = entries[category].map { $0.count + (unreadableDeposits[category]?.count ?? 0) }
+        return KernelFeed.needsListing(listed: listed, served: servedCount(of: category))
     }
 
     /// Les noms déjà pris dans une catégorie (N11) : une catégorie lisible pas
@@ -267,10 +300,11 @@ extension KernelVaultModel {
     }
 
     /// Après un ajout ou un lot (#24641) : chaque dossier touché relu UNE fois, puis l'état du coffre. Rien si l'on est sorti.
-    func relist(_ categories: Set<KernelCategory>) async {
+    /// `read` : ceux que la recherche des doublons vient de lire (#26486).
+    func relist(_ categories: Set<KernelCategory>, except read: Set<KernelCategory> = []) async {
         let open = KernelCategory.allCases.filter { categories.contains($0) && isReadable($0) }
         guard !open.isEmpty else { return }
-        for category in open { await loadEntries(category) }
+        for category in open where !read.contains(category) { await loadEntries(category) }
         await refresh()
     }
 

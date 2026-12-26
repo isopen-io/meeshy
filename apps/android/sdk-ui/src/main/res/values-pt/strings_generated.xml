@@ -111,6 +111,7 @@
     <string name="bubble_contact_card_shared">Contato compartilhado</string>
     <string name="bubble_edited">editado</string>
     <string name="bubble_ephemeral_expires_a11y">Mensagem efêmera, desaparece em %1$s</string>
+    <string name="bubble_failed_kernel_online_only">Um arquivo do seu Kernel só sai com conexão: ele nunca fica esperando no aparelho. Tente de novo quando estiver online.</string>
     <string name="bubble_forwarded">Encaminhado</string>
     <string name="bubble_forwarded_from">Encaminhado de %1$s</string>
     <string name="bubble_forwarded_from_person">Enc. de %1$s</string>

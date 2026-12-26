@@ -117,6 +117,7 @@
     <string name="bubble_contact_card_shared">جهة اتصال مشتركة</string>
     <string name="bubble_edited">معدَّلة</string>
     <string name="bubble_ephemeral_expires_a11y">رسالة مؤقتة، تختفي خلال %1$s</string>
+    <string name="bubble_failed_kernel_online_only">لا يُرسَل ملف من Kernel الخاص بك إلا مع وجود اتصال: لا ينتظر أبدًا على الجهاز. أعد المحاولة عند الاتصال.</string>
     <string name="bubble_forwarded">تمت إعادة التوجيه</string>
     <string name="bubble_forwarded_from">تمت إعادة التوجيه من %1$s</string>
     <string name="bubble_forwarded_from_person">موجّهة من %1$s</string>

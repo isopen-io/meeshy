@@ -175,8 +175,9 @@ final class StoryVideoAdjustmentsRenderTests: XCTestCase {
 
     // MARK: - Outils
 
+    /// Une borne, pas une mesure : elle ne se paie que si la condition ne vient jamais. Un Mac de CI chargé dépasse cinq secondes.
     @MainActor
-    static func attendre(_ condition: @escaping @MainActor () -> Bool, timeout: TimeInterval = 5) async throws {
+    static func attendre(_ condition: @escaping @MainActor () -> Bool, timeout: TimeInterval = 30) async throws {
         let limite = Date().addingTimeInterval(timeout)
         while !condition() {
             guard Date() < limite else { return XCTFail("Condition jamais atteinte") }

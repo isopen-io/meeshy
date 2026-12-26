@@ -20,11 +20,11 @@ import me.meeshy.core.kernel.deposit.KernelDepositServedSetting
 import me.meeshy.core.kernel.deposit.KernelDepositSetting
 import me.meeshy.core.kernel.deposit.KernelDepositSettingRule
 import me.meeshy.core.kernel.deposit.KernelDepositVault
+import me.meeshy.core.kernel.service.KernelDepositPair
 import me.meeshy.core.kernel.service.KernelDepositServiceProviding
 import me.meeshy.core.kernel.service.KernelSealedRow
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelSessionGrant
-import me.meeshy.core.kernel.service.KernelStatus
 
 /**
  * L'ajout sans code vu d'un coffre OUVERT (#25158) : prouver et épingler la clé de dépôt de chaque dossier, la poser quand
@@ -43,6 +43,7 @@ public class KernelDeposits internal constructor(
     @Volatile
     private var context: Context? = null
     private val provisioning = CopyOnWriteArrayList<Job>()
+    private val converting = CopyOnWriteArrayList<Job>()
 
     /** « Demander le code à chaque ajout » : ce que l'appareil se rappelle ou ce que la passerelle dit, le plus strict. */
     public val requiresCode: Boolean
@@ -61,7 +62,10 @@ public class KernelDeposits internal constructor(
         val scope = opening.vault
         val verdict = opening.verdict
         if (scope == null || verdict == null) {
-            if (opening.requiresCode) pins.update { it.requiringCode() }
+            pins.update { pin ->
+                val kept = if (opening.isIncoherent) pin.withoutKeys() else pin
+                if (opening.requiresCode) kept.requiringCode() else kept
+            }
             return opening.erase()
         }
         val earlier = context?.takeIf { it.startedAt == startedAt && it.vault == scope }?.refused.orEmpty()
@@ -69,7 +73,8 @@ public class KernelDeposits internal constructor(
         vault.publishIfInside(startedAt) {
             pins.update { pin ->
                 val current = if (pin.isOf(scope)) pin.copy(keys = pin.keys - opening.refused) else pin.withoutKeys()
-                (if (verdict.mayPin) current.pinning(scope, opening.proven.mapValues { it.value.publicKey }) else current).copy(setting = verdict.memory)
+                (if (verdict.mayPin) current.pinning(scope, opening.proven.mapValues { it.value.publicKey }) else current)
+                    .copy(setting = KernelDepositSettingRule.settled(pin.setting, opening.judged, verdict.memory))
             }
         }
         opening.proven.values.forEach { it.erase() }
@@ -94,7 +99,7 @@ public class KernelDeposits internal constructor(
         val job = vault.launch {
             for (candidate in candidates) {
                 try {
-                    if (token != null && vault.epoch == startedAt) post(startedAt, candidate, token)
+                    if (token != null && vault.epoch == startedAt && !pins.read().setting.requiresCode) post(startedAt, candidate, token)
                 } finally {
                     candidate.key.erase()
                 }
@@ -107,7 +112,7 @@ public class KernelDeposits internal constructor(
     /** La réponse est la paire que la BASE porte. Celle d'un autre appareil se prouve comme à une ouverture. Un échec attend la prochaine. */
     private suspend fun post(startedAt: Int, candidate: KernelDepositCandidate, token: String) {
         val ours = candidate.pair
-        val stored = attempt { service?.postDepositKey(ours.folder, ours.publicKey, ours.sealedPrivateKey, token) } ?: return
+        val stored = attempt { posted(ours, token) } ?: return
         if (stored.folder != ours.folder) return
         val key = if (stored.publicKey == ours.publicKey && stored.sealedPrivateKey == ours.sealedPrivateKey) {
             candidate.key.copy()
@@ -119,19 +124,25 @@ public class KernelDeposits internal constructor(
             key?.let { vault.ring.addDeposit(startedAt, it) }
             pins.update { pin -> if (key == null) pin.copy(keys = pin.keys - ours.folder) else pin.pinning(key.scope.vault, mapOf(ours.folder to key.publicKey)) }
         }
-        key?.erase()
+        if (key == null) return
+        key.erase()
+        vault.launch {
+            vault.library.keyArrived(ours.folder)
+            vault.kept.keyArrived(ours.folder)
+        }
+    }
+
+    /** Le code exigé depuis l'ouverture se retient aussitôt : rien d'autre ne se pose, et aucun ajout ne se scelle pour rien. */
+    private suspend fun posted(pair: KernelDepositPair, token: String): KernelDepositPair? = try {
+        service?.postDepositKey(pair.folder, pair.publicKey, pair.sealedPrivateKey, token)
+    } catch (_: KernelServiceError.DepositCodeRequired) {
+        pins.update { it.requiringCode() }
+        null
     }
 
     /** Une garde qui se ferme laisse une pose en vol finir, un instant : l'appareil ne redemandera pas le code. Rien n'est en vol en mode code. */
     public suspend fun settled() {
         withTimeoutOrNull(SETTLING_MS) { provisioning.toList().joinAll() }
-    }
-
-    // État relu
-
-    /** Seul un état RELU décide de l'épingle ; aucun événement ne l'efface de lui-même. */
-    internal fun statusRead(status: KernelStatus) {
-        pins.update { it.after(status) }
     }
 
     // Lire
@@ -153,7 +164,8 @@ public class KernelDeposits internal constructor(
 
     /**
      * Change « Demander le code à chaque ajout », coffre ouvert. `false` : rien n'a changé d'ici, et [requiresCode] dit
-     * l'état réel — un autre appareil a pu le changer entre-temps ; on ne réessaie pas seul.
+     * l'état réel — un autre appareil a pu le changer entre-temps ; on ne réessaie pas seul. Sous une passerelle qui renomme le
+     * coffre ([KernelDepositSettingVerdict.mayPin] faux), aucun réglage ne se scelle.
      */
     public suspend fun setRequiresCode(required: Boolean): Boolean = vault.toTheEnd {
         vault.working {
@@ -174,10 +186,10 @@ public class KernelDeposits internal constructor(
     private suspend fun write(required: Boolean): Boolean {
         val remote = service ?: throw KernelServiceError.Unavailable
         val token = vault.session()
-        val known = context?.takeIf { it.startedAt == vault.epoch } ?: throw KernelServiceError.Unavailable
+        val known = context?.takeIf { it.startedAt == vault.epoch && it.mayPin } ?: throw KernelServiceError.Unavailable
         val masterKey = vault.ring.masterKey() ?: throw KernelServiceError.SessionRequired
         return masterKey.use { mk ->
-            val version = maxOf(pins.read().setting.version, vault.state.value.status?.deposit?.settingVersion ?: 0) + 1
+            val version = KernelDepositSettingRule.nextVersion(pins.read().setting, vault.state.value.status?.deposit?.settingVersion ?: 0)
             val setting = KernelDepositSetting(known.vault, version, if (required) KernelDepositMode.CODE_REQUIRED else KernelDepositMode.ALLOWED)
             val seal = withContext(crypto) { setting.seal(mk) }
             try {
@@ -203,8 +215,8 @@ public class KernelDeposits internal constructor(
 
     /**
      * Une passe par ouverture, en arrière-plan : le sceau d'un ajout sans code devient une enveloppe sous la clé du dossier.
-     * Elle retient ses clés AVANT que l'appelant ne les réduise, et s'arrête quand le coffre se ferme. [fromPanel] faux :
-     * la feuille d'ajout, qui en mode code reste le parcours d'avant, à la requête près.
+     * Elle retient ses clés avant que le coffre ne se dise ouvert — la feuille d'ajout les réduit aussitôt —, et s'arrête avec
+     * lui ([closed]). [fromPanel] faux : la feuille d'ajout, qui en mode code reste le parcours d'avant, à la requête près.
      */
     internal fun convertAfterOpening(startedAt: Int, fromPanel: Boolean) {
         val remote = service ?: return
@@ -217,14 +229,16 @@ public class KernelDeposits internal constructor(
             folderKey?.let { folder to KernelDepositConverter(key, it) }
         }.toMap()
         if (folders.isEmpty()) return
-        vault.launch {
-            try {
-                attempt { convertPages(remote, folders, token, startedAt) }
-            } finally {
-                folders.values.forEach { it.erase() }
-            }
+        val job = vault.launch { attempt { convertPages(remote, folders, token, startedAt) } }
+        converting += job
+        job.invokeOnCompletion {
+            folders.values.forEach { it.erase() }
+            converting -= job
         }
     }
+
+    /** Le coffre se ferme : une conversion en vol, qui tient des clés de dossier, s'arrête et les efface. */
+    internal fun closed(): Unit = converting.forEach { it.cancel() }
 
     private suspend fun convertPages(remote: KernelDepositServiceProviding, folders: Map<String, KernelDepositConverter>, token: String, startedAt: Int) {
         var after: String? = null

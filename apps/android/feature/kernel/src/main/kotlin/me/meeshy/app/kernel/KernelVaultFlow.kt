@@ -27,7 +27,7 @@ import me.meeshy.feature.kernel.R
 /** Ce que le parcours du coffre demande à son hôte : les écritures vont au bout sur la portée du coffre. */
 internal class KernelFlowActions(
     val create: suspend (String, KernelCodeKind?) -> KernelCreateOutcome,
-    val unlock: suspend (String) -> KernelUnlockOutcome?,
+    val unlock: suspend (KernelCodeTry) -> KernelUnlockOutcome?,
     val destroy: suspend (String) -> Boolean,
     val createPassword: () -> Unit,
     val pauseElapsed: suspend () -> Unit,
