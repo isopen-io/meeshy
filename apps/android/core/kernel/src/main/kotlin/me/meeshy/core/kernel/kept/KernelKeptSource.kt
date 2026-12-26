@@ -181,12 +181,19 @@ public object KernelKeptComposer {
         val piece = KernelKeptPiece(
             role = KernelKeptPiece.ORIGINAL, offset = 0, size = 0, mimeType = attachment.mimeType.orEmpty(), name = name, language = transcript?.language,
             width = measured(attachment.width), height = measured(attachment.height), durationMs = measured(attachment.duration),
-            alt = filled(attachment.alt)?.let { KernelKeptCaption(it) }, transcript = transcript,
+            alt = alt(attachment), transcript = transcript,
         )
         return Placed(piece, file(attachment.fileUrl, name, attachment.mimeType, source))
     }
 
     private fun measured(value: Int?): Long? = value?.takeIf { it > 0 }?.toLong()
+
+    private fun alt(attachment: ApiMessageAttachment): KernelKeptCaption? {
+        val text = filled(attachment.alt) ?: return null
+        val translations = attachment.altTranslations.orEmpty().toSortedMap()
+            .mapNotNull { (language, served) -> filled(served.text)?.let { KernelKeptTranslation(language, it) } }
+        return KernelKeptCaption(text, attachment.altLanguage, translations.takeIf { it.isNotEmpty() })
+    }
 
     private fun transcript(attachment: ApiMessageAttachment): KernelKeptCaption? {
         val served = attachment.transcription ?: return null

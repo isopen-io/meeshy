@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.kept
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.model.ApiAttachmentTranscription
@@ -24,6 +25,7 @@ import org.junit.Test
 /** #26055 — le message figé par le geste : ce que l'écran montrait, et rien qui n'avait pas le droit de sortir. */
 class KernelKeptComposerTest {
     private val now = 1_800_000_000_000L
+    private val fil = Json { ignoreUnknownKeys = true }
 
     private fun message(
         content: String = "Bonjour",
@@ -105,6 +107,30 @@ class KernelKeptComposerTest {
         assertThat(listOf(piece.name, piece.width, piece.height, piece.alt)).containsExactly("plage.jpg", 40L, null, KernelKeptCaption("La plage")).inOrder()
         assertThat(composed.files.map { it.url to it.mimeType }).containsExactly("https://media.test/p.jpg" to "image/jpeg")
         assertThat(composed.message.place).isEqualTo(KernelKeptPlace(48.8, 2.3))
+    }
+
+    /** La photo telle que la passerelle la sert : sa description garde sa langue et ses traductions, une entrée à moitié écrite s'écarte. */
+    @Test
+    fun `la description d'une piece se garde avec sa langue et ses traductions, et se relit dans la mienne`() {
+        val served = fil.decodeFromString<ApiMessageAttachment>(
+            """{"id":"a1","mimeType":"image/jpeg","fileUrl":"/p.jpg","alt":"La plage","altLanguage":"fr",
+                "altTranslations":{"es":{"text":"La playa","translationModel":"nllb"},"en":{"text":"The beach"},"de":{"text":null},"it":{"text":" "}}}""",
+        )
+
+        val alt = kept(source(message(attachments = listOf(served)))).pieces.single().alt!!
+
+        assertThat(alt).isEqualTo(KernelKeptCaption("La plage", "fr", listOf(KernelKeptTranslation("en", "The beach"), KernelKeptTranslation("es", "La playa"))))
+        assertThat(alt.served(listOf("en"))).isEqualTo("The beach")
+        assertThat(alt.served(listOf("fr", "en"))).isEqualTo("La plage")
+    }
+
+    @Test
+    fun `des traductions de description illisibles ne coutent ni la piece ni sa description`() {
+        val served = fil.decodeFromString<ApiMessageAttachment>(
+            """{"id":"a1","mimeType":"image/jpeg","fileUrl":"/p.jpg","alt":"La plage","altLanguage":7,"altTranslations":"?"}""",
+        )
+
+        assertThat(kept(source(message(attachments = listOf(served)))).pieces.single().alt).isEqualTo(KernelKeptCaption("La plage"))
     }
 
     @Test
