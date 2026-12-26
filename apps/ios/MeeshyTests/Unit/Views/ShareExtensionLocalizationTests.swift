@@ -106,6 +106,15 @@ final class ShareExtensionLocalizationTests: XCTestCase {
         )
     }
 
+    /// In the app, a language published along the way applies at the next launch: until then, the share sheet
+    /// keeps speaking like the rest of the screen, whatever the App Group says.
+    func test_insideTheApp_theShareScreenSpeaksLikeTheRestOfTheApp() {
+        for published in ["fr", "de", nil] {
+            XCTAssertTrue(Bundle.shareWords(for: .main, store: PinnedInterfaceLanguage(published)) === Bundle.main, published ?? "none")
+        }
+        XCTAssertTrue(Bundle.meeshyShare === Bundle.main)
+    }
+
     func test_withoutAPublishedLanguage_theShareScreenFollowsTheDevice() {
         let catalog = Bundle.shareCatalog(
             in: .main,
