@@ -997,5 +997,3 @@ export * from './content-capture.js';
 export * from './shared-translation.js';
 // ===== CE QUE CHAQUE PERSONNE DE LA LISTE DES VUES A FAIT (#9727) =====
 export type { PostViewerEngagement, PostViewerRow } from './publication-viewers.js';
-// Réponses suggérées rédigées sur l'appareil (#22901)
-export * from './suggested-replies.js';
