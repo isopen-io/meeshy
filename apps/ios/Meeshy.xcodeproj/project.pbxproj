@@ -5981,6 +5981,8 @@
 		640925AFF51EBF2CF961F687 /* SuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */; };
 		793A454636FA9CC405C8B52A /* ConversationSuggestionSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */; };
 		AE783E7B51E9DDAC73EB93F2 /* BlurRevealWitnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */; };
+		41A8D8D8714834B39B670FA3 /* BlurRevealWitness.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */; };
+		B57D8E512B498E55F6C4E3E5 /* ConversationSuggestionSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -11960,6 +11962,8 @@
 		2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedReplyEngine.swift; sourceTree = "<group>"; };
 		8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionSourceTests.swift; sourceTree = "<group>"; };
 		856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurRevealWitnessTests.swift; sourceTree = "<group>"; };
+		ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurRevealWitness.swift; sourceTree = "<group>"; };
+		F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionSource.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -19475,6 +19479,7 @@
 				0327327AFEAB2172F21A1564 /* AudioBubbleRouter.swift */,
 				F3A638E4C42824C465E9EDC8 /* AudioStackView.swift */,
 				7A322737CC66B8A37CF946E5 /* BlurRevealMemory.swift */,
+				ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */,
 				9FD0914B4B1F52649FA85359 /* BubbleAccessibilityActions.swift */,
 				C53F0A5069E0FC64C23F67C6 /* BubbleAttachmentView.swift */,
 				A16D49F6EB8943E2809113E5 /* BubbleBackground.swift */,
@@ -19751,6 +19756,7 @@
 			children = (
 				58488CCBCE508DFDFB2179B3 /* FoundationModelsSuggestedReplyEngine.swift */,
 				507B3BD820D42173316F24ED /* SuggestedRepliesCoordinator.swift */,
+				F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */,
 				2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */,
 			);
 			path = SuggestedReplies;
@@ -20427,6 +20433,7 @@
 				D06CBCAB73AB9C61708AB0D7 /* BloodRitualView.swift in Sources */,
 				0C57B6FF49A13AD1C4F7C20D /* BloodRitualViewModel.swift in Sources */,
 				ED6E5FB7A41CAE9CC3E07221 /* BlurRevealMemory.swift in Sources */,
+				41A8D8D8714834B39B670FA3 /* BlurRevealWitness.swift in Sources */,
 				2EC8F4F3D5711399FA6335B2 /* BookmarksView.swift in Sources */,
 				5C91B9F748C5BDEAAAA2271B /* BookmarksViewModel.swift in Sources */,
 				A9FEDCEDA1DEBFE651841E0C /* BorrowedSound.swift in Sources */,
@@ -21663,6 +21670,7 @@
 				6FA86DDC37B3626DCF1E108E /* DeviceTranslationCoordinator.swift in Sources */,
 				640925AFF51EBF2CF961F687 /* SuggestedReplyEngine.swift in Sources */,
 				21517774F4A5248881DF98CA /* SuggestedRepliesCoordinator.swift in Sources */,
+				B57D8E512B498E55F6C4E3E5 /* ConversationSuggestionSource.swift in Sources */,
 				DDF0F7E47ADFA8F1BB16AAD1 /* FoundationModelsSuggestedReplyEngine.swift in Sources */,
 				D4CB409856ACDDED158D654A /* DeviceTranslationEngine.swift in Sources */,
 				06BE18DE8A41BB43A017ACA6 /* DeviceTranslationRequesting.swift in Sources */,
