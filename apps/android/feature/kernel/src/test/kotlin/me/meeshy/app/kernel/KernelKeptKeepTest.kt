@@ -126,6 +126,9 @@ class KernelKeptKeepTest {
 
     private suspend fun KeepParts.ready(): KeepParts = also { withTimeout(5_000) { coordinator.servesKept.first { it } } }
 
+    /** La lecture se dit finie juste APRÈS ce qu'elle annonce. */
+    private suspend fun KeepParts.rests() = until { !coordinator.isPreparing.value }
+
     private suspend fun KeepParts.says(vararg words: String) {
         until { keptAnnouncer.said.size >= words.size }
         assertThat(keptAnnouncer.said).containsExactlyElementsIn(words.toList()).inOrder()
@@ -333,7 +336,7 @@ class KernelKeptKeepTest {
         assertThat(parts.keptAnnouncer.things).containsExactly(KernelKeptThing.MESSAGE)
         assertThat(gateway.committed).hasSize(1)
         assertThat(fetcher.reads.get()).isEqualTo(2)
-        assertThat(parts.coordinator.isPreparing.value).isFalse()
+        parts.rests()
         assertThat(parts.navigator.navigation.value).isNull()
     }
 
@@ -376,6 +379,7 @@ class KernelKeptKeepTest {
         val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
         parts.coordinator.keep(source(message("a.pdf")))
         parts.says("unread:UNREACHABLE")
+        parts.rests()
 
         parts.coordinator.keep(source(message("a.pdf")))
         parts.says("unread:UNREACHABLE", "withdrawn", "kept")
