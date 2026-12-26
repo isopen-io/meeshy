@@ -5979,6 +5979,8 @@
 		DDF0F7E47ADFA8F1BB16AAD1 /* FoundationModelsSuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58488CCBCE508DFDFB2179B3 /* FoundationModelsSuggestedReplyEngine.swift */; };
 		21517774F4A5248881DF98CA /* SuggestedRepliesCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 507B3BD820D42173316F24ED /* SuggestedRepliesCoordinator.swift */; };
 		640925AFF51EBF2CF961F687 /* SuggestedReplyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */; };
+		793A454636FA9CC405C8B52A /* ConversationSuggestionSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */; };
+		AE783E7B51E9DDAC73EB93F2 /* BlurRevealWitnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -11956,6 +11958,8 @@
 		58488CCBCE508DFDFB2179B3 /* FoundationModelsSuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoundationModelsSuggestedReplyEngine.swift; sourceTree = "<group>"; };
 		507B3BD820D42173316F24ED /* SuggestedRepliesCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedRepliesCoordinator.swift; sourceTree = "<group>"; };
 		2C887109BD2EF1E8212DFDAA /* SuggestedReplyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedReplyEngine.swift; sourceTree = "<group>"; };
+		8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionSourceTests.swift; sourceTree = "<group>"; };
+		856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurRevealWitnessTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -19259,6 +19263,7 @@
 				BCD09BB6C36CBE20BC50325F /* AudioBubbleRouterTests.swift */,
 				8C0771CE9C088CB0799FB672 /* AudioStackViewTests.swift */,
 				59AB66D5F7FB8F9190978920 /* BubbleBlurRevealLifecycleTests.swift */,
+				856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */,
 				E688B7F6FC8B82694ABD88B6 /* BubbleCallJournalUnderCardTests.swift */,
 				9819547183AAF4486F2AFA4D /* BubbleCarouselPrefetchPolicyTests.swift */,
 				9E4195609BDD2D89161BD890 /* BubbleContentLinkChoiceTests.swift */,
@@ -19736,6 +19741,7 @@
 			isa = PBXGroup;
 			children = (
 				4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */,
+				8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */,
 			);
 			path = SuggestedReplies;
 			sourceTree = "<group>";
@@ -23706,6 +23712,7 @@
 				1E198610691F9E0EC0BAD1AC /* BringReplyPhotoTests.swift in Sources */,
 				01A23F9AFAF636A7F8A754FA /* BubbleAccessibilityAndHapticTests.swift in Sources */,
 				01D66A1B669459D6A63256A6 /* BubbleBlurRevealLifecycleTests.swift in Sources */,
+				AE783E7B51E9DDAC73EB93F2 /* BlurRevealWitnessTests.swift in Sources */,
 				237BE6065419CD5EA89ACB44 /* BubbleCallJournalUnderCardTests.swift in Sources */,
 				278AB66CDE1B2214B74AA56E /* BubbleCallRecordingTests.swift in Sources */,
 				F197AEBCD04A87B43D3C116B /* BubbleCarouselPrefetchPolicyTests.swift in Sources */,
@@ -24560,6 +24567,7 @@
 				7AB26013F39EDE08BC84522C /* DetailSceneSoundHeaderTests.swift in Sources */,
 				01EEB21A952C1DCD6501F7BB /* DeviceTranslationCoordinatorTests.swift in Sources */,
 				02613D4836EC5D504E277B3D /* SuggestedRepliesCoordinatorTests.swift in Sources */,
+				793A454636FA9CC405C8B52A /* ConversationSuggestionSourceTests.swift in Sources */,
 				4481DFCB7C9EFDD3A23C80FC /* DiffuseVeilGuardTests.swift in Sources */,
 				F15D44680416547BE89BD669 /* DigestBuilderTests.swift in Sources */,
 				5A2620278C922A9455B29852 /* DirectionsLauncherTests.swift in Sources */,
