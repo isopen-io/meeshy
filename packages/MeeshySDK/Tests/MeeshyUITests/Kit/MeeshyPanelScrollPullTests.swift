@@ -66,6 +66,16 @@ final class MeeshyPanelScrollPullTests: XCTestCase {
         XCTAssertTrue(placed.zone.pageScrolls(under: map).isEmpty, "une carte garde ses gestes")
     }
 
+    /// Une ligne à actions se glisse avant de changer d'onglet : son geste passe devant celui des pages.
+    func test_rowSwipe_goesBeforeThePages() {
+        let list = UIScrollView(), pages = UIScrollView(), swipe = UIPanGestureRecognizer()
+        list.addGestureRecognizer(swipe)
+        XCTAssertEqual(MeeshyPanelRowSwipe.swipes(of: list), [swipe], "le défilement de la liste n'en est pas un")
+        XCTAssertEqual(MeeshyPanelRowSwipe.pairs(in: [list, pages]).map(\.row), [swipe])
+        XCTAssertEqual(MeeshyPanelRowSwipe.pairs(in: [list, pages]).map(\.pages), [pages.panGestureRecognizer])
+        XCTAssertTrue(MeeshyPanelRowSwipe.pairs(in: [pages]).isEmpty, "une page sans liste garde ses gestes")
+    }
+
     func test_withoutAPanelToPull_everythingScrolls() {
         let alone = page(grows: true, shrinks: true)
         alone.zone.pull = nil

@@ -4,6 +4,7 @@ import { KERNEL_DEPOSITS_CAPABILITY_HEADER } from '@meeshy/shared/types/kernel-d
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { processKernelOpaqueServer, type KernelOpaqueServer } from '../../services/kernel/KernelOpaqueServer';
 import { KERNEL_MAX_PART_BYTES, KernelVaultService, type KernelSideEffects } from '../../services/kernel/KernelVaultService';
+import { kernelDepositGate } from '../../services/kernel/kernel-deposit-gate';
 import { processKernelEffects } from '../../services/kernel/kernel-effects';
 import { KernelServiceError, kernelRetryLater, type KernelError } from '../../services/kernel/kernel-errors';
 import { isWriteConflict } from '../../services/kernel/kernel-writes';
@@ -30,9 +31,9 @@ export function kernelRuntime(fastify: FastifyInstance, options: KernelRoutesOpt
   const opaque = options.opaque === undefined ? processKernelOpaqueServer() : options.opaque;
   const store = options.store ?? processMediaObjectStores().store;
   const effects = options.effects ?? processKernelEffects(fastify, store);
-  const { destroyAt, now, depositsEnabled } = options;
-  const service = opaque ? new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt, now, depositsEnabled }) : null;
-  return { store, effects, service };
+  if (!opaque) return { store, effects, service: null, depositsEnabled: () => false };
+  const { destroyAt, now, depositsEnabled = kernelDepositGate(fastify.prisma).enabled } = options;
+  return { store, effects, service: new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt, now, depositsEnabled }), depositsEnabled };
 }
 
 /** Les parts chiffrées arrivent en octets bruts, 8 Mio au plus chacune. */

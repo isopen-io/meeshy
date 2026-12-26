@@ -62,6 +62,8 @@ nonisolated struct CardTapGate: Equatable {
 struct CardFrankTap: ViewModifier {
     let onOpen: () -> Void
     var isEnabled: Bool = true
+    /// Ce que fait l'appui tenu. La porte le prend : un `onLongPressGesture` posé derrière elle n'arrive jamais.
+    var onHold: (() -> Void)?
     @State private var gate = CardTapGate()
     /// La carte qui s'enfonce autour (`ElasticPress`) ouvre APRÈS son rebond (#25176) ; sans elle, aussitôt.
     @Environment(\.cardBounce) private var bounce
@@ -71,6 +73,7 @@ struct CardFrankTap: ViewModifier {
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: CardTapGate.holdDuration).onEnded { _ in
                     gate.held(at: Date())
+                    onHold?()
                 },
                 including: isEnabled ? .all : .subviews
             )
@@ -89,20 +92,23 @@ struct CardFrankTap: ViewModifier {
 
 /// **Le point d'entrée** : `.modifier(OpensCard { … })` — la vue répond au toucher comme la carte d'une publication :
 /// elle s'enfonce, rebondit, puis ouvre (#25176). Le toucher vit DANS la carte qui s'enfonce, pour lire son rebond.
+/// `onHold` : ce que fait l'appui tenu, quand la carte en fait quelque chose.
 /// `isEnabled` faux ⇒ ni enfoncement ni ouverture, l'identité de la vue restant la même. Un modificateur nommé
 /// plutôt qu'une extension de `View`, déjà hors budget de cohésion.
 struct OpensCard: ViewModifier {
     let isEnabled: Bool
+    let onHold: (() -> Void)?
     let onOpen: () -> Void
 
-    init(isEnabled: Bool = true, onOpen: @escaping () -> Void) {
+    init(isEnabled: Bool = true, onHold: (() -> Void)? = nil, onOpen: @escaping () -> Void) {
         self.isEnabled = isEnabled
+        self.onHold = onHold
         self.onOpen = onOpen
     }
 
     func body(content: Content) -> some View {
         content
-            .modifier(CardFrankTap(onOpen: onOpen, isEnabled: isEnabled))
+            .modifier(CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold))
             .modifier(ElasticPress(isEnabled: isEnabled))
     }
 }

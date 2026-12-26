@@ -52,8 +52,11 @@ struct KernelSettingsView: View {
             } header: {
                 Text(String(localized: "kernel.settings.ownCodes", defaultValue: "Code propre par catégorie"))
             } footer: {
-                Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
-                if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                // Un pied de section ne pose que sa première vue.
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                    Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
+                    if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                }
             }
             Section {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
