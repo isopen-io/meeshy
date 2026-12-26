@@ -16,7 +16,7 @@ import me.meeshy.sdk.testutil.stringList
 import me.meeshy.sdk.testutil.stringOrNull
 
 /**
- * Le dépouillement des vecteurs `packages/shared/fixtures/suggested-replies/{situation,plan,context,output}.vectors.json`, forme
+ * Le dépouillement des vecteurs `packages/shared/fixtures/suggested-replies/{situation,plan,context,output,prompt}.vectors.json`, forme
  * `{ "_doc", "cases": [{ "_label", "input", "expected" }] }`. Un champ absent prend le défaut du type TS
  * (`kind` texte, `nature` ordinaire, booléens faux, textes, langues, échéances et durées nuls, témoin vide).
  */

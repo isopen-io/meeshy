@@ -12,7 +12,7 @@ import me.meeshy.sdk.testutil.stringOrNull
 import org.junit.Test
 
 /**
- * Les quatre lois des réponses suggérées (#22901–#22904) rejouées sur les vecteurs ÉCRITS À LA MAIN que vitest
+ * Les quatre lois des réponses suggérées (#22901–#22904) et leur prompt (#22906) rejoués sur les vecteurs ÉCRITS À LA MAIN que vitest
  * (`packages/shared/utils/__tests__/suggested-replies.test.ts`) et MeeshySDK rejouent aussi. Un écart d'un caractère
  * ferait reconnaître une situation, admettre un contenu protégé ou garder une puce sur une plateforme et pas sur une autre.
  */
@@ -22,13 +22,15 @@ class SuggestedReplyVectorParityTest {
     private val plan = SuggestedReplyVectors.cases("plan")
     private val context = SuggestedReplyVectors.cases("context")
     private val output = SuggestedReplyVectors.cases("output")
+    private val prompt = SuggestedReplyVectors.cases("prompt")
 
     @Test
-    fun `the four shared files are read, and an empty loop cannot pass`() {
+    fun `the five shared files are read, and an empty loop cannot pass`() {
         assertThat(situation.size).isAtLeast(90)
         assertThat(plan.size).isAtLeast(30)
         assertThat(context.size).isAtLeast(19)
-        assertThat(output.size).isAtLeast(21)
+        assertThat(output.size).isAtLeast(24)
+        assertThat(prompt.size).isAtLeast(8)
     }
 
     @Test
@@ -118,6 +120,19 @@ class SuggestedReplyVectorParityTest {
                 else -> error("${case.label} : attendu illisible")
             }
             assertWithMessage(case.label).that(observed?.map(::readable)).isEqualTo(expected?.map(::readable))
+        }
+    }
+
+    @Test
+    fun `every prompt vector fills the templates in one literal pass, as TypeScript does`() {
+        prompt.forEach { case ->
+            val replyLanguage = case.input.stringOrNull("replyLanguage") ?: error("${case.label} : langue absente")
+            val expected = case.expected?.jsonObject ?: error("${case.label} : attendu absent")
+            assertWithMessage("${case.label} : instructions").that(SuggestedReplyPrompt.instructions(replyLanguage))
+                .isEqualTo(expected.stringOrNull("instructions"))
+            assertWithMessage("${case.label} : prompt")
+                .that(SuggestedReplyPrompt.prompt(SuggestedReplyVectors.context(case.input), replyLanguage))
+                .isEqualTo(expected.stringOrNull("prompt"))
         }
     }
 
