@@ -6,6 +6,7 @@ import { env } from './env';
 import { createLlmProvider } from './llm/llm-factory';
 import { describeLlmStartup } from './llm/llm-startup-log';
 import { LlmRouter } from './llm/llm-router';
+import { resolvePrimaryLlm } from './llm/primary-llm';
 import { LlmBudgetGate, resolveDailyBudgetUsd, resolveMaxConcurrentCalls } from './llm/budgeted-llm';
 import type { LlmProvider } from './llm/types';
 import { ZmqAgentPublisher } from './zmq/zmq-publisher';
@@ -14,6 +15,7 @@ import { MongoPersistence } from './memory/mongo-persistence';
 import { RedisDeliveryQueue } from './delivery/redis-delivery-queue';
 import { ConfigCache } from './config/config-cache';
 import { DailyBudgetManager } from './scheduler/daily-budget';
+import { assistantRoutes, type AssistantLlm } from './routes/assistant';
 import { configRoutes } from './routes/config';
 import { deliveryRoutes } from './routes/delivery';
 import { readingRoutes } from './routes/reading';
@@ -49,6 +51,9 @@ server.get('/health', { logLevel: 'warn' }, async () => ({
   provider: env.LLM_PROVIDER,
 }));
 
+// #24284 — l'assistant privé n'emploie que le fournisseur PRINCIPAL, sans secours.
+let assistantLlm: AssistantLlm | null = null;
+
 async function buildLlmFromConfig(): Promise<LlmProvider> {
   // Precedence: AgentLlmConfig (admin LLM tab) > AgentGlobalConfig.defaultProvider/Model
   // (Global tab) > env vars. API keys always come from env: the agent never
@@ -59,26 +64,23 @@ async function buildLlmFromConfig(): Promise<LlmProvider> {
     prisma.agentGlobalConfig.findFirst({ orderBy: { updatedAt: 'desc' } }).catch(() => null),
   ]);
 
-  const primaryProvider = (llmConfig?.provider as 'openai' | 'anthropic' | null)
-    ?? (globalConfig?.defaultProvider as 'openai' | 'anthropic' | null)
-    ?? env.LLM_PROVIDER;
-  const primaryModel = llmConfig?.model
-    ?? globalConfig?.defaultModel
-    ?? (primaryProvider === 'openai' ? env.OPENAI_MODEL : env.ANTHROPIC_MODEL);
-  const primaryKey = primaryProvider === 'openai' ? env.OPENAI_API_KEY : env.ANTHROPIC_API_KEY;
+  const chosen = resolvePrimaryLlm({ llmConfig, globalConfig, env });
+  const { provider: primaryProvider, model: primaryModel } = chosen;
 
-  if (!primaryKey) {
+  if (!chosen.apiKey) {
+    assistantLlm = null;
     throw new Error(`Missing API key for LLM provider "${primaryProvider}". Set ${primaryProvider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'} env var.`);
   }
 
   const primary = createLlmProvider({
     provider: primaryProvider,
-    apiKey: primaryKey,
+    apiKey: chosen.apiKey,
     model: primaryModel,
     baseUrl: llmConfig?.baseUrl ?? undefined,
     temperature: llmConfig?.temperature ?? undefined,
     maxTokens: llmConfig?.maxTokens ?? undefined,
   }, budgetGate.wrap);
+  assistantLlm = { provider: primaryProvider, model: primaryModel, llm: primary };
 
   const fallbackProviderName = (llmConfig?.fallbackProvider as 'openai' | 'anthropic' | null)
     ?? (globalConfig?.fallbackProvider as 'openai' | 'anthropic' | null)
@@ -158,6 +160,8 @@ async function start() {
   // #10234 — proposition de saison (l'IA propose, un humain valide). Ne reçoit que le LLM :
   // ni base, ni file, ni horloge — la route rend un brouillon validé par la loi partagée.
   server.register((instance) => seasonProposalRoutes(instance, llm, { internalToken: env.AGENT_INTERNAL_TOKEN }));
+
+  server.register((instance) => assistantRoutes(instance, () => assistantLlm));
 
   server.get('/debug/scanner-status', async () => {
     const budgetUsd = resolveDailyBudgetUsd(await globalConfigForBudget().catch(() => null));

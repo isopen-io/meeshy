@@ -1,6 +1,6 @@
-import type { LlmProvider, LlmChatParams, LlmChatResponse, LlmCitation, LlmProviderConfig, LlmTool } from '../types';
+import Anthropic from '@anthropic-ai/sdk';
+import { LlmRefusalError, type LlmProvider, type LlmChatParams, type LlmChatResponse, type LlmCitation, type LlmProviderConfig, type LlmTool } from '../types';
 
-const ANTHROPIC_SDK_MODULE = '@anthropic-ai/sdk';
 const WEB_SEARCH_TOOL_TYPE = 'web_search_20250305';
 const WEB_SEARCH_MAX_USES: Record<NonNullable<LlmTool['search_context_size']>, number> = {
   low: 2,
@@ -8,32 +8,15 @@ const WEB_SEARCH_MAX_USES: Record<NonNullable<LlmTool['search_context_size']>, n
   high: 10,
 };
 
-type ContentBlock = Record<string, unknown> & { type?: unknown; text?: unknown; citations?: unknown };
+/** Le raisonnement compte dans `max_tokens` : sans cette place, une réponse courte s'arrête avant son premier mot. */
+const THINKING_HEADROOM_TOKENS = 2048;
 
-type AnthropicMessage = {
-  content?: ContentBlock[];
-  model?: string;
-  stop_reason?: string;
-  usage?: { input_tokens?: number; output_tokens?: number };
-};
+type ContentBlock = { readonly type: string; readonly text?: unknown; readonly citations?: unknown };
 
-type AnthropicClient = {
-  messages: { create(request: Record<string, unknown>): Promise<AnthropicMessage> };
-};
+/** `effort` n'existe qu'à partir de Claude 4.6 (Haiku : 5.5) ; il est refusé en 400 avant. */
+const supportsEffort = (model: string): boolean => /^claude-(?:(?:opus|sonnet)-4-[6-9](?!\d)|(?:[a-z]+)-[5-9](?!\d))/.test(model);
 
-type AnthropicConstructor = new (options: { apiKey: string }) => AnthropicClient;
-
-function loadSdk(): AnthropicConstructor {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require(ANTHROPIC_SDK_MODULE);
-    return (mod.default ?? mod.Anthropic ?? mod) as AnthropicConstructor;
-  } catch {
-    throw new Error('Anthropic SDK not installed. Run: pnpm add @anthropic-ai/sdk');
-  }
-}
-
-function webSearchTools(tools: readonly LlmTool[] | undefined): Array<Record<string, unknown>> | undefined {
+function webSearchTools(tools: readonly LlmTool[] | undefined): Anthropic.WebSearchTool20250305[] | undefined {
   const search = tools?.find((tool) => tool.type === 'web_search_preview');
   if (!search) return undefined;
   return [
@@ -88,7 +71,6 @@ export function createAnthropicProvider(config: LlmProviderConfig): LlmProvider 
     name: 'anthropic',
 
     async chat(params: LlmChatParams): Promise<LlmChatResponse> {
-      const Anthropic = loadSdk();
       const client = new Anthropic({ apiKey: config.apiKey });
       const startTime = Date.now();
 
@@ -101,25 +83,31 @@ export function createAnthropicProvider(config: LlmProviderConfig): LlmProvider 
 
       const tools = webSearchTools(params.tools);
 
+      const maxTokens = params.maxTokens ?? config.maxTokens ?? 1024;
+      const effort = supportsEffort(config.model);
+
       const response = await client.messages.create({
         model: config.model,
-        max_tokens: params.maxTokens ?? config.maxTokens ?? 1024,
-        temperature: params.temperature ?? config.temperature ?? 0.7,
-        system: params.systemPrompt,
+        max_tokens: effort ? maxTokens + THINKING_HEADROOM_TOKENS : maxTokens,
         messages,
+        ...(params.systemPrompt ? { system: params.systemPrompt } : {}),
+        ...(effort ? { output_config: { effort: 'low' as const } } : {}),
         ...(tools ? { tools } : {}),
       });
 
+      if (response.stop_reason === 'refusal') throw new LlmRefusalError();
       if (response.stop_reason === 'pause_turn') {
         throw new Error('Anthropic web search paused (pause_turn): no final answer to serve');
       }
 
-      const content = response.content ?? [];
-      const blocks = tools ? answerBlocks(content) : content.filter((block) => block.type === 'text').slice(0, 1);
+      const content: readonly ContentBlock[] = response.content ?? [];
+      const blocks = tools ? answerBlocks(content) : content.filter((block) => block.type === 'text');
+      const text = answerText(blocks);
+      if (!text) throw new Error(`Anthropic returned no text (stop_reason: ${response.stop_reason ?? 'unknown'})`);
       const citations = tools ? extractCitations(blocks) : [];
 
       return {
-        content: tools ? answerText(blocks) : typeof blocks[0]?.text === 'string' ? blocks[0].text : '',
+        content: text,
         usage: {
           inputTokens: response.usage?.input_tokens ?? 0,
           outputTokens: response.usage?.output_tokens ?? 0,

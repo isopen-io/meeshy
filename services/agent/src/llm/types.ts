@@ -45,3 +45,11 @@ export type LlmProviderConfig = {
   maxTokens?: number;
   temperature?: number;
 };
+
+/** Le modèle a décliné la demande (`stop_reason: 'refusal'`) : ni une panne, ni une réponse. */
+export class LlmRefusalError extends Error {
+  constructor(detail?: string) {
+    super(detail ? `The model declined the request (${detail})` : 'The model declined the request');
+    this.name = 'LlmRefusalError';
+  }
+}

@@ -53,7 +53,7 @@ describe('loadEnv', () => {
 });
 
 describe('modèle Anthropic de secours par défaut', () => {
-  const SERVED_MODEL = 'claude-sonnet-5-5';
+  const SERVED_MODEL = 'claude-haiku-5-5';
 
   it("vise un modèle servi quand ANTHROPIC_MODEL n'est pas fourni", () => {
     const result = loadEnv({ ...baseEnv(), ANTHROPIC_API_KEY: 'sk-ant-test' } as NodeJS.ProcessEnv);

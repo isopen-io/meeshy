@@ -31,4 +31,9 @@ describe("le point d'entrée ne câble plus l'imitation", () => {
   ])('%s est absent', (wiring) => {
     expect(source).not.toContain(wiring);
   });
+
+  it('l’assistant privé reçoit le fournisseur principal seul, jamais la chaîne de secours', () => {
+    expect(source).toContain('assistantRoutes(instance, () => assistantLlm)');
+    expect(source).toMatch(/assistantLlm = \{[^}]*\bllm: primary \}/);
+  });
 });
