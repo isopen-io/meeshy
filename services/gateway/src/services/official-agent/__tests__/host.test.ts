@@ -3,7 +3,7 @@ import { askOfficialAssistant, engagementBetweenPeople, setOfficialAgentHost, ty
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-const hostWith = (over: Partial<OfficialAgentHost> = {}, answer = jest.fn(async () => undefined)) => {
+const hostWith = (over: Partial<OfficialAgentHost> = {}, answer = jest.fn<OfficialAgentHost['assistant']['answer']>(async () => undefined)) => {
   setOfficialAgentHost({
     assistant: { answer, welcome: async () => undefined },
     availability: async () => ({ state: 'ready', provider: 'anthropic' }),

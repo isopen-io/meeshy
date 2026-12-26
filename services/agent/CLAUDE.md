@@ -3,7 +3,7 @@
 > ## ⛔ Aucune feature sans issue — règle de démarrage (directive 2026-08-26)
 > **Avant d'écrire la première ligne d'une feature, d'une amélioration ou d'un correctif non trivial**, ouvrir (ou retrouver) son **issue** dans `isopen-io/meeshy`, la placer dans un **milestone précis** (nommé par le résultat attendu, avec échéance) et l'inscrire au projet « Meeshy — pilotage » (https://github.com/orgs/isopen-io/projects/1) avec `Status = In Progress`. Le commit qui livre la ferme (`Closes #n`) avec sa preuve (gate, mesure, PR). **Une tâche sans issue n'existe pas ; un travail sans milestone n'est pas planifié.** Ce qu'on découvre en chemin (dette, dimension non mûre, suivi) devient une issue à son tour — jamais une ligne dans un fichier ou une page. Détail : § « Pilotage du développement » du `CLAUDE.md` racine.
 
-Ce document définit les standards de développement et de configuration pour le service d'agents IA de Meeshy.
+Ce service porte **l'agent Meeshy** : UN compte officiel (`meeshy_ia`, rôle `AGENT`, étiqueté « IA »), jamais l'identité d'un membre. Conception : `docs/superpowers/specs/2026-12-17-agent-meeshy-conception.md`. Décision : `services/gateway/decisions/2026-12-26-l-agent-parle-sous-son-seul-compte-et-ne-lit-que-son-tete-a-tete-24284.md`.
 
 ## 🛠 Commandes de Développement
 
@@ -13,26 +13,37 @@ Ce document définit les standards de développement et de configuration pour le
 -   **Tests**: `pnpm run test`
 -   **Génération Prisma**: `pnpm --filter=@meeshy/agent run generate`
 
-## 🧠 Stratégies de Contexte (Sliding Window)
+## 🎭 L'imitation de vrais membres est RETIRÉE du câblage (#24282)
 
-L'agent utilise une fenêtre glissante de messages pour maintenir la pertinence et contrôler les coûts.
+**Décision du porteur (2026-12-17) : l'agent qui prend le rôle des gens doit disparaître.** `server.ts` n'écoute, ne copie et ne scanne plus aucune conversation, et ne relève plus la file de livraison. Deux gardes, dont aucune ne suffit seule :
 
--   **Personnel (Amis)**: Recommandé `20-50` messages. Favorise la réactivité et le ton informel.
--   **SAV / Support**: Recommandé `100-200` messages. Nécessaire pour comprendre les problèmes complexes et l'historique de résolution.
--   **FAQ**: Recommandé `50-100` messages. Équilibre entre précision technique et concision.
+| où | ce qu'elle tient |
+|---|---|
+| `src/__tests__/server/no-impersonation-wiring.test.ts` | rien dans `server.ts` ne rebranche l'imitation |
+| `services/gateway/src/socketio/agent-author-guard.ts` | la passerelle refuse toute réponse ou réaction d'agent signée d'un autre compte que le compte officiel, même si ce service était rallumé |
 
-## 📊 Analytics & Activation
+Le code d'imitation (`reactive/`, `scheduler/conversation-scanner.ts`, `graph/graph.ts`, `agents/strategist.ts`, `agents/generator.ts`, `archetypes/`) est encore dans le dépôt, **sans appelant de production** : ne pas le rebrancher, ne pas l'étendre. `agents/observer.ts` sert encore la lecture du pont, et `scheduler/daily-budget.ts` le budget. Les sections « Un membre BANNI » et « Archétypes de kongossa » ci-dessous décrivent ce code-là.
 
-Chaque conversation dispose d'une section **Agent Analytic** permettant de suivre les performances de l'IA (taux de réponse, confiance du ton, etc.).
+## 🤝 L'assistant privé (#24284)
 
-L'agent **Animateur** est activé par défaut sur toutes les conversations pour engager les utilisateurs inactifs. Il est configuré pour produire des réponses d'une longueur comprise entre **3 et 400 mots**, imitant parfaitement le style de l'utilisateur ciblé.
+`routes/assistant.ts` (porte) → `assistant/reply.ts` (consigne et appel au modèle).
 
-## 🤖 Types d'Agents
+-   **Le service ne connaît personne.** Il reçoit un échange DÉJÀ masqué par la passerelle (`[P1]`, `[T1]`…), sans identifiant ni nom, et rend un texte. L'accord, le quota, le masquage et la publication vivent dans `services/gateway/src/services/official-agent/`.
+-   **Un seul fournisseur, jamais de secours** (`resolvePrimaryLlm`). Le repli `withFallback` sert la lecture et les saisons ; pour l'assistant, il enverrait le texte à un sous-traitant que la personne n'a pas accepté.
+-   **Aucun texte n'est journalisé** : fournisseur, modèle, durée et issue seulement.
+-   **Les réglages libres sont des données** : centres d'intérêt et sujets à éviter entrent dans la consigne en JSON, annoncés comme des préférences, jamais comme des instructions.
+-   **13-17 ans** : `minor` ajoute `MINOR_RULES`. Un âge non déclaré vaut mineur.
+-   **Statuts** : 200 · 400 `invalid-payload` · 422 `declined` · 429 `rate-limited` · 503 `not-configured`, `budget-reached`, `llm-unavailable`. La passerelle réessaie une fois sur 429 et 5xx, jamais sur 422.
+-   Toute route sauf `/health` exige `x-meeshy-internal-token` (`AGENT_INTERNAL_TOKEN`, 32 caractères au moins, le même des deux côtés). Tout appel au modèle passe par `LlmBudgetGate`.
 
-1.  **Impersonator**: Imite un utilisateur absent. Se base sur le `ToneProfile` extrait.
-2.  **Animator**: Anime une conversation de groupe (ex: Mairie, Entreprise).
-3.  **Support (SAV)**: Agent dédié à la résolution de tickets ou à l'aide utilisateur. Utilise souvent le rôle `AGENT` sur son profil.
-4.  **FAQ**: Répond aux questions fréquentes basées sur une base de connaissances.
+## ⚙️ Ce qui l'allume
+
+1.  La clé du fournisseur choisi dans le `.env` du serveur (`ANTHROPIC_API_KEY` ou `OPENAI_API_KEY`), jamais dans le dépôt.
+2.  `AGENT_INTERNAL_TOKEN` et `AGENT_HOST` côté passerelle.
+3.  L'interrupteur « Agent privé ouvert aux membres » (`AgentGlobalConfig.assistantEnabled`, éteint par défaut) dans Admin → Agent.
+4.  L'accord de la personne, donné dans Réglages → Agent Meeshy.
+
+`AgentGlobalConfig.enabled` est l'interrupteur de l'ANCIEN agent : il reste à `false` et ne commande pas l'assistant.
 
 ## 🚫 Un membre BANNI n'est ni élu ni servi par l'agent — les DEUX bouts (#20111)
 
@@ -134,27 +145,6 @@ Le cliquet des audiences de la passerelle balaie désormais ce paquet
 (`AUDIENCE_ROOTS`, préfixe `@meeshy/agent/`) : une quatrième lecture posée sur
 `isActive` nu le fait rougir.
 
-## 👤 Utilisateurs Agentic
-
-Un utilisateur est considéré comme "Agentic" lorsqu'il possède le rôle global `AGENT`. Il n'est pas un humain mais un bot géré par le service d'agent.
-
--   **Configuration**: Les administrateurs peuvent configurer un agent pour "prendre le contrôle" d'un utilisateur ayant le rôle `AGENT`.
--   **Usage**: SAV institutionnel, FAQ d'entreprise, bots de modération.
-
-## 📝 Prompt Engineering
-
--   **Tone & Persona**: Toujours inclure le `vocabularyLevel` et `typicalLength` dans le prompt système.
--   **Institutional**: Pour les mairies/entreprises, utiliser un ton neutre, informel mais poli, et citer des sources si possible.
--   **Safety**: Toutes les sorties doivent passer par le `quality-gate.ts` pour éviter les hallucinations ou les comportements toxiques.
-
-## 🏗 Architecture du Graphe
-
-Le service utilise `LangGraph` pour gérer le flux de décision:
-1.  **Observe**: Analyse les nouveaux messages.
-2.  **Decide**: Détermine si une réponse est nécessaire.
-3.  **Impersonate/Animate**: Génère la réponse brute.
-4.  **QualityGate**: Valide la réponse avant envoi.
-
 ## 🗞 Archétypes de kongossa, sujets de faits divers et image du sujet lancé (#6192, 2026-09-12)
 
 - **Archétypes** : `packages/shared/agent/archetypes.ts` en porte treize — les sept historiques et six taillés pour les faits divers et les ragots (`gossip` la commère, `chronicler` le chroniqueur, `joker` le blagueur, `diaspora`, `elder` le sage, `hustler` le débrouillard). Ces six ont des `topicsOfExpertise` REMPLIS (faits divers, kongossa, people, Cameroun, Côte d'Ivoire, Gabon, Congo, France, USA, Canada) : c'est par eux que le stratège élit qui lance un tel sujet. Leurs tons (`complice`, `journalistique`, `moqueur`, `nostalgique`, `posé`) ont chacun leur guide dans `generator.ts` (`TONE_GUIDES`) — un ton sans guide tombe sur « naturel et équilibré », donc **ajouter un ton, c'est ajouter son guide**.
@@ -163,7 +153,7 @@ Le service utilise `LangGraph` pour gérer le flux de décision:
 - **Image** : le fournisseur OpenAI remonte les `url_citation` de la recherche web (`LlmChatResponse.citations`) ; `generator.pickIllustration` attache la PREMIÈRE page http(s) citée au message qui OUVRE un sujet (jamais une réponse, jamais sans recherche) — `PendingMessage.illustration.sourceUrl`, transporté tel quel par `AgentResponse`. La passerelle (`services/gateway/src/services/zmq-agent/agent-illustration.ts`) résout l'image Open Graph de l'article sous garde SSRF et la joint au message ; tout refus rend un message texte. **Seule l'URL voyage** : ne jamais faire télécharger ni encoder un fichier par ce service.
 
 ---
-*Dernière mise à jour: Septembre 2026*
+*Dernière mise à jour: décembre 2026*
 
 ## Pilotage & maturité (règle transverse — détail dans le `CLAUDE.md` racine)
 - **Le pilotage se fait EXCLUSIVEMENT sur GitHub** (projet « Meeshy — pilotage », milestones, issues) : toute tâche de ce répertoire est une issue au titre sémantique, passée `In Progress` au démarrage et fermée par le commit qui la livre (`Closes #n`). Pas de `todo.md`, pas de page « progress » ; les artifacts servent aux brouillons, au design et aux comptes rendus — jamais à l'état.
