@@ -88,10 +88,12 @@
     <string name="kernel_item_unreadableDeposit">Unreadable addition</string>
     <string name="kernel_journal_codeChanged">Code changed</string>
     <string name="kernel_journal_created">Kernel created</string>
+    <string name="kernel_journal_depositSettingChanged">Add setting changed</string>
     <string name="kernel_journal_erased">Kernel erased</string>
     <string name="kernel_journal_erasedByOwner">Kernel erased at your request</string>
     <string name="kernel_journal_erasureBlocked">Erasure refused</string>
     <string name="kernel_journal_folderCodeChanged">Folder code changed</string>
+    <string name="kernel_journal_interruptedNotice">Notice sent: interrupted openings</string>
     <string name="kernel_journal_loading">Loading…</string>
     <string name="kernel_journal_openFailed">Wrong code</string>
     <string name="kernel_journal_opened">Opened</string>

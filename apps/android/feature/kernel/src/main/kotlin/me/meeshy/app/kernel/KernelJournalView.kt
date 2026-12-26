@@ -166,6 +166,7 @@ private fun journalSymbol(event: KernelJournalEvent?, outcome: KernelJournalOutc
         KernelJournalEvent.PAUSED -> MeeshyIcons.Pause
         KernelJournalEvent.ERASED, KernelJournalEvent.ERASED_BY_OWNER -> MeeshyIcons.DeleteFilled
         KernelJournalEvent.OPEN_INTERRUPTED -> MeeshyIcons.Hourglass
+        KernelJournalEvent.INTERRUPTED_NOTICE -> MeeshyIcons.MailFilled
         else -> MeeshyIcons.Record
     }
 }
@@ -175,10 +176,12 @@ private fun journalTitle(event: KernelJournalEvent): Int = when (event) {
     KernelJournalEvent.OPENED -> R.string.kernel_journal_opened
     KernelJournalEvent.OPEN_FAILED -> R.string.kernel_journal_openFailed
     KernelJournalEvent.OPEN_INTERRUPTED -> R.string.kernel_attempt_interrupted
+    KernelJournalEvent.INTERRUPTED_NOTICE -> R.string.kernel_journal_interruptedNotice
     KernelJournalEvent.PAUSED -> R.string.kernel_journal_paused
     KernelJournalEvent.CREATED -> R.string.kernel_journal_created
     KernelJournalEvent.CODE_CHANGED -> R.string.kernel_journal_codeChanged
     KernelJournalEvent.FOLDER_CODE_CHANGED -> R.string.kernel_journal_folderCodeChanged
+    KernelJournalEvent.DEPOSIT_SETTING_CHANGED -> R.string.kernel_journal_depositSettingChanged
     KernelJournalEvent.ERASED -> R.string.kernel_journal_erased
     KernelJournalEvent.ERASED_BY_OWNER -> R.string.kernel_journal_erasedByOwner
     KernelJournalEvent.ERASURE_BLOCKED -> R.string.kernel_journal_erasureBlocked

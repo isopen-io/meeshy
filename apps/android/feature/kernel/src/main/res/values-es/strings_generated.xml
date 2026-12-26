@@ -88,10 +88,12 @@
     <string name="kernel_item_unreadableDeposit">Adición ilegible</string>
     <string name="kernel_journal_codeChanged">Cambio de código</string>
     <string name="kernel_journal_created">Creación del Kernel</string>
+    <string name="kernel_journal_depositSettingChanged">Cambio del ajuste de adición</string>
     <string name="kernel_journal_erased">Kernel borrado</string>
     <string name="kernel_journal_erasedByOwner">Kernel borrado a petición tuya</string>
     <string name="kernel_journal_erasureBlocked">Borrado rechazado</string>
     <string name="kernel_journal_folderCodeChanged">Cambio del código de una carpeta</string>
+    <string name="kernel_journal_interruptedNotice">Aviso enviado: aperturas interrumpidas</string>
     <string name="kernel_journal_loading">Cargando…</string>
     <string name="kernel_journal_openFailed">Código incorrecto</string>
     <string name="kernel_journal_opened">Apertura</string>

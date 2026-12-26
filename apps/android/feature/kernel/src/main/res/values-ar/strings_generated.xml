@@ -88,10 +88,12 @@
     <string name="kernel_item_unreadableDeposit">إضافة غير مقروءة</string>
     <string name="kernel_journal_codeChanged">تغيير الرمز</string>
     <string name="kernel_journal_created">إنشاء الـ Kernel</string>
+    <string name="kernel_journal_depositSettingChanged">تغيير إعداد الإضافة</string>
     <string name="kernel_journal_erased">تم محو الـ Kernel</string>
     <string name="kernel_journal_erasedByOwner">تم محو الـ Kernel بطلب منك</string>
     <string name="kernel_journal_erasureBlocked">تم رفض المحو</string>
     <string name="kernel_journal_folderCodeChanged">تغيير رمز أحد المجلدات</string>
+    <string name="kernel_journal_interruptedNotice">أُرسل تنبيه: محاولات فتح متقطعة</string>
     <string name="kernel_journal_loading">جارٍ التحميل…</string>
     <string name="kernel_journal_openFailed">رمز غير صحيح</string>
     <string name="kernel_journal_opened">فتح</string>

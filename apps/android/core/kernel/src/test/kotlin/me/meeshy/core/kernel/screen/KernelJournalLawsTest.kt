@@ -8,8 +8,9 @@ import org.junit.Test
 class KernelJournalLawsTest {
 
     private val served = listOf(
-        "KERNEL_CREATED", "KERNEL_UNLOCKED", "KERNEL_UNLOCK_FAILED", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_LOCKED", "KERNEL_CODE_CHANGED",
-        "KERNEL_CATEGORY_CODE_CHANGED", "KERNEL_DESTROY_PASSWORD_BLOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER",
+        "KERNEL_CREATED", "KERNEL_UNLOCKED", "KERNEL_UNLOCK_FAILED", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_INTERRUPTED_NOTICE", "KERNEL_LOCKED",
+        "KERNEL_CODE_CHANGED", "KERNEL_CATEGORY_CODE_CHANGED", "KERNEL_DEPOSIT_SETTING_CHANGED", "KERNEL_DESTROY_PASSWORD_BLOCKED",
+        "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER",
     )
 
     private fun outcome(kind: String?, success: Boolean) =
@@ -27,8 +28,9 @@ class KernelJournalLawsTest {
     fun `l'issue se dit, sauf la ou rien n'a reussi ni echoue`() {
         assertThat(outcome("KERNEL_UNLOCKED", success = true)).isEqualTo(KernelJournalOutcome.SUCCEEDED)
         assertThat(outcome("KERNEL_UNLOCK_FAILED", success = false)).isEqualTo(KernelJournalOutcome.FAILED)
-        assertThat(listOf("KERNEL_LOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER", "KERNEL_UNLOCK_INTERRUPTED").mapNotNull { outcome(it, success = false) })
-            .isEmpty()
+        assertThat(outcome("KERNEL_DEPOSIT_SETTING_CHANGED", success = true)).isEqualTo(KernelJournalOutcome.SUCCEEDED)
+        val neither = listOf("KERNEL_LOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_INTERRUPTED_NOTICE")
+        assertThat(neither.flatMap { listOfNotNull(outcome(it, success = false), outcome(it, success = true)) }).isEmpty()
     }
 
     @Test

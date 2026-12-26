@@ -88,10 +88,12 @@
     <string name="kernel_item_unreadableDeposit">Unlesbarer Eintrag</string>
     <string name="kernel_journal_codeChanged">Code geändert</string>
     <string name="kernel_journal_created">Kernel erstellt</string>
+    <string name="kernel_journal_depositSettingChanged">Einstellung zum Hinzufügen geändert</string>
     <string name="kernel_journal_erased">Kernel gelöscht</string>
     <string name="kernel_journal_erasedByOwner">Kernel auf deinen Wunsch gelöscht</string>
     <string name="kernel_journal_erasureBlocked">Löschen abgelehnt</string>
     <string name="kernel_journal_folderCodeChanged">Code eines Ordners geändert</string>
+    <string name="kernel_journal_interruptedNotice">Hinweis gesendet: Öffnen unterbrochen</string>
     <string name="kernel_journal_loading">Wird geladen…</string>
     <string name="kernel_journal_openFailed">Falscher Code</string>
     <string name="kernel_journal_opened">Geöffnet</string>

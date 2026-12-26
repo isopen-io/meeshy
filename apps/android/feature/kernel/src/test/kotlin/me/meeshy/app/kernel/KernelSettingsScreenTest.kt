@@ -175,6 +175,23 @@ class KernelSettingsScreenTest {
         assertThat(compose.onAllNodes(hasText("Pixel 9") and hasStateDescription("Succeeded")).fetchSemanticsNodes()).hasSize(1)
     }
 
+    /** #26548 — l'avis envoyé après des ouvertures interrompues n'a pas d'issue ; un réglage changé en a une. Mêmes mots que l'iPhone. */
+    @Test
+    fun `the notice sent and the changed add setting are named, never another event`() {
+        val rows = listOf(
+            KernelAttemptRow(kind = "KERNEL_INTERRUPTED_NOTICE", success = true, at = "2026-12-18T10:00:00Z"),
+            KernelAttemptRow(kind = "KERNEL_DEPOSIT_SETTING_CHANGED", success = true, at = "2026-12-18T10:01:00Z"),
+        )
+        show(KernelSettingsPage.Journal, actions(rows = rows))
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Add setting changed") and hasStateDescription("Succeeded")).fetchSemanticsNodes().isNotEmpty()
+        }
+        val said = SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)
+        assertThat(compose.onAllNodes(hasText("Notice sent: interrupted openings") and !said).fetchSemanticsNodes()).hasSize(1)
+        assertThat(compose.onAllNodes(hasText("Other event")).fetchSemanticsNodes()).isEmpty()
+    }
+
     @Test
     fun `an interrupted opening is neither a success nor a failure`() {
         val rows = listOf(KernelAttemptRow(kind = "KERNEL_UNLOCK_INTERRUPTED", success = false, at = "2026-12-18T10:00:00Z"))
