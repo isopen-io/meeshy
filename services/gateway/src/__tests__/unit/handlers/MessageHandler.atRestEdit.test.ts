@@ -210,7 +210,7 @@ function setup(conversationMode: string) {
     socketToUser: new Map([['socket-1', AUTHOR.id]]),
     stats: { messages_processed: 0, errors: 0 },
     attachmentService: {} as any, readStatusService: {} as any, privacyPreferencesService: {} as any,
-    agentClient: null, deliveryQueue: null,
+    deliveryQueue: null,
   };
   const socket: any = { id: 'socket-1', emit: jest.fn(), broadcast: { to: () => ({ emit: jest.fn() }), emit: jest.fn() } };
   const handler = new MessageHandler(deps);

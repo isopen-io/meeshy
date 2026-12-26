@@ -5,6 +5,7 @@ import type { MentionParticipant } from '@meeshy/shared/utils/mention-parser';
 import { logger } from '../utils/logger';
 import type { FileToUpload, UploadResult } from '../services/attachments';
 import { resolveAgentIllustration, type ResolvedIllustration } from '../services/zmq-agent/agent-illustration';
+import { agentMaySignAs } from './agent-author-guard';
 
 /**
  * Pont entre une réponse de l'agent (ZMQ `agent:response`) et le pipeline de
@@ -53,6 +54,8 @@ export type AgentResponseBridgeDeps = {
   resolveIllustration?: (sourceUrl: string) => Promise<ResolvedIllustration | null>;
   /** Budget global (résolution + téléversement), en ms. Défaut `ILLUSTRATION_BUDGET_MS` (#6198). */
   illustrationBudgetMs?: number;
+  /** Le seul auteur qu'un message d'agent puisse porter (#24282) ; `null` tant que le compte n'existe pas. */
+  officialAgentId(): Promise<string | null>;
   broadcastNewMessage(message: Message, conversationId: string): Promise<void>;
 };
 
@@ -143,7 +146,7 @@ async function resolveMentionedUserIds(deps: AgentResponseBridgeDeps, response: 
 }
 
 /**
- * L'image de l'article, téléversée comme l'utilisateur emprunté. Chaque étape
+ * L'image de l'article, téléversée par le compte de l'agent. Chaque étape
  * peut refuser (hôte, type, taille, signature du fichier) : on rend alors
  * `undefined` et le message part en texte — un sujet lancé sans photo vaut
  * mieux qu'un sujet jamais lancé.
@@ -176,8 +179,17 @@ async function uploadIllustration(deps: AgentResponseBridgeDeps, response: Agent
   }
 }
 
-export async function handleAgentResponse(deps: AgentResponseBridgeDeps, response: AgentResponsePayload): Promise<void> {
+/** Rend l'identifiant du message publié, `null` si rien ne l'a été. Ne lève jamais. */
+export async function handleAgentResponse(deps: AgentResponseBridgeDeps, response: AgentResponsePayload): Promise<string | null> {
   try {
+    const signable = await agentMaySignAs({
+      officialAgentId: () => deps.officialAgentId(),
+      asUserId: response.asUserId,
+      kind: 'response',
+      conversationId: response.conversationId,
+    });
+    if (!signable) return null;
+
     const mentionedUserIds = await resolveMentionedUserIds(deps, response);
     const attachmentIds = await uploadIllustration(deps, response);
 
@@ -189,7 +201,7 @@ export async function handleAgentResponse(deps: AgentResponseBridgeDeps, respons
     });
     if (!senderParticipant) {
       logger.warn(`[Agent] No active participant for userId=${response.asUserId} in conv=${response.conversationId}`);
-      return;
+      return null;
     }
 
     const messageRequest: AgentMessageRequest = {
@@ -248,7 +260,7 @@ export async function handleAgentResponse(deps: AgentResponseBridgeDeps, respons
     }
     if (!result.success || !result.data) {
       logger.error(`[Agent] handleMessage failed — conv=${response.conversationId}`, result.error);
-      return;
+      return null;
     }
 
     // Notifications et traduction partent déjà de handleMessage ; ici on diffuse aux membres.
@@ -257,7 +269,9 @@ export async function handleAgentResponse(deps: AgentResponseBridgeDeps, respons
     await deps.broadcastNewMessage(messageWithTimestamp, response.conversationId);
 
     logger.info(`[Agent] Response sent — conv=${response.conversationId} user=${response.asUserId} type=${response.metadata.agentType} msgId=${saved.id}${attachmentIds ? ' illustrated' : ''}`);
+    return saved.id;
   } catch (error) {
     logger.error('[Agent] handleAgentResponse error:', error);
+    return null;
   }
 }

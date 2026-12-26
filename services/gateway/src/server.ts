@@ -1019,7 +1019,6 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       if (this.agentClient) {
         const manager = this.socketIOHandler.getManager();
         if (manager) {
-          manager.setAgentClient(this.agentClient);
           this.agentClient.onResponse(async (response) => {
             await manager.handleAgentResponse(response as Parameters<typeof manager.handleAgentResponse>[0]);
           });

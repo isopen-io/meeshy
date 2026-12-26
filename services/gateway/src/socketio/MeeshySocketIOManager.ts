@@ -109,22 +109,20 @@ import { resolveWireSenderId } from './messageEditedPayload';
 import { callSummaryEditedPayload, deliverCallSummaryEdit } from './callSummaryEditedDelivery';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { socketIoCorsOrigin } from '../config/cors-origins';
-import type { ZmqAgentClient } from '../services/zmq-agent/ZmqAgentClient';
 import { handleAgentResponse, type AgentResponsePayload } from './agent-response-bridge';
+import { handleAgentReaction, type AgentReactionPayload } from './agent-reaction-bridge';
+import { officialAgentId } from '../services/official-agent/account';
 import { MentionService, resolveUsernamesToIds } from '../services/MentionService';
 import { emitMentionCreated } from './emitMentionCreated';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
 import { emitServerEvent, safeBroadcast } from './serverEmit';
-import { broadcastReactionMutation } from './broadcastReactionMutation';
-import { reactionUpdateEventBestEffort } from './reactionUpdateEventBestEffort.js';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
 import type { LinkMessageQueueParams } from './broadcastLinkMessage';
 import { replayOfflineQueue, type ReplayConnection } from './offlineReplay';
 import { ReplayTurns } from './replayTurns';
 import { socketStillAlive } from './utils/socketStillAlive';
-import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { syncConversationListOnNewMessage } from './postMessageSyncFanOut';
 import { wireCallMessageBroadcasters } from './callMessageBroadcasters';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from './redis-adapter';
@@ -234,7 +232,6 @@ export class MeeshySocketIOManager {
   private locationHandler: LocationHandler;
   private privacyPreferencesService: PrivacyPreferencesService;
   private presenceVisibilityService: PresenceVisibilityService;
-  private agentClient: ZmqAgentClient | null = null;
   private agentAttachmentService?: AttachmentService;
   private mentionService: MentionService;
   private deliveryQueue: RedisDeliveryQueue | null = null;
@@ -507,7 +504,6 @@ export class MeeshySocketIOManager {
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
       stats: this.stats,
-      agentClient: this.agentClient,
       attachmentService: new AttachmentService(prisma),
       readStatusService,
       privacyPreferencesService: this.privacyPreferencesService,
@@ -2871,128 +2867,37 @@ export class MeeshySocketIOManager {
   // AGENT INTEGRATION
   // --------------------------------------------------------------------------
 
-  setAgentClient(client: ZmqAgentClient): void {
-    this.agentClient = client;
-    logger.info('[Agent] ZmqAgentClient wired to SocketIOManager');
-  }
-
   /**
    * Réponse de l'agent (ZMQ). Le pont vit dans `agent-response-bridge.ts`
    * (#6192) : mentions, participant émetteur, image de l'article jointe.
    */
-  async handleAgentResponse(response: AgentResponsePayload): Promise<void> {
+  async handleAgentResponse(response: AgentResponsePayload): Promise<string | null> {
     this.agentAttachmentService ??= new AttachmentService(this.prisma);
-    await handleAgentResponse(
+    return handleAgentResponse(
       {
         prisma: this.prisma,
         messagingService: this.messagingService,
         mentionService: this.mentionService,
         resolveUsernamesToIds: (usernames) => resolveUsernamesToIds(this.prisma, usernames),
         attachmentService: this.agentAttachmentService,
+        officialAgentId: () => officialAgentId(this.prisma),
         broadcastNewMessage: (message, conversationId) => this._broadcastNewMessage(message, conversationId),
       },
       response,
     );
   }
 
-  async handleAgentReaction(reaction: {
-    type: 'agent:reaction';
-    conversationId: string;
-    asUserId: string;
-    targetMessageId: string;
-    emoji: string;
-  }): Promise<void> {
-    try {
-      const participant = await this.prisma.participant.findFirst({
-        where: { userId: reaction.asUserId, conversationId: reaction.conversationId, ...PARTICIPATION_VIVANTE },
-        select: { id: true },
-      });
-      if (!participant) {
-        logger.warn(`[Agent] No active participant for userId=${reaction.asUserId} in conv=${reaction.conversationId}`);
-        return;
-      }
-
-      const { ReactionService } = await import('../services/ReactionService.js');
-      const reactionService = new ReactionService(this.prisma);
-
-      const result = await reactionService.addReaction({
-        messageId: reaction.targetMessageId,
-        emoji: reaction.emoji,
-        participantId: participant.id,
-      });
-
-      if (!result) {
-        logger.warn(`[Agent] Reaction failed — conv=${reaction.conversationId} msg=${reaction.targetMessageId}`);
-        return;
-      }
-
-      if (result.unchanged) {
-        // Idempotent no-op: the agent already had exactly this emoji on the
-        // message. Skip the REACTION_ADDED broadcast and author notification —
-        // nothing changed. Parity with the human socket/REST add paths.
-        logger.info(`[Agent] Reaction unchanged (already present) — conv=${reaction.conversationId} msg=${reaction.targetMessageId}`);
-        return;
-      }
-
-      // #21086 — `reactionUpdateEventBestEffort` : une agrégation illisible OMET son
-      // champ au lieu d'emporter les trois audiences. Clés groupées : fichier HORS BUDGET.
-      const updateEvent = await reactionUpdateEventBestEffort({
-        reactions: reactionService, messageId: reaction.targetMessageId, emoji: reaction.emoji,
-        action: 'add', participantId: participant.id, conversationId: reaction.conversationId,
-        userId: reaction.asUserId, onError: (error) => logger.warn('[AGENT] reaction aggregation read failed', { conversationId: reaction.conversationId, error }),
-      });
-
-      const message = await this.prisma.message.findUnique({
-        where: { id: reaction.targetMessageId },
-        select: { conversationId: true, senderId: true },
-      });
-
-      if (message) {
-        const normalizedConversationId = message.conversationId;
-        // Multi-réactions (2026-08-18) : un add n'évince plus jamais un
-        // emoji précédent — aucun retrait compensatoire à diffuser.
-        // Une réaction d'agent est une réaction comme une autre : ses TROIS
-        // audiences (room, file hors ligne, liste — #7545) passent par la
-        // source unique des transports REST.
-        await broadcastReactionMutation({
-          manager: this,
-          conversationId: normalizedConversationId,
-          actorParticipantId: participant.id,
-          eventType: 'reaction-added',
-          messageId: reaction.targetMessageId,
-          emoji: reaction.emoji,
-          payload: updateEvent,
-          prisma: this.prisma,
-          updatedByUserId: reaction.asUserId,
-          onError: (error) => logger.warn('[AGENT] reaction broadcast failed', { conversationId: normalizedConversationId, error }),
-        });
-
-        const authorParticipant = message.senderId
-          ? await this.prisma.participant.findUnique({
-              where: { id: message.senderId },
-              select: { userId: true },
-            })
-          : null;
-        const authorUserId = authorParticipant?.userId;
-        if (authorUserId && authorUserId !== reaction.asUserId) {
-          this.notificationService
-            .createReactionNotification({
-              messageAuthorId: authorUserId,
-              reactorUserId: reaction.asUserId,
-              messageId: reaction.targetMessageId,
-              conversationId: normalizedConversationId,
-              reactionEmoji: reaction.emoji,
-            })
-            .catch((error) => {
-              logger.error('[Agent] Reaction notification error:', error);
-            });
-        }
-      }
-
-      logger.info(`[Agent] Reaction sent — conv=${reaction.conversationId} user=${reaction.asUserId} emoji=${reaction.emoji} msg=${reaction.targetMessageId}`);
-    } catch (error) {
-      logger.error('[Agent] handleAgentReaction error:', error);
-    }
+  /** Réaction de l'agent (ZMQ). Le pont vit dans `agent-reaction-bridge.ts` (#24282). */
+  async handleAgentReaction(reaction: AgentReactionPayload): Promise<void> {
+    await handleAgentReaction(
+      {
+        prisma: this.prisma,
+        manager: this,
+        notificationService: this.notificationService,
+        officialAgentId: () => officialAgentId(this.prisma),
+      },
+      reaction,
+    );
   }
 
 }

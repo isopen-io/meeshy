@@ -65,9 +65,8 @@ import {
   type SocketUser
 } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver.js';
-import { agentSenderIdentity } from './agentSenderIdentity.js';
-import { agentMayReadMessage, agentReadableMessage, notifyAgentOfMessage } from './agentMessageNotification.js';
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
+import { resolveUsernamesToIds } from '../../services/MentionService';
 import { isServerAtRestMode, isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { resolvePeerBroadcastSplit } from '../peerBroadcastSplit.js';
 import { safeBroadcast } from '../serverEmit';
@@ -96,7 +95,6 @@ import { buildNewMessagePayload } from '../newMessage/buildNewMessagePayload';
 import { buildMessageEditedCore } from '../messageEditedPayload';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
 import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
 import type { LinkReconciler } from '../../services/messaging/messageLinks';
@@ -123,7 +121,6 @@ import { emitMentionCreated } from '../emitMentionCreated';
 import { TrackingLinkService } from '../../services/TrackingLinkService';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
 import { giveBackMessageSendBudgetOnReplay, spendMessageSendBudget } from '../utils/message-send-budget.js';
-import type { ZmqAgentClient } from '../../services/zmq-agent/ZmqAgentClient.js';
 import { AttachmentService } from '../../services/attachments/AttachmentService';
 import { MessageReadStatusService } from '../../services/MessageReadStatusService.js';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService.js';
@@ -154,7 +151,6 @@ export interface MessageHandlerDependencies {
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
   stats: { messages_processed: number; errors: number };
-  agentClient?: ZmqAgentClient | null;
   attachmentService: AttachmentService;
   readStatusService: MessageReadStatusService;
   privacyPreferencesService: PrivacyPreferencesService;
@@ -186,7 +182,6 @@ export class MessageHandler {
   private connectedUsers: Map<string, SocketUser>;
   private socketToUser: Map<string, string>;
   private stats: { messages_processed: number; errors: number };
-  private agentClient: ZmqAgentClient | null;
   private attachmentService: AttachmentService;
   private readStatusService: MessageReadStatusService;
   // Le pont ✦ (G-123) — construit depuis `this.prisma`, jamais injecté : les
@@ -230,7 +225,6 @@ export class MessageHandler {
     this.connectedUsers = deps.connectedUsers;
     this.socketToUser = deps.socketToUser;
     this.stats = deps.stats;
-    this.agentClient = deps.agentClient ?? null;
     this.attachmentService = deps.attachmentService;
     this.readStatusService = deps.readStatusService;
     this.bridgeService = new ConversationBridgeService(deps.prisma);
@@ -427,8 +421,6 @@ export class MessageHandler {
           () => this.broadcastNewMessage(message, message.conversationId, socket),
           { ...corr, messageId: message.id }
         );
-
-        if (maskedReadersOf(message).size === 0) await this._notifyAgent(message);
 
         // Le comptage du message n'est plus fait ici : il vit avec les trois
         // autres obligations post-commit, dans `runMessagePostSaveEffects`, que
@@ -631,8 +623,6 @@ export class MessageHandler {
           () => this.broadcastNewMessage(message, message.conversationId, socket),
           { ...corr, messageId: message.id }
         );
-
-        if (maskedReadersOf(message).size === 0) await this._notifyAgent(message);
 
         // Idem : le comptage — pièces jointes comprises — vit dans
         // `runMessagePostSaveEffects`, qui lit les MIME du message committé au
@@ -1836,7 +1826,6 @@ export class MessageHandler {
     });
   }
 
-
   private async _resolveMentionUserIds(usernames: string[]): Promise<string[]> {
     if (usernames.length === 0) return [];
     try {
@@ -1845,28 +1834,6 @@ export class MessageHandler {
       handlerLogger.warn('mention user lookup failed (mentions skipped)', { usernames, error });
       return [];
     }
-  }
-
-  /** Décision 2026-11-01 — l'agent lit le repos DÉCHIFFRÉ, jamais le bout en bout (`agentMessageNotification`). */
-  private async _notifyAgent(served: Message): Promise<void> {
-    if (!this.agentClient || !agentMayReadMessage(served)) return;
-    const message = await agentReadableMessage(served, gatewayKeyring(this.prisma));
-    notifyAgentOfMessage({
-      agent: this.agentClient,
-      message: {
-        id: message.id,
-        conversationId: message.conversationId,
-        senderId: message.senderId,
-        ...agentSenderIdentity(message.sender),
-        content: message.content,
-        originalLanguage: message.originalLanguage,
-        encryptionMode: message.encryptionMode, isEncrypted: message.isEncrypted,
-        replyToId: message.replyToId,
-        mentionedUserIds: await this._resolveMentionUserIds((message.validatedMentions as string[] | undefined) ?? []),
-        createdAt: message.createdAt,
-      },
-      onError: (err) => handlerLogger.warn('agent event delivery failed (non-blocking)', { messageId: message.id, error: err }),
-    });
   }
 
   private _sendError(

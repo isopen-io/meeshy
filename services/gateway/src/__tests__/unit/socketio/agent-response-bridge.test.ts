@@ -51,6 +51,7 @@ function makeDeps(overrides: Partial<AgentResponseBridgeDeps> = {}) {
     resolveUsernamesToIds: jest.fn<any>().mockResolvedValue([]),
     attachmentService: { uploadFile: jest.fn<any>().mockResolvedValue({ id: 'att-1' }) },
     resolveIllustration: jest.fn<any>().mockResolvedValue(null),
+    officialAgentId: jest.fn<any>().mockResolvedValue(USER),
     broadcastNewMessage: jest.fn<any>().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -61,6 +62,40 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
 beforeEach(() => {
   jest.clearAllMocks();
+});
+
+describe('handleAgentResponse — l’auteur est le compte officiel de l’agent, ou personne (#24282)', () => {
+  const expectNothingPublished = (deps: ReturnType<typeof makeDeps>) => {
+    expect(deps.prisma.participant.findFirst).not.toHaveBeenCalled();
+    expect(deps.attachmentService.uploadFile).not.toHaveBeenCalled();
+    expect(deps.messagingService.handleMessage).not.toHaveBeenCalled();
+    expect(deps.broadcastNewMessage).not.toHaveBeenCalled();
+  };
+
+  it('refuse une réponse signée d’un vrai membre, même participant de la conversation', async () => {
+    const deps = makeDeps({ officialAgentId: jest.fn<any>().mockResolvedValue('507f1f77bcf86cd7994390ff') } as Partial<AgentResponseBridgeDeps>);
+    deps.resolveIllustration.mockResolvedValue({ buffer: JPEG, filename: 'a.jpg', mimeType: 'image/jpeg' });
+
+    await expect(handleAgentResponse(deps, makeResponse({ illustration: { sourceUrl: ARTICLE } }))).resolves.toBeNull();
+
+    expectNothingPublished(deps);
+  });
+
+  it('refuse tout tant que le compte officiel n’existe pas', async () => {
+    const deps = makeDeps({ officialAgentId: jest.fn<any>().mockResolvedValue(null) } as Partial<AgentResponseBridgeDeps>);
+    await expect(handleAgentResponse(deps, makeResponse())).resolves.toBeNull();
+    expectNothingPublished(deps);
+  });
+
+  it('refuse tout quand le compte officiel est illisible', async () => {
+    const deps = makeDeps({ officialAgentId: jest.fn<any>().mockRejectedValue(new Error('mongo')) } as Partial<AgentResponseBridgeDeps>);
+    await expect(handleAgentResponse(deps, makeResponse())).resolves.toBeNull();
+    expectNothingPublished(deps);
+  });
+
+  it('rend l’identifiant du message publié par le compte officiel', async () => {
+    await expect(handleAgentResponse(makeDeps(), makeResponse())).resolves.toBe('msg-1');
+  });
 });
 
 describe('handleAgentResponse — texte', () => {
@@ -156,7 +191,7 @@ describe('handleAgentResponse — texte', () => {
   it('never throws: a pipeline crash is logged, not propagated', async () => {
     const deps = makeDeps();
     deps.messagingService.handleMessage.mockRejectedValue(new Error('boom'));
-    await expect(handleAgentResponse(deps, makeResponse())).resolves.toBeUndefined();
+    await expect(handleAgentResponse(deps, makeResponse())).resolves.toBeNull();
   });
 });
 
