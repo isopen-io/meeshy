@@ -24,6 +24,8 @@ export type ContentTranslation = {
   readonly settings: TranslationOfferSettings;
   /** La langue que cette personne lit en ce moment. */
   readonly displayed: string;
+  /** La version choisie par un geste, sur la marque ou dans la feuille ; absente : les réglages décident. */
+  readonly chosen: string | undefined;
   readonly entries: readonly TranslationEntry[];
   readonly action: TranslationAction;
   /** Meeshy sait traduire ce contenu, et la personne a un compte pour le lui demander. */
@@ -68,5 +70,5 @@ export function useContentTranslation(content: TranslatableContent): ContentTran
     },
     [content, displayed, hasAccount],
   );
-  return { settings, displayed, entries, action, canRequest, hasAccount, show };
+  return { settings, displayed, chosen, entries, action, canRequest, hasAccount, show };
 }

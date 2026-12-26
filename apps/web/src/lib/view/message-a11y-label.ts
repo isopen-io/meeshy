@@ -213,6 +213,13 @@ function protectionSegments(message: Message, contentShown: boolean, language: I
 }
 
 /**
+ * Le libellé porte-t-il le texte du message ? Sinon (supprimé, voilé, retenu, chiffré, avis de l'app) il est tout entier
+ * dans la langue de l'interface, et la rangée ne déclare pas celle d'un contenu qu'elle ne montre pas (#26430).
+ */
+export const saysContent = ({ message, protection, contentWithheld = false, phase = { phase: 'hidden' } }: Pick<MessageLabelInput, 'message' | 'protection' | 'contentWithheld' | 'phase'>): boolean =>
+  !contentWithheld && rendersContent(protection, phase) && !endToEndSealed(message) && systemRowOf(message) === null;
+
+/**
  * Compose le libellé complet d'une rangée de message — appelé UNE fois par
  * rangée montée (Focal, Script ou Bulles), jamais recalculé par sous-partie.
  */

@@ -8,7 +8,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import type { Delivery } from './message';
-import { composeMessageLabel } from './message-a11y-label';
+import { composeMessageLabel, saysContent } from './message-a11y-label';
 
 type Sender = NonNullable<Message['sender']>;
 
@@ -345,6 +345,20 @@ describe('composeMessageLabel — la protection', () => {
  * et simple du segment. Le cas RÉVÉLÉ — la phase où `rendersContent` monte les
  * enfants — doit continuer de le porter.
  */
+describe('saysContent — la rangée ne déclare la langue que d’un texte qu’elle dit (#26430)', () => {
+  const says = (protection: Parameters<typeof saysContent>[0]['protection'], extra: Partial<Parameters<typeof saysContent>[0]> = {}) => saysContent({ message: message(), protection, ...extra });
+
+  test('un message ordinaire, ou voilé puis révélé, dit son texte', () => {
+    expect(says('standard')).toBe(true);
+    expect(says('veiled', { phase: { phase: 'revealed', until: Number.MAX_SAFE_INTEGER } })).toBe(true);
+  });
+
+  test('voilé, à vue unique, supprimé, échu ou retenu : ni son texte ni sa langue', () => {
+    for (const protection of ['veiled', 'viewOnce', 'opened', 'deleted', 'expired'] as const) expect(says(protection)).toBe(false);
+    expect(says('standard', { contentWithheld: true })).toBe(false);
+  });
+});
+
 describe('composeMessageLabel — la citation suit ce que la rangée PEINT (#7092)', () => {
   const quoted = () => message({ id: 'q1', sender: senderOf('Amina Diallo'), content: 'Le RDV est à 18h' });
 

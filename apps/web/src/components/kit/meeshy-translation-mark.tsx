@@ -41,6 +41,8 @@ export type MeeshyTranslationMarkProps = {
   readonly glyph?: ReactNode;
   readonly caption?: ReactNode;
   readonly className?: string | undefined;
+  /** La version que cette personne a choisie de lire, d'où qu'elle l'ait choisie : la feuille aussi est un geste. */
+  readonly chosen?: string | undefined;
   /** La langue de ses mots, quand elle se pose sous un texte d'une autre langue. */
   readonly lang?: string | undefined;
 };
@@ -61,17 +63,21 @@ const RING_TINT = { solid: 'currentColor' } as const;
 type Asked = { readonly promised: string; readonly told: readonly MeeshyTranslationMarkStatus[] };
 
 /**
- * Le résultat d'un geste du lecteur se dit une fois, poliment (#26430). Sans geste sur CETTE marque, rien : ni une
+ * Le résultat d'un geste du lecteur se dit une fois, poliment (#26430), qu'il touche la marque ou choisisse dans la feuille. Sans geste, rien : ni une
  * traduction automatique, ni une demande faite ailleurs. « En cours » ne répond qu'au geste ; ensuite, seul ce qui
  * arrive se dit.
  */
-function useSaidOutcome(status: MeeshyTranslationMarkStatus | undefined, isShowingOriginal: boolean, verb: string, words: MeeshyTranslationMarkWords) {
+function useSaidOutcome(status: MeeshyTranslationMarkStatus | undefined, isShowingOriginal: boolean, verb: string, words: MeeshyTranslationMarkWords, chosen: string | undefined) {
   const [said, setSaid] = useState('');
   const asked = useRef<Asked | null>(null);
   const shown = useRef({ status, isShowingOriginal });
+  const lastChosen = useRef(chosen);
   useEffect(() => {
+    const picked = chosen !== undefined && lastChosen.current !== chosen;
+    lastChosen.current = chosen;
+    if (picked) asked.current = { promised: words.saidTranslation, told: [] };
     const before = shown.current;
-    if (before.status === status && before.isShowingOriginal === isShowingOriginal) return;
+    if (!picked && before.status === status && before.isShowingOriginal === isShowingOriginal) return;
     shown.current = { status, isShowingOriginal };
     const ask = asked.current;
     if (ask === null) return setSaid('');
@@ -83,9 +89,9 @@ function useSaidOutcome(status: MeeshyTranslationMarkStatus | undefined, isShowi
     if (status === 'pending' ? ask.told.length > 0 : ask.told.includes(status)) return;
     asked.current = status === 'pending' || status === 'waiting' ? { promised: words.saidTranslation, told: [...ask.told, status] } : null;
     setSaid(verb);
-  }, [status, isShowingOriginal, verb, words]);
-  const ask = (promised: string): void => {
-    asked.current = { promised, told: [] };
+  }, [status, isShowingOriginal, verb, words, chosen]);
+  const ask = (): void => {
+    asked.current = { promised: words.saidTranslation, told: [] };
     setSaid('');
   };
   return { said, ask };
@@ -141,16 +147,14 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   glyph,
   caption,
   className,
+  chosen,
   lang,
 }: MeeshyTranslationMarkProps) {
   const resolvedMode: MeeshyTranslationMarkMode = mode ?? (isShowingOriginal ? 'original' : 'translated');
   const recipe = meeshyTranslationMarkRecipe({ density, mode: resolvedMode, hasToggle: onToggle !== undefined, status });
   const texts = meeshyTranslationMarkTexts({ mode: resolvedMode, sourceLanguageName, originalLanguageName, words });
-  const { said, ask } = useSaidOutcome(status, isShowingOriginal, texts.toggle, words);
-  const { exploredRef, exploring } = useExploring(onExplore && (() => {
-    ask(words.translated);
-    onExplore();
-  }));
+  const { said, ask } = useSaidOutcome(status, isShowingOriginal, texts.toggle, words, chosen);
+  const { exploredRef, exploring } = useExploring(onExplore);
   const glyphNode = (
     <span className="kit-translation__glyph" data-kit-translation-glyph="" data-glyph={recipe.glyphKind} data-tone={recipe.glyphTone} aria-hidden="true">
       {recipe.glyphKind === 'ring' ? (
@@ -168,7 +172,7 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
     if (endsAPress) return;
     if (onToggle === undefined || recipe.isInert) return;
     if (haptic !== 'none') impact('light');
-    ask(words.saidTranslation);
+    ask();
     onToggle();
   };
   const toneProps = tone === undefined ? {} : { tone };

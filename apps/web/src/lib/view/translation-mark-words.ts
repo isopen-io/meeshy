@@ -26,12 +26,13 @@ const WORDS: Readonly<Record<Translating['state'], (language: InterfaceLanguage,
 };
 
 /** Les mots de la marque de traduction (K51), les mêmes sous un message, une publication et un commentaire. */
-export const translationMarkWords = (language: InterfaceLanguage, action: ShownTranslationAction) => ({
+export const translationMarkWords = (language: InterfaceLanguage, action: ShownTranslationAction, chosen?: string) => ({
   translated: translate(language, 'translation.action.translated'),
   original: translate(language, 'translation.action.source'),
   showOriginal: translate(language, 'translation.action.original'),
   showTranslation: action.action === 'translate' ? WORDS[action.state](language, action) : '',
-  saidTranslation: action.action === 'translate' ? translate(language, 'translation.action.said', { language: spokenLanguageName(action.language) }) : '',
+  /* Traduit, la marque ne propose plus que l'original : la langue montrée est celle qu'on vient de choisir. */
+  saidTranslation: translate(language, 'translation.action.said', { language: spokenLanguageName(action.action === 'translate' ? action.language : (chosen ?? '')) }),
   saidOriginal: translate(language, 'translation.action.saidOriginal'),
 });
 
@@ -45,10 +46,11 @@ const STATUSES: Readonly<Record<Translating['state'], MeeshyTranslationMarkStatu
 };
 
 /** Ce que la marque du kit reçoit d'une action de la loi : sa version, ses mots, son état et sa mesure. */
-export const translationMarkOf = (language: InterfaceLanguage, action: ShownTranslationAction) => ({
+export const translationMarkOf = (language: InterfaceLanguage, action: ShownTranslationAction, chosen?: string) => ({
   lang: language,
+  chosen,
   isShowingOriginal: action.action === 'translate',
-  words: translationMarkWords(language, action),
+  words: translationMarkWords(language, action, chosen),
   status: action.action === 'translate' ? STATUSES[action.state] : undefined,
   progress: action.action === 'translate' ? action.progress : undefined,
 });

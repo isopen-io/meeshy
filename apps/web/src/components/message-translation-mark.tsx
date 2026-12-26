@@ -24,6 +24,8 @@ export type MessageTranslation = {
   readonly action: ShownTranslationAction;
   /** L'action est celle d'un AUTRE membre de la suite, dont la demande court, attend ou a échoué (#26433). */
   readonly about?: Message | undefined;
+  /** La version choisie sur le message dont parle la marque. */
+  readonly chosen?: string | undefined;
 };
 
 /**
@@ -56,10 +58,10 @@ export function useMessageTranslation(params: {
     if (isProtected) return null;
     if (host === null) {
       const isOriginal = isSameLanguage(servedMessageLanguage({ message, chosen, languages }), message.originalLanguage);
-      return isOriginal ? null : { host, about, action: { action: 'show-original' } };
+      return isOriginal ? null : { host, about, chosen, action: { action: 'show-original' } };
     }
     const action = messageTranslationAction({ message, settings: host, chosen, requests, canRequest: host.canRequest(message), isOnline: host.isOnline });
-    return action.action === 'none' ? null : { host, about, action };
+    return action.action === 'none' ? null : { host, about, chosen, action };
   }, [host, about, message, chosen, languages, isProtected, requests]);
 }
 
@@ -82,13 +84,13 @@ export function MessageTranslationMark({
   readonly members?: readonly string[] | undefined;
   readonly onMedia?: boolean;
 }) {
-  const { host, action, about } = translation;
+  const { host, action, about, chosen } = translation;
   const subject = about ?? message;
   const tap = translationMarkTap(action);
   return (
     <MeeshyTranslationMark
       className={`message-translation${onMedia ? ' translation-on-brand' : ''}`}
-      {...translationMarkOf(currentInterfaceLanguage(), action)}
+      {...translationMarkOf(currentInterfaceLanguage(), action, chosen)}
       {...(host === null
         ? {}
         : {

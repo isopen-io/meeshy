@@ -32,7 +32,7 @@ import type { LocalDelivery } from '@/lib/view/message';
 import { unreadSeparatorLabel } from '@/lib/view/unread-separator';
 import { UnfoldStoreContext, createUnfoldStore } from '@/lib/view/unfold-store';
 import { keepReadingInPlaceExceptUnfolding } from '@/lib/view/thread-resize-compensation';
-import { composeMessageLabel } from '@/lib/view/message-a11y-label';
+import { composeMessageLabel, saysContent } from '@/lib/view/message-a11y-label';
 import { isSystemMessage, takesMessageGestures } from '@/lib/view/message-badges';
 import { reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
 import { useCapsuleHandoff } from '@/lib/view/use-capsule-handoff';
@@ -702,15 +702,19 @@ export function ThreadModes({
                ABSENT ⇒ `hidden` : le registre ne garde que ce qui s'écarte du
                défaut (voir son doc-comment), si bien qu'une rangée au repos n'y
                occupe aucune entrée. */
-            const rowLabel = composeMessageLabel({
+            const rowSpoken = {
               message: p.message,
+              protection: rowProtection,
+              contentWithheld: rowWithheld,
+              phase: revealPhases.get(p.message.id) ?? { phase: 'hidden' },
+            } as const;
+            const rowLanguage = saysContent(rowSpoken) ? rowServed.language : '';
+            const rowLabel = composeMessageLabel({
+              ...rowSpoken,
               isMine: rowIsMine,
               servedText: rowServed.text,
               delivery: checkStatusOf(p.message, rowDelivery),
-              protection: rowProtection,
               language: interfaceLanguage,
-              contentWithheld: rowWithheld,
-              phase: revealPhases.get(p.message.id) ?? { phase: 'hidden' },
             });
             const rowReact = onReact !== undefined && reactableOf?.(p.message) === true ? onReact : undefined;
             const rowLeaving = rowExit.leaving.has(p.message.id);
@@ -836,7 +840,7 @@ export function ThreadModes({
                   {...(!takesMessageGestures(p.message) || longPress === undefined || rowLeaving ? {} : { tabIndex: 0, ...longPress })}
                   role="article"
                   aria-label={rowLabel}
-                  {...(rowServed.language === '' ? {} : { lang: rowServed.language })}
+                  {...(rowLanguage === '' ? {} : { lang: rowLanguage })}
                   {...(rowSelected === undefined || onRowTap === undefined
                     ? {}
                     : {

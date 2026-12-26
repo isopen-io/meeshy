@@ -372,11 +372,52 @@ describe('MeeshyTranslationMark — le résultat d’un geste se dit une fois (#
     expect(saidIn(container)).toBe('');
   });
 
-  test('une langue choisie dans la feuille : la marque dit « Traduit » sans nommer une langue qu’elle n’a pas promise', () => {
-    const container = mount(markOf({ onExplore: () => {} }));
-    act(() => void container.querySelector('button')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    render(markOf({ translated: true, onExplore: () => {} }));
-    expect(saidIn(container)).toBe('Traduit');
+  describe('un choix fait dans la feuille', () => {
+    type Picked = { readonly chosen?: string; readonly status?: MeeshyTranslationMarkStatus; readonly translated?: boolean; readonly said?: string };
+    const picked = ({ chosen, status, translated = false, said = 'Traduit en allemand' }: Picked = {}) => (
+      <MeeshyTranslationMark
+        isShowingOriginal={!translated}
+        status={status}
+        chosen={chosen}
+        words={{ ...WORDS, saidTranslation: said, showTranslation: status === undefined ? 'Voir en français' : VERBS[status] }}
+        onToggle={() => {}}
+        onExplore={() => {}}
+      />
+    );
+
+    test('la langue choisie se nomme, en cours puis traduite, une fois', () => {
+      const container = mount(picked());
+      render(picked({ chosen: 'de', status: 'pending' }));
+      expect(saidIn(container)).toBe('Traduction en cours…');
+      render(picked({ chosen: 'de', translated: true }));
+      expect(saidIn(container)).toBe('Traduit en allemand');
+    });
+
+    test('d’une traduction à une autre, la nouvelle langue se dit', () => {
+      const container = mount(picked({ chosen: 'fr', translated: true, said: 'Traduit en français' }));
+      expect(saidIn(container)).toBe('');
+      render(picked({ chosen: 'de', translated: true }));
+      expect(saidIn(container)).toBe('Traduit en allemand');
+    });
+
+    test('l’original rechoisi se dit', () => {
+      const container = mount(picked({ chosen: 'de', translated: true }));
+      render(picked({ chosen: 'es' }));
+      expect(saidIn(container)).toBe('Original affiché');
+    });
+
+    test('la feuille refermée sans choix ne promet rien : ce qui change ensuite tout seul se tait', () => {
+      const container = mount(picked());
+      act(() => void container.querySelector('button')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      render(picked({ translated: true }));
+      expect(saidIn(container)).toBe('');
+    });
+
+    test('un choix oublié (changement de compte) n’est pas un geste', () => {
+      const container = mount(picked({ chosen: 'de', translated: true }));
+      render(picked());
+      expect(saidIn(container)).toBe('');
+    });
   });
 });
 
