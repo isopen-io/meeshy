@@ -1,0 +1,7 @@
+{
+  "staging": {
+    "PairInteractionDay(userLowId, userHighId, day)": "#26557 : six groupes de doublons à fusionner d'abord, décision du porteur",
+    "PairInteractionDay(day)": "#26557 : la même migration pose une expiration qui effacerait aussitôt 210 lignes, décision du porteur",
+    "ProfileLinkVisitDay(userId, day)": "#26557 : la même migration pose une expiration, premières lignes effacées le 2026-12-28, décision du porteur"
+  }
+}

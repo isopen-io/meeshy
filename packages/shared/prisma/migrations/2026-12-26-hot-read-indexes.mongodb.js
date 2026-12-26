@@ -31,10 +31,10 @@
  * des noms créés.
  *
  * Exécution (DRY_RUN=1 pour simuler) :
- *   docker exec -i -e DRY_RUN=1 meeshy-database-staging mongosh meeshy --quiet < 2026-12-26-hot-read-indexes.mongodb.js
- *   docker exec -i meeshy-database-staging mongosh meeshy --quiet < 2026-12-26-hot-read-indexes.mongodb.js
- *   docker exec -i -e DROP_REDUNDANT=1 meeshy-database-staging mongosh meeshy --quiet < 2026-12-26-hot-read-indexes.mongodb.js
- * En production, le même avec `meeshy-database` à la place de `meeshy-database-staging`. Vérification (attendu :
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-hot-read-indexes.mongodb.js DRY_RUN=1
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-hot-read-indexes.mongodb.js
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-hot-read-indexes.mongodb.js DROP_REDUNDANT=1
+ * En production, le même avec `production` et le feu vert (FEU_VERT). Vérification (attendu :
  * aucun étage SORT) :
  *   db.Post.find({ type: 'POST' }).sort({ createdAt: -1, _id: -1 }).limit(20).explain().queryPlanner.winningPlan
  */
