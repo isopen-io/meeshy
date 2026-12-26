@@ -456,7 +456,7 @@ const f = {
   'admin.agentPanel.global.globalScanMaxInterval': 'Pausa máxima entre duas conversas (segundos)',
   'admin.agentPanel.global.eligibleConversationTypes': 'Tipos de conversa varridos',
   'admin.agentPanel.global.maxConversationsPerCycle': 'Conversas por ciclo de varredura',
-  'admin.agentPanel.global.assistantEnabled.help': 'Cada pessoa pode ativá-lo nas suas definições e falar com ele em privado. Não volta a ativar o agente das conversas, que é a definição seguinte.',
+  'admin.agentPanel.global.assistantEnabled.help': 'Cada pessoa pode ativá-lo nas suas configurações e falar com ele em privado. Não volta a ativar o agente das conversas, que é a configuração seguinte.',
   'admin.agentPanel.global.systemPrompt.help': 'As instruções que o agente recebe em todas as conversas, antes das próprias de cada uma.',
   'admin.agentPanel.global.fallbackProvider.help': 'Usado quando o provedor padrão não responde. Vazio: sem reserva.',
   'admin.agentPanel.global.maxConcurrentCalls.help': 'Quantas chamadas ao modelo podem sair ao mesmo tempo, em todas as conversas.',
