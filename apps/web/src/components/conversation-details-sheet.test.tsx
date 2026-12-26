@@ -214,7 +214,10 @@ describe('ConversationDetailsSheet — ce que la feuille montre (#7829)', () => 
       lien?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
     });
     const entrees = [...document.querySelectorAll<HTMLElement>('[data-avatar-menu-entry]')].map((node) => node.dataset.avatarMenuEntry);
-    expect(entrees).toEqual(['profile', 'story']);
+    /* Ordre de la loi (#24836) : story d'abord, profil ensuite ; pas
+       d'« Écrire » — cette rangée ne porte aucune porte `onWrite` — et pas
+       de « Détails », on y est déjà. */
+    expect(entrees).toEqual(['story', 'profile']);
     /* Posé DANS le `<dialog>` : hors de lui, une feuille modale le rendrait inerte. */
     expect(document.querySelector('[data-avatar-menu]')?.closest('dialog')).not.toBeNull();
   });

@@ -241,6 +241,11 @@ export function ThreadHeader({
     username: sessionIsGuest ? undefined : peer?.user?.username,
     storyRing: sessionIsGuest ? undefined : peerRing,
     details: details !== undefined,
+    /* En direct, on y est déjà ; et l'en-tête ne porte aucune porte « écrire »
+       (ses deux `AvatarMenuTrigger` n'ont pas de `onWrite`) : l'entrée se tait
+       dans les deux cas, au lieu de refermer le menu sur un geste mort. */
+    isDirect: !group,
+    hasWriteDoor: false,
   });
   /* SUR ORDINATEUR, L'EN-TÊTE N'A PLUS À CHOISIR (#10101). Le repli est une
      économie de TÉLÉPHONE : à 390 px, l'identité et les actions ne tiennent

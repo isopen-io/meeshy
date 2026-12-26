@@ -10,6 +10,7 @@ import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { DISCOVER_GLYPHS } from '@/components/glyphs-discover';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
+import { AvatarMenuTrigger } from '@/components/avatar-menu';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { PublicProfile } from '@/lib/api/public-profile';
@@ -17,6 +18,9 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useDecorDesigns } from '@/lib/profile-decor/use-decor-designs';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
+import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
+import type { AvatarMenuEntry } from '@/lib/view/avatar-menu';
+import { resolveProfileHeroAvatarGestures } from '@/lib/view/profile-hero-avatar-gestures';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import type { ProfilePresenceLine } from '@/lib/profile/presence-line';
 import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
@@ -64,6 +68,11 @@ export const ProfileHero = memo(function ProfileHero({
   mood,
   game,
   relationPill = null,
+  storyRing,
+  canWrite = false,
+  isMuted = false,
+  isDirect = false,
+  onWrite,
 }: {
   readonly profile: PublicProfile;
   readonly name: string;
@@ -74,9 +83,36 @@ export const ProfileHero = memo(function ProfileHero({
   readonly mood?: string | undefined;
   readonly game?: ReactNode;
   readonly relationPill?: ReactNode;
+  /** L'anneau de story de la personne (#24836) : lu en cache, jamais demandé. */
+  readonly storyRing?: AuthorStoryRing | undefined;
+  /** Le lecteur peut lui écrire depuis cette fiche. */
+  readonly canWrite?: boolean;
+  /** Identité grisée (fiche bloquée) : aucun toucher, aucun menu. */
+  readonly isMuted?: boolean;
+  /** Depuis la conversation directe avec elle, « écrire » se tait. */
+  readonly isDirect?: boolean;
+  /** Porte « écrire » de l'hôte de la fiche. */
+  readonly onWrite?: (() => void) | undefined;
 }) {
   const images = useMemo(() => ({ avatar: profile.avatar, banner: profile.banner }), [profile.avatar, profile.banner]);
   const { open, viewer } = useProfileImageViewer({ ownerId: profile.id, images });
+  /* LE TOUCHER ET L'APPUI LONG DE L'AVATAR (#24836) — une loi pure, exécutée
+     ici : story non vue, sinon photo ; appui long sans « Voir le profil ». */
+  const gestures = resolveProfileHeroAvatarGestures({
+    hasPhoto: profile.avatar !== null,
+    storyRing,
+    isMuted,
+    canWrite,
+    isDirect,
+  });
+  const menuEntries: readonly AvatarMenuEntry[] = gestures.menu.flatMap(
+    (gesture): readonly AvatarMenuEntry[] =>
+      gesture === 'story' && storyRing !== undefined && storyRing.entryStoryId !== ''
+        ? [{ kind: 'story', post: storyRing.entryStoryId }]
+        : gesture === 'story'
+          ? []
+          : [{ kind: gesture }],
+  );
   /* LE DÉCOR D'UN AUTRE (#10632) — servi avec son profil ; absent (ancien serveur) = le rendu d'avant, à l'octet. */
   const designs = useDecorDesigns(profile.decor);
   const scheme = useScheme();
@@ -99,8 +135,31 @@ export const ProfileHero = memo(function ProfileHero({
       {...(mood === undefined ? {} : { mood })}
       {...(listening === undefined ? {} : { listening })}
       {...(designs.ring === null ? {} : { ring: designs.ring, ringOutset: true, ringRoom: decorSpill })}
+      /* Story non vue : l'avatar mène à la story, par la loi partagée. */
+      {...(gestures.tap === 'story' && storyRing !== undefined ? { profileUsername: profile.username, storyRing } : {})}
     />
   );
+  const heroAvatar =
+    gestures.tap === 'photo' ? (
+      <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
+        {avatar}
+      </ProfileImageButton>
+    ) : (
+      avatar
+    );
+  const heroAvatarWithMenu =
+    menuEntries.length === 0 ? (
+      heroAvatar
+    ) : (
+      <AvatarMenuTrigger
+        entries={menuEntries}
+        name={name}
+        onOpenPhoto={() => open('avatar', null)}
+        {...(onWrite === undefined ? {} : { onWrite })}
+      >
+        {heroAvatar}
+      </AvatarMenuTrigger>
+    );
   const paint = bannerPaint({ image: profile.banner, design: designs.banner });
   return (
     <section data-user-hero aria-label={name} className="grid justify-items-center">
@@ -124,13 +183,7 @@ export const ProfileHero = memo(function ProfileHero({
       <span className="relative block rounded-chip" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill, padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
         {/* LE CONTOUR AUTOUR, CE QU'IL PORTE PAR-DESSUS (#25388) : `ringOutset` pose présence, humeur et cercle au-dessus
             des films du cadre — enveloppé ici, le film de devant les recouvrait. */}
-        {profile.avatar === null ? (
-          avatar
-        ) : (
-          <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
-            {avatar}
-          </ProfileImageButton>
-        )}
+        {heroAvatarWithMenu}
         {/* L'HUMEUR SE TOUCHE (#10528) — sa cible est posée ICI, à côté du
             bouton de la photo : un bouton dans un bouton n'est pas du HTML
             valide. `inset` = le liseré de 4 px qui entoure l'avatar. */}
