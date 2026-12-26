@@ -125,8 +125,15 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
+  /** Les copies de messages refusés après coup, sans code, partent avant que le dossier ne se lise (#26565) : elles ne se montrent pas. */
+  const withdrawDue = async (startedAt: number, session: string): Promise<void> => {
+    const hasWithdrawn = await host.deposits?.withdraw((itemId) => service.deleteItem(itemId, session));
+    if (hasWithdrawn === true && host.epoch() === startedAt) await host.refresh();
+  };
+
   const readPages = async (category: KernelFolder, startedAt: number): Promise<void> => {
     const session = host.session();
+    if (category === KERNEL_KEPT_FOLDER) await withdrawDue(startedAt, session);
     const removedBefore = removed.length;
     const gone = (): readonly string[] => removed.slice(removedBefore);
     let collected: readonly KernelEntry[] = [];
@@ -224,7 +231,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
     await ensureKeepable(incoming, created, session);
     if (!created.kept) {
-      validation.sent();
+      validation.sent(created.id);
       await service.commitItem(created.id, session);
     }
     validation.settled();

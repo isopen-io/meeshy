@@ -146,6 +146,117 @@ describe('garder sans code (#25160)', () => {
     expect([pill?.message, pill?.action]).toEqual(['Ce message n’est plus disponible.', undefined]);
   });
 
+  /** La copie d'un message refusé après coup attend la prochaine ouverture du Kernel (#26565). */
+  const refusedAfterwards = async (d: Awaited<ReturnType<typeof doorWithFolder>>) => {
+    const pill = said(d.seen.ends.at(-1));
+    expect([pill?.message, pill?.action, d.leftover.store.getState(), d.seen.code.length]).toEqual(['Ce message n’est plus disponible.', undefined, [], 0]);
+    const due = d.browser.pins.pin(LEA)?.withdrawals ?? [];
+    expect(due).toEqual([[...d.bench.gateway.items.keys()].at(-1)!]);
+    return due[0]!;
+  };
+  const openShelf = async (d: Awaited<ReturnType<typeof doorWithFolder>>) => {
+    const from = d.bench.gateway.seen.length;
+    d.vault.reads(true);
+    await d.vault.unlock(CODE);
+    await settled(d.vault);
+    await d.vault.library.loadReadable();
+    const asked = d.bench.gateway.seen.slice(from).map(({ method, path }) => `${method} ${path.replace('/api/v1/me/kernel', '').split('&')[0]}`);
+    return { asked, shown: d.vault.store.getState().library.entries.KEPT?.length };
+  };
+
+  test('supprimé pendant que la réponse de sa validation se perd : on le dit, et sa copie part à la prochaine ouverture, avant la liste (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit(() => {
+      refuse('gone');
+      return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('fini', () => d.seen.ends.length === 1);
+    const copy = await refusedAfterwards(d);
+    expect(incoming.itemKey()).toBeNull();
+    d.bench.gateway.restore();
+    const { asked, shown } = await openShelf(d);
+    expect([shown, d.bench.gateway.items.has(copy), d.browser.pins.pin(LEA)?.withdrawals]).toEqual([1, false, []]);
+    expect(asked.indexOf(`DELETE /items/${copy}`)).toBeGreaterThan(-1);
+    expect(asked.indexOf(`DELETE /items/${copy}`)).toBeLessThan(asked.indexOf('GET /items?category=KEPT'));
+    expect(asked).toContain('GET /items?category=KEPT');
+  });
+
+  test('la passerelle répond « déjà gardé » : le portillon se relit, et refuse le message supprimé entre-temps (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit();
+    await d.keep([messageItem(incoming)]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.browser.pins.pin(LEA)?.withdrawals]).toEqual(['offline', []]);
+    d.bench.gateway.restore();
+    refuse('gone');
+    await d.keep(d.leftover.store.getState());
+    await until('refusé', () => d.seen.ends.length === 2);
+    await refusedAfterwards(d);
+  });
+
+  test('« déjà gardé » et toujours là : il est gardé, une fois, et rien n’est à retirer (#26565)', async () => {
+    const d = await doorWithFolder();
+    d.loseTheCommit();
+    await d.keep([messageItem(frozenMessage().incoming)]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    d.bench.gateway.restore();
+    await d.keep(d.leftover.store.getState());
+    await until('gardé', () => d.seen.ends.length === 2);
+    expect([said(d.seen.ends[1])?.message, d.bench.gateway.items.size, d.browser.pins.pin(LEA)?.withdrawals]).toEqual(['Message gardé dans le Kernel', 2, []]);
+  });
+
+  test('un retrait qui échoue reste à faire ; une copie déjà partie est retirée (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit(() => {
+      refuse('gone');
+      return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('fini', () => d.seen.ends.length === 1);
+    const copy = await refusedAfterwards(d);
+    d.bench.gateway.restore();
+    d.bench.gateway.answer(`/api/v1/me/kernel/items/${copy}`, () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    expect([(await openShelf(d)).shown, d.browser.pins.pin(LEA)?.withdrawals]).toEqual([2, [copy]]);
+    await d.vault.leave();
+    d.bench.gateway.restore();
+    d.bench.gateway.items.delete(copy);
+    expect([(await openShelf(d)).shown, d.browser.pins.pin(LEA)?.withdrawals]).toEqual([1, []]);
+  });
+
+  test('une validation refusée n’a rien gardé : il n’y a rien à retirer (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    const { gateway } = d.bench;
+    gateway.answer('/api/v1/me/kernel/deposits', () => {
+      const created = gateway.respond(gateway.seen.at(-1)!);
+      gateway.answer(`/api/v1/me/kernel/deposits/${[...gateway.items.keys()].at(-1)}/commit`, () => {
+        refuse('gone');
+        return gateway.refuse(409, 'KERNEL_QUOTA_EXCEEDED');
+      });
+      return created;
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.browser.pins.pin(LEA)?.withdrawals]).toEqual(['full', []]);
+  });
+
+  test('le compte sort pendant la validation : la conversation effacée ne fait rien retirer (#26565)', async () => {
+    const d = await doorWithFolder();
+    const { incoming, refuse } = frozenMessage();
+    d.loseTheCommit(() => {
+      refuse('gone');
+      d.become(null);
+      return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+    });
+    await d.keep([messageItem(incoming)]);
+    await until('arrêté', () => d.watchers.size === 0);
+    expect([d.seen.ends, d.browser.pins.pin(LEA)?.withdrawals]).toEqual([[], []]);
+  });
+
   test('un refus en route : la feuille du code reprend le MÊME élément et le reste, sans un mot', async () => {
     const d = await door();
     d.bench.gateway.answer('/api/v1/me/kernel/deposits', () => d.bench.gateway.refuse(409, 'KERNEL_DEPOSIT_INBOX_FULL'));

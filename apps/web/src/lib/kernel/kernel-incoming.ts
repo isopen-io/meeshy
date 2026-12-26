@@ -51,11 +51,11 @@ export type KernelIncoming = KernelIncomingInput & {
 };
 
 /** Sa validation est partie sans qu'on sache sa réponse : il est peut-être déjà gardé. */
-export type KernelValidation = { readonly sent: () => void; readonly settled: () => void; readonly isPending: () => boolean };
+export type KernelValidation = { readonly sent: (itemId: string) => void; readonly settled: () => void; readonly isPending: () => boolean; /** L'élément dont on ne sait pas s'il est gardé, tel que la passerelle le nomme. */ readonly itemId: () => string | null };
 
 const createValidation = (): KernelValidation => {
-  let isPending = false;
-  return { sent: () => void (isPending = true), settled: () => void (isPending = false), isPending: () => isPending };
+  let pending: string | null = null;
+  return { sent: (itemId) => void (pending = itemId), settled: () => void (pending = null), isPending: () => pending !== null, itemId: () => pending };
 };
 
 export function kernelCategoryOf(mimeType: string): KernelCategory {
