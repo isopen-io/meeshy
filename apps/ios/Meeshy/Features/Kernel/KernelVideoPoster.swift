@@ -118,6 +118,41 @@ nonisolated struct KernelShownReading {
         return lastPart < KernelCrypto.segmentSize ? [0, count - 2, count - 1] : [0, count - 1]
     }
 
+    /// Ce contenu, dont seules `parts` ont été lues, dit-il sa vraie durée ? Lu en entier, oui. Troué, seulement si ses boîtes
+    /// de premier niveau se suivent jusqu'au bout sans tomber dans un trou, l'index (`moov`) en entier. Un MP4 fragmenté
+    /// (`moof`) range sa durée tout au long du fichier : ses bouts annonçaient une seconde pour quarante (#23821).
+    static func tellsItsDuration(_ content: Data, parts: [Int]) -> Bool {
+        let part = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        let read = Set(parts)
+        guard read.count < KernelCrypto.partCount(plainSize: content.count) else { return true }
+        func isRead(_ start: Int, _ length: Int) -> Bool {
+            length <= content.count - start && (start / part...(start + length - 1) / part).allSatisfy(read.contains)
+        }
+        func number(at start: Int, bytes: Int) -> UInt64 {
+            content[content.startIndex + start..<content.startIndex + start + bytes].reduce(0) { $0 << 8 | UInt64($1) }
+        }
+        var (offset, hasIndex) = (0, false)
+        while offset < content.count {
+            guard isRead(offset, 8) else { return false }
+            var size = number(at: offset, bytes: 4)
+            if size == 0 { size = UInt64(content.count - offset) }
+            if size == 1 {
+                guard isRead(offset, 16) else { return false }
+                size = number(at: offset + 8, bytes: 8)
+            }
+            guard size >= 8, size <= UInt64(content.count - offset) else { return false }
+            switch number(at: offset + 4, bytes: 4) {
+            case 0x6D6F_6F66: return false // moof
+            case 0x6D6F_6F76: // moov
+                guard isRead(offset, Int(size)) else { return false }
+                hasIndex = true
+            default: break
+            }
+            offset += Int(size)
+        }
+        return hasIndex
+    }
+
     mutating func learn(_ reading: KernelVideoPoster.Reading, of id: String) {
         var merged = known[id] ?? KernelVideoPoster.Reading()
         merged.poster = merged.poster ?? reading.poster
@@ -146,12 +181,14 @@ nonisolated struct KernelShownReading {
 }
 
 extension KernelVaultModel {
-    /// Ce qui manque à cet élément, pris du contenu qu'on vient d'ouvrir.
-    func readMissing(of entry: KernelEntry, from data: Data) async {
+    /// Ce qui manque à cet élément, pris du contenu qu'on vient d'ouvrir. `tellsDuration` faux : sa durée attend l'ouverture.
+    func readMissing(of entry: KernelEntry, from data: Data, tellsDuration: Bool = true) async {
         let known = entries[entry.row.category]?.first { $0.id == entry.id }?.manifest ?? entry.manifest
         guard known.lacksItsReading else { return }
         let startedAt = epoch
-        guard let reading = await KernelVideoPoster.missing(of: known, in: data), reading.poster != nil || reading.durationMs != nil,
+        guard var reading = await KernelVideoPoster.missing(of: known, in: data) else { return }
+        if !tellsDuration { reading.durationMs = nil }
+        guard reading.poster != nil || reading.durationMs != nil,
               epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
         if let image = reading.poster.flatMap(UIImage.init(data:)) { thumbnails.store(image, for: entry.id) }
         shownReading.learn(reading, of: entry.id)
@@ -179,7 +216,7 @@ extension KernelVaultModel {
               let dek = try? KernelCrypto.itemKey(of: entry.row, folderKey: folderKey, depositKey: deposits.keys[entry.row.category.rawValue]) else { return }
         let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: service, session: token)
         guard let data = try? await transfer.read(parts, plainSize: entry.manifest.plainSize), epoch == startedAt, !Task.isCancelled else { return }
-        await readMissing(of: entry, from: data)
+        await readMissing(of: entry, from: data, tellsDuration: KernelShownReading.tellsItsDuration(data, parts: parts))
         guard epoch == startedAt else { return }
         shownReading.note(entry.id)
     }

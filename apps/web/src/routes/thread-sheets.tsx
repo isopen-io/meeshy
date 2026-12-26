@@ -216,7 +216,7 @@ export function ThreadMessageSheets({
       {((message) =>
         message === undefined || message.deletedAt != null || protectionOf(message, Date.now()) !== 'standard' ? null : (
           <Suspense fallback={null}>
-            <MessageTranslationSheet message={message} host={translation} encryptionMode={encryptionMode} onTranscribe={() => messageMenu.onMenuAction(message.id, 'transcribe')} />
+            <MessageTranslationSheet message={message} conversationId={conversationId} host={translation} encryptionMode={encryptionMode} onTranscribe={() => messageMenu.onMenuAction(message.id, 'transcribe')} />
           </Suspense>
         ))(translationTarget === null ? undefined : messages.find((candidate) => candidate.id === translationTarget.contentId))}
 

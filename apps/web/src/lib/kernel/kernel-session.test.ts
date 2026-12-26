@@ -151,7 +151,7 @@ describe('« Demander le code à chaque ajout » (#25160)', () => {
     expect(await vault.setCodeOnAdd(true)).toBeNull();
     const own = bench.kernel.keep();
     await own.vault.unlock(CODE);
-    own.adding.add([secretFile()], 'u:lea');
+    own.adding.add([secretFile({ text: 'un autre contrat' })], 'u:lea');
     await until('rangé', () => own.adding.store.getState().length === 0);
     await own.refreshOpen();
     expect(shown()).toBe(2);
@@ -166,7 +166,7 @@ describe('« Demander le code à chaque ajout » (#25160)', () => {
     second.adding.add([secretFile()], 'u:lea');
     await settle(20);
     expect([bench.gateway.items.size, second.adding.store.getState().length]).toEqual([0, 1]);
-    first.adding.add([secretFile({ name: 'premier.pdf' })], 'u:lea');
+    first.adding.add([secretFile({ name: 'premier.pdf', text: 'un autre contrat' })], 'u:lea');
     await until('le premier gardé', () => bench.gateway.items.size === 1 && first.adding.store.getState().length === 0);
     await second.vault.unlock(CODE);
     await until('le second gardé', () => bench.gateway.items.size === 2);

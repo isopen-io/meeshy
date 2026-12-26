@@ -175,7 +175,8 @@ final class FocalThreadTighteningTests: XCTestCase {
 
     func test_header_mountsTheWandOnlyWhenItHasEntries() throws {
         let header = try normalized("Meeshy/Features/Focal/Row/FocalIdentityHeader.swift")
-        XCTAssertTrue(header.contains("if !wandActions.isEmpty {"))
+        XCTAssertTrue(header.contains("private var showsWand: Bool { !wandActions.isEmpty"))
+        XCTAssertTrue(header.contains("if showsWand {"))
         XCTAssertTrue(header.contains("FocalAuthorWandMenu("))
     }
 

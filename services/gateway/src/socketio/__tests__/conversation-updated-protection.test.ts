@@ -99,11 +99,10 @@ describe('conversation:updated — un vue unique ne transporte rien de son conte
     }
   });
 
-  // Les trois émetteurs du groupe d'aperçu passent par UN résolveur, celui qui
-  // applique la protection. Un quatrième qui recomposerait le Prisme à la main
+  // Les deux émetteurs du groupe d'aperçu passent par UN résolveur, celui qui
+  // applique la protection. Un troisième qui recomposerait le Prisme à la main
   // rouvrirait la fuite que ce lot ferme.
   it.each([
-    'handlers/MessageHandler.ts',
     'postMessageSyncFanOut.ts',
     'emitConversationPreviewUpdate.ts',
   ])('%s compose le groupe par resolveLastMessagePreviewGroup', (file) => {

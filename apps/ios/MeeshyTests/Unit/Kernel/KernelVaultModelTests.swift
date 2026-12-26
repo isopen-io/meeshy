@@ -928,11 +928,11 @@ final class KernelVaultModelTests: XCTestCase {
 
     private static let decoder = MeeshyCoders.decoder(.api)
 
-    static func status(failures: Int, before: Int, lockedUntil: String? = nil) throws -> KernelStatus {
+    static func status(failures: Int, before: Int, lockedUntil: String? = nil, nextFailureDestroys: Bool = false) throws -> KernelStatus {
         let until = lockedUntil.map { "\"lockedUntil\":\"\($0)\"," } ?? ""
         let json = """
         {"state":"ACTIVE","ready":true,\(until)"consecutiveFailures":\(failures),"attemptsBeforeNextConsequence":\(before),
-         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,
+         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":\(nextFailureDestroys),
          "categories":[{"category":"IMAGE","mode":"INHERITED","itemCount":2},{"category":"VIDEO","mode":"INHERITED","itemCount":0},
                        {"category":"DOCUMENT","mode":"INHERITED","itemCount":0},{"category":"AUDIO","mode":"INHERITED","itemCount":0}]}
         """
@@ -1278,7 +1278,7 @@ actor MockKernelService: KernelServiceProviding {
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
         itemRequests.append((category, cursor))
         await pass(.items)
-        if let error = failingItems[category] { throw error }
+        if let error: Error = failingItems[category] ?? (Task.isCancelled ? URLError(.cancelled) : nil) { throw error }
         return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: endlessPages ? "more" : nil)
     }
     func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {

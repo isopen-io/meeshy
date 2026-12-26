@@ -46,6 +46,12 @@ struct KernelKeptShelf: Equatable {
         return place
     }
 
+    /// Partie d'ici sans qu'on l'ait demandé, qu'elle soit déjà lue ou non.
+    mutating func forget(_ id: String) {
+        entries?.removeAll { $0.id == id }
+        removed.insert(id)
+    }
+
     mutating func putBack(_ entry: KernelKeptEntry, at place: Int?) {
         removed.remove(entry.id)
         guard let place, let count = entries?.count else { return }
@@ -250,6 +256,7 @@ extension KernelVaultModel {
                 keptShelf.depositKeyId = depositKeyId
             }
             keptShelf.append(page)
+            reunion?.shelfRead(by: self)
             return true
         } catch {
             guard epoch == startedAt else { return false }
@@ -264,7 +271,8 @@ extension KernelVaultModel {
     // MARK: - Ouvrir, lire
 
     func openKept(_ entry: KernelKeptEntry) async throws -> KernelKeptOpening {
-        try await openKeptFolder().open(entry)
+        reunion?.spare([entry.id])
+        return try await openKeptFolder().open(entry)
     }
 
     /// Les octets d'une pièce, en mémoire : jamais écrits en clair sur le disque.
@@ -296,6 +304,7 @@ extension KernelVaultModel {
     /// La ligne part tout de suite et revient si la passerelle refuse, ou si elle s'ouvre désormais.
     func deleteKept(_ entry: KernelKeptEntry) async {
         guard canDeleteKept(entry) else { return }
+        reunion?.spare([entry.id])
         let startedAt = epoch
         let place = keptShelf.remove(entry)
         do {

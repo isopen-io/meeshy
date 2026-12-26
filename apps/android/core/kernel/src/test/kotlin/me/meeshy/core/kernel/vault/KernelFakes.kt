@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import java.security.MessageDigest
+import me.meeshy.core.kernel.KernelAttemptPolicy
 import me.meeshy.core.kernel.KernelBase64Url
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.opaque.KernelOpaqueLoggedIn
@@ -67,6 +68,11 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var onCreateItem: suspend () -> Unit = {}
     /** Posé : une destruction laisse sa trace, et l'état relu dit « détruit » plutôt que « aucun coffre ». */
     var destroyedAt: String? = null
+    var destroyReason = "USER_REQUEST"
+    /** Les codes partis, justes ou non. */
+    val tries: Int get() = logins.size
+    /** Ce que la passerelle répond à un essai faux ; `null` ⇒ le compte ordinaire, effacement compris. */
+    var onUnlockAbort: suspend () -> KernelServiceError? = { null }
     /** La fin de la pause N4 que la passerelle sert, en ISO ; `null` ⇒ aucune pause. */
     var lockedUntil: String? = null
     private var sessions = 0
@@ -85,11 +91,12 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     }
 
     private fun currentStatus(): KernelStatus =
-        if (!hasVault) destroyedAt?.let { KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = it, reason = "USER_REQUEST") }
+        if (!hasVault) destroyedAt?.let { KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = it, reason = destroyReason) }
             ?: KernelStatus(state = KernelStatus.State.NO_VAULT)
         else KernelStatus(
             state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, alertPosition = alertPosition,
             lockedUntil = lockedUntil, attemptsBeforeNextConsequence = 3 - failures % 3,
+            nextFailureDestroys = KernelAttemptPolicy.nextFailureDestroys(failures),
             categories = KernelCategory.entries.map { c ->
                 KernelStatus.Category(c, categories[c]?.first ?: KernelCategoryMode.INHERITED, items.count { it.category == c })
             },
@@ -165,7 +172,17 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         aborted += loginId
         positions += position
         failures += 1
-        return KernelServiceError.WrongCode(KernelUnlockFailure(failures, null, false, 3 - failures % 3, false))
+        onUnlockAbort()?.let { return it }
+        if (failures >= KernelAttemptPolicy.DESTROY_AT) erasedByFailures()
+        return KernelServiceError.WrongCode(
+            KernelUnlockFailure(failures, null, destroyed = !hasVault, 3 - failures % 3, KernelAttemptPolicy.nextFailureDestroys(failures)),
+        )
+    }
+
+    fun erasedByFailures() {
+        hasVault = false
+        destroyedAt = "2027-01-15T08:00:00Z"
+        destroyReason = "FAILURES"
     }
 
     override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus {

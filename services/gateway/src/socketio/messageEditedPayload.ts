@@ -141,9 +141,9 @@ const wireEditAttribution = (message: AttributedRow, declared: MessageEditorColu
  * transport le plus chaud, plutôt que de garder deux replis pour un cas
  * inatteignable.
  */
-export function resolveWireSenderId(message: Message): string | undefined {
+export function resolveWireSenderId(message: Message): string {
   const participant = message.sender;
-  return participant?.userId ?? participant?.user?.id ?? message.senderId ?? undefined;
+  return participant?.userId ?? participant?.user?.id ?? message.senderId;
 }
 
 /**

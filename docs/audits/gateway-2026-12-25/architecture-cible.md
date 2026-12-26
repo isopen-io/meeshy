@@ -4,13 +4,14 @@ Ce document dit où aller et dans quel ordre. Les défauts isolés sont dans [`f
 
 ## 1. Le constat en une phrase
 
-La passerelle est juste dans ses règles (présence, blocage, confidentialité, idempotence) et coûteuse dans ses lectures : **le prix d'un geste dépend trop souvent de la taille de la plateforme au lieu de dépendre du compte qui le fait.** Trois causes couvrent l'essentiel des lenteurs mesurées.
+La passerelle est juste dans ses règles (présence, blocage, confidentialité, idempotence) et coûteuse dans ses lectures : **le prix d'un geste dépend trop souvent de la taille de la plateforme au lieu de dépendre du compte qui le fait.** Quatre causes couvrent l'essentiel des lenteurs mesurées.
 
 | Cause | Ce qu'elle produit | La règle qui l'empêche |
 |---|---|---|
 | Un filtre qui traverse une relation Prisma (`participants: { some: … }`) | un `$lookup` sur toute la collection, avant de filtrer | résoudre d'abord les identifiants du lecteur, puis filtrer par `id: { in }` |
 | Un `take` imbriqué sur une relation « plusieurs » | tous les enfants de tous les parents chargés, puis coupés en mémoire | une lecture bornée par page, dans un second temps |
 | Un `OR` de deux `in`, ou un tri sans index terminé par `id` | parcours complet ou tri en mémoire | deux lectures indexées, ou un index `(clé, date, id)` |
+| Une liste vide dans un filtre (`in: []`, `OR: []`) | la collection entière relue pour ne rien trouver, et les autres branches du `OR` perdent leur index | posée une fois au client de base (`utils/prisma-empty-lists.ts`, #26570) : rien à écrire dans les lectures. Dans le doute, elle rend le filtre d'origine : Prisma ignore une branche sans condition (`{}`, `undefined`), et un `OR` imbriqué qui n'en a plus d'autre laisse tout passer |
 
 ## 2. La cible : quatre couches, une seule direction
 
