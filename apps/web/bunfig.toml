@@ -55,5 +55,7 @@
 # rend l'horloge réelle après chaque témoin. Laissée posée, elle fige
 # `Date.now`, `performance.now` ET le délai des témoins : le processus entier
 # s'arrête au premier témoin qui attend une minuterie.
+# LE LECTEUR DE FIXTURE se fixe avant tout DOM : `fixture-reader-isolation.ts`
+# importe `lib/reader.ts`, dont la langue se calcule une fois, à l'import.
 [test]
-preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/fake-clock-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/mounted-roots.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts", "./src/test-support/playback-interruption-isolation.ts"]
+preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/fake-clock-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/mounted-roots.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts", "./src/test-support/playback-interruption-isolation.ts", "./src/test-support/fixture-reader-isolation.ts"]
