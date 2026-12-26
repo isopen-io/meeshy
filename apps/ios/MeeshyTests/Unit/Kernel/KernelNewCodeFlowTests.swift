@@ -153,6 +153,25 @@ final class KernelNewCodeFlowTests: XCTestCase {
         }
     }
 
+    /// #26081 : messages, publications et communautés s'ouvrent avec le code du Kernel. Les réglages le disent, sans interrupteur
+    /// qui ne ferait rien, et seulement si le serveur en garde.
+    func test_settings_nameWhatIsKept_andTheCodeThatOpensIt_onlyWhenServed() async throws {
+        for keeps in [true, false] {
+            let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.bareStatus("ACTIVE", keeps: keeps)), opaque: MockKernelOpaque(),
+                                         backgroundTasks: RecordingBackgroundTasks(), keptAvailability: KernelKeptVaultTests.availability())
+            await model.refresh()
+            // Assez haut pour que la liste pose toutes ses lignes.
+            let screen = RenderedScreen(NavigationStack { KernelSettingsView(model: model, accountHasPassword: { true }) }, size: CGSize(width: 402, height: 1800))
+            defer { screen.dismount() }
+            XCTAssertTrue(waits { screen.says(KernelCategoryLabel.title(.document)) })
+
+            for folder in KernelKeptShelf.Folder.allCases {
+                XCTAssertEqual(screen.frame(labeledPrefix: KernelKeptLabel.title(folder)) != nil, keeps, "\(folder)")
+            }
+            if keeps { XCTAssertTrue(screen.says(KernelSetupCopy.kernelCode)) }
+        }
+    }
+
     @MainActor private final class ServedKind: ObservableObject {
         @Published var kind: KernelCodeKind?
         nonisolated deinit {}

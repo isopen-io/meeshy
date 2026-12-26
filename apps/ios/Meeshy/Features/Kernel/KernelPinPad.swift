@@ -5,7 +5,7 @@ import UIKit
 
 /// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, touches de verre
 /// qui prennent la place que leur surface leur donne (#25157 : grandes en plein écran, 44 pt au moins dans le
-/// panneau d'ajout), bascule vers un code alphanumérique, secousse et haptique d'échec, haptique léger au code validé.
+/// panneau d'ajout), bascule vers un code alphanumérique, secousse et haptique d'échec ; l'hôte joue celle du code ACCEPTÉ.
 /// Vivant (#23088) : les touches rebondissent, les points grossissent à la couleur de l'hôte (`KernelPinPadLook`).
 /// Le dernier chiffre remplit son point avant la soumission, et les points pleins ondulent tant que l'hôte
 /// vérifie le code et charge ce qu'il ouvre (#23671). VoiceOver annonce « chiffre saisi », jamais le chiffre.
@@ -40,6 +40,7 @@ struct KernelPinPad: View {
     @State private var lastDotBeat: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @Environment(\.kernelCodeHaptic) private var haptic
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
     /// La place que la surface donne au pavé (#25157) : la touche s'en déduit (`KernelPinPadLook.keySide`).
@@ -86,7 +87,7 @@ struct KernelPinPad: View {
         .modifier(KernelShake(amount: shake))
         .adaptiveOnChange(of: rejection) { _, _ in
             entry.clear()
-            HapticFeedback.error()
+            haptic(.error)
             guard !reduceMotion else { return }
             meeshyWithMotion(.morph, reduceMotion: false) { shake += 1 }
         }
@@ -228,7 +229,6 @@ struct KernelPinPad: View {
                 return
             }
             lastDotBeat = nil
-            HapticFeedback.soft()
             onSubmit(code, .digits)
         }
     }
@@ -241,12 +241,22 @@ struct KernelPinPad: View {
         entry.clear()
     }
 
-    /// Le code validé vibre, légèrement (#25157) ; un code trop court ne part pas et ne vibre pas.
     private func submit() {
         let kind = shownKind
         guard let code = entry.submit(minimumLength: minimumLength) else { return }
-        HapticFeedback.soft()
         onSubmit(code, kind)
+    }
+}
+
+private struct KernelCodeHapticKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable (HapticSignature.Intent) -> Void = { HapticFeedback.play($0) }
+}
+
+extension EnvironmentValues {
+    /// La vibration du code (#25157) : `soft` une fois ACCEPTÉ, `error` au refus, rien tant que la réponse n'est pas là.
+    var kernelCodeHaptic: @MainActor @Sendable (HapticSignature.Intent) -> Void {
+        get { self[KernelCodeHapticKey.self] }
+        set { self[KernelCodeHapticKey.self] = newValue }
     }
 }
 

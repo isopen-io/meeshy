@@ -9,7 +9,6 @@ extension ComposerAddPanelWiring {
     @MainActor
     func servingSceneSources(files: ComposerRecentFilesModel, selection: Binding<ComposerDrawerSelection>,
                              hasKernelClient: Bool = KernelOpaqueProvider.isEmbedded,
-                             memory: GatewayCapabilityMemory = .shared,
                              isPreparing: Bool = false,
                              onKernelPick: @escaping @MainActor (KernelPickEvent) -> Void) -> ComposerAddPanelWiring {
         guard let onAdd else { return self }
@@ -20,7 +19,7 @@ extension ComposerAddPanelWiring {
         served.wired.kernel = ComposerKernelTab.isServed(servedInline: pages.serves(.kernel), hasClient: hasKernelClient,
                                                          verdict: selection.wrappedValue.kernelVerdict)
         served.files = .bar(offer: served.wired, model: files, onIngest: { onAdd($0.compactMap(\.fileURL)) }, onInteraction: nil)
-        var meeshy = ComposerMeeshyWiring.bar(offer: served.wired, selection: selection, memory: memory)
+        var meeshy = ComposerMeeshyWiring.bar(offer: served.wired, selection: selection)
         // Les liens sont ceux d'une conversation : une scène n'en tient aucune (loi 3).
         meeshy?.space.removeAll { $0 == .links }
         served.meeshy = meeshy
@@ -78,7 +77,7 @@ struct SceneKernelPage: View {
 }
 
 /// **Un choix dans le Kernel se pose d'un seul geste** : les pièces annoncées s'attendent, puis partent ensemble. Une
-/// pièce illisible ne retient pas les autres.
+/// pièce illisible ne retient pas les autres ; sortir du Kernel avant la dernière ne pose rien (#22931).
 nonisolated struct SceneKernelArrivals: Sendable {
     private var awaited: [String] = []
     private var arrived: [String: KernelPickedItem] = [:]
@@ -98,6 +97,9 @@ nonisolated struct SceneKernelArrivals: Sendable {
             arrived[id] = item
         case .failed(let id):
             awaited.removeAll { $0 == id }
+        case .left(let id):
+            if awaited.contains(id) { self = SceneKernelArrivals() }
+            return nil
         }
         guard !awaited.isEmpty, arrived.count == awaited.count else { return nil }
         defer { self = SceneKernelArrivals() }

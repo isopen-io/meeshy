@@ -120,6 +120,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var isWhole = false
     /// La hauteur posée : le champ de recherche ne s'ouvre qu'au-dessus.
     var restingHeight: CGFloat = 0
+    /// Ce que l'hôte tient déjà : la sélection se cumule entre sources jusqu'au plafond (loi 4).
+    var attached = 0
     let onClosePanel: () -> Void
     @ViewBuilder let header: () -> Header
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
@@ -286,6 +288,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 KernelInlineHostProbe { selection = .kernel }
             }
         }
+        .environment(\.composerPanelTint, tint)
     }
 
     /// En plein écran, la même croix sur chaque onglet : au bout des filtres, ou du titre quand il n'y en a pas.
@@ -379,7 +382,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             .environment(\.composerMeeshyFiles, tab == .meeshy ? wiring.files?.model : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
             .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
-            .environment(\.composerPanelSelectionCap, seed.selection.limit)
+            .environment(\.composerPanelSelectionCap, max(0, seed.selection.limit - attached))
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
@@ -473,8 +476,7 @@ struct ComposerAddPanelSheet: View {
     let seed: ComposerAddPanelSeed
     let title: String?
     let wiring: ComposerAddPanelWiring
-    var tint: Color = MeeshyColors.brandPrimary
-    var accentHex: String = MeeshyColors.brandPrimaryHex
+    let accentColor: String
     let onClose: () -> Void
 
     @State private var selection: ComposerDrawerTab?
@@ -493,10 +495,12 @@ struct ComposerAddPanelSheet: View {
     @StateObject private var recentMedia = RecentMediaStripModelHolder()
     @Environment(\.colorScheme) private var colorScheme
 
+    private var tint: Color { Color(hex: accentColor) }
+
     var body: some View {
         ComposerGalleryObserving(index: recentMedia.gallery) { gallery in
             ComposerAddPanelView(seed: seed, wiring: servedWiring(gallery: gallery), presentation: .sheet, title: title,
-                                 verb: verb, selection: $selection, tint: tint, accentHex: accentHex,
+                                 verb: verb, selection: $selection, tint: tint, accentHex: accentColor,
                                  isDark: colorScheme == .dark, onClosePanel: onClose,
                                  header: { EmptyView() }, recents: { recentsPage })
         }
@@ -504,7 +508,7 @@ struct ComposerAddPanelSheet: View {
             .presentationDetents([.medium, .large], selection: $detent)
             .presentationDragIndicator(.visible)
             .environment(\.composerPanelNeeds) { needed in if needed >= .large { detent = .large } }
-            .modifier(ComposerKernelVerdictWatch(verdict: $drawer.kernelVerdict, seedOffers: seed.offer.kernel, servedInline: wiring.onAdd != nil))
+            .modifier(ComposerCapabilityWatch(drawer: $drawer, shown: selection, offer: seed.offer, serves: { _ in wiring.onAdd != nil }))
             // Tout est posé quand la grille a vidé sa sélection : la feuille se referme.
             .adaptiveOnChange(of: picked) { _, now in
                 guard committing, now.isEmpty else { return }
@@ -562,7 +566,7 @@ struct ComposerAddPanelSheet: View {
         if let recentPick = wiring.recentPick {
             RecentMediaStrip(
                 model: recentMedia.model,
-                accentColor: accentHex,
+                accentColor: accentColor,
                 onOpenLibrary: { _ in wiring.door(.gallery) },
                 onSelect: recentPick,
                 onSelectionChanged: { picked = $0 },
