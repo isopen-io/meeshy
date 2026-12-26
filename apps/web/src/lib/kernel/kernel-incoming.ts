@@ -1,7 +1,8 @@
 import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, paddedKeptContentSize } from '@meeshy/shared/types/kernel-kept';
+import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
 
 import { bytesOf, wipe, type Bytes } from './bytes';
-import { newClientItemId, randomKey } from './kernel-crypto';
+import { newClientItemId, partCount, randomKey, readPart } from './kernel-crypto';
 import { createKernelProvenance, type KernelProvenance } from './kernel-deposit-provenance';
 import type { KernelLinkTarget } from './kernel-kept';
 import type { KernelKeptDraft, KernelManifest } from './kernel-manifest';
@@ -92,3 +93,23 @@ export const manifestOf = ({ name, mimeType, source, width, height, durationMs, 
   ...(origin === undefined ? {} : { source: origin }),
   ...(link === undefined ? {} : { kept: draftOf(link, addedAtMs) }),
 });
+
+/**
+ * L'empreinte de chaque part d'un contenu : la mémoire reste bornée à l'une d'elles. `check` arrête entre deux. Rien n'est
+ * retenu d'un essai à l'autre : un fichier de l'appareil peut changer.
+ */
+export async function partDigestsOf(source: Blob, check: () => void = () => undefined): Promise<readonly Uint8Array[]> {
+  const digests: Uint8Array[] = [];
+  for (let part = 0; part < partCount(source.size); part += 1) {
+    check();
+    const plain = await readPart(source, part);
+    try {
+      digests.push(await kernelPartDigest(plain));
+    } finally {
+      wipe(plain);
+    }
+  }
+  return digests;
+}
+
+export const contentDigestOf = async (source: Blob, check?: () => void): Promise<string> => kernelContentDigest(await partDigestsOf(source, check));
