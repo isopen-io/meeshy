@@ -2788,6 +2788,8 @@ model Community {
   Conversation        Conversation[]
   userPreferences     UserCommunityPreferences[]
   posts               Post[]                     @relation("CommunityPosts")
+
+  @@index([createdBy]) // Les communautés d'une personne : lues par chaque fil de publications (#26570)
 }
 
 /// Appartenance aux communautés
@@ -3444,6 +3446,7 @@ model CallSession {
   @@index([startedAt])
   @@index([conversationId, status, startedAt]) // Optimisation: active call lookup par conversation
   @@index([invitedUserIds]) // le journal d'une personne invitée (lecture brute de `callHistoryList.ts`)
+  @@index([initiatorId]) // les appels lancés par une personne, pour ses succès (#26570)
 }
 
 /// Call Participant - Represents a user participating in a call

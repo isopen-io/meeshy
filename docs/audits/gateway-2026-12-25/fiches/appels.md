@@ -125,11 +125,13 @@ Faible. Une fin déjà terminale lève toujours CallAlreadyEndedError. Avec le c
 
 ## appels-3 · Ouvrir le journal d'appels parcourt tous les appels terminés de la plate-forme, deux fois
 
-**Gravité** : critique · **Effort** : M · **État au 2026-12-25** : corrigé (1bbfc207626) · **Issue** : #26465
+**Gravité** : critique · **Effort** : M · **État au 2026-12-25** : corrigé (a1d9d865d21) · **Issue** : #26465
 
 **Où** : `src/services/calls/callHistoryList.ts:43`, `src/services/calls/callHistoryList.ts:105`, `src/services/calls/callHistoryList.ts:299`
 
-**Vérifié dans le code** : services/gateway/src/services/calls/callHistoryList.ts:60-87 et 329 : les appels du lecteur sont résolus en identifiants par index, sans filtre de relation, et la direction de l'appel réutilise ces lignes ; « Tout effacer » (ligne 391) a la même portée.
+**Vérifié dans le code** : Les appels du lecteur sont résolus en identifiants par index, sans filtre de relation (1bbfc207626). Ses invitations se cherchent par un index neuf : 49 999 documents lus avant, 40 après. Une personne sans appel : 337,6 ms avant, 17,7 ms après.
+
+**Ce qui reste** : Jouer la migration 2026-12-26-call-invitation-index.mongodb.js, staging d'abord.
 
 ### Preuve
 
@@ -574,7 +576,7 @@ CallCleanupService.test.ts : deux lignes vivantes, une silencieuse en mémoire d
 
 **Vérifié dans le code** : setupCallEvents passe de 2 261 à 93 lignes : dix modules reçoivent les gestionnaires entiers, logique et ordre d'enregistrement inchangés. CallEventsHandler.ts passe de 3 958 à 1 770 lignes. Comparaison ligne à ligne avec l'ancien code : rien de perdu.
 
-**Ce qui reste** : Réunir les écritures de fin d'appel en un seul site, puis découper les gestionnaires encore longs. CallEventsHandler.ts reste au-dessus de 1 200 lignes.
+**Ce qui reste** : Réunir les écritures de fin d'appel en un seul site, puis découper les gestionnaires encore longs : #26562. La recette demande deux vrais téléphones. CallEventsHandler.ts reste au-dessus de 1 200 lignes.
 
 ### Preuve
 
