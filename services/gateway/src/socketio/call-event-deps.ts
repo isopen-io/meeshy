@@ -14,6 +14,23 @@ import type { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
 import type { MeeshyIOServer as SocketIOServer } from './typed-socket';
 
+/** La participation active lue à la coupure d'une socket, et le statut de son appel. */
+export type DisconnectParticipation = {
+  id: string;
+  participantId: string;
+  callSessionId: string;
+  /** Posé quand le départ est déjà écrit : la reprise ne fait que l'annoncer. */
+  leftAt?: Date | null;
+  callSession: { mode: string; conversationId: string; status: string };
+};
+
+export type DisconnectGrace = {
+  io: SocketIOServer;
+  getUserId: (socketId: string) => string | undefined;
+  participation: DisconnectParticipation;
+  userId: string;
+};
+
 export type CallEventDeps = {
   readonly prisma: PrismaClient;
   readonly callService: CallService;
@@ -22,9 +39,11 @@ export type CallEventDeps = {
   readonly peerReconnection: PeerReconnectionAnnouncer;
   /** Partagée avec le gestionnaire, qui la vide à la fin de l'appel. */
   readonly qualityDegradedStreaks: Map<string, { streak: number; lastAt: number }>;
+  readonly isShuttingDown: () => boolean;
   readonly participantResolverDependencies: () => CallParticipantResolverDeps;
   readonly transcriptionRelayDependencies: () => CallTranscriptionRelayDeps;
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
+  readonly armDisconnectGrace: (opts: DisconnectGrace, delayMs: number) => void;
   readonly refreshLateCallSummary: (callId: string) => Promise<void>;
 };
 
