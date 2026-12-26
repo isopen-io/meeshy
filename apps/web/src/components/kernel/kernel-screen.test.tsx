@@ -1,13 +1,20 @@
+import type { KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_DESTROY_AT } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import { kernelIncoming } from '@/lib/kernel/kernel-incoming';
+import { kernelIncoming, kernelLink } from '@/lib/kernel/kernel-incoming';
+import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
+import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
+import type { KernelLinkCard } from '@/lib/kernel/kernel-live-links';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal } from '@/test-support/global-patch';
+import { createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle } from '@/test-support/kernel-bench';
+import { keepMessage, type KeptBytes } from '@/test-support/kernel-kept-bench';
 
 import { KernelScreen } from './kernel-screen';
 
@@ -24,7 +31,9 @@ afterAll(() => releaseHappyDomIfRegistered());
 
 type Bench = Awaited<ReturnType<typeof kernelBench>>;
 
-async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
+const NO_LINK: KernelLinkReader = { card: async () => ({ state: 'unreachable' }), picture: async () => null };
+
+async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr', linkReader: KernelLinkReader = NO_LINK) {
   const bench = given ?? (await kernelBench());
   let who = 'u:lea';
   let made = 0;
@@ -40,7 +49,7 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
     document,
     window,
   });
-  const seen = { left: 0, links: 0 };
+  const seen = { left: 0, links: 0, opened: [] as KernelLinkTarget[] };
   const view = (account: string) => (
     <KernelScreen
       session={session}
@@ -54,6 +63,8 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
       onLeave={() => {
         seen.left += 1;
       }}
+      onOpenLink={(link) => void seen.opened.push(link)}
+      linkReader={linkReader}
       readFile={async (file) => kernelIncoming({ source: file, name: file.name, mimeType: file.type })}
     />
   );
@@ -103,6 +114,19 @@ const created = async (): Promise<Bench> => {
   return bench;
 };
 
+const opened = async (bench?: Bench, linkReader?: KernelLinkReader) => {
+  const s = await screen(bench ?? (await created()), 'fr', linkReader);
+  await s.typeCode(CODE);
+  await s.shows('[data-kernel-home]');
+  return s;
+};
+
+const turn = async (state: DocumentVisibilityState): Promise<void> => {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+};
+afterEach(() => void Reflect.deleteProperty(document, 'visibilityState'));
+
 describe('créer son Kernel', () => {
   test('présentation, type de code, code, confirmation, accord, catégories, puis l’accueil', async () => {
     const s = await screen();
@@ -122,6 +146,16 @@ describe('créer son Kernel', () => {
     await s.press('[data-kernel-action="open-new"]');
     await s.shows('[data-kernel-home="RECENTS"]');
     expect(s.bench.gateway.state()).toBe('ACTIVE');
+  });
+
+  test('avant l’accord, la destruction au dixième échec est écrite', async () => {
+    const s = await screen();
+    await s.press('[data-kernel-action="begin"]');
+    await s.button('Continuer');
+    await s.typeCode(CODE);
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-setup="consent"]');
+    expect(s.host.textContent).toContain(`destruction au ${KERNEL_DESTROY_AT}e`);
   });
 
   test('sans l’accord, on n’avance pas ; une création qui échoue le dit et se reprend', async () => {
@@ -173,22 +207,363 @@ describe('ouvrir', () => {
     const s = await screen(bench);
     await s.says('Un échec de plus détruit définitivement ton Kernel');
     expect(s.find('[data-kernel-code-form]')).toBe(null);
+    await s.button('Annuler');
+    await s.typeCode('faux-code-3');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+    expect([s.seen.left, bench.gateway.state()]).toEqual([0, 'ACTIVE']);
     await s.press('[data-kernel-action="final-continue"]');
     await s.typeCode('faux-code-3');
     await s.says('Ton Kernel a été détruit');
     await s.press('[data-kernel-action="recreate"]');
     await s.shows('[data-kernel-setup="welcome"]');
   });
+
+  test('des échecs comptés ailleurs sans que rien ne l’annonce : le code tapé ramène l’avertissement, et ne part qu’après l’accord', async () => {
+    const bench = await created();
+    const s = await screen(bench);
+    await s.shows('[data-kernel-code-form]');
+    bench.gateway.setFailures(9);
+    await s.typeCode('faux-code-3');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+    expect([bench.gateway.paths().includes('POST /unlock/start'), bench.gateway.state()]).toEqual([false, 'ACTIVE']);
+    await s.press('[data-kernel-action="final-continue"]');
+    await s.typeCode('faux-code-3');
+    await s.says('Ton Kernel a été détruit');
+  });
+
+  test('de retour sur l’onglet sans réseau, pas de pavé sur un état ancien : « Réessayer » le relit', async () => {
+    const bench = await created();
+    const s = await screen(bench);
+    await s.shows('[data-kernel-code-form]');
+    await turn('hidden');
+    bench.gateway.setFailures(9);
+    bench.gateway.answer('/api/v1/me/kernel', () => bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await turn('visible');
+    await s.shows('[data-kernel-action="refresh"]');
+    expect(s.find('[data-kernel-code-form]')).toBe(null);
+    bench.gateway.restore();
+    await s.press('[data-kernel-action="refresh"]');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+  });
+
+  test('la porte d’un dossier avertit pareil : « Annuler » rend son pavé, et rien ne part sans l’accord', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.setOwnCode(FOLDER_CODE, 'DOCUMENT');
+    await owner.leave();
+    const s = await opened(bench);
+    bench.gateway.setFailures(9);
+    await act(() => bench.vault.refresh());
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.button('Annuler');
+    await s.press('[data-kernel-action="code-kind"]');
+    await s.typeCode('faux-code-3');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, bench.gateway.state()]).toEqual(['DOCUMENT', 'ACTIVE']);
+  });
+});
+
+describe('le coffre au-dessus du code (#26437)', () => {
+  const ITEMS = '/api/v1/me/kernel/items';
+  const vaultOf = (s: Awaited<ReturnType<typeof screen>>) => {
+    const door = s.find('[data-kernel-vault]');
+    return door === null ? null : { stage: door.dataset.kernelVault, openness: Number(door.style.getPropertyValue('--openness')) };
+  };
+  const held = () => {
+    let release = (): void => undefined;
+    const until = new Promise<void>((resolve) => (release = resolve));
+    return { until, release: () => act(async () => release()) };
+  };
+  /** Chaque dossier rend sa liste quand on le libère, avec la vraie réponse. */
+  const holdFolders = (bench: Bench) => {
+    const folders = { IMAGE: held(), VIDEO: held(), DOCUMENT: held(), AUDIO: held() };
+    bench.gateway.answer(ITEMS, async () => {
+      const request = bench.gateway.seen.at(-1);
+      if (request === undefined) throw new Error('attendu');
+      const category = new URL(request.path, 'https://kernel.test').searchParams.get('category') as keyof typeof folders;
+      await folders[category].until;
+      return bench.gateway.respond(request);
+    });
+    return folders;
+  };
+
+  test('il reste fermé tant que le serveur n’a pas répondu, et un code faux le secoue sans l’ouvrir', async () => {
+    const s = await screen(await created());
+    await s.shows('[data-kernel-code-form]');
+    expect(vaultOf(s)).toEqual({ stage: 'closed', openness: 0 });
+    expect(s.host.textContent).toContain('Coffre fermé');
+    expect(s.find('[data-kernel-vault]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(s.find('.kernel-refused')).toBeNull();
+    await s.typeCode('faux-code-3');
+    await s.says('Code incorrect.');
+    expect(vaultOf(s)).toEqual({ stage: 'closed', openness: 0 });
+    expect(s.find('[data-kernel-vault]')?.closest('.kernel-refused')).not.toBeNull();
+
+    const answer = held();
+    s.bench.gateway.answer('/api/v1/me/kernel/unlock/finish', async () => {
+      const request = s.bench.gateway.seen.at(-1);
+      await answer.until;
+      if (request === undefined) throw new Error('attendu');
+      return s.bench.gateway.respond(request);
+    });
+    await s.typeCode(CODE);
+    await s.says('Coffre fermé, code en vérification');
+    expect(vaultOf(s)).toEqual({ stage: 'checking', openness: 0 });
+    await answer.release();
+    await s.shows('[data-kernel-home]');
+  });
+
+  test('accepté, l’accueil est déjà là et la porte s’ouvre au rythme des dossiers lus, sans rien retenir', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.library.add(secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg' }));
+    await owner.leave();
+    const folders = holdFolders(bench);
+    const s = await opened(bench);
+    expect(vaultOf(s)).toEqual({ stage: 'opening', openness: 0.18 });
+    expect(s.find('[data-kernel-tab="DOCUMENT"]')).not.toBeNull();
+    await s.until('l’ouverture se dit', () => [...s.host.querySelectorAll('[role="status"]')].some(({ textContent }) => textContent === 'Code accepté, le coffre s’ouvre'));
+    await folders.VIDEO.release();
+    await s.until('un dossier sur quatre', () => vaultOf(s)?.openness === 0.18 + 0.82 / 4);
+    await folders.IMAGE.release();
+    await s.shows('[data-kernel-entry]');
+    expect(vaultOf(s)).toEqual({ stage: 'opening', openness: 1 });
+    expect(s.find('[data-kernel-vault]')?.closest('[data-leaving]')).not.toBeNull();
+    await s.until('la porte s’est effacée', () => vaultOf(s) === null);
+    await s.until('et ne se redit pas', () => !(s.host.textContent ?? '').includes('Code accepté'));
+    await s.press('[data-kernel-action="settings"]');
+    await s.press('[data-kernel-action="back"]');
+    await s.shows('[data-kernel-home]');
+    expect(vaultOf(s)).toBeNull();
+  });
+
+  test('un dossier à code propre montre le coffre fermé, puis l’ouvre sur son contenu', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.library.add(secretFile());
+    await owner.setOwnCode(FOLDER_CODE, 'DOCUMENT');
+    await owner.leave();
+    const s = await opened(bench);
+    await s.until('le coffre du Kernel s’est effacé', () => vaultOf(s) === null);
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-action="code-kind"]');
+    expect(vaultOf(s)).toEqual({ stage: 'closed', openness: 0 });
+    const folders = holdFolders(bench);
+    await s.typeCode(FOLDER_CODE);
+    await s.until('la porte entrouverte', () => vaultOf(s)?.stage === 'opening');
+    expect(vaultOf(s)?.openness).toBe(0.18);
+    await folders.DOCUMENT.release();
+    await s.says(SECRET_NAME);
+    expect(vaultOf(s)?.openness).toBe(1);
+  });
+});
+
+describe('les liens gardés (#26059)', () => {
+  const POST: KernelLinkTarget = { kind: 'post', id: 'p1', type: 'POST' };
+  const STORY: KernelLinkTarget = { kind: 'post', id: 's1', type: 'STORY' };
+  const COMMUNITY: KernelLinkTarget = { kind: 'community', id: 'c1' };
+  const shown = (title: string, excerpt = ''): KernelLinkCard => ({ state: 'shown', title, excerpt, picture: null, ends: null });
+  const keeping = async (...links: readonly KernelLinkTarget[]): Promise<Bench> => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    for (const link of links) await owner.library.add(kernelLink(link, 'titre gardé'));
+    await owner.leave();
+    return bench;
+  };
+  /** Ce que le serveur dit de chaque lien, une réponse après l'autre. */
+  const reading = (answers: Readonly<Record<string, readonly KernelLinkCard[]>>): KernelLinkReader => {
+    const rest = new Map(Object.entries(answers).map(([id, cards]) => [id, [...cards]]));
+    return { card: async ({ id }) => rest.get(id)?.shift() ?? { state: 'unreachable' }, picture: async () => null };
+  };
+  const cardOf = (s: Awaited<ReturnType<typeof screen>>): HTMLElement | null => s.find('[data-kernel-link]');
+  const { FakeIntersectionObserver, emitAll, reset } = createFakeIntersectionObservers();
+  let restore = (): void => undefined;
+  beforeAll(() => void (restore = stubGlobal(globalThis, 'IntersectionObserver', FakeIntersectionObserver)));
+  afterEach(() => reset());
+  afterAll(() => restore());
+  const enter = async (s: Awaited<ReturnType<typeof screen>>, tab: string): Promise<void> => {
+    await s.press(`[data-kernel-tab="${tab}"]`);
+    await s.shows('[data-kernel-link="reading"]');
+    await act(async () => emitAll(1));
+  };
+
+  test('chaque étage a sa puce après Récents, et seulement s’il tient quelque chose', async () => {
+    const bare = await opened();
+    expect([...bare.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
+    await mounter.unmountAll();
+    const s = await opened(await keeping(POST, COMMUNITY));
+    await s.shows('[data-kernel-tab="PUBLICATIONS"]');
+    expect([...s.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'PUBLICATIONS', 'COMMUNITIES', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
+  });
+
+  test('la carte montre ce que la publication dit aujourd’hui ; la toucher l’ouvre', async () => {
+    const s = await opened(await keeping(POST), reading({ p1: [shown('Léa Martin', 'Au port ce matin')] }));
+    await enter(s, 'PUBLICATIONS');
+    await s.says('Léa Martin');
+    expect(cardOf(s)?.textContent).toContain('Publication · Au port ce matin');
+    expect([...(cardOf(s)?.querySelectorAll('[dir="auto"].truncate') ?? [])].map((part) => part.textContent)).toEqual(['Léa Martin', 'Au port ce matin']);
+    expect(s.host.textContent).not.toContain('titre gardé');
+    await s.press('[data-kernel-link="shown"]');
+    expect(s.seen.opened).toEqual([POST]);
+  });
+
+  test('supprimée, elle le dit, ne s’ouvre plus, et se retire', async () => {
+    const s = await opened(await keeping(POST), reading({ p1: [{ state: 'deleted' }] }));
+    await enter(s, 'PUBLICATIONS');
+    await s.says('Publication supprimée');
+    expect(cardOf(s)?.tagName).toBe('DIV');
+    await s.press('[data-kernel-action="select"]');
+    await s.press('[data-kernel-link="deleted"]');
+    await s.press('[data-kernel-action="delete-selected"]');
+    await s.until('la question', () => (document.body.textContent ?? '').includes('Retirer ce lien du Kernel ? La publication, elle, ne change pas.'));
+    await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
+    await s.until('l’étage vidé perd sa puce', () => s.find('[data-kernel-tab="PUBLICATIONS"]') === null);
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, s.bench.gateway.items.size]).toEqual(['RECENTS', 0]);
+  });
+
+  test('sans réseau : ni supprimée ni perdue, « Réessayer » relit', async () => {
+    const s = await opened(await keeping(STORY), reading({ s1: [{ state: 'unreachable' }, shown('Léa Martin')] }));
+    await enter(s, 'PUBLICATIONS');
+    await s.says('Impossible de charger');
+    expect(s.host.textContent).not.toContain('supprimée');
+    await s.press('[data-kernel-link="unreachable"]');
+    await s.says('Léa Martin');
+    expect(s.seen.opened).toEqual([]);
+  });
+
+  test('plus d’accès à une communauté : indisponible', async () => {
+    const s = await opened(await keeping(COMMUNITY), reading({ c1: [{ state: 'unavailable' }] }));
+    await enter(s, 'COMMUNITIES');
+    await s.says('Communauté indisponible');
+  });
+});
+
+describe('les messages gardés (#26081)', () => {
+  type Kept = readonly [body: Partial<KernelKeptMessageBody>, files?: readonly KeptBytes[], version?: number];
+  const keeping = async (...messages: readonly Kept[]): Promise<Bench> => {
+    const bench = await created();
+    const vault = bench.another();
+    await vault.unlock(CODE);
+    for (const message of messages) await keepMessage({ gateway: bench.gateway, vault }, ...message);
+    await vault.leave();
+    return bench;
+  };
+  const inside = async (...messages: readonly Kept[]) => {
+    const s = await opened(await keeping(...messages));
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.shows('[data-kernel-entry]');
+    return s;
+  };
+  const HELLO = { content: 'Hello', language: 'en', translations: [{ language: 'fr', text: 'Bonjour' }] } as const;
+  const text = { ...HELLO, translations: [...HELLO.translations] };
+  const from = (conversationId: string, conversationTitle?: string) => ({ conversationId, messageId: 'm', wasE2EE: false, ...(conversationTitle === undefined ? {} : { conversationTitle }) });
+
+  test('la puce Conversations vient juste après Récents, et seulement s’il y a un message gardé', async () => {
+    const s = await opened(await keeping([{ text }]));
+    await s.shows('[data-kernel-tab="CONVERSATIONS"]');
+    expect([...s.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'CONVERSATIONS', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
+  });
+
+  test('rangés par conversation d’origine : qui, et ce qui est dit ; ce qui ne se lit pas le dit et ne s’ouvre pas', async () => {
+    const s = await inside([{ text }], [{ ref: from('c-2', 'Famille'), author: { displayName: 'Moussa' }, messageType: 'image' }, [{ mimeType: 'image/jpeg', bytes: 'x' }]], [{}, [], 9]);
+    const groups = [...s.host.querySelectorAll('[data-kernel-group]')].map((group) => group.textContent);
+    expect(groups).toHaveLength(3);
+    expect(groups[0]).toMatch(/^FamilleMoussa.*· Photo$/);
+    expect(groups[1]).toMatch(/^ConversationAwa.*· Hello$/);
+    expect(groups[2]).toMatch(/^AutresMets Meeshy à jour pour le lire/);
+    expect([...s.host.querySelectorAll('[data-kernel-entry]')].map(({ tagName }) => tagName)).toEqual(['BUTTON', 'BUTTON', 'DIV']);
+  });
+
+  test('à côté d’une date, un extrait garde son propre sens d’écriture : trop long, il se coupe par sa fin', async () => {
+    const s = await inside([{ text }]);
+    expect([...s.host.querySelectorAll('[data-kernel-entry] [dir="auto"].truncate')].map((part) => part.textContent)).toEqual(['Awa', 'Hello']);
+  });
+
+  test('un message s’ouvre en entier, sans rien demander d’autre que ses pièces', async () => {
+    const s = await inside([{ text, editedAt: '2026-12-20T08:31:00.000Z', quote: { kind: 'message', author: 'Moussa', text: 'Tu viens ?' }, forward: { author: 'Inès' } }]);
+    const asked = s.bench.gateway.seen.length;
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-viewer]');
+    const read = s.find('[data-kernel-viewer]')?.textContent ?? '';
+    for (const said of ['Awa', 'Hello', 'Moussa', 'Tu viens ?', 'Transféré de Inès', 'Envoyé le 20 déc. 2026', 'Modifié le 20 déc. 2026', 'Copie gardée le 23 déc. 2026']) expect(read).toContain(said);
+    expect(s.bench.gateway.seen.slice(asked).filter(({ path }) => path.includes('/parts/'))).toEqual([]);
+    await s.press('[data-kernel-action="close-viewer"]');
+    await s.shows('[data-kernel-home="CONVERSATIONS"]');
+  });
+
+  test('l’original d’abord ; la traduction gardée est à un geste, et l’original aussi', async () => {
+    const s = await inside([{ text }]);
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-kept-text]');
+    expect(s.find('[data-kernel-kept-text]')?.textContent).toBe('Hello');
+    await s.button('Voir en français');
+    expect([s.find('[data-kernel-kept-text]')?.textContent, s.find('[data-kernel-kept-text]')?.getAttribute('lang')]).toEqual(['Bonjour', 'fr']);
+    await s.button('Voir l’original');
+    expect(s.find('[data-kernel-kept-text]')?.textContent).toBe('Hello');
+  });
+
+  test('ses pièces se lisent sur place ; un genre inconnu se télécharge', async () => {
+    const s = await inside([{ messageType: 'image' }, [{ mimeType: 'image/jpeg', bytes: 'photo', name: 'plage.jpg', caption: { text: 'Hier' } }, { mimeType: 'audio/mp4', bytes: 'voix', transcript: { text: 'On se voit demain' } }, { role: 'hologram', mimeType: 'image/png', bytes: '3d', name: 'scene.holo' }]]);
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-shown="image"]');
+    await s.shows('[data-kernel-shown="audio"]');
+    const read = s.find('[data-kernel-viewer]')?.textContent ?? '';
+    for (const said of ['Hier', 'On se voit demain', 'scene.holo']) expect(read).toContain(said);
+    expect([...s.host.querySelectorAll('[data-kernel-piece]')].map((piece) => piece.querySelector('[data-kernel-shown]') !== null)).toEqual([true, true, false]);
+    expect(s.find('[data-kernel-action="download"]')?.getAttribute('download')).toBe('scene.holo');
+  });
+
+  test('une pièce qui ne vient pas : le message se lit quand même, et « Réessayer » la redemande', async () => {
+    const s = await inside([{ text }, [{ mimeType: 'image/jpeg', bytes: 'photo' }]]);
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${[...s.bench.gateway.items.keys()][0]}/parts/0`, () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await s.press('[data-kernel-entry]');
+    await s.says('Impossible d’ouvrir ce fichier');
+    expect(s.find('[data-kernel-kept-text]')?.textContent).toBe('Hello');
+    s.bench.gateway.restore();
+    await s.button('Réessayer');
+    await s.shows('[data-kernel-shown="image"]');
+  });
+
+  test('un sondage, un lieu, un sticker et une réponse à une humeur se lisent', async () => {
+    const poll = { question: 'On part quand ?', options: [{ text: 'Samedi', votes: 3, mine: true }, { text: 'Dimanche', mine: false }], closedAt: '2026-12-21T08:30:00.000Z' };
+    const place = { latitude: 48.8584, longitude: 2.2945, name: 'Tour Eiffel', address: 'Paris' };
+    const s = await inside([{ messageType: 'poll', poll }], [{ messageType: 'location', place }], [{ messageType: 'sticker', sticker: { emoji: '👋' } }], [{ text, quote: { kind: 'mood', author: 'Moussa', emoji: '🎉' } }]);
+    const expected = [['Réponse à une humeur', 'Moussa', '🎉', 'Hello'], ['👋'], ['Tour Eiffel', 'Paris'], ['On part quand ?', 'Sondage terminé', 'Samedi', '3', 'Ton choix', 'Dimanche']];
+    for (const [rank, phrases] of expected.entries()) {
+      await s.shows('[data-kernel-entry]');
+      await mounter.click([...s.host.querySelectorAll<HTMLElement>('[data-kernel-entry]')][rank] ?? null);
+      await s.shows('[data-kernel-viewer]');
+      const read = s.find('[data-kernel-viewer]')?.textContent ?? '';
+      for (const said of phrases) expect(read).toContain(said);
+      await s.press('[data-kernel-action="close-viewer"]');
+    }
+  });
+
+  test('supprimé depuis sa lecture : la question le dit, et la puce vidée s’en va', async () => {
+    const s = await inside([{ text }]);
+    await s.press('[data-kernel-entry]');
+    await s.press('[data-kernel-action="delete-shown"]');
+    await s.until('la question', () => (document.body.textContent ?? '').includes('Supprimer définitivement ce message du Kernel ?'));
+    await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
+    await s.until('la puce s’en va', () => s.find('[data-kernel-tab]') !== null && s.find('[data-kernel-tab="CONVERSATIONS"]') === null);
+    expect(s.bench.gateway.items.size).toBe(0);
+  });
+
+  test('illisible, il se retire quand même par la sélection', async () => {
+    const s = await inside([{}, [], 9]);
+    await s.press('[data-kernel-action="select"]');
+    await s.press('[data-kernel-entry]');
+    await s.press('[data-kernel-action="delete-selected"]');
+    await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
+    await s.until('retiré', () => s.bench.gateway.items.size === 0);
+  });
 });
 
 describe('dedans', () => {
-  const opened = async (bench?: Bench) => {
-    const s = await screen(bench ?? (await created()));
-    await s.typeCode(CODE);
-    await s.shows('[data-kernel-home]');
-    return s;
-  };
-
   test('après le code, le focus vient à l’accueil ; après une visionneuse ou le code d’un dossier aussi', async () => {
     const bench = await created();
     const owner = bench.another();
@@ -218,7 +593,7 @@ describe('dedans', () => {
     const s = await opened();
     expect(s.find('[data-kernel-leftover]')).toBeNull();
     await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'IMAGE', read: async () => 'offline' }]));
-    expect(s.find('[data-kernel-leftover]')?.textContent).toContain('1 média n’a pas été gardé');
+    expect(s.find('[data-kernel-leftover]')?.textContent).toContain('1 élément n’a pas été gardé');
   });
 
   test('un dossier JAMAIS lu dont la liste échoue dit la panne : ni « Rien ici », ni « Ajouter »', async () => {
@@ -398,17 +773,60 @@ describe('dedans', () => {
   });
 });
 
+describe('un compte sans mot de passe est mené à en créer un, dès l’ouverture (#26091)', () => {
+  const account = (hasPassword: boolean) => ({ user: { id: 'lea', security: { hasPassword } } });
+
+  test('ni mot à taper ni mot de passe inventé ; le lien part au geste, et le retour sur l’onglet relit le compte', async () => {
+    const s = await opened();
+    const { gateway } = s.bench;
+    gateway.answer('/api/v1/me', () => gateway.ok(account(false)));
+    await s.press('[data-kernel-action="settings"]');
+    await s.press('[data-kernel-setting="destroy"]');
+    await s.says('Crée d’abord le tien');
+    expect(s.find('[data-kernel-destroy] input')).toBeNull();
+    expect(s.seen.links).toBe(0);
+    await s.button('Créer un mot de passe');
+    expect(s.seen.links).toBe(1);
+    await s.says('Un courriel pour créer ton mot de passe');
+    gateway.answer('/api/v1/me', () => gateway.ok(account(true)));
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await s.shows('[data-kernel-destroy] input[type="password"]');
+  });
+
+  test('une passerelle qui ne le dit qu’à l’effacement y mène aussi', async () => {
+    const s = await opened();
+    const { gateway } = s.bench;
+    gateway.answer('/api/v1/me/kernel/destroy', () => gateway.refuse(409, 'PASSWORD_NOT_SET'));
+    await s.press('[data-kernel-action="settings"]');
+    await s.press('[data-kernel-setting="destroy"]');
+    mounter.type(s.host, '[data-kernel-destroy] input[type="text"]', 'SUPPRIMER');
+    mounter.type(s.host, '[data-kernel-destroy] input[type="password"]', 'inventé');
+    await act(async () => void s.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await s.button('Créer un mot de passe');
+    expect(s.seen.links).toBe(1);
+  });
+
+  test('un compte qui en a un, ou une réponse qui ne le dit pas, garde le formulaire', async () => {
+    for (const reply of [account(true), { user: { id: 'lea' } }]) {
+      const s = await opened();
+      const { gateway } = s.bench;
+      gateway.answer('/api/v1/me', () => gateway.ok(reply));
+      await s.press('[data-kernel-action="settings"]');
+      await s.press('[data-kernel-setting="destroy"]');
+      await s.until('le compte lu', () => gateway.seen.some(({ path }) => path.startsWith('/api/v1/me?')));
+      await act(() => settle(5));
+      expect(s.find('[data-kernel-destroy] input[type="password"]')).not.toBeNull();
+      await mounter.unmountAll();
+    }
+  });
+});
+
 test('l’écran se rend en arabe', async () => {
   const s = await screen(undefined, 'ar');
   await s.says(kernelTextOf('ar').say('kernel.setup.welcome.title'));
 });
 
 describe('un secret en cours de saisie s’oublie quand l’onglet se masque', () => {
-  const turn = async (state: DocumentVisibilityState): Promise<void> => {
-    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
-  };
-  afterEach(() => void Reflect.deleteProperty(document, 'visibilityState'));
   const typed = (s: Awaited<ReturnType<typeof screen>>, selector: string): string => (s.find(selector) as HTMLInputElement | null)?.value ?? 'absent';
 
   test('le code du Kernel, que les gestionnaires de mots de passe ignorent aussi', async () => {

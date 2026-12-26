@@ -183,8 +183,8 @@ describe('PostService.recordView — crédit de la racine à travers un repost (
     const counted = await svc.recordView(POST_A, 'viewer-1');
 
     expect(counted).toBe(true);
-    expect(postView.create).toHaveBeenCalledWith({ data: { postId: POST_A, userId: 'viewer-1', duration: undefined } });
-    expect(postView.create).toHaveBeenCalledWith({ data: { postId: ROOT_ID, userId: 'viewer-1', duration: undefined } });
+    expect(postView.create).toHaveBeenCalledWith({ data: { id: expect.stringMatching(/^[0-9a-f]{24}$/), postId: POST_A, userId: 'viewer-1', duration: undefined } });
+    expect(postView.create).toHaveBeenCalledWith({ data: { id: expect.stringMatching(/^[0-9a-f]{24}$/), postId: ROOT_ID, userId: 'viewer-1', duration: undefined } });
     expect(viewCredits(prisma)).toContainEqual(counterWrite([POST_A], PREMIERE_VUE));
     expect(viewCredits(prisma)).toContainEqual(counterWrite([ROOT_ID], PREMIERE_VUE));
   });
@@ -286,7 +286,7 @@ describe('PostService.recordView — crédit de la racine à travers un repost (
     expect(viewCredits(prisma)).not.toContainEqual(counterWrite([POST_A], PREMIERE_VUE));
     expect(viewCredits(prisma)).toContainEqual(counterWrite([ROOT_ID], PREMIERE_VUE));
     expect(viewCredits(prisma)).toHaveLength(1);
-    expect(postView.create).toHaveBeenCalledWith({ data: { postId: ROOT_ID, userId: 'viewer-1', duration: undefined } });
+    expect(postView.create).toHaveBeenCalledWith({ data: { id: expect.stringMatching(/^[0-9a-f]{24}$/), postId: ROOT_ID, userId: 'viewer-1', duration: undefined } });
     expect(postView.create).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ postId: POST_A }) }));
   });
 });

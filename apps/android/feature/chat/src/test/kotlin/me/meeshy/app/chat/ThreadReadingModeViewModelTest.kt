@@ -33,6 +33,7 @@ class ThreadReadingModeViewModelTest {
         override val state: StateFlow<ReadingModeUiState?> = session.state
         override fun select(mode: ConversationReadingMode) = session.select(mode)
         override fun resetToAuto() = session.resetToAuto()
+        override fun leaveEmptySummary() = session.leaveEmptySummary()
     }
 
     private val now = 1_000L
@@ -118,6 +119,7 @@ class ThreadReadingModeViewModelTest {
             override val state: StateFlow<ReadingModeUiState?> = unresolved
             override fun select(mode: ConversationReadingMode) = error("never")
             override fun resetToAuto() = Unit
+            override fun leaveEmptySummary() = Unit
         })
         assertThat(vm.cycle()).isFalse()
     }

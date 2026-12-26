@@ -29,6 +29,36 @@ final class CardTapEffectTests: XCTestCase {
         XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(1.2)), "la pression tenue est consommée")
     }
 
+    /// iOS n'envoie aucun toucher au lever d'une pression tenue : le toucher SUIVANT ouvre, celui du lever non.
+    func test_gate_holdThenLift_theNextTapOpens_theReleaseItselfDoesNot() {
+        for (delay, opens) in [(0.0, false), (0.02, false), (0.3, true), (1.0, true)] {
+            var gate = CardTapGate()
+            gate.held(at: Self.now)
+            let lift = Self.now.addingTimeInterval(4)
+            gate.lifted(at: lift)
+            XCTAssertEqual(gate.tapOpens(at: lift.addingTimeInterval(delay)), opens, "\(delay)")
+            XCTAssertTrue(gate.tapOpens(at: lift), "la pression est consommée")
+        }
+    }
+
+    func test_gate_aNewHold_forgetsTheLiftOfTheLast() {
+        var gate = CardTapGate()
+        gate.held(at: Self.now)
+        gate.lifted(at: Self.now.addingTimeInterval(1))
+        gate.held(at: Self.now.addingTimeInterval(3))
+        XCTAssertFalse(gate.tapOpens(at: Self.now.addingTimeInterval(4)))
+    }
+
+    /// Le lever s'OBSERVE ; `onChanged` et `updating` sur l'appui long retirent le toucher franc à la carte (mesuré sur iOS 27).
+    func test_theFrancTap_watchesTheLift_andNeverTheChangesOfItsLongPress() throws {
+        let effect = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
+        let tap = try XCTUnwrap(effect.components(separatedBy: "struct CardFrankTap").last?.components(separatedBy: "struct OpensCard").first)
+        XCTAssertTrue(tap.contains("ElasticPressObservation(isEnabled: isEnabled)"))
+        XCTAssertTrue(tap.contains("gate.lifted(at: Date())"))
+        XCTAssertFalse(tap.contains(".onChanged"))
+        XCTAssertFalse(tap.contains(".updating"))
+    }
+
     func test_gate_holdsNoLongerThanTheShortestLongPressOfTheThread() {
         XCTAssertEqual(CardTapGate.holdDuration, MessagePressClaim.pieceMinimumDuration)
         XCTAssertLessThan(CardTapGate.holdDuration, MessagePressClaim.rowMinimumDuration)
@@ -128,7 +158,7 @@ final class CardTapEffectTests: XCTestCase {
             try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
         let opensCard = try XCTUnwrap(effect.range(of: "struct OpensCard"))
         let card = String(effect[opensCard.upperBound...])
-        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled)"))
+        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold)"))
         let press = try XCTUnwrap(card.range(of: "ElasticPress(isEnabled: isEnabled)"))
         XCTAssertLessThan(tap.lowerBound, press.lowerBound, "le toucher est posé avant la pression qui l'enveloppe")
 
@@ -137,6 +167,23 @@ final class CardTapEffectTests: XCTestCase {
         let face = try XCTUnwrap(location.range(of: "LocationCardFaceTarget(onOpen: onOpen)"))
         let locationPress = try XCTUnwrap(location.range(of: "ElasticPress()"))
         XCTAssertLessThan(face.lowerBound, locationPress.lowerBound, "la face de la carte de lieu vit dans sa pression")
+    }
+
+    /// La porte du toucher franc prend l'appui tenu : un `onLongPressGesture` posé derrière elle n'arrive jamais. Le
+    /// Kernel y a perdu sa sélection multiple (#23821) ; une carte qui fait quelque chose de l'appui passe par `onHold`.
+    func test_noLongPressIsLaidBehindACard() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 500)
+        let behind = try NSRegularExpression(pattern: #"\.modifier\((OpensCard|CardFrankTap)\b[^\n]*\n\s*\.onLongPressGesture"#)
+        let lost = try files.filter { file in
+            let code = AppSourceGuard.stripComments(try String(contentsOf: file, encoding: .utf8))
+            return behind.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil
+        }
+        XCTAssertEqual(lost.map(\.lastPathComponent), [])
     }
 
     /// Le toucher franc confie son ouverture au rebond de la carte qui l'enveloppe.

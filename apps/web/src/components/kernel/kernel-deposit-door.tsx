@@ -1,7 +1,3 @@
-import { createRoot } from 'react-dom/client';
-
-import { Sheet } from '@/components/sheet';
-import type { KernelText } from '@/lib/i18n-kernel';
 import { depositObstacleOf } from '@/lib/kernel/kernel-deposit-sender';
 import type { KernelDepositor } from '@/lib/kernel/kernel-depositor';
 import { isHeld } from '@/lib/kernel/kernel-incoming';
@@ -10,10 +6,7 @@ import { problemOf } from '@/lib/kernel/kernel-laws';
 import { holding, type KernelKeepClaim } from '@/lib/kernel/kernel-leftover';
 import { mayHaveBeenApplied } from '@/lib/kernel/kernel-refusal';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
-import type { KernelCategory } from '@/lib/kernel/kernel-wire';
-
-import { Choice } from './kernel-keep-sheet';
-import { KernelTextProvider } from './kernel-parts';
+import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 
 export type KernelDepositLot = {
   readonly session: Pick<KernelSession, 'account' | 'watchAccount' | 'leftover' | 'refreshOpen'>;
@@ -21,13 +14,11 @@ export type KernelDepositLot = {
   /** Le compte du geste : un autre arrête tout, sans un mot. */
   readonly owner: string;
   readonly items: readonly KernelKeepItem[];
-  /** Un média touché dans une publication : on demande d'abord quoi garder. `null` rendu : renoncé. */
-  readonly choose: ((items: readonly KernelKeepItem[]) => Promise<readonly KernelKeepItem[] | null>) | null;
   readonly onEnd: (end: KernelKeepEnd) => void;
   /** Un autre lot envoie déjà tout ceci. */
   readonly onBusy: () => void;
   /** Un refus : la feuille du code reprend ce qui reste, sans message d'erreur ; elle sait ce qui est déjà gardé. */
-  readonly onCode: (rest: readonly KernelKeepItem[], kept: readonly KernelCategory[]) => void;
+  readonly onCode: (rest: readonly KernelKeepItem[], kept: readonly KernelFolder[]) => void;
 };
 
 /** Sans ce qu'on a écarté depuis. */
@@ -39,7 +30,7 @@ const stillWanted = (claim: KernelKeepClaim, items: readonly KernelKeepItem[]): 
  * Fermer l'onglet le perd : le reprendre demanderait de garder du clair.
  */
 export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
-  const { session, depositor, owner, choose, onBusy, onCode } = lot;
+  const { session, depositor, owner, onBusy, onCode } = lot;
   const claim = session.leftover.claim(lot.items);
   if (claim.items.length === 0) {
     if (lot.items.length > 0) onBusy();
@@ -56,19 +47,14 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
       claim.end();
       return true;
     }
-    if (decision.kind === 'code' && wanted.length === items.length) {
-      claim.end();
-      return false;
-    }
-    const chosen = choose === null ? wanted : await choose(wanted);
     if (decision.kind === 'code') {
-      const rest = stillWanted(claim, chosen ?? []);
       claim.end();
-      if (rest.length > 0 && session.account() === owner) onCode(rest, []);
+      if (wanted.length === items.length) return false;
+      onCode(wanted, []);
       return true;
     }
-    claim.end(items.filter((item) => chosen?.includes(item) !== true).map(({ id }) => id));
-    if (chosen !== null && session.account() === owner) void depositAll(lot, claim, chosen, decision.pin);
+    claim.end(items.filter((item) => !wanted.includes(item)).map(({ id }) => id));
+    void depositAll(lot, claim, wanted, decision.pin);
     return true;
   } catch (error) {
     claim.end();
@@ -78,7 +64,7 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
 
 async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDepositLot, claim: KernelKeepClaim, items: readonly KernelKeepItem[], pin: Parameters<KernelDepositor['deposit']>[1]): Promise<void> {
   const stopWatching = session.watchAccount((account) => (account === owner ? undefined : claim.stop()));
-  const kept: KernelCategory[] = [];
+  const kept: KernelFolder[] = [];
   const finish = (reason: KernelKeepEnd['reason'], left: readonly KernelKeepItem[]): void => {
     const rest = stillWanted(claim, left);
     session.leftover.put(rest);
@@ -126,28 +112,4 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
     stopWatching();
     if (kept.length > 0 && session.account() === owner) void session.refreshOpen();
   }
-}
-
-/** « La publication ou ce média » : la même question que la feuille du code, posée seule. */
-export function chooseWhatToKeep(items: readonly KernelKeepItem[], shown: number, text: KernelText): Promise<readonly KernelKeepItem[] | null> {
-  const touched = items[shown];
-  if (touched === undefined) return Promise.resolve(items);
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
-  return new Promise((done) => {
-    const answer = (chosen: readonly KernelKeepItem[] | null): void => {
-      done(chosen);
-      queueMicrotask(() => {
-        root.unmount();
-        container.remove();
-      });
-    };
-    root.render(
-      <KernelTextProvider value={text}>
-        <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" onClose={() => answer(null)}>
-          <Choice items={items} touched={touched} onChoose={answer} />
-        </Sheet>
-      </KernelTextProvider>,
-    );
-  });
 }

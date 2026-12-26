@@ -73,7 +73,7 @@ APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::
 # rien. Ce qu'on en veut est l'effet de bord — des listes Ubuntu fraîches —
 # et l'install dira s'il l'a obtenu.
 refresh_lists() {
-  if sudo timeout 240 apt-get "${APT_OPTS[@]}" update; then
+  if sudo timeout "$1" apt-get "${APT_OPTS[@]}" update; then
     return 0
   fi
   echo "::warning::apt-get update a refusé au moins une source. Les listes Ubuntu suffisent en général ; c'est apt-get install qui tranche (#23474)."
@@ -87,9 +87,23 @@ repair_dpkg() {
   sudo timeout 240 dpkg --configure -a || true
 }
 
+# Un miroir LENT n'est pas un miroir qui cale : il répond, donc aucun délai
+# réseau ne tombe. Le 2026-12-26 celui d'Azure servait 100 Ko/s : 950 s pour ce
+# qui en prend 25, trois tentatives sur le même miroir, et la tranche 2/3 de la
+# passerelle tuée à 30 min avec ses 19 410 tests verts (run 51899324554). La
+# reprise passe donc au miroir SUIVANT de la liste du runner, sans en nommer un.
+MIRROR_LIST="${APT_MIRROR_LIST:-/etc/apt/apt-mirrors.txt}"
+next_mirror() {
+  [ -f "$MIRROR_LIST" ] && [ "$(grep -c . "$MIRROR_LIST")" -gt 1 ] || return 0
+  sudo sed -i.precedent 1d "$MIRROR_LIST"
+  echo "apt : on passe au miroir suivant, $(head -1 "$MIRROR_LIST")"
+}
+
 for attempt in 1 2 3; do
-  refresh_lists
-  if sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y ${APT_FLAGS[@]+"${APT_FLAGS[@]}"} "$@"; then
+  # Le premier essai est court : il en prend 25 s d'habitude.
+  if [ "$attempt" = 1 ]; then refresh_max=60 install_max=150; else refresh_max=240 install_max=300; fi
+  refresh_lists "$refresh_max"
+  if sudo timeout "$install_max" apt-get "${APT_OPTS[@]}" install -y ${APT_FLAGS[@]+"${APT_FLAGS[@]}"} "$@"; then
     exit 0
   fi
   if [ "$attempt" = 3 ]; then
@@ -99,4 +113,5 @@ for attempt in 1 2 3; do
   echo "apt : tentative $attempt en échec, nouvelle tentative dans 10 s"
   sleep 10
   repair_dpkg
+  next_mirror
 done

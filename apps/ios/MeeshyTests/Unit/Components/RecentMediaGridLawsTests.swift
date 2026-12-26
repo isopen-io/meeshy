@@ -116,6 +116,49 @@ final class RecentMediaGridLawsTests: XCTestCase {
         }
     }
 
+    /// #26555 : les glyphes à place fixe suivent le texte, puis s'arrêtent avant de déborder sur leur voisin.
+    @MainActor
+    func test_fixedPlaces_stopGrowingBeforeTheirEdge() throws {
+        let controls: [(String, AnyView)] = [
+            ("densité", AnyView(RecentMediaDensityControl(session: RecentMediaGridSession()))),
+            ("rang", AnyView(ComposerSelectionBadge(number: 12, tint: .indigo))),
+            ("ajouter", AnyView(ComposerPlusButton(isOpen: false, count: 0, tint: .indigo, iconColor: .primary, rotation: 0, action: {}))),
+            ("clavier", AnyView(ComposerPlusButton(isOpen: true, count: 0, tint: .indigo, iconColor: .primary, rotation: 0, action: {}))),
+        ]
+        for (name, control) in controls {
+            let photos = try [DynamicTypeSize.xSmall, .xxxLarge, .accessibility5].map { type in
+                let scene = VStack { Text(verbatim: name).dynamicTypeSize(.large); control.dynamicTypeSize(type) }
+                let screen = RenderedScreen(scene, size: CGSize(width: 200, height: 160), hostSafeArea: false)
+                defer { screen.dismount() }
+                return try Self.grays(XCTUnwrap(screen.snapshotPNG()))
+            }
+            let grown = Self.moved(photos[0], photos[1])
+            XCTAssertGreaterThan(grown, 40, "\(name) : le glyphe suit le texte")
+            XCTAssertLessThan(Self.moved(photos[1], photos[2]), grown / 4, "\(name) : au-delà, il déborderait")
+        }
+    }
+
+    /// Les points nettement différents d'une photo à l'autre : le verre ne se peint jamais deux fois à l'octet près.
+    private static func moved(_ one: [UInt8], _ other: [UInt8]) -> Int {
+        zip(one, other).filter { abs(Int($0) - Int($1)) > 40 }.count
+    }
+
+    private static func grays(_ png: Data) throws -> [UInt8] {
+        let image = try XCTUnwrap(UIImage(data: png)?.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height)
+        let context = try XCTUnwrap(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return pixels
+    }
+
+    func test_galleryGlyphs_areHeldInTheirPlace() throws {
+        for (file, count) in [("RecentMediaGridBand", 4), ("RecentMediaCell", 2), ("RecentMediaStrip", 1)] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/\(file).swift"))
+            XCTAssertEqual(source.components(separatedBy: ".modifier(DiscGlyphScale())").count - 1, count, file)
+        }
+    }
+
     @MainActor
     private func bandHeight(selected: Int, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
         let session = RecentMediaGridSession()

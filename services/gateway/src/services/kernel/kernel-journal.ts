@@ -8,9 +8,11 @@ export const KERNEL_EVENT_TYPES = [
   'KERNEL_UNLOCKED',
   'KERNEL_UNLOCK_FAILED',
   'KERNEL_UNLOCK_INTERRUPTED',
+  'KERNEL_INTERRUPTED_NOTICE',
   'KERNEL_LOCKED',
   'KERNEL_CODE_CHANGED',
   'KERNEL_CATEGORY_CODE_CHANGED',
+  'KERNEL_DEPOSIT_SETTING_CHANGED',
   'KERNEL_DESTROY_PASSWORD_BLOCKED',
   'KERNEL_DESTROYED',
   'KERNEL_DESTROYED_BY_OWNER',
@@ -28,4 +30,16 @@ const LISTED: readonly KernelEventType[] = ['KERNEL_UNLOCKED', 'KERNEL_UNLOCK_FA
 export function kernelJournalTypes({ everything, interrupted }: { readonly everything: boolean; readonly interrupted: boolean }): readonly KernelEventType[] {
   if (everything) return KERNEL_EVENT_TYPES;
   return interrupted ? [...LISTED, 'KERNEL_UNLOCK_INTERRUPTED'] : LISTED;
+}
+
+/** L'appareil d'une ligne voyage dans ses métadonnées, que les vues du journal de sécurité masquent avec le reste de la trace. */
+export function withDeviceLabel(metadata: Record<string, unknown> | undefined, context: { readonly deviceLabel: string | null } | null): Record<string, unknown> | undefined {
+  return context?.deviceLabel ? { ...metadata, deviceLabel: context.deviceLabel } : metadata;
+}
+
+/** Modèle et système (#24492) ; une ligne d'avant ne garde que l'agent brut. */
+export function journalDevice({ metadata, userAgent }: { readonly metadata: unknown; readonly userAgent: string | null }): string | null {
+  const { deviceLabel } = (metadata ?? {}) as { readonly deviceLabel?: unknown };
+  const device = typeof deviceLabel === 'string' ? deviceLabel : userAgent;
+  return device ? device.slice(0, 120) : null;
 }

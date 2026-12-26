@@ -1,5 +1,5 @@
 import { describe, it, expect } from '@jest/globals';
-import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../../routes/conversations/utils/last-message-preview';
+import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../../services/conversations/last-message-preview';
 import {
   resolvePreviewMediaFields,
   resolveLastMessagePreviewPrism,

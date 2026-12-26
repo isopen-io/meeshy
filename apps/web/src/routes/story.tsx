@@ -66,6 +66,7 @@ import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
+import type { KernelLinkDoor } from '@/lib/view/use-kernel-link-door';
 import { useStoryActionRail, useStoryFocusKeeper } from '@/lib/view/use-story-action-rail';
 import { useStoryBookmark } from '@/lib/view/use-story-bookmark';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
@@ -670,6 +671,7 @@ export default function StoryScreen() {
     const compose = group?.isMine === true ? undefined : storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
     return compose === undefined ? undefined : () => void compose();
   }, [currentStory, group?.isMine, announce, interfaceLanguage]);
+  const [kernel, setKernel] = useState<KernelLinkDoor | null>(null);
   const bookmarkHandlers = useStoryBookmark({ story: currentStory, language: interfaceLanguage, announce });
   const rail = useStoryActionRail({
     story: currentStory,
@@ -896,7 +898,11 @@ export default function StoryScreen() {
             ownStory={group.isMine}
             onReport={acts.onReport}
             onDelete={acts.onDelete}
-            onOptionsOpenChange={setOptionsOpen}
+            onOptionsOpenChange={(open) => {
+              if (open) void import('@/lib/view/use-kernel-link-door').then(({ kernelLinkDoor }) => kernelLinkDoor()).then(setKernel, () => undefined);
+              setOptionsOpen(open);
+            }}
+            keep={kernel === null || currentStory === undefined ? null : { label: kernel.label, run: () => kernel.keep({ kind: 'post', id: currentStory.id, type: 'STORY' }, identity.name) }}
             onTranslate={translation.open}
             /* LE CRÉDIT DU SON (#9678, vue `2f`) — lu sur la scène QUI JOUE : celle
                de la source pour une story repartagée sans effets propres. */

@@ -95,6 +95,7 @@ import { DeliveryQueueCleanupJob } from '../../../jobs/delivery-queue-cleanup';
 import { MutationLogCleanupJob } from '../../../jobs/mutation-log-cleanup';
 import { NotificationDigestJob } from '../../../jobs/notification-digest';
 import { UnlockAccountsJob } from '../../../jobs/unlock-accounts';
+import { announceBacklog, createAnnounceBacklog, useAnnounceBacklog } from '../../../services/achievements/announceBacklog';
 import { cleanGeoCache } from '../../../services/GeoIPService';
 import { setSharedNotificationService } from '../../../services/notifications/notification-service-registry';
 
@@ -133,6 +134,22 @@ describe('BackgroundJobsManager', () => {
 
     expect(count).toHaveBeenCalledTimes(1);
     expect(deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('#26558 — startAll redit les succès dont l’annonce a échoué', async () => {
+    const createNotification = jest.fn(async () => ({}));
+    setSharedNotificationService({ createSystemNotification: jest.fn(), createNotification } as never);
+    useAnnounceBacklog(createAnnounceBacklog(() => null));
+    await announceBacklog().record({ userId: 'u1', family: 'conversation.join.count', tier: 10, since: Date.now() });
+    const prisma = Object.assign(makePrisma(), { user: { findUnique: jest.fn(async () => ({ systemLanguage: 'fr' })) } });
+    manager = new BackgroundJobsManager(prisma, makeEmailService());
+
+    manager.startAll();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    manager.stopAll();
+
+    expect(createNotification).toHaveBeenCalledTimes(1);
+    expect(await announceBacklog().pending()).toEqual([]);
   });
 
   it('un job qui refuse de s’arrêter n’empêche pas l’arrêt des suivants (#26468)', () => {

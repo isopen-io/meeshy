@@ -27,6 +27,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 import { getUserInCommon } from '../../../../routes/users/in-common';
 import { clearPrivacyPreferencesCache } from '../../../../services/preferences/privacy-cache';
 import { matchesNegation } from '../../../helpers/mongo-where';
+import { aggregateRawIn } from '../../../helpers/raw-aggregate';
 
 const V = '65a0000000000000000000a1';
 const T = '65a0000000000000000000b2';
@@ -149,7 +150,7 @@ const prisma = () => {
     community: table(() => []),
     participant: table(() => store.participants),
     conversation: table(() => store.conversations),
-    message: messageTable,
+    message: { ...messageTable, aggregateRaw: aggregateRawIn(() => store.messages, { MessageAttachment: () => [] }) },
     messageAttachment: table(() => []),
     conversationShareLink: table(() => []),
     userConversationPreferences: table(() => []),

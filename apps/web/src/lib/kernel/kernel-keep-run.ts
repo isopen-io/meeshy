@@ -1,17 +1,20 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import type { KernelIncoming } from './kernel-incoming';
+import type { KernelLinkTarget } from './kernel-kept';
 import type { KernelProblem } from './kernel-laws';
 import { holding } from './kernel-leftover';
 import type { KernelSession } from './kernel-session';
 import type { KernelVault } from './kernel-vault';
-import type { KernelCategory } from './kernel-wire';
+import type { KernelFolder } from './kernel-wire';
 
 export type KernelKeepItem = {
   readonly id: string;
   readonly name: string;
   /** Le dossier que son type annonce ; le média lu a le dernier mot. */
-  readonly category: KernelCategory;
+  readonly category: KernelFolder;
+  /** Une publication ou une communauté : c'est son lien qui se garde (#26059). */
+  readonly link?: KernelLinkTarget;
   /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. `item` le relirait. */
   readonly held?: { readonly incoming: KernelIncoming; readonly item: KernelKeepItem };
   /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */
@@ -19,7 +22,9 @@ export type KernelKeepItem = {
 };
 
 export type KernelKeepProgress = {
-  readonly kept: readonly KernelCategory[];
+  readonly kept: readonly KernelFolder[];
+  /** Le dernier était déjà dans le Kernel : rien n'en a été gardé de plus. */
+  readonly already: boolean;
   /** Ce qui est en clair maintenant : un seul média à la fois. */
   readonly incoming: KernelIncoming | null;
   readonly problem: KernelProblem | null;
@@ -28,7 +33,8 @@ export type KernelKeepProgress = {
 /** Ce qu'un lot parti sans sa feuille dit en finissant. `rest` : ce qui n'a pas été gardé, et qu'on peut reprendre. */
 export type KernelKeepEnd = {
   readonly reason: 'kept' | 'locked' | 'needs-code' | KernelProblem;
-  readonly kept: readonly KernelCategory[];
+  readonly kept: readonly KernelFolder[];
+  readonly already?: boolean;
   readonly rest: readonly KernelKeepItem[];
 };
 
@@ -54,10 +60,10 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
   readonly owner: string;
   readonly items: readonly KernelKeepItem[];
   /** Ce que ce lot avait déjà gardé sans code, avant qu'un refus le mène ici (#25160). */
-  readonly keptBefore?: readonly KernelCategory[];
+  readonly keptBefore?: readonly KernelFolder[];
   readonly onEnd: (end: KernelKeepEnd) => void;
 }): KernelKeepRun {
-  const store = createStore<KernelKeepProgress>(() => ({ kept: keptBefore, incoming: null, problem: null }));
+  const store = createStore<KernelKeepProgress>(() => ({ kept: keptBefore, already: false, incoming: null, problem: null }));
   const claim = session.leftover.claim(items);
   const isDropped = ({ id }: KernelKeepItem): boolean => claim.signal(id).aborted;
   const done = new Set<string>();
@@ -73,7 +79,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
   let isAlone = false;
 
   const isOpen = (): boolean => vault.store.getState().phase.kind === 'open';
-  const isReadable = ({ category }: KernelIncoming): boolean => vault.store.getState().readable.includes(category);
+  const isReadable = ({ category }: KernelIncoming): boolean => vault.mayKeep(category);
 
   const read = (item: KernelKeepItem): void => {
     current = item;
@@ -104,7 +110,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     if (life.signal.aborted) return;
     life.abort();
     stops.forEach((stop) => stop());
-    const { incoming, kept } = store.getState();
+    const { incoming, kept, already } = store.getState();
     const isMine = session.account() === owner;
     const [first, ...others] = left();
     const rest = first === undefined ? [] : [incoming === null ? first : holding(first, incoming), ...others];
@@ -112,7 +118,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     letGo(incoming, handed);
     claim.end();
     exit();
-    if (isAlone && isMine && kept.length + rest.length > 0) onEnd({ reason, kept, rest });
+    if (isAlone && isMine && kept.length + rest.length > 0) onEnd({ reason, kept, already, rest });
   };
 
   /** Relu à chaque changement ; rien n'attend une durée. */
@@ -151,7 +157,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     done.add(item.id);
     session.leftover.settle(item.id);
     void refreshOpen();
-    store.setState({ kept: [...kept, incoming.category], incoming: null });
+    store.setState({ kept: [...kept, incoming.category], already: adding.wasThere(incoming), incoming: null });
     claim.end([item.id]);
     return step();
   };

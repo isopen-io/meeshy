@@ -28,6 +28,7 @@ import { KernelSweepJob } from './kernel-sweep';
 import { BROADCAST_SWEEP_EVERY_MS } from './broadcast-lifecycle';
 import { resumeInterruptedBroadcasts } from './broadcast-resume';
 import { allowBroadcasts, stopBroadcasts } from './broadcast-running';
+import { announceDueAchievements } from '../services/achievements/AchievementAnnounce';
 import { getSharedNotificationService } from '../services/notifications/notification-service-registry';
 import { kernelNotices } from '../services/kernel/kernel-effects';
 import type { RelationIo } from '../socketio/relationEvents';
@@ -249,8 +250,15 @@ export class BackgroundJobsManager {
         .then((n) => { if (n > 0) logger.info(`${n} expired blood proximity notification(s) erased`); })
         .catch((err) => logger.error('Blood proximity notification sweep failed', errorName(err))),
     };
+    const achievements: Sweep = {
+      name: 'achievement-announcements',
+      everyMs: 5 * MINUTE_MS,
+      atStart: true,
+      run: () => this.announceDueAchievements(),
+    };
     return [
       broadcasts,
+      achievements,
       ...(externalConversationsEnabled(process.env) ? [externalPeers] : []),
       ...(bloodLocationSwitchedOn(process.env) ? [bloodAlerts] : []),
     ];
@@ -262,6 +270,11 @@ export class BackgroundJobsManager {
     if (notifications === undefined) return;
     const { closed } = await resumeInterruptedBroadcasts({ prisma: this.prismaClient, emailService: this.emailService, notifications });
     if (closed > 0) logger.warn(`${closed} interrupted broadcast(s) closed: they left before broadcasts could resume`);
+  }
+
+  /** Les succès dont l'annonce a échoué (#26558). Sans service partagé, l'annonce s'écrirait sans que personne la reçoive. */
+  private async announceDueAchievements(): Promise<void> {
+    if (getSharedNotificationService() !== undefined) await announceDueAchievements(this.prismaClient);
   }
 
   private purges(): readonly Sweep[] {

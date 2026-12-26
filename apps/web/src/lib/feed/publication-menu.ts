@@ -69,7 +69,7 @@
  * publication d'un autre (avant « Retirer ») ; la passerelle garde la
  * hiérarchie entre rôles (403), un refus se défait et s'annonce.
  */
-export type PostMenuEntry = 'open' | 'copyText' | 'translate' | 'share' | 'saveMedia' | 'imager' | 'save' | 'views' | 'pin' | 'edit' | 'comments' | 'delete' | 'remove' | 'report';
+export type PostMenuEntry = 'open' | 'copyText' | 'translate' | 'share' | 'saveMedia' | 'imager' | 'save' | 'keep' | 'views' | 'pin' | 'edit' | 'comments' | 'delete' | 'remove' | 'report';
 
 export function postMenuEntries(params: {
   readonly viewerId: string | null;
@@ -80,6 +80,8 @@ export function postMenuEntries(params: {
   readonly canTranslate?: boolean;
   readonly canShare: boolean;
   readonly canSave: boolean;
+  /** « Ajouter au Kernel » (#26059) : son lien, une fois la passerelle connue pour le garder. Absent ⇒ non. */
+  readonly canKeep?: boolean;
   /** ADMIN/BIGBOSS — la seule personne à qui « Vues » s'offre sur un post ou un réel. */
   readonly viewerIsAdministrator: boolean;
   /** MODERATOR/ADMIN/BIGBOSS (#11150) — absent ⇒ non : « Retirer » ne s'offre pas. */
@@ -117,6 +119,7 @@ export function postMenuEntries(params: {
     ...(params.canSaveScene === true ? (['saveMedia'] as const) : []),
     ...(params.canImage === true && params.imagerInRail !== true ? (['imager'] as const) : []),
     ...(canSave && signedIn && params.canSaveScene !== true && params.bookmarkInRail !== true ? (['save'] as const) : []),
+    ...(signedIn && params.canKeep === true ? (['keep'] as const) : []),
     ...(signedIn && viewerIsAdministrator ? (['views'] as const) : []),
     ...(isOwn ? (['pin', 'edit'] as const) : []),
     ...(signedIn && params.canToggleComments === true && (isOwn || params.viewerModerates === true) ? (['comments'] as const) : []),

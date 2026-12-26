@@ -12,9 +12,11 @@ import { postMenuEntries } from '@/lib/feed/publication-menu';
 import { translate } from '@/lib/i18n-catalog';
 import { isSceneExportCatalogLoaded, loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { postLinkOf } from '@/lib/kernel/kernel-kept';
 import { placePopover, placePopoverVertical } from '@/lib/view/popover';
 import { LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 import { useRovingMenu } from '@/lib/view/roving-menu';
+import { useKernelLinkDoor } from '@/lib/view/use-kernel-link-door';
 
 import { GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
@@ -85,6 +87,7 @@ const DISC_SIZE = 34;
 
 export function FeedPostMenu({
   postId,
+  postType = 'POST',
   authorId,
   authorName,
   text,
@@ -107,6 +110,8 @@ export function FeedPostMenu({
   face,
 }: {
   readonly postId: string;
+  /** Le genre servi, écrit dans le lien que « Ajouter au Kernel » garde (#26059). */
+  readonly postType?: string;
   readonly authorId: string | undefined;
   readonly authorName: string;
   readonly text: string | undefined;
@@ -153,6 +158,8 @@ export function FeedPostMenu({
      qu'ils sont là. */
   const [, setExportLabelsReady] = useState(false);
   const [imageRequest, setImageRequest] = useState<PublicationImageRequest | null>(null);
+  const { door, prepare } = useKernelLinkDoor();
+  const link = postLinkOf({ id: postId, type: postType });
   const labelsLoaded = isSceneExportCatalogLoaded(currentInterfaceLanguage());
   const entries = postMenuEntries({
     viewerId: menu.viewerId,
@@ -162,6 +169,7 @@ export function FeedPostMenu({
     canTranslate,
     canShare: onShare !== undefined,
     canSave: onGesture !== undefined,
+    canKeep: door !== null && link !== null,
     viewerIsAdministrator: menu.viewerIsAdministrator === true,
     viewerModerates: menu.viewerModerates === true && menu.onRemove !== undefined,
     canSaveScene: sceneExport?.scene !== undefined && labelsLoaded,
@@ -212,7 +220,10 @@ export function FeedPostMenu({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (!open) measure();
+          if (!open) {
+            measure();
+            prepare();
+          }
           if (!open && (sceneExport?.scene !== undefined || imaging !== undefined)) {
             void Promise.all([loadSceneExportCatalog(currentInterfaceLanguage()), imaging === undefined ? null : import('@/lib/export/publication-image')]).then(
               ([, module]) => {
@@ -264,6 +275,7 @@ export function FeedPostMenu({
             studioEditable={studioEditable}
             sceneExport={sceneExport}
             imageRequest={imageRequest}
+            keep={door === null || link === null ? null : { label: door.label, run: () => door.keep(link, authorName) }}
             menu={menu}
             onShare={onShare}
             onGesture={onGesture}
@@ -324,6 +336,7 @@ export function ModelPostMenu({
   return (
     <FeedPostMenu
       postId={model.id}
+      postType={model.otherType ?? (model.isReel ? 'REEL' : 'POST')}
       authorId={model.author.id}
       authorName={model.author.name}
       text={model.text?.full}

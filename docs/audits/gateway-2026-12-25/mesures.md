@@ -172,25 +172,36 @@ Au démarrage, la mémoire ne change presque pas (542 Mo contre 511 Mo) : le gai
 
 ## 4. La maintenabilité, avant et après
 
-| Mesure | `dev` | Branche |
+Avant : `baf8d7802`, le code relu. Après : la branche du 26 décembre. Le même outil mesure les deux.
+
+| Mesure | Avant | Après |
 |---|---|---|
 | Fichiers pris dans une boucle d'imports | 41 | 9 |
-| Emplois de `any` | 581 | 440 |
-| Fonctions de 80 lignes et plus | 739 | 733 |
+| Emplois de `any` (compilateur) | 581 | 521 |
+| Lignes à `any` (garde `check-any-debt.sh`) | 478 | 440 |
+| Erreurs sous les options strictes (`828aaf000a8`, puis la branche) | 949 | 815 |
+| Imports à l'envers, services et socketio vers routes (`828aaf000a8`, puis la branche) | 73 | 36 |
+| `catch` vides | 85 | 69 |
+| La plus longue fonction | 2 279 lignes | 915 lignes |
+| Fonctions de 80 lignes et plus | 739 | 730 |
 | Fonctions de 400 lignes et plus | 73 | 72 |
-| `MeeshySocketIOManager.ts` | 3 515 lignes | 2 998 lignes |
-| `MessageTranslationService.ts` (`dev` du 26 décembre) | 2 913 lignes | 2 633 lignes |
-| `StatusService.ts` (`dev` du 26 décembre) | 588 lignes | 414 lignes |
-| `jobs/index.ts` (`dev` du 26 décembre) | 440 lignes | 313 lignes |
+| `CallEventsHandler.ts` | 3 991 lignes | 1 770 lignes |
+| `MeeshySocketIOManager.ts` | 3 522 lignes | 2 998 lignes |
+| `MessageTranslationService.ts` | 2 942 lignes | 2 633 lignes |
 | `MessageReadStatusService.ts` | 2 293 lignes | 2 163 lignes |
-| `RedisDeliveryQueue.ts` | 900 lignes | 686 lignes |
+| `RedisDeliveryQueue.ts` | 848 lignes | 688 lignes |
+| `StatusService.ts` | 588 lignes | 414 lignes |
+| `jobs/index.ts` | 423 lignes | 325 lignes |
+| Paquets déclarés par la passerelle que rien n'importe | 13 | 0 |
 | Scripts et documents périmés à la racine | 30 | 0 |
 
-**Ce qui n'a pas bougé** : les très longues fonctions. `setupCallEvents` passe de 2 279 à 2 261 lignes. Son découpage est décrit dans `architecture-cible.md` (§ 3.3) et se fait après les correctifs d'appel.
+**Correction du 26 décembre** : une version précédente annonçait « `any` 581 puis 440 ». Les deux nombres venaient de deux outils différents ; les deux lignes ci-dessus comparent chacun à lui-même.
 
-**Le code de production a grossi** de 907 lignes net (0,2 %) : les correctifs ajoutent des lectures bornées et leurs replis. Les tests en gagnent 7 976 ; les scripts et documents périmés de la racine sont partis.
+**Ce qui a peu bougé** : le nombre de très longues fonctions (73 puis 72). Neuf fichiers dépassent encore 1 200 lignes, comme avant.
 
-Trois gardes empêchent le retour en arrière : boucles d'imports, filtre JSON refusé par MongoDB, taille des fichiers.
+**Le code de production a grossi** de 1 652 lignes net (0,35 %) : les correctifs ajoutent des lectures bornées et leurs replis, et chaque module extrait porte ses imports. Les tests en gagnent 15 114.
+
+Six gardes empêchent le retour en arrière : boucles d'imports, sens des imports, erreurs strictes par fichier, dépendances sans import, filtre JSON refusé par MongoDB, taille des fichiers.
 
 ## 5. Un point vérifié et sain
 

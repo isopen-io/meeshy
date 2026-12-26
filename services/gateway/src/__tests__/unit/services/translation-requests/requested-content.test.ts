@@ -19,7 +19,7 @@ jest.mock('../../../../services/messaging/translationReadGate', () => ({
   readerMayTranslateMessage: () => mockReadsMessage(),
   readerMayTranslateVoiceOfMessage: () => mockReadsMessage(),
 }));
-jest.mock('../../../../routes/posts/postConsumptionGate', () => ({ mayConsumePost: () => mockReadsPost() }));
+jest.mock('../../../../services/posts/postConsumptionGate', () => ({ mayConsumePost: () => mockReadsPost() }));
 jest.mock('../../../../services/posts/commentThreadGate', () => ({ admitCommentThread: () => mockReadsComment() }));
 jest.mock('../../../../services/ConsentValidationService', () => ({
   ConsentValidationService: class {

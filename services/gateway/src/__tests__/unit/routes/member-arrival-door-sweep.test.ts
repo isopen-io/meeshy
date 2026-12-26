@@ -85,7 +85,7 @@ const NOT_AN_ARRIVAL_DOOR: Record<string, string> = {
     "appartenance IMPLICITE à Global, posée à la demande — personne n'y « arrive », et l'annoncer pousserait un événement par première lecture",
   'services/messaging/MessagingService.ts':
     "crée la ligne de l'AUTEUR d'un message dans une conversation qu'il ouvre lui-même ; son arrivée est le fait de la porte qui l'a créée",
-  'services/messaging/repairOrphanedMessageSenders.ts':
+  'services/messaging/orphanedSenderRepair.ts':
     'réparation de lignes ORPHELINES : elle rétablit un passé, elle n\'annonce pas un présent',
   'services/world/worldConversation.ts':
     "adhésion à World, du même régime implicite que Global",

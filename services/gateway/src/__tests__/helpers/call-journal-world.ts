@@ -25,6 +25,10 @@ type ReadArgs = {
   readonly take?: number;
   readonly skip?: number;
 };
+type RawArgs = {
+  readonly filter: { readonly invitedUserIds?: { readonly $oid: string }; readonly startedAt?: { readonly $gte: { readonly $date: string } } };
+  readonly options: { readonly projection: MongoDocument };
+};
 type WriteArgs = { readonly where: MongoDocument; readonly data: Record<string, { readonly push?: unknown }> };
 export type JournalQuery = {
   readonly table: Table;
@@ -82,6 +86,14 @@ const push = (row: MongoDocument, data: WriteArgs['data']): void =>
     row[field] = [...documents(row[field]), write.push];
   });
 
+/** La seule question brute du journal, « où ai-je été invité ? », redite en clause Prisma : le monde garde UNE table des appels. */
+const invitedWhere = ({ filter: { invitedUserIds, startedAt, ...rest }, options }: RawArgs): MongoDocument => {
+  if (!invitedUserIds || !startedAt || Object.keys(rest).length > 0 || JSON.stringify(options) !== '{"projection":{"_id":1}}') {
+    throw new Error('monde du journal : lecture brute non supportée');
+  }
+  return { invitedUserIds: { has: invitedUserIds.$oid }, startedAt: { gte: new Date(startedAt.$gte.$date) } };
+};
+
 export function callJournalWorld(calls: readonly MongoDocument[]) {
   const sessions = calls.map(sessionOf);
   const seats = [...new Map(sessions.flatMap(seatsOf).map((seat) => [`${seat.conversationId}:${seat.id}`, seat])).values()];
@@ -109,8 +121,11 @@ export function callJournalWorld(calls: readonly MongoDocument[]) {
   };
   const updateMany = async (args: WriteArgs) => ({ count: written('updateMany', args).length });
 
+  const sessionReads = reads('callSession', sessions);
+  const findRaw = async (args: RawArgs) =>
+    (await sessionReads.findMany({ where: invitedWhere(args) })).map((row) => ({ _id: { $oid: row.id } }));
   const prisma = {
-    callSession: { ...reads('callSession', sessions), update, updateMany },
+    callSession: { ...sessionReads, findRaw, update, updateMany },
     participant: reads('participant', seats),
     callParticipant: reads('callParticipant', sessions.flatMap(linesOf)),
   } as unknown as PrismaClient;

@@ -88,7 +88,7 @@
  * l'alias que quelqu'un a dû inventer.
  */
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyPluginAsync, FastifyPluginCallback } from 'fastify';
 import { apiBasePath } from '@meeshy/shared/api/prefix';
 
 import { authRoutes } from './auth';
@@ -210,11 +210,10 @@ import { healthProbeRoutes } from './health';
 const API_PREFIX = apiBasePath();
 
 /**
- * Signature exacte que `FastifyInstance.register()` accepte pour son premier
- * argument — dérivée de Fastify plutôt que reconstruite à la main, pour ne
- * jamais diverger d'un type que ce module ne possède pas.
+ * Ce qu'une ligne de la table monte : un greffon Fastify, asynchrone ou à rappel. Les deux types viennent de
+ * Fastify ; `Parameters<FastifyInstance['register']>` ne lit que la DERNIÈRE surcharge et refuse les autres.
  */
-export type RoutePlugin = Parameters<FastifyInstance['register']>[0];
+export type RoutePlugin = FastifyPluginAsync | FastifyPluginCallback;
 
 /**
  * Une ligne de la table. Les TROIS champs sont REQUIS — voir § critère 2 en

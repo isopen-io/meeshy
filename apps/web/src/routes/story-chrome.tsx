@@ -170,6 +170,7 @@ export function StoryTopBar({
   onDelete,
   onOptionsOpenChange,
   onTranslate,
+  keep = null,
   soundDocument,
   soundControl,
 }: {
@@ -209,6 +210,8 @@ export function StoryTopBar({
   readonly onOptionsOpenChange?: ((open: boolean) => void) | undefined;
   /** « Traduire » — la feuille de traduction (#26316) ; absent ⇒ la story n'a rien d'autre à montrer ni à demander. */
   readonly onTranslate?: (() => void) | undefined;
+  /** « Ajouter au Kernel » (#26059) — son lien ; `null` ⇒ aucune entrée. */
+  readonly keep?: { readonly label: string; readonly run: () => void } | null;
   /** La scène qui joue : son crédit de son (#9678, vue `2f`) a sa propre ligne, sous le nom. */
   readonly soundDocument?: CanvasDocument | null;
   /** Présent ⇒ la note du crédit est le muet de la story (#9698) : plus de bouton « Son » au rail. */
@@ -245,6 +248,7 @@ export function StoryTopBar({
               { key: 'share', section: 'making', label: translate(language, 'story.action.forward'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'compose', section: 'making', label: translate(language, 'media.viewer.compose'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={18} />, onSelect: onCompose },
               { key: 'save', section: 'making', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: onSave },
+              { key: 'keep', section: 'making', label: keep?.label ?? '', glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={18} />, onSelect: keep?.run },
               { key: 'imager', section: 'making', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
                 key: 'comments',

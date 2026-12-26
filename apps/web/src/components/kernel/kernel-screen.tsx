@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GLYPHS } from '@/components/glyphs';
@@ -6,6 +6,8 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelText } from '@/lib/i18n-kernel';
 import { deviceFile } from '@/lib/kernel/device-file';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
+import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { canGoBack } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
@@ -25,8 +27,14 @@ export type KernelScreenProps = {
   readonly names: readonly string[];
   readonly sendPasswordLink: () => Promise<boolean>;
   readonly onLeave: () => void;
+  /** Ouvre ce qu'un lien gardé désigne : l'écran part, le Kernel se referme avec lui. */
+  readonly onOpenLink: (link: KernelLinkTarget) => void;
+  readonly linkReader?: KernelLinkReader;
   readonly readFile?: (file: File) => Promise<KernelIncoming>;
 };
+
+/** Ce que l'en-tête laisse au code. */
+const ROOM = { '--kernel-room': 'calc(100dvh - 64px - var(--safe-top) - var(--safe-bottom))' } as CSSProperties;
 
 export const KernelScreen = (props: KernelScreenProps) => <AccountKernel key={props.account} {...props} />;
 
@@ -42,7 +50,7 @@ function AccountKernel(props: KernelScreenProps) {
   return <KernelTextProvider value={props.text}>{vault === null ? null : <KernelRoom {...props} vault={vault} />}</KernelTextProvider>;
 }
 
-function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile = deviceFile, vault }: KernelScreenProps & { readonly vault: KernelVault }) {
+function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLink, linkReader = kernelLinkReader, readFile = deviceFile, vault }: KernelScreenProps & { readonly vault: KernelVault }) {
   const threshold = useKernelThreshold(vault);
   const { phase, setup, dispatch, aside, setAside, isCreating, isOpen } = threshold;
   const waiting = useStore(session.adding.store, (list) => list.length);
@@ -73,9 +81,10 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
     const owner = session.account();
     for (const file of files) {
       const incoming = await readFile(file);
+      const { category } = incoming;
       if (!isHere.current) return incoming.release();
       session.adding.add([incoming], owner);
-      setLanding({ tab: incoming.category === 'IMAGE' || incoming.category === 'VIDEO' ? 'RECENTS' : incoming.category });
+      setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
     }
   };
 
@@ -106,7 +115,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
           ) : null}
         </header>
       )}
-      <main id="contenu" ref={main} className="flex-1 overflow-y-auto px-4 pb-safe">
+      <main id="contenu" ref={main} className="flex-1 overflow-y-auto px-4 pb-safe" style={ROOM}>
         {notice === null || !isHome ? null : (
           <p role="alert" className="mx-auto max-w-5xl py-2 text-body" style={{ color: 'var(--color-error)' }}>
             {notice}
@@ -117,7 +126,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
             settingsPage === null ? (
               <>
                 {isViewing ? null : <KernelUnreadableDeposits vault={vault} onProblem={setNotice} />}
-                <KernelHome vault={vault} session={session} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+                <KernelHome vault={vault} session={session} landing={landing} linkReader={linkReader} onOpenLink={onOpenLink} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
               </>
             ) : (
               <KernelSettings vault={vault} names={names} page={settingsPage} onPage={setSettingsPage} sendPasswordLink={sendPasswordLink} />

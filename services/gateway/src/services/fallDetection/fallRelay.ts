@@ -32,6 +32,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed } from '../relations/alertResend';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import { fallAllowedAmong, fallConsentGiven, type FallDb } from './fallAccess';
 import {
   clearFall,
@@ -82,14 +83,6 @@ type Departure = { readonly readerId: string; readonly delivered: boolean };
 
 const MINUTE_MS = 60_000;
 const SWEEPS_IN_FLIGHT = 20;
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'épisode est déjà rangé */
-  }
-};
 
 const iso = (deps: FallRelayDeps): string => new Date(deps.now()).toISOString();
 const minuteOf = (deps: FallRelayDeps): string => new Date(Math.floor(deps.now() / MINUTE_MS) * MINUTE_MS).toISOString();

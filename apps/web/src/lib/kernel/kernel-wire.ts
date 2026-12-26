@@ -1,7 +1,7 @@
 import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus, KernelUnconvertedDeposit } from '@meeshy/shared/types/kernel-deposit';
-import { isKernelCategory, type KernelCategory } from '@meeshy/shared/types/kernel-kept';
+import { isKernelCategory, isKernelFolder, KERNEL_KEPT_FOLDER, type KernelCategory, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 
-export type { KernelCategory };
+export type { KernelCategory, KernelFolder };
 
 /** L'ordre des dossiers à l'écran, le même que sur les apps. */
 export const KERNEL_FOLDER_ORDER: readonly KernelCategory[] = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'];
@@ -22,6 +22,8 @@ export type KernelStatus = {
   readonly nextPauseMs: number;
   readonly nextFailureDestroys: boolean;
   readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly itemCount: number }[];
+  /** Le dossier des éléments gardés (#26055) ; `null` : cette passerelle ne le sert pas. */
+  readonly kept: { readonly ready: boolean; readonly itemCount: number } | null;
   readonly destroyedAt: number | null;
   readonly destroyedByFailures: boolean;
   /** Absente d'une passerelle plus ancienne ou d'un coffre d'avant #22929 : le pavé garde sa bascule. */
@@ -30,6 +32,8 @@ export type KernelStatus = {
   readonly vault: { readonly vaultId: string; readonly epoch: number } | null;
   /** L'ajout sans code (#25160) ; `null` : la passerelle ne l'annonce pas. */
   readonly deposit: KernelDepositStatus | null;
+  /** Les courriels d'alerte portent la position (#26500) ; `null` d'une passerelle plus ancienne. */
+  readonly alertPosition: boolean | null;
 };
 
 export type KernelWrappedCategory = { readonly category: KernelCategory; readonly wrappedKey: string };
@@ -39,6 +43,8 @@ export type KernelGrant = {
   readonly expiresAt: number;
   readonly wrappedMasterKey: string | null;
   readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly wrappedKey: string | null }[];
+  /** La clé du dossier des éléments gardés, s'il existe déjà. */
+  readonly keptKey: string | null;
   readonly epoch: number | null;
   readonly deposit: KernelDepositGrant | null;
 };
@@ -65,7 +71,8 @@ export type KernelSetupProposal = {
 export type KernelItemRow = {
   readonly id: string;
   readonly clientItemId: string;
-  readonly category: KernelCategory;
+  readonly category: KernelFolder;
+  readonly partCount: number;
   readonly encryptedManifest: string;
   /** Vide : un ajout sans code qu'aucune ouverture n'a encore remis sous la clé du dossier. */
   readonly wrappedDek: string;
@@ -111,9 +118,16 @@ export const dateOf = (value: unknown): number | null => {
   return Number.isNaN(at) ? null : at;
 };
 
+/** `null` : la réponse ne le dit pas. */
+export const decodeHasPassword = (me: unknown): boolean | null => {
+  const { hasPassword } = fieldsOf(fieldsOf(fieldsOf(me).user).security);
+  return typeof hasPassword === 'boolean' ? hasPassword : null;
+};
+
 const modeOf = (value: unknown): KernelCategoryMode => (value === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED');
 const kindOf = (value: unknown): KernelCodeKind | null => (value === 'digits' || value === 'alphanumeric' ? value : null);
 const categoryOf = (value: unknown): KernelCategory => (isKernelCategory(value) ? value : unreadable());
+const folderOf = (value: unknown): KernelFolder => (isKernelFolder(value) ? value : unreadable());
 /** Un dossier d'une version plus récente ne rend pas la réponse illisible. */
 const knownRows = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelCategory(row.category)) : []);
 
@@ -124,10 +138,10 @@ const servedVaultOf = (s: Fields): KernelStatus['vault'] => {
   return typeof s.vaultId === 'string' && epoch !== null ? { vaultId: s.vaultId, epoch } : null;
 };
 
-/** Un dossier que le web ne montre pas (les messages gardés) ne s'y dépose pas non plus. */
-const knownFolders = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelCategory(row.folder)) : []);
+const knownFolders = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelFolder(row.folder)) : []);
+const keptFolderOf = (value: unknown): Fields | null => knownFolders(value).find((row) => row.folder === KERNEL_KEPT_FOLDER) ?? null;
 
-const depositPairOf = (row: Fields): KernelDepositPair => ({ folder: categoryOf(row.folder), keyId: textOf(row.keyId), publicKey: textOf(row.publicKey), sealedPrivateKey: textOf(row.sealedPrivateKey) });
+const depositPairOf = (row: Fields): KernelDepositPair => ({ folder: folderOf(row.folder), keyId: textOf(row.keyId), publicKey: textOf(row.publicKey), sealedPrivateKey: textOf(row.sealedPrivateKey) });
 
 export const decodeDepositPair = (value: unknown): KernelDepositPair => depositPairOf(fieldsOf(value));
 
@@ -153,7 +167,7 @@ const depositStatusOf = (value: unknown): KernelDepositStatus | null =>
     requiresCode: d.requiresCode !== false,
     settingVersion: countOf(d.settingVersion),
     unconverted: countOf(d.unconverted),
-    folders: knownFolders(d.folders).map((row) => ({ folder: categoryOf(row.folder), keyId: textOf(row.keyId) })),
+    folders: knownFolders(d.folders).map((row) => ({ folder: folderOf(row.folder), keyId: textOf(row.keyId) })),
   }));
 
 const depositGrantOf = (value: unknown): KernelDepositGrant | null =>
@@ -162,11 +176,12 @@ const depositGrantOf = (value: unknown): KernelDepositGrant | null =>
 export const decodeUnconverted = (value: unknown): readonly KernelUnconvertedDeposit[] =>
   listOf(value).map((entry) => {
     const row = fieldsOf(entry);
-    return { id: textOf(row.id), folder: textOf(row.folder) as KernelCategory, clientItemId: textOf(row.clientItemId), depositSeal: textOf(row.depositSeal), depositKeyId: textOf(row.depositKeyId), unreadable: row.unreadable === true };
+    return { id: textOf(row.id), folder: textOf(row.folder) as KernelFolder, clientItemId: textOf(row.clientItemId), depositSeal: textOf(row.depositSeal), depositKeyId: textOf(row.depositKeyId), unreadable: row.unreadable === true };
   });
 
 export function decodeStatus(value: unknown): KernelStatus {
   const s = fieldsOf(value);
+  const kept = keptFolderOf(s.folders);
   const state = s.state === 'NONE' || s.state === 'ACTIVE' || s.state === 'DESTROYED' ? s.state : unreadable();
   return {
     state,
@@ -179,11 +194,13 @@ export function decodeStatus(value: unknown): KernelStatus {
     nextPauseMs: countOf(s.nextPauseMs),
     nextFailureDestroys: s.nextFailureDestroys === true,
     categories: knownRows(s.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
+    kept: kept === null ? null : { ready: kept.ready === true, itemCount: countOf(kept.itemCount) },
     destroyedAt: dateOf(s.destroyedAt),
     destroyedByFailures: s.reason === 'FAILURES',
     codeKind: kindOf(s.codeKind),
     vault: servedVaultOf(s),
     deposit: depositStatusOf(s.deposit),
+    alertPosition: typeof s.alertPosition === 'boolean' ? s.alertPosition : null,
   };
 }
 
@@ -194,6 +211,7 @@ export function decodeGrant(value: unknown): KernelGrant {
     expiresAt: dateOf(g.expiresAt) ?? unreadable(),
     wrappedMasterKey: optionalText(g.wrappedMasterKey),
     categories: knownRows(g.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), wrappedKey: optionalText(row.wrappedKey) })),
+    keptKey: optionalText(keptFolderOf(g.folders)?.wrappedKey),
     epoch: epochOf(g.epoch),
     deposit: depositGrantOf(g.deposit),
   };
@@ -215,7 +233,8 @@ export const decodeItems = (value: unknown): readonly KernelItemRow[] =>
     return {
       id: textOf(row.id),
       clientItemId: textOf(row.clientItemId),
-      category: categoryOf(row.category),
+      category: folderOf(row.category),
+      partCount: countOf(row.partCount),
       encryptedManifest: textOf(row.encryptedManifest),
       wrappedDek: optionalText(row.wrappedDek) ?? '',
       createdAt: dateOf(row.createdAt) ?? 0,

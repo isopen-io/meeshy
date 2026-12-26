@@ -1,21 +1,23 @@
+import { KERNEL_FOLDERS } from '@meeshy/shared/types/kernel-kept';
+
 import { decodeBase64Url, type Bytes } from './bytes';
 import { depositKeyIdOf, sealDek, type KernelDepositSeal } from './kernel-deposit-crypto';
 import type { KernelDepositBox } from './kernel-deposit-box';
 import { isSameVault, type KernelDepositPin } from './kernel-deposit-pin';
 import type { KernelDepositProvenance } from './kernel-deposit-provenance';
-import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelStatus } from './kernel-wire';
+import type { KernelFolder, KernelStatus } from './kernel-wire';
 
 /** Pourquoi le code est demandé. `status-unknown` est la seule raison qu'une lecture puisse lever. */
 export type KernelDepositReason = 'started-with-code' | 'code-required' | 'never-opened-here' | 'status-unknown' | 'vault-not-ready' | 'unavailable' | 'not-the-pinned-one';
 
 export type KernelDepositDecision = { readonly kind: 'deposit'; readonly pin: KernelDepositPin } | { readonly kind: 'code'; readonly reason: KernelDepositReason };
 
-export type KernelKeyIds = Readonly<Partial<Record<KernelCategory, string>>>;
+export type KernelKeyIds = Readonly<Partial<Record<KernelFolder, string>>>;
 
 /** Les empreintes des clés épinglées, RECALCULÉES ici : celles que le statut sert ne font que s'y comparer. */
 export async function pinnedKeyIds(pin: KernelDepositPin): Promise<KernelKeyIds> {
   const rows = await Promise.all(
-    KERNEL_FOLDER_ORDER.map(async (folder) => {
+    KERNEL_FOLDERS.map(async (folder) => {
       const publicKey = decodeBase64Url(pin.keys[folder] ?? '');
       return publicKey === null || publicKey.length === 0 ? [] : [[folder, await depositKeyIdOf(publicKey)] as const];
     }),
@@ -24,7 +26,7 @@ export async function pinnedKeyIds(pin: KernelDepositPin): Promise<KernelKeyIds>
 }
 
 export type KernelDepositFacts = {
-  readonly folders: readonly KernelCategory[];
+  readonly folders: readonly KernelFolder[];
   readonly started: readonly KernelDepositProvenance[];
   readonly status: KernelStatus | null;
   readonly pin: KernelDepositPin | null;
@@ -43,12 +45,12 @@ export function decideDeposit({ folders, started, status, pin, keyIds, now }: Ke
   const { deposit } = status;
   if (deposit === null || !deposit.available) return code('unavailable');
   if (deposit.requiresCode) return code('code-required');
-  const isPinned = (folder: KernelCategory): boolean => keyIds[folder] !== undefined && keyIds[folder] === deposit.folders.find((row) => row.folder === folder)?.keyId;
+  const isPinned = (folder: KernelFolder): boolean => keyIds[folder] !== undefined && keyIds[folder] === deposit.folders.find((row) => row.folder === folder)?.keyId;
   return isSameVault(pin.vault, status.vault) && folders.every(isPinned) ? { kind: 'deposit', pin } : code('not-the-pinned-one');
 }
 
 /** Le sceau d'un élément pour la clé ÉPINGLÉE de son dossier : le même à chaque essai, que la passerelle y reconnaisse le sien. */
-export async function sealUnder(box: KernelDepositBox, pin: KernelDepositPin, item: { readonly dek: Bytes; readonly folder: KernelCategory; readonly clientItemId: string; readonly known: KernelDepositProvenance }): Promise<KernelDepositSeal> {
+export async function sealUnder(box: KernelDepositBox, pin: KernelDepositPin, item: { readonly dek: Bytes; readonly folder: KernelFolder; readonly clientItemId: string; readonly known: KernelDepositProvenance }): Promise<KernelDepositSeal> {
   const { dek, folder, clientItemId, known } = item;
   const publicKey = pin.keys[folder];
   if (pin.vault === null || publicKey === undefined) throw new Error('kernel deposit: folder not pinned');

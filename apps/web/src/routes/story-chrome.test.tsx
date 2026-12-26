@@ -354,6 +354,15 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(keys).toEqual(['share', 'save']);
   });
 
+  test('« Ajouter au Kernel » suit « Enregistrer », et garde le lien (#26059)', () => {
+    let kept = 0;
+    const el = mount(topBar({ onSave: () => undefined, onImager: () => undefined, keep: { label: 'Ajouter au Kernel', run: () => (kept += 1) } }));
+    click(el.querySelector('[data-story-options]'));
+    expect(Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'))).toEqual(['save', 'keep', 'imager']);
+    click(el.querySelector('[data-viewer-menu-item="keep"]'));
+    expect(kept).toBe(1);
+  });
+
   test('« Enregistrer » du menu porte le tracé « télécharger », pas « archiver » (revue #7116)', () => {
     const el = mount(topBar({ onSave: () => undefined }));
     click(el.querySelector('[data-story-options]'));
