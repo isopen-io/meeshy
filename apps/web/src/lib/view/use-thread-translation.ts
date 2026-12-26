@@ -16,6 +16,7 @@ import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import type { ConversationOffer } from '@/lib/translation/conversation-offer-port';
+import { protectionOf } from '@/lib/reading-mode/protection';
 import { noteReading } from '@/lib/translation/quality';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
@@ -100,7 +101,9 @@ export function useThreadTranslation(params: {
   const show = useCallback(
     (message: Message, language: string, members?: readonly string[]): void => {
       const asked = isSameLanguage(message.originalLanguage, language) ? null : language;
-      const follows = (member: Message): boolean => member.id === message.id || followsTranslationSuiteTap({ action: actionOf(member), isChosen: chosenOf(member.id) !== undefined }, asked);
+      const follows = (member: Message): boolean =>
+        member.id === message.id ||
+        (protectionOf(member, Date.now()) === 'standard' && followsTranslationSuiteTap({ action: actionOf(member), isChosen: chosenOf(member.id) !== undefined }, asked));
       const run = members === undefined ? [message] : messages.filter((member) => members.includes(member.id) && follows(member));
       const isTranslated = (member: Message): boolean => translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
       if (asked !== null && run.some((member) => isTranslated(member) || canRequest(member))) noteTranslated(message.id);

@@ -196,6 +196,12 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
       expect(marks()).toEqual([['m-2', 'Voir en français']]);
     });
 
+    test('un message voilé ne suit pas le geste, même déjà traduit', async () => {
+      const { tap } = await open([row('m-1', 1, { isBlurred: true, ...inFrench('m-1') }), row('m-2', 2, inFrench('m-2'))]);
+      await tap('m-2');
+      expect(choices()).toEqual({ 'm-2': 'fr' });
+    });
+
     test('un message que le lecteur sait lire ne suit pas le geste', async () => {
       const { tap } = await open([row('m-1', 1, { originalLanguage: 'en', content: 'Hello' }), row('m-2', 2, inFrench('m-2'))]);
       await tap('m-2');

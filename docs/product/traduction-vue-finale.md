@@ -36,7 +36,7 @@ Android héberge la marque et la feuille (messages, fil, réels, stories, commen
 | Le verbe et la voix d'un vocal traduit | « Voir », voix non nommée | idem | idem | 7 |
 | La langue dite au lecteur d'écran | absente | attribut `lang` | absente | 8 |
 | Le signe d'un aperçu traduit dans la liste | absent | à relire | à relire | 9 |
-| Quatre pièces clientes sans vecteur commun | copie | source | copie | 10 |
+| Pièces clientes sans vecteur commun | copie | source | copie | 10 |
 | La langue de l'interface préparée d'avance | — | — | — | 11 |
 
 ## Les lois
@@ -63,6 +63,7 @@ Une suite est le groupe de messages consécutifs d'une même personne que la lis
 - La marque ne paraît que sous le **dernier message traduisible** de la suite (le porteur) : `MessageGroupFlagCarrier.carries` sur iOS, `carriesGroupFlags` sur le web, `ChatGroupBearers` sur Android.
 - Elle montre l'action du porteur. Un toucher applique la langue à **chaque membre** : chacun prend la version que sa propre action propose, et demande la sienne si elle manque. Un message que le lecteur sait déjà lire ne bouge pas. Le même toucher ramène la suite à l'original.
 - Un message protégé ou voilé ne porte pas la marque et ne suit pas le geste.
+- **Dans la loi** : `translationSuiteMark()` (`packages/shared/utils/translation-suite.ts`) reçoit les membres dans l'ordre, avec l'action de chacun, demandes comprises, et rend le porteur, l'action montrée et le membre dont elle parle ; `followsTranslationSuiteTap()` dit qui suit le toucher. **L'échec d'un membre qui ne porte pas la marque se dit** : quand il peut se retenter et que rien ne court ni n'attend le réseau dans la suite, la marque montre « Réessayer », et le toucher comme l'appui long ne visent que ce membre. Un échec définitif d'un autre membre ne remplace pas l'action du porteur : il retirerait pour toujours le retour à l'original. Vecteurs : `translation-suite.vectors.json`.
 - Un seul message reste traduisible : « Traduire » du menu du message, et la feuille, agissent sur lui seul.
 
 ### Loi 4 · La marque dit ce qui se passe
@@ -131,16 +132,17 @@ Quand l'aperçu affiché dans la liste des conversations est une traduction, il 
 
 ### Loi 10 · Une pièce partagée par les clients est une loi, avec ses vecteurs
 
-Quatre pièces n'existent qu'en copies écrites à la main, la source étant dans `apps/web` :
+Cinq pièces ont leur source dans `packages/shared/utils/` et leurs vecteurs, du même nom, dans `packages/shared/fixtures/reading-modes/` (#26433) :
 
-| Pièce | Web (source) | Swift | Kotlin |
+| Pièce | Source | Swift | Kotlin |
 |---|---|---|---|
-| La porte d'affichage | `apps/web/src/lib/view/display-prism.ts` | `ReaderPrism+Displayed.swift` | `TranslationDisplaySettings.kt` |
-| L'offre sous un contenu | `apps/web/src/lib/view/message-translation.ts` | `TranslationOffer.swift` | `TranslationOffer.kt` |
-| Le registre des demandes | `apps/web/src/lib/translation/request-store.ts` | `TranslationRequestLedger.swift` | `TranslationRequestLedger.kt` |
-| Le contenu traduisible | `apps/web/src/lib/feed/content-translation.ts` | `TranslatableContent.swift` | `TranslatableContent.kt` |
+| La porte d'affichage | `translation-display-gate.ts` | `ReaderPrism+Displayed.swift` | `ReaderPrismDisplayed.kt` |
+| L'offre sous un contenu | `translation-offer.ts` | `TranslationOffer.swift` | `TranslationOffer.kt` |
+| Le registre des demandes | `translation-request-ledger.ts` | `TranslationRequestLedger.swift` | `TranslationRequestLedger.kt` |
+| Le contenu traduisible | `translatable-content.ts` | `TranslatableContent.swift` | `TranslatableContent.kt` |
+| La marque d'une suite | `translation-suite.ts` | `TranslationSuite.swift` | `TranslationSuite.kt` |
 
-Chacune reçoit une source unique dans `packages/shared/utils/` et ses vecteurs dans `packages/shared/fixtures/reading-modes/` ; le web consomme `@meeshy/shared`, les miroirs passent les vecteurs. Aucun comportement ne change.
+Le web consomme `@meeshy/shared`, les miroirs passent les vecteurs. Seule la règle est partagée : le stockage, le réseau et l'état d'écran restent au client.
 
 **Règle d'ordre** : une proposition qui touche une loi (4, 5, 6) s'écrit d'abord dans `packages/shared` avec ses vecteurs et ses trois miroirs, dans un seul lot ; les kits et les hôtes viennent ensuite, un lot par client.
 
