@@ -106,6 +106,23 @@ final class ShareExtensionLocalizationTests: XCTestCase {
         )
     }
 
+    /// In the app, a language published along the way applies at the next launch: until then, the share sheet
+    /// keeps speaking like the rest of the screen, whatever the App Group says.
+    func test_insideTheApp_theShareScreenSpeaksLikeTheRestOfTheApp() {
+        for published in ["fr", "de", nil] {
+            XCTAssertTrue(Bundle.shareWords(for: .main, store: PinnedInterfaceLanguage(published)) === Bundle.main, published ?? "none")
+        }
+        XCTAssertTrue(Bundle.meeshyShare === Bundle.main)
+    }
+
+    /// Inside the embedded extension, the language the app published wins.
+    func test_insideTheExtension_theShareScreenSpeaksThePublishedLanguage() throws {
+        let plugIns = try XCTUnwrap(Bundle.main.builtInPlugInsURL)
+        let appex = try XCTUnwrap(Bundle(url: plugIns.appendingPathComponent("MeeshyShareExtension.appex")))
+        let words = Bundle.shareWords(for: appex, store: PinnedInterfaceLanguage("de"))
+        XCTAssertEqual(String(localized: "share.sheet.title.extension", defaultValue: "?", bundle: words), "Mit Meeshy senden")
+    }
+
     func test_withoutAPublishedLanguage_theShareScreenFollowsTheDevice() {
         let catalog = Bundle.shareCatalog(
             in: .main,

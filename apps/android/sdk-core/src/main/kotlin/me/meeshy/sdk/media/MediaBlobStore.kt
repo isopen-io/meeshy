@@ -135,6 +135,9 @@ class MediaBlobStore internal constructor(
      */
     suspend fun has(cmid: String): Boolean = get(cmid) != null
 
+    /** Whether [cmid]'s octets are a piece taken out of the Kernel (#24584): reads the sealed mark, never the media. */
+    suspend fun isFromKernel(cmid: String, ownerId: String?): Boolean = get(cmid, ownerId)?.memoryOnly == true
+
     /** The account a write begun now belongs to (#13555) — `null` when this store is not fenced. */
     fun ticket(): AccountTicket? = fence?.ticket()
 

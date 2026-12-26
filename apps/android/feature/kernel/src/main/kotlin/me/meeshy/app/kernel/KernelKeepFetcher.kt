@@ -236,13 +236,16 @@ class KernelKeepHttpFetcher internal constructor(
     }
 }
 
-/** Une pièce reçue d'une autre app, sous le nom et le type qu'elle lui donnait : le Kernel lit son flux, jamais le disque. */
-class KernelSharedFile(val name: String, val mimeType: String, val size: Long, val open: () -> InputStream)
+/**
+ * Une pièce reçue d'une autre app, sous le nom et le type qu'elle lui donnait : le Kernel lit son flux, jamais le disque.
+ * [piece] : ce qui l'identifie sur l'appareil, sa copie changeant à chaque partage ; `null` quand rien ne le dit.
+ */
+class KernelSharedFile(val name: String, val mimeType: String, val size: Long, val piece: String? = null, val open: () -> InputStream)
 
 /** Une pièce d'un partage entrant : ce qu'elle déclare, et sa lecture en mémoire. */
 internal class KernelSharedPiece private constructor(val request: KernelKeepRequest, val read: suspend () -> KernelKeepFetch) {
     companion object {
-        fun of(shared: KernelSharedFile): KernelSharedPiece = KernelSharedPiece(request(shared.name, shared.mimeType)) {
+        fun of(shared: KernelSharedFile): KernelSharedPiece = KernelSharedPiece(request(shared.name, shared.mimeType, shared.piece)) {
             withContext(Dispatchers.IO) {
                 try {
                     shared.open().use { KernelKeepReader.read(it, shared.size) }
@@ -256,7 +259,7 @@ internal class KernelSharedPiece private constructor(val request: KernelKeepRequ
             KernelSharedPiece(request(KernelSharedText.name(body), KernelSharedText.MIME)) { KernelKeepFetch.Read(body.encodeToByteArray()) }
         }
 
-        private fun request(name: String?, mimeType: String) =
-            KernelKeepRequest(url = "", source = KernelKeepSource.FILES, name = name, mimeType = mimeType)
+        private fun request(name: String?, mimeType: String, piece: String? = null) =
+            KernelKeepRequest(url = "", source = KernelKeepSource.FILES, name = name, mimeType = mimeType, piece = piece)
     }
 }

@@ -29,6 +29,7 @@ import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.senders.UploadMediaHandler
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.After
 import org.junit.Before
@@ -37,6 +38,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import retrofit2.HttpException
+import retrofit2.Response
 
 /**
  * #24584 — une pièce sortie du Kernel, de la file jusqu'à l'accusé de la passerelle : ses octets partent sans leur lieu,
@@ -117,11 +120,14 @@ class MemoryOnlyUploadTest {
             MediaUploadItem(content.copyOf(), name, mime)
         }
         val cmid = queue.enqueue(item)
+        return handler().send(outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == cmid })
+    }
+
+    private fun handler(): UploadMediaHandler {
         val sanitizer = OutgoingMediaSanitizer(InMemoryOutgoingPhotoLocationStore(false), Dispatchers.Unconfined, scratch)
-        val handler = UploadMediaHandler(
+        return UploadMediaHandler(
             blobs, MediaRepository(api, sanitizer, adopted.seeder()), mockk<TusUploadRepository>(), MeeshyApi.json, MediaUploadProgressLedger(),
         )
-        return handler.send(outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == cmid })
     }
 
     @Test
@@ -168,6 +174,27 @@ class MemoryOnlyUploadTest {
         send(fixture("video_location.mp4"), "clip.mp4", "video/mp4", memoryOnly = false)
         send(photoWithLocation(), "plage.jpg", "image/jpeg", memoryOnly = false)
         assertThat(adopted.adoptions).hasSize(2)
+    }
+
+    private suspend fun failingUpload(memoryOnly: Boolean, status: Int = 503): Pair<SendResult, String> {
+        coEvery { api.upload(any()) } throws HttpException(Response.error<Any>(status, "".toResponseBody()))
+        val cmid = queue.enqueue(MediaUploadItem(byteArrayOf(1, 2, 3), "a.pdf", "application/pdf", memoryOnly = memoryOnly))
+        return handler().send(outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == cmid }) to cmid
+    }
+
+    @Test
+    fun `a Kernel piece that does not get through fails at once, and stays ready for a new try`() = runTest {
+        val (kernel, held) = failingUpload(memoryOnly = true)
+        assertThat(kernel).isEqualTo(SendResult.PermanentFailure(MediaOnlineOnly.REASON))
+        assertThat(blobs.get(held)!!.bytes).isEqualTo(byteArrayOf(1, 2, 3))
+
+        val row = outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == held }
+        handler().onExhausted(row.copy(lastError = MediaOnlineOnly.REASON))
+        assertThat(blobs.has(held)).isTrue()
+        handler().onExhausted(row.copy(lastError = MediaLoss.REASON))
+        assertThat(blobs.has(held)).isFalse()
+
+        assertThat(failingUpload(memoryOnly = false).first).isEqualTo(SendResult.TransientFailure)
     }
 
     @Test

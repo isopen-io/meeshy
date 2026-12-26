@@ -289,7 +289,7 @@ class ComposerTrayController @Inject constructor(
      * en le disant et le plateau ne bouge pas. `true` = rien ne s'y oppose.
      */
     fun heldMayLeave(): Boolean {
-        if (network.isOnline.value || _state.value.items.none { it.held != null }) return true
+        if (network.isOnline.value || !_state.value.holdsInMemory) return true
         announce(context.getString(R.string.kernel_piece_onlineOnly))
         return false
     }

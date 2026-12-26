@@ -10,7 +10,10 @@ import me.meeshy.core.kernel.service.KernelKeptRow
 import me.meeshy.core.kernel.service.KernelSessionGrant
 
 /** Une ligne du dossier : jamais le corps entier, qui se relit à l'ouverture. Aucune ligne n'est écartée en silence. */
-public data class KernelKeptEntry(val id: String, val createdAtEpochMs: Long?, val summary: KernelKeptSummary, internal val clientItemId: String, val isDeposit: Boolean = false)
+public data class KernelKeptEntry(val id: String, val createdAtEpochMs: Long?, val summary: KernelKeptSummary, internal val clientItemId: String, val isDeposit: Boolean = false) {
+    /** Gardé sans code, et pas ouvert par la clé d'ajout qu'on tenait en le lisant. */
+    internal val isUnreadableDeposit: Boolean get() = isDeposit && summary == KernelKeptSummary.Unreadable
+}
 
 public sealed interface KernelKeptSummary {
     public data class Message(
@@ -43,7 +46,12 @@ public data class KernelKeptState(
     val isLoading: Boolean = false,
     val isComplete: Boolean = false,
     val problem: KernelProblem? = null,
-)
+    /** Cet appareil a pu juger les ajouts sans code : ce qui ne s'ouvre pas ici ne s'ouvrira nulle part. */
+    val judgesDeposits: Boolean = false,
+) {
+    /** Une ligne gardée sans code ne se supprime comme illisible que d'un appareil qui a pu la juger. */
+    public fun canDelete(entry: KernelKeptEntry): Boolean = !entry.isUnreadableDeposit || judgesDeposits
+}
 
 public sealed interface KernelKeepOutcome {
     public data class Kept(val id: String) : KernelKeepOutcome

@@ -11,6 +11,7 @@ import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.CreateStoryRequest
 import me.meeshy.sdk.story.PublishMediaWriteBack
@@ -240,6 +241,21 @@ class OutboxDrainerTest {
 
         assertThat(outbox.row("send")?.lastError).isEqualTo(MediaLoss.REASON)
         assertThat(handed["send"]).isEqualTo(MediaLoss.REASON)
+    }
+
+    @Test
+    fun `a dependent of a Kernel piece cut on its way carries that reason, and never hides a lost media`() = runTest {
+        enqueueOn("kernel", OutboxLanes.MEDIA)
+        outbox.markExhausted("kernel", MediaOnlineOnly.REASON)
+        enqueueOn("lost", OutboxLanes.MEDIA)
+        outbox.markExhausted("lost", MediaLoss.REASON)
+        enqueueOn("send", lane, dependsOn = setOf("kernel"))
+        enqueueOn("both", lane, dependsOn = setOf("kernel", "lost"))
+
+        drainer { SendResult.Success }.drainLane(lane)
+
+        assertThat(outbox.row("send")?.lastError).isEqualTo(MediaOnlineOnly.REASON)
+        assertThat(outbox.row("both")?.lastError).isEqualTo(MediaLoss.REASON)
     }
 
     @Test
