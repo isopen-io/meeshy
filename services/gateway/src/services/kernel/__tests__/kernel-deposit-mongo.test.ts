@@ -7,7 +7,7 @@
  */
 import { KERNEL_DEPOSIT_LIMITS } from '@meeshy/shared/types/kernel-deposit';
 import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { KERNEL_CONTACT_SUGGESTION_INDEXES } from '../../../migrations/named/kernel-contact-alias-friend-suggestion-indexes';
 import type { KernelOpaqueServer } from '../KernelOpaqueServer';
 import { kernelDepositGate } from '../kernel-deposit-gate';
@@ -265,6 +265,17 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(accepted([await w.withCode('POST', '/kernel/items', itemBody('dernier'))])).toHaveLength(1);
     expect((await w.items()).reduce((total, { cipherSize }) => total + cipherSize, 0)).toBe(KERNEL_VAULT_QUOTA.bytes);
     expect(await w.withCode('POST', '/kernel/items', itemBody('de-trop'))).toMatchObject({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+  });
+
+  it('loin du plafond, un ajout avec code ne parcourt le coffre qu’une fois (#26563)', async () => {
+    const w = await world();
+    const size = 400;
+    await settled(w, size, { cipherSize: 65_536 });
+    const { KernelItem } = await examinedBy(w.prisma as never, async () => {
+      expect(accepted([await w.withCode('POST', '/kernel/items', itemBody('un'))])).toHaveLength(1);
+    });
+    expect(KernelItem).toBeGreaterThanOrEqual(size);
+    expect(KernelItem).toBeLessThan(size * 1.5);
   });
 
   it('120 créations à la fois, sans relâche, n’empêchent jamais le propriétaire d’ouvrir', async () => {

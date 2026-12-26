@@ -110,12 +110,12 @@ export async function placeItem(prisma: KernelPrisma, item: NewItem, replaced: K
   }
 }
 
-/** Une décision prise sur une ligne lue se reprend quand la ligne a changé ; elle ne se reprend pas sans fin. */
-export async function untilSettled<T>(decide: () => Promise<T | null>, tries = 5): Promise<T> {
-  const answer = await decide();
+/** Une décision prise sur une ligne lue se reprend quand la ligne a changé (`again`) ; elle ne se reprend pas sans fin. */
+export async function untilSettled<T>(decide: (again: boolean) => Promise<T | null>, tries = 5, again = false): Promise<T> {
+  const answer = await decide(again);
   if (answer !== null) return answer;
   if (tries <= 1) throw kernelRetryLater();
-  return untilSettled(decide, tries - 1);
+  return untilSettled(decide, tries - 1, true);
 }
 
 // ── L'ajout avec code ────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input
   const withdraw = (item: KernelItem) => withdrawItem(prisma, item, removeFiles);
   const admit = (item: KernelItem, replaced?: KernelItem | null) =>
     admitItem(prisma, item, { tokenHash: null, rooms, withdraw: () => withdraw(item), replaced: replaced ? { item: replaced, removeFiles } : undefined });
-  return untilSettled(async () => {
+  return untilSettled(async (again) => {
     const existing = await prisma.kernelItem.findFirst({ where: { vaultId, clientItemId: input.clientItemId } });
     // La réponse livre la clé de l'élément : elle ne sort que par le dossier où il est rangé.
     if (existing && existing.category !== input.category) return refuse('clientItemId');
@@ -163,7 +163,8 @@ export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input
       if (existing.storageKey) return existing;
       return prisma.kernelItem.update({ where: { id: existing.id }, data: { storageKey: kernelStorageKey(vaultId, existing.id) } });
     }
-    await requireRoom(prisma, [sessionQuota(vault)], input.cipherSize, existing?.id);
+    // Le compte qui suit l'écriture décide seul. Devancé, l'ajout sait le plafond proche : il attend sa place avant de réécrire.
+    if (again) await requireRoom(prisma, [sessionQuota(vault)], input.cipherSize, existing?.id);
     const item = await placeItem(prisma, { ...input, vaultId, epoch }, existing);
     return item && admit(item, existing);
   });

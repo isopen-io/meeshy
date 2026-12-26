@@ -1,9 +1,11 @@
 /**
  * La place d'un coffre, exacte sous des créations simultanées (#25158).
  *
- * On compte, on écrit sa ligne EN ATTENTE, puis on RECOMPTE : elle n'est admise
- * que si tout ce qui est écrit tient, elle comprise. La dernière admise a donc vu
- * toutes les autres. Rien n'écrit le coffre : créer ne gêne pas son ouverture.
+ * On écrit sa ligne EN ATTENTE, puis on COMPTE : elle n'est admise que si tout ce
+ * qui est écrit tient, elle comprise. La dernière admise a donc vu toutes les
+ * autres. Un compte AVANT d'écrire (`requireRoom`) épargne une écriture ou un
+ * jeton, il ne décide rien. Rien n'écrit le coffre : créer ne gêne pas son
+ * ouverture.
  *
  * Seul ce qui est ADMIS fait refuser. Entre lignes en attente, l'ordre des
  * identifiants départage, le même pour toutes les requêtes : celle qu'il garde

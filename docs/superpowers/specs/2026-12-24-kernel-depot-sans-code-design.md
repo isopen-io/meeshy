@@ -415,7 +415,7 @@ Le serveur ne voit que du chiffré. La ligne ne garde que le PALIER de la taille
 
 **La place se compte deux fois, et s'attend** (`kernel-room.ts`). Compter puis écrire laisserait deux demandes simultanées se croire chacune la dernière. Vaut pour la route C et pour `createItem` :
 
-1. *Compter.* Ce qui ne tiendrait pas à côté de ce qui est admis est refusé, sans rien écrire. Si seules des lignes en attente prennent la place, on attend leur décision.
+1. *Compter.* Ce qui ne tiendrait pas à côté de ce qui est admis est refusé, sans rien écrire. Si seules des lignes en attente prennent la place, on attend leur décision. **Un ajout avec code saute ce premier compte** (#26563) : il n'a aucun jeton à payer, et le recompte de l'étape 3 décide seul. Il ne le fait que devancé par d'autres lignes, donc près du plafond : il attend alors sa place avant de réécrire.
 2. *Écrire la ligne EN ATTENTE.* `depositTokenHash` porte `attente:<date en millisecondes>:<empreinte du jeton, ou identifiant de la ligne>`. Ce n'est l'empreinte d'aucun jeton : la ligne n'ouvre rien, et l'appareil n'a encore reçu aucune réponse.
 3. *Recompter, elle comprise*, et relire que le coffre accepte encore cette ligne (état, époque, et pour un dépôt le réglage et la pause). Tout tient : elle est admise, l'attente laisse place à l'empreinte du jeton, ou à rien pour un ajout avec code. La dernière admise a donc vu toutes les autres.
 

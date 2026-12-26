@@ -5,7 +5,7 @@
 Les plafonds du Kernel (dépôts en cours, boîte, quota) doivent rester exacts quand plusieurs créations arrivent ensemble, d'une ou de plusieurs passerelles. Le détail est dans `docs/superpowers/specs/2026-12-24-kernel-depot-sans-code-design.md`, § 6.2 et § 6.6. Voici pourquoi c'est fait ainsi.
 
 - **On compte les lignes, on ne tient pas de compteur.** Un compteur sur le coffre ferait de chaque création une écriture en conflit avec l'ouverture, et il dériverait à chaque ligne effacée ailleurs. Une ligne effacée rend sa place d'elle-même.
-- **On compte avant d'écrire, puis après.** Avant, pour ne rien écrire qui ne tiendrait pas. Après, parce que deux demandes simultanées ne se voient qu'une fois écrites.
+- **On compte avant d'écrire, puis après.** Avant, pour ne rien écrire qui ne tiendrait pas. Après, parce que deux demandes simultanées ne se voient qu'une fois écrites. Un ajout avec code ne garde que le second compte tant que le plafond est loin (#26563).
 - **Seul ce qui est admis fait refuser.** Une ligne en attente peut se retirer l'instant d'après : refuser à cause d'elle laisserait une place vide. L'ordre des identifiants départage celles qui attendent. Si l'attente dure, la réponse demande de recommencer (`503`) ; « plein » enverrait la personne retirer des éléments pour rien (#26564).
 - **Un retrait qui échoue ne change pas la réponse.** L'appelant lit le refus d'origine, le journal du serveur garde la panne (#26564).
 - **L'attente se lit dans `depositTokenHash`, sans champ nouveau.** Une ligne en attente ne porte alors l'empreinte d'aucun jeton, donc n'ouvre rien : il n'y a pas de garde de plus à ne pas oublier.
