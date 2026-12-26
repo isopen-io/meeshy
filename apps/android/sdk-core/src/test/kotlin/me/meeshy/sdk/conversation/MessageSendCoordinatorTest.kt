@@ -6,6 +6,7 @@ import kotlinx.serialization.decodeFromString
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.PendingMediaPreview
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -379,6 +380,20 @@ class MessageSendCoordinatorTest {
 
         coordinator.markSendFailed(cid, "Refused: HTTP 403")
         assertThat(harness.database.messageDao().find(cid)!!.lastError).isNull()
+    }
+
+    @Test
+    fun `a Kernel piece the server never took says so on its bubble, and tapping it sends it again (#26580)`() = runHarnessTest { harness ->
+        val coordinator = coordinator(harness)
+        val cid = coordinator.sendOptimistic("c1", "salut", "fr", sender)
+        harness.outbox.markExhausted(cid, MediaServerUnavailable.REASON)
+        coordinator.markSendFailed(cid, MediaServerUnavailable.REASON)
+
+        assertThat(harness.database.messageDao().find(cid)!!.lastError).isEqualTo(MediaServerUnavailable.REASON)
+        coordinator.retrySend(cid)
+
+        assertThat(harness.cachedSendState(cid)).isEqualTo(LocalSendState.SENDING.name)
+        assertThat(harness.outbox.deliverable("message:c1").map { it.cmid }).containsExactly(cid)
     }
 
     @Test

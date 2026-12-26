@@ -182,6 +182,8 @@ public data class BubbleContent(
     val isAttachmentRightRefused: Boolean = false,
     /** True when a failed send carried a Kernel piece the network cut (#26549): told, retried by hand. */
     val isOnlineOnly: Boolean = false,
+    /** True when a failed send carried a Kernel piece the server never took, the phone being online (#26580): told, retried by hand. */
+    val isServerUnavailable: Boolean = false,
     /** What this message lets out of Meeshy (forward, copy, save, share…) — read by every exit instead of a raw flag. */
     val exitOffer: MessageExitOffer = MessageExitOffer.Unrestricted,
     /**

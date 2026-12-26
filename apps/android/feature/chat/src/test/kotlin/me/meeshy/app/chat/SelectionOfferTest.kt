@@ -70,9 +70,11 @@ class SelectionOfferTest {
     }
 
     @Test
-    fun `delete for me is offered when one message admits it, never for a failed send alone`() {
+    fun `delete for me is offered when one message admits it, a failed send included, never one on its way (#26580)`() {
         assertThat(offer(bubble("m1")).deleteForMe).isTrue()
-        assertThat(offer(bubble("m1", isOutgoing = true, status = DeliveryStatus.Failed)).deleteForMe).isFalse()
+        assertThat(offer(bubble("m1", isOutgoing = true, status = DeliveryStatus.Failed)).deleteForMe).isTrue()
+        assertThat(offer(bubble("m1", isOutgoing = true, status = DeliveryStatus.Failed)).deleteForEveryone).isFalse()
+        assertThat(offer(bubble("m1", isOutgoing = true).copy(isPending = true)).deleteForMe).isFalse()
     }
 
     @Test

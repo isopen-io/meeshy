@@ -31,7 +31,7 @@ public enum class FlushOutcome { SUCCESS, RETRY }
  */
 public object OutboxFlushPlan {
     public fun outcome(reports: Iterable<DrainReport>): FlushOutcome =
-        if (reports.any { it.stoppedOnTransientFailure || it.stoppedOnBlockedDependency || it.heldBack }) {
+        if (reports.any { it.stoppedOnTransientFailure || it.stoppedOnBlockedDependency || it.heldBack || it.superseded }) {
             FlushOutcome.RETRY
         } else {
             FlushOutcome.SUCCESS
@@ -48,7 +48,8 @@ public sealed interface FlushNext {
 /**
  * Per-row scheduling replaces the global `Result.retry()`: a row in backoff holds its own lane only, and the worker plans
  * its next pass at the earliest moment a row becomes due (never sooner than [MIN_DELAY_MS]). A lane that stopped on a
- * dependency, or past held-back rows, with no row scheduled comes back after [OutboxDrainer.DEFERRED_RETRY_MS].
+ * dependency, or past held-back rows, with no row scheduled comes back after [OutboxDrainer.DEFERRED_RETRY_MS]. A row put back
+ * in the queue while its old request still ran ([DrainReport.superseded], #26580) gets its new try right away.
  */
 public object OutboxFlushNext {
     public const val MIN_DELAY_MS: Long = 1_000L
@@ -57,6 +58,7 @@ public object OutboxFlushNext {
         val owed = reports.any { it.stoppedOnTransientFailure || it.stoppedOnBlockedDependency || it.heldBack }
         val untilDue = earliestScheduledAt?.let { (it - now).coerceAtLeast(MIN_DELAY_MS) }
         return when {
+            reports.any { it.superseded } -> FlushNext.RunAfter(MIN_DELAY_MS)
             untilDue != null -> FlushNext.RunAfter(untilDue)
             owed -> FlushNext.RunAfter(OutboxDrainer.DEFERRED_RETRY_MS)
             else -> FlushNext.Done

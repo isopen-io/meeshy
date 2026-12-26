@@ -16,7 +16,8 @@ import me.meeshy.ui.icons.MeeshyIcons
  * reviendrait à chaque essai — mais « retirer », pour que l'auteur choisisse de nouveau le fichier. Partagé par la bulle
  * standard et la rangée plate. Le droit de joindre ce type de pièce manque (#16053) : la bulle le DIT aussi, mais son geste reste
  * « renvoyer », car le droit peut venir. De même une pièce du Kernel que le réseau a coupée (#26549) : elle n'attend pas en
- * file, l'auteur la renvoie quand il a du réseau. Le compte a déjà son maximum d'appareils chiffrés (#18976) : la bulle dit
+ * file, l'auteur la renvoie quand il a du réseau ; si c'est le serveur qui ne l'a pas prise (#26580), la bulle parle du serveur,
+ * pas du réseau. Le compte a déjà son maximum d'appareils chiffrés (#18976) : la bulle dit
  * où en retirer un (« Mes appareils chiffrés »), et son geste reste « renvoyer ».
  */
 internal enum class BubbleFailure {
@@ -25,6 +26,7 @@ internal enum class BubbleFailure {
     MEDIA_LOST,
     ATTACHMENT_RIGHT,
     ONLINE_ONLY,
+    SERVER_UNAVAILABLE,
     ENCRYPTED_DEVICE_LIMIT,
     ;
 
@@ -39,6 +41,7 @@ internal enum class BubbleFailure {
             content.isMediaLost -> MEDIA_LOST
             content.isAttachmentRightRefused -> ATTACHMENT_RIGHT
             content.isOnlineOnly -> ONLINE_ONLY
+            content.isServerUnavailable -> SERVER_UNAVAILABLE
             content.isEndToEndDeviceLimit -> ENCRYPTED_DEVICE_LIMIT
             else -> RETRY
         }
@@ -62,6 +65,7 @@ internal fun BubbleFailureCaption(failure: BubbleFailure, color: Color, modifier
         BubbleFailure.MEDIA_LOST -> R.string.bubble_failed_media_lost
         BubbleFailure.ATTACHMENT_RIGHT -> R.string.bubble_failed_attachment_right
         BubbleFailure.ONLINE_ONLY -> R.string.bubble_failed_kernel_online_only
+        BubbleFailure.SERVER_UNAVAILABLE -> R.string.bubble_failed_kernel_server_unavailable
         BubbleFailure.ENCRYPTED_DEVICE_LIMIT -> R.string.bubble_failed_e2ee_device_limit
     }
     Text(

@@ -4,6 +4,7 @@ import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.media.MediaOnlineOnly
+import me.meeshy.sdk.media.MediaServerUnavailable
 import me.meeshy.sdk.net.withMutationId
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -63,6 +64,8 @@ public fun interface MutationSender {
  *
  * @property heldBack an independent lane ([OutboxLanes.isIndependent]) drained PAST rows that must come back later — an
  *   upload waiting for its conversation's mode, or not yet due again (#13820): the lane did not stop, but a retry is owed.
+ * @property superseded a request failed after its row had been put back in the queue (#26580): that failure was not written, and
+ *   the row, which no pass could take while the request ran, is owed a pass at once.
  */
 public data class DrainReport(
     val delivered: Int,
@@ -70,6 +73,7 @@ public data class DrainReport(
     val stoppedOnTransientFailure: Boolean,
     val stoppedOnBlockedDependency: Boolean = false,
     val heldBack: Boolean = false,
+    val superseded: Boolean = false,
 )
 
 /**
@@ -129,6 +133,7 @@ public class OutboxDrainer(
         var exhausted = 0
         var heldBack = false
         var waitingMedia = false
+        var superseded = false
         val independent = OutboxLanes.isIndependent(lane)
         val passesOverWaitingMedia = OutboxLanes.passesOverWaitingMedia(lane)
         val pending = outbox.deliverable(lane).filter { it.stateEnum == OutboxState.PENDING }
@@ -219,56 +224,19 @@ public class OutboxDrainer(
                     continue
                 }
             }
-            val sent = sendUnder(ticket, sender, row)
-            val result = when (sent) {
-                Attempt.Closed -> return blocked(delivered, exhausted)
-                Attempt.Claimed -> {
-                    if (!independent) return DrainReport(delivered, exhausted, stoppedOnTransientFailure = false)
-                    continue
+            when (val step = deliver(ticket, sender, kind, row)) {
+                Step.Delivered -> delivered++
+                Step.Cancelled -> Unit
+                Step.Claimed -> if (!independent) return DrainReport(delivered, exhausted, stoppedOnTransientFailure = false)
+                Step.Held -> return blocked(delivered, exhausted)
+                Step.Retrying -> return DrainReport(delivered, exhausted, stoppedOnTransientFailure = true)
+                Step.Superseded -> {
+                    superseded = true
+                    if (!independent) return DrainReport(delivered, exhausted, stoppedOnTransientFailure = false, superseded = true)
                 }
-                is Attempt.Sent -> sent.result
-            }
-            when (result) {
-                SendResult.Success -> {
-                    outbox.markSucceeded(row.cmid)
-                    delivered++
-                }
-                is SendResult.SuccessWithId -> {
-                    outbox.rewriteDependentRows(row.cmid) { dependent ->
-                        graftProducedId(dependent, row.cmid, result.producedId)
-                    }
-                    outbox.markSucceeded(row.cmid)
-                    delivered++
-                }
-                SendResult.Cancelled -> outbox.markCancelledByAuthor(row.cmid)
-                SendResult.TransientFailure -> {
-                    val attempts = (outbox.row(row.cmid)?.attempts ?: row.attempts) + 1
-                    val backoff = OutboxBackoff.delayMs(kind, attempts)
-                    if (outbox.markFailed(row.cmid, "Transient delivery failure", backoff) == OutboxState.EXHAUSTED) {
-                        exhaust(ticket, settled(row, "Transient delivery failure"))
-                        exhausted++
-                    }
-                    return DrainReport(delivered, exhausted, stoppedOnTransientFailure = true)
-                }
-                SendResult.TransportFailure -> {
-                    outbox.markTransportFailed(row.cmid, "Transport failure", OutboxBackoff.transportDelayMs())
-                    return DrainReport(delivered, exhausted, stoppedOnTransientFailure = true)
-                }
-                is SendResult.Deferred -> {
-                    if (outbox.defer(row.cmid, result.reason, DEFERRED_RETRY_MS, DEFERRED_MAX_WAIT_MS)) {
-                        return blocked(delivered, exhausted)
-                    }
-                    exhaust(ticket, settled(row, null))
+                is Step.GaveUp -> {
                     exhausted++
-                }
-                is SendResult.PermanentFailure -> {
-                    if (result.unreadable) {
-                        outbox.discardUnreadable(row.cmid, result.reason)
-                    } else {
-                        outbox.markExhausted(row.cmid, result.reason)
-                    }
-                    exhaust(ticket, settled(row, result.reason))
-                    exhausted++
+                    if (step.stopsLane) return DrainReport(delivered, exhausted, stoppedOnTransientFailure = true)
                 }
             }
         }
@@ -278,7 +246,63 @@ public class OutboxDrainer(
             stoppedOnTransientFailure = false,
             stoppedOnBlockedDependency = waitingMedia,
             heldBack = heldBack,
+            superseded = superseded,
         )
+    }
+
+    /** One row: reserved, sent, its outcome written while the pass still holds it, then settled when it gave up. */
+    private suspend fun deliver(ticket: AccountTicket?, sender: MutationSender, kind: OutboxKind, row: OutboxEntity): Step {
+        val step = outbox.sendingLive(row.cmid) {
+            when (val sent = sendUnder(ticket, sender, row)) {
+                Attempt.Closed -> Step.Held
+                Attempt.Claimed -> Step.Claimed
+                is Attempt.Sent -> record(kind, row, sent.result)
+            }
+        } ?: Step.Claimed
+        if (step is Step.GaveUp) exhaust(ticket, settled(row, step.reason))
+        return step
+    }
+
+    /**
+     * Writes what the request answered. A delivery always counts; a failure only on the row this pass reserved (#26580) — the
+     * row a cut failed, a person tried again or removed while the request still ran is not touched.
+     */
+    private suspend fun record(kind: OutboxKind, row: OutboxEntity, result: SendResult): Step = when (result) {
+        SendResult.Success -> {
+            outbox.markSucceeded(row.cmid)
+            Step.Delivered
+        }
+        is SendResult.SuccessWithId -> {
+            outbox.rewriteDependentRows(row.cmid) { dependent -> graftProducedId(dependent, row.cmid, result.producedId) }
+            outbox.markSucceeded(row.cmid)
+            Step.Delivered
+        }
+        SendResult.Cancelled -> {
+            outbox.markCancelledByAuthor(row.cmid)
+            Step.Cancelled
+        }
+        SendResult.TransientFailure -> recordTransient(kind, row)
+        SendResult.TransportFailure ->
+            if (outbox.markTransportFailed(row.cmid, "Transport failure", OutboxBackoff.transportDelayMs())) Step.Retrying else Step.Superseded
+        is SendResult.Deferred ->
+            if (outbox.defer(row.cmid, result.reason, DEFERRED_RETRY_MS, DEFERRED_MAX_WAIT_MS, onlyIfHeld = true)) Step.Held else Step.GaveUp(null)
+        is SendResult.PermanentFailure -> when {
+            result.unreadable -> {
+                outbox.discardUnreadable(row.cmid, result.reason)
+                Step.GaveUp(result.reason)
+            }
+            outbox.markExhausted(row.cmid, result.reason, onlyIfHeld = true) -> Step.GaveUp(result.reason)
+            else -> Step.Superseded
+        }
+    }
+
+    private suspend fun recordTransient(kind: OutboxKind, row: OutboxEntity): Step {
+        val attempts = (outbox.row(row.cmid)?.attempts ?: row.attempts) + 1
+        return when (outbox.markFailed(row.cmid, TRANSIENT_REASON, OutboxBackoff.delayMs(kind, attempts), onlyIfHeld = true)) {
+            null -> Step.Superseded
+            OutboxState.EXHAUSTED -> Step.GaveUp(TRANSIENT_REASON, stopsLane = true)
+            else -> Step.Retrying
+        }
     }
 
     /** #19422 — le dénouement d'une ligne s'exécute sous le compte qui l'a jugée, jamais sous celui adopté entre-temps. */
@@ -297,8 +321,8 @@ public class OutboxDrainer(
     /**
      * Ce que dit un dépendant dont un prérequis a échoué : un média refusé pour son lieu (#13550) se transmet tel quel — la
      * bulle, la publication non envoyée le disent, et ne proposent pas un nouvel essai voué au même refus ; un média perdu sur
-     * l'appareil ([MediaLoss], #13554) de même ; une pièce du Kernel coupée en route ([MediaOnlineOnly], #26549) le dit aussi,
-     * et se renvoie ; sinon, la liste.
+     * l'appareil ([MediaLoss], #13554) de même ; une pièce du Kernel coupée en route ([MediaOnlineOnly], #26549), ou que le
+     * serveur n'a pas prise ([MediaServerUnavailable], #26580), le dit aussi, et se renvoie ; sinon, la liste.
      */
     private suspend fun cascadeReason(failed: List<String>): String {
         val reasons = failed.map { outbox.row(it)?.lastError }
@@ -306,6 +330,7 @@ public class OutboxDrainer(
             reasons.any(MediaLocationRefusal::isReason) -> MediaLocationRefusal.REASON
             reasons.any(MediaLoss::isReason) -> MediaLoss.REASON
             reasons.any(MediaOnlineOnly::isReason) -> MediaOnlineOnly.REASON
+            reasons.any(MediaServerUnavailable::isReason) -> MediaServerUnavailable.REASON
             reasons.any(OutboxPlaintextAdmission::isModeUnconfirmed) -> OutboxPlaintextAdmission.REASON_MODE_UNCONFIRMED
             else -> "Prerequisite(s) failed: ${failed.joinToString()}"
         }
@@ -317,8 +342,8 @@ public class OutboxDrainer(
      */
     private suspend fun sendUnder(ticket: AccountTicket?, sender: MutationSender, row: OutboxEntity): Attempt {
         val send: suspend () -> Attempt = {
-            outbox.sendingLive(row.cmid, now()) { withMutationId(row.cmid) { sender.send(row) } }
-                ?.let(Attempt::Sent) ?: Attempt.Claimed
+            outbox.reserve(row.cmid, now())
+                ?.let { reserved -> Attempt.Sent(withMutationId(row.cmid) { sender.send(reserved) }) } ?: Attempt.Claimed
         }
         val fence = fence
         if (fence == null || ticket == null) return send()
@@ -331,6 +356,24 @@ public class OutboxDrainer(
         data object Closed : Attempt
     }
 
+    /** What one row's turn left the lane to do. */
+    private sealed interface Step {
+        data object Delivered : Step
+        data object Cancelled : Step
+
+        /** An overlapping pass holds the row (#15677). */
+        data object Claimed : Step
+
+        /** The lane waits: the account closed, or the row was put off. */
+        data object Held : Step
+        data object Retrying : Step
+
+        /** The failure of a request whose row is no longer the one the pass reserved (#26580): nothing was written. */
+        data object Superseded : Step
+
+        data class GaveUp(val reason: String?, val stopsLane: Boolean = false) : Step
+    }
+
     private fun blocked(delivered: Int, exhausted: Int) = DrainReport(
         delivered,
         exhausted,
@@ -339,6 +382,8 @@ public class OutboxDrainer(
     )
 
     public companion object {
+        private const val TRANSIENT_REASON: String = "Transient delivery failure"
+
         /** How long a deferred row waits before the drainer looks at it again. */
         public const val DEFERRED_RETRY_MS: Long = 15_000L
 

@@ -3,9 +3,11 @@ package me.meeshy.app.chat
 import androidx.lifecycle.SavedStateHandle
 import androidx.work.WorkManager
 import com.google.common.truth.Truth.assertThat
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
@@ -3798,6 +3800,26 @@ class ChatViewModelTest {
         assertThat(h.locallyHidden.hidden.value.isHidden("m2")).isTrue()
         assertThat(h.vm.state.value.actionMessageId).isNull()
         coVerify(exactly = 0) { h.repo.deleteOptimistic(any()) }
+    }
+
+    /** #26580 — un envoi en échec, que le serveur n'a jamais eu, ne se masque pas : il part, avec ses pièces en attente. */
+    @Test
+    fun deleteForMe_on_a_failed_send_withdraws_it_and_hides_nothing() = runTest(dispatcher) {
+        val failed = LocalMessage(
+            ApiMessage(id = "cid_b", conversationId = "c1", senderId = "me", content = "broken"),
+            LocalSendState.FAILED,
+        )
+        val h = harness(stream = flowOf(CacheResult.Fresh(listOf(failed), ageMillis = 0)), currentUser = me)
+        coEvery { h.repo.withdrawFailedSend(any()) } just Runs
+        advanceUntilIdle()
+
+        h.vm.onMessageLongPress("cid_b")
+        h.vm.deleteForMe("cid_b")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { h.repo.withdrawFailedSend("cid_b") }
+        assertThat(h.locallyHidden.hidden.value.isHidden("cid_b")).isFalse()
+        assertThat(h.vm.state.value.actionMessageId).isNull()
     }
 
     @Test
