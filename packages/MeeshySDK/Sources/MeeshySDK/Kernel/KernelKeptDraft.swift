@@ -93,13 +93,17 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     private static let maxPreviews = 4
 
     public let clientItemId = UUID().uuidString
+    /// L'objet et la version de ce qui est figé, pour le chercher avant de le garder ; `nil` pour un message sans identifiant. Il ne part
+    /// que dans le manifeste scellé.
+    public let object: KernelObjectReading?
     /// Le compte qui l'a préparé, le seul pour qui il se garde. Il ne part jamais.
     let account: String
     /// Le parcours qui l'a commencé.
     let origin = KernelDepositOrigin()
     private let state: OSAllocatedUnfairLock<State>
 
-    private init(body: Body, account: String) {
+    private init(body: Body, object: KernelObjectReading?, account: String) {
+        self.object = object
         self.account = account
         state = OSAllocatedUnfairLock(initialState: State(body: body))
     }
@@ -211,12 +215,14 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
             offset += file.size
         }
         do {
-            let json = try manifest(keeping(maxPreviews, previewsOf: placed), kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
-                ?? manifest(keeping(0, previewsOf: placed), kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
+            let object = KernelObject(placed)
+            let json = try manifest(keeping(maxPreviews, previewsOf: placed), object, kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
+                ?? manifest(keeping(0, previewsOf: placed), object, kind: KernelKept.kindMessage, plainSize: plainSize, addedAt: addedAt)
             guard let json else { return .tooLarge }
-            guard case .message = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
+            let read = KernelKept.open(json, partCount: KernelCrypto.partCount(plainSize: plainSize))
+            guard case .message = read.reading else { return .invalid }
             return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
-                                                     content: KernelKeptContent(files: files, size: plainSize)), account: account))
+                                                     content: KernelKeptContent(files: files, size: plainSize)), object: read.object, account: account))
         } catch {
             return .invalid
         }
@@ -226,10 +232,11 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     public static func compose(_ link: KernelKeptLink, account: String, addedAt: Date = Date()) -> KernelKeptComposition {
         guard !account.allSatisfy(\.isWhitespace), let plainSize = KernelKept.paddedContentSize(0) else { return .invalid }
         do {
-            guard let json = try manifest(link, kind: link.kind, plainSize: plainSize, addedAt: addedAt) else { return .tooLarge }
-            guard case .link(link) = KernelKept.read(json, partCount: KernelCrypto.partCount(plainSize: plainSize)) else { return .invalid }
+            guard let json = try manifest(link, KernelObject(link), kind: link.kind, plainSize: plainSize, addedAt: addedAt) else { return .tooLarge }
+            let read = KernelKept.open(json, partCount: KernelCrypto.partCount(plainSize: plainSize))
+            guard case .link(link) = read.reading else { return .invalid }
             return .ready(KernelKeptDraft(body: Body(itemKey: KernelCrypto.randomKey(), manifestJSON: json,
-                                                     content: KernelKeptContent(files: [], size: plainSize)), account: account))
+                                                     content: KernelKeptContent(files: [], size: plainSize)), object: read.object, account: account))
         } catch {
             return .invalid
         }
@@ -257,15 +264,21 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         /// En secondes depuis 2001, comme `KernelManifest`.
         let addedAt: Date
         let kept: Kept
+        let object: String?
         let pad: String
     }
 
-    /// Le JSON bourré à son palier ; `nil` au-delà de la borne.
-    private static func manifest<KeptBody: Encodable>(_ body: KeptBody, kind: String, plainSize: Int, addedAt: Date) throws -> Data? {
+    /// Le JSON bourré à son palier, marque comptée ; `nil` au-delà de la borne. La marque s'omet si elle seule la fait dépasser.
+    private static func manifest(_ body: some Encodable, _ object: KernelObject?, kind: String, plainSize: Int, addedAt: Date) throws -> Data? {
+        try manifest(body, mark: object?.mark, kind: kind, plainSize: plainSize, addedAt: addedAt)
+            ?? object.flatMap { _ in try manifest(body, mark: nil, kind: kind, plainSize: plainSize, addedAt: addedAt) }
+    }
+
+    private static func manifest(_ body: some Encodable, mark: String?, kind: String, plainSize: Int, addedAt: Date) throws -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         func json(pad: String) throws -> Data {
-            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(kind: kind, body: body), pad: pad))
+            try encoder.encode(Manifest(plainSize: plainSize, addedAt: addedAt, kept: .init(kind: kind, body: body), object: mark, pad: pad))
         }
         let bare = try json(pad: "").count
         guard let padded = KernelKept.paddedManifestSize(bare) else { return nil }
