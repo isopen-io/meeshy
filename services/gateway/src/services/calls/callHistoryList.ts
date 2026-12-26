@@ -48,6 +48,18 @@ type ReaderCalls = {
 const unique = (ids: ReadonlyArray<string>): string[] => [...new Set(ids)];
 
 /**
+ * Les appels de la fenêtre où cette personne a été invitée. En brut exprès : Prisma traduit `has` en `$expr`, qu'aucun
+ * index de liste ne sert, et relisait tous les appels de la fenêtre.
+ */
+const invitedCallIds = async (prisma: PrismaClient, userId: string, windowStart: Date): Promise<string[]> => {
+  const rows = (await prisma.callSession.findRaw({
+    filter: { invitedUserIds: { $oid: userId }, startedAt: { $gte: { $date: windowStart.toISOString() } } },
+    options: { projection: { _id: 1 } }
+  })) as unknown as ReadonlyArray<{ readonly _id: { readonly $oid: string } }>;
+  return rows.map((row) => row._id.$oid);
+};
+
+/**
  * QUI LIT UN APPEL DANS SON JOURNAL (#8468) : un membre ACTIF de sa
  * conversation, ou une personne qui l'a rejoint ou y a été invitée sans en
  * être membre (#8433 — sa participation est inactive, `role: 'call-guest'`).
@@ -58,13 +70,10 @@ const unique = (ids: ReadonlyArray<string>): string[] => [...new Set(ids)];
  * et MongoDB refuse la lecture (P2010, « $size … was of type: null »).
  */
 const readerCalls = async (prisma: PrismaClient, userId: string, windowStart: Date): Promise<ReaderCalls> => {
-  const [seatIds, memberships, invited] = await Promise.all([
+  const [seatIds, memberships, invitedIds] = await Promise.all([
     accountParticipantIds(prisma, userId),
     prisma.participant.findMany({ where: { userId, isActive: true }, select: { conversationId: true } }),
-    prisma.callSession.findMany({
-      where: { invitedUserIds: { has: userId }, startedAt: { gte: windowStart } },
-      select: { id: true }
-    })
+    invitedCallIds(prisma, userId, windowStart)
   ]);
   const lines = seatIds.length === 0
     ? []
@@ -75,7 +84,7 @@ const readerCalls = async (prisma: PrismaClient, userId: string, windowStart: Da
   return {
     conversationIds: unique(memberships.map((m) => m.conversationId)),
     lines,
-    invitedIds: invited.map((call) => call.id)
+    invitedIds
   };
 };
 

@@ -20,7 +20,7 @@ jest.mock('../../PresenceVisibilityService', () => ({
 }));
 
 import { callJournalWorld } from '../../../__tests__/helpers/call-journal-world';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import type { MongoDocument } from '../../../__tests__/helpers/mongo-where';
 import { CALL_HISTORY_WINDOW_MS, clearCallHistory, hideCallFromHistory, listCallHistory } from '../callHistoryList';
 
@@ -170,6 +170,21 @@ describeWithMongod('le journal des appels, sur un MongoDB réel', () => {
     for (const userId of Object.values(READERS)) {
       expect(await read(callJournalWorld(calls).prisma, userId, filter)).toEqual(await read(prisma, userId, filter));
     }
+  });
+
+  it('les invitations d’une personne se cherchent par leur index, et la réponse ne dépend pas de lui', async () => {
+    const strangers = Array.from({ length: 60 }, (_, n) => call(20 + n, ELSEWHERE, { [HOST]: launched(20 + n) }, { withoutLists: n % 2 === 0 }));
+    const beyondWindow = call(90, ELSEWHERE, { [HOST]: launched(90) }, { startedAt: ago(90 + CALL_HISTORY_WINDOW_MS / HOUR), invitedUserIds: [INVITED] });
+    const prisma = await base([...journal(), ...strangers, beyondWindow]);
+    const everyone = () => Promise.all(Object.values(READERS).map((userId) => read(prisma, userId, 'all')));
+    const without = await everyone();
+    expect(numbers(await read(prisma, INVITED, 'all'))).toEqual([9]);
+
+    const keys = [{ conversationId: 1 }, { startedAt: 1 }, { invitedUserIds: 1 }];
+    await prisma.$runCommandRaw({ createIndexes: 'CallSession', indexes: keys.map((key) => ({ key, name: Object.keys(key).join() })) });
+
+    expect(await everyone()).toEqual(without);
+    expect((await examinedBy(prisma, () => read(prisma, READER, 'all'))).CallSession).toBeLessThan(strangers.length);
   });
 
   it('un appel d’avant les deux listes s’efface, puis « tout effacer » vide le reste, pour soi seul', async () => {
