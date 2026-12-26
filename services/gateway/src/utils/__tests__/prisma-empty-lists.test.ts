@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Prisma } from '@meeshy/shared/prisma/client';
 import { withoutEmptyLists } from '../prisma-empty-lists';
 
 const NEVER = { AND: [{ id: '0'.repeat(24) }, { id: 'f'.repeat(24) }] };
@@ -11,7 +10,7 @@ describe('un filtre qui porte une liste vide (#26570)', () => {
     const args = { where: { authorId: 'a', OR: [{ id: { in: ['b'] } }, { AND: [{ type: 'POST' }] }] }, take: 20 };
     expect(withoutEmptyLists('Post', args)).toBe(args);
     expect(withoutEmptyLists('Post', undefined)).toBeUndefined();
-    const everything = { take: 20 };
+    const everything = { where: undefined, take: 20 };
     expect(withoutEmptyLists('Post', everything)).toBe(everything);
   });
 
@@ -31,7 +30,7 @@ describe('un filtre qui porte une liste vide (#26570)', () => {
   });
 
   it('garde la liste vide quand une branche voisine ne filtre rien : Prisma ignore cette branche, et le OR laisserait tout passer', () => {
-    const blanks = [{}, { authorId: undefined }, { authorId: Prisma.skip }, { title: { contains: undefined, mode: 'insensitive' } }, { title: { mode: 'insensitive' } }, { AND: [] }, { NOT: {} }, { type: 'POST', authorId: undefined }];
+    const blanks = [{}, { authorId: undefined }, { authorId: new (class Skip {})() }, { title: { contains: undefined, mode: 'insensitive' } }, { title: { mode: 'insensitive' } }, { AND: [] }, { NOT: {} }, { type: 'POST', authorId: undefined }];
     blanks.forEach((blank) => {
       const filter = { AND: [{ OR: [blank, { id: { in: [] } }] }] };
       expect(where(filter)).toBe(filter);

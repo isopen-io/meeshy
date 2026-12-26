@@ -30,10 +30,10 @@ const isEmptyList = (filter: unknown): boolean => isObject(filter) && Array.isAr
 const isPlain = (value: unknown): value is Where => isObject(value) && Object.getPrototypeOf(value) === Object.prototype;
 
 /**
- * Prisma IGNORE une branche sans condition (`{}`, `{ a: undefined }`,
- * `Prisma.skip`, `mode` seul), et un `OR` imbriqué qui n'en a plus d'autre laisse TOUT passer. La liste vide
- * voisine est alors la seule à fermer le filtre : elle ne se retire pas. Dans le
- * doute, la réponse est non.
+ * Prisma IGNORE une branche sans condition (`{}`, `{ a: undefined }`, une marque
+ * comme `Prisma.skip`, `mode` seul), et un `OR` imbriqué qui n'en a plus d'autre
+ * laisse TOUT passer. La liste vide voisine est alors la seule à fermer le
+ * filtre : elle ne se retire pas. Dans le doute, la réponse est non.
  */
 function surelyFilters(value: unknown): boolean {
   if (value === null || value instanceof Date) return true;
