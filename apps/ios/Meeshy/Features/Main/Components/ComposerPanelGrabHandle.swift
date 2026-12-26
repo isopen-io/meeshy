@@ -102,12 +102,11 @@ struct ComposerPanelKeyboardSizedFrame: ViewModifier {
     let libraryExpansion: CGFloat?
     let yields: Bool
     let fieldFocused: Bool
-    let safeAreaBottom: CGFloat
 
     func body(content: Content) -> some View {
         let field = ComposerPanelHeightLaw.fieldKeyboardHeight(live: keyboard.height, lastKnown: keyboard.lastKnownHeight)
         content.modifier(ComposerPanelSizedFrame(
             drag: drag, detent: detent, detents: detents, libraryExpansion: libraryExpansion, yields: yields,
-            keyboardCap: fieldFocused ? detents.height(detent, besideKeyboard: field, safeAreaBottom: safeAreaBottom) : nil))
+            keyboardCap: fieldFocused ? detents.height(detent, besideKeyboard: field) : nil))
     }
 }

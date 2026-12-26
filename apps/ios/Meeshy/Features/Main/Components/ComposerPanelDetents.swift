@@ -30,6 +30,8 @@ nonisolated enum ComposerPanelRelease: Equatable, Sendable {
 nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     let compact: CGFloat
     private let largeHeight: CGFloat
+    /// La marge du bas que la grande hauteur laisse libre, et que le clavier couvre ; zéro sous une barre, dont le panneau descend au bord.
+    private let reservedBottom: CGFloat
     /// La moyenne posée par l'hôte (la barre : la moitié du viewport, #23181) ; `nil`, le milieu des deux autres.
     private var mediumHeight: CGFloat?
     /// La fenêtre sous sa zone sûre du haut, quand l'hôte sert la galerie (#24358) ; `nil`, pas de galerie entière.
@@ -58,6 +60,7 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         self.compact = compact
         let usable = windowHeight - safeAreaTop - safeAreaBottom - chromeReserve
         self.largeHeight = max(compact, usable)
+        self.reservedBottom = safeAreaBottom
     }
 
     /// Les détentes d'une barre : compacte = la hauteur de repos de
@@ -161,12 +164,13 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     }
 
     /// La hauteur que garde le panneau quand un champ EN LUI prend le clavier.
-    /// Le clavier couvre la marge du bas : la place restante est la grande
+    /// Le clavier couvre la marge du bas, là où la grande hauteur en réserve une : la place restante est la grande
     /// hauteur, plus cette marge, moins le clavier — la barre MESURÉE (zone de
     /// pièces jointes comprise) et la rangée d'onglets restent à l'écran. Une
-    /// rangée de vignettes reste toujours atteignable.
-    func height(_ detent: ComposerPanelDetent, besideKeyboard keyboard: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
-        let room = largeHeight + safeAreaBottom - keyboard
+    /// rangée de vignettes reste toujours atteignable. En plein écran, la barre et l'en-tête ont cédé : le panneau
+    /// prend tout ce que le clavier laisse (#26577).
+    func height(_ detent: ComposerPanelDetent, besideKeyboard keyboard: CGFloat) -> CGFloat {
+        let room = (detent == .whole ? ceiling : largeHeight) + reservedBottom - keyboard
         let floor = min(ComposerPanelHandleLaw.minimumHeight, compact)
         return max(floor, min(height(detent), room))
     }

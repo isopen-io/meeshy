@@ -1,3 +1,5 @@
+import MeeshyUI
+import SwiftUI
 import XCTest
 @testable import Meeshy
 
@@ -32,6 +34,37 @@ final class ComposerAddPanelVerbLawTests: XCTestCase {
     func test_embedded_pollIsTheCurrentPage_noPanelVerb() {
         XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 0, hasText: true, isEditing: false, currentPage: .poll))
         XCTAssertNil(ComposerAddPanelVerbLaw.embedded(pending: 2, hasText: true, isEditing: true, currentPage: .poll))
+    }
+
+    /// Des éléments cochés dans le Kernel portent leur « Envoyer (n) » : ce que dit une page ne vaut que pour elle, et s'oublie avec elle.
+    @MainActor
+    func test_sendsItself_isReadOnThePageShown() {
+        var selection = ComposerDrawerSelection(tab: .kernel)
+        selection.page(.kernel, sendsItself: true)
+        XCTAssertTrue(selection.sendsItself(.kernel))
+        XCTAssertFalse(selection.sendsItself(.recents))
+        XCTAssertFalse(selection.sendsItself(nil))
+        selection.page(.kernel, sendsItself: false)
+        XCTAssertFalse(selection.sendsItself(.kernel))
+    }
+
+    /// Celui du panneau, au même mot, enverrait le message : il s'efface, sans faire monter la grille sous le doigt.
+    @MainActor
+    func test_panelVerb_hiddenWhileThePageSends_keepsItsPlace() throws {
+        func page(verbShown: Bool) throws -> (CGRect, [String]) {
+            let screen = RenderedScreen(
+                MeeshyAddPanel(label: "Panneau", tabsLabel: "Onglets", tabs: [MeeshyAddPanelTab(id: 0, title: "Kernel", systemImage: "lock")],
+                               verb: MeeshyAddPanelVerb(title: "Envoyer (1)", isShown: verbShown, identifier: "composer.send") {}) { _ in
+                    Text("Grille").frame(maxWidth: .infinity, maxHeight: .infinity)
+                }, size: CGSize(width: 402, height: 600))
+            defer { screen.dismount() }
+            return (try XCTUnwrap(screen.frame(labeled: "Grille")), screen.labels)
+        }
+        let shown = try page(verbShown: true)
+        let hidden = try page(verbShown: false)
+        XCTAssertTrue(shown.1.contains("Envoyer (1)"))
+        XCTAssertFalse(hidden.1.contains("Envoyer (1)"), "effacé pour l'œil comme pour VoiceOver")
+        XCTAssertEqual(hidden.0, shown.0)
     }
 
     func test_embedded_otherCurrentPage_keepsTheVerb() {
