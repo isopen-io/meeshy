@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,7 +124,7 @@ class MeeshySpacePageComposeTest {
         compose.runOnIdle { taking.take(MeeshySpacePiece(photo("plage"), MediaUploadItem(byteArrayOf(1), "plage.jpg", "image/jpeg"), scene = null)) }
         says(R.string.chat_selection_count).assertIsDisplayed()
         listOf(R.string.common_send, R.string.meeshy_space_publish, R.string.chat_action_keep_in_kernel, R.string.chat_action_save_media)
-            .forEach { says(it).performClick() }
+            .forEach { says(it).performScrollTo().performClick() }
         assertThat(asked).containsExactly("SEND", "PUBLISH", "KEEP", "SAVE").inOrder()
     }
 
