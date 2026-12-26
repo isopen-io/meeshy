@@ -93,6 +93,18 @@ class KernelCryptoVectorsTest {
         assertThat(opened.hex()).isEqualTo(v.text("plainHex"))
     }
 
+    @Test
+    fun `un contenu vide scelle ailleurs s'ouvre ici, et prive de son segment il est refuse`() {
+        val v = obj("emptyPart")
+        val sealed = KernelBase64Url.decode(v.text("sealed"))!!
+        val dek = v.text("dekHex").hexBytes()
+
+        assertThat(KernelCrypto.openParts(listOf(sealed), dek)).isEmpty()
+        assertThat(KernelCrypto.openPart(sealed, 0, 0, dek)).isEmpty()
+        assertThrows(KernelCryptoException::class.java) { KernelCrypto.openParts(listOf(ByteArray(0)), dek) }
+        assertThrows(KernelCryptoException::class.java) { KernelCrypto.openPart(ByteArray(0), 0, 0, dek) }
+    }
+
     /** #23871 : ce que le fichier dit d'un contenu de plusieurs segments, recomposé avec ses nonces. */
     private class Content(val plain: ByteArray, val segments: List<ByteArray>, val parts: List<Pair<Int, String>>, val plainSha256: String) {
         fun sealedParts(segments: List<ByteArray> = this.segments): List<ByteArray> =
@@ -152,6 +164,45 @@ class KernelCryptoVectorsTest {
                     content.parts.indices.forEach { KernelCrypto.openPart(parts.getOrElse(it) { ByteArray(0) }, it, size, multiSegmentDek) }
                 }
             }
+        }
+    }
+
+    /** Sans reste, tous les segments ont la même taille : seul leur rang refuse celui qui manque ou change de place. */
+    @Test
+    fun `un multiple exact prive de son dernier segment, ou permute, est refuse par le rang des segments`() {
+        val full = contents().filter { it.plain.size % KernelCrypto.SEGMENT_SIZE == 0 }
+        assertThat(full).isNotEmpty()
+        full.forEach { content ->
+            val segments = content.segments
+            val altered = listOf(
+                segments.dropLast(1),
+                listOf(segments[1], segments[0]) + segments.drop(2),
+                segments.dropLast(2) + segments.takeLast(2).reversed(),
+            )
+            altered.forEach { chunks ->
+                val size = chunks.size.toLong() * KernelCrypto.SEGMENT_SIZE
+                val parts = content.sealedParts(chunks)
+                val whole = assertThrows(KernelCryptoException::class.java) { KernelCrypto.openParts(parts, multiSegmentDek) }
+                assertThat(whole.failure).isEqualTo(KernelCryptoException.Failure.AUTHENTICATION)
+                val byPart = assertThrows(KernelCryptoException::class.java) {
+                    parts.forEachIndexed { rank, part -> KernelCrypto.openPart(part, rank, size, multiSegmentDek) }
+                }
+                assertThat(byPart.failure).isEqualTo(KernelCryptoException.Failure.AUTHENTICATION)
+            }
+        }
+    }
+
+    /** Deux premières parts pleines de même taille, l'une seule, l'autre suivie d'une part : aucune ne s'ouvre à la place de l'autre. */
+    @Test
+    fun `une part pleine ne s'ouvre que pour la suite avec laquelle elle a ete scellee`() {
+        val partSize = KernelCrypto.SEGMENTS_PER_PART * KernelCrypto.SEALED_SEGMENT_SIZE
+        val full = contents().filter { it.parts.first().first == partSize }
+        assertThat(full.map { it.parts.size }).containsExactly(2, 1).inOrder()
+        full.zip(full.reversed()).forEach { (content, other) ->
+            val error = assertThrows(KernelCryptoException::class.java) {
+                KernelCrypto.openPart(content.sealedParts().first(), 0, other.plain.size.toLong(), multiSegmentDek)
+            }
+            assertThat(error.failure).isEqualTo(KernelCryptoException.Failure.AUTHENTICATION)
         }
     }
 

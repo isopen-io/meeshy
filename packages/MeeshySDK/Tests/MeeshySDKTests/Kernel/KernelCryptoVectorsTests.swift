@@ -18,6 +18,7 @@ struct KernelCryptoVectorsTests {
     }
     private struct Manifest: Decodable { let dekHex: String; let sealed: String; let expected: Expected }
     private struct Segment: Decodable { let dekHex: String; let plainHex: String; let sealed: String }
+    private struct Empty: Decodable { let dekHex: String; let sealed: String }
     private struct Part: Decodable, Equatable { let sealedSize: Int; let sealedSha256Hex: String }
     private struct Content: Decodable { let plainSize: Int; let plainSha256Hex: String; let nonceHex: [String]; let parts: [Part] }
     private struct MultiSegment: Decodable { let dekHex: String; let plainPeriod: Int; let contents: [Content] }
@@ -30,6 +31,7 @@ struct KernelCryptoVectorsTests {
         let wrappedItemKey: WrappedItem
         let manifest: Manifest
         let singleSegmentPart: Segment
+        let emptyPart: Empty
         let multiSegmentParts: MultiSegment
     }
 
@@ -100,6 +102,17 @@ struct KernelCryptoVectorsTests {
         #expect(try KernelCrypto.openParts([sealed], dek: Self.key(v.dekHex)) == Self.bytes(v.plainHex))
     }
 
+    @Test func emptyContentSealedElsewhere_opensHere_andIsRefusedWithoutItsSegment() throws {
+        let v = try Self.load().emptyPart
+        let sealed = try #require(Data(base64URLKernel: v.sealed))
+        let dek = Self.key(v.dekHex)
+        #expect(KernelCrypto.partCount(plainSize: 0) == 1)
+        #expect(try KernelCrypto.openParts([sealed], dek: dek).isEmpty)
+        #expect(try KernelCrypto.openPart(sealed, part: 0, partCount: 1, dek: dek).isEmpty)
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.openParts([Data()], dek: dek) }
+        #expect(throws: KernelCrypto.Failure.malformed) { try KernelCrypto.openPart(Data(), part: 0, partCount: 1, dek: dek) }
+    }
+
     // MARK: - Un contenu de plusieurs segments (#23871)
 
     private static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
@@ -123,6 +136,12 @@ struct KernelCryptoVectorsTests {
         }
     }
 
+    private static func openOneByOne(_ parts: [Data], dek: SymmetricKey) throws -> Data {
+        try parts.enumerated().reduce(into: Data()) { plain, part in
+            plain.append(try KernelCrypto.openPart(part.element, part: part.offset, partCount: parts.count, dek: dek))
+        }
+    }
+
     @Test func severalSegmentsSealedElsewhere_openHere_wholeAndPartByPart() throws {
         let v = try Self.load().multiSegmentParts
         let dek = Self.key(v.dekHex)
@@ -132,11 +151,7 @@ struct KernelCryptoVectorsTests {
             #expect(KernelCrypto.partCount(plainSize: content.plainSize) == content.parts.count)
 
             #expect(Self.sha256(try KernelCrypto.openParts(parts, dek: dek)) == content.plainSha256Hex)
-            var opened = Data()
-            for (rank, part) in parts.enumerated() {
-                opened.append(try KernelCrypto.openPart(part, part: rank, partCount: parts.count, dek: dek))
-            }
-            #expect(Self.sha256(opened) == content.plainSha256Hex)
+            #expect(Self.sha256(try Self.openOneByOne(parts, dek: dek)) == content.plainSha256Hex)
         }
     }
 
@@ -150,6 +165,41 @@ struct KernelCryptoVectorsTests {
             swapped.swapAt(0, 1)
             for altered in [Array(segments.dropLast()) + [Data(last.dropLast())], Array(segments.dropLast()), swapped] {
                 #expect(throws: (any Error).self) { try KernelCrypto.openParts(Self.parts(altered), dek: dek) }
+                #expect(throws: (any Error).self) { try Self.openOneByOne(Self.parts(altered), dek: dek) }
+            }
+        }
+    }
+
+    /// Sans reste, tous les segments ont la même taille : seul leur rang refuse celui qui manque ou change de place.
+    @Test func anExactMultiple_withoutItsLastSegmentOrSwapped_isRefusedByTheRankOfItsSegments() throws {
+        let v = try Self.load().multiSegmentParts
+        let dek = Self.key(v.dekHex)
+        let full = v.contents.filter { $0.plainSize % KernelCrypto.segmentSize == 0 }
+        #expect(!full.isEmpty)
+        for content in full {
+            let segments = try Self.segments(of: content, in: v)
+            var firstTwoSwapped = segments
+            firstTwoSwapped.swapAt(0, 1)
+            var lastTwoSwapped = segments
+            lastTwoSwapped.swapAt(segments.count - 2, segments.count - 1)
+            for altered in [Array(segments.dropLast()), firstTwoSwapped, lastTwoSwapped] {
+                let parts = Self.parts(altered)
+                #expect(throws: KernelCrypto.Failure.authentication) { try KernelCrypto.openParts(parts, dek: dek) }
+                #expect(throws: KernelCrypto.Failure.authentication) { try Self.openOneByOne(parts, dek: dek) }
+            }
+        }
+    }
+
+    /// Deux premières parts pleines de même taille, l'une seule, l'autre suivie d'une part : aucune ne s'ouvre à la place de l'autre.
+    @Test func aFullPart_opensOnlyWithThePartCountItWasSealedFor() throws {
+        let v = try Self.load().multiSegmentParts
+        let dek = Self.key(v.dekHex)
+        let full = v.contents.filter { $0.parts[0].sealedSize == KernelCrypto.segmentsPerPart * KernelCrypto.sealedSegmentSize }
+        #expect(full.map(\.parts.count) == [2, 1])
+        for content in full {
+            let first = try #require(Self.parts(try Self.segments(of: content, in: v)).first)
+            #expect(throws: KernelCrypto.Failure.authentication) {
+                try KernelCrypto.openPart(first, part: 0, partCount: 3 - content.parts.count, dek: dek)
             }
         }
     }

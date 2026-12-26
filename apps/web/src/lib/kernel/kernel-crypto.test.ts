@@ -78,6 +78,12 @@ describe('KernelCrypto — vecteurs croisés', () => {
     expect(toHex(plain)).toBe(plainHex);
   });
 
+  test("un contenu vide scellé ailleurs s'ouvre ici ; privé de son segment, il est refusé", async () => {
+    const { sealed, dekHex } = vectors.emptyPart;
+    expect((await openPart(decodeBase64Url(sealed) ?? new Uint8Array(1), 0, 0, fromHex(dekHex))).length).toBe(0);
+    expect(await failureOf(openPart(new Uint8Array(), 0, 0, fromHex(dekHex)))).toBeInstanceOf(KernelCryptoError);
+  });
+
   const { dekHex, plainPeriod, contents } = vectors.multiSegmentParts;
   const sha256 = async (bytes: Bytes): Promise<string> => toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
 
@@ -120,6 +126,31 @@ describe('KernelCrypto — vecteurs croisés', () => {
       for (const chunks of altered) {
         expect(await failureOf(opened(partsOf(chunks), content.plainSize))).toBeInstanceOf(KernelCryptoError);
       }
+    }
+  });
+
+  test('sans reste, tous les segments ont la même taille : seul leur rang refuse celui qui manque ou change de place', async () => {
+    const full = contents.filter(({ plainSize }) => plainSize % SEGMENT_SIZE === 0);
+    expect(full.length).toBeGreaterThan(0);
+    for (const content of full) {
+      const segments = await sealedSegments(content);
+      const [first, second, ...rest] = segments;
+      const [beforeLast, last] = segments.slice(-2);
+      if (!first || !second || !beforeLast || !last) throw new Error('au moins deux segments');
+      for (const chunks of [segments.slice(0, -1), [second, first, ...rest], [...segments.slice(0, -2), last, beforeLast]]) {
+        expect(await failureOf(opened(partsOf(chunks), chunks.length * SEGMENT_SIZE))).toMatchObject({ failure: 'authentication' });
+      }
+    }
+  });
+
+  test("deux premières parts pleines de même taille, l'une seule, l'autre suivie d'une part, ne s'ouvrent pas l'une pour l'autre", async () => {
+    const full = contents.filter(({ parts }) => parts[0]?.sealedSize === cipherSize(SEGMENTS_PER_PART * SEGMENT_SIZE));
+    expect(full.map(({ parts }) => parts.length)).toEqual([2, 1]);
+    for (const [at, content] of full.entries()) {
+      const [first] = partsOf(await sealedSegments(content));
+      const other = full[1 - at];
+      if (!first || !other) throw new Error('deux contenus');
+      expect(await failureOf(openPart(first, 0, other.plainSize, fromHex(dekHex)))).toMatchObject({ failure: 'authentication' });
     }
   });
 });

@@ -80,11 +80,17 @@ const vectors = {
     expected: { name: 'passeport.pdf', mimeType: 'application/pdf', plainSize: 42, width: 640, height: 480, durationMs: 1500, thumbnailHex: '010203', addedAtSecondsSince1970: 787000000.5 + 978307200, source: 'files' },
   },
   singleSegmentPart: { dekHex: hex(dek), plainHex: hex(segmentPlain), sealed: b64url(seal(dek, segmentPlain, 'seg:0:1:v1', nonce(5))) },
+  emptyPart: { dekHex: hex(dek), sealed: b64url(seal(dek, Buffer.alloc(0), 'seg:0:1:v1', nonce(6))) },
   multiSegmentParts: {
     _doc: 'octet i du clair = i % plainPeriod ; segment i = AES-256-GCM(dek, clair[i × 1 Mio…], nonceHex[i], AAD "seg:<i>:<1 si dernier, sinon 0>:v1") ; une part = 7 segments au plus.',
     dekHex: hex(dek),
     plainPeriod: PLAIN_PERIOD,
-    contents: [multiSegment(SEGMENT_SIZE + 5, 0x40), multiSegment(SEGMENTS_PER_PART * SEGMENT_SIZE + 5, 0x50)],
+    contents: [
+      multiSegment(SEGMENT_SIZE + 5, 0x40),
+      multiSegment(SEGMENTS_PER_PART * SEGMENT_SIZE + 5, 0x50),
+      multiSegment(2 * SEGMENT_SIZE + 5, 0x60),
+      multiSegment(SEGMENTS_PER_PART * SEGMENT_SIZE, 0x70),
+    ],
   },
 };
 

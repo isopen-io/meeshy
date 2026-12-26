@@ -11,9 +11,15 @@ type Content = {
   readonly parts: readonly { readonly sealedSize: number; readonly sealedSha256Hex: string }[];
 };
 
+type Sealed = { readonly dekHex: string; readonly sealed: string };
+
 const path = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
-const vectors: { readonly multiSegmentParts: { readonly dekHex: string; readonly plainPeriod: number; readonly contents: readonly Content[] } } =
-  JSON.parse(readFileSync(path('../fixtures/kernel-crypto.vectors.json'), 'utf8'));
+const vectors: {
+  readonly manifest: Sealed;
+  readonly singleSegmentPart: Sealed;
+  readonly emptyPart: Sealed;
+  readonly multiSegmentParts: { readonly dekHex: string; readonly plainPeriod: number; readonly contents: readonly Content[] };
+} = JSON.parse(readFileSync(path('../fixtures/kernel-crypto.vectors.json'), 'utf8'));
 
 const { dekHex, plainPeriod, contents } = vectors.multiSegmentParts;
 const SEGMENT = 1_048_576;
@@ -52,9 +58,27 @@ describe('kernel-crypto.vectors.json — un contenu de plusieurs segments', () =
     expect(() => execFileSync('node', [path('../scripts/generate-kernel-crypto-vectors.mjs'), '--check'], { stdio: 'pipe' })).not.toThrow();
   });
 
-  it('couvre deux segments, puis la frontière d’une part', () => {
-    expect(contents.map(({ nonceHex, parts }) => [nonceHex.length, parts.length])).toEqual([[2, 1], [8, 2]]);
-    contents.forEach(({ nonceHex }) => expect(new Set(nonceHex).size).toBe(nonceHex.length));
+  it('couvre un reste après un, deux et sept segments pleins, et une part pleine sans reste', () => {
+    expect(contents.map(({ plainSize, nonceHex, parts }) => [Math.floor(plainSize / SEGMENT), plainSize % SEGMENT, nonceHex.length, parts.length])).toEqual([
+      [1, 5, 2, 1],
+      [7, 5, 8, 2],
+      [2, 5, 3, 1],
+      [7, 0, 7, 1],
+    ]);
+  });
+
+  it('ne réemploie aucun nonce sous la clé que tous les contenus partagent', () => {
+    const sealed = [vectors.manifest, vectors.singleSegmentPart, vectors.emptyPart];
+    expect(new Set([dekHex, ...sealed.map((vector) => vector.dekHex)]).size).toBe(1);
+    const nonces = [...contents.flatMap(({ nonceHex }) => nonceHex), ...sealed.map((vector) => Buffer.from(vector.sealed, 'base64url').subarray(0, 12).toString('hex'))];
+    expect(new Set(nonces).size).toBe(nonces.length);
+  });
+
+  it('un contenu vide est un seul segment, le dernier, qui ne porte aucun octet', () => {
+    const sealed = Buffer.from(vectors.emptyPart.sealed, 'base64url');
+    expect(sealed.length).toBe(28);
+    expect(open(sealed).length).toBe(0);
+    expect(() => open(sealed.subarray(0, -1))).toThrow();
   });
 
   it.each(contents)('$plainSize octets se recomposent à l’octet près et s’ouvrent', (content) => {
