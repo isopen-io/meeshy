@@ -12,6 +12,37 @@ nonisolated enum KernelUnlockOutcome: Equatable {
     case error(String)
 }
 
+/// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme une ouverture
+/// interrompue, et plusieurs peuvent imposer une pause.
+@MainActor
+struct KernelCodeCheck {
+    typealias Passed = (grant: KernelSessionGrant, exportKey: String)
+
+    let service: any KernelServiceProviding
+    let opaque: any KernelOpaqueClient
+    let backgroundTasks: any BackgroundTaskScheduling
+    let target: String
+    /// La session du coffre, quand le code est celui d'un dossier.
+    let session: String?
+    /// `false` : le Kernel a été quitté avant que l'essai ne commence. Rien n'est encore parti, aucun essai ne se compte.
+    let isWanted: @MainActor () -> Bool
+    let position: @MainActor () -> KernelAlertPosition?
+
+    func start(_ code: String, _ login: (state: String, request: String)) -> Task<Passed, any Error> {
+        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
+        return Task { () async throws -> Passed in
+            defer { lease.end() }
+            guard isWanted() else { throw KernelServiceError.sessionRequired }
+            let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
+            guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
+                throw await service.unlockAbort(loginId: started.loginId, position: position())
+            }
+            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session,
+                                                   position: position()), done.exportKey)
+        }
+    }
+}
+
 /// Ce que la passerelle a servi, lu comme une phase de l'écran. Les échéances sont déjà en heure de l'appareil (#24587).
 nonisolated extension KernelPhase {
     static func of(_ status: KernelStatus, isOpen: Bool, now: Date) -> KernelPhase {

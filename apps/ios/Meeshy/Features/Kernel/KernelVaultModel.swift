@@ -213,9 +213,7 @@ final class KernelVaultModel: ObservableObject {
     /// Les `kernel:state` que cet appareil vient de provoquer.
     var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
-    private let revocations: KernelRevocations
-    /// Les sessions dont la révocation est partie ou attend son tour.
-    private var revoking: Set<String> = []
+    private let closer: KernelSessionCloser
 
     init(service: any KernelServiceProviding = KernelService.shared,
          opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
@@ -232,7 +230,7 @@ final class KernelVaultModel: ObservableObject {
         self.backgroundTasks = backgroundTasks
         self.keptService = keptService
         self.keptAvailability = keptAvailability
-        self.revocations = revocations
+        self.closer = KernelSessionCloser(service: service, backgroundTasks: backgroundTasks, revocations: revocations)
         self.deposits = deposits
         self.alertPosition = alertPosition
         self.account = account
@@ -343,7 +341,7 @@ final class KernelVaultModel: ObservableObject {
             finishSent = true
             let grant = try await service.setupFinish(proposal, origin: echo, proof: proof)
             guard epoch == startedAt else {
-                await revoke(grant.sessionToken).value
+                await closer.close(grant.sessionToken).value
                 createdWhileLeaving = true
                 await refresh()
                 return .createdButLocked
@@ -464,28 +462,17 @@ final class KernelVaultModel: ObservableObject {
     /// Le Kernel s'est refermé pendant l'essai : la session dont il se servait ne reste ouverte nulle part. Celle que
     /// `leave()` révoque déjà ne se révoque pas deux fois ; un verrou venu d'ailleurs, lui, n'a révoqué personne.
     private func revokeLeftBehind(_ token: String) async {
-        guard token != sessionToken, !revoking.contains(token) else { return }
-        await revoke(token).value
+        guard token != sessionToken, !closer.isClosing(token) else { return }
+        await closer.close(token).value
     }
 
-    /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme
-    /// une ouverture interrompue, et plusieurs peuvent imposer une pause. L'appelant décide ensuite s'il reste quelque chose à ouvrir.
+    /// L'essai part et va jusqu'au bout ; l'appelant décide ensuite s'il reste quelque chose à ouvrir.
     private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?,
-                        with opaque: KernelOpaqueClient) async throws -> (grant: KernelSessionGrant, exportKey: String) {
-        let service = service
+                        with opaque: KernelOpaqueClient) async throws -> KernelCodeCheck.Passed {
         let startedAt = epoch
-        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
-        let check = Task { () async throws -> (grant: KernelSessionGrant, exportKey: String) in
-            defer { lease.end() }
-            // Quitté avant que cette tâche ne commence : rien n'est encore parti, aucun essai ne se compte.
-            guard epoch == startedAt else { throw KernelServiceError.sessionRequired }
-            let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
-            guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
-                throw await service.unlockAbort(loginId: started.loginId, position: alertPosition.position(for: status))
-            }
-            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session,
-                                                   position: alertPosition.position(for: status)), done.exportKey)
-        }
+        let check = KernelCodeCheck(service: service, opaque: opaque, backgroundTasks: backgroundTasks, target: target, session: session,
+                                    isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) })
+            .start(code, login)
         if session != nil { verification = Task { _ = await check.result } }
         defer { verification = nil }
         return try await check.value
@@ -516,7 +503,7 @@ final class KernelVaultModel: ObservableObject {
     private func adopt(grant: KernelSessionGrant, masterKey: SymmetricKey, categoryKeys: [KernelCategory: SymmetricKey],
                        announces: Bool = true) {
         // Une session encore tenue (une garde réduite à ses dossiers) ne reste jamais orpheline côté serveur.
-        if let previous = sessionToken, previous != grant.sessionToken { _ = revoke(previous) }
+        if let previous = sessionToken, previous != grant.sessionToken { _ = closer.close(previous) }
         self.masterKey = masterKey
         reducedUntil = nil
         self.categoryKeys = categoryKeys
@@ -549,7 +536,7 @@ final class KernelVaultModel: ObservableObject {
         let verification = verificationToAwait
         forgetKeys(why)
         guard let token else { return Task {} }
-        return revoke(token, after: verification)
+        return closer.close(token, after: verification, atMost: verificationPatience)
     }
 
     /// Sort du Kernel sans avoir gardé `parcel` : son texte et ses clés s'effacent d'abord, puis le dépôt qu'un essai
@@ -565,29 +552,11 @@ final class KernelVaultModel: ObservableObject {
             saying(known)
             return Task {}
         }
-        return revoke(token, after: verification) { saying(await folder?.abandon(parcel.draft) ?? known) }
+        return closer.close(token, after: verification, atMost: verificationPatience) { saying(await folder?.abandon(parcel.draft) ?? known) }
     }
 
     /// L'essai que la révocation laisse finir ; aucun quand le compte a déjà changé.
     private var verificationToAwait: Task<Void, Never>? { sessionAccount == account() ? verification : nil }
-
-    /// Révoque une session serveur sous une tâche d'arrière-plan bornée, une fois fini l'essai qui s'en sert.
-    /// `last` : ce qui se fait encore sous cette session. La déconnexion écourte l'attente (`KernelRevocations`).
-    private func revoke(_ token: String, after verification: Task<Void, Never>? = nil,
-                        last: (@MainActor () async -> Void)? = nil) -> Task<Void, Never> {
-        let service = service, limit = verificationPatience, patience = KernelPatience()
-        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.lock")
-        revoking.insert(token)
-        let revocation = Task {
-            await last?()
-            if let verification { await patience.wait(for: verification, atMost: limit) }
-            await service.lock(session: token)
-            revoking.remove(token)
-            lease.end()
-        }
-        revocations.follow(revocation, waitingWith: patience)
-        return revocation
-    }
 
     /// Un code va se saisir : la porte ouverte par l'essai précédent (celui du coffre, avant celui d'un dossier) se referme.
     func codePadAppeared() {
