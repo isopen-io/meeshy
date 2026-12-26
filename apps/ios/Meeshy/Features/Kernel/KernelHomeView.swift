@@ -21,6 +21,9 @@ struct KernelHomeView: View {
     @State private var refusal: String?
     /// Les publications et les communautés relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
     @StateObject private var bookmarks = KernelLiveBookmarks()
+    /// Hors du panneau d'ajout, l'écran tient lui-même le texte cherché ; il part avec lui.
+    @State private var ownSearch = ComposerDrawerSelection()
+    @State private var finder = KernelKeptFinder()
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
     @Environment(\.composerPanelSelectionCap) private var panelCap
@@ -40,9 +43,15 @@ struct KernelHomeView: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: model.servesMessages)
-                .padding(.top, MeeshySpacing.sm)
+            VStack(spacing: 0) {
+                if panelQuery == nil, let query, isSearchable || query.isSearching { KernelSearchField(query: query) }
+                KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: model.servesMessages)
+                    .padding(.top, MeeshySpacing.sm)
+            }
             content.frame(maxHeight: .infinity)
+                .scrollDismissesKeyboard(.interactively)
+                .modifier(KernelSearchReading(model: model, bookmarks: bookmarks,
+                                              isNeeded: query?.isSearching == true && (current.isKept || searchesEverywhere)))
             bottomBar
         }
         .frame(maxHeight: .infinity)
@@ -65,20 +74,48 @@ struct KernelHomeView: View {
         }
     }
 
-    /// Les messages et les liens gardés n'ont pas de nom à chercher ; un Kernel vide non plus.
-    private var isSearchable: Bool { !current.isKept && !listed.isEmpty }
-    private var searchesEverywhere: Bool { panelQuery?.everywhere == true && !current.isKept }
+    /// Un Kernel vide n'a rien à chercher.
+    private var isSearchable: Bool {
+        !listed.isEmpty || model.servesMessages && (model.keptShelf.entries.map { !$0.isEmpty } ?? ((model.status?.keptFolder?.itemCount ?? 0) > 0))
+    }
+    private var query: ComposerPanelQuery? { panelQuery ?? ComposerDrawerSelection.query(.kernel, in: $ownSearch) }
+    private var searchesEverywhere: Bool { query?.everywhere == true && query?.isSearching == true }
 
-    /// La recherche du panneau, tant qu'elle a un texte.
+    /// La recherche, tant qu'elle a un texte.
     private var search: KernelSearch? {
-        guard let query = panelQuery, query.isSearching else { return nil }
-        let inKernel = KernelSearch.found(listed, words: query.words).count
-        let isReading = KernelCategory.allCases.contains { model.isReadable($0) && model.entries[$0] == nil }
-        let name = current.folder.map(KernelCategoryLabel.title) ?? KernelHomeCopy.recents
-        return KernelSearch(words: query.words) { [panelTint] inFilter in
-            ComposerPanelNothingFound(outcome: .of(isSearching: true, inFilter: inFilter, isReading: isReading, inTab: inKernel),
-                                      filterName: name, tint: panelTint ?? MeeshyColors.brandPrimary, query: query)
+        guard let query, query.isSearching else { return nil }
+        let entries = model.servesMessages ? model.keptShelf.entries ?? [] : []
+        let kept = finder.found(entries, words: query.words, in: bookmarks)
+        let failure = failure(of: entries)
+        let found = KernelSearch.found(listed, words: query.words).count + kept.count
+        let isReading = keepsReading(entries) || KernelCategory.allCases.contains { model.isReadable($0) && model.entries[$0] == nil }
+        // Une lecture coupée n'est pas « Aucun résultat » : « Chercher partout » la dit et la relance.
+        let outcome = ComposerPanelSearchOutcome.of(isSearching: true, inFilter: 0, isReading: isReading,
+                                                    inTab: found == 0 && failure != nil ? 1 : found)
+        let block = ComposerPanelNothingFound(outcome: outcome, filterName: current.title, tint: panelTint ?? MeeshyColors.brandPrimary, query: query)
+        return KernelSearch(words: query.words, kept: kept, failure: failure,
+                            nothing: KernelNothingFound(block: block, reading: KernelSearchReading(model: model, bookmarks: bookmarks)))
+    }
+
+    /// Des pages ou des liens restent à lire : on ne conclut pas encore.
+    private func keepsReading(_ kept: [KernelKeptEntry]) -> Bool {
+        guard model.servesMessages, !model.keptShelf.hasFailed else { return false }
+        return model.keptShelf.entries == nil || model.keptShelf.cursor != nil || says(nil, in: kept)
+    }
+
+    private func failure(of kept: [KernelKeptEntry]) -> KernelSearch.Failure? {
+        guard model.servesMessages else { return nil }
+        if model.keptShelf.hasFailed {
+            return KernelSearch.Failure(title: KernelKeptCopy.listFailed, isShelf: true) {
+                Task { await model.readShelf(fromStart: model.keptShelf.entries == nil) }
+            }
         }
+        guard !keepsReading(kept), says(.unreachable, in: kept) else { return nil }
+        return KernelSearch.Failure(title: KernelBookmarkCopy.unreachable, isShelf: false) { bookmarks.retryTexts(of: kept) }
+    }
+
+    private func says(_ card: KernelKeptCard?, in kept: [KernelKeptEntry]) -> Bool {
+        kept.contains { entry in entry.linkedId.map { bookmarks.card(of: $0) == card } ?? false }
     }
 
     private var current: KernelHomeChip { shown.isKept && !model.servesMessages ? .home : shown }
@@ -91,19 +128,15 @@ struct KernelHomeView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if current == .messages {
-            KernelKeptList(model: model, deletes: deliver == nil)
+        if searchesEverywhere, let search {
+            KernelEverywhereList(model: model, bookmarks: bookmarks, files: KernelSearch.found(listed, words: search.words), search: search,
+                                 selection: selection, isBrowsing: deliver == nil, onTouch: touch, onHold: hold)
+        } else if current == .messages {
+            KernelKeptList(model: model, deletes: deliver == nil, search: search)
         } else if current == .publications || current == .communities {
             KernelBookmarkList(model: model, bookmarks: bookmarks, folder: current == .communities ? .communities : .publications,
-                               isBrowsing: deliver == nil)
+                               isBrowsing: deliver == nil, search: search)
                 .id(current)
-        } else if searchesEverywhere, let search {
-            let found = KernelSearch.found(listed, words: search.words)
-            if found.isEmpty {
-                search.nothing(0)
-            } else {
-                KernelEntryList(model: model, entries: found, selection: selection, onTouch: touch, onHold: hold)
-            }
         } else if let folder = current.folder {
             KernelCategoryView(model: model, category: folder, selection: selection, search: search,
                                onTouch: touch, onHold: hold, onBack: { show(.home) })
@@ -118,7 +151,7 @@ struct KernelHomeView: View {
             KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
                                onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection, onExport: exportSelection)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else if showsExit {
+        } else if showsExit, query?.isSearching != true { // au clavier, la place va aux résultats
             MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .padding(.bottom, MeeshySpacing.sm)
@@ -128,7 +161,7 @@ struct KernelHomeView: View {
 
     private func show(_ chip: KernelHomeChip) {
         guard chip.filters else { return }
-        panelQuery?.onEverywhere(false)
+        query?.onEverywhere(false)
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { shown = chip }
     }
 
@@ -208,17 +241,17 @@ struct KernelRecentsFeed: View {
     var body: some View {
         let entries = KernelFeed.merged(folders.map { model.entries[$0] ?? [] }) { $0.row.createdAt }
         let waiting = folders.contains { model.entries[$0] == nil || model.listing.contains($0) }
-        if entries.isEmpty && waiting {
-            KernelTilePlaceholders()
-        } else if entries.isEmpty {
-            KernelEmptyFolder()
-        } else if let search {
+        if let search {
             let found = KernelSearch.found(entries, words: search.words)
             if found.isEmpty {
-                search.nothing(0)
+                search.nothing
             } else {
                 ScrollView { KernelEntryGrid(entries: found, selection: selection, onTouch: onTouch, onHold: onHold, onShown: { await model.readShown($0) }) }
             }
+        } else if entries.isEmpty && waiting {
+            KernelTilePlaceholders()
+        } else if entries.isEmpty {
+            KernelEmptyFolder()
         } else {
             ScrollView {
                 KernelEntryGrid(entries: Array(entries.prefix(window)), selection: selection,
@@ -259,11 +292,12 @@ struct KernelCategoryView: View {
     }
 
     @ViewBuilder private var folder: some View {
-        if let all = model.entries[category], !all.isEmpty {
-            let entries = search.map { KernelSearch.found(all, words: $0.words) } ?? all
-            if let search, entries.isEmpty {
-                search.nothing(0)
-            } else if category == .image || category == .video {
+        let all = model.entries[category] ?? []
+        let entries = search.map { KernelSearch.found(all, words: $0.words) } ?? all
+        if let search, entries.isEmpty {
+            search.nothing
+        } else if !entries.isEmpty {
+            if category == .image || category == .video {
                 ScrollView {
                     KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold, onShown: { await model.readShown($0) })
                 }

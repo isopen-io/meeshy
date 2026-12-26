@@ -38,7 +38,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
     var filters: Bool { self != .settings }
 
-    /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part, sans recherche.
+    /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part.
     var isKept: Bool { [.messages, .publications, .communities].contains(self) }
 
     /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.

@@ -83,6 +83,15 @@ extension KernelKeptEntry {
         guard case .link(let link) = summary else { return nil }
         return switch link.target { case .post(let id, _), .community(let id): id }
     }
+
+    /// Le genre de ce que désigne le lien, tel qu'il se relit en direct.
+    var linkedType: String? {
+        guard case .link(let link) = summary else { return nil }
+        return switch link.target {
+        case .post(_, let type): type
+        case .community: KernelCommunityMark.type
+        }
+    }
 }
 
 /// Les messages gardés d'une même conversation, sous le nom qu'elle portait en dernier.

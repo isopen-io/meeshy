@@ -43,6 +43,43 @@ final class KernelLiveBookmarksTests: XCTestCase {
         XCTAssertNil(live.content(of: "p1"))
     }
 
+    /// La recherche (#26246) lit ce que disent les liens sans demander leur image, une seule fois chacun ; une panne se redemande.
+    func test_readTexts_forTheSearch_readsEachLinkOnce_withoutItsImage_andRetriesOnlyAFailure() async {
+        let png = Data([1])
+        var asked: [String] = [], images = 0, isCut = true
+        let answer = post(media: true)
+        let live = KernelLiveBookmarks(readPost: { id in
+            asked.append(id)
+            return id == "coupé" && isCut ? .refused(.unreachable) : .served(answer)
+        }, readImage: { _ in images += 1; return png }, viewer: { "viewer" }, languages: { _ in ["en"] })
+        let links = (["coupé"] + (1...9).map { "p\($0)" }).map(Self.link)
+
+        live.readTexts(of: links)
+        live.readTexts(of: links)
+        await waitUntil { links.allSatisfy { live.card(of: $0.linkedId ?? "") != nil } }
+
+        XCTAssertEqual(asked.count, 10, "deux demandes de suite n'en font qu'une")
+        XCTAssertEqual(images, 0)
+        let finder = KernelKeptFinder()
+        XCTAssertEqual(finder.found(links, words: ComposerContactQuery("hello awa"), in: live).count, 9, "l'auteur et le texte, dans la langue du lecteur")
+        XCTAssertEqual(finder.found(links, words: ComposerContactQuery("bonjour"), in: live).count, 0, "pas ce que la carte ne montre pas")
+        XCTAssertEqual(live.card(of: "coupé"), .unreachable)
+
+        isCut = false
+        live.retryTexts(of: links)
+        await waitUntil { live.card(of: "coupé") == .shown }
+        XCTAssertEqual(asked.count, 11)
+        XCTAssertEqual(finder.found(links, words: ComposerContactQuery("hello"), in: live).count, 10, "ce qui vient d'être lu se retrouve aussitôt")
+    }
+
+    private static func link(_ id: String) -> KernelKeptEntry {
+        KernelKeptEntry(id: "k-\(id)", createdAt: Date(), summary: .link(KernelKeptLink(.post(id: id, type: "POST"), keptAt: "")), clientItemId: "c-\(id)")
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<100 where !condition() { try? await Task.sleep(nanoseconds: 50_000_000) }
+    }
+
     /// Vu au simulateur : la carte passait de l'attente au contenu, ce qui annulait la lecture de l'image en cours.
     func test_card_onScreen_loadsItsImage_whenTheContentReplacesThePlaceholder() async throws {
         let png = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 20, height: 20)) }

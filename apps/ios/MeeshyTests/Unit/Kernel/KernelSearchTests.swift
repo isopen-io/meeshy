@@ -51,6 +51,117 @@ final class KernelSearchTests: XCTestCase {
         XCTAssertFalse(screen.says("secret-"), "refermé : plus aucun nom à l'écran")
     }
 
+    // MARK: - Ce qui est gardé : messages, publications, communautés
+
+    /// Un Kernel qui ne tient que des messages se cherche aussi, au-delà de la première page lue.
+    func test_keptMessages_areSearched_fromRecents_thenInTheirChip_pastTheFirstPage() async throws {
+        let model = try await openedWithMessages(["Rendez-vous à la gare", "Bonjour toi", "Deuxième bonjour"], pageSize: 1)
+        let panel = Panel()
+        let screen = RenderedScreen(Harness(panel: panel, model: model), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+
+        await waitUntil { panel.selection.isSearchable(.kernel) }
+        XCTAssertTrue(panel.selection.isSearchable(.kernel), "des messages gardés suffisent : le champ paraît")
+
+        panel.selection.searches[.kernel] = "GARE"
+        await waitUntil { screen.says("Chercher partout") || screen.says("Search everywhere") }
+        XCTAssertFalse(screen.says("Rendez-vous"), "Récents ne montre que photos et vidéos : la recherche y reste")
+
+        ComposerDrawerSelection.query(.kernel, in: Binding(get: { panel.selection }, set: { panel.selection = $0 }))?.onEverywhere(true)
+        await waitUntil { screen.says("Rendez-vous à la gare") }
+        XCTAssertTrue(screen.says("Rendez-vous à la gare"))
+        XCTAssertFalse(screen.says("Bonjour toi"))
+
+        XCTAssertTrue(screen.activate(labeled: KernelKeptCopy.folder), "la puce « Conversations » est dans la rangée")
+        await waitUntil { !panel.selection.searchesEverywhere.contains(.kernel) && screen.says("Rendez-vous à la gare") }
+        XCTAssertTrue(panel.selection.isSearchable(.kernel), "le champ reste sur ce qui est gardé")
+        XCTAssertTrue(screen.says("Rendez-vous à la gare"))
+        XCTAssertFalse(screen.says("Bonjour toi"), "la recherche s'ajoute à la puce")
+
+        panel.selection.searches[.kernel] = "introuvable"
+        await waitUntil { screen.says("Aucun résultat") || screen.says("No results") }
+        XCTAssertTrue(screen.says("Aucun résultat") || screen.says("No results"))
+    }
+
+    /// Une lecture coupée ne se dit jamais « Aucun résultat ».
+    func test_keptMessages_thatCannotBeRead_areSaidSo_neverNothingFound() async throws {
+        let gateway = FakeKeptGateway()
+        let model = try await openedWithMessages(["Bonjour toi"], gateway: gateway)
+        await gateway.failLists()
+        let panel = Panel()
+        panel.selection.searches[.kernel] = "bonjour"
+        panel.selection.searchesEverywhere.insert(.kernel)
+        let screen = RenderedScreen(Harness(panel: panel, model: model), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+
+        await waitUntil { screen.says(KernelKeptCopy.listFailed) }
+        XCTAssertTrue(screen.says(KernelKeptCopy.listFailed))
+        XCTAssertFalse(screen.says("Aucun résultat") || screen.says("No results"))
+
+        await gateway.failLists(false)
+        XCTAssertTrue(screen.activate(labeled: KernelKeepCopy.retry))
+        await waitUntil { screen.says("Bonjour toi") }
+        XCTAssertTrue(screen.says("Bonjour toi"))
+    }
+
+    /// Clavier ouvert, « Sortir » rognait « Chercher partout » : le doigt tombait dessus et le Kernel se fermait.
+    func test_searching_leavesTheRoomToResults_andGivesExitBackOnceCleared() async throws {
+        let model = try await openedModel()
+        let panel = Panel()
+        let screen = RenderedScreen(Harness(panel: panel, model: model), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+        await waitUntil { screen.says(KernelHomeCopy.exit) }
+
+        panel.selection.searches[.kernel] = "doc"
+        await waitUntil { !screen.says(KernelHomeCopy.exit) }
+
+        panel.selection.searches[.kernel] = ""
+        await waitUntil { screen.says(KernelHomeCopy.exit) }
+    }
+
+    // MARK: - Hors du panneau
+
+    /// La feuille ouverte depuis Sécurité ou depuis le toast n'a pas de panneau : elle porte son champ.
+    func test_sheet_hasItsOwnField_andItFilters() async throws {
+        let model = try await openedModel()
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}, hostOwnsExit: true), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+
+        await waitUntil { !KernelEraseTests.fields(in: screen.root).isEmpty }
+        let field = try XCTUnwrap(KernelEraseTests.fields(in: screen.root).first, "le champ est au-dessus des puces")
+        XCTAssertEqual(field.autocorrectionType, .no, "le clavier n'apprend rien de ce qu'on cherche ici")
+        XCTAssertTrue(field.becomeFirstResponder())
+        field.insertText("doc")
+        await waitUntil { screen.says("Chercher partout") || screen.says("Search everywhere") }
+        XCTAssertTrue(screen.activate(labeled: "Chercher partout") || screen.activate(labeled: "Search everywhere"))
+        await waitUntil { screen.says("secret-doc") }
+        XCTAssertTrue(screen.says("secret-doc"))
+        XCTAssertFalse(screen.says("secret-photo"))
+    }
+
+    func test_sheet_ofAnEmptyKernel_hasNoField() async throws {
+        let model = try await openedWithMessages([])
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}, hostOwnsExit: true), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+
+        await waitUntil { screen.says(KernelHomeCopy.empty) }
+        XCTAssertTrue(KernelEraseTests.fields(in: screen.root).isEmpty)
+    }
+
+    private func openedWithMessages(_ texts: [String], pageSize: Int = 60, gateway: FakeKeptGateway? = nil) async throws -> KernelVaultModel {
+        let (model, gateway) = try await KernelKeptVaultTests().openedModel(gateway: gateway ?? FakeKeptGateway(pageSize: pageSize))
+        guard !texts.isEmpty else { return model }
+        let master = try XCTUnwrap(model.masterKeyIfOpen)
+        let key = try await KernelKeptFolder.ensureKey(masterKey: master, session: "s", service: gateway, isInside: { true })
+        let folder = KernelKeptFolder(account: KernelKeptVaultTests.account, key: key, session: "s", service: gateway, isInside: { true })
+        for text in texts {
+            _ = try await folder.keep(try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message(text)).draft, recheck: { nil })
+        }
+        await (model.service as? MockKernelService)?.serveStatus(try KernelKeptVaultTests.status(count: texts.count))
+        await model.refresh()
+        return model
+    }
+
     private func openedModel() async throws -> KernelVaultModel {
         let exportKey = Data((0..<64).map { UInt8($0) })
         let categoryKey = KernelCrypto.randomKey()
@@ -65,7 +176,9 @@ final class KernelSearchTests: XCTestCase {
         return model
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
+    /// Une attente qui expire est un échec : rien ne passe pour n'avoir pas eu lieu.
+    private func waitUntil(line: UInt = #line, _ condition: () -> Bool) async {
         for _ in 0..<100 where !condition() { try? await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertTrue(condition(), "attente expirée", line: line)
     }
 }

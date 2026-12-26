@@ -36,32 +36,27 @@ struct KernelEntryGrid: View {
     }
 }
 
-/// Documents et musique : une ligne par élément, les mêmes gestes que la grille.
-struct KernelEntryList: View {
+/// Documents et musique : une ligne par élément, les mêmes gestes que la grille. `more` : ce qui suit dans la même liste.
+struct KernelEntryList<More: View>: View {
     @ObservedObject var model: KernelVaultModel
     let entries: [KernelEntry]
+    var title: String?
     let selection: KernelSelection
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
+    @ViewBuilder let more: () -> More
     @State private var pendingDelete: KernelEntry?
     @State private var refusal: String?
     @Environment(\.composerPanelTint) private var tint
 
     var body: some View {
-        List(entries) { entry in
-            HStack(spacing: MeeshySpacing.sm) {
-                line(entry)
-                if !selection.isActive, entry.manifest.mimeType.hasPrefix("audio/") {
-                    KernelSoundButton(mimeType: entry.manifest.mimeType) { try await sound(of: entry, progress: $0) }
-                }
+        List {
+            if let title, !entries.isEmpty {
+                Section { rows } header: { KernelListHeader(title: title) }
+            } else {
+                rows
             }
-            .listRowBackground(Color.clear)
-            .task { await model.readShown(entry) }
-            .swipeActions(allowsFullSwipe: false) {
-                Button(role: .destructive) { pendingDelete = entry } label: {
-                    Label(KernelHomeCopy.delete, systemImage: "trash")
-                }
-            }
+            more()
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -76,6 +71,24 @@ struct KernelEntryList: View {
             Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
         }
         .modifier(KernelRefusalAlert(message: $refusal))
+    }
+
+    private var rows: some View {
+        ForEach(entries) { entry in
+            HStack(spacing: MeeshySpacing.sm) {
+                line(entry)
+                if !selection.isActive, entry.manifest.mimeType.hasPrefix("audio/") {
+                    KernelSoundButton(mimeType: entry.manifest.mimeType) { try await sound(of: entry, progress: $0) }
+                }
+            }
+            .listRowBackground(Color.clear)
+            .task { await model.readShown(entry) }
+            .swipeActions(allowsFullSwipe: false) {
+                Button(role: .destructive) { pendingDelete = entry } label: {
+                    Label(KernelHomeCopy.delete, systemImage: "trash")
+                }
+            }
+        }
     }
 
     private func line(_ entry: KernelEntry) -> some View {
@@ -107,6 +120,23 @@ struct KernelEntryList: View {
             if !Task.isCancelled { model.handle(error) }
             throw error
         }
+    }
+}
+
+extension KernelEntryList where More == EmptyView {
+    init(model: KernelVaultModel, entries: [KernelEntry], selection: KernelSelection,
+         onTouch: @escaping (KernelEntry) -> Void, onHold: @escaping (KernelEntry) -> Void) {
+        self.init(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold) { EmptyView() }
+    }
+}
+
+/// Le titre d'une section des listes du Kernel.
+struct KernelListHeader: View {
+    let title: String
+
+    var body: some View {
+        MeeshySectionHeader(title: title, size: .sheet)
+            .listRowInsets(EdgeInsets(top: 0, leading: MeeshySpacing.lg, bottom: 0, trailing: MeeshySpacing.lg))
     }
 }
 
@@ -317,14 +347,19 @@ struct KernelHomeChipsBar: View {
     }
 
     private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
-        switch chip {
-        case .recents: return MeeshyChip(id: chip, title: KernelHomeCopy.recents)
-        case .messages: return MeeshyChip(id: chip, title: KernelKeptCopy.folder)
-        case .publications: return MeeshyChip(id: chip, title: KernelBookmarkCopy.folder)
-        case .communities: return MeeshyChip(id: chip, title: KernelBookmarkCopy.communities)
-        case .settings: return MeeshyChip(id: chip, title: KernelHomeCopy.settings, accessibilityIdentifier: settingsIdentifier)
-        case .images, .videos, .documents, .music:
-            return MeeshyChip(id: chip, title: chip.folder.map(KernelCategoryLabel.title) ?? "")
+        MeeshyChip(id: chip, title: chip.title, accessibilityIdentifier: chip == .settings ? settingsIdentifier : nil)
+    }
+}
+
+extension KernelHomeChip {
+    @MainActor var title: String {
+        switch self {
+        case .recents: KernelHomeCopy.recents
+        case .messages: KernelKeptCopy.folder
+        case .publications: KernelBookmarkCopy.folder
+        case .communities: KernelBookmarkCopy.communities
+        case .settings: KernelHomeCopy.settings
+        case .images, .videos, .documents, .music: folder.map(KernelCategoryLabel.title) ?? ""
         }
     }
 }
@@ -334,6 +369,7 @@ enum KernelHomeCopy {
     static var settings: String { String(localized: "kernel.home.settings", defaultValue: "Réglages") }
     static var chips: String { String(localized: "kernel.home.chips", defaultValue: "Dossiers du Kernel") }
     static var recents: String { String(localized: "kernel.home.recents", defaultValue: "Récents") }
+    static var files: String { String(localized: "dashboard.content.files", defaultValue: "Fichiers") }
     static var send: String { String(localized: "kernel.send", defaultValue: "Envoyer") }
     static var delete: String { String(localized: "kernel.delete", defaultValue: "Supprimer") }
     static var cancel: String { String(localized: "kernel.selection.cancel", defaultValue: "Annuler") }

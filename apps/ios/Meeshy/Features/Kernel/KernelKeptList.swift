@@ -8,36 +8,78 @@ struct KernelKeptList: View {
     @ObservedObject var model: KernelVaultModel
     /// Dans le panneau d'ajout, on lit sans rien supprimer.
     var deletes = true
+    var search: KernelSearch?
     @State private var reading: KernelKeptEntry?
     @State private var pendingDelete: KernelKeptEntry?
 
     var body: some View {
-        KernelKeptShelfView(model: model, folder: .conversations, emptySymbol: KernelKeptCopy.symbol("text"), empty: KernelKeptCopy.empty) { entries in
-            ForEach(KernelKeptGroup.arrange(entries)) { group in
-                Section {
-                    ForEach(group.entries) { row($0) }
-                } header: {
-                    MeeshySectionHeader(title: KernelKeptCopy.title(of: group), size: .sheet)
-                        .listRowInsets(EdgeInsets(top: 0, leading: MeeshySpacing.lg, bottom: 0, trailing: MeeshySpacing.lg))
-                }
-            }
+        KernelKeptShelfView(model: model, folder: .conversations, emptySymbol: KernelKeptCopy.symbol("text"), empty: KernelKeptCopy.empty, search: search) { entries in
+            KernelKeptMessageSections(model: model, entries: entries, deletes: deletes, onOpen: { reading = $0 }, onDelete: { pendingDelete = $0 })
         }
-        .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry, deletes: deletes) }
-        .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
-        .alert(KernelKeptCopy.deleteQuestion,
-               isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
-            Button(KernelHomeCopy.delete, role: .destructive) {
-                guard let entry = pendingDelete else { return }
-                pendingDelete = nil
-                Task { await model.deleteKept(entry) }
+        .modifier(KernelKeptRowHost(model: model, deletes: deletes, reading: $reading, pendingDelete: $pendingDelete))
+    }
+}
+
+/// Les messages gardés, une section par conversation d'origine.
+struct KernelKeptMessageSections: View {
+    let model: KernelVaultModel
+    let entries: [KernelKeptEntry]
+    let deletes: Bool
+    let onOpen: (KernelKeptEntry) -> Void
+    let onDelete: (KernelKeptEntry) -> Void
+
+    var body: some View {
+        ForEach(KernelKeptGroup.arrange(entries)) { group in
+            Section {
+                ForEach(group.entries) { entry in
+                    KernelKeptRowView(entry: entry, onOpen: { onOpen(entry) })
+                        .modifier(KernelKeptRowActions(onDelete: deletes && model.canDeleteKept(entry) ? { onDelete(entry) } : nil))
+                }
+            } header: {
+                KernelListHeader(title: KernelKeptCopy.title(of: group))
             }
-            Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
         }
     }
+}
 
-    private func row(_ entry: KernelKeptEntry) -> some View {
-        KernelKeptRowView(entry: entry, onOpen: { reading = entry })
-            .modifier(KernelKeptRowActions(onDelete: deletes && model.canDeleteKept(entry) ? { pendingDelete = entry } : nil))
+/// Ouvrir un message gardé et retirer une ligne : la même feuille et la même question partout où ces lignes se montrent.
+struct KernelKeptRowHost: ViewModifier {
+    @ObservedObject var model: KernelVaultModel
+    var deletes = true
+    @Binding var reading: KernelKeptEntry?
+    @Binding var pendingDelete: KernelKeptEntry?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry, deletes: deletes) }
+            .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
+            .alert(question, isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
+                Button(KernelHomeCopy.delete, role: .destructive) {
+                    guard let entry = pendingDelete else { return }
+                    pendingDelete = nil
+                    Task { await model.deleteKept(entry) }
+                }
+                Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
+            }
+    }
+
+    private var question: String {
+        switch pendingDelete?.folder {
+        case .publications: KernelBookmarkCopy.deleteQuestion
+        case .communities: KernelBookmarkCopy.communityDeleteQuestion
+        case .conversations, nil: KernelKeptCopy.deleteQuestion
+        }
+    }
+}
+
+/// La suite n'est pas venue : elle se redemande au bas de la liste.
+struct KernelKeptRetryRow: View {
+    let retry: () -> Void
+
+    var body: some View {
+        MeeshyButton(KernelKeepCopy.retry, kind: .text, size: .s44, width: .fill, action: retry)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }
 
@@ -48,6 +90,7 @@ struct KernelKeptShelfView<Rows: View>: View {
     let folder: KernelKeptShelf.Folder
     let emptySymbol: String
     let empty: String
+    var search: KernelSearch?
     @ViewBuilder let rows: ([KernelKeptEntry]) -> Rows
 
     private var shelf: KernelKeptShelf { model.keptShelf }
@@ -59,12 +102,19 @@ struct KernelKeptShelfView<Rows: View>: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let entries = shelf.entries(of: folder), !entries.isEmpty {
-            list(entries)
+        if let search {
+            let found = search.kept(in: folder)
+            if !found.isEmpty {
+                list(found, retry: search.failure(in: folder)?.retry)
+            } else if let failure = search.failure(in: folder) {
+                KernelSearchFailureBlock(title: failure.title, retry: failure.retry)
+            } else {
+                search.nothing
+            }
+        } else if let entries = shelf.entries(of: folder), !entries.isEmpty {
+            list(entries, retry: shelf.hasFailed ? { Task { await model.readShelf(fromStart: false) } } : nil)
         } else if shelf.hasFailed {
-            MeeshyStateBlock(kind: .error, title: KernelKeptCopy.listFailed,
-                             primary: MeeshyStateBlockAction(title: KernelKeepCopy.retry) { Task { await model.readShelf(fromStart: true) } },
-                             art: .none, announces: true)
+            KernelSearchFailureBlock(title: KernelKeptCopy.listFailed) { Task { await model.readShelf(fromStart: true) } }
         } else if !shelf.isKnownEmpty(folder) {
             KernelKeptPlaceholders().task(id: shelf.awaitedPage) { await model.readShelf(fromStart: false) }
         } else {
@@ -80,7 +130,7 @@ struct KernelKeptShelfView<Rows: View>: View {
         }
     }
 
-    private func list(_ entries: [KernelKeptEntry]) -> some View {
+    private func list(_ entries: [KernelKeptEntry], retry: (() -> Void)?) -> some View {
         List {
             rows(entries)
             // La suite se lit quand on arrive en bas : le dernier message lu n'est plus forcément la dernière ligne.
@@ -92,11 +142,7 @@ struct KernelKeptShelfView<Rows: View>: View {
                     .accessibilityHidden(true)
                     .onAppear { Task { await model.readShelf(fromStart: false) } }
             }
-            if shelf.hasFailed {
-                MeeshyButton(KernelKeepCopy.retry, kind: .text, size: .s44, width: .fill) { Task { await model.readShelf(fromStart: false) } }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-            }
+            if let retry { KernelKeptRetryRow(retry: retry) }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)

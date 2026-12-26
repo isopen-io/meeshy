@@ -9,38 +9,17 @@ struct KernelBookmarkList: View {
     /// Dans le panneau d'ajout, on lit sans rien retirer ni quitter ce qu'on écrit.
     var folder = KernelKeptShelf.Folder.publications
     var isBrowsing = true
+    var search: KernelSearch?
     @State private var pendingDelete: KernelKeptEntry?
 
     var body: some View {
         KernelKeptShelfView(model: model, folder: folder, emptySymbol: "link",
-                            empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty) { entries in
-            ForEach(entries) { row($0) }
-        }
-        .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
-        .alert(folder == .communities ? KernelBookmarkCopy.communityDeleteQuestion : KernelBookmarkCopy.deleteQuestion,
-               isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
-            Button(KernelHomeCopy.delete, role: .destructive) {
-                guard let entry = pendingDelete else { return }
-                pendingDelete = nil
-                Task { await model.deleteKept(entry) }
+                            empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty, search: search) { entries in
+            ForEach(entries) { entry in
+                KernelBookmarkRow(entry: entry, bookmarks: bookmarks, isBrowsing: isBrowsing) { pendingDelete = entry }
             }
-            Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
         }
-    }
-
-    @ViewBuilder private func row(_ entry: KernelKeptEntry) -> some View {
-        if case .link(let link) = entry.summary, let id = entry.linkedId {
-            KernelBookmarkCard(postId: id, type: Self.type(of: link.target), keptAt: entry.createdAt, bookmarks: bookmarks,
-                               onOpen: isBrowsing ? { Self.open(link.target) } : nil)
-                .modifier(KernelKeptRowActions(onDelete: isBrowsing ? { pendingDelete = entry } : nil))
-        }
-    }
-
-    private static func type(of target: KernelKeptLink.Target) -> String {
-        switch target {
-        case .post(_, let type): type
-        case .community: KernelCommunityMark.type
-        }
+        .modifier(KernelKeptRowHost(model: model, reading: .constant(nil), pendingDelete: $pendingDelete))
     }
 
     /// Là où elle vit. Une communauté passe par la porte des liens touchés, qui referme le Kernel d'abord, sur iPhone et iPad.
@@ -57,6 +36,22 @@ struct KernelBookmarkList: View {
         case "STORY": .story(storyId: postId, commentId: nil)
         case "STATUS": .mood(statusId: postId)
         default: .post(postId: postId, commentId: nil)
+        }
+    }
+}
+
+/// La ligne d'un lien gardé : sa carte, et ses gestes là où le Kernel se gère.
+struct KernelBookmarkRow: View {
+    let entry: KernelKeptEntry
+    let bookmarks: KernelLiveBookmarks
+    let isBrowsing: Bool
+    let onDelete: () -> Void
+
+    var body: some View {
+        if case .link(let link) = entry.summary, let id = entry.linkedId, let type = entry.linkedType {
+            KernelBookmarkCard(postId: id, type: type, keptAt: entry.createdAt, bookmarks: bookmarks,
+                               onOpen: isBrowsing ? { KernelBookmarkList.open(link.target) } : nil)
+                .modifier(KernelKeptRowActions(onDelete: isBrowsing ? onDelete : nil))
         }
     }
 }
