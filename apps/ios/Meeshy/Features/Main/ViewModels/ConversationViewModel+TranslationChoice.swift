@@ -17,7 +17,7 @@ extension ConversationViewModel {
             interfaceLanguage: translationDesk.interfaceLanguage,
             readerLanguages: preferredLanguages,
             canRequest: translationDesk.mayTranslate(message),
-            runningLanguages: translationsUnderWay[message.id] ?? []
+            requests: translationDesk.requests(of: message), isOnline: translationsUnderWay[message.id]?.isOnline ?? true
         )
     }
 
@@ -45,19 +45,11 @@ extension ConversationViewModel {
         setBubbleActiveDisplayLanguage(chosen, for: message.id)
         guard !MeeshyUser.isSameLanguage(chosen, message.originalLanguage), DeviceTranslationEligibility.isUnprotected(message) else { return }
         translationDesk.requestWhatIsMissing(of: message, in: chosen)
+        translationDesk.noteTranslated(message, to: chosen)
     }
 
-    /// Le geste posé sur la dernière rangée d'un groupe vaut pour tout le groupe : chaque message prend la version que
-    /// SA propre action propose, aucun n'est traduit s'il n'en avait pas besoin.
     func showLanguage(_ language: String?, inGroup messageIds: [String]) {
-        for messageId in messageIds {
-            guard let index = messageIndex(for: messageId) else { continue }
-            switch (translationAction(for: messages[index]), language) {
-            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): showLanguage(asked, for: messageId)
-            case (.showOriginal, nil): showLanguage(nil, for: messageId)
-            default: continue
-            }
-        }
+        translationDesk.show(language, inGroup: messageIds)
     }
 
     /// La traduction que la personne a choisie sur ce message. Extérieur `nil` : aucun choix qui vaille encore.
@@ -71,9 +63,9 @@ extension ConversationViewModel {
 
     // MARK: - Suivre
 
-    /// Ce qui est en route pour les messages de ce fil : seules les rangées touchées se redessinent.
+    /// Ce que deviennent les demandes des messages de ce fil : seules les rangées touchées se redessinent.
     func followTranslationRequests() {
-        translationRequests.underWay(inConversation: conversationId)
+        translationRequests.underWay(inConversation: conversationId, online: networkMonitor.onlineUpdates)
             .sink { [weak self] underWay in self?.translationsUnderWay = underWay }
             .store(in: &cancellables)
     }

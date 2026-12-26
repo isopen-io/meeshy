@@ -11,6 +11,7 @@ struct PollComposeContext {
     let originalLanguage: String
     let mayCreate: () -> Bool
     let drafts: PollDraftKeeper
+    var onSent: () -> Void = {}
 }
 
 /// Les libellés de la feuille, ceux du web (`catalog-poll-*.ts`).
@@ -94,7 +95,8 @@ struct PollComposeSheet: View {
                 conversationId: context.conversationId,
                 originalLanguage: context.originalLanguage,
                 service: service,
-                mayCreate: context.mayCreate
+                mayCreate: context.mayCreate,
+                onSent: context.onSent
             )
         })
     }

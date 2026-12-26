@@ -51,4 +51,44 @@ struct MeeshyTranslationSheetTests {
         #expect(french.retry(in: "Espagnol").contains("Espagnol"))
         #expect(!french.retry(in: "Espagnol").contains("%@"))
     }
+
+    // MARK: - La rangée de réglage (#26428)
+
+    private static func law(setting: TranslationSheetLaw.SettingContext?) -> TranslationSheetLaw {
+        TranslationSheetLaw(.init(
+            originalLanguage: "en", displayedLanguage: nil, availableLanguages: [], requests: [], interfaceLanguage: "fr",
+            profileLanguages: ["fr"], supportedLanguages: ["fr"], engine: .meeshy, setting: setting
+        ))
+    }
+
+    @Test("la rangée dit la conversation, ou la langue du réglage du compte")
+    @MainActor
+    func setting_saysWhatItRules() throws {
+        let french = try Self.words()
+        #expect(french.setting(.conversation(isOn: false, writes: "translated")) == "Toujours traduire cette conversation")
+        #expect(french.setting(.account(isOn: true, language: "fr", writes: "original")) == "Traduire automatiquement en français")
+    }
+
+    @Test("la rangée a sa phrase dans les sept langues, sans trou", arguments: ["fr", "en", "es", "de", "it", "pt-BR", "ar"])
+    @MainActor
+    func setting_isTranslated(language: String) throws {
+        let words = try Self.words(language)
+        let conversation = words.setting(.conversation(isOn: false, writes: "translated"))
+        let account = words.setting(.account(isOn: false, language: language, writes: "translated"))
+        #expect(!conversation.isEmpty && conversation != account)
+        #expect(!account.contains("%@"))
+        let french = try Self.words().setting(.conversation(isOn: false, writes: "translated"))
+        #expect((conversation == french) == (language == "fr"))
+    }
+
+    @Test("sans hôte pour l'écrire, ou sans rangée à montrer, rien ne paraît")
+    @MainActor
+    func setting_needsAHostToWriteIt() {
+        let ruled = Self.law(setting: .account(accountDisplay: .unset, hasAccount: true))
+        let silent = MeeshyTranslationSheetActions(display: { _ in }, request: { _ in })
+        let writing = MeeshyTranslationSheetActions(display: { _ in }, request: { _ in }, changeSetting: { _ in })
+        #expect(silent.shownSetting(of: ruled) == nil)
+        #expect(writing.shownSetting(of: Self.law(setting: nil)) == nil)
+        #expect(writing.shownSetting(of: ruled) == .account(isOn: false, language: "fr", writes: "translated"))
+    }
 }

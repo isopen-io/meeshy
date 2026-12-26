@@ -7,6 +7,8 @@ struct SocialTranslationMark: View {
     let content: TranslatableContent
     @ObservedObject var translation: SocialTranslation
     var tint: Color? = nil
+    /// Posée sur un média, la marque dit ses états à cette encre.
+    var statusInk: Color? = nil
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -14,7 +16,7 @@ struct SocialTranslationMark: View {
     var body: some View {
         TranslationActionMark(
             action: translation.action(for: content),
-            tint: tint,
+            tint: tint, statusInk: statusInk,
             onToggle: { language in
                 let reduceMotion = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
                 meeshyWithMotion(.morph, reduceMotion: reduceMotion) { translation.show(language, of: content) }
@@ -66,6 +68,10 @@ struct SocialTranslated: ViewModifier {
                             report()
                             translation.isSheetOpen = false
                         }
+                    },
+                    changeSetting: { setting in
+                        guard let content else { return }
+                        translation.change(setting, of: content)
                     }
                 )
             )

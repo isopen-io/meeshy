@@ -2,45 +2,27 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **L'auteur et la langue du détail d'un post, entre (x) et (⋯)** (#24315).
+/// **L'auteur du détail d'un post, entre (x) et (⋯)** (#24315).
 ///
-/// Deux lignes, et rien d'autre : le bloc auteur (avatar, décoration,
-/// présence, humeur, cercle, portée, étincelles) et la marque « Traduit du … ·
-/// Voir l'original » ont quitté la page pour que le média prenne leur hauteur.
+/// Une ligne, et rien d'autre : le bloc auteur (avatar, décoration, présence,
+/// humeur, cercle, portée, étincelles) a quitté la page pour que le média
+/// prenne sa hauteur, et la marque de traduction est au pied du texte (#26425).
 ///
-/// 1. « Auteur · durée » : le nom ouvre le profil, la durée ouvre le profil
-///    sur la publication. Une publication encore en envoi montre l'horloge à la
-///    place de la durée, comme sur la carte (#14879).
-/// 2. « Voir en français » ou « Voir l'original » (#26315), quand il y a quelque
-///    chose à en dire ; l'appui long ouvre la feuille de traduction.
-///
-/// La seconde ligne s'efface quand l'en-tête se replie : la barre repliée n'a
-/// la hauteur que d'une ligne.
-struct PostDetailHeaderIdentity<LanguageLine: View>: View {
+/// « Auteur · durée » : le nom ouvre le profil, la durée ouvre le profil sur la
+/// publication. Une publication encore en envoi montre l'horloge à la place de
+/// la durée, comme sur la carte (#14879).
+struct PostDetailHeaderIdentity: View {
     let author: String
     let age: String?
     let isPending: Bool
-    let showsLanguageLine: Bool
-    let collapse: CGFloat
     let textColor: Color
     let mutedColor: Color
     let onAuthor: () -> Void
     let onAge: () -> Void
-    @ViewBuilder let languageLine: () -> LanguageLine
 
     var body: some View {
-        VStack(spacing: 0) {
-            authorLine
-            if showsLanguageLine {
-                languageLine()
-                    .opacity(Double(1 - collapse))
-                    .frame(height: 30 * (1 - collapse), alignment: .top)
-                    .clipped()
-                    .allowsHitTesting(collapse < 0.5)
-                    .accessibilityHidden(collapse >= 0.5)
-            }
-        }
-        .frame(maxWidth: .infinity)
+        authorLine
+            .frame(maxWidth: .infinity)
     }
 
     private var authorLine: some View {

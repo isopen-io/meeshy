@@ -32,7 +32,7 @@ struct MessageTranslationDesk {
         serverMayTranslate(message) && DeviceTranslationEligibility.isUnprotected(message)
     }
 
-    private func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
+    func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
         devices.requester(for: thread.conversationId)?.offersOnDemand(messageId: message.id, to: language) == true
     }
 
@@ -42,6 +42,22 @@ struct MessageTranslationDesk {
 
     private static func hasText(_ message: Message) -> Bool {
         !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    // MARK: - Choisir pour une suite
+
+    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui attend encore.
+    func show(_ language: String?, inGroup messageIds: [String]) {
+        for messageId in messageIds {
+            guard let index = thread.messageIndex(for: messageId) else { continue }
+            let message = thread.messages[index]
+            switch (thread.translationAction(for: message), language) {
+            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): thread.showLanguage(asked, for: messageId)
+            case (.showOriginal, nil): thread.showLanguage(nil, for: messageId)
+            case (.translate, nil) where thread.bubbleLanguageSelections[message.id] != nil: thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
+            default: continue
+            }
+        }
     }
 
     // MARK: - Demander
@@ -77,6 +93,13 @@ struct MessageTranslationDesk {
     }
 
     // MARK: - Ce qui se lit
+
+    /// Les demandes de ce message, dans sa version courante, pour la marque comme pour la feuille. Le registre ne range
+    /// pas la version du texte : une demande d'avant la dernière modification ne dit plus rien de ce qu'on lit (#26426).
+    func requests(of message: Message) -> [TranslationRequestLedger.Entry] {
+        (thread.translationsUnderWay[message.id]?.requests ?? [])
+            .filter { entry in message.editedAt.map { entry.request.requestedAt >= $0 } ?? true }
+    }
 
     /// La langue de la traduction affichée ; `nil` pour l'original.
     func displayedTranslation(of message: Message) -> String? {
@@ -124,15 +147,14 @@ struct MessageTranslationDesk {
             originalLanguage: message.originalLanguage,
             displayedLanguage: displayedTranslation(of: message),
             availableLanguages: thread.translatedLanguages(of: message),
-            requests: thread.translationRequests.ledger.requests(forContent: message.id)
-                .filter { request in message.editedAt.map { request.requestedAt >= $0 } ?? true }
-                .map(TranslationSheetLaw.Request.init),
+            requests: requests(of: message).map { TranslationSheetLaw.Request($0.request) },
             interfaceLanguage: interfaceLanguage,
             profileLanguages: thread.preferredLanguages,
             supportedLanguages: serverReads ? LanguageData.serverTranslationCodes : LanguageData.allLanguages.map(\.code)
                 .filter { deviceMayTranslate(message, to: $0) },
             engine: translationEngine(for: message, serverReads: serverReads, isOnline: isOnline),
-            transcript: transcriptState(of: message, serverReads: serverReads)
+            transcript: transcriptState(of: message, serverReads: serverReads),
+            setting: settingContext
         ))
     }
 

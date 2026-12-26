@@ -12,7 +12,13 @@ struct TranslatableContentTests {
     }
 
     private static func offer(running: [String] = []) -> TranslationOffer {
-        TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr", "en"], canRequest: true, runningLanguages: running)
+        var ledger = TranslationRequestLedger()
+        let content = Self.content()
+        for language in running {
+            ledger.begin(content.target, language: language, place: content.place, engine: .meeshy, mayReachServer: true, now: Date())
+        }
+        return TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr", "en"], canRequest: true,
+                                requests: ledger.entries(for: content.target))
     }
 
     @Test("sans choix ni réglage, l'original se lit même quand une traduction est là")

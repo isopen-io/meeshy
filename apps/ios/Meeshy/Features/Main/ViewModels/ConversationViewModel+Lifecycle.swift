@@ -42,6 +42,9 @@ struct ConversationDependencies {
     var readGate = ConversationReadGate()
     /// La langue de l'interface, telle que l'app la publie : le fil la lit ici, jamais sur le poste (#26454).
     var interfaceLanguages: any InterfaceLanguageProviding & Sendable = AppGroupInterfaceLanguageStore()
+    /// L'offre de tout traduire : où elle a déjà paru, et par où son réglage s'écrit (#26427, #26428).
+    var translationOfferMemory: any ConversationTranslationOfferMemoryProviding = ConversationTranslationOfferMemory()
+    var translationSettings = TranslationSettingWriter()
 
     @MainActor
     static var live: ConversationDependencies {
@@ -306,12 +309,12 @@ extension ConversationViewModel {
             }
             .store(in: &cancellables)
         // #26314 — le réglage du compte ou de la conversation, ou une paire ouverte par le serveur.
+        // Comparé à ce qu'il a déjà fait redessiner : une lecture entre-temps ne lui cache pas le changement (#26428).
         NotificationCenter.default.publisher(for: TranslationDisplayStore.didChange)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self, self._cachedDisplayedLanguages != self.displayedLanguages else { return }
-                self.preferredLanguageRevision &+= 1
-            }
+            .compactMap { [weak self] _ in self?.displayedLanguages }
+            .prepend(displayedLanguages).removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.preferredLanguageRevision &+= 1 }
             .store(in: &cancellables)
     }
 
