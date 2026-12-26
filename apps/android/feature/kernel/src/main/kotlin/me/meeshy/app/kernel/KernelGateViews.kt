@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -160,8 +161,8 @@ internal fun KernelUnlockGate(
 @Composable
 private fun remainingLine(remaining: KernelRemaining?): String? = when (remaining) {
     null -> null
-    is KernelRemaining.BeforeDestroy -> stringResource(R.string.kernel_unlock_beforeDestroy, remaining.attempts)
-    is KernelRemaining.BeforePause -> stringResource(R.string.kernel_unlock_beforePause, remaining.attempts, pauseLabel(remaining.pauseMs))
+    is KernelRemaining.BeforeDestroy -> pluralStringResource(R.plurals.kernel_unlock_beforeDestroy, remaining.attempts, remaining.attempts)
+    is KernelRemaining.BeforePause -> pluralStringResource(R.plurals.kernel_unlock_beforePause, remaining.attempts, remaining.attempts, pauseLabel(remaining.pauseMs))
 }
 
 @Composable

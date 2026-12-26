@@ -58,6 +58,15 @@ const f = {
   'admin.audit.target.Agent': 'Agente',
   'admin.audit.target.EngagementScaleConfig': 'Tabela de pontos',
   'admin.audit.target.TranslationDisplayConfig': 'Idiomas traduzidos por padrão',
+  'admin.audit.target.Message': 'Mensagem',
+  'admin.audit.target.Comment': 'Comentário',
+  'admin.audit.target.Sound': 'Som',
+  'admin.audit.target.Participant': 'Participante',
+  'admin.audit.target.GameSeason': 'Temporada do Jogo',
+  'admin.audit.target.LensPack': 'Lente',
+  'admin.audit.target.PackRegistryEntry': 'Pacote do registro',
+  'admin.audit.target.PartnerProfile': 'Perfil de parceiro',
+  'admin.audit.target.Server': 'Servidor',
   'admin.audit.target.unknown': 'Elemento',
 
   // ── Audit log: action vocabulary ───────────────────────────────────────────

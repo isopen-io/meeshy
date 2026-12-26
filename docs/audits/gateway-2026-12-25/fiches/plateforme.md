@@ -42,11 +42,11 @@ Avec un vrai jeu de réplicas de plusieurs nœuds, une élection peut dépasser 
 
 ## plateforme-5 · Trois balayages lancés chaque minute parcourent toute la collection Message ou MessageStatusEntry pour ne rien trouver
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (0c9448fc3e6) · **Issue** : #26468
 
 **Où** : `src/services/ExpiredMessagesCleanupService.ts:218-238`, `src/services/messaging/purgeViewOnceContent.ts:200-212`, `src/services/EphemeralRecipientExpiryService.ts:127-139`, `../../packages/shared/prisma/migrations/2026-08-12-message-expires-at-partial-index.mongodb.js`
 
-**Vérifié dans le code** : Les trois filtres sont inchangés, sans borne basse ni lecture brute : src/services/ExpiredMessagesCleanupService.ts:225, src/services/messaging/purgeViewOnceContent.ts:205, src/services/EphemeralRecipientExpiryService.ts:135 ; le script d'index du 2026-12-26 ne traite pas ces champs.
+**Vérifié dans le code** : Les trois balayages ne lisent que ce qui est échu. 300 000 messages et 300 000 reçus, passe à vide : 150 à 488 ms et 300 000 documents lus avant, 1 à 5 ms et 0 document après. Les mêmes lignes échues sont rendues, dans le même ordre.
 
 ### Preuve
 
@@ -86,13 +86,13 @@ Avec le `mongod` réel du dépôt (src/__tests__/helpers/mongod-suite.ts) : cré
 
 ## plateforme-6 · L'adaptateur Redis de Socket.IO bloque la sonnerie des appels quand Redis ne répond plus, accumule les diffusions sans borne, et coûte quatre fois plus cher pour une seule passerelle
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (f41d0eba93c) · **Issue** : #26468
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (2a75b6b4242) · **Issue** : #26468
 
 **Où** : `src/socketio/redis-adapter.ts:87-88`, `src/socketio/MeeshySocketIOManager.ts:473`, `src/services/gatewayInstanceCensus.ts:62`, `src/socketio/CallEventsHandler.ts:663`
 
-**Vérifié dans le code** : La sonnerie lit maintenant les salles avec un délai d'une seconde et un repli local (src/socketio/call-room-sockets.ts:36-46, utilisé par src/socketio/call-ring.ts:127) ; mais src/socketio/redis-adapter.ts:87 crée toujours le client avec maxRetriesPerRequest: null, sans délai ni borne de file.
+**Vérifié dans le code** : Le compte des passerelles a une échéance d'une seconde et les diffusions en attente un plafond de 8 Mo. Redis gelé, diffusions de 2 ko : 627 Mo retenus à 80 000 diffusions avant, 27,5 Mo après ; lecture de salle sans réponse au bout de 10 s avant, réponse ou refus en 1 s après. `GATEWAY_INSTANCES=1` retire l'adaptateur.
 
-**Ce qui reste** : Borner le client Redis de publication (file et délai) pour les autres lectures de salles et la mémoire, et ne pas attacher l'adaptateur quand une seule passerelle est déclarée.
+**Ce qui reste** : Déclarer GATEWAY_INSTANCES=1 dans les compose, tant qu'une seule passerelle tourne.
 
 ### Preuve
 
@@ -133,11 +133,11 @@ src/socketio/__tests__ : avec le `redis-server` réel (helpers/redis-server-suit
 
 ## plateforme-8 · La sonde du traducteur reste verte environ 83 minutes sans traducteur, et c'est elle qui valide une promotion en production
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (2805b24d394) · **Issue** : #26468
 
 **Où** : `src/services/zmq-translation/ZmqTranslationClient.ts:876-894`, `src/services/zmq-translation/ZmqTranslationClient.ts:599`, `src/services/zmq-translation/ZmqTranslationClient.ts:648-652`, `src/services/zmq-translation/ZmqConnectionManager.ts:186`, `../../.github/workflows/promote-production.yml:289-292`
 
-**Vérifié dans le code** : healthCheck() envoie toujours un ping puis rend true sans attendre de réponse reçue (src/services/zmq-translation/ZmqTranslationClient.ts:876-883), et promote-production.yml lit encore ce seul statut.
+**Vérifié dans le code** : La sonde rend « down » après 60 s de silence du traducteur, par le même mécanisme que traduction-media-6 (c236aa082ad). Traducteur absent : « up » pour toujours avant, « down » en une minute après. /health garde son code 200 : une panne du traducteur ne retire pas la passerelle du service.
 
 ### Preuve
 
@@ -175,11 +175,11 @@ Le traducteur qui transcrit longuement répond en retard (#26342) : 90 s peut af
 
 ## plateforme-9 · Chaque démarrage attend 10 secondes pour rien, puis relit toute la base : sonde de typage sur toutes les collections et rattrapage des avis de capture
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (d43d6251185) · **Issue** : #26468
 
 **Où** : `docker-entrypoint.sh:7-29`, `docker-entrypoint.sh:36`, `src/server.ts:1207`, `src/services/schema-drift.service.ts:443`, `src/services/schema-drift.service.ts:383-387`, `src/services/ExpiredMessagesCleanupService.ts:187`, `src/services/messaging/captureNoticeRetention.ts:135`
 
-**Vérifié dans le code** : L'attente de 10 secondes reste (docker-entrypoint.sh:11), la sonde de typage passe à chaque démarrage (src/server.ts:1207, passe() immédiate dans demarrerSondeDeTypage), et le rattrapage des avis de capture aussi (src/services/ExpiredMessagesCleanupService.ts:187).
+**Vérifié dans le code** : Le conteneur ne dort plus dix secondes (c8a0a380dc1 : 10 016 ms avant, 8 ms après). La sonde de typage passe une fois par 12 h, cinq minutes après le démarrage, et le rattrapage des avis une fois par mois. Dix démarrages : 20 commandes de sonde avant, 2 après.
 
 ### Preuve
 
@@ -214,11 +214,11 @@ Si quelqu'un lance l'image sans depends_on, la passerelle démarre avant MongoDB
 
 ## plateforme-10 · À l'arrêt, un seul échec saute toutes les fermetures suivantes, et deux tâches ainsi que Redis ne sont jamais arrêtés
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (a486a5cda3c) · **Issue** : #26468
 
 **Où** : `src/server.ts:1247-1338`, `src/server.ts:934-935`, `src/server.ts:1370-1382`, `src/jobs/index.ts`
 
-**Vérifié dans le code** : closeServices() est toujours un seul try qui s'arrête au premier échec (src/server.ts:1247-1338), les valeurs de retour de startTranslatorForget et startAtRestFileSweep sont jetées (src/server.ts:934-935), et Redis n'y est pas fermé ; le commit ea72df2c24e n'a isolé que les étapes de démarrage.
+**Vérifié dans le code** : Vingt étapes d'arrêt, chacune essayée et bornée à 5 s (8 s pour les requêtes en cours). Redis gelé puis SIGTERM : toujours en vie après 25 s sans rien fermé avant ; sortie en 10 s, 18 étapes sur 20 fermées, base comprise, après.
 
 ### Preuve
 
@@ -256,11 +256,13 @@ Faible. Garder la vidange (runTwoPhaseShutdown, GATEWAY_DRAIN_MS) intacte. Ferme
 
 ## plateforme-11 · Aucune mesure de latence ni d'erreur HTTP n'existe, et le port de métriques n'est ouvert dans aucun environnement
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (b19b921e78a) · **Issue** : #26468
 
 **Où** : `src/services/metrics/metricsServer.ts:24-32`, `src/services/metrics/mediaStageMetrics.ts:61`, `src/plugins/request-timing.plugin.ts`, `src/route-registration.ts:131`, `../../infrastructure/envs/.env.example:368`
 
-**Vérifié dans le code** : Aucune métrique HTTP n'existe dans src/services/metrics (pas de httpMetrics.ts ni de http_request_seconds), et METRICS_PORT n'apparaît que dans infrastructure/envs/.env.example:368, dans aucun compose.
+**Vérifié dans le code** : http_request_seconds{method,route,status_class}, une série par modèle de route, sur le port interne des mesures.
+
+**Ce qui reste** : Poser METRICS_PORT dans les compose et y brancher un collecteur : sans ce port, rien n'est observé.
 
 ### Preuve
 
@@ -333,11 +335,11 @@ Un opérateur garde peut-être une habitude manuelle hors dépôt : le dire dans
 
 ## plateforme-13 · Le gestionnaire de tâches et les disjoncteurs portent des fonctions publiques que seuls les tests appellent, et elles mentent sur ce qu'elles couvrent
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (3fd5f99fb6b) · **Issue** : #26468
 
 **Où** : `src/jobs/index.ts:387-422`, `src/jobs/ban-expiry-sweep.ts:107`, `src/jobs/cleanup-expired-tokens.ts:157`, `src/jobs/unlock-accounts.ts:165`, `src/utils/circuitBreaker.ts:318`, `src/utils/circuitBreaker.ts:331`, `src/utils/circuitBreaker.ts:367`, `src/utils/circuitBreaker.ts:384`, `src/utils/circuitBreaker.ts:449`
 
-**Vérifié dans le code** : runAll, getJobs et isJobsRunning sont toujours définis sans appelant (src/jobs/index.ts:387, 403 et 420), comme les trois fabriques de disjoncteurs, forceOpen et resetAll (src/utils/circuitBreaker.ts:318, 331, 367, 384 et 449).
+**Vérifié dans le code** : Les fonctions sans appelant sont retirées avec leurs tests ; une table porte chaque tâche et son arrêt. `jobs/index.ts` 440 -> 313 lignes, mêmes 26 tâches aux mêmes intervalles. Un balayage bloqué 15 minutes lançait quatre passes, il en lance une.
 
 ### Preuve
 

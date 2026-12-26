@@ -414,12 +414,16 @@
         {
           "catalog": "app",
           "iosKey": "kernel.unlock.beforeDestroy",
-          "status": "adopted"
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
         },
         {
           "catalog": "app",
           "iosKey": "kernel.unlock.beforePause",
-          "status": "adopted"
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
         },
         {
           "catalog": "app",

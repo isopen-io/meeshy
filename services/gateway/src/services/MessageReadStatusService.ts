@@ -31,7 +31,6 @@ import { MessageMediaConsumptionService, type MediaConsumptionServed } from './M
 // plus, jamais dupliqué.
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { unsetOrNull } from '../utils/prisma-unset';
 import { computeContiguousPrefix, resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
 import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import {
@@ -43,6 +42,7 @@ import {
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
 // voir le doc-comment du module.
 import { measureUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+import { measureUnreadCountsAcross } from './unreadCountsAcross';
 import { measureUnreadCount } from './unreadCountOfParticipant';
 import {
   unreadCountsMeasured,
@@ -57,6 +57,8 @@ import {
 } from './messaging/freezeMessageStatus';
 import { cascadeReadToDelivered } from './messaging/readDeliveryCascade';
 import { arrivalFloorOf } from './messaging/arrivalFloor';
+import { buildCursorFreshnessGuard, CREATED_AT_FIELD_FOR, OBJECT_ID_RE } from './messaging/cursorFreshness';
+import { markDeliveredTogether } from './messaging/markDeliveredTogether';
 import {
   DELIVERY_FLOOR_SELECT,
   deliveryFloorOf,
@@ -82,81 +84,6 @@ const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
  * en retard : le curseur rattrapera au passage suivant.
  */
 const EXACT_CURSOR_SCAN_LIMIT = 500;
-
-
-
-// A MongoDB ObjectId hex string is chronologically sortable only to the SECOND
-// (leading 4 bytes = creation timestamp); its next 5 bytes are per-process
-// random. Two messages created in the same second on DIFFERENT gateway
-// processes therefore sort by string in an order unrelated to real recency, so
-// the cursor-advance freshness guard orders by the message's `createdAt`
-// (millisecond precision) instead — see `buildCursorFreshnessGuard`. Only
-// applied when the candidate id looks like a real ObjectId — non-conforming ids
-// (tests, legacy data) skip the guard so behavior is unchanged for callers that
-// don't use ObjectIds (matches the field's pre-atomic-guard behavior).
-const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
-
-type CursorIdField = "lastDeliveredMessageId" | "lastReadMessageId";
-type CursorCreatedAtField =
-  | "lastDeliveredMessageCreatedAt"
-  | "lastReadMessageCreatedAt";
-
-const CREATED_AT_FIELD_FOR: Record<CursorIdField, CursorCreatedAtField> = {
-  lastDeliveredMessageId: "lastDeliveredMessageCreatedAt",
-  lastReadMessageId: "lastReadMessageCreatedAt",
-};
-
-/**
- * Builds the `OR` half of the cursor-advance `updateMany` WHERE — the atomic
- * freshness guard that decides whether an incoming receipt is newer than what
- * the cursor already records. Ordering is by the message's `createdAt`, NOT its
- * ObjectId hex order (which is only second-accurate and diverges across gateway
- * processes; see `OBJECT_ID_RE`).
- *
- * « Rien d'enregistré » s'écrit `unsetOrNull`, jamais `{ champ: null }`.
- * `_advanceCursor` CRÉE la ligne de curseur avec les seules colonnes de la
- * moitié qu'il avance : un curseur né d'un accusé de REMISE n'a aucune clé
- * `lastReadMessageId` ni `lastReadMessageCreatedAt`, et sur MongoDB une égalité
- * à `null` n'apparie pas une colonne ABSENTE (`utils/prisma-unset.ts`). Les
- * trois branches manquaient alors toutes les trois — la troisième aussi, un
- * `lt` n'appariant jamais une absence — et l'avance de lecture était rejetée
- * comme PÉRIMÉE sur un curseur qui n'avait jamais rien lu : `lastReadMessageId`
- * restait vide et le badge ne retombait pas (#7345, mesuré sur staging).
- *
- * Returns `null` when no guard applies (the caller then matches on
- * participant+conversation alone):
- *   - non-ObjectId ids (tests / legacy data), preserving the historical
- *     pre-guard behavior;
- *   - an ObjectId whose message could not be resolved to a `createdAt`, which
- *     falls back to the historical ObjectId-order guard rather than dropping it.
- */
-export function buildCursorFreshnessGuard(params: {
-  idField: CursorIdField;
-  createdAtField: CursorCreatedAtField;
-  messageId: string;
-  messageCreatedAt: Date | null;
-}): { OR: Array<Record<string, unknown>> } | null {
-  const { idField, createdAtField, messageId, messageCreatedAt } = params;
-  if (!OBJECT_ID_RE.test(messageId)) return null;
-
-  if (!messageCreatedAt) {
-    return { OR: [unsetOrNull(idField), { [idField]: { lt: messageId } }] };
-  }
-
-  return {
-    OR: [
-      // Brand-new cursor: nothing recorded yet.
-      { AND: [unsetOrNull(createdAtField), unsetOrNull(idField)] },
-      // Legacy cursor written before createdAt was tracked: fall back to the
-      // ObjectId order it was recorded under, until this advance upgrades it.
-      { AND: [unsetOrNull(createdAtField), { [idField]: { lt: messageId } }] },
-      // The recorded message is strictly older (correct to the millisecond). A
-      // same-instant sibling from another process is left for the next later
-      // receipt to carry — a transient stall, never a rollback.
-      { [createdAtField]: { lt: messageCreatedAt } },
-    ],
-  };
-}
 
 /**
  * Ce qu'un appelant de `markMessagesAsReceived` peut SAVOIR en plus du curseur
@@ -354,15 +281,12 @@ export class MessageReadStatusService {
   /**
    * Calcule le unreadCount pour plusieurs conversations d'un utilisateur.
    *
-   * Orchestrateur symétrique de `getUnreadCountsForParticipants` autour du MÊME calcul
-   * partagé (`computeUnreadCounts` — #7199) : ici l'axe batché est la CONVERSATION (un
-   * utilisateur, N conversations) plutôt que le PARTICIPANT (une conversation, N
-   * participants). Curseurs et masquage personnel restent chargés PAR CONVERSATION —
-   * ce que `loadPersonalHistoryHidingByConversation` sait déjà faire en 2 requêtes
-   * batchées, contrat inchangé — puis chaque conversation appelle le calcul séparément
-   * (en parallèle, `Promise.all`) : `computeUnreadCounts` porte sur UNE conversation à
-   * la fois, sa borne `message.findMany` ne se partage pas entre conversations
-   * différentes.
+   * Orchestrateur symétrique de `getUnreadCountsForParticipants` : ici l'axe batché est
+   * la CONVERSATION (un utilisateur, N conversations) plutôt que le PARTICIPANT (une
+   * conversation, N participants). Curseurs et masquage personnel sont chargés en
+   * requêtes batchées, puis `measureUnreadCountsAcross` compte par lot dans la base —
+   * et rend au calcul unitaire (`measureUnreadCounts`, #7199) ce qu'une borne ne dit
+   * pas : messages masqués un à un, plancher absent, avis de capture.
    *
    * Le masquage personnel est chargé PAR CONVERSATION : une coupure d'historique
    * appartient à un couple (utilisateur, conversation), jamais à l'utilisateur seul.
@@ -465,47 +389,31 @@ export class MessageReadStatusService {
         cursors.map((c) => [c.participantId, readFloorOf(c)])
       );
 
-      // 3. Un participant par conversation dans ce chemin (résolution ci-dessus,
-      // OR id/userId) — grouper reste correct si jamais deux lignes visaient la
-      // même conversation (la dernière conversation calculée gagne, comme l'ancien
-      // `unreadCounts.set` appelé en boucle).
-      const byConversation = new Map<string, typeof participants>();
-      for (const p of participants) {
-        const bucket = byConversation.get(p.conversationId);
-        if (bucket) bucket.push(p);
-        else byConversation.set(p.conversationId, [p]);
-      }
+      // 3. Une ligne par conversation : si jamais deux participations visaient la
+      // même, la dernière gagne.
+      const byConversation = new Map(participants.map((p) => [p.conversationId, p] as const));
 
-      // 4. Une conversation = un appel au calcul partagé, tous en parallèle.
-      //
-      // Le verdict est CONJONCTIF : une seule conversation non prouvée rend
-      // l'instantané entier non prouvé. C'est volontairement grossier — le
-      // grain fin serait un verdict par conversation, et aucun des quatre
-      // émetteurs n'en a besoin pour se taire (#20825). Affiner reste possible
-      // sans toucher aux appelants : `complete` est un champ, pas une position.
+      // 4. Le compte se fait par LOT dans la base (#26453) : une lecture par
+      // conversation en lançait cent vingt pour un seul badge.
       //
       // Le verdict est PAR CONVERSATION, pas global (#20825, audit
       // adversarial) : cette lecture sert l'instantané de reconnexion, qui
       // porte TOUTES les conversations du lecteur sans borne — 118 mesurées en
-      // production. Un verdict global aurait tu les 117 prouvées pour une
-      // tombée, au moment exact (déploiement, élection de réplica) où le taux
-      // d'échec monte ET où tout le monde se reconnecte.
-      const verdicts = await Promise.all(
-        Array.from(byConversation.entries()).map(async ([conversationId, group]) => {
-          const floors = group.map((p) =>
-            unreadFloorFor(
-              p,
-              cursorMap.get(p.id) ?? null,
-              hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
-            )
-          );
-          const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
-          for (const p of group) {
-            unreadCounts.set(conversationId, measured.counts.get(p.id) ?? 0);
-          }
-          return { conversationId, complete: measured.complete };
-        })
+      // production. Un verdict global aurait tu les prouvées pour celles qui ne
+      // le sont pas, au moment exact (déploiement, élection de réplica) où le
+      // taux d'échec monte ET où tout le monde se reconnecte.
+      const verdicts = await measureUnreadCountsAcross(
+        this.prisma,
+        [...byConversation.values()].map((p) => ({
+          conversationId: p.conversationId,
+          floor: unreadFloorFor(
+            p,
+            cursorMap.get(p.id) ?? null,
+            hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
+          ),
+        }))
       );
+      for (const { conversationId, count } of verdicts) unreadCounts.set(conversationId, count);
 
       // Une conversation DEMANDÉE dont aucune ligne de participation n'a été
       // résolue n'a contribué AUCUN verdict : la carte porte le zéro que le
@@ -938,6 +846,22 @@ export class MessageReadStatusService {
       );
       throw error;
     }
+  }
+
+  /**
+   * La remise d'UN message à plusieurs lecteurs connectés, gravée ensemble (#26466). Rend ceux qui sont gravés ; les
+   * autres restent à `markMessagesAsReceived`, dont l'anti-répétition reconnaît ceux d'ici.
+   */
+  async markReceivedTogether(
+    delivery: { readonly conversationId: string; readonly messageId: string; readonly participantIds: readonly string[] }
+  ): Promise<ReadonlySet<string>> {
+    const { conversationId, messageId: latestMessageId } = delivery;
+    const delivered = await markDeliveredTogether(this.prisma, delivery);
+    const now = Date.now();
+    delivered.forEach((participantId) =>
+      MessageReadStatusService.recentActionCache.set(receivedDedupKey({ participantId, conversationId, latestMessageId }), now));
+    if (MessageReadStatusService.recentActionCache.size > 100) MessageReadStatusService.cleanupDedupCache();
+    return delivered;
   }
 
   /**
@@ -1616,9 +1540,8 @@ export class MessageReadStatusService {
    * Rend AUSSI les deux dates de seuil `deliveredToAllAt` / `readByAllAt` —
    * l'instant où le DERNIER destinataire a été servi, `null` tant qu'il en
    * manque un. Les colonnes homonymes de la ligne `Message` n'ont aucun
-   * écrivain (`updateMessageComputedStatus` est un no-op assumé depuis le
-   * passage aux curseurs) : les routes qui les lisaient servaient donc `null`
-   * en permanence, y compris quand toute la conversation avait lu. Les dates se
+   * écrivain depuis le passage aux curseurs : les routes qui les lisaient
+   * servaient donc `null` en permanence, y compris quand toute la conversation avait lu. Les dates se
    * dérivent ici de la MÊME union curseur/reçu figé que les compteurs, et
    * respectent donc le même retrait des opt-out `showReadReceipts`.
    */
@@ -1746,9 +1669,9 @@ export class MessageReadStatusService {
       const cursorByParticipant = new Map(cursors.map(c => [c.participantId, c]));
 
       // UNION des participants ayant un curseur ET de ceux ayant un reçu figé
-      // survivant (cf. getMessageReadStatus) : un curseur supprimé par
-      // `cleanupObsoleteCursors` ne doit pas effacer un reçu de livraison/lecture
-      // figé. Les rows participant sont résolues sur l'union — pas seulement sur
+      // survivant (cf. getMessageReadStatus) : un curseur absent ne doit pas
+      // effacer un reçu de livraison/lecture figé.
+      // Les rows participant sont résolues sur l'union — pas seulement sur
       // les ids de curseurs — sinon l'info d'affichage (displayName/avatar) du
       // participant figé-seul manquerait. L'expéditeur est exclu DES DEUX
       // sources (curseurs filtrés ci-dessus, entrées figées filtrées ici) :
@@ -2235,61 +2158,6 @@ export class MessageReadStatusService {
     } catch (error) {
       logger.error('[MessageReadStatus] Error computing summary:', error);
       return { totalMembers: 0, deliveredCount: 0, readCount: 0 };
-    }
-  }
-
-  // No-op method replacing legacy implementation
-  async updateMessageComputedStatus(_messageId: string): Promise<void> {
-    // Legacy: Computed fields are no longer stored on Message to improve write performance.
-    // Read statuses are computed dynamically via cursors.
-    return;
-  }
-
-  async cleanupObsoleteCursors(conversationId: string): Promise<number> {
-    try {
-      const cursors = await this.prisma.conversationReadCursor.findMany({
-        where: { conversationId },
-        select: { id: true, lastReadMessageId: true },
-      });
-
-      if (cursors.length === 0) {
-        return 0;
-      }
-
-      const messageIds = cursors
-        .map((c) => c.lastReadMessageId)
-        .filter((id): id is string => id !== null);
-
-      const existingMessages = await this.prisma.message.findMany({
-        where: {
-          id: { in: messageIds },
-          deletedAt: null,
-        },
-        select: { id: true },
-      });
-
-      const existingMessageIds = new Set(existingMessages.map((m) => m.id));
-
-      const obsoleteCursorIds = cursors
-        .filter(
-          (c) =>
-            c.lastReadMessageId && !existingMessageIds.has(c.lastReadMessageId)
-        )
-        .map((c) => c.id);
-
-      if (obsoleteCursorIds.length > 0) {
-        await this.prisma.conversationReadCursor.deleteMany({
-          where: { id: { in: obsoleteCursorIds } },
-        });
-      }
-
-      logger.info(
-        `✅ [MessageReadStatus] Cleaned up ${obsoleteCursorIds.length} obsolete cursors in conversation ${conversationId}`
-      );
-      return obsoleteCursorIds.length;
-    } catch (error) {
-      logger.error("[MessageReadStatus] Error cleaning up cursors", error);
-      throw error;
     }
   }
 }

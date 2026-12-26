@@ -609,10 +609,8 @@ describe('MessageHandler', () => {
     });
 
     it('returns USER_BLOCKED error for blocked DM', async () => {
-      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({
-        type: 'direct',
-        participants: [{ userId: 'other-user-id' }],
-      });
+      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({ type: 'direct' });
+      (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([{ userId: 'other-user-id' }]);
       mockCacheGet.mockResolvedValue(null);
       mockIsBlockedBetween.mockResolvedValue(true);
 
@@ -874,10 +872,8 @@ describe('MessageHandler', () => {
     });
 
     it('returns USER_BLOCKED error for blocked DM', async () => {
-      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({
-        type: 'direct',
-        participants: [{ userId: 'other-user-id' }],
-      });
+      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({ type: 'direct' });
+      (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([{ userId: 'other-user-id' }]);
       mockCacheGet.mockResolvedValue(null);
       mockIsBlockedBetween.mockResolvedValue(true);
 
@@ -1293,10 +1289,8 @@ describe('MessageHandler', () => {
     });
 
     it('uses cached block status when available', async () => {
-      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({
-        type: 'dm',
-        participants: [{ userId: 'other-user' }],
-      });
+      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({ type: 'dm' });
+      (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([{ userId: 'other-user' }]);
       mockCacheGet.mockResolvedValue('0'); // not blocked, from cache
 
       (deps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
@@ -1310,10 +1304,8 @@ describe('MessageHandler', () => {
     });
 
     it('caches block result after checking', async () => {
-      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({
-        type: 'dm',
-        participants: [{ userId: 'other-user' }],
-      });
+      (deps.prisma.conversation.findUnique as jest.Mock<any>).mockResolvedValue({ type: 'dm' });
+      (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([{ userId: 'other-user' }]);
       mockCacheGet.mockResolvedValue(null);
       mockIsBlockedBetween.mockResolvedValue(false);
       (deps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({

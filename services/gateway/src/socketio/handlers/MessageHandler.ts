@@ -16,7 +16,7 @@
 //     par `SocketIOMessage`. C'est le défaut de production que ce flip a nommé,
 //     réparé par `socketio/messageEditedPayload.ts` et retenu par son cliquet.
 //
-//  2. `message:new` — `_buildMessagePayload` rendait `unknown`, que six
+//  2. `message:new` — la charge était rendue en `unknown`, que six
 //     enrichissements MUTAIENT ensuite via `as Record<string, unknown>`. Un tel
 //     sac de clés ne satisfait AUCUN champ requis : c'est lui qui rendait le
 //     fichier entier intypable, `message:edited` compris. Les enrichissements
@@ -36,16 +36,14 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isDirectMessageBlocked } from '../../utils/direct-message-block';
 import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
 import { MessagingService } from '../../services/MessagingService';
-import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
-import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
 import { carriesNonTextBody } from '../../services/messaging/nonTextBody';
 import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { StatusService } from '../../services/StatusService';
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { MessageTranslationService } from '../../services/message-translation/MessageTranslationService';
-import { attachmentForwardPreviewSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
 import { readershipAudienceRooms } from '../readershipAudienceRooms';
-import { serializeAttachmentForSocket, serializeMessageAttachmentsForSocket } from '../serializeAttachmentForSocket';
+import { serializeAttachmentForSocket } from '../serializeAttachmentForSocket';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
 import { emitMessageDeletedToAudience } from '../emitMessageDeletedToAudience';
@@ -94,11 +92,11 @@ import type {
   MessageSendWithAttachmentsData,
 } from '@meeshy/shared/types/socketio-events';
 import type { Message } from '@meeshy/shared/types/index';
-import { buildMessageNewPayload } from '../messageNewPayload';
+import { buildNewMessagePayload } from '../newMessage/buildNewMessagePayload';
 import { buildMessageEditedCore } from '../messageEditedPayload';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
+import { resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
 import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
 import type { LinkReconciler } from '../../services/messaging/messageLinks';
@@ -940,7 +938,7 @@ export class MessageHandler {
       // le paramètre `unknown` érode vers `any` et rendrait un
       // `attachmentMediaSelect` nu invisible (TS2345). Le cliquet de type
       // est ici la seule garde — ce chemin ne passe par aucune source qui le
-      // pose en amont, contrairement à `_buildMessagePayload` (#7070).
+      // pose en amont, contrairement à `buildNewMessagePayload` (#7070).
       const attachments = message.attachments.map((att) => serializeAttachmentForSocket(att));
       // Plan signé par destinataire, plancher d'historique, et enrobage
       // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
@@ -1277,97 +1275,10 @@ export class MessageHandler {
       // Fast path when message.translations is already on the object; DB fallback otherwise.
       const messageTranslations = await this._getMessageTranslations(message).catch(() => []);
 
-      const basePayload = this._buildMessagePayload(
-        message,
-        normalizedId,
-        messageTranslations
-      );
-
-      // Enrichir avec les détails du forward si applicable. Best-effort : un
-      // échec de ce lookup (DB transient) ne doit JAMAIS avorter le broadcast —
-      // sinon un message déjà persisté ET ACKé « envoyé » ne serait délivré à
-      // personne (ni emit live, ni offline queue), sans retry. Parité avec
-      // `_getMessageTranslations().catch(() => [])` ci-dessus.
-      const forwardParts = await (async () => {
-        if (!message.forwardedFromId) return {};
-        const [originalMsg, originalConv] = await Promise.all([
-          this.prisma.message.findUnique({
-            where: { id: message.forwardedFromId },
-            select: {
-              id: true, content: true, senderId: true, messageType: true, createdAt: true,
-              // Lot 2 : message transféré (objet imbriqué) — sans `metadata`,
-              // un message géolocalisé transféré n'affiche jamais sa
-              // position sur le chemin socket (parité avec le chemin REST).
-              metadata: true,
-              sender: { select: { id: true, userId: true, displayName: true, avatar: true, type: true } },
-              attachments: { select: attachmentForwardPreviewSelect, orderBy: MESSAGE_ATTACHMENT_ORDER, take: 1 }
-            }
-          }),
-          message.forwardedFromConversationId
-            ? this.prisma.conversation.findUnique({
-                where: { id: message.forwardedFromConversationId },
-                select: { id: true, title: true, identifier: true, type: true, avatar: true }
-              })
-            : Promise.resolve(null)
-        ]).catch(() => [null, null] as const);
-        return {
-          ...(originalMsg
-            ? { forwardedFrom: hoistLocationOnto(originalMsg as unknown as Record<string, unknown>) }
-            : {}),
-          ...(originalConv ? { forwardedFromConversation: originalConv } : {}),
-        };
-      })();
-
-      // Réponse à un post (status/story/reel/post) : servir le SNAPSHOT figé
-      // (rangé dans `metadata.postReplyTo` à la création) pour que le
-      // destinataire voie la citation immédiatement et qu'elle survive à
-      // l'expiration du post, pas à son retrait (#7950). Hissé en `postReplyTo`
-      // top-level. Même loi que la liste : `serveNewMessagePostReply`.
-      const postReplyParts = await serveNewMessagePostReply(this.prisma, message);
-
-      const mentionParts = await (async () => {
-        if (!message.content) return {};
-        // Best-effort : une résolution de mention en échec ne doit pas avorter
-        // le broadcast (cf. `_resolveMentionUserIds` plus bas, même contrat).
-        const mentionedUsers = await resolveMentionedUsers(this.prisma, [message.content], { validated: message.validatedMentions ?? [] }).catch(() => []);
-        return mentionedUsers.length > 0 ? { mentionedUsers } : {};
-      })();
-
-      // Tracking des URLs brutes : hisser `metadata.trackingLinks` ([{url, token}])
-      // en top-level (miroir de `postReplyTo`) — `_buildMessagePayload` n'embarque
-      // pas `metadata`. Le destinataire rend le lien (texte + façade vidéo) vers
-      // `/l/<token>` (capture + redirection) en gardant l'URL/aperçu.
-      const trackingParts = ((): { trackingLinks?: unknown[] } => {
-        const rawMetadata = message.metadata;
-        if (!rawMetadata || typeof rawMetadata !== 'object') return {};
-        const tl = (rawMetadata as Record<string, unknown>).trackingLinks;
-        return Array.isArray(tl) && tl.length > 0 ? { trackingLinks: tl } : {};
-      })();
-
-      // Lieu partagé : hisser `metadata.location` en top-level `location` —
-      // même miroir que `postReplyTo`/`trackingLinks` ci-dessus.
-      // `_buildMessagePayload` n'embarque pas `metadata`, donc sans ce hoist
-      // le destinataire ne voit la position qu'après rechargement (relecture
-      // REST, qui hisse aussi `location` — cf. routes/conversations/messages.ts).
-      const place = sharedPlaceFromMetadata(message.metadata);
-      const locationParts = place ? { location: place } : {};
-
-      // Composition IMMUABLE des enrichissements, là où six blocs mutaient le
-      // payload à travers un cast `Record<string, unknown>`. Ce cast était le
-      // seam qui annulait le contrat : une fois le payload dégradé en sac de
-      // clés, `io.emit(MESSAGE_NEW, …)` n'avait plus rien à vérifier — c'est
-      // pour cela que ce handler restait, seul, rendu au `Socket` NU de
-      // socket.io (suivi du cycle 100). Le composer par étalement préserve le
-      // type INFÉRÉ de `buildMessageNewPayload`, donc l'émission redevient
-      // vérifiée contre `ServerToClientEvents`.
-      const messagePayload = {
-        ...basePayload,
-        ...forwardParts,
-        ...postReplyParts,
-        ...mentionParts,
-        ...trackingParts,
-        ...locationParts,
-      };
+      const messagePayload = await buildNewMessagePayload(this.prisma, message, {
+        conversationId: normalizedId,
+        translations: messageTranslations,
+      });
 
       // Site UNIQUE, partagé avec le chemin REST/ZMQ : `participant-superset.ts`
       // (le `select`, la sémantique `undefined` ≠ `[]`, et pourquoi). Lue AVANT
@@ -1888,65 +1799,6 @@ export class MessageHandler {
       messageId,
       Object.fromEntries(usableEntries) as Record<string, MessageTranslationJSON>
     );
-  }
-
-  /**
-   * Construit le payload `message:new` du transport socket.
-   *
-   * Les champs DÉRIVÉS DE LA LIGNE MESSAGE viennent de `buildMessageNewPayload`
-   * — la source unique partagée avec le transport REST/ZMQ
-   * (`MeeshySocketIOManager._broadcastNewMessage`). Ce handler en portait une
-   * copie manuscrite, et les deux ont divergé sur SIX familles de champs
-   * (l'enveloppe E2EE, le plafond de vue-unique, la provenance d'un transfert,
-   * la réponse à un post, `messageSource`/`updatedAt`, le pseudo d'un
-   * expéditeur sans compte) — cf. l'en-tête de `messageNewPayload.ts`.
-   *
-   * Ne restent ici que les deux projections dont la forme est DÉLIBÉRÉMENT
-   * propre à ce transport :
-   *
-   * - `attachments` : normalisés par `serializeAttachmentForSocket`, qui
-   *   garantit que `transcription` et `translations` voyagent quelle que soit
-   *   la requête amont ;
-   * - `replyTo` : passthrough BRUT (sender imbriqué, non aplati), là où le
-   *   chemin REST reconstruit et aplatit le sien. Les fusionner changerait la
-   *   forme consommée par un client sans certitude sur lequel des deux en
-   *   dépend — d'où la note, ici comme là-bas, plutôt que la fusion.
-   *
-   * `postReplyTo` (snapshot figé) et `forwardedFrom` sont ajoutés par
-   * `broadcastNewMessage` après ce build, comme les autres enrichissements qui
-   * demandent une lecture en base.
-   */
-  /**
-   * Type de retour INFÉRÉ, jamais annoté — même raison que
-   * `buildMessageNewPayload` et `buildSenderPayload` dans `messageNewPayload.ts`.
-   * Il a porté `: unknown` pendant toute la vie de ce handler, et c'était LA
-   * source du fait que le contrat ne contraignait pas le producteur WebSocket de
-   * `message:new` : annoter large rend au compilateur un payload sans forme, et
-   * l'émission cesse d'être vérifiée.
-   */
-  private _buildMessagePayload(
-    message: Message,
-    conversationId: string,
-    translations: unknown[]
-  ) {
-    return buildMessageNewPayload(message, {
-      conversationId,
-      translations,
-      // #7070 — le site UNIQUE des DEUX producteurs de `message:new`. Ce
-      // handler portait ici sa propre boucle privée (`_serializeAttachmentsField`),
-      // jumelle exacte du helper partagé : c'est cette duplication qui a laissé
-      // le producteur REST/ZMQ servir la ligne BRUTE pendant que celui-ci
-      // servait la forme curatée. Un champ ajouté au helper atteint désormais
-      // les deux transports sans qu'aucun site n'ait à s'en souvenir.
-      attachments: serializeMessageAttachmentsForSocket(message.attachments),
-      // Lot 2 : `MessageProcessor.saveMessage` récupère déjà `metadata` du
-      // message CITÉ (include, pas select restrictif), donc la donnée brute
-      // voyageait déjà — mais sans ce hoist elle restait invisible sous
-      // `replyTo.metadata.location` au lieu de `replyTo.location`.
-      replyTo: message.replyTo
-        ? hoistLocationOnto(message.replyTo as unknown as Record<string, unknown>)
-        : message.replyTo,
-    });
   }
 
   /**

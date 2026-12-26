@@ -261,11 +261,13 @@ Le changement ouvre une lecture prévue par l'en-tête du fichier (« ou d'un co
 
 ## social-complet-9 · La Gloire d'un succès est perdue pour toujours si la base échoue une seule fois au moment de la créditer
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26477
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (b12ecaddab2) · **Issue** : #26477
 
 **Où** : `src/services/achievements/AchievementAnnounce.ts:98-116`, `src/services/achievements/AchievementAnnounce.ts:176-184`
 
-**Vérifié dans le code** : services/gateway/src/services/achievements/AchievementAnnounce.ts:104-108 : le succès est toujours gravé avant la Gloire, et l'échec du crédit reste muet (lignes 178-184).
+**Vérifié dans le code** : Le crédit passe d'abord, et le succès n'est enregistré que s'il a réussi (services/achievements/AchievementAnnounce.ts).
+
+**Ce qui reste** : Deux familles de succès (taille d'une conversation ou d'une communauté rejointe) ne se remesurent qu'au prochain geste comparable.
 
 ### Preuve
 
@@ -338,11 +340,11 @@ Un crédit qui échoue durablement retarde aussi le succès ; le journal le dit.
 
 ## social-complet-10 · Le tirage « au hasard » des suggestions d'amis ne pioche que dans les 300 mêmes comptes
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (cad7d7e699a) · **Issue** : #26473
 
 **Où** : `src/services/friendSuggestions/FriendSuggestionService.ts:370-395`, `src/services/friendSuggestions/FriendSuggestionService.ts:260`
 
-**Vérifié dans le code** : services/gateway/src/services/friendSuggestions/FriendSuggestionService.ts:376-383 : la lecture prend toujours les 300 premiers comptes, sans tri ni point de départ du jour.
+**Vérifié dans le code** : La fenêtre de tirage des suggestions se décale chaque jour et reboucle sur tout l'annuaire (services/friendSuggestions/dailySelection.ts).
 
 ### Preuve
 

@@ -30,6 +30,7 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
+import { settleWithConcurrency } from '@meeshy/shared/utils/concurrency';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import type { SocketUser } from './utils/socket-helpers';
 import type { MeeshyIOServer } from './typed-socket';
@@ -102,6 +103,24 @@ export function presenceKey(p: { id: string; userId: string | null }): string {
   return p.userId ?? p.id;
 }
 
+/** Les accusés unitaires d'un même message, à la fois : ils partaient tous ensemble, six requêtes chacun. */
+export const UNIT_RECEIPTS_IN_FLIGHT = 16;
+
+/** Un groupe qui tombe ne perd personne : chacun reprend par l'accusé unitaire. */
+async function receivedTogether(
+  deps: AutoDeliveryReceiptDeps,
+  conversationId: string,
+  messageId: string,
+  participantIds: readonly string[]
+): Promise<ReadonlySet<string>> {
+  try {
+    return await deps.readStatusService.markReceivedTogether({ conversationId, messageId, participantIds });
+  } catch (error) {
+    handlerLogger.warn('auto-deliver grouped receipt failed', { conversationId, messageId, error });
+    return new Set();
+  }
+}
+
 /**
  * Marque un message comme "delivered" pour chaque destinataire en ligne
  * (ayant une socket active) — sans exception, la préférence
@@ -170,16 +189,17 @@ conversationId: string
   // de ✓✓ à ✓ sur tout l'historique reçu pendant l'opt-out, jusqu'à ce que le
   // destinataire rouvre chaque conversation. Rien de tout cela n'arrive sur la
   // moitié REST du même trafic.
-  const results = await Promise.allSettled(
-    onlineRecipients.map((r) =>
-      deps.readStatusService.markMessagesAsReceived(r.id, conversationId, message.id)
-    )
-  );
+  //
+  // Ceux dont la remise est à jour se gravent ensemble ; les autres un par un, sous une borne (#26466).
+  const together = await receivedTogether(deps, conversationId, message.id, onlineRecipients.map((r) => r.id));
+  const results = await settleWithConcurrency(onlineRecipients, UNIT_RECEIPTS_IN_FLIGHT, async (r) => {
+    if (!together.has(r.id)) await deps.readStatusService.markMessagesAsReceived(r.id, conversationId, message.id);
+  });
   results.forEach((result, index) => {
-    if (result.status === 'rejected') {
+    if ('error' in result) {
       handlerLogger.warn('auto-deliver markAsReceived failed', {
         participantId: onlineRecipients[index].id,
-        error: result.reason
+        error: result.error
       });
     }
   });
@@ -189,13 +209,13 @@ conversationId: string
   // `summary` qui l'accompagne applique déjà le même retrait côté service.
   const firstAckerIndex = results.findIndex(
     (result, index) =>
-      result.status === 'fulfilled' &&
+      result.ok &&
       sharesTrace(preferences.get(presenceKey(onlineRecipients[index])), 'read')
   );
   if (firstAckerIndex === -1) {
     handlerLogger.debug('auto-deliver receipt not broadcast', {
       conversationId,
-      marked: results.filter((r) => r.status === 'fulfilled').length,
+      marked: results.filter((r) => r.ok).length,
       onlineRecipients: onlineRecipients.length
     });
     return;

@@ -1,68 +1,78 @@
 import '@/styles/message-translation.css';
 
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 
 import type { Message } from '@/lib/api/types';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
+import { translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
-import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
-import { translationMarkWords } from '@/lib/view/translation-mark-words';
+import { MessageTranslationContext, messageTranslationAction, requestsForMessage, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { translationMarkOf, translationMarkTap, type ShownTranslationAction } from '@/lib/view/translation-mark-words';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
 
 export type MessageTranslation = {
   /** `null` : l'hôte ne fait que lire. Il dit qu'un texte est traduit, sans offrir de geste. */
   readonly host: MessageTranslationHost | null;
-  readonly action: Exclude<ReturnType<typeof messageTranslationAction>, { readonly action: 'none' }>;
+  readonly action: ShownTranslationAction;
 };
 
-const runningOf = (entries: TranslationRequests['entries'], message: Message): string =>
-  Object.values(entries)
-    .filter(({ request, place }) => (place?.kind === 'message' ? place.messageId === message.id : request.target.id === message.id) && (request.state === 'pending' || request.state === 'running'))
-    .map(({ request }) => request.targetLanguage)
-    .join(' ');
+const sameEntries = (kept: readonly TranslationEntry[], next: readonly TranslationEntry[]): boolean =>
+  kept.length === next.length && kept.every((entry, index) => entry === next[index]);
+
+/**
+ * Les demandes de CETTE rangée, à l'identique tant qu'aucune ne change : le registre en garde deux cents,
+ * et une rangée ne se rend à nouveau que pour les siennes.
+ */
+function useMessageRequests(message: Message): readonly TranslationEntry[] {
+  const kept = useRef<readonly TranslationEntry[]>([]);
+  return useStore(translationRequestStore.store, (state) => {
+    const next = requestsForMessage(state.entries, message);
+    if (!sameEntries(kept.current, next)) kept.current = next;
+    return kept.current;
+  });
+}
 
 /** L'action de traduction d'une rangée, ou `null` : rien à offrir, ou contenu protégé. */
 export function useMessageTranslation(params: { readonly message: Message; readonly chosen: string | undefined; readonly languages: readonly string[]; readonly isProtected: boolean }): MessageTranslation | null {
   const { message, chosen, languages, isProtected } = params;
   const host = useContext(MessageTranslationContext);
-  const running = useStore(translationRequestStore.store, (state) => runningOf(state.entries, message));
+  const requests = useMessageRequests(message);
   return useMemo(() => {
     if (isProtected) return null;
     if (host === null) {
       const isOriginal = isSameLanguage(servedMessageLanguage({ message, chosen, languages }), message.originalLanguage);
       return isOriginal ? null : { host, action: { action: 'show-original' } };
     }
-    const requests = running === '' ? [] : running.split(' ').map((targetLanguage) => ({ targetLanguage, state: 'running' as const }));
-    const action = messageTranslationAction({ message, settings: host, chosen, requests, canRequest: host.canRequest(message) });
+    const action = messageTranslationAction({ message, settings: host, chosen, requests, canRequest: host.canRequest(message), isOnline: host.isOnline });
     return action.action === 'none' ? null : { host, action };
-  }, [host, message, chosen, languages, isProtected, running]);
+  }, [host, message, chosen, languages, isProtected, requests]);
 }
 
 /**
  * « VOIR EN FRANÇAIS » / « VOIR L'ORIGINAL » (#26314) — la marque du kit (K51)
- * sous un message. Un toucher montre l'autre version ; un appui long ouvre la
- * feuille. `members` : la suite de messages dont cette rangée porte l'action.
+ * sous un message, qui dit aussi ce qu'il advient d'une demande (#26426). Un
+ * toucher montre l'autre version, relance un échec ou ouvre la feuille d'une
+ * langue indisponible ; un appui long ouvre la feuille. `members` : la suite
+ * de messages dont cette rangée porte l'action.
  */
 export function MessageTranslationMark({ translation, message, members, onMedia = false }: { readonly translation: MessageTranslation; readonly message: Message; readonly members?: readonly string[] | undefined; readonly onMedia?: boolean }) {
   const { host, action } = translation;
-  const isShowingOriginal = action.action === 'translate';
-  const isPending = action.action === 'translate' && action.state === 'pending';
-  const words = translationMarkWords(currentInterfaceLanguage(), action);
+  const tap = translationMarkTap(action);
   return (
     <MeeshyTranslationMark
       className={`message-translation${onMedia ? ' translation-on-brand' : ''}`}
-      isShowingOriginal={isShowingOriginal}
-      words={words}
-      isPending={isPending}
+      {...translationMarkOf(currentInterfaceLanguage(), action)}
       {...(host === null
         ? {}
         : {
-            onToggle: () => host.show(message, action.action === 'translate' ? action.language : message.originalLanguage, members),
+            onToggle: () => {
+              if (tap.does === 'explore') return host.explore(message.id);
+              if (tap.does === 'show') host.show(message, tap.language ?? message.originalLanguage, members);
+            },
             onExplore: () => host.explore(message.id),
           })}
     />

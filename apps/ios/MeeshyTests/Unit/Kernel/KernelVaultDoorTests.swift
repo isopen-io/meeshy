@@ -446,6 +446,16 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertLessThan(side, KernelVaultDoorLayout.largest)
     }
 
+    /// Un code alphanumérique n'a pas de touches (#26080) : au-dessus du clavier, le coffre prend la place qu'elles auraient eue.
+    func test_side_anAlphanumericCode_leavesTheVaultTheRoomOfTheKeys() throws {
+        let overTheKeyboard = CGSize(width: 402, height: 440)
+        XCTAssertNil(KernelVaultDoorLayout.side(in: overTheKeyboard, isAccessibilitySize: false))
+        let side = try XCTUnwrap(KernelVaultDoorLayout.side(in: overTheKeyboard, isAccessibilitySize: false, kind: .alphanumeric))
+        XCTAssertGreaterThanOrEqual(side, KernelVaultDoorLayout.smallest)
+        XCTAssertNil(KernelVaultDoorLayout.side(in: overTheKeyboard, isAccessibilitySize: true, kind: .alphanumeric))
+        XCTAssertNil(KernelVaultDoorLayout.side(in: CGSize(width: 375, height: 300), isAccessibilitySize: false, kind: .alphanumeric), "le champ passe d'abord")
+    }
+
     /// À aucun moment de sa course la porte ne sort de l'air gardé au-dessus du coffre (projection de son angle arrondi).
     func test_margin_holdsTheDoorAllTheWay() {
         let side = KernelVaultDoorLayout.largest

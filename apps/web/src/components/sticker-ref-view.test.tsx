@@ -32,12 +32,15 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-afterEach(async () => {
+/** Un arbre laissé monté reste abonné à la session et rougit les fichiers suivants : on démonte avant chaque montage aussi. */
+const unmount = async () => {
   await act(async () => root?.unmount());
   container?.remove();
   root = null;
   container = null;
-});
+};
+
+afterEach(unmount);
 
 const vectors = JSON.parse(
   readFileSync(new URL('../../../../packages/shared/fixtures/sticker-pack-revision/sticker-pack-revision.vectors.json', import.meta.url), 'utf8'),
@@ -72,6 +75,7 @@ const noGrants: UserStickerGrants = { peek: () => undefined, load: async () => n
 const FALLBACK = <span data-test-fallback>🌙</span>;
 
 async function mount(reference: Exclude<StickerRef, { readonly kind: 'emoji' }>, options: { readonly store?: StickerRevisionStore; readonly grants?: UserStickerGrants; readonly prism?: readonly string[] } = {}) {
+  await unmount();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -113,6 +117,17 @@ describe('un sticker de pack s’affiche par sa référence (#23218)', () => {
     expect(zones?.textContent).toContain('عائشة');
     expect(zones?.textContent).toContain('12/12');
     expect(zones?.textContent).not.toContain('INTRUS');
+  });
+
+  test('le lecteur d’écran entend le TITRE dans la langue du lecteur, pas l’emoji (#26534)', async () => {
+    const named = async (key: string, prism: readonly string[], slots?: Readonly<Record<string, string>>) => {
+      const host = await mount({ kind: 'pack', pack: 'chats-mignons', rev: 3, key, alt: '🌙', ...(slots === undefined ? {} : { slots }) }, { prism });
+      return host.querySelector('[data-sticker-ref="pack"]')?.getAttribute('aria-label');
+    };
+    expect(await named('bonne-nuit', ['fr'])).toBe('Sticker Bonne nuit');
+    expect(await named('bonne-nuit', ['de', 'en'])).toBe('Sticker Good night');
+    expect(await named('ronron', ['de'])).toBe('Sticker Ronron');
+    expect(await named('carte', ['fr'], { prenom: 'عائشة' })).toBe('Sticker Carte, عائشة, 12/12');
   });
 
   test('manifeste injoignable ou item inconnu : le repli, sans indicateur d’attente', async () => {

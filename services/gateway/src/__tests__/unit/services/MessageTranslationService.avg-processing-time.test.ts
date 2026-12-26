@@ -36,6 +36,7 @@ jest.mock('@meeshy/shared/types/attachment-audio', () => ({
 }));
 
 import { MessageTranslationService } from '../../../services/message-translation/MessageTranslationService';
+import { messageFound } from '../../helpers/messageTranslationWrites';
 
 const MSG_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439022';
@@ -65,11 +66,8 @@ function buildStatefulPrisma(initialTranslations: Translations) {
       message: {
         findFirst: mockFn(async () => ({ ...row })),
         findUnique: mockFn(async () => ({ ...row })),
-        update: mockFn(async ({ data }: any) => {
-          Object.assign(row, data);
-          return { ...row };
-        })
       },
+      $runCommandRaw: mockFn(async () => messageFound(row.senderId)),
       conversation: {
         findUnique: mockFn(async () => ({ autoTranslateEnabled: true }))
       },

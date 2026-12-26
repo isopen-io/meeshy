@@ -1,7 +1,7 @@
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { Server } from '@tus/server';
 import { FileStore } from '@tus/file-store';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { promises as fs } from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
@@ -60,6 +60,7 @@ import {
 import { declaredProvenanceFields } from '../../services/attachments/declaredProvenance.js';
 import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
 import { endToEndUploadRefusal, isEndToEndUploadContext, storeEndToEndBlob } from '../../services/attachments/endToEndBlobUpload';
+import { withDeposit } from '../../services/attachments/unrecordedDeposit';
 
 const logger = enhancedLogger.child({ module: 'TusHandler' });
 
@@ -490,7 +491,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
         },
       };
     },
-    async onUploadFinish(_req, upload) {
+    onUploadFinish: (_req, upload) => withDeposit(async (deposit) => {
       // #10789 — le blob chiffré de bout en bout est rangé tel quel, AVANT tout
       // traitement de média : aucun reniflage, EXIF, extraction ni rendu.
       if (isEndToEndUploadContext(upload.metadata?.uploadcontext)) {
@@ -525,6 +526,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
         ? upload.storage.path
         : path.join(TUS_TEMP_PATH, upload.id);
 
+      deposit.placed(destPath);
       try {
         await fs.rename(sourcePath, destPath);
       } catch {
@@ -676,7 +678,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
         }
         ({ rendered } = await renderMedia());
         metadata = rendered.metadata;
-        const postMedia = await prisma.postMedia.create({
+        const postMedia = await deposit.record(prisma.postMedia, rendered.storedPath, () => prisma.postMedia.create({
           data: {
             postId: null,
             uploaderId,
@@ -691,7 +693,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             codec: metadata.codec || null,
             videoCodec: metadata.videoCodec || null,
           },
-        });
+        }));
         recordId = postMedia.id;
         if ('alt' in description) triggerMediaAltTranslations([{ id: postMedia.id, text: description.alt }]);
         await scheduleDeferred('postMedia', postMedia.id);
@@ -760,7 +762,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           declaredVoicemailCallId: upload.metadata?.voicemailcallid,
           attachmentType,
         });
-        const attachment = await prisma.messageAttachment.create({
+        const attachment = await deposit.record(prisma.messageAttachment, rendered.storedPath, () => prisma.messageAttachment.create({
           data: {
             // #19801 — LA CLÉ D'ATTENTE SE POSE, elle ne se déduit pas. Prisma
             // n'écrit pas un champ optionnel qu'on ne lui donne pas : sans cette
@@ -817,7 +819,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             ...lensAttribution,
             ...(clientTranscription ? { metadata: { transcription: clientTranscription } } : {}),
           },
-        });
+        }));
         recordId = attachment.id;
         // #21184 — tracé, jamais refusé ; les en-têtes sont ceux de la requête qui finalise.
         traceCaptureOverLimit({ mimeType: rendered.storedMimeType, ...provenance, duration: metadata.duration }, captureClientFacts(_req.headers));
@@ -872,7 +874,7 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           },
         }),
       };
-    },
+    }),
   });
 
   fastify.addContentTypeParser(
@@ -906,20 +908,30 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
   // les retirer sur une SUPPOSITION, exactement le raisonnement que ce lot
   // corrige. Suivi séparé.
 
+  // #26476 — un rejet hors de la gestion d'erreur de `@tus/server` (magasin
+  // illisible) laissait la réponse ouverte et la promesse sans relais.
+  const serveTus = (req: FastifyRequest, reply: FastifyReply): void => {
+    Promise.resolve(tusServer.handle(req.raw, reply.raw)).catch((error: unknown) => {
+      logger.error('[TUS] Request failed outside the TUS server', error);
+      if (reply.raw.headersSent) {
+        reply.raw.destroy();
+        return;
+      }
+      reply.raw.statusCode = 500;
+      reply.raw.end();
+    });
+  };
+
   fastify.route({
     method: [...TUS_COLLECTION_METHODS],
     url: uploadsPath,
-    handler: (req, reply) => {
-      tusServer.handle(req.raw, reply.raw);
-    },
+    handler: serveTus,
   });
 
   fastify.route({
     method: [...TUS_UPLOAD_METHODS],
     url: `${uploadsPath}/*`,
-    handler: (req, reply) => {
-      tusServer.handle(req.raw, reply.raw);
-    },
+    handler: serveTus,
   });
 
   logger.info(`[TUS] Resumable upload routes registered at ${uploadsPath}/*`);

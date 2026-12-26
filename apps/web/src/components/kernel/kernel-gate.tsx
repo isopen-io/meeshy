@@ -18,7 +18,7 @@ import { KernelVaultDoor } from './kernel-vault-door';
 const remainingText = (text: KernelText, info: KernelLockInfo): string | null => {
   const remaining = remainingOf(info);
   if (remaining === null) return null;
-  return remaining.kind === 'destroy' ? text.say('kernel.unlock.beforeDestroy', remaining.attempts) : text.say('kernel.unlock.beforePause', remaining.attempts, pauseLength(remaining.pauseMs, text.language));
+  return remaining.kind === 'destroy' ? text.count('kernel.unlock.beforeDestroy', remaining.attempts) : text.count('kernel.unlock.beforePause', remaining.attempts, pauseLength(remaining.pauseMs, text.language));
 };
 
 const outcomeText = (text: KernelText, outcome: KernelUnlockOutcome | null, info: KernelLockInfo | null): string | null => {
@@ -82,7 +82,7 @@ export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelV
   const shown = attempt.info ?? info;
   const { warning, send } = useLastTry(shown.nextFailureDestroys, attempt.submit);
   if (warning !== null) return warning;
-  const notice = creationUnconfirmed ? text.say('kernel.created.unconfirmed') : createdWhileLeaving ? text.say('kernel.created.locked') : waiting > 0 ? text.say('kernel.web.waitingLocked', waiting) : undefined;
+  const notice = creationUnconfirmed ? text.say('kernel.created.unconfirmed') : createdWhileLeaving ? text.say('kernel.created.locked') : waiting > 0 ? text.count('kernel.web.waitingLocked', waiting) : undefined;
   const kind = status?.codeKind ?? null;
   return (
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">

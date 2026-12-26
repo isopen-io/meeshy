@@ -160,35 +160,6 @@ describe('CleanupExpiredTokens', () => {
       await expect(sut.runNow()).resolves.not.toThrow();
     });
   });
-
-  describe('setInterval', () => {
-    it('throws for interval < 1 minute', () => {
-      const sut = makeCleanupSut();
-
-      expect(() => sut.setInterval(0)).toThrow('Interval must be at least 1 minute');
-    });
-
-    it('updates interval without restarting when not running', () => {
-      const sut = makeCleanupSut();
-
-      expect(() => sut.setInterval(30)).not.toThrow();
-    });
-
-    it('restarts the job with new interval when already running', async () => {
-      const prisma = makeCleanupPrisma();
-      const sut = makeCleanupSut(prisma);
-
-      sut.start();
-      await Promise.resolve();
-      const callsBeforeChange = (prisma.passwordResetToken.deleteMany as jest.Mock<any>).mock.calls.length;
-
-      sut.setInterval(30);
-      await Promise.resolve();
-
-      // setInterval restarts → another immediate cleanup call
-      expect((prisma.passwordResetToken.deleteMany as jest.Mock<any>).mock.calls.length).toBeGreaterThan(callsBeforeChange);
-    });
-  });
 });
 
 // ─── UnlockAccountsJob tests ──────────────────────────────────────────────────
@@ -306,34 +277,6 @@ describe('UnlockAccountsJob', () => {
       const sut = makeUnlockSut(prisma);
 
       await expect(sut.runNow()).resolves.not.toThrow();
-    });
-  });
-
-  describe('setInterval', () => {
-    it('throws for interval < 1 hour', () => {
-      const sut = makeUnlockSut();
-
-      expect(() => sut.setInterval(0)).toThrow('Interval must be at least 1 hour');
-    });
-
-    it('updates interval when job is not running', () => {
-      const sut = makeUnlockSut();
-
-      expect(() => sut.setInterval(48)).not.toThrow();
-    });
-
-    it('restarts with new interval when job is running', async () => {
-      const prisma = makeUnlockPrisma();
-      const sut = makeUnlockSut(prisma);
-
-      sut.start();
-      await Promise.resolve();
-      const callsBefore = (prisma.user.findMany as jest.Mock<any>).mock.calls.length;
-
-      sut.setInterval(12);
-      await Promise.resolve();
-
-      expect((prisma.user.findMany as jest.Mock<any>).mock.calls.length).toBeGreaterThan(callsBefore);
     });
   });
 });

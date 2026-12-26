@@ -14,6 +14,11 @@ const SETTLED: ReadonlySet<TranslationRequestState> = new Set(['partial', 'ready
 
 export const isTranslationRequestSettled = (state: TranslationRequestState): boolean => SETTLED.has(state);
 
+const FINAL_FAILURES: ReadonlySet<TranslationFailureCode> = new Set(['unsupported-pair', 'not-allowed', 'content-gone']);
+
+/** Refaire la même demande ne peut rien changer à ces refus. Miroirs : `TranslationRequest.Failure.isFinal` (Swift, Kotlin). */
+export const isTranslationFailureFinal = (failure: TranslationFailureCode): boolean => FINAL_FAILURES.has(failure);
+
 export const translationRequestKey = (request: {
   readonly target: TranslationTarget;
   readonly contentVersion: string;

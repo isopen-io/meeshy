@@ -182,11 +182,13 @@ Le piège est dans les tests : un `jest.mock` de l'ancien chemin ne double plus 
 
 ## architecture-6 · Vingt appels à fastify.log n'écrivent nulle part, et trois journaux aux règles différentes cohabitent.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (69457da7baa) · **Issue** : #26468
 
 **Où** : `src/server.ts:195`, `src/server.ts:219`, `src/routes/push-tokens.ts:201`, `src/routes/push-tokens.ts:284`, `src/routes/push-tokens.ts:359`, `src/routes/push-tokens.ts:377`, `src/routes/push-tokens.ts:525`, `src/routes/admin/posts.ts:834`, `src/routes/admin/user-publications.ts:283`, `src/routes/users/profile-credentials.ts:449`, `src/routes/users/profile-updates.ts:538`, `src/utils/logger.ts:12`, `src/gateway-logger.ts:13`, `src/utils/logger-enhanced.ts:84`
 
-**Vérifié dans le code** : Les 20 appels fastify.log.info sont toujours là (par exemple src/routes/push-tokens.ts:201 et src/routes/users/profile-updates.ts:538) alors que Fastify est créé avec logger: false (src/server.ts:195 et 219) ; utils/logger.ts écrit encore sur la console et winston reste (src/gateway-logger.ts:12).
+**Vérifié dans le code** : 20 appels muets avant, 0 après ; un test refuse tout nouvel appel muet.
+
+**Ce qui reste** : Ramener les trois journaux à un seul.
 
 ### Preuve
 
@@ -281,11 +283,11 @@ Aucun effet à l'exécution (types seulement). L'étape 3 allonge la CI d'un tsc
 
 ## architecture-8 · Le suivi de présence existe en trois exemplaires : la page de métriques lit toujours zéro, sa remise à zéro ne remet rien à zéro, et Redis reçoit une clé que personne ne lit.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (9ed3e58f932) · **Issue** : #26468
 
 **Où** : `src/routes/maintenance.ts:35`, `src/routes/maintenance.ts:197`, `src/routes/maintenance.ts:236`, `src/server.ts:251`, `src/server.ts:876`, `src/socketio/MeeshySocketIOManager.ts:349`, `src/services/StatusService.ts:115`, `src/services/StatusService.ts:132`, `src/services/StatusService.ts:206`, `src/services/StatusService.ts:290`, `src/services/StatusService.ts:412`, `src/services/StatusService.ts:521`, `src/services/StatusService.ts:542`
 
-**Vérifié dans le code** : Trois StatusService sont toujours construits (src/server.ts:251, src/socketio/MeeshySocketIOManager.ts:308, src/routes/maintenance.ts:35), la page de métriques lit le sien (maintenance.ts:197 et 236), et les clés presence:* sont encore écrites (src/services/StatusService.ts:132, 181 et 267).
+**Vérifié dans le code** : Un seul service de présence par client Prisma. Après une activité et un battement, la page de mesures rend 2 au lieu de 0. Une écriture Redis de moins par activité ; `StatusService.ts` 588 -> 414 lignes.
 
 ### Preuve
 
@@ -335,11 +337,11 @@ Le frein commun peut réduire le nombre d'écritures de lastActiveAt, jamais le 
 
 ## architecture-9 · Chaque module construit son propre moteur d'engagement : le même compte fait relire trois fois ses entrées d'élan là où un cache d'une minute existe déjà.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26482
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (4269877d40f) · **Issue** : #26482
 
 **Où** : `src/services/engagement/EngagementService.ts:149`, `src/services/engagement/EngagementService.ts:201`, `src/services/engagement/EngagementScaleService.ts:140`, `src/services/game/EngagementGameHooks.ts:124`, `src/services/game/MessageGameSignals.ts:93`
 
-**Vérifié dans le code** : Il reste 42 « new EngagementService( » hors tests, aucun engagementServiceFor, un cache par exemplaire (src/services/engagement/EngagementService.ts:147) et un second GameAbuseGuard par moteur (src/services/game/MessageGameSignals.ts:93).
+**Vérifié dans le code** : Les entrées de l'élan sont partagées par client Prisma (services/engagement/elanInputsCache.ts). Six gestes de six modules : 6 lectures des familles avant, 1 après.
 
 ### Preuve
 
@@ -484,11 +486,11 @@ Un greffon chargé par nom de chaîne échapperait à la recherche : pino-pretty
 
 ## architecture-12 · Chaque démarrage du conteneur attend dix secondes pour rien.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26462
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (c8a0a380dc1) · **Issue** : #26462
 
 **Où** : `docker-entrypoint.sh:9`, `docker-entrypoint.sh:12`, `Dockerfile:302`
 
-**Vérifié dans le code** : services/gateway/docker-entrypoint.sh:11 fait toujours « sleep 10 » pour MongoDB, et la branche PostgreSQL morte est encore là.
+**Vérifié dans le code** : Script d'entrée joué avec un `node` factice : 10 016 ms avant, 8 ms après. Le compose attend déjà que la base réponde.
 
 ### Preuve
 

@@ -19,7 +19,7 @@ const logger = enhancedLogger.child({ module: 'BanExpirySweepJob' });
 
 export class BanExpirySweepJob {
   private intervalId: NodeJS.Timeout | null = null;
-  private intervalMinutes: number = 15; // Run every 15 minutes
+  private readonly intervalMinutes: number = 15; // Run every 15 minutes
 
   constructor(
     private banService: BanService,
@@ -99,21 +99,5 @@ export class BanExpirySweepJob {
    */
   async runNow(): Promise<void> {
     await this.sweep();
-  }
-
-  /**
-   * Change interval (in minutes)
-   */
-  setInterval(minutes: number): void {
-    if (minutes < 1) {
-      throw new Error('Interval must be at least 1 minute');
-    }
-
-    this.intervalMinutes = minutes;
-
-    if (this.intervalId) {
-      this.stop();
-      this.start();
-    }
   }
 }

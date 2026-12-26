@@ -24,3 +24,21 @@ export const translatedCandidates = (rows: readonly Row[]) =>
       .slice(0, limit)
       .map((row) => ({ _id: { $oid: String(row.id) }, at: time(row) }));
   };
+
+type Where = { readonly AND?: ReadonlyArray<{ readonly id?: { readonly in?: readonly string[] } }>; readonly id?: { readonly in?: readonly string[] } };
+type MessageDouble = Record<'findFirst' | 'findMany' | 'aggregateRaw', unknown>;
+
+/** Arme un double Prisma : `byContent` répond à la recherche dans le texte, `translated` aux relectures gardées des candidats. */
+export const foundInTranslations = (
+  prisma: { readonly message: MessageDouble },
+  { byContent, translated }: { readonly byContent: readonly Row[]; readonly translated: readonly Row[] },
+): void => {
+  Object.assign(prisma.message, {
+    findFirst: async () => ({ createdAt: new Date() }),
+    aggregateRaw: translatedCandidates(translated),
+    findMany: async ({ where }: { readonly where: Where }) => {
+      const ids = where.id?.in ?? where.AND?.find((clause) => clause.id?.in)?.id?.in;
+      return ids ? translated.filter((row) => ids.includes(String(row.id))) : byContent;
+    },
+  });
+};

@@ -104,7 +104,7 @@ jest.mock('../../services/MaintenanceService', () => ({
 
 let mockStatusServiceInstance: any;
 jest.mock('../../services/StatusService', () => ({
-  StatusService: jest.fn().mockImplementation(() => {
+  statusServiceFor: jest.fn().mockImplementation(() => {
     mockStatusServiceInstance = {
       setPresenceCallback: jest.fn(),
       updateUserOnline: jest.fn().mockResolvedValue(undefined),
@@ -152,7 +152,7 @@ jest.mock('../../services/MentionService', () => ({
     };
     return mockMentionServiceInstance;
   }),
-  resolveUsernamesToIds: (...a: any[]) => mockResolveUsernamesToIds(...a), withoutPendingMessageRequests: async (_p: unknown, _c: unknown, ids: readonly string[]) => [...ids],
+  resolveUsernamesToIds: (...a: any[]) => mockResolveUsernamesToIds(...a), resolveMentionedUsers: async () => [], withoutPendingMessageRequests: async (_p: unknown, _c: unknown, ids: readonly string[]) => [...ids],
 }));
 
 let mockMessagingServiceInstance: any;
@@ -1101,28 +1101,13 @@ describe('MeeshySocketIOManager', () => {
   // 9. Getters
   // -------------------------------------------------------------------------
 
-  describe('getNotificationService / getSocialEventsHandler / getPresenceBroadcastCallback', () => {
+  describe('getNotificationService / getSocialEventsHandler', () => {
     it('getNotificationService returns the notificationService instance', () => {
       expect(manager.getNotificationService()).toBe(mockNotificationServiceInstance);
     });
 
     it('getSocialEventsHandler returns the socialEventsHandler instance', () => {
       expect(manager.getSocialEventsHandler()).toBe(mockSocialEventsHandlerInstance);
-    });
-
-    it('getPresenceBroadcastCallback returns a callable function', () => {
-      const cb = manager.getPresenceBroadcastCallback();
-      expect(typeof cb).toBe('function');
-    });
-
-    it('getPresenceBroadcastCallback invokes _broadcastUserStatus when called', async () => {
-      mockPrivacyPrefsServiceInstance.getPreferences.mockResolvedValue({
-        showOnlineStatus: false,
-        showLastSeen: false,
-      });
-      const cb = manager.getPresenceBroadcastCallback();
-      // Should not throw
-      await cb('user-1', true, false);
     });
 
     it('getIO returns the underlying io server', () => {

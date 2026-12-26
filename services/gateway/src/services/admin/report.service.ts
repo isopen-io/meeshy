@@ -8,6 +8,8 @@ import type {
   ReportStats
 } from '@meeshy/shared/types';
 
+const MS_PER_HOUR = 3_600_000;
+
 /**
  * Service de gestion des signalements
  */
@@ -193,6 +195,20 @@ export class ReportService {
   }
 
   /**
+   * Le temps moyen de résolution, calculé par la base : une ligne lue, quel que
+   * soit l'historique de modération (#26481). Aucun signalement traité ⇒ 0.
+   */
+  private async averageResolutionTimeHours(): Promise<number> {
+    const rows = (await this.prisma.report.aggregateRaw({
+      pipeline: [
+        { $match: { status: { $in: ['resolved', 'rejected'] }, resolvedAt: { $ne: null } } },
+        { $group: { _id: null, averageMs: { $avg: { $subtract: ['$resolvedAt', '$createdAt'] } } } },
+      ],
+    })) as unknown as ReadonlyArray<{ readonly averageMs: number | null }>;
+    return (rows[0]?.averageMs ?? 0) / MS_PER_HOUR;
+  }
+
+  /**
    * Obtenir les statistiques des signalements
    */
   async getReportStats(): Promise<ReportStats> {
@@ -205,7 +221,7 @@ export class ReportService {
       dismissedReports,
       reportsByType,
       reportsByReportedType,
-      resolvedWithTime
+      averageResolutionTimeHours
     ] = await Promise.all([
       // Total des signalements
       this.prisma.report.count(),
@@ -229,31 +245,8 @@ export class ReportService {
         _count: { reportedType: true }
       }),
 
-      // Signalements résolus avec temps de résolution
-      this.prisma.report.findMany({
-        where: {
-          status: { in: ['resolved', 'rejected'] },
-          resolvedAt: { not: null }
-        },
-        select: {
-          createdAt: true,
-          resolvedAt: true
-        }
-      })
+      this.averageResolutionTimeHours()
     ]);
-
-    // Calculer le temps moyen de résolution en heures
-    let averageResolutionTimeHours = 0;
-    if (resolvedWithTime.length > 0) {
-      const totalResolutionTimeMs = resolvedWithTime.reduce((sum, report) => {
-        if (report.resolvedAt) {
-          return sum + (report.resolvedAt.getTime() - report.createdAt.getTime());
-        }
-        return sum;
-      }, 0);
-      const averageResolutionTimeMs = totalResolutionTimeMs / resolvedWithTime.length;
-      averageResolutionTimeHours = averageResolutionTimeMs / (1000 * 60 * 60); // Convertir en heures
-    }
 
     // Formater les résultats par type
     const reportsByTypeMap: Record<string, number> = {};

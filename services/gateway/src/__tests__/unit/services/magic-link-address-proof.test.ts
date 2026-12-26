@@ -83,7 +83,7 @@ const monter = (ligne: Record<string, unknown>) => {
     securityEvent: { create: jest.fn(async () => ({ id: 'ev-1' })) },
   };
   const cache = { get: jest.fn(), set: jest.fn(), del: jest.fn(async (_key: string) => undefined) };
-  const service = new MagicLinkService(prisma as never, cache as never, {} as never, { lookup: jest.fn() } as never, { now: () => J40 });
+  const service = new MagicLinkService(prisma as never, cache as never, { now: () => J40 });
   return { service, prisma, cache };
 };
 

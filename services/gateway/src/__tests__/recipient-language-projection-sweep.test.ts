@@ -51,7 +51,7 @@ import {
 
 const SRC = join(__dirname, '..');
 
-/** Les treize fichiers de production qui APPELLENT, mesurés sur `dev` le 2026-09-01. */
+/** Les douze fichiers de production qui APPELLENT, mesurés le 2026-12-25 : `MagicLinkService` n'écrit plus d'e-mail (#26481). */
 const APPELANTS_CONNUS = [
   'jobs/broadcast-inapp-sender.ts',
   'jobs/broadcast-sender.ts',
@@ -61,7 +61,6 @@ const APPELANTS_CONNUS = [
   'routes/users/contact-change.ts',
   'routes/users/contact-changes.ts',
   'services/AuthService.ts',
-  'services/MagicLinkService.ts',
   // #23314 — le rappel hebdomadaire est sorti de `MaintenanceService` (budget de
   // taille), et la descente de cadrage avec lui ; `MaintenanceService` n'appelle
   // plus le cadrage du tout. Le compte d'appelants ne change pas.
@@ -71,7 +70,7 @@ const APPELANTS_CONNUS = [
   'services/notifications/NotificationService.ts',
 ];
 
-/** 23 appels sur ces treize fichiers — un fichier peut en porter jusqu'à trois. */
+/** 23 appels à la mesure du 2026-09-01 — un fichier peut en porter jusqu’à trois. */
 const APPELS_CONNUS = 23;
 
 const bacs: string[] = [];
@@ -103,7 +102,7 @@ describe('balayage : tout appelant du cadrage charge les quatre colonnes (#4642)
     expect(balayerAppelsDeCadrage(SRC).length).toBeGreaterThanOrEqual(APPELS_CONNUS);
   });
 
-  it('trouve les treize fichiers APPELANTS connus — la borne de non-vacuité', () => {
+  it('trouve les douze fichiers APPELANTS connus — la borne de non-vacuité', () => {
     const appelants = new Set(balayerAppelsDeCadrage(SRC).map((appel) => appel.fichier));
 
     for (const connu of APPELANTS_CONNUS) {

@@ -37,6 +37,7 @@ import {
 } from './types';
 import { SettledTranscriptions } from './SettledTranscriptions';
 import { TranslationTaskProgress } from './TranslationTaskProgress';
+import { TranslatorPulse } from './TranslatorPulse';
 import { isTransientPoolRefusal } from './utils/zmq-helpers';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { guardedInterval, guardedTimeout } from '../../utils/guarded-timer';
@@ -52,6 +53,7 @@ export interface TranslateTextObjectParams {
   targetLanguages: string[];
 }
 
+/** L'échéance d'un appelant qui rend la main : passée, plus rien ne repart en son nom. */
 export type TranslationDeadline = {
   readonly retryEnabled?: boolean;
   readonly timeoutMs?: number;
@@ -122,6 +124,8 @@ export class ZmqTranslationClient extends EventEmitter {
   // Transcriptions déjà livrées : une passe en double ne les efface pas (incident 2026-08-04)
   private readonly settledTranscriptions = new SettledTranscriptions();
 
+  private readonly pulse = new TranslatorPulse(ZMQ_REQUEST_TIMEOUT_MS);
+
   // Circuit breaker state
   private cbConsecutiveErrors: number = 0;
   private cbOpenedAt: number | null = null;
@@ -168,7 +172,9 @@ export class ZmqTranslationClient extends EventEmitter {
   /**
    * Registers a timeout for a pending ZMQ request.
    *
-   * Default behavior: 30s timeout + up to 3 retries with the SAME taskId.
+   * Default behavior: 30s timeout + up to 4 retries with the SAME taskId. A
+   * silent translator is not sent another copy: the PUSH socket still holds the
+   * last one, and its queue is bounded. The attempt counts all the same.
    *
    * When `retryEnabled` is false (long voice pipelines), the function arms a
    * single long "deadman" timeout (`timeoutMs`) with no retry: the translator
@@ -193,7 +199,7 @@ export class ZmqTranslationClient extends EventEmitter {
     const retryEnabled = opts.retryEnabled !== false;
     const timeoutMs = opts.timeoutMs ?? ZMQ_REQUEST_TIMEOUT_MS;
 
-    this.requestSender.registerTimeout(taskId, timeoutMs, async (pendingLanguages) => {
+    this.requestSender.registerTimeout(taskId, timeoutMs, async (pendingLanguages, keepPending) => {
       if (!retryEnabled) {
         logger.error(`❌ ZMQ deadman timeout (${Math.round(timeoutMs / 1000)}s) for taskId=${taskId}, giving up (retry disabled by caller)`);
         this._forgetRequest(taskId);
@@ -205,9 +211,11 @@ export class ZmqTranslationClient extends EventEmitter {
       const retries = this.retryCount.get(taskId) ?? 0;
 
       if (retries < ZMQ_MAX_RETRIES) {
-        logger.warn(`⏱️ ZMQ timeout for taskId=${taskId} (attempt ${retries + 1}/${ZMQ_MAX_RETRIES + 1}), retrying with same taskId...`);
+        const isSilent = this.pulse.isSilent();
+        logger.warn(`⏱️ ZMQ timeout for taskId=${taskId} (attempt ${retries + 1}/${ZMQ_MAX_RETRIES + 1}), ${isSilent ? 'translator silent, last copy still queued' : 'retrying with same taskId'}...`);
         try {
-          await resend(taskId, pendingLanguages);
+          if (isSilent) keepPending();
+          else await resend(taskId, pendingLanguages);
           this.retryCount.set(taskId, retries + 1);
           this._registerRequestTimeout(taskId, errorEventName, errorEvent, resend, opts);
         } catch (err) {
@@ -226,18 +234,18 @@ export class ZmqTranslationClient extends EventEmitter {
   }
 
   /**
+   * Silence maximal toléré sur le SUB avant recréation du socket. Chaque ping
+   * du pouls ramène un pong : 120 s sans RIEN = traducteur mort ou socket
+   * zombie (incident prod 2026-07-04 : canal retour sourd pendant des heures,
+   * TCP établi mais aucun message délivré à l'app).
+   */
+  private static readonly SUB_SILENCE_RESET_MS = 120_000;
+
+  /**
    * Voice translation operations that must NOT be retried by the ZMQ client.
    * These are long-running pipelines (Whisper + NLLB + TTS) queued by the
    * translator's worker pool — retries would just duplicate work in the queue.
    */
-  /**
-   * Silence maximal toléré sur le SUB avant recréation du socket. Les pongs
-   * du translator arrivent toutes les ~30 s en régime normal : 120 s sans
-   * RIEN = socket zombie (incident prod 2026-07-04 : canal retour sourd
-   * pendant des heures, TCP établi mais aucun message délivré à l'app).
-   */
-  private static readonly SUB_SILENCE_RESET_MS = 120_000;
-
   private static readonly VOICE_LONG_RUNNING_TYPES = new Set<string>([
     'voice_translate',
     'voice_translate_async',
@@ -254,9 +262,9 @@ export class ZmqTranslationClient extends EventEmitter {
     return true;
   }
 
-  /** `false` : le disjoncteur est ouvert, une requête envoyée maintenant serait refusée. */
+  /** `false` : le disjoncteur est ouvert, ou le traducteur ne donne plus signe de vie. */
   isAcceptingRequests(): boolean {
-    return !this._cbIsOpen();
+    return !this._cbIsOpen() && !this.pulse.isSilent();
   }
 
   private _cbRecordSuccess(): void {
@@ -295,7 +303,7 @@ export class ZmqTranslationClient extends EventEmitter {
    * fois, sans solder les autres langues. Une tâche qui n'est plus attendue
    * (abandonnée et déjà annoncée, rendue, ou tenue par une autre passerelle du
    * même canal) se compte sans rien annoncer. Le disjoncteur n'en compte rien : il
-   * mesure un translator injoignable, et celui-ci vient de répondre.
+   * ne compte que des erreurs reçues, et celle-ci est passagère.
    */
   private _retryOrAnnounce(event: TranslationErrorPayload, taskId: string, language: string): void {
     if (!this.requestSender.hasPendingTranslationRequest(taskId)) {
@@ -571,6 +579,7 @@ export class ZmqTranslationClient extends EventEmitter {
       // Démarrer l'écoute des résultats
       logger.info(`🔧 Démarrage de l'écoute des résultats...`);
       this._startResultListener();
+      this.pulse.start(() => this.connectionManager.sendPing());
 
       this.running = true;
       logger.info('✅ ZmqTranslationClient initialisé avec succès');
@@ -606,9 +615,8 @@ export class ZmqTranslationClient extends EventEmitter {
         return;
       }
 
-      // Watchdog : les pongs du translator arrivent toutes les ~30 s dès
-      // que le health-ping tourne — un silence prolongé signifie un socket
-      // SUB zombie (jamais silencieux en fonctionnement normal). Recréer
+      // Watchdog : le pouls ramène un pong toutes les 15 s — un silence
+      // prolongé signifie un traducteur mort ou un socket SUB zombie. Recréer
       // le socket est sans danger : PUB/SUB n'a pas d'état de session.
       // Déclenché MÊME si un receive() est en vol : un zombie a par
       // définition un receive pending éternel ; le close() du recreate le
@@ -648,6 +656,7 @@ export class ZmqTranslationClient extends EventEmitter {
           /* istanbul ignore else -- `ZmqConnectionManager.receive()` LÈVE quand aucun message n'est disponible (`throw new Error('No message available')`) : il ne rend jamais null/undefined. Vérifié le 2026-09-24. */
           if (message) {
             lastMessageAt = Date.now();
+            this.pulse.heard();
             await this.messageHandler.handleMessage(message);
           }
         }
@@ -768,9 +777,9 @@ export class ZmqTranslationClient extends EventEmitter {
    * ne revient (le translator est probablement mort).
    *
    * Pour les autres opérations Voice API (rapides : status, list, feedback, …),
-   * le retry par défaut (30 s × 4) s'applique.
+   * l'échéance de l'appelant s'applique, sinon le retry par défaut (30 s × 4).
    */
-  async sendVoiceAPIRequest(request: VoiceAPIRequest): Promise<string> {
+  async sendVoiceAPIRequest(request: VoiceAPIRequest, deadline?: TranslationDeadline): Promise<string> {
     const taskId = await this.requestSender.sendVoiceAPIRequest(request);
     this.stats.requests_sent++;
 
@@ -787,7 +796,7 @@ export class ZmqTranslationClient extends EventEmitter {
       },
       isLongRunning
         ? { retryEnabled: false, timeoutMs: ZMQ_VOICE_TRANSLATE_DEADMAN_MS }
-        : undefined
+        : deadline
     );
     return taskId;
   }
@@ -795,7 +804,7 @@ export class ZmqTranslationClient extends EventEmitter {
   /**
    * Envoie une requête Voice Profile
    */
-  async sendVoiceProfileRequest(request: VoiceProfileRequest): Promise<string> {
+  async sendVoiceProfileRequest(request: VoiceProfileRequest, deadline?: TranslationDeadline): Promise<string> {
     const taskId = await this.requestSender.sendVoiceProfileRequest(request);
     this.stats.requests_sent++;
     this._registerRequestTimeout(
@@ -806,7 +815,8 @@ export class ZmqTranslationClient extends EventEmitter {
         await this.requestSender.sendVoiceProfileRequest(request, existingTaskId);
         this.stats.requests_sent++;
         return existingTaskId;
-      }
+      },
+      deadline
     );
     return taskId;
   }
@@ -870,17 +880,16 @@ export class ZmqTranslationClient extends EventEmitter {
     });
   }
 
-  /**
-   * Health check
-   */
+  /** Sain tant que le traducteur répond ; un ping parti ne prouve rien, la file locale l'accepte toujours. */
   async healthCheck(): Promise<boolean> {
     try {
       if (!this.running || !this.connectionManager.getIsConnected()) {
         return false;
       }
 
+      // Un envoi réussi ne prouve rien : le socket PUSH met en file sans traducteur.
       await this.connectionManager.sendPing();
-      return true;
+      return !this.pulse.isSilent();
 
     } catch (error) {
       // Chemin NOMINAL d'un ping qui échoue : `ZmqConnectionManager.sendPing`
@@ -927,6 +936,7 @@ export class ZmqTranslationClient extends EventEmitter {
         clearInterval(this.pollingIntervalId);
         this.pollingIntervalId = null;
       }
+      this.pulse.stop();
 
       // Fermer le connection manager
       await this.connectionManager.close();

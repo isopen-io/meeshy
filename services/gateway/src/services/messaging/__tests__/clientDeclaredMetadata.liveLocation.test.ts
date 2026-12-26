@@ -6,7 +6,7 @@
  * ce bloc, voit une carte de lieu ordinaire.
  */
 import { clientDeclaredMetadata } from '../clientDeclaredMetadata';
-import { messageLiveLocationFromMetadata, MESSAGE_LIVE_LOCATION_MAX_MINUTES } from '../../location/messageLiveLocation';
+import { MESSAGE_LIVE_LOCATION_MAX_MINUTES } from '../../location/messageLiveLocation';
 
 const NOW = new Date('2026-12-19T10:00:00.000Z');
 const PLACE = { latitude: 48.85, longitude: 2.35 };
@@ -75,21 +75,6 @@ describe('clientDeclaredMetadata — la carte d’une position en direct (#24830
   });
 });
 
-describe('messageLiveLocationFromMetadata — relire la carte rangée', () => {
-  it('relit ce que le serveur a écrit', () => {
-    const metadata = declared({ location: PLACE, liveLocation: { durationMinutes: 60 } });
-    expect(messageLiveLocationFromMetadata(metadata)).toEqual(metadata.liveLocation);
-  });
-
-  it.each([
-    ['absent', {}],
-    ['nul', null],
-    ['malformé', { liveLocation: { durationMinutes: 60 } }],
-    ['à échéance illisible', { liveLocation: { durationMinutes: 60, startedAt: 'x', expiresAt: 'y' } }],
-  ])('rend null pour un bloc %s', (_label, metadata) => {
-    expect(messageLiveLocationFromMetadata(metadata)).toBeNull();
-  });
-});
 
 describe('les trois portes d\'envoi laissent passer la demande jusqu\'au compositeur', () => {
   const body = { content: 'x', clientMessageId: 'cid_00000000-0000-4000-8000-000000000000', location: PLACE, liveLocation: { durationMinutes: 30 } };

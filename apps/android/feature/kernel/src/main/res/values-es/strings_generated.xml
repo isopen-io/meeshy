@@ -208,8 +208,16 @@
     <string name="kernel_setup_welcome_title">Una caja fuerte que solo tú puedes abrir</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel no está todavía disponible en este dispositivo.</string>
-    <string name="kernel_unlock_beforeDestroy">%1$d intento(s) más antes de que se destruya el Kernel.</string>
-    <string name="kernel_unlock_beforePause">%1$d intento(s) más antes de una pausa de %2$s.</string>
+    <plurals name="kernel_unlock_beforeDestroy">
+        <item quantity="one">%1$d intento más antes de que se destruya el Kernel.</item>
+        <item quantity="many">%1$d intentos más antes de que se destruya el Kernel.</item>
+        <item quantity="other">%1$d intentos más antes de que se destruya el Kernel.</item>
+    </plurals>
+    <plurals name="kernel_unlock_beforePause">
+        <item quantity="one">%1$d intento más antes de una pausa de %2$s.</item>
+        <item quantity="many">%1$d intentos más antes de una pausa de %2$s.</item>
+        <item quantity="other">%1$d intentos más antes de una pausa de %2$s.</item>
+    </plurals>
     <string name="kernel_unlock_category">Introduce el código de la carpeta %1$s</string>
     <string name="kernel_unlock_prompt">Introduce tu código Kernel</string>
     <string name="kernel_unlock_wrong">Código incorrecto.</string>

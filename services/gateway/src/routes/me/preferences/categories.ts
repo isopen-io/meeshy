@@ -69,6 +69,7 @@ import { withMutationOutcome } from '../../../utils/withMutationLog';
 import { MutationInFlight } from '../../../services/MutationLogService';
 import { depreciee, type AdresseDepreciee } from '../../../utils/deprecation';
 import { apiPath } from '@meeshy/shared/api/prefix';
+import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
 
 interface CategoryRow {
   id: string;
@@ -106,6 +107,17 @@ export interface CategoryIdParams {
   categoryId: string;
 }
 
+type CategoryChanges = { name?: string; color?: string | null; icon?: string | null; order?: number; isExpanded?: boolean };
+
+/** Ce qu'une requête change. `null` efface la couleur ou l'icône ; sur les trois champs qui n'ont pas de vide, il ne dit rien. */
+const categoryChanges = ({ name, color, icon, order, isExpanded }: Partial<CategoryBody>): CategoryChanges => ({
+  ...(typeof name === 'string' ? { name: name.trim() } : {}),
+  ...(color !== undefined ? { color } : {}),
+  ...(icon !== undefined ? { icon } : {}),
+  ...(typeof order === 'number' ? { order } : {}),
+  ...(typeof isExpanded === 'boolean' ? { isExpanded } : {}),
+});
+
 interface PaginationQuery {
   limit?: number;
   offset?: number;
@@ -137,6 +149,8 @@ export const ANNONCE_ME_CATEGORY_ITEM: AdresseDepreciee = {
 };
 
 // ========== SCHEMAS FOR OPENAPI DOCUMENTATION ==========
+
+const categoryIdSchema = { type: 'string', pattern: OBJECT_ID_PATTERN, description: 'ID de la catégorie' } as const;
 
 const conversationCategorySchema = {
   type: 'object',
@@ -189,7 +203,7 @@ const reorderCategoriesRequestSchema = {
         type: 'object',
         required: ['categoryId', 'order'],
         properties: {
-          categoryId: { type: 'string', description: 'ID de la catégorie' },
+          categoryId: categoryIdSchema,
           order: { type: 'number', description: 'Nouvel ordre' }
         }
       }
@@ -510,7 +524,7 @@ export const updateCategoryRouteSharedOptions = {
       type: 'object',
       required: ['categoryId'],
       properties: {
-        categoryId: { type: 'string', description: 'ID de la catégorie' }
+        categoryId: categoryIdSchema
       }
     },
     body: updateCategoryRequestSchema,
@@ -522,6 +536,7 @@ export const updateCategoryRouteSharedOptions = {
           data: conversationCategorySchema
         }
       },
+      400: errorResponseSchema,
       401: errorResponseSchema,
       404: errorResponseSchema,
       500: errorResponseSchema
@@ -543,6 +558,8 @@ export async function handleUpdateCategory(
 
     const prisma = request.server.prisma;
     const { categoryId } = request.params;
+    const changes = categoryChanges(request.body);
+    if (changes.name === '') return sendBadRequest(reply, 'Category name is required');
 
     // Vérifier que la catégorie existe et appartient à l'utilisateur
     const existing = await prisma.userConversationCategory.findFirst({
@@ -556,16 +573,9 @@ export async function handleUpdateCategory(
       return sendNotFound(reply, 'NOT_FOUND', { message: 'Category not found' });
     }
 
-    const updateData: any = {};
-    if (request.body.name !== undefined) updateData.name = request.body.name.trim();
-    if (request.body.color !== undefined) updateData.color = request.body.color;
-    if (request.body.icon !== undefined) updateData.icon = request.body.icon;
-    if (request.body.order !== undefined) updateData.order = request.body.order;
-    if (request.body.isExpanded !== undefined) updateData.isExpanded = request.body.isExpanded;
-
     const updated = await prisma.userConversationCategory.update({
       where: { id: categoryId },
-      data: updateData
+      data: changes
     });
 
     const updatedPayload: CategoryUpdatedEventData = {
@@ -596,11 +606,12 @@ export const deleteCategoryRouteSharedOptions = {
       type: 'object',
       required: ['categoryId'],
       properties: {
-        categoryId: { type: 'string', description: 'ID de la catégorie' }
+        categoryId: categoryIdSchema
       }
     },
     response: {
       200: successMessageResponseSchema,
+      400: errorResponseSchema,
       401: errorResponseSchema,
       404: errorResponseSchema,
       500: errorResponseSchema
@@ -678,6 +689,7 @@ export const reorderCategoriesRouteSharedOptions = {
     body: reorderCategoriesRequestSchema,
     response: {
       200: successMessageResponseSchema,
+      400: errorResponseSchema,
       401: errorResponseSchema,
       500: errorResponseSchema
     }
@@ -785,7 +797,7 @@ export async function categoriesRoutes(fastify: FastifyInstance) {
           type: 'object',
           required: ['categoryId'],
           properties: {
-            categoryId: { type: 'string', description: 'ID de la catégorie' }
+            categoryId: categoryIdSchema
           }
         },
         response: {
@@ -796,6 +808,7 @@ export async function categoriesRoutes(fastify: FastifyInstance) {
               data: conversationCategorySchema
             }
           },
+          400: errorResponseSchema,
           401: errorResponseSchema,
           404: errorResponseSchema,
           500: errorResponseSchema

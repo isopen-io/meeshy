@@ -16,6 +16,7 @@ import {
 } from '@meeshy/shared/types/translation-quality';
 import type { TranslatableContentKind, TranslationEngine } from '@meeshy/shared/utils/translation-display';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
+import { withRetry } from '../../utils/write-conflict-retry';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const TRANSLATION_QUALITY_RETENTION_DAYS = 365;
@@ -108,12 +109,15 @@ export class TranslationQualityCounters {
       sourceLanguage: normalizeLanguageForDedup(pair.sourceLanguage),
       targetLanguage: normalizeLanguageForDedup(pair.targetLanguage),
     };
+    // Une même paire, un même jour : tout le monde écrit la même ligne, et MongoDB annule celui qui s'y croise.
     const add = () =>
-      this.prisma.translationPairDay.upsert({
-        where: { day_sourceLanguage_targetLanguage_engine_kind: { day, ...spelled } },
-        create: { day, ...spelled, ...Object.fromEntries(counters.map((counter) => [counter, 1])) },
-        update: Object.fromEntries(counters.map((counter) => [counter, { increment: 1 }])),
-      });
+      withRetry(() =>
+        this.prisma.translationPairDay.upsert({
+          where: { day_sourceLanguage_targetLanguage_engine_kind: { day, ...spelled } },
+          create: { day, ...spelled, ...Object.fromEntries(counters.map((counter) => [counter, 1])) },
+          update: Object.fromEntries(counters.map((counter) => [counter, { increment: 1 }])),
+        }),
+      );
     try {
       // Deux premières écritures du jour se croisent : la perdante trouve la ligne au second essai.
       await add().catch((error: unknown) => (isUniqueViolation(error) ? add() : Promise.reject(error)));

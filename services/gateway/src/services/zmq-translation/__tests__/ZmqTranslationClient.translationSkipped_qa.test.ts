@@ -13,6 +13,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { ZmqTranslationClient } from '../ZmqTranslationClient';
+import { keepTranslatorAlive } from './helpers/keepTranslatorAlive';
 import type { ZmqMessageHandler } from '../ZmqMessageHandler';
 
 type Internals = {
@@ -25,6 +26,7 @@ const internals = (c: ZmqTranslationClient) => c as unknown as Internals;
 function buildClient() {
   const sent: Record<string, unknown>[] = [];
   const client = new ZmqTranslationClient();
+  keepTranslatorAlive(client);
   const connectionManager = { send: jest.fn(async (m: Record<string, unknown>) => { sent.push(m); }) };
   Object.assign(client as object, { connectionManager });
   Object.assign((client as unknown as { requestSender: object }).requestSender, { connectionManager });

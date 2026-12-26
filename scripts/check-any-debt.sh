@@ -399,7 +399,9 @@ readonly SHARED_BASELINE=0
 # 478 → 474 (#26451) : quatre `any` sont partis avec le code mort retiré.
 # 474 → 472 (#26456, #26482) : une lecture réécrite et une erreur attrapée sont typées.
 # 472 → 460 (#26478, #26481) : l'envoi des diffusions, les classements d'administration et le résumé quotidien sont typés.
-readonly GATEWAY_BASELINE=458
+# 456 → 442 (#26466, #26481) : une seule fonction compose `message:new`, et du code sans appelant est parti.
+# 442 → 440 (#26467) : le rangement d’une traduction de message est typé.
+readonly GATEWAY_BASELINE=440
 
 # `apps/web` — le legacy Next.js (451 usages) a quitté le dépôt le
 # 2026-09-24 (#7668) et l'application qui a pris son chemin naît à ZÉRO

@@ -106,16 +106,14 @@ export type PostCounterScope = {
   readonly liveOnly?: boolean;
 };
 
-/**
- * La commande brute, exposée pour que les témoins puissent nommer ce qu'un
- * site envoie sans recopier la forme du pipeline. `null` quand il n'y a rien
- * à écrire (aucun id, ou aucun incrément non nul).
- */
-export function postCounterIncrementCommand(
-  postIds: readonly string[],
-  increments: PostCounterIncrements,
-  scope: PostCounterScope = {},
-): Record<string, unknown> | null {
+/** Une écriture de compteurs : quels posts, quels incréments. */
+export type PostCounterWrite = {
+  readonly postIds: readonly string[];
+  readonly increments: PostCounterIncrements;
+  readonly scope?: PostCounterScope;
+};
+
+const updateOf = ({ postIds, increments, scope = {} }: PostCounterWrite): Record<string, unknown> | null => {
   const { breakdowns, ...compteurs } = increments;
   const champs = Object.entries(compteurs)
     .filter((entree): entree is [PostCounter, { readonly increment: number }] =>
@@ -130,17 +128,31 @@ export function postCounterIncrementCommand(
   ]);
 
   return {
-    update: POST_COLLECTION,
-    updates: [{
-      q: {
-        _id: { $in: ids.map((id) => ({ $oid: id })) },
-        ...(scope.liveOnly ? { deletedAt: null } : {}),
-      },
-      u: [{ $set: set }],
-      multi: true,
-    }],
+    q: {
+      _id: { $in: ids.map((id) => ({ $oid: id })) },
+      ...(scope.liveOnly ? { deletedAt: null } : {}),
+    },
+    u: [{ $set: set }],
+    multi: true,
   };
-}
+};
+
+const commandOf = (writes: readonly PostCounterWrite[]): Record<string, unknown> | null => {
+  const updates = writes.map(updateOf).filter((update) => update !== null);
+  // `ordered: false` : un post au compteur illisible n'arrête pas les écritures des autres.
+  return updates.length === 0 ? null : { update: POST_COLLECTION, updates, ordered: false };
+};
+
+/**
+ * La commande brute, exposée pour que les témoins puissent nommer ce qu'un
+ * site envoie sans recopier la forme du pipeline. `null` quand il n'y a rien
+ * à écrire (aucun id, ou aucun incrément non nul).
+ */
+export const postCounterIncrementCommand = (
+  postIds: readonly string[],
+  increments: PostCounterIncrements,
+  scope: PostCounterScope = {},
+): Record<string, unknown> | null => commandOf([{ postIds, increments, scope }]);
 
 /** Incrémente les compteurs nommés des posts donnés — un champ `null` ou absent repart de zéro. */
 export async function incrementPostCounters(
@@ -149,7 +161,16 @@ export async function incrementPostCounters(
   increments: PostCounterIncrements,
   scope: PostCounterScope = {},
 ): Promise<void> {
-  const command = postCounterIncrementCommand(postIds, increments, scope);
+  await writePostCounters(prisma, [{ postIds, increments, scope }]);
+}
+
+/**
+ * Toutes les écritures d'un même lot, en UNE commande : envoyées séparément,
+ * l'une pouvait échouer après que les autres avaient compté, et le renvoi du
+ * lot comptait celles-ci deux fois (#26475).
+ */
+export async function writePostCounters(prisma: RawCommandRunner, writes: readonly PostCounterWrite[]): Promise<void> {
+  const command = commandOf(writes);
   if (!command) return;
   await prisma.$runCommandRaw(command);
 }

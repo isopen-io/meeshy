@@ -203,14 +203,127 @@ final class KernelNewCodeFlowTests: XCTestCase {
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
         await model.refresh()
         await service.failStatusReads()
-        let until = Date().addingTimeInterval(3_600)
-        await service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: until, destroyed: false,
-                                                                 attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
+        // À la seconde : la date voyage en ISO 8601.
+        let until = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + 3_600).rounded())
+        await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+        {"consecutiveFailures":3,"lockedUntil":"\(until.ISO8601Format())","destroyed":false,"attemptsBeforeNextConsequence":1,"nextFailureDestroys":false}
+        """.utf8)))
 
         let outcome = await model.unlock(code: "123456")
 
         XCTAssertEqual(outcome, .paused(until))
         XCTAssertEqual(model.phase, .pausedUntil(until, failures: 3))
+    }
+
+    // MARK: - Des ouvertures interrompues (#26535)
+
+    private static let generic = String(localized: "kernel.error.generic")
+
+    private func interrupted(until: Date?, failures: Int = 0) throws -> KernelStatus {
+        let retry = until.map { #","unlockRetryAt":"\#($0.ISO8601Format())""# } ?? ""
+        return try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","ready":true,"consecutiveFailures":\#(failures)\#(retry)}"#.utf8))
+    }
+
+    private static func inSeconds(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + seconds).rounded()) }
+
+    func test_interruptedOpenings_pauseTheKernel_untilTheServedHour_andNeverCloseAnOpenOne() throws {
+        let until = Self.inSeconds(300)
+        let status = try interrupted(until: until)
+        XCTAssertEqual(KernelVaultModel.phase(for: status, isOpen: false), .pausedUntil(until, failures: 0, interrupted: true))
+        XCTAssertEqual(KernelVaultModel.phase(for: status, isOpen: true), .open)
+        guard case .locked = KernelVaultModel.phase(for: status, isOpen: false, now: until.addingTimeInterval(1)) else {
+            return XCTFail("la pause finie rend le pavé, hors ligne compris")
+        }
+    }
+
+    /// L'état a été lu avant la pause, et ne se relit pas : le refus la porte, il la montre.
+    func test_aCodeRefusedByThatPause_showsIt_evenWhenTheRereadingFails() async throws {
+        let service = MockKernelService(status: try interrupted(until: nil))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        await service.failStatusReads()
+        let until = Self.inSeconds(290)
+        await service.refuseNextUnlock(with: .attemptInProgress(until: until, interrupted: true))
+
+        let outcome = await model.unlock(code: "123456")
+
+        XCTAssertEqual(model.phase, .pausedUntil(until, failures: 0, interrupted: true))
+        guard case .error(let line) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertTrue(line.contains(MediaFormat.duration(300, style: .approximate)), line)
+    }
+
+    /// Une seule ouverture sans suite : le pavé reste, et dit d'attendre et combien.
+    func test_oneOpeningLeftUnfinished_saysHowLongToWait() async throws {
+        let service = MockKernelService(status: try interrupted(until: nil))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        for (until, wait) in [(Self.inSeconds(95), MediaFormat.duration(120, style: .approximate)), (nil, "")] {
+            await service.refuseNextUnlock(with: .attemptInProgress(until: until, interrupted: false))
+            guard case .error(let line) = await model.unlock(code: "123456") else { return XCTFail("un refus") }
+            XCTAssertNotEqual(line, Self.generic)
+            XCTAssertTrue(wait.isEmpty || line.contains(wait), line)
+            guard case .locked = model.phase else { return XCTFail("\(model.phase)") }
+        }
+    }
+
+    /// Le code d'un dossier attend : le Kernel ouvert reste ouvert.
+    func test_aFolderThatMustWait_leavesTheOpenKernelOpen() async throws {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let service = MockKernelService(status: try interrupted(until: nil), grant: try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey()))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()), backgroundTasks: RecordingBackgroundTasks())
+        _ = await model.unlock(code: "123456")
+        await service.failStatusReads()
+        await service.refuseNextUnlock(with: .attemptInProgress(until: Self.inSeconds(300), interrupted: true))
+
+        guard case .error(let line) = await model.unlock(code: "123456", category: .image) else { return XCTFail("un refus") }
+
+        XCTAssertNotEqual(line, Self.generic)
+        XCTAssertEqual(model.phase, .open)
+    }
+
+    func test_thePauseScreen_saysOpeningsWereInterrupted_andBlamesNobody() {
+        let interrupted = String(localized: "kernel.pause.interrupted"), failed = String(localized: "kernel.pause.body", defaultValue: "\(7) essais ratés de suite. Un courriel t'a été envoyé avec l'heure, le lieu et l'appareil.")
+        for isInterrupted in [true, false] {
+            let screen = RenderedScreen(KernelLockoutView(until: Date().addingTimeInterval(300), failures: 7, isInterrupted: isInterrupted, onElapsed: {}, onDestroyRequest: {}))
+            XCTAssertEqual(screen.says(interrupted), isInterrupted)
+            XCTAssertEqual(screen.says(failed), !isInterrupted)
+            XCTAssertEqual(screen.says(String(localized: "kernel.pause.notMe")), !isInterrupted)
+            screen.dismount()
+        }
+    }
+
+    // MARK: - Le code alphanumérique (#26080)
+
+    /// Parti, le champ se vide et ne tient plus que ses points : le code n'est pas « trop court » pour autant.
+    func test_aCodeBeingChecked_isNeverTooShort() {
+        var entry = KernelPinEntry()
+        XCTAssertTrue(entry.isTooShort(minimumLength: 6, holding: false))
+        entry.code = "Tilleul4827"
+        XCTAssertFalse(entry.isTooShort(minimumLength: 6, holding: false))
+        XCTAssertEqual(entry.submit(minimumLength: 6), "Tilleul4827")
+        XCTAssertFalse(entry.isTooShort(minimumLength: 6, holding: true))
+        entry.clear()
+        XCTAssertTrue(entry.isTooShort(minimumLength: 6, holding: true), "rien de parti : un pavé vide reste trop court")
+    }
+
+    /// Clavier ouvert, le coffre fermé est déjà là, et il tourne quand le code part.
+    func test_alphanumericCode_theVaultIsThereFromTheStart() async throws {
+        let status = try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","ready":true,"codeKind":"alphanumeric"}"#.utf8))
+        let service = MockKernelService(status: status)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        await service.holdUnlockFinish()
+        let screen = RenderedScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {}), size: CGSize(width: 402, height: 440), hostSafeArea: false)
+        XCTAssertTrue(waits { screen.says(KernelVaultDoor.closed.spoken) }, "le coffre manque au-dessus du champ")
+        let field = try XCTUnwrap(KernelEraseTests.fields(in: screen.root.window ?? screen.root).first)
+        field.becomeFirstResponder()
+        field.insertText("Tilleul4827")
+        XCTAssertTrue(waits { screen.activate(labeled: String(localized: "kernel.pin.submit")) })
+        await service.untilUnlockFinishWaits()
+
+        XCTAssertTrue(waits { screen.says(KernelVaultDoor.checking.spoken) })
+        await service.releaseUnlockFinish()
+        screen.dismount()
     }
 
     // MARK: - Un Kernel effacé

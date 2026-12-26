@@ -82,7 +82,8 @@ public struct TranslationRequest: Codable, Equatable, Sendable {
         case notAllowed = "not-allowed"
         case contentGone = "content-gone"
 
-        /// Refaire la même demande n'y changerait rien.
+        /// Refaire la même demande n'y changerait rien. Miroir de `isTranslationFailureFinal`
+        /// (`packages/shared/utils/translation-request.ts`), qui fait foi.
         public var isFinal: Bool { self == .unsupportedPair || self == .notAllowed || self == .contentGone }
 
         /// Un code plus récent que cette version se lit comme une panne, jamais comme une charge illisible.

@@ -217,8 +217,22 @@
     <string name="kernel_setup_welcome_title">خزانة لا يفتحها أحد سواك</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel غير متاح بعد على هذا الجهاز.</string>
-    <string name="kernel_unlock_beforeDestroy">تبقّى %1$d محاولة قبل تدمير الـ Kernel.</string>
-    <string name="kernel_unlock_beforePause">تبقّى %1$d محاولة قبل توقف لمدة %2$s.</string>
+    <plurals name="kernel_unlock_beforeDestroy">
+        <item quantity="zero">لم تبقَّ أي محاولة قبل تدمير الـ Kernel.</item>
+        <item quantity="one">تبقّت محاولة واحدة قبل تدمير الـ Kernel.</item>
+        <item quantity="two">تبقّت محاولتان قبل تدمير الـ Kernel.</item>
+        <item quantity="few">تبقّت %1$d محاولات قبل تدمير الـ Kernel.</item>
+        <item quantity="many">تبقّت %1$d محاولة قبل تدمير الـ Kernel.</item>
+        <item quantity="other">تبقّت %1$d محاولة قبل تدمير الـ Kernel.</item>
+    </plurals>
+    <plurals name="kernel_unlock_beforePause">
+        <item quantity="zero">لم تبقَّ أي محاولة قبل توقف لمدة %2$s.</item>
+        <item quantity="one">تبقّت محاولة واحدة قبل توقف لمدة %2$s.</item>
+        <item quantity="two">تبقّت محاولتان قبل توقف لمدة %2$s.</item>
+        <item quantity="few">تبقّت %1$d محاولات قبل توقف لمدة %2$s.</item>
+        <item quantity="many">تبقّت %1$d محاولة قبل توقف لمدة %2$s.</item>
+        <item quantity="other">تبقّت %1$d محاولة قبل توقف لمدة %2$s.</item>
+    </plurals>
     <string name="kernel_unlock_category">أدخل رمز المجلد %1$s</string>
     <string name="kernel_unlock_prompt">أدخل رمز الـ Kernel الخاص بك</string>
     <string name="kernel_unlock_wrong">رمز غير صحيح.</string>

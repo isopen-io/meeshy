@@ -15,8 +15,8 @@
  * ## Le troisième n'est PAS de cette espèce, et #22130 le classait à tort
  *
  * `config/message-limits` est un module de la PASSERELLE, pas du paquet
- * partagé, et il n'expose pas que des constantes : `validateMessageLength`,
- * `shouldConvertToTextAttachment` et `canTranslateMessage` sont des FONCTIONS.
+ * partagé, et il n'expose pas que des constantes : `validateMessageLength` est
+ * une FONCTION.
  * Le doubler peut donc être légitime — on remplace une décision, pas une table
  * — et sa bonne forme est `requireActual` + surcharge CIBLÉE, jamais le
  * retrait. Mesuré en écrivant ce cliquet ; l'issue l'avait rangé parmi les

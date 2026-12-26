@@ -19,7 +19,6 @@ import {
   getAccountDeletionReminderTranslations,
   getAlertTypeLabel,
   getDigestTranslations,
-  getMagicLinkTranslations,
   translations,
   type EmailTranslations,
   type SupportedLanguage,
@@ -148,25 +147,6 @@ export interface LoginAlertEmailData {
   previousLocation: string | null;
   previousLoginTime: Date | null;
   revokeAllUrl: string;
-}
-
-export interface MagicLinkEmailData {
-  to: string;
-  name: string;
-  magicLink: string;
-  location: string;
-  language?: string;
-  /**
-   * L'identité et ses liens (#6424) — servie ici pour une raison propre au
-   * lien magique : tant qu'aucun mot de passe n'est posé, cet e-mail est la
-   * SEULE porte du compte. C'est donc le seul endroit où rappeler qu'on peut
-   * cesser d'en dépendre.
-   *
-   * Quand `identity.hasPassword` est vrai, le bloc se réduit à l'identité et
-   * à son lien d'édition : le paragraphe « définir un mot de passe » ne
-   * s'affiche pas.
-   */
-  identity?: IdentiteDuCompte;
 }
 
 export interface EmailChangeVerificationData {
@@ -604,95 +584,6 @@ export class EmailService {
     const text = `${data.senderName} vous invite sur Meeshy !\n\nRejoignez la plateforme de messagerie multilingue.\n\nRejoindre : ${data.downloadUrl}${invitationOptOutParts(data.optOutUrl).text}\n\n${t.common.footer}\n\n${this.getFooterContentText(data.language)}`;
 
     return this.sendEmail({ to: data.to, subject: `${data.senderName} vous invite sur Meeshy`, html, text, trackingType: 'invitation', trackingLang: data.language });
-  }
-
-  async sendMagicLinkEmail(data: MagicLinkEmailData): Promise<EmailResult> {
-    const lang = data.language || 'en';
-    const dateFormatted = new Date().toLocaleString(this.getLocale(lang));
-
-    const content = getMagicLinkTranslations(lang);
-
-    const html = `<!DOCTYPE html>
-<html lang="${lang}">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
-  <meta name="supported-color-schemes" content="light dark">
-  <title>${content.subject}</title>
-  <style>${this.getBaseStyles()}</style>
-</head>
-<body>
-  <div class="container">
-    <!-- Header with Logo -->
-    <div class="header" style="border-radius:12px 12px 0 0">
-      <a href="${this.frontendUrl}" style="text-decoration:none">
-        <img src="${this.brandLogoUrl}" alt="Meeshy" style="height:50px;width:auto;margin-bottom:15px" onerror="this.style.display='none'">
-      </a>
-      <h1 style="margin:0;font-size:28px;font-weight:700;color:white">${content.title}</h1>
-      <p style="margin:10px 0 0;opacity:0.9;font-size:14px">${content.subtitle}</p>
-    </div>
-
-    <!-- Main Content -->
-    <div class="content" style="padding:40px 30px;border-radius:0 0 12px 12px">
-      <p>${content.greeting} <strong class="link-text">${data.name}</strong>,</p>
-      <p>${content.intro}</p>
-
-      <!-- CTA Button -->
-      <div style="text-align:center;margin:30px 0">
-        <a href="${data.magicLink}" class="button" style="font-size:18px;padding:16px 40px">
-          ✨ ${content.buttonText}
-        </a>
-      </div>
-
-      <!-- Warning Box -->
-      <div class="warning">
-        <strong>⏰ ${content.expiryTitle}</strong>
-        <p style="margin:8px 0 0;font-size:14px">${content.expiryText}</p>
-      </div>
-
-      <!-- Security Info Box -->
-      <div class="info">
-        <p style="margin:0;font-size:14px">
-          <strong>📍 ${content.requestFrom}</strong> ${data.location}<br>
-          <strong>🕐 ${content.requestAt}</strong> ${dateFormatted}
-        </p>
-      </div>
-
-      ${data.identity ? accountIdentityBlockHtml(data.identity, lang) : ''}
-
-      <!-- Fallback Link -->
-      <p style="font-size:12px;word-break:break-all;margin-top:20px">
-        ${content.fallbackText}<br>
-        <a href="${data.magicLink}" class="link-text">${data.magicLink}</a>
-      </p>
-
-      <!-- Security Note -->
-      <p style="font-size:13px;margin-top:25px;padding-top:20px">
-        ${content.notYou}
-      </p>
-
-      <p style="font-size:14px;margin-top:20px">${content.footer}</p>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer">
-      <a href="${this.frontendUrl}" style="text-decoration:none">
-        <img src="${this.brandLogoUrl}" alt="Meeshy" style="height:30px;width:auto;opacity:0.6" onerror="this.style.display='none'">
-      </a>
-      ${this.getFooterContentHtml(lang)}
-      <p style="font-size:11px;margin:10px 0 0">
-        <a href="${this.frontendUrl}/privacy" class="link-text" style="text-decoration:none">${content.privacy}</a> •
-        <a href="${this.frontendUrl}/terms" class="link-text" style="text-decoration:none">${content.terms}</a>
-      </p>
-    </div>
-  </div>
-</body>
-</html>`;
-    const identityText = data.identity ? `\n\n${accountIdentityBlockText(data.identity, lang)}` : '';
-    const text = `${content.title}\n\n${content.greeting} ${data.name},\n\n${content.intro}\n\n${data.magicLink}${identityText}\n\n${content.expiryTitle}: ${content.expiryText}\n\n${content.requestFrom} ${data.location}\n${content.requestAt} ${dateFormatted}\n\n${content.notYou}\n\n${content.footer}\n\n${this.getFooterContentText(lang)}`;
-
-    return this.sendEmail({ to: data.to, subject: content.subject, html, text, trackingType: 'magic_link', trackingLang: lang });
   }
 
   // ==========================================================================

@@ -195,7 +195,7 @@ describe('NotificationService — un emit socket en panne ne commande pas les ca
   /** `io` dont l'emit LÈVE — l'adaptateur Redis tombé, l'encodeur qui refuse. */
   function installFailingSocketIO() {
     emit = jest.fn(() => { throw ADAPTER_DOWN; });
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit } as never, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit } as never);
   }
 
   beforeEach(() => {
@@ -267,7 +267,7 @@ describe('NotificationService — un emit socket en panne ne commande pas les ca
       to: jest.fn().mockReturnThis(),
       emit,
       in: jest.fn().mockReturnValue({ fetchSockets: jest.fn().mockResolvedValue([]) }),
-    } as never, new Map());
+    } as never);
 
     await service.createPasswordChangedNotification({ recipientUserId: RECIPIENT_ID });
 
@@ -337,7 +337,7 @@ describe('NotificationService — un emit socket en panne ne commande pas les ca
 
   it('quand l\'emit RÉUSSIT, rien ne change : le push part, la notification est rendue', async () => {
     const okEmit = jest.fn();
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: okEmit } as never, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: okEmit } as never);
 
     const created = await sendOne();
 

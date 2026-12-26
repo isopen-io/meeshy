@@ -45,6 +45,8 @@ export const mockUnlikePost = jest.fn<any>().mockResolvedValue({ id: 'post-001',
 export const mockBookmarkPost = jest.fn<any>().mockResolvedValue({ bookmarkCount: 1 });
 export const mockUnbookmarkPost = jest.fn<any>().mockResolvedValue({ bookmarkCount: 0 });
 export const mockRecordView = jest.fn<any>().mockResolvedValue(true);
+/** Ce que la vue admet, et le compteur que la diffusion relit ensuite. */
+export const mockViewedPost = jest.fn<any>().mockResolvedValue({ type: 'POST', authorId: 'author-1', viewCount: 1 });
 export const mockGetPostById = jest.fn<any>().mockResolvedValue({ id: 'post-001', type: 'POST', authorId: 'author-1', viewCount: 1 });
 export const mockSharePost = jest.fn<any>().mockResolvedValue({ shareCount: 5 });
 export const mockShareWithTrackingLink = jest.fn<any>().mockResolvedValue({ shareCount: 5, token: 'abc123', shortUrl: 'https://app.example.com/l/abc123' });
@@ -64,7 +66,8 @@ export const postServiceModule = () => ({
     unlikePost: (...args: any[]) => mockUnlikePost(...args),
     bookmarkPost: (...args: any[]) => mockBookmarkPost(...args),
     unbookmarkPost: (...args: any[]) => mockUnbookmarkPost(...args),
-    recordView: (...args: any[]) => mockRecordView(...args),
+    // Le vrai `recordView` dit à l'appelant ce qu'il vient d'admettre (type, auteur).
+    recordView: async (...args: any[]) => { args[3]?.onAdmitted?.(await mockViewedPost()); return mockRecordView(...args); },
     getPostById: (...args: any[]) => mockGetPostById(...args),
     sharePost: (...args: any[]) => mockSharePost(...args),
     shareWithTrackingLink: (...args: any[]) => mockShareWithTrackingLink(...args),
@@ -208,7 +211,7 @@ export async function buildApp(opts: {
       // via `loadPostAcl`. Le droit de voir est couvert par
       // `interactions-audience.test.ts`.
       findFirst: jest.fn<any>().mockResolvedValue({
-        authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
+        authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [], viewCount: 7,
       }),
       // Résolution repostOfId/originalRepostOfId pour le crédit de racine du
       // batch d'impressions (chantier reposts cohérents, tâche 1). Défaut :
