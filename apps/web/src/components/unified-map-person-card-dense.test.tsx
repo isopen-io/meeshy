@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { createActMounter } from '@/test-support/act-mount';
@@ -69,7 +70,7 @@ describe('la fiche dense d’une personne (#24074)', () => {
     const actions = [...node.querySelectorAll<HTMLElement>('[data-unified-map-card-action] button')];
     expect(actions).toHaveLength(4);
     actions.forEach((button) => {
-      expect(button.className).toContain('map-dense-action');
+      expect(button.closest('[data-kit-action]')?.getAttribute('data-size')).toBe('36');
       expect(button.querySelector<HTMLElement>('.kit-btn')?.style.getPropertyValue('--kit-btn-d')).toBe('36px');
     });
     expect(actions.map((button) => button.textContent?.trim())).toEqual(['Appeler', 'Écrire', 'Talkie', 'Bring']);
@@ -89,23 +90,49 @@ describe('la fiche dense d’une personne (#24074)', () => {
   });
 });
 
+describe('les boutons de la fiche sont ceux du kit (#26591)', () => {
+  test('chaque action est une K32 dense, dans une grille K32 en rangée — aucun bouton maison', async () => {
+    const node = await mount(card());
+    const grid = node.querySelector<HTMLElement>('[data-kit-action-grid]');
+    expect(grid?.querySelectorAll('[data-kit-action-row]')).toHaveLength(1);
+    expect(node.querySelectorAll('[data-kit-action][data-unified-map-card-action]')).toHaveLength(4);
+    expect(node.querySelector('.map-dense-action')).toBeNull();
+  });
+
+  test('sans ma position, l’itinéraire et l’autorisation rejoignent la rangée du kit', async () => {
+    const node = await mount(card({ model: model({ distance: { kind: 'unknown' } }) }));
+    expect(node.querySelector('[data-kit-action][data-unified-map-card-action="directions"]')).not.toBeNull();
+    expect(node.querySelector('[data-kit-action][data-unified-map-card-action="authorize"]')).not.toBeNull();
+  });
+
+  test('⋯ est un bouton de verre du kit, et ses entrées des boutons du kit', async () => {
+    const node = await mount(card());
+    const more = node.querySelector<HTMLElement>('button[aria-label="Plus d’actions"]');
+    expect(more?.classList.contains('kit-btn')).toBe(true);
+    await act(async () => more?.click());
+    const entries = [...node.querySelectorAll<HTMLElement>('[data-unified-map-card-more]')];
+    expect(entries.length).toBeGreaterThan(0);
+    entries.forEach((entry) => expect(entry.hasAttribute('data-kit-button')).toBe(true));
+  });
+});
+
 describe('le Bring de la fiche (#24076)', () => {
   test('il n’en reste qu’UN : une pastille « 1 » sur l’icône, et le compte complet dans le nom', async () => {
     const node = await mount(card({ model: model({ bringAvailability: open(1) }) }));
     const bring = node.querySelector<HTMLElement>('[data-unified-map-card-action="bring"] button');
-    expect(bring?.querySelector('[data-bring-badge]')?.textContent).toBe('1');
+    expect(bring?.querySelector('[data-kit-action-badge]')?.textContent).toBe('1');
     expect(bring?.getAttribute('aria-label')).toBe('Bring, Restants aujourd’hui : 1');
   });
 
   test('plusieurs, ou sans limite : aucune pastille, aucun compte écrit', async () => {
     const several = await mount(card({ model: model({ bringAvailability: open(2) }) }));
     const bring = several.querySelector<HTMLElement>('[data-unified-map-card-action="bring"] button');
-    expect(bring?.querySelector('[data-bring-badge]')).toBeNull();
+    expect(bring?.querySelector('[data-kit-action-badge]')).toBeNull();
     expect(bring?.textContent?.trim()).toBe('Bring');
     expect(bring?.getAttribute('aria-label')).toBe('Bring, Restants aujourd’hui : 2');
     unmountAll();
     const unlimited = await mount(card({ model: model({ bringAvailability: open(null) }) }));
-    expect(unlimited.querySelector('[data-bring-badge]')).toBeNull();
+    expect(unlimited.querySelector('[data-kit-action-badge]')).toBeNull();
   });
 });
 
