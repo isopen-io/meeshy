@@ -229,6 +229,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     deposits?.forget();
     grace.reset();
     library.forget();
+    alertPosition.forget();
     closeOpaque();
     store.setState(({ phase }) => ({ readable: [], expiresAt: null, library: EMPTY_LIBRARY, phase: phase.kind === 'open' || phase.kind === 'locked' ? { kind: 'loading' } : phase }));
     return token;
@@ -565,6 +566,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       }),
     async setAlertPosition(enabled) {
       if (enabled && !(await alertPosition.authorize())) return 'position-refused';
+      if (!enabled) alertPosition.forget();
       return attempt(async () => {
         await service.setAlertPosition(enabled, session());
         // La passerelle l'a accepté : ce choix vaut, que la relecture revienne ou non.

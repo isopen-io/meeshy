@@ -20,7 +20,7 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-const SOURCE: KernelAlertPositionSource = { known: () => null, prepare: async () => undefined, authorize: async () => true, isRefused: async () => false };
+const SOURCE: KernelAlertPositionSource = { known: () => null, prepare: async () => undefined, authorize: async () => true, isRefused: async () => false, forget: () => undefined };
 const open = async (position: Partial<KernelAlertPositionSource>, alertPosition?: boolean) => {
   const bench = await kernelBench({ position: { ...SOURCE, ...position }, ...(alertPosition === undefined ? {} : { alertPosition }) });
   await bench.vault.create(CODE, 'alphanumeric');

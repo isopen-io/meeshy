@@ -115,6 +115,31 @@ describe('la position dans les alertes (#26500)', () => {
     expect([await bench.vault.setAlertPosition(false), bench.vault.store.getState().status?.alertPosition]).toEqual([null, false]);
   });
 
+  test('la mesure s’oublie dès que l’autorisation est retirée, que le réglage s’éteint ou que le Kernel se referme', async () => {
+    const withdrawn = browser('granted');
+    await withdrawn.source.prepare();
+    expect(withdrawn.source.known()).toEqual(HERE);
+    withdrawn.seen.permission = 'denied';
+    await withdrawn.source.prepare();
+    expect(withdrawn.source.known()).toBeNull();
+    for (const end of [(vault: Bench['vault']) => vault.setAlertPosition(false), (vault: Bench['vault']) => vault.leave(), (vault: Bench['vault']) => vault.retire()]) {
+      const { source } = browser('granted');
+      const bench = await vaultOf(true, source);
+      await bench.vault.unlock(CODE);
+      await source.prepare();
+      await end(bench.vault);
+      expect(source.known()).toBeNull();
+    }
+  });
+
+  test('une mesure en route quand on l’oublie ne revient pas', async () => {
+    const { source } = browser('granted');
+    const measuring = source.prepare();
+    source.forget();
+    await measuring;
+    expect(source.known()).toBeNull();
+  });
+
   test('une position accordée mais introuvable à l’instant n’est pas un refus', async () => {
     const { source } = browser('granted', { fix: null });
     expect([await source.authorize(), source.known(), await source.isRefused(), await browser('denied').source.isRefused()]).toEqual([true, null, false, true]);
