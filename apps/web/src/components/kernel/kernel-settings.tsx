@@ -6,6 +6,7 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { PasswordInput } from '@/components/password-input';
 import { codeRejection } from '@/lib/kernel/kernel-code-rules';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { KERNEL_SHELVES } from '@/lib/kernel/kernel-kept';
 import { mayDestroy } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
@@ -17,7 +18,7 @@ import { KernelCodeOnAdd } from './kernel-deposit-parts';
 import { KernelIntro } from './kernel-intro';
 import { KernelJournal } from './kernel-journal';
 import { NewCodeField } from './kernel-new-code';
-import { CARD, FOCUS, INK, INK_2, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
+import { CARD, FOCUS, INK, INK_2, problemText, TAB_NAMES, TextButton, useKeepsMessages, useKernelText } from './kernel-parts';
 import { useForgetWhenHidden } from './use-forget-when-hidden';
 import { REJECTIONS } from './kernel-setup';
 
@@ -41,6 +42,7 @@ const Row = ({ label, onClick, danger = false, data }: { readonly label: string;
 function SettingsHome({ vault, onPage }: { readonly vault: KernelVault; readonly onPage: (page: SettingsPage) => void }) {
   const text = useKernelText();
   const { status, isWorking } = useStore(vault.store);
+  const keepsMessages = useKeepsMessages();
   const [problem, setProblem] = useState<KernelProblem | null>(null);
   const isOwn = (category: KernelCategory): boolean => status?.categories.find((row) => row.category === category)?.mode === 'OWN_CODE';
   const flip = async (category: KernelCategory): Promise<void> => {
@@ -71,6 +73,12 @@ function SettingsHome({ vault, onPage }: { readonly vault: KernelVault; readonly
                 <GlyphSvg glyph={isOwn(category) ? KERNEL_GLYPHS.checkCircle : KERNEL_GLYPHS.circle} size={20} />
               </span>
             </button>
+          ))}
+          {/* Sans second code possible : la ligne dit lequel les ouvre. */}
+          {!keepsMessages ? null : KERNEL_SHELVES.map((shelf) => (
+            <p key={shelf} data-kernel-own={shelf} className={ROW} style={{ minHeight: 52, ...INK }}>
+              {text.say(TAB_NAMES[shelf])} <span className="text-caption" style={INK_2}>{text.say('kernel.setup.categories.kernelCode')}</span>
+            </p>
           ))}
         </Card>
         <p className="px-4 text-caption" style={INK_2}>

@@ -84,7 +84,8 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
         mode: doors.has(category) ? 'OWN_CODE' : 'INHERITED',
         itemCount: countIn(category),
       })),
-      ...(servesKept ? { folders: [{ folder: 'KEPT', ready: keptKey !== null, itemCount: countIn('KEPT') }] } : {}),
+      ...(servesKept ? { supportedFolders: ['KEPT'] } : {}),
+      ...(servesKept && state === 'ACTIVE' ? { folders: [{ folder: 'KEPT', ready: keptKey !== null, itemCount: countIn('KEPT') }] } : {}),
       ...(options.deposits === true && state === 'ACTIVE' ? deposits.status() : {}),
     };
   };

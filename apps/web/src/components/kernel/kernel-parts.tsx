@@ -20,6 +20,11 @@ export function useKernelText(): KernelText {
   return text;
 }
 
+/** Le serveur garde aussi les messages, les publications et les communautés (#26081). Tu, rien n'en est montré. */
+const KeepsMessagesContext = createContext(false);
+export const KernelKeepsMessagesProvider = KeepsMessagesContext.Provider;
+export const useKeepsMessages = (): boolean => useContext(KeepsMessagesContext);
+
 export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   RECENTS: 'kernel.home.recents',
   CONVERSATIONS: 'kernel.web.conversations',
@@ -39,6 +44,17 @@ export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory | KernelShelf, Glyp
   CONVERSATIONS: KERNEL_GLYPHS.chatCircle,
   PUBLICATIONS: GLYPHS.linkSimple,
   COMMUNITIES: GLYPHS.users,
+};
+
+/** `KernelCategoryLabel.tint` et `KernelKeptLabel.tint` d'iOS. */
+export const CATEGORY_TINTS: Readonly<Record<KernelCategory | KernelShelf, string>> = {
+  IMAGE: 'var(--ios-tile-photo)',
+  VIDEO: 'var(--ios-tile-voice)',
+  DOCUMENT: 'var(--ios-tile-file)',
+  AUDIO: 'var(--ios-tile-location)',
+  CONVERSATIONS: 'var(--ios-tile-camera)',
+  PUBLICATIONS: 'var(--ios-tile-coral)',
+  COMMUNITIES: 'var(--ios-tile-teal)',
 };
 
 const POST_KINDS: Readonly<Record<string, KernelKey>> = { STORY: 'kernel.web.kind.story', REEL: 'kernel.web.kind.reel', STATUS: 'kernel.web.kind.mood' };
