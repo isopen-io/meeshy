@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 
 import { journalLineOf, KERNEL_JOURNAL_KINDS } from './kernel-journal';
 
-const GATEWAY = join(import.meta.dir, '../../../../../services/gateway/src/services/kernel');
+const GATEWAY = fileURLToPath(new URL('../../../../../services/gateway/src/services/kernel', import.meta.url));
 
 const literals = (source: string, pattern: RegExp): string[] => [...source.matchAll(pattern)].map((match) => match[1] ?? '');
 

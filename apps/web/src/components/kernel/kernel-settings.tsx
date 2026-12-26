@@ -3,7 +3,6 @@ import { useStore } from 'zustand/react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
-import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { PasswordInput } from '@/components/password-input';
 import { codeRejection } from '@/lib/kernel/kernel-code-rules';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
@@ -18,7 +17,7 @@ import { KernelCodeOnAdd } from './kernel-deposit-parts';
 import { KernelIntro } from './kernel-intro';
 import { KernelJournal } from './kernel-journal';
 import { NewCodeField } from './kernel-new-code';
-import { CARD, FOCUS, INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
+import { CARD, FOCUS, INK, INK_2, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
 import { useForgetWhenHidden } from './use-forget-when-hidden';
 import { REJECTIONS } from './kernel-setup';
 
