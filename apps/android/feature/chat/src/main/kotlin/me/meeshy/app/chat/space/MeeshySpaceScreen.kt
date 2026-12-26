@@ -111,7 +111,7 @@ fun MeeshySpaceScreen(
             onDismiss = { viewModel.sending = null },
             onOpenConversation = onOpenConversation,
             announce = null,
-            onSendAttempted = { taking.handOver(items) },
+            copies = taking.copies,
         )
     }
 }

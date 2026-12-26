@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.space
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.app.chat.share.ShownCopies
 import me.meeshy.app.chat.space.MeeshySpaceExit.KEEP
 import me.meeshy.app.chat.space.MeeshySpaceExit.PUBLISH
 import me.meeshy.app.chat.space.MeeshySpaceExit.SAVE
@@ -179,13 +180,38 @@ class MeeshySpaceTakingTest {
     }
 
     @Test
-    fun `une pièce remise à l'envoi reste choisie et ne s'efface plus d'ici`() {
+    fun `la feuille d'envoi ouverte puis fermée n'efface rien de ce que le Kernel lit encore`() {
+        val piece = media("a")
+        val shown = ShownCopies()
+        taking.take(piece)
+        shown.show(taking.pieces.map { it.item }, taking.copies)
+        shown.returnBorrowed()
+        assertThat(taking.pieces).containsExactly(piece)
+
+        taking.lend(piece)
+        shown.returnAll()
+        taking.close()
+        assertThat(erased).isEmpty()
+
+        taking.giveBack(piece)
+        assertThat(erased).containsExactly("a")
+    }
+
+    @Test
+    fun `une pièce que l'envoi lit encore s'efface à la fin de l'envoi, une seule fois`() {
+        val shown = ShownCopies()
         taking.take(media("a"))
-        taking.handOver(taking.pieces.map { it.item })
         taking.take(media("b"))
-        assertThat(taking.pieces).hasSize(2)
-        taking.cancel()
-        assertThat(erased).containsExactly("b")
+        shown.show(taking.pieces.map { it.item }, taking.copies)
+        shown.startReading()
+        shown.returnBorrowed()
+        taking.remove("attachment:b")
+        taking.close()
+        shown.returnAll()
+        assertThat(erased).isEmpty()
+
+        shown.stopReading()
+        assertThat(erased).containsExactly("a", "b")
     }
 
     @Test

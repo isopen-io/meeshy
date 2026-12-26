@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import me.meeshy.app.chat.share.ShareCopies
 import me.meeshy.core.kernel.scenes.SceneSection
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
@@ -68,7 +69,10 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
     var round = 0
         private set
     private var isClosed = false
-    private val copies = MeeshySpaceCopies(discard)
+    private val held = MeeshySpaceCopies(discard)
+
+    /** Ce que la feuille d'envoi emprunte le temps d'être montrée et d'envoyer. */
+    val copies: ShareCopies get() = held
 
     fun rank(key: String): Int? = pieces.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.plus(1)
 
@@ -78,7 +82,7 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
 
     /** Une copie arrivée, demandée au [asked]. Un média déjà choisi, une sélection annulée ou un écran fermé ne la gardent pas. */
     fun take(piece: MeeshySpacePiece, asked: Int = round) {
-        if (isClosed || asked != round || rank(piece.key) != null) return copies.leave(piece.item)
+        if (isClosed || asked != round || rank(piece.key) != null) return held.leave(piece.item)
         pieces = pieces + piece
         isChoosing = true
     }
@@ -86,7 +90,7 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
     fun remove(key: String) {
         val (gone, kept) = pieces.partition { it.key == key }
         pieces = kept
-        gone.forEach { copies.leave(it.item) }
+        gone.forEach { held.leave(it.item) }
     }
 
     fun cancel() {
@@ -94,7 +98,7 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
         round++
         pieces = emptyList()
         isChoosing = false
-        gone.forEach { copies.leave(it.item) }
+        gone.forEach { held.leave(it.item) }
     }
 
     fun close() {
@@ -102,13 +106,10 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
         cancel()
     }
 
-    /** L'envoi lit encore [items] une fois l'écran refermé, et les efface lui-même. */
-    fun handOver(items: List<MediaUploadItem>) = items.forEach(copies::give)
-
     /** Le Kernel ou l'album lit [piece] : sa copie reste jusqu'à [giveBack], même retirée de la sélection. */
-    fun lend(piece: MeeshySpacePiece) = copies.lend(piece.item)
+    fun lend(piece: MeeshySpacePiece) = held.lend(piece.item)
 
-    fun giveBack(piece: MeeshySpacePiece) = copies.giveBack(piece.item)
+    fun giveBack(piece: MeeshySpacePiece) = held.giveBack(piece.item)
 
     /** Le studio ne reçoit qu'UN média ; plusieurs s'enregistrent d'affilée si l'album les prend tous. */
     fun exits(offersKernel: Boolean, keepsLinks: Boolean, hasGallery: Boolean): List<MeeshySpaceExit> {
@@ -138,22 +139,16 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
 }
 
 /** Les copies choisies : chacune s'efface une seule fois, quand plus personne ne la lit. Une lecture finit sur n'importe quel fil. */
-private class MeeshySpaceCopies(private val discard: (MediaUploadItem) -> Unit) {
-    private val given = mutableSetOf<MediaUploadItem>()
+private class MeeshySpaceCopies(private val discard: (MediaUploadItem) -> Unit) : ShareCopies {
     private val lent = mutableMapOf<MediaUploadItem, Int>()
     private val leaving = mutableSetOf<MediaUploadItem>()
 
     @Synchronized
-    fun give(item: MediaUploadItem) {
-        given += item
-    }
-
-    @Synchronized
-    fun lend(item: MediaUploadItem) {
+    override fun lend(item: MediaUploadItem) {
         lent[item] = (lent[item] ?: 0) + 1
     }
 
-    fun giveBack(item: MediaUploadItem) {
+    override fun giveBack(item: MediaUploadItem) {
         val isOver = synchronized(this) {
             val left = (lent[item] ?: return) - 1
             if (left > 0) lent[item] = left else lent -= item
@@ -164,7 +159,6 @@ private class MeeshySpaceCopies(private val discard: (MediaUploadItem) -> Unit) 
 
     fun leave(item: MediaUploadItem) {
         val isFree = synchronized(this) {
-            if (item in given) return
             if (item in lent) leaving += item
             item !in lent
         }
