@@ -67,7 +67,7 @@ describe('suggestedReplyItemsOf — le fil tel que le lecteur l’a lu', () => {
   test('un vocal porte sa transcription servie et sa durée en secondes', () => {
     const attachments = [
       { id: 'a1', mimeType: 'audio/webm', duration: 12_400, transcription: { text: 'On se retrouve où ?', language: 'fr' } },
-    ] as unknown as Message['attachments'];
+    ] as unknown as NonNullable<Message['attachments']>;
     const [item] = itemsOf([message({ content: '', attachments })]);
     expect(item).toMatchObject({ kind: 'voice', text: 'On se retrouve où ?', language: 'fr', durationSeconds: 12.4 });
   });
@@ -112,7 +112,7 @@ describe('suggestedReplyItemsOf — le fil tel que le lecteur l’a lu', () => {
     const items = itemsOf([
       message({ id: 'b1', isBlurred: true }),
       message({ id: 'b2', effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED }),
-      message({ id: 'b3', attachments: [{ id: 'p', mimeType: 'image/jpeg', isBlurred: true }] as unknown as Message['attachments'] }),
+      message({ id: 'b3', attachments: [{ id: 'p', mimeType: 'image/jpeg', isBlurred: true }] as unknown as NonNullable<Message['attachments']> }),
       message({ id: 'v', isViewOnce: true }),
       message({ id: 'd', deletedAt: new Date(NOW - 1000) }),
     ]);
