@@ -11,8 +11,6 @@
  * (`me.meeshy.sdk.model.suggestedreplies`), et les vecteurs écrits à la main dans
  * `fixtures/suggested-replies/`. Source : `docs/product/reponses-suggerees-locales.md`.
  */
-import { z } from 'zod';
-
 /** La posture d'une suggestion : trois postures différentes par rangée. */
 export const SUGGESTED_REPLY_STANCES = ['positive', 'neutral', 'negative'] as const;
 export type SuggestedReplyStance = (typeof SUGGESTED_REPLY_STANCES)[number];
@@ -81,13 +79,15 @@ export const SUGGESTED_REPLY_SILENCE_REASONS = [
 ] as const;
 export type SuggestedReplySilenceReason = (typeof SUGGESTED_REPLY_SILENCE_REASONS)[number];
 
-export const suggestedReplySchema = z
-  .object({
-    stance: z.enum(SUGGESTED_REPLY_STANCES),
-    text: z.string().min(1),
-  })
-  .strict();
-export type SuggestedReply = z.infer<typeof suggestedReplySchema>;
+/**
+ * Une suggestion PRÊTE à montrer. Elle ne naît que de la loi de sortie
+ * (`acceptSuggestedReplies`) ou du plancher : c'est cette loi, rejouée sur les trois
+ * plateformes, qui garde la frontière avec un modèle, pas un schéma de plus.
+ */
+export type SuggestedReply = {
+  readonly stance: SuggestedReplyStance;
+  readonly text: string;
+};
 
 /** Une proposition BRUTE d'un moteur : rien n'y est encore garanti. */
 export type SuggestedReplyCandidate = {
