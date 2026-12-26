@@ -1278,7 +1278,7 @@ actor MockKernelService: KernelServiceProviding {
     func items(category: KernelCategory, cursor: String?, session: String) async throws -> KernelService.ItemPage {
         itemRequests.append((category, cursor))
         await pass(.items)
-        if let error = failingItems[category] { throw error }
+        if let error: Error = failingItems[category] ?? (Task.isCancelled ? URLError(.cancelled) : nil) { throw error }
         return KernelService.ItemPage(items: rows.filter { $0.category == category }, nextCursor: endlessPages ? "more" : nil)
     }
     func downloadPart(itemId: String, index: Int, session: String) async throws -> Data {

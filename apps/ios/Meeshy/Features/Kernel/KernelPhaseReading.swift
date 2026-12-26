@@ -55,6 +55,11 @@ nonisolated extension KernelPhase {
 
 /// Ce que le Kernel dit d'une erreur : une phrase par cause, jamais le nom de l'erreur.
 enum KernelErrorWords {
+    /// Une lecture annulée ne se dit pas.
+    nonisolated static func isCancellation(_ error: Error) -> Bool {
+        error is CancellationError || (error as? URLError)?.code == .cancelled
+    }
+
     static func message(for error: Error) -> String {
         switch error {
         case KernelServiceError.unavailable:
