@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,9 +53,13 @@ class KernelKeepRetriesTest {
         @Volatile var startError: Exception? = null
         @Volatile var commitError: Exception? = null
         @Volatile var abandonError: Exception? = null
+        @Volatile var hold: CompletableDeferred<Unit>? = null
+        val startedIds = CopyOnWriteArrayList<String>()
 
         override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted {
             calls += "C"
+            startedIds += deposit.clientItemId
+            hold?.await()
             startError?.let { throw it }
             return KernelDepositStarted(deposit.clientItemId, "jeton")
         }
@@ -167,6 +172,53 @@ class KernelKeepRetriesTest {
         rig.deposit(item)
         until { announcer.kept.isNotEmpty() }
         assertThat(item.mayBeKept).isFalse()
+    }
+
+    @Test
+    fun `une piece peut-etre gardee, redemandee, repart sous le meme element`() = runBlocking<Unit> {
+        gateway.commitError = IOException()
+        val announcer = RecordingAnnouncer()
+        val rig = Rig(announcer)
+        val doubtful = keptMedia("a.jpg")
+        rig.deposit(doubtful)
+        until { announcer.doubts.size == 1 }
+        gateway.commitError = null
+        val copy = keptMedia("a.jpg")
+
+        rig.deposit(copy)
+
+        until { announcer.kept.size == 1 }
+        assertThat(announcer.kept.single()).containsExactly(doubtful)
+        assertThat(gateway.startedIds.toSet()).containsExactly(doubtful.clientItemId)
+        assertThat(copy.isReleased).isTrue()
+        assertThat(announcer.withdrawals.get()).isEqualTo(1)
+        announcer.doubts.single().retry()
+        assertThat(rig.retried).isEmpty()
+    }
+
+    @Test
+    fun `un doute ecarte parce que la meme piece part deja se retire, ou se dit`() = runBlocking<Unit> {
+        val announcer = RecordingAnnouncer()
+        val rig = Rig(announcer)
+        gateway.commitError = IOException()
+        val doubts = listOf(keptMedia("a.jpg"), keptMedia("a.jpg")).onEachIndexed { rank, doubtful ->
+            rig.deposit(doubtful)
+            until { announcer.doubts.size == rank + 1 }
+            announcer.doubts.last().retry()
+        }
+        gateway.hold = CompletableDeferred()
+        rig.deposit(keptMedia("a.jpg"))
+        until { gateway.startedIds.size == 3 }
+
+        rig.deposit(doubts[0])
+        until { "F" in gateway.calls }
+        delay(50)
+        assertThat(announcer.unconfirmed.get()).isEqualTo(0)
+
+        gateway.abandonError = IOException()
+        rig.deposit(doubts[1])
+        until { announcer.unconfirmed.get() == 1 }
+        assertThat(doubts.all { it.isReleased }).isTrue()
     }
 
     @Test

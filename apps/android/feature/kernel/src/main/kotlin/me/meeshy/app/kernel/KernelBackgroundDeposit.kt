@@ -49,7 +49,8 @@ class KernelBackgroundDeposit @Inject constructor(
 
     /**
      * Ce qui de [items] n'est pas déjà en route pour [owner] : une pièce ne part jamais deux fois, et la copie qu'un second
-     * geste en a lue oublie ses clés. Quand plus rien ne reste, l'ajout en cours se redit ; un lot vide n'est jamais en cours.
+     * geste en a lue oublie ses clés. Celle qui attendait un nouvel essai ne l'attend plus ([KernelKeepRetries.takeUp]). Quand
+     * plus rien ne reste, l'ajout en cours se redit ; un lot vide n'est jamais en cours.
      */
     fun startable(items: List<KernelIncoming>, owner: String): List<KernelIncoming> =
         startable(items, owner, alsoMoving = emptyList()).also { rest ->
@@ -58,8 +59,8 @@ class KernelBackgroundDeposit @Inject constructor(
 
     private fun startable(items: List<KernelIncoming>, owner: String, alsoMoving: List<KernelIncoming>): List<KernelIncoming> = synchronized(lock) {
         val moving = runs.filter { it.owner == owner && !it.silenced }.flatMap { it.items } + alsoMoving
-        val (again, rest) = items.partition { item -> moving.any(item::isSamePieceAs) }
-        KernelKeepRun.discard(again.filter { item -> moving.none { it === item } })
+        val (again, rest) = retries.takeUp(items, owner).partition { item -> moving.any(item::isSamePieceAs) }
+        retries.discard(again.filter { item -> moving.none { it === item } }, owner)
         rest
     }
 

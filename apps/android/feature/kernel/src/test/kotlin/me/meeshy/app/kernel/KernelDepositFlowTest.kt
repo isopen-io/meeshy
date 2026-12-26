@@ -413,6 +413,42 @@ class KernelDepositFlowTest {
     }
 
     @Test
+    fun `la meme piece redemandee pendant que Reessayer attend ne se garde qu'une fois`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 1 to IOException() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val stopped = keptMedia("a.jpg")
+        parts.coordinator.resumer(listOf(stopped))
+        until { parts.announcer.stops.size == 1 }
+
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { parts.announcer.kept.size == 1 }
+        assertWithMessage("Réessayer ne se propose plus").that(parts.announcer.withdrawals.get()).isEqualTo(1)
+        assertWithMessage("la copie remplacée oublie ses clés").that(stopped.isReleased).isTrue()
+        parts.announcer.stops.single().retry()
+        delay(100)
+        assertThat(gateway.calls.count { it == "E" }).isEqualTo(1)
+    }
+
+    @Test
+    fun `d'un lot qui attend, seule la piece redemandee part, Reessayer nomme et reprend les autres`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 2 to IOException() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg"), keptMedia("b.jpg"), keptMedia("c.jpg")))
+        until { parts.announcer.stops.size == 1 }
+
+        parts.coordinator.resumer(listOf(keptMedia("b.jpg")))
+
+        until { parts.announcer.kept.size == 1 }
+        val left = parts.announcer.stops[1]
+        assertThat(left.failed).containsExactly("c.jpg")
+        assertThat(left.kept to left.total).isEqualTo(1 to 2)
+        left.retry()
+        until { parts.announcer.kept.size == 2 }
+        assertThat(parts.announcer.kept.flatten().map { it.name }).containsExactly("b.jpg", "c.jpg").inOrder()
+    }
+
+    @Test
     fun `deux medias sans identite partent tous les deux`() = runBlocking<Unit> {
         val gateway = Gateway().apply { folders = listOf("DOCUMENT"); hold = CompletableDeferred() }
         val parts = KeepParts(gateway, appScope, pins = pinned("DOCUMENT")).ready()
