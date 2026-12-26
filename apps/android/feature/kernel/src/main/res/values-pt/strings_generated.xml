@@ -79,9 +79,11 @@
     <string name="kernel_intro_defense_body_mail">A cada nível de erros, ele pausa e um e-mail avisa você. Após %1$d erros seguidos, tudo é apagado.</string>
     <string name="kernel_intro_defense_title">Se forçarem, ele se destrói</string>
     <string name="kernel_intro_done">Entendi</string>
+    <string name="kernel_intro_kept_messages">Mensagens</string>
     <string name="kernel_intro_page">Página %1$d de %2$d</string>
     <string name="kernel_intro_privacy_body">Tudo é criptografado no seu telefone. O Meeshy não recebe seu código nem pode recuperá-lo.</string>
     <string name="kernel_intro_privacy_title">Seu código é só seu</string>
+    <string name="kernel_intro_purpose_body_kept">Guarde fotos, vídeos, sons, documentos, mensagens, publicações e comunidades.</string>
     <string name="kernel_intro_replay">Rever a apresentação</string>
     <string name="kernel_intro_skip">Pular</string>
     <string name="kernel_item_addedWithoutCode">Adicionado sem código</string>

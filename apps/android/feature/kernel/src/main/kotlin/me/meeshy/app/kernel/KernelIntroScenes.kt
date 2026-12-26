@@ -60,6 +60,7 @@ import me.meeshy.core.kernel.screen.KernelSceneClock
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kernel.kernelServesKept
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMotion
@@ -100,7 +101,7 @@ internal fun KernelIntroScene(page: KernelIntroPage, isCurrent: Boolean, alertsB
                 },
             ) {
                 when (page) {
-                    KernelIntroPage.PURPOSE -> PurposeScene(beat)
+                    KernelIntroPage.PURPOSE -> KernelPurposeScene(beat)
                     KernelIntroPage.ADDING -> AddingScene(beat)
                     KernelIntroPage.PRIVACY -> PrivacyScene(beat)
                     KernelIntroPage.DEFENSE -> DefenseScene(beat, alertsByMail)
@@ -141,9 +142,12 @@ private fun moved(target: Float): Float =
 private fun moved(target: Dp): Dp =
     animateDpAsState(target, meeshySpec(LocalReduceMotion.current, MeeshyMotion.springDefault()), label = "kernel-scene").value
 
-/** Quatre médias entrent dans le coffre, puis sa porte se ferme. */
+/**
+ * Ce qui se garde vient se ranger dans le coffre, puis sa porte se ferme (#26060). Un message, une publication ou une
+ * communauté n'y paraît que si ce serveur les garde.
+ */
 @Composable
-private fun BoxScope.PurposeScene(beat: Int) {
+internal fun BoxScope.KernelPurposeScene(beat: Int) {
     val side = 164.dp
     val isClosed = beat >= beatsOf(KernelIntroPage.PURPOSE) - 1
     val openness = moved(if (isClosed) 0f else 1f)
@@ -165,9 +169,18 @@ private fun BoxScope.PurposeScene(beat: Int) {
                 .background(categoryTint(category), RoundedCornerShape(side * 0.09f)),
         ) { SceneIcon(categoryIcon(category), side * 0.16f, Color.White) }
     }
+    if (!kernelServesKept()) return
+    // Ces pastilles se rangent avec les trois derniers dossiers : la scène ne dure pas plus longtemps.
+    KernelKeptFolder.entries.forEachIndexed { index, folder ->
+        val isStored = beat > index + 1
+        val origin = KEPT_ORIGINS[index]
+        val x = moved(if (isStored) side * folder.x else origin.first)
+        KernelKeptDisc(folder, side, Modifier.offset(x, moved(if (isStored) 0.dp else origin.second)))
+    }
 }
 
 private val ORIGINS = listOf((-126).dp to (-78).dp, 122.dp to (-88).dp, (-120).dp to 82.dp, 128.dp to 74.dp)
+private val KEPT_ORIGINS = listOf(0.dp to (-98).dp, (-138).dp to 2.dp, 138.dp to (-6).dp)
 
 /** L'appui long, le menu, « Ajouter au Kernel », rangé. */
 @Composable

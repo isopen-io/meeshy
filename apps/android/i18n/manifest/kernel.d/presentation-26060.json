@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "kernel.intro.purpose.body.kept", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.data.export.content.messages", "androidName": "kernel_intro_kept_messages", "status": "adopted" }
+      ]
+    }
+  }
+}

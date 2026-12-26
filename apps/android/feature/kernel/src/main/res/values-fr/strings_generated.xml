@@ -79,9 +79,11 @@
     <string name="kernel_intro_defense_body_mail">Chaque palier d\'erreurs : pause et mail d\'alerte. À %1$d erreurs, tout s\'efface.</string>
     <string name="kernel_intro_defense_title">Il se détruit si on le force</string>
     <string name="kernel_intro_done">J\'ai compris</string>
+    <string name="kernel_intro_kept_messages">Messages</string>
     <string name="kernel_intro_page">Page %1$d sur %2$d</string>
     <string name="kernel_intro_privacy_body">Tout est chiffré sur ton téléphone. Meeshy ne reçoit ni ne retrouve ton code.</string>
     <string name="kernel_intro_privacy_title">Ton code reste à toi</string>
+    <string name="kernel_intro_purpose_body_kept">Garde photos, vidéos, sons, documents, messages, publications et communautés.</string>
     <string name="kernel_intro_replay">Revoir la présentation</string>
     <string name="kernel_intro_skip">Passer</string>
     <string name="kernel_item_addedWithoutCode">Ajouté sans code</string>

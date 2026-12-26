@@ -1,8 +1,11 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -125,11 +129,47 @@ class KernelSetupJourneyTest {
         assertThat(vault.step).isEqualTo(KernelSetupStep.CodeKind)
     }
 
+    /** #26060 — la première page dit et dessine ce qui se garde : rien de plus que ce serveur ne sait tenir. */
+    @Test
+    fun `the first page promises only what the server keeps`() {
+        val keeping = KeptServing(false)
+        show(keeping = keeping)
+        assertThat(shows("Keep your images, videos, documents and music without posting them.")).isTrue()
+        assertThat(listOf("messages", "posts", "communities").filter(::shows)).isEmpty()
+
+        keeping.servesKept.value = true
+        compose.waitForIdle()
+
+        assertThat(shows("Keep photos, videos, sounds, documents, messages, posts and communities.")).isTrue()
+        assertThat(shows("without posting them")).isFalse()
+    }
+
+    @Test
+    fun `the first scene stores a message, a post and a community only once the server keeps them`() {
+        val keeping = KeptServing(false)
+        var beat by mutableIntStateOf(0)
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true, LocalKernelKeep provides keeping) {
+                MeeshyTheme { Box { KernelPurposeScene(beat) } }
+            }
+        }
+        val drawn = { KernelKeptFolder.entries.filter { compose.onAllNodesWithTag(kernelKeptDiscTag(it)).fetchSemanticsNodes().isNotEmpty() } }
+        assertThat(drawn()).isEmpty()
+
+        keeping.servesKept.value = true
+        (0..KernelCategory.entries.size).forEach {
+            beat = it
+            compose.waitForIdle()
+            assertThat(drawn()).containsExactlyElementsIn(KernelKeptFolder.entries)
+        }
+    }
+
+    /** Une conversation entière ne se garde pas encore : la présentation dit « Messages », comme sur iPhone. */
     @Test
     fun `the presentation names what the server keeps, and only that`() {
         val keeping = KeptServing(false)
         show(keeping = keeping) { it.continueIntro() }
-        val kept = listOf("Conversations", "Posts", "Communities")
+        val kept = listOf("Messages", "Posts", "Communities")
         assertThat(shows("Touch and hold a photo, video, sound or file")).isTrue()
         assertThat(shows("Documents")).isTrue()
         assertThat(kept.filter(::shows)).isEmpty()
@@ -140,6 +180,7 @@ class KernelSetupJourneyTest {
         assertThat(shows("Message or file: touch and hold. Post or community: menu.")).isTrue()
         assertThat(shows("Documents")).isTrue()
         assertThat(kept.filter(::shows)).isEqualTo(kept)
+        assertThat(shows("Conversations")).isFalse()
     }
 
     @Test

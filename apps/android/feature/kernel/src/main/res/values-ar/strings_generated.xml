@@ -79,9 +79,11 @@
     <string name="kernel_intro_defense_body_mail">عند كل مرحلة من الأخطاء يتوقف مؤقتًا وتصلك رسالة تنبيه بالبريد. بعد %1$d أخطاء متتالية، يُمحى كل شيء.</string>
     <string name="kernel_intro_defense_title">يتلف نفسه إذا حاول أحد اقتحامه</string>
     <string name="kernel_intro_done">فهمت</string>
+    <string name="kernel_intro_kept_messages">الرسائل</string>
     <string name="kernel_intro_page">الصفحة %1$d من %2$d</string>
     <string name="kernel_intro_privacy_body">كل شيء مشفّر على هاتفك. لا يتلقى Meeshy رمزك ولا يمكنه استعادته.</string>
     <string name="kernel_intro_privacy_title">رمزك يبقى لك</string>
+    <string name="kernel_intro_purpose_body_kept">احتفظ بالصور والفيديوهات والأصوات والمستندات والرسائل والمنشورات والمجتمعات.</string>
     <string name="kernel_intro_replay">إعادة مشاهدة التقديم</string>
     <string name="kernel_intro_skip">تخطّي</string>
     <string name="kernel_item_addedWithoutCode">أُضيف بدون رمز</string>

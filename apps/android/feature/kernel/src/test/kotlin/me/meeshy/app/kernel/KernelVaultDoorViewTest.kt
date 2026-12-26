@@ -77,14 +77,14 @@ class KernelVaultDoorViewTest {
         compose.setContent {
             CompositionLocalProvider(LocalKernelKeep provides keeping) { Box { KernelVaultArt(160.dp, filled = filled) { 1f } } }
         }
-        compose.onNodeWithTag(KERNEL_VAULT_CONVERSATIONS_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(kernelKeptDiscTag(KernelKeptFolder.CONVERSATIONS)).assertDoesNotExist()
 
         keeping.servesKept.value = true
         compose.waitForIdle()
-        compose.onNodeWithTag(KERNEL_VAULT_CONVERSATIONS_TAG).assertExists()
+        compose.onNodeWithTag(kernelKeptDiscTag(KernelKeptFolder.CONVERSATIONS)).assertExists()
 
         filled = 0
         compose.waitForIdle()
-        compose.onNodeWithTag(KERNEL_VAULT_CONVERSATIONS_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(kernelKeptDiscTag(KernelKeptFolder.CONVERSATIONS)).assertDoesNotExist()
     }
 }

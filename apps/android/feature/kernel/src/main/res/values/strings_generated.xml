@@ -79,9 +79,11 @@
     <string name="kernel_intro_defense_body_mail">At each step of wrong codes it pauses and an email alerts you. After %1$d wrong codes in a row, everything is erased.</string>
     <string name="kernel_intro_defense_title">Force it and it self-destructs</string>
     <string name="kernel_intro_done">Got it</string>
+    <string name="kernel_intro_kept_messages">Messages</string>
     <string name="kernel_intro_page">Page %1$d of %2$d</string>
     <string name="kernel_intro_privacy_body">Everything is encrypted on your phone. Meeshy neither receives nor recovers your code.</string>
     <string name="kernel_intro_privacy_title">Your code stays yours</string>
+    <string name="kernel_intro_purpose_body_kept">Keep photos, videos, sounds, documents, messages, posts and communities.</string>
     <string name="kernel_intro_replay">Watch the introduction again</string>
     <string name="kernel_intro_skip">Skip</string>
     <string name="kernel_item_addedWithoutCode">Added without the code</string>
