@@ -109,7 +109,7 @@ const readingMembers = (client: PrismaClient, short: ShortReads) => async (call:
 };
 
 type Conversation = Fields & { readonly participants: readonly Fields[] };
-const listed = (found: unknown): readonly Conversation[] => (Array.isArray(found) ? found : found === null ? [] : [found]);
+const listed = (found: unknown) => (Array.isArray(found) ? found : found === null ? [] : [found]) as readonly Conversation[];
 
 /** Les membres lus PAR leur conversation, une ou plusieurs. */
 const readingConversations = (client: PrismaClient, short: ShortReads) => async (call: Call): Promise<unknown> => {
