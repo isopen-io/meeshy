@@ -24,7 +24,7 @@ import type { TogetherMediaKind } from '@meeshy/shared/types/together';
 import { pairAccess, type PairAccessDb } from '../relations/pairAccess';
 import { niveauEffectif } from '../friendship';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { unsetOrNull } from '../../utils/prisma-unset';
 
 export type TogetherGateDb = PairAccessDb & Pick<PrismaClient, 'participant' | 'messageAttachment' | 'conversation'>;

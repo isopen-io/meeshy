@@ -32,8 +32,6 @@ import {
   createPhoneTransferRateLimiter,
   createPhoneTransferCodeRateLimiter,
   createPhoneTransferResendRateLimiter,
-  createStrictRateLimiter,
-  createBatchRateLimiter,
   RateLimiter,
 } from '../../../utils/rate-limiter';
 
@@ -448,46 +446,6 @@ describe('keyGenerator edge cases — missing IP falls back to unknown', () => {
     const reply = makeReply();
     await mw({ ip: IP, body: {} } as any, reply);
     expect(reply.statusCode).not.toBe(429);
-  });
-});
-
-describe('createStrictRateLimiter — anonymous fallback', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-
-  it('uses anonymous key when request has no user', async () => {
-    const mw = createStrictRateLimiter().middleware();
-    const req1 = makeReq({ ip: '203.0.113.90' });
-    (req1 as any).user = undefined;
-    const req2 = makeReq({ ip: '203.0.113.91' });
-    (req2 as any).user = undefined;
-
-    // Two "anonymous" requests share the same bucket
-    await exhaust(mw, req1, 10);
-    const reply = makeReply();
-    await mw(req1, reply);
-    expect(reply.statusCode).toBe(429);
-
-    // A different IP without user also uses 'anonymous' — same bucket
-    const reply2 = makeReply();
-    await mw(req2, reply2);
-    expect(reply2.statusCode).toBe(429);
-  });
-});
-
-describe('createBatchRateLimiter — anonymous fallback', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-
-  it('uses anonymous key when request has no user', async () => {
-    const mw = createBatchRateLimiter().middleware();
-    const req = makeReq({ ip: '203.0.113.95' });
-    (req as any).user = undefined;
-
-    await exhaust(mw, req, 5);
-    const reply = makeReply();
-    await mw(req, reply);
-    expect(reply.statusCode).toBe(429);
   });
 });
 

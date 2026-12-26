@@ -3,7 +3,7 @@ import type { MemberRoleType } from '@meeshy/shared/types/role-types';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
 import { emitArrivalsLineUpdate, postGlobalArrival, type GlobalArrivalsDeps } from './globalArrivalsNotice';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { emitConversationMemberCountEvent, type MemberCountAudienceTarget } from '../../socketio/emitConversationMemberCount';
 import { readPlatformTeam, withTitlesOf } from '../../socketio/withPlatformTitles';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';

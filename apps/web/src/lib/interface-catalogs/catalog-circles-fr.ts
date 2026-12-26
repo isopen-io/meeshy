@@ -145,7 +145,7 @@ const fr = {
   'talkie.send.offline': 'Hors ligne : le talkie n’a pas pu partir.',
   'talkie.send.failed': 'Le talkie n’a pas pu partir.',
   'talkie.send.micDenied': 'Autorisez le micro pour parler en talkie.',
-  'talkie.send.limit': 'Trente secondes au plus : la prise de parole s’est arrêtée.',
+  'talkie.send.limit': 'Quinze secondes au plus : votre voix est partie.',
   'talkie.header.badge.live': 'En direct',
   'talkie.header.badge.relayed': 'Hors ligne',
   'talkie.header.badge.recorded': 'Enregistré',

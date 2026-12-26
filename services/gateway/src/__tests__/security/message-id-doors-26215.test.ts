@@ -153,7 +153,6 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'validation/messages-schemas.ts MarkReadBodySchema.caughtUpToMessageId': RECEIPTS,
   'validation/messages-schemas.ts MarkReadBodySchema.messageIds': RECEIPTS,
   'validation/messages-schemas.ts MessageParamsSchema.messageId': SHAPE,
-  'validation/notification-schemas.ts CreateNotificationSchema.messageId': { exempt: 'schéma qu’aucune route n’emploie' },
   'validation/socket-event-schemas.ts SocketAttachmentReactionAddSchema.messageId': SHAPE,
   'validation/socket-event-schemas.ts SocketAttachmentReactionRemoveSchema.messageId': SHAPE,
   'validation/socket-event-schemas.ts SocketMessageDeleteSchema.messageId': SHAPE,

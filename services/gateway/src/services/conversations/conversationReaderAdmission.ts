@@ -45,7 +45,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 export type ConversationReaderAdmissionPrisma = Pick<PrismaClient, 'participant' | 'conversationShareLink'>;
 

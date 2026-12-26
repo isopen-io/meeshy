@@ -24,7 +24,7 @@ import { logger } from '../utils/logger';
 import { resolveInvitedGuestParticipantId } from '../services/calls/callInvitation';
 import { isDuoCall } from '../services/calls/answeredCallRoster';
 import { participantKeyWhere } from './departed-member-participant-where';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 
 /** Ce que ces résolveurs empruntent à l'instance — résolu à l'APPEL, jamais capturé. */
 export type CallParticipantResolverDeps = {
