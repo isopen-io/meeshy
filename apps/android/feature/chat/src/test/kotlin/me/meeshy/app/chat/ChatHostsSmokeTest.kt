@@ -56,7 +56,7 @@ class ChatHostsSmokeTest {
         openForwardPiece = { _, _ -> },
         pieceFailures = kotlinx.coroutines.flow.emptyFlow(),
         onHubFileOpen = { _, _ -> },
-        onFileAttachmentShare = { _, _ -> },
+        onFileAttachmentShare = { _, _, _ -> },
         onReplyPreviewTap = { _ -> },
         onReplyCountTap = { _ -> },
         openReplyThread = { _ -> },

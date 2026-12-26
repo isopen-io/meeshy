@@ -13,8 +13,19 @@ import me.meeshy.sdk.model.exitOffer
  */
 object MessagePieceTarget {
 
-    /** Ce que le menu d'une pièce peut offrir. « Tout le message » ferme toujours la liste. */
-    enum class Action { REPLY, FORWARD, SAVE, KEEP_IN_KERNEL, COPY, DELETE, WHOLE_MESSAGE }
+    /**
+     * Ce que le menu d'une pièce peut offrir. « Tout le message » ferme toujours la liste. [media] : la même action que le
+     * plein écran, donc son rang, son nom et son icône ([MediaPieceActionLaw]) ; `null` pour ce que seul ce menu porte.
+     */
+    enum class Action(val media: MediaPieceAction? = null) {
+        REPLY(MediaPieceAction.REPLY),
+        FORWARD(MediaPieceAction.FORWARD),
+        SAVE(MediaPieceAction.SAVE),
+        KEEP_IN_KERNEL(MediaPieceAction.KEEP_IN_KERNEL),
+        COPY,
+        DELETE,
+        WHOLE_MESSAGE,
+    }
 
     data class Size(val width: Float, val height: Float)
 
@@ -88,7 +99,18 @@ object MessagePieceTarget {
         val canCopy: Boolean = true,
         /** Le Kernel est disponible et la pièce affichée a une adresse en clair (#24445) : sans lui, le verbe n'existe pas. */
         val offersKernel: Boolean = false,
-    )
+    ) {
+        internal val mediaOffers: MediaPieceOffers
+            get() {
+                val mayLeave = exits.offers(MessageExit.SAVE)
+                return MediaPieceOffers(
+                    reply = canReply,
+                    forward = canForward && exits.offers(MessageExit.FORWARD),
+                    save = mayLeave,
+                    keepInKernel = mayLeave && offersKernel,
+                )
+            }
+    }
 
     /** La bande de réactions : même verdict que celle du message ; une pièce protégée ne se réagit jamais. */
     fun offersReaction(ctx: MenuContext): Boolean = ctx.canReact && !ctx.isProtected
@@ -104,12 +126,7 @@ object MessagePieceTarget {
      * - « Tout le message » ferme toujours la liste.
      */
     fun actions(ctx: MenuContext): List<Action> = buildList {
-        if (!ctx.isProtected && ctx.canReply) add(Action.REPLY)
-        if (!ctx.isProtected && ctx.canForward && ctx.exits.offers(MessageExit.FORWARD)) add(Action.FORWARD)
-        if (!ctx.isProtected && ctx.exits.offers(MessageExit.SAVE)) {
-            add(Action.SAVE)
-            if (ctx.offersKernel) add(Action.KEEP_IN_KERNEL)
-        }
+        MediaPieceActionLaw.actions(ctx.mediaOffers, ctx.isProtected).forEach { shared -> Action.entries.firstOrNull { it.media == shared }?.let(::add) }
         if (!ctx.isProtected && ctx.canCopy && ctx.exits.offers(MessageExit.COPY)) add(Action.COPY)
         if (ctx.canDelete) add(Action.DELETE)
         add(Action.WHOLE_MESSAGE)

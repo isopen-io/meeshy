@@ -354,4 +354,21 @@ class ChatFileDownloadControllerTest {
         assertThat(r.download?.openWhenDone).isFalse()
         assertThat(r.download?.saveOnly).isFalse()
     }
+
+    @Test
+    fun `a shared piece carries its caption, a retry included, and a piece opened later does not`() = runTest {
+        val r = rig(listOf(message(attachment("a1", "image/jpeg"))))
+        every { r.downloader.download(any(), any(), any()) } returns flowOf(
+            FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.ServerError),
+        )
+        r.controller.share("m1", attachmentId = "a1", caption = "La plage")
+        assertThat(r.download?.caption).isEqualTo("La plage")
+        advanceUntilIdle()
+
+        r.controller.retry()
+        assertThat(r.download?.caption).isEqualTo("La plage")
+
+        r.controller.open("m1", attachmentId = "a1")
+        assertThat(r.download?.caption).isNull()
+    }
 }

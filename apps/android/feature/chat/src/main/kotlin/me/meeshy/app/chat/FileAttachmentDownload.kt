@@ -46,6 +46,8 @@ data class FileAttachmentDownloadUiState(
     val openWhenDone: Boolean,
     /** True = « Enregistrer » une pièce (#13494) : téléchargée dans les Téléchargements, ni ouverte ni partagée. */
     val saveOnly: Boolean = false,
+    /** La légende affichée, que « Partager » remet avec le fichier (#25346) ; absente d'une pièce choisie seule. */
+    val caption: String? = null,
 )
 
 enum class FileAttachmentDownloadFailure {

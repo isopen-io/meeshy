@@ -372,7 +372,6 @@
     <string name="media_caption_see_more">ver más</string>
     <string name="media_caption_see_more_hint">Muestra la leyenda completa</string>
     <string name="media_compose_hint">Abre el compositor con este contenido colocado.</string>
-    <string name="media_compose_title">Crear con este contenido</string>
     <string name="media_crop_a11y_handle_bottom">Borde inferior</string>
     <string name="media_crop_a11y_handle_bottomLeft">Esquina inferior izquierda</string>
     <string name="media_crop_a11y_handle_bottomRight">Esquina inferior derecha</string>
@@ -390,6 +389,7 @@
     <string name="media_crop_a11y_size">Ancho %1$s, alto %2$s</string>
     <string name="media_download">Descargar</string>
     <string name="media_forward_rail_hint">Envía este contenido a otra conversación.</string>
+    <string name="media_imager_rail_hint">Convierte el mensaje y este contenido en una tarjeta de imagen.</string>
     <string name="media_imager_title">Crear imagen</string>
     <string name="media_label_audio">Audio</string>
     <string name="media_label_file">Archivo</string>
@@ -413,6 +413,7 @@
     <string name="media_react_title">Reaccionar</string>
     <string name="media_reply_hint_inPlace">Abre el área de escritura sobre este contenido, citándolo.</string>
     <string name="media_reply_title">Responder</string>
+    <string name="media_save_rail_hint">Guarda este contenido en el dispositivo.</string>
     <string name="media_skipBack10s">Retroceder 10 segundos</string>
     <string name="media_skipForward10s">Avanzar 10 segundos</string>
     <string name="media_summary_file">📎 Archivo</string>
@@ -427,6 +428,7 @@
     <string name="media_voice_message">Mensaje de voz</string>
     <string name="media_voice_recording">Mensaje de voz (%1$s)</string>
     <string name="message_long_read_more">Leer más</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">Audio de %1$s, %2$s</string>
     <string name="mini_player_a11y_open_hint">Abrir la conversación</string>
     <string name="mini_player_close">Cerrar el reproductor</string>

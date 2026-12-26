@@ -42,11 +42,12 @@ object FileAttachmentIntentResolver {
      */
     fun canHandOff(scheme: String?): Boolean = scheme.equals("content", ignoreCase = true)
 
-    /** A chooser over `ACTION_SEND` for [fileUri] — the "Partager" counterpart to [viewIntent]. */
-    fun shareIntent(fileUri: Uri, mimeType: String?, fileName: String?): Intent {
+    /** A chooser over `ACTION_SEND` for [fileUri], followed by the [caption] shown with it (#25346) — the "Partager" counterpart to [viewIntent]. */
+    fun shareIntent(fileUri: Uri, mimeType: String?, fileName: String?, caption: String? = null): Intent {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = resolveMimeType(mimeType, fileName)
             putExtra(Intent.EXTRA_STREAM, fileUri)
+            if (!caption.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, caption)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(send, fileName)

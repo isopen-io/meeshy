@@ -8,7 +8,7 @@
         { "catalog": "app", "iosKey": "media.react.hint", "status": "adopted" },
         { "catalog": "app", "iosKey": "media.reply.title", "status": "adopted" },
         { "catalog": "app", "iosKey": "media.reply.hint.inPlace", "status": "adopted" },
-        { "catalog": "app", "iosKey": "media.compose.title", "status": "adopted" },
+        { "catalog": "app", "iosKey": "message.postIt.title", "status": "adopted" },
         { "catalog": "app", "iosKey": "media.compose.hint", "status": "adopted" },
         { "catalog": "app", "iosKey": "media.forward.rail.hint", "status": "adopted" },
         { "catalog": "app", "iosKey": "a11y.message.actions.forward", "status": "adopted" }

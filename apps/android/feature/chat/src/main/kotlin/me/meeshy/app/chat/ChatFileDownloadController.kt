@@ -58,12 +58,12 @@ internal class ChatFileDownloadController(
     /** "Ouvrir" une pièce que le hub fournit : même téléchargement, même overlay, même ouverture que le fil. */
     fun openProvided(messageId: String, attachment: ApiMessageAttachment) {
         provided[attachment.id] = attachment
-        start(messageId, attachment.id, openWhenDone = true)
+        start(messageId, attachment.id, Purpose(openWhenDone = true))
     }
 
     /** "Ouvrir": download (if not already local) then open; see [start]. */
     fun open(messageId: String, attachmentId: String?) {
-        start(messageId, attachmentId, openWhenDone = true)
+        start(messageId, attachmentId, Purpose(openWhenDone = true))
     }
 
     /**
@@ -76,17 +76,17 @@ internal class ChatFileDownloadController(
             dismiss()
             return
         }
-        start(messageId, attachmentId, openWhenDone = true)
+        start(messageId, attachmentId, Purpose(openWhenDone = true))
     }
 
     /** « Enregistrer » une pièce (#13494) : même circuit, même loi de sortie ; elle n'est ni ouverte ni partagée. */
     fun save(messageId: String, attachmentId: String?) {
-        start(messageId, attachmentId, openWhenDone = false, saveOnly = true)
+        start(messageId, attachmentId, Purpose(openWhenDone = false, saveOnly = true))
     }
 
-    /** "Partager": same download, handed to a share sheet instead of opened. */
-    fun share(messageId: String, attachmentId: String?) {
-        start(messageId, attachmentId, openWhenDone = false)
+    /** « Partager » de la feuille d'envoi : même téléchargement, remis au partage du système avec la [caption] affichée. */
+    fun share(messageId: String, attachmentId: String?, caption: String? = null) {
+        start(messageId, attachmentId, Purpose(openWhenDone = false, caption = caption))
     }
 
     /**
@@ -96,7 +96,7 @@ internal class ChatFileDownloadController(
     fun retry() {
         val failed = state.value.fileDownload ?: return
         val attachmentId = failed.attachmentId.takeIf { it.isNotBlank() }
-        start(failed.messageId, attachmentId, openWhenDone = failed.openWhenDone && !failed.saveOnly, saveOnly = failed.saveOnly)
+        start(failed.messageId, attachmentId, Purpose(failed.openWhenDone && !failed.saveOnly, failed.saveOnly, failed.caption))
     }
 
     fun dismiss() {
@@ -105,7 +105,25 @@ internal class ChatFileDownloadController(
         state.update { it.copy(fileDownload = null) }
     }
 
-    private fun start(messageId: String, attachmentId: String?, openWhenDone: Boolean, saveOnly: Boolean = false) {
+    /** Ce qu'on a demandé de la pièce : l'ouvrir, l'enregistrer, ou la partager — avec sa légende affichée. */
+    private data class Purpose(val openWhenDone: Boolean, val saveOnly: Boolean = false, val caption: String? = null)
+
+    private fun show(messageId: String, attachmentId: String, fileName: String, purpose: Purpose, progress: FileAttachmentDownloadState) =
+        state.update {
+            it.copy(
+                fileDownload = FileAttachmentDownloadUiState(
+                    messageId = messageId,
+                    attachmentId = attachmentId,
+                    fileName = fileName,
+                    state = progress,
+                    openWhenDone = purpose.openWhenDone,
+                    saveOnly = purpose.saveOnly,
+                    caption = purpose.caption,
+                ),
+            )
+        }
+
+    private fun start(messageId: String, attachmentId: String?, purpose: Purpose) {
         val attachment = firstFileAttachment(messageId, attachmentId)
         val fileUrl = attachment?.fileUrl
         val fileName = attachment?.originalName ?: attachment?.fileName ?: messageId
@@ -117,51 +135,29 @@ internal class ChatFileDownloadController(
             (carrier != null && !MediaHubRowExit.of(carrier, state.value.isEndToEnd).mayLeave)
         if (withheld) {
             downloadJob?.cancel()
-            fail(messageId, attachment?.id.orEmpty(), fileName, FileAttachmentDownloadFailure.Protected, openWhenDone, saveOnly)
+            show(messageId, attachment?.id.orEmpty(), fileName, purpose, FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.Protected))
             return
         }
         if (attachment == null || fileUrl.isNullOrBlank()) {
-            fail(messageId, attachment?.id.orEmpty(), fileName, FileAttachmentDownloadFailure.NotAvailable, openWhenDone, saveOnly)
+            show(messageId, attachment?.id.orEmpty(), fileName, purpose, FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.NotAvailable))
             return
         }
         downloadJob?.cancel()
 
-        val alreadyLocal = if (saveOnly) savedDownloads[attachment.id] else completedDownloads[attachment.id]
+        val alreadyLocal = if (purpose.saveOnly) savedDownloads[attachment.id] else completedDownloads[attachment.id]
         if (alreadyLocal != null) {
-            state.update {
-                it.copy(
-                    fileDownload = FileAttachmentDownloadUiState(
-                        messageId = messageId,
-                        attachmentId = attachment.id,
-                        fileName = fileName,
-                        state = alreadyLocal,
-                        openWhenDone = openWhenDone,
-                        saveOnly = saveOnly,
-                    ),
-                )
-            }
+            show(messageId, attachment.id, fileName, purpose, alreadyLocal)
             return
         }
 
         val resolvedUrl = resolveMediaUrl(fileUrl, config.apiBaseUrl)
         val mimeType = MimeTypeResolver.resolve(attachment.mimeType, fileName)
-        state.update {
-            it.copy(
-                fileDownload = FileAttachmentDownloadUiState(
-                    messageId = messageId,
-                    attachmentId = attachment.id,
-                    fileName = fileName,
-                    state = FileAttachmentDownloadState.InProgress(progressPercent = null),
-                    openWhenDone = openWhenDone,
-                    saveOnly = saveOnly,
-                ),
-            )
-        }
+        show(messageId, attachment.id, fileName, purpose, FileAttachmentDownloadState.InProgress(progressPercent = null))
         downloadJob = scope.launch {
-            val transfer = if (saveOnly) downloader.save(resolvedUrl, fileName, mimeType) else downloader.download(resolvedUrl, fileName, mimeType)
+            val transfer = if (purpose.saveOnly) downloader.save(resolvedUrl, fileName, mimeType) else downloader.download(resolvedUrl, fileName, mimeType)
             transfer.collect { downloadState ->
                 if (downloadState is FileAttachmentDownloadState.Completed) {
-                    if (saveOnly) {
+                    if (purpose.saveOnly) {
                         savedDownloads[attachment.id] = downloadState
                     } else {
                         completedDownloads[attachment.id] = downloadState
@@ -174,28 +170,6 @@ internal class ChatFileDownloadController(
                     else current.copy(fileDownload = active.copy(state = downloadState))
                 }
             }
-        }
-    }
-
-    private fun fail(
-        messageId: String,
-        attachmentId: String,
-        fileName: String,
-        reason: FileAttachmentDownloadFailure,
-        openWhenDone: Boolean,
-        saveOnly: Boolean = false,
-    ) {
-        state.update {
-            it.copy(
-                fileDownload = FileAttachmentDownloadUiState(
-                    messageId = messageId,
-                    attachmentId = attachmentId,
-                    fileName = fileName,
-                    state = FileAttachmentDownloadState.Failed(reason),
-                    openWhenDone = openWhenDone,
-                    saveOnly = saveOnly,
-                ),
-            )
         }
     }
 

@@ -36,8 +36,6 @@
     <string name="chat_action_reply">رد</string>
     <string name="chat_action_report">إبلاغ</string>
     <string name="chat_action_save_media">حفظ</string>
-    <string name="chat_action_share">مشاركة</string>
-    <string name="chat_action_share_file">مشاركة</string>
     <string name="chat_action_star">مفضّل</string>
     <string name="chat_action_thread">المناقشة</string>
     <string name="chat_action_transcription">النسخ النصي</string>

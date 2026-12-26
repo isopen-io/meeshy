@@ -381,7 +381,6 @@
     <string name="media_caption_see_more">عرض المزيد</string>
     <string name="media_caption_see_more_hint">يعرض الشرح كاملاً</string>
     <string name="media_compose_hint">يفتح المؤلف مع وضع هذه الوسائط.</string>
-    <string name="media_compose_title">أنشئ بهذه الوسائط</string>
     <string name="media_crop_a11y_handle_bottom">الحافة السفلية</string>
     <string name="media_crop_a11y_handle_bottomLeft">الزاوية السفلية اليسرى</string>
     <string name="media_crop_a11y_handle_bottomRight">الزاوية السفلية اليمنى</string>
@@ -399,6 +398,7 @@
     <string name="media_crop_a11y_size">العرض %1$s، الارتفاع %2$s</string>
     <string name="media_download">تنزيل</string>
     <string name="media_forward_rail_hint">يرسل هذه الوسائط إلى محادثة أخرى.</string>
+    <string name="media_imager_rail_hint">يحوّل الرسالة وهذه الوسائط إلى بطاقة صورة.</string>
     <string name="media_imager_title">حوِّل إلى صورة</string>
     <string name="media_label_audio">صوت</string>
     <string name="media_label_file">ملف</string>
@@ -422,6 +422,7 @@
     <string name="media_react_title">تفاعل</string>
     <string name="media_reply_hint_inPlace">يفتح حقل الكتابة فوق هذه الوسيطة مع اقتباسها.</string>
     <string name="media_reply_title">رد</string>
+    <string name="media_save_rail_hint">يحفظ هذه الوسائط على الجهاز.</string>
     <string name="media_skipBack10s">الرجوع 10 ثوانٍ</string>
     <string name="media_skipForward10s">التقدّم 10 ثوانٍ</string>
     <string name="media_summary_file">📎 ملف</string>
@@ -436,6 +437,7 @@
     <string name="media_voice_message">رسالة صوتية</string>
     <string name="media_voice_recording">رسالة صوتية (%1$s)</string>
     <string name="message_long_read_more">اقرأ المزيد</string>
+    <string name="message_postIt_title">Post it</string>
     <string name="mini_player_a11y_now_playing">تشغيل صوت من %1$s، %2$s</string>
     <string name="mini_player_a11y_open_hint">فتح المحادثة</string>
     <string name="mini_player_close">إغلاق المشغّل</string>

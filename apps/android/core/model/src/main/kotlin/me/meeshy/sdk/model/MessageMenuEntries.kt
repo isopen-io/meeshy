@@ -17,7 +17,7 @@ object MessageMenuEntries {
     /** La forme d'une pièce, telle que le menu la compte (un lieu n'en est pas une). */
     enum class Piece { IMAGE, VIDEO, AUDIO, FILE }
 
-    /** Ce que « Partager » emporte : le texte du message, ou sa seule pièce. */
+    /** Ce que « Partager », dans la feuille d'envoi, emporte hors de Meeshy : le texte du message, ou une de ses pièces. */
     enum class ShareTarget { TEXT, PIECE }
 
     data class Facts(
@@ -70,19 +70,23 @@ object MessageMenuEntries {
     }
 
     /**
-     * Ce que « Partager » emporte, ou `null` quand il ne s'offre pas. Une pièce SEULE (photo, son) part comme fichier ;
-     * un texte sans pièce part comme texte. Un fichier ou une vidéo ont déjà « Partager le fichier » ; plusieurs pièces
-     * mentiraient sur ce qui part.
+     * Ce que « Partager » emporte, ou `null` quand il ne s'offre pas (#25206 : la feuille d'envoi est sa seule porte). Un
+     * texte sans pièce part comme texte ; une photo ou un son SEULS partent comme fichier, une fois accusés ; un fichier ou
+     * une vidéo reçus se partagent même à côté d'autres pièces. Plusieurs photos : aucune ne partirait sous le nom de toutes.
+     * Une pièce chiffrée ne quitte jamais Meeshy : son message ne laisse sortir que son texte (iOS `shareOutPayload`).
      */
     fun shareTarget(facts: Facts): ShareTarget? {
         if (!facts.showsContent || !facts.exits.offers(MessageExit.SHARE)) return null
         val only = facts.pieces.singleOrNull()
         return when {
+            facts.pieces.isEmpty() || facts.holdsEncryptedPieces -> ShareTarget.TEXT.takeIf { facts.hasText }
             only == Piece.IMAGE || only == Piece.AUDIO -> ShareTarget.PIECE.takeIf { facts.isLive }
-            facts.pieces.isEmpty() && facts.hasText -> ShareTarget.TEXT
+            facts.pieces.any { it == Piece.FILE || it == Piece.VIDEO } -> ShareTarget.PIECE
             else -> null
         }
     }
+
+    private val Facts.holdsEncryptedPieces: Boolean get() = pieces.isNotEmpty() && (conversationIsEndToEnd || exits.isEncrypted)
 
     /** iOS `moreSections` : « Chiffrée de bout en bout : la traduction et la transcription par le serveur ne sont pas disponibles ». */
     fun saysServerFeaturesAbsent(facts: Facts): Boolean = facts.conversationIsEndToEnd && !facts.isGone && !facts.isViewOnce

@@ -96,12 +96,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "action.share",
-          "androidName": "chat_action_share_file",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "action.favorite",
           "androidName": "chat_action_star",
           "status": "adopted"

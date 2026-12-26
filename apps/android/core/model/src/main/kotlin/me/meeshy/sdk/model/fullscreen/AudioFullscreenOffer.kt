@@ -7,17 +7,14 @@ import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.model.VoiceQueueProtection
 import me.meeshy.sdk.model.exitOffer
 import me.meeshy.sdk.model.imagine.ImagineRequestBuilder
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
+import me.meeshy.sdk.model.piece.MediaPieceOffers
 import me.meeshy.sdk.model.piece.PieceSealing
 
 /**
- * Les actions du rail du plein écran audio, dans l'ordre de la charte § 6 : Réagir, Répondre, Transférer, Créer — et la
- * baguette « Imager » avant Créer (#16334), qui fait du message porteur et de sa pièce une carte image.
- */
-public enum class AudioFullscreenAction { REACT, REPLY, FORWARD, IMAGER, COMPOSE }
-
-/**
- * **Ce que le rail du plein écran audio offre pour UNE pièce** (iOS `AudioFullscreenOffer`, `AudioFullscreenRules.swift`
- * et `ConversationView+MediaGallery`) — une loi pure, lue une fois pour les quatre boutons.
+ * **Ce que le plein écran d'UNE pièce offre d'elle** (iOS `AudioFullscreenOffer`, `AudioFullscreenRules.swift`
+ * et `ConversationView+MediaGallery`) — une loi pure, lue une fois ; [MediaPieceActionLaw] range ce qu'elle ouvre.
  *
  * Fail-closed : pas de porteur connu, pièce que le porteur ne porte pas, message supprimé, contenu protégé (vue unique,
  * flouté, éphémère, chiffré — message OU pièce) ou conversation qui n'est pas CONNUE claire ⇒ aucune action. Le transfert
@@ -27,21 +24,22 @@ public data class AudioFullscreenOffer(
     val react: Boolean,
     val reply: Boolean,
     val forward: Boolean,
+    /** « Post it » (iOS, ex « Créer avec ce média ») : le composeur s'ouvre avec ce média posé. */
     val compose: Boolean,
     /** « Imager » le message porteur avec sa pièce (#16334) : le verdict de la carte ([ImagineRequestBuilder.isExportable]). */
     val imager: Boolean = false,
 ) {
-    /** Les actions offertes, dans l'ordre fixe du rail. */
-    public val actions: List<AudioFullscreenAction>
-        get() = listOfNotNull(
-            AudioFullscreenAction.REACT.takeIf { react },
-            AudioFullscreenAction.REPLY.takeIf { reply },
-            AudioFullscreenAction.FORWARD.takeIf { forward },
-            AudioFullscreenAction.IMAGER.takeIf { imager },
-            AudioFullscreenAction.COMPOSE.takeIf { compose },
+    /** Les verdicts de la pièce, complétés par ce que l'écran sait seul : ce qui sort de l'appareil et ce qui entre au Kernel. */
+    public fun pieceOffers(save: Boolean = false, keepInKernel: Boolean = false, share: Boolean = false): MediaPieceOffers =
+        MediaPieceOffers(
+            react = react, reply = reply, forward = forward, imager = imager,
+            save = save, keepInKernel = keepInKernel, postIt = compose, share = share,
         )
 
-    public val isEmpty: Boolean get() = !react && !reply && !forward && !compose && !imager
+    /** Les actions offertes, dans l'ordre de la loi. */
+    public val actions: List<MediaPieceAction> get() = MediaPieceActionLaw.actions(pieceOffers())
+
+    public val isEmpty: Boolean get() = actions.isEmpty()
 
     public companion object {
         public val None: AudioFullscreenOffer = AudioFullscreenOffer(react = false, reply = false, forward = false, compose = false)

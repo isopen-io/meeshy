@@ -26,10 +26,10 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
-import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
-import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
 import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
 import me.meeshy.sdk.model.fullscreen.VideoStageLaw
+import me.meeshy.sdk.model.piece.MediaPieceAction
+import me.meeshy.sdk.model.piece.MediaPieceActionLaw
 import me.meeshy.sdk.model.playback.PipAspect
 import me.meeshy.sdk.model.playback.VideoPresentation
 import me.meeshy.ui.R
@@ -38,9 +38,10 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.component.fullscreen.MediaPieceRail
+import me.meeshy.ui.component.fullscreen.MediaPieceRailState
 import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.component.kernel.kernelKeepOffered
-import me.meeshy.ui.component.viewer.ImageViewerActionRail
 import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
 import me.meeshy.ui.component.viewer.ImageViewerReactionStrip
@@ -48,7 +49,6 @@ import me.meeshy.ui.component.viewer.ImageViewerMenuHost
 import me.meeshy.ui.component.viewer.ImageViewerMoreButton
 import me.meeshy.ui.component.viewer.ViewerWindowCoversBars
 import me.meeshy.ui.component.viewer.asExit
-import me.meeshy.ui.component.viewer.asMenuAction
 import me.meeshy.ui.component.viewer.rememberImageViewerMenu
 import me.meeshy.ui.component.viewer.ViewerDialog
 import me.meeshy.ui.component.viewer.ViewerExitNotice
@@ -86,9 +86,9 @@ import me.meeshy.ui.theme.MeeshySpacing
  * met en pause. Une vidéo [secure] (protégée) n'a ni bouton ni fenêtre.
  *
  * [actions] (#22125, iOS : la page vidéo de `ConversationMediaGalleryView`) : la colonne de la photo — Réagir, Répondre,
- * Enregistrer, Transférer, Imager ([MediaGalleryActions.rail]) — posée au-dessus de la piste ; Répondre et Imager
+ * Transférer, Imager, Enregistrer, Kernel ([MediaPieceActionLaw.actions]) — posée au-dessus de la piste ; Répondre et Imager
  * referment la vidéo pour laisser voir la conversation, Réagir ouvre la rangée d'émojis sur place. `null` : aucune colonne.
- * Le menu ⋯ y ajoute « Ajouter au Kernel » (#24445) quand l'hôte a l'adresse en clair de la vidéo, qu'elle n'est pas
+ * « Ajouter au Kernel » (#24445), à la colonne et au menu ⋯, se montre quand l'hôte a l'adresse en clair de la vidéo, qu'elle n'est pas
  * protégée et que le Kernel est là ; le toucher remet la garde à l'application et referme la vidéo.
  */
 @Composable
@@ -131,32 +131,30 @@ public fun MeeshyVideoViewer(
         val kernelKeep = LocalKernelKeep.current
         val kernelOffered = kernelKeepOffered()
         val keepRequest = actions?.takeIf { kernelOffered && !secure }?.kernelKeepRequest(VIDEO_PAGE)
-        val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
-        val menuEntries = if (actions == null) {
-            exits.map { it.asMenuAction() }
-        } else {
-            MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits, canKeep = keepRequest != null)
-        }
+        val pieceOffers = offer.pieceOffers(save = canSave, keepInKernel = keepRequest != null, share = ImageViewerExit.Share in exits)
+        val railActions = if (actions == null) emptyList() else MediaPieceActionLaw.actions(pieceOffers)
+        val menuEntries = MediaPieceActionLaw.overflow(pieceOffers)
         val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
-        fun runAction(action: MediaGalleryAction) {
+        fun runAction(action: MediaPieceAction) {
             when (action) {
-                MediaGalleryAction.REACT -> {
+                MediaPieceAction.REACT -> {
                     haptics.light()
                     chrome = chrome.toggling(FullscreenOverlay.Reactions)
                 }
-                MediaGalleryAction.REPLY -> actions?.let { host ->
+                MediaPieceAction.REPLY -> actions?.let { host ->
                     haptics.light()
                     host.reply(VIDEO_PAGE)
                     leave()
                 }
-                MediaGalleryAction.FORWARD -> actions?.forward(VIDEO_PAGE)
-                MediaGalleryAction.IMAGER -> actions?.let { host ->
+                MediaPieceAction.FORWARD -> actions?.forward(VIDEO_PAGE)
+                MediaPieceAction.IMAGER -> actions?.let { host ->
                     host.imager(VIDEO_PAGE)
                     leave()
                 }
-                MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(onExit)
+                MediaPieceAction.SAVE, MediaPieceAction.SHARE -> action.asExit()?.let(onExit)
+                MediaPieceAction.POST_IT -> Unit
                 // #24445 — la feuille du Kernel se présente sous la vidéo : celle-ci se referme pour la laisser voir.
-                MediaGalleryAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
+                MediaPieceAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
                     kernelKeep.keep(listOf(request))
                     leave()
                 }
@@ -211,16 +209,22 @@ public fun MeeshyVideoViewer(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = FullscreenChromeDimens.topBarReserve)
                         .navigationBarsPadding(),
                     horizontalAlignment = Alignment.End,
                 ) {
-                    AnimatedVisibility(visible = !reactionsOpen, enter = meeshyReducedFadeIn(), exit = meeshyReducedFadeOut()) {
-                        ImageViewerActionRail(
+                    AnimatedVisibility(
+                        visible = !reactionsOpen,
+                        enter = meeshyReducedFadeIn(),
+                        exit = meeshyReducedFadeOut(),
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        MediaPieceRail(
                             actions = railActions,
-                            reactionsOpen = reactionsOpen,
-                            isBusy = isBusy,
                             onAction = ::runAction,
                             modifier = Modifier.padding(end = FullscreenChromeDimens.edgeInset),
+                            state = MediaPieceRailState(reactionsOpen, isBusy = isBusy, replyHint = R.string.media_reply_a11y_thread),
                         )
                     }
                     VideoStageTrack(

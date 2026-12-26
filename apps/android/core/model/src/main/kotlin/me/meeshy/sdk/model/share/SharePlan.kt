@@ -236,7 +236,8 @@ object SharePlanner {
             if (kept.size > 1 || pieces.size > 1) Offer.plain(ShareAction.REORDER) else Offer.None,
             publishable,
             Offer.plain(ShareAction.IMAGER),
-            if (kept.any { hasText(it.text) }) Offer.plain(ShareAction.COPY_TEXT) else Offer.None,
+            // Le texte qui se copie se partage aussi hors de Meeshy (#25346) : la feuille d'envoi est sa seule porte.
+            if (kept.any { hasText(it.text) }) Offer.plain(ShareAction.COPY_TEXT, ShareAction.SHARE_OUT) else Offer.None,
         )
         return Draft(
             ShareTitle.FORWARD, kept.map { it.id }, withdrawn, null, offer, natureOf(kept.map { it to it.pieces }),

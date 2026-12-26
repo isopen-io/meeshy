@@ -71,7 +71,11 @@ internal data class SelectionOffer(
             return if (starrable.all { it.isStarred }) starrable else starrable.filterNot { it.isStarred }
         }
 
-        /** [signalClearance] (#13790) : « pour tous » n'existe que vers une conversation connue claire ; copier, étoiler, « pour moi » n'en dépendent pas. */
+        /**
+         * Une sélection s'envoie DANS Meeshy : ce qui ne peut que sortir (#25206) reste au menu de son message, d'où les
+         * `entries` vides. [signalClearance] (#13790) : « pour tous » n'existe que vers une conversation connue claire ; copier, étoiler, « pour
+         * moi » n'en dépendent pas.
+         */
         private fun BubbleContent.selectionContext(
             canWrite: Boolean,
             nowMillis: Long,
@@ -85,6 +89,6 @@ internal data class SelectionOffer(
                     nowMillis = nowMillis,
                 ),
                 signalClearance = signalClearance,
-            )
+            ).copy(entries = emptySet())
     }
 }

@@ -815,8 +815,8 @@ class ChatViewModel @Inject constructor(
     /** « Enregistrer » une pièce seule (#13494). */
     fun onPieceSave(messageId: String, attachmentId: String) = fileDownload.save(messageId, attachmentId)
 
-    fun onFileAttachmentShare(messageId: String, attachmentId: String? = null) =
-        fileDownload.share(messageId, attachmentId)
+    fun onFileAttachmentShare(messageId: String, attachmentId: String? = null, caption: String? = null) =
+        fileDownload.share(messageId, attachmentId, caption)
 
     /** « Ouvrir » une pièce du hub média : le circuit du fil, pour un porteur que le fil n'a pas chargé. */
     fun onHubFileOpen(messageId: String, attachment: ApiMessageAttachment) =

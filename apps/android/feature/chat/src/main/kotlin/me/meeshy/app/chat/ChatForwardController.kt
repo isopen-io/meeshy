@@ -111,6 +111,9 @@ internal class ChatForwardController(
      * first one is shown. A view-once or after-read message of the selection stays listed so the
      * plan withdraws it and « Ce qui part » says why (it never leaves); a sealed or deleted one is
      * dropped. A share of this source still in flight shows its rows as « sending ».
+     *
+     * One message that Meeshy may not carry but that may leave it (#25206: an encrypted text, a failed send) opens the sheet
+     * WITHOUT recipients, for its « Partager » alone; what may not leave either keeps its refusal card.
      */
     fun open(messageIds: List<String>) {
         val refusals = messageIds.associateWith { refusalFor(it) }
@@ -120,19 +123,29 @@ internal class ChatForwardController(
             id != messageId && refusals[id].let { it == null || it in WITHDRAWN_BY_THE_PLAN }
         }
         val sending = inFlight.filter { it.first == messageId }.map { it.second }
+        val leavesOnly = messageIds.size == 1 && mayOnlyLeave(messageId, refusal)
         state.update {
             it.copy(
                 actionMessageId = null,
                 forward = ForwardUiState(
                     sourceMessageId = messageId,
                     additionalSourceMessageIds = additional,
-                    refusal = refusal,
+                    refusal = refusal.takeUnless { leavesOnly },
                     deliveries = sending.associateWith { ShareDelivery.Sending },
+                    sendsInMeeshy = !leavesOnly,
                 ),
             )
         }
         updateForward { replan(it) }
         recomputeTargets()
+    }
+
+    /** iOS `!sendsInMeeshy && offersSend`, read on the bubble the reader sees; a message the thread does not show keeps the plain verdict. */
+    private fun mayOnlyLeave(messageId: String, refusal: ForwardRefusalReason?): Boolean {
+        val shown = state.value.messages.firstOrNull { it.messageId == messageId } ?: return false
+        val endToEnd = state.value.isEndToEnd
+        val sends = refusal == null && shown.actionContext(canWrite = true, conversationIsEndToEnd = endToEnd).offersForward
+        return !sends && shown.shareOut(pieceAttachmentId = null, endToEnd, System.currentTimeMillis()) != null
     }
 
     /**
@@ -227,6 +240,7 @@ internal class ChatForwardController(
 
     /** Ticks or unticks a recipient row; a row already served is inert, a failed one can be retried. */
     fun toggleRecipient(targetConversationId: String) = updateForward { forward ->
+        if (!forward.sendsInMeeshy) return@updateForward forward
         val delivery = forward.deliveries[targetConversationId]
         if (delivery != null && delivery !is ShareDelivery.Failed) return@updateForward forward
         val selected = forward.selectedConversationIds
@@ -253,7 +267,7 @@ internal class ChatForwardController(
      */
     fun sendSelection() {
         val forward = state.value.forward ?: return
-        if (forward.refusal != null || forward.plan?.canSend != true) return
+        if (!forward.sendsInMeeshy || forward.refusal != null || forward.plan?.canSend != true) return
         val sourceId = forward.shareId
         val reopened = forward.pieceAttachmentId
             ?.let { pieceRefusalFor(forward.sourceMessageId, it) }
@@ -350,7 +364,7 @@ internal class ChatForwardController(
     private fun recomputeTargets() {
         state.update { s ->
             val forward = s.forward ?: return@update s
-            if (forward.refusal != null) return@update s.copy(forward = forward.copy(targets = emptyList()))
+            if (forward.refusal != null || !forward.sendsInMeeshy) return@update s.copy(forward = forward.copy(targets = emptyList()))
             s.copy(
                 forward = forward.copy(
                     targets = ForwardTargets.of(

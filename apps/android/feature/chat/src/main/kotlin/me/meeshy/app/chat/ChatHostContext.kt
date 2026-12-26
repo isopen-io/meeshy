@@ -280,7 +280,8 @@ internal class ChatHostActions(
     val openForwardPiece: (String, String) -> Unit,
     val pieceFailures: Flow<PieceFailure>,
     val onHubFileOpen: (String, ApiMessageAttachment) -> Unit,
-    val onFileAttachmentShare: (String, String?) -> Unit,
+    /** « Partager » de la feuille d'envoi (#25206) : le message, sa pièce, et la légende affichée qui part avec elle. */
+    val onFileAttachmentShare: (messageId: String, attachmentId: String?, caption: String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
     /** Le message et la langue à montrer ; `null` : l'original (#26314). */
     val showLanguage: (String, String?) -> Unit = { _, _ -> },

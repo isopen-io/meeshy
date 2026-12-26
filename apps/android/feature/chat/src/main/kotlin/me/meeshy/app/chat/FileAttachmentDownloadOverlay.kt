@@ -46,7 +46,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * Renders [download]'s current state as a compact banner at the bottom of the
  * conversation — the visible half of "tap → download with progress → open" for a
- * FILE attachment ([MessageAction.OpenFile]/[MessageAction.ShareFile]). `null` = no
+ * FILE attachment ([MessageAction.OpenFile], « Partager » of the send sheet). `null` = no
  * download in flight, renders nothing.
  *
  * On [FileAttachmentDownloadState.Completed] an "Ouvrir" hands the file to the in-app viewers
@@ -78,7 +78,7 @@ internal fun FileAttachmentDownloadOverlay(
             // « Ouvrir » reste dans Meeshy : fiche de contact, code, PDF ou document (parité des visionneuses iOS).
             onOpenInApp(FileViewerRequest(download.fileName, completed.mimeType, completed.localUri, attachmentId = download.attachmentId))
         } else {
-            val intent = FileAttachmentIntentResolver.shareIntent(completed.localUri.toUri(), completed.mimeType, download.fileName)
+            val intent = FileAttachmentIntentResolver.shareIntent(completed.localUri.toUri(), completed.mimeType, download.fileName, download.caption)
             if (runCatching { context.startActivity(intent) }.isFailure) {
                 Toast.makeText(context, openFailedMessage, Toast.LENGTH_SHORT).show()
             }

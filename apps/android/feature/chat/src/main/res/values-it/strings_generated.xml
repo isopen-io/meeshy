@@ -36,8 +36,6 @@
     <string name="chat_action_reply">Rispondi</string>
     <string name="chat_action_report">Segnala</string>
     <string name="chat_action_save_media">Salva</string>
-    <string name="chat_action_share">Condividi</string>
-    <string name="chat_action_share_file">Condividi</string>
     <string name="chat_action_star">Preferito</string>
     <string name="chat_action_thread">Discussione</string>
     <string name="chat_action_transcription">Trascrizione</string>
