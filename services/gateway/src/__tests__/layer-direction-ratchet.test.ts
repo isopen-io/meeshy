@@ -2,13 +2,14 @@
  * Une couche ne charge pas celle qui l'emploie (#26482).
  *
  * Un service ou un module du temps réel qui importe une route ne se teste ni ne se réutilise sans elle, et sa règle
- * métier se cherche au mauvais endroit. Ces comptes sont des plafonds : ils ne peuvent que baisser.
+ * métier se cherche au mauvais endroit. Ces comptes ne peuvent que baisser : un import de moins s'écrit ici, sinon le
+ * suivant reprendrait sa place sans se voir. Un import dynamique (`import()`) ne se compte pas.
  */
 import { describe, it, expect } from '@jest/globals';
 import { runtimeImportGraph, runtimeSpecifiersIn } from './helpers/runtime-imports';
 
 /** Imports d'exécution à l'envers, comptés le 2026-12-26. */
-const CEILINGS: Readonly<Record<string, number>> = {
+const COUNTS: Readonly<Record<string, number>> = {
   'services -> routes': 27,
   'socketio -> routes': 9,
   'utils -> services': 5,
@@ -48,8 +49,9 @@ describe('le sens des imports de la passerelle', () => {
     ]);
   });
 
-  it.each(Object.entries(CEILINGS))('%s : %i au plus', (direction, ceiling) => {
+  it.each(Object.entries(COUNTS))('%s : %i, à réécrire ici quand le compte baisse', (direction, known) => {
     const found = importsAgainstTheGrain(graph, direction);
-    expect(found.length > ceiling ? found : []).toEqual([]);
+    expect(found.length > known ? found : []).toEqual([]);
+    expect(found).toHaveLength(known);
   });
 });
