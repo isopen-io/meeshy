@@ -12,6 +12,8 @@ import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelDepositConversion
@@ -90,6 +92,68 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     }
 
     val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || doubts.isNotEmpty() || unconfirmed.get() > 0 || refusals.isNotEmpty()
+}
+
+/** Ce que la garde d'un message ou d'un lien dit à sa fin (#26055, #26059). */
+internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
+    class Again(val problem: KernelProblem?, val forget: () -> Unit, val retry: () -> Unit)
+
+    val said = CopyOnWriteArrayList<String>()
+    val stops = CopyOnWriteArrayList<Again>()
+    val doubts = CopyOnWriteArrayList<Again>()
+
+    /** Les messages qu'une coupure a arrêtés, et leur nouvel essai. */
+    val unreads = CopyOnWriteArrayList<Again>()
+
+    val things = CopyOnWriteArrayList<KernelKeptThing>()
+
+    override fun kept(thing: KernelKeptThing) {
+        things += thing
+        said += "kept"
+    }
+
+    override fun alreadyKept() {
+        said += "alreadyKept"
+    }
+
+    override fun inProgress(thing: KernelKeptThing) {
+        said += "inProgress"
+    }
+
+    override fun notKept(thing: KernelKeptThing) {
+        said += "notKept:$thing"
+    }
+
+    override fun refused(refusal: KernelKeptRefusal) {
+        said += "refused:$refusal"
+    }
+
+    override fun unread(reason: KernelKeepRefusal, forget: () -> Unit, retry: (() -> Unit)?) {
+        retry?.let { unreads += Again(null, forget, it) }
+        said += "unread:$reason"
+    }
+
+    override fun tooLarge() {
+        said += "tooLarge"
+    }
+
+    override fun stopped(problem: KernelProblem?, forget: () -> Unit, retry: () -> Unit) {
+        said += "stopped"
+        stops += Again(problem, forget, retry)
+    }
+
+    override fun maybeKept(thing: KernelKeptThing, forget: () -> Unit, retry: () -> Unit) {
+        said += "maybeKept"
+        doubts += Again(null, forget, retry)
+    }
+
+    override fun unconfirmed(thing: KernelKeptThing) {
+        said += "unconfirmed"
+    }
+
+    override fun retryWithdrawn() {
+        said += "withdrawn"
+    }
 }
 
 internal object PlainLabels : KernelKeepLabels {
@@ -231,6 +295,11 @@ internal object NoDeposits : KernelDepositingServiceProviding {
     override suspend fun abandonDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
 }
 
+/** Une passerelle qui garde, ou non, des messages et des liens. */
+internal class KeptServing(served: Boolean) : KernelKeeping by KernelKeeping.Absent {
+    override val servesKept = MutableStateFlow(served)
+}
+
 /** « Réessayer » du compte des témoins. */
 internal val KernelKeepCoordinator.resumer: (List<KernelIncoming>) -> Unit get() = resumerFor("me")
 
@@ -247,15 +316,17 @@ internal class KeepParts(
     thumbnails: KernelKeepThumbnails = KernelKeepThumbnails { _, _ -> null },
 ) {
     val announcer = RecordingAnnouncer()
+    val keptAnnouncer = RecordingKeptAnnouncer()
     val navigator = KernelKeepNavigator()
     val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
     private val depositor = KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now)
     val retries = KernelKeepRetries(depositor, pins, account, announcer, appScope)
     val deposits = KernelBackgroundDeposit(depositor, pins, account, announcer, retries, appScope)
-    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, retries, navigator, clock, stateEvents, appScope)
     val background = KernelBackgroundKeep(account, announcer, retries, SilentStateEvents, StillForeground, appScope)
+    val links = KernelKeptKeep(router, depositor, pins, background, account, keptAnnouncer, clock, appScope)
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, retries, links, navigator, clock, stateEvents, appScope)
 
     fun viewModel() = KernelKeepViewModel(
-        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, retries, appScope, clock, pins, account,
+        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, retries, links, appScope, clock, pins, account,
     )
 }

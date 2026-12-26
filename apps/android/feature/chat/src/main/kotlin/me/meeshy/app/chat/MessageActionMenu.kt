@@ -56,7 +56,7 @@ enum class MessageAction {
     Translate,
     /** Saves the message's only photo or video to the gallery (iOS `.saveMedia`). */
     SaveMedia,
-    /** Keeps the message's only piece in the Kernel, re-encrypted on the device (#24445, iOS `.keepInKernel`). */
+    /** Keeps the whole message in the Kernel, or its only piece (#24445, #26055, iOS `.keepInKernel`). */
     KeepInKernel,
     /** Hands the message's text, or its only photo or sound, to the system share sheet (iOS `.share`). */
     Share,

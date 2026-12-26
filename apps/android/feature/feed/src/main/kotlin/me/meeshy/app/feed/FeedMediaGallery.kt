@@ -7,7 +7,7 @@ import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.GalleryAttribution
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
-import me.meeshy.sdk.model.PublicationKernelKeep
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.SocialMediaGallery
 import me.meeshy.sdk.model.SocialMediaGalleryPresentation
 
@@ -57,8 +57,8 @@ data class FeedGallery(
     val authorAvatarUrl: String? = null,
     /** L'accent de l'auteur (hex), passé en paramètre à la pellicule. */
     val accentHex: String? = null,
-    /** Ce que la publication laisse entrer dans le Kernel (#24654) ; `null` : aucune de SES pages n'offre le verbe. */
-    val kernelKeep: PublicationKernelKeep? = null,
+    /** Le lien que chaque page de la publication garde au Kernel (#26059). */
+    val kernelMark: KernelLinkMark? = null,
 ) {
     /** The full-resolution image URLs, one per page, in post order. */
     val imageUrls: List<String> get() = pages.map { it.url }
@@ -93,6 +93,10 @@ data class FeedGallery(
      * [imageUrls]; `null` when the post carries no timestamp.
      */
     val createdAtIsos: List<String?> get() = pages.map { it.createdAtIso }
+
+    /** Le lien que [page] garde au Kernel : celui de la publication, et rien pour le média joint à un commentaire (iOS). */
+    fun kernelMarkOf(page: GalleryPage): KernelLinkMark? =
+        kernelMark.takeIf { page.postMediaId != null || pages.any { it.url == page.url } }
 
     /** True when the post carries no showable image — nothing to open. */
     val isEmpty: Boolean get() = pages.isEmpty()
@@ -141,7 +145,7 @@ object FeedMediaGallery {
             authorId = post.authorId,
             authorAvatarUrl = post.authorAvatarUrl,
             accentHex = post.accentHex,
-            kernelKeep = post.kernelKeep,
+            kernelMark = post.kernelMark,
         )
     }
 
@@ -176,7 +180,7 @@ object FeedMediaGallery {
             authorId = post.authorId,
             authorAvatarUrl = post.authorAvatarUrl,
             accentHex = post.accentHex,
-            kernelKeep = post.kernelKeep,
+            kernelMark = post.kernelMark,
         )
     }
 
@@ -209,7 +213,7 @@ object FeedMediaGallery {
             postId = embed.id,
             authorId = embed.authorId,
             authorAvatarUrl = embed.authorAvatarUrl,
-            kernelKeep = embed.kernelKeep,
+            kernelMark = embed.kernelMark,
         )
     }
 

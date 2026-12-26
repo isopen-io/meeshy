@@ -14,6 +14,7 @@ import kotlinx.serialization.json.put
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
 import me.meeshy.core.kernel.scenes.SceneKind
+import me.meeshy.core.kernel.scenes.SceneLibraryAbsent
 import me.meeshy.core.kernel.scenes.SceneMedia
 import me.meeshy.core.kernel.scenes.ScenePage
 import me.meeshy.core.kernel.screen.KernelCodeKind
@@ -244,7 +245,8 @@ public class KernelService(
     override suspend fun sceneMedia(kind: SceneKind, cursor: String?, query: String?): ScenePage {
         val needle = query?.trim()?.takeIf { it.isNotEmpty() }
         val params = listOfNotNull("kind" to kind.wire, cursor?.let { "cursor" to it }, needle?.let { "q" to it })
-        val page = decode(ScenePageWire.serializer(), send("GET", KernelRoute.MEDIA_LIBRARY.path(), query = params))
+        val request = KernelRequest("GET", KernelRoute.MEDIA_LIBRARY.path(), params)
+        val page = decode(ScenePageWire.serializer(), answered(request, whenAbsent = SceneLibraryAbsent).body)
         return ScenePage(page.data, page.pagination?.nextCursor)
     }
 
@@ -264,9 +266,9 @@ public class KernelService(
     private suspend fun exchange(method: String, path: String, json: String? = null, session: String? = null): KernelResponse =
         answered(KernelRequest(method, path, json = json, session = session))
 
-    private suspend fun answered(request: KernelRequest): KernelResponse {
+    private suspend fun answered(request: KernelRequest, whenAbsent: Exception = KernelServiceError.Unavailable): KernelResponse {
         val response = transport.send(request)
-        if (isRouteAbsent(response)) throw KernelServiceError.Unavailable
+        if (isRouteAbsent(response)) throw whenAbsent
         if (response.status !in 200..299) throw refusal(response.status, response.body, request.path, leadMs(response))
         return response
     }

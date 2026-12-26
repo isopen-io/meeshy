@@ -87,7 +87,7 @@ class KernelDepositVectorsTest {
     @Test
     fun `chaque sceau, d'ou qu'il vienne, rend la meme cle d'element`() {
         val rows = vectors.rows("depositSeal")
-        assertThat(rows.map { it.text("sealedBy") }).containsAtLeast("node", "hpke-js")
+        assertThat(rows.map { it.text("sealedBy") }).containsAtLeast("node", "hpke-js", "ios", "android")
         rows.forEach { row ->
             assertWithMessage(row.text("sealedBy")).that(
                 KernelDepositBox.open(row.text("sealed"), row.text("privateKeyHex").hexBytes(), row.scope().sealAad(row.text("clientItemId"))).hex(),

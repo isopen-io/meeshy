@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PiecePage
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
@@ -57,6 +59,35 @@ internal fun List<BubbleContent>.documentKernelKeepRequest(
 ): KernelKeepRequest? = firstOrNull { bubble -> bubble.files.any { it.attachmentId == attachmentId } }
     ?.onlyPiece(attachmentId)
     ?.menuKernelKeepRequest(conversationIsEndToEnd, nowMillis)
+
+/** Rien de retiré : hors d'un fil, ou avant que le direct ne dise quoi que ce soit. */
+internal val NOTHING_GONE: StateFlow<Set<String>> = MutableStateFlow(emptySet())
+
+/**
+ * Une pièce ouverte depuis « Médias, liens et documents » vient d'un message que le fil n'a peut-être pas chargé : seul
+ * [gone] dit qu'il a été retiré depuis. Le verbe part alors, et une garde qui lisait la pièce à ce moment ne la garde pas.
+ */
+internal fun KernelKeepRequest.unlessGone(messageId: String, gone: StateFlow<Set<String>>): KernelKeepRequest? =
+    if (messageId in gone.value) null else permittedWhile { messageId !in gone.value }
+
+/** Un document ouvert depuis le hub « Médias, liens et documents » : son porteur, et l'adresse que le hub en a résolue. */
+internal class HubDocument(val carrier: ApiMessage, val url: String?)
+
+/**
+ * [documentKernelKeepRequest], hub compris (#24616) : un porteur que le fil n'a pas chargé se juge sur lui-même, par la loi
+ * des pleins écrans ([fullscreenKernelKeepRequest]), tant qu'il n'est pas retiré ([unlessGone]) ; dès que le fil le tient,
+ * c'est le fil qui répond, même pour refuser.
+ */
+internal fun List<BubbleContent>.openedDocumentKernelKeepRequest(
+    attachmentId: String,
+    hub: HubDocument?,
+    conversationIsEndToEnd: Boolean,
+    nowMillis: Long,
+    gone: StateFlow<Set<String>> = NOTHING_GONE,
+): KernelKeepRequest? {
+    if (hub == null || any { it.messageId == hub.carrier.id }) return documentKernelKeepRequest(attachmentId, conversationIsEndToEnd, nowMillis)
+    return hub.carrier.fullscreenKernelKeepRequest(attachmentId, hub.url, conversationIsEndToEnd)?.unlessGone(hub.carrier.id, gone)
+}
 
 private fun BubbleContent.menuKernelKeepRequest(conversationIsEndToEnd: Boolean, nowMillis: Long): KernelKeepRequest? {
     val facts = menuEntryFacts(hasThread = false, conversationIsEndToEnd, nowMillis, offersKernel = true)
@@ -142,5 +173,5 @@ private fun audioRequest(audio: BubbleAudio): KernelKeepRequest? {
 
 private const val IMAGE_KIND = "image/*"
 private const val VIDEO_KIND = "video/*"
-private const val AUDIO_KIND = "audio/*"
+internal const val AUDIO_KIND = "audio/*"
 private const val MILLIS_PER_SECOND = 1000L

@@ -51,9 +51,6 @@ public class KernelDeposits internal constructor(
     /** Cette passerelle sait garder sans code, et la fonction est ouverte. */
     public val isAvailable: Boolean get() = service != null && vault.state.value.status?.deposit?.available == true
 
-    /** Le code ne se redemandera plus ici pour ajouter à [folders] : cette ouverture posera la clé qui y manque. */
-    public fun asksForTheLastTime(folders: Set<String>): Boolean = isAvailable && !requiresCode && !pins.read().keys.keys.containsAll(folders)
-
     // Ouvrir
 
     internal fun read(grant: KernelSessionGrant, masterKey: ByteArray, folders: Map<String, ByteArray>): KernelDepositOpening =

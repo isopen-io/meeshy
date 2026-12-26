@@ -5,8 +5,10 @@
 //   node packages/shared/scripts/generate-kernel-deposit-vectors.mjs --check  # échoue s'il a changé
 //
 // Tout est fixé, sauf les sceaux HPKE, aléatoires par nature : ceux du fichier sont GARDÉS s'ils s'ouvrent
-// encore, sinon le générateur échoue. Pour ajouter celui d'une plateforme (`sealedBy: ios | android`), sceller
-// `depositSeal[0].dekHex` pour `publicKey` avec `info` et `aad`, ajouter l'entrée au fichier, relancer ce script.
+// encore, sinon le générateur échoue. Pour refaire celui d'une plateforme (`sealedBy: ios | android`), sceller
+// `depositSeal[0].dekHex` pour `publicKey` avec `info` et `aad`, remplacer `sealed` dans le fichier, relancer ce script.
+// `ios` et `android` viennent du `KernelDepositBox` livré, compilé hors appareil sous Linux (2026-12-24) : Swift lié à
+// libsignal 0.106.2 construite au tag, Kotlin sur la JVM avec libsignal 0.86.5 (la 0.106.2 n'y était pas joignable).
 import { Buffer } from 'node:buffer';
 import { createCipheriv, createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';

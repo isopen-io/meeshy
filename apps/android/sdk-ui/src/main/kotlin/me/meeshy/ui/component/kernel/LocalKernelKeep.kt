@@ -30,3 +30,10 @@ public fun kernelKeepOffered(): Boolean {
     val preparing by keeping.isPreparing.collectAsState()
     return available && !preparing
 }
+
+/** Cette passerelle garde-t-elle des messages, des publications et des communautés ([KernelKeeping.servesKept]) ? */
+@Composable
+public fun kernelServesKept(): Boolean {
+    val served by LocalKernelKeep.current.servesKept.collectAsState()
+    return served
+}

@@ -272,6 +272,20 @@ class KernelKeepPreparingTest {
         assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))
     }
 
+    /** Une panne passagère n'est pas une disparition : elle se réessaie. Une réponse 408 se redemande une fois d'elle-même. */
+    @Test
+    fun `a server that fails for now is said unreachable, not missing`() = runBlocking {
+        listOf(408, 429, 500, 503).forEach { code ->
+            MockWebServer().use { failing ->
+                repeat(2) { failing.enqueue(MockResponse().setResponseCode(code)) }
+
+                val fetched = KernelKeepHttpFetcher().fetch(keepRequest(failing.url("/a.jpg").toString()))
+
+                assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
+            }
+        }
+    }
+
     @Test
     fun `a media the server serves is read whole, in memory`() = runBlocking {
         server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes(300))))

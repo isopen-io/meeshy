@@ -233,6 +233,7 @@ fun ChatScreen(
         LocalChatVoicePlayback provides voicePlayback,
         LocalChatTranscriptionRequests provides transcriptionRequests,
         LocalChatPolls provides remember(viewModel) { viewModel.controllers.find<ChatPollController>() },
+        LocalChatKernelKeep provides remember(viewModel) { viewModel.controllers.find<ChatKernelKeepController>() },
         LocalBubbleSkin provides remember(appearance.personalAccentHex) { BubbleSkin.of(appearance.personalAccentHex) },
     ) {
     ChatBackgroundHost(appearance, state, host.chrome.backdropDrift) {

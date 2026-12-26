@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.keep.KernelKeepStage
+import me.meeshy.core.kernel.kept.KernelKeptSubject
+import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
@@ -56,7 +60,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
     KernelSecureWindow()
     val items by viewModel.items.collectAsStateWithLifecycle()
-    if (items.isEmpty()) {
+    val subject by viewModel.subject.collectAsStateWithLifecycle()
+    if (items.isEmpty() && subject == null) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
@@ -78,6 +83,8 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
             KernelKeepTopBar(onClose = close)
             KernelKeepLayout(
                 items = items,
+                subject = subject,
+                vault = (host as? KernelHost.Ready)?.vault,
                 onPreview = {
                     focus.clearFocus()
                     previewed = it
@@ -105,19 +112,43 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
 }
 
 /** Sous l'aperçu, la feuille reste composée — le code tapé y attend — mais un lecteur d'écran ne la parcourt plus. */
-private fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
+internal fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
 
-/** Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor]. */
+/**
+ * Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor].
+ * Un lien ou un message dit où il va : il se lit en entier, sans prendre plus de la moitié de la feuille.
+ */
 @Composable
-private fun KernelKeepLayout(items: List<KernelIncoming>, onPreview: (KernelIncoming) -> Unit, onRemove: (KernelIncoming) -> Unit, code: @Composable () -> Unit) {
+internal fun KernelKeepLayout(
+    items: List<KernelIncoming>,
+    subject: KernelKeptSubject?,
+    vault: KernelVault?,
+    onPreview: (KernelIncoming) -> Unit,
+    onRemove: (KernelIncoming) -> Unit,
+    code: @Composable () -> Unit,
+) {
     val floor = keepListFloor(items.size)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        val codeHeight = maxOf(maxHeight - floor, maxHeight / 2)
+        val half = maxHeight / 2
+        val codeHeight = maxOf(maxHeight - floor, half)
         Column {
-            Box(modifier = Modifier.heightIn(max = codeHeight)) { code() }
-            KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
+            Box(modifier = if (subject == null) Modifier.heightIn(max = codeHeight) else Modifier.weight(1f, fill = false)) { code() }
+            val whole = Modifier.heightIn(max = half).verticalScroll(rememberScrollState())
+            when (subject) {
+                is KernelKeptSubject.Link -> Box(modifier = whole) { KernelKeepLink(subject.mark) }
+                is KernelKeptSubject.Message -> Box(modifier = whole) { KeepMessage(subject, vault) }
+                null -> KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
+            }
         }
     }
+}
+
+/** Le dossier d'un fichier du message peut avoir son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre. */
+@Composable
+private fun KeepMessage(message: KernelKeptSubject.Message, vault: KernelVault?) {
+    if (vault == null) return KernelKeepMessage(message, hasOwnCode = false)
+    val state by vault.state.collectAsStateWithLifecycle()
+    KernelKeepMessage(message, hasOwnCode = state.status?.categories.orEmpty().any { it.mode == KernelCategoryMode.OWN_CODE && it.category in message.categories })
 }
 
 @Composable
@@ -138,12 +169,11 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,
+            accountHasPassword = viewModel::accountHasPassword,
         )
     }
-    val isLastTime = remember(state.statusReads, state.openedCategories, items) { vault.deposits.asksForTheLastTime(items.mapTo(HashSet()) { it.category.name }) }
-    val hint = if (isLastTime) stringResource(R.string.kernel_keep_codeOnce) else null
     when (stage) {
-        KernelKeepStage.Vault -> KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow, padModifier = Modifier.fillMaxWidth(), hint = hint) {
+        KernelKeepStage.Vault -> KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow, padModifier = Modifier.fillMaxWidth()) {
             KernelLoading(stringResource(R.string.kernel_loading))
         }
         is KernelKeepStage.CategoryCode -> key(stage.category) { KernelUnlockGate(
@@ -157,7 +187,6 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             door = state.door,
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
-            hint = hint,
             onShown = vault::codePadShown,
         ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))

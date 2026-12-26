@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.core.kernel.scenes.SceneLibraryAbsent
 import me.meeshy.core.kernel.scenes.SceneMedia
 import me.meeshy.core.kernel.scenes.SceneMediaCache
 import me.meeshy.core.kernel.scenes.ScenePage
@@ -55,6 +56,7 @@ import me.meeshy.sdk.composer.ComposerFilesSource
 import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.sdk.composer.KeptSharedMedia
 import me.meeshy.sdk.composer.SharedMediaAnswer
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.composer.ShareableFile
 import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
@@ -126,7 +128,9 @@ class ComposerFilesPageComposeTest {
     private fun string(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
     private fun waitFor(condition: () -> Boolean) = compose.waitUntil(5_000) { compose.waitForIdle(); condition() }
     private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
-    private fun chip(id: Int) = compose.onNode(hasContentDescription(string(id)) and hasClickAction() and isTab.not())
+    private fun isChip(id: Int) = hasContentDescription(string(id)) and hasClickAction() and isTab.not()
+    private fun chip(id: Int) = compose.onNode(isChip(id))
+    private fun hasChip(id: Int) = compose.onAllNodes(isChip(id)).fetchSemanticsNodes().isNotEmpty()
     private fun row(name: String) = compose.onNode(hasContentDescription("$name, ", substring = true) and hasClickAction())
     private fun rows(name: String) = compose.onAllNodes(hasContentDescription("$name, ", substring = true)).fetchSemanticsNodes().size
     private fun handle() = compose.onNodeWithContentDescription(string(R.string.composer_panel_handle_label))
@@ -142,11 +146,13 @@ class ComposerFilesPageComposeTest {
     }
 
     private var scenes: (() -> SceneSource)? = null
-    private var keptInKernel = emptyList<KernelKeepRequest>()
+    private var keptLinks = emptyList<KernelLinkMark>()
     private val keeping = object : KernelKeeping {
         override val isAvailable: StateFlow<Boolean> = MutableStateFlow(true)
         override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false)
-        override fun keep(requests: List<KernelKeepRequest>) { keptInKernel = keptInKernel + requests }
+        override val servesKept: StateFlow<Boolean> = MutableStateFlow(true)
+        override fun keep(requests: List<KernelKeepRequest>) = Unit
+        override fun keep(mark: KernelLinkMark) { keptLinks = keptLinks + mark }
     }
 
     private fun scene(id: String, index: Int, copy: Boolean? = null) = SceneMedia(
@@ -231,13 +237,23 @@ class ComposerFilesPageComposeTest {
     }
 
     @Test
-    fun `un appui long garde la publication entière ou ce média`() {
+    fun `un serveur sans mes publications retire leurs puces, sans proposer de réessayer`() {
+        scenes = { SceneSource({ _, _, _ -> throw SceneLibraryAbsent }, SceneMediaCache(), owner = { "moi" }) }
+        openMeeshy()
+        chip(R.string.composer_files_filter_stories).performScrollTo().performClick()
+        waitFor { !hasChip(R.string.composer_files_filter_stories) }
+        assertThat(hasChip(R.string.composer_files_filter_scenes)).isFalse()
+        chip(R.string.composer_files_filter_recents).assertIsSelected()
+        assertThat(shown(string(R.string.media_hub_retry))).isFalse()
+    }
+
+    @Test
+    fun `un appui long garde le lien de la publication, jamais son média`() {
         openStories()
         tile(2).performTouchInput { longClick() }
         compose.onNodeWithText(string(UiR.string.viewer_keep_in_kernel)).performClick()
-        compose.onNodeWithText(string(UiR.string.kernel_keep_choice_shown, 2, 2)).performClick()
-        waitFor { keptInKernel.isNotEmpty() }
-        assertThat(keptInKernel.map { it.url }).containsExactly("https://gate.test/f/deux.jpg")
+        waitFor { keptLinks.isNotEmpty() }
+        assertThat(keptLinks.map { it.id to it.type }).containsExactly("p1" to "STORY")
         assertThat(joined).isEmpty()
     }
 
@@ -251,11 +267,12 @@ class ComposerFilesPageComposeTest {
     }
 
     @Test
-    fun `la copie de la story d'un autre se joint et ne se garde pas`() {
+    fun `la copie de la story d'un autre se garde aussi par son lien`() {
         openStories(copy = true)
         tile(1).performTouchInput { longClick() }
-        compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.viewer_keep_in_kernel)).assertDoesNotExist()
+        compose.onNodeWithText(string(UiR.string.viewer_keep_in_kernel)).performClick()
+        waitFor { keptLinks.isNotEmpty() }
+        assertThat(keptLinks.map { it.id }).containsExactly("p1")
     }
 
     @Test

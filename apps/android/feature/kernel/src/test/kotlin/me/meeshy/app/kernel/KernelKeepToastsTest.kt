@@ -139,4 +139,21 @@ class KernelKeepToastsTest {
         center.tap(checkNotNull(center.current.value).id)
         assertThat(forgotten).isEqualTo(2)
     }
+
+    /** Un message arrêté par une coupure se réessaie d'un toucher, comme un média ; ce qui ne se lira pas mieux se dit seulement. */
+    @Test
+    fun `a message a cut stopped tries again on a tap, one that cannot be read only says so`() {
+        val kept = KernelKeptToasts(context, center, KernelKeepNavigator(), CoroutineScope(Dispatchers.Unconfined))
+        var retried = 0
+        kept.unread(KernelKeepRefusal.UNREACHABLE, forget = {}) { retried++ }
+        val cut = center.current.value!!
+        assertThat(cut.message).startsWith(context.getString(R.string.kernel_keep_offline))
+        assertThat(cut.message).endsWith(context.getString(R.string.kernel_retry))
+        center.tap(cut.id)
+        assertThat(retried).isEqualTo(1)
+
+        kept.unread(KernelKeepRefusal.UNREADABLE)
+        assertThat(center.current.value?.message).isEqualTo(context.getString(R.string.kernel_keep_unreadable))
+        assertThat(center.current.value?.isTappable).isFalse()
+    }
 }

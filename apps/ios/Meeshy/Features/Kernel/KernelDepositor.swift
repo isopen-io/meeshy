@@ -5,7 +5,8 @@ import os
 import UIKit
 
 extension KernelDepositPinStoring {
-    /// Lit, change et écrit l'épingle d'un compte d'un seul geste : personne n'écrit entre les deux.
+    /// Lit, change et écrit l'épingle d'un compte d'un seul geste : personne n'écrit entre les deux. Rend ce qui fait foi ensuite :
+    /// l'épingle changée, ou la stricte si le trousseau l'a refusée.
     @MainActor @discardableResult
     func edit(_ account: String, _ change: (inout KernelDepositPin) -> Void) -> KernelDepositPin {
         let before = pin(for: account) ?? KernelDepositPin()
@@ -14,10 +15,11 @@ extension KernelDepositPinStoring {
         guard pin != before else { return pin }
         do {
             try save(pin, for: account)
+            return pin
         } catch {
             Logger.e2ee.error("kernel deposit: pin not saved: \(error.localizedDescription, privacy: .public)")
+            return self.pin(for: account) ?? pin
         }
-        return pin
     }
 }
 

@@ -24,6 +24,8 @@ internal class ComposerScenesState(private val source: SceneSource, private val 
     private var served by mutableStateOf(source.state.value)
     private val sections by derivedStateOf { SceneSections.of(served.phase.items) }
 
+    /** Ce serveur connaît mes publications ; sinon leurs puces n'existent pas (#22603). */
+    val isServed: Boolean get() = served.isServed
     val phase: ScenePhase get() = served.phase
     val hasMore: Boolean get() = served.hasMore
     val query: String get() = typed().trim()

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelViewerKind
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.feature.kernel.R
@@ -76,6 +77,7 @@ private sealed interface Viewing {
     class Media(val plain: ByteArray, val isVideo: Boolean) : Viewing
     class Pages(val document: KernelMemoryDocument) : Viewing
     data object NoPreview : Viewing
+    data object TooHeavy : Viewing
     data object Failed : Viewing
 }
 
@@ -111,6 +113,24 @@ internal fun KernelViewer(
     onClose: () -> Unit,
     addedWithoutCode: Boolean = false,
     onSend: ((ByteArray?) -> Unit)? = null,
+) = ViewerPage(id, name, mimeType, read = { progress -> KernelKeptBytes.of(read(progress)) }, onClose, addedWithoutCode, onSend)
+
+/** La même visionneuse, pour une pièce d'un message gardé : trop lourde pour ce téléphone, elle le dit et reste intacte (#26055). */
+@Composable
+internal fun KernelViewer(id: String, piece: KernelKeptPiece, read: KernelKeptRead, onClose: () -> Unit) = ViewerPage(
+    id, piece.name ?: stringResource(keptPieceKind(piece.mimeType)), piece.mimeType, read = { progress -> read(piece, progress) },
+    onClose = onClose, addedWithoutCode = false, onSend = null,
+)
+
+@Composable
+private fun ViewerPage(
+    id: String,
+    name: String,
+    mimeType: String,
+    read: suspend ((Double) -> Unit) -> KernelKeptBytes,
+    onClose: () -> Unit,
+    addedWithoutCode: Boolean,
+    onSend: ((ByteArray?) -> Unit)?,
 ) {
     BackHandler(onBack = onClose)
     var attempt by remember(id) { mutableIntStateOf(0) }
@@ -150,6 +170,7 @@ internal fun KernelViewer(
             is Viewing.Media -> KernelMemoryMedia(shown.plain, shown.isVideo)
             is Viewing.Pages -> KernelDocumentPages(shown.document)
             Viewing.NoPreview -> ViewerMessage(stringResource(R.string.kernel_viewer_noPreview), Modifier.align(Alignment.Center))
+            Viewing.TooHeavy -> ViewerMessage(stringResource(R.string.kernel_viewer_too_heavy), Modifier.align(Alignment.Center))
             Viewing.Failed -> ViewerFailure(Modifier.align(Alignment.Center)) { attempt += 1 }
         }
         ViewerFoot(addedWithoutCode, onSend?.let { send -> { send(holder.take()) } }, Modifier.align(Alignment.BottomCenter))
@@ -207,15 +228,18 @@ private fun ReadInto(
     mimeType: String,
     holder: KernelPlainHolder,
     keepsPlain: Boolean,
-    read: suspend ((Double) -> Unit) -> ByteArray?,
+    read: suspend ((Double) -> Unit) -> KernelKeptBytes,
 ) {
     val context = LocalContext.current
     val kind = KernelViewerKind.of(mimeType)
     LaunchedEffect(viewing) {
         if (kind == KernelViewerKind.NONE) return@LaunchedEffect
         viewing.value = try {
-            val plain = read { viewing.value = Viewing.Reading(it) }
-            if (plain == null || !holder.keep(plain)) Viewing.Failed else open(context, kind, plain, holder, keepsPlain)
+            when (val read = read { viewing.value = Viewing.Reading(it) }) {
+                is KernelKeptBytes.Read -> if (holder.keep(read.plain)) open(context, kind, read.plain, holder, keepsPlain) else Viewing.Failed
+                KernelKeptBytes.TooHeavy -> Viewing.TooHeavy
+                KernelKeptBytes.Failed -> Viewing.Failed
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

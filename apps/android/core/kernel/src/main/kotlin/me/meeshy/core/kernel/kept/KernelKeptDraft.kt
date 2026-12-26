@@ -63,6 +63,9 @@ public class KernelKeptDraft private constructor(
         @Synchronized get
         private set
 
+    /** Plus rien à garder : un nouvel essai se compose à neuf. */
+    public val isSpent: Boolean get() = body == null
+
     internal val itemKey: KernelItemKey = KernelItemKey()
 
     @Volatile
@@ -177,6 +180,11 @@ public class KernelKeptDraft private constructor(
         val running = keeping ?: return depositId
         running.cancel()
         return null
+    }
+
+    /** Oublie le clair et la clé, garde en cours comprise, sans rien demander à la passerelle : le compte est sorti. */
+    public fun discard() {
+        abandon()
     }
 
     override fun toString(): String = "KernelKeptDraft"
