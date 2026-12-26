@@ -12,6 +12,6 @@ struct KernelSearch {
     }
 
     static func found(_ entries: [KernelEntry], words: ComposerContactQuery) -> [KernelEntry] {
-        words.isEmpty ? entries : entries.filter { words.matches([$0.manifest.name]) }
+        words.isEmpty ? entries : entries.filter { words.matches([$0.manifest.shownName]) }
     }
 }

@@ -66,7 +66,7 @@ nonisolated extension KernelIncoming {
         let resolved = declared ?? KernelMimeSniffer.mimeType(of: data, kind: kind) ?? KernelMimeSniffer.fallback(for: kind)
         let mime = resolved ?? "application/octet-stream"
         let ext = fileExtension.isEmpty ? (UTType(mimeType: mime)?.preferredFilenameExtension ?? "") : fileExtension
-        let name = suggestedName
+        let name = suggestedName.flatMap { KernelIncomingName.chosen($0, mimeType: mime) }
             ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: ext, at: date, taken: [])
         let category = resolved.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: kind)
         return KernelIncoming(data: data, name: name, mimeType: mime, category: category,
