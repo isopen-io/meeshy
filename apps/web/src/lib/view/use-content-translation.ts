@@ -15,6 +15,8 @@ import { useOnline } from '@/lib/net/online';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import { noteReading } from '@/lib/translation/quality';
 import { requestsForContent, translationRequestStore } from '@/lib/translation/request-store';
+/* Branche sur les stories la règle qui dit si un choix vaut encore. */
+import '@/lib/translation/standing-language';
 
 import { useTranslationSettings } from './use-display-languages';
 

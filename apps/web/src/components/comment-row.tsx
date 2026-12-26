@@ -29,7 +29,7 @@ import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 
 import { commentPrism, commentTranslatedLanguages, readComment } from '@/lib/comments/comment-prism';
 import { hasOtherLanguages, translatableComment } from '@/lib/feed/content-translation';
-import { useStandingLanguage } from '@/lib/translation/choices';
+import { useStandingLanguage } from '@/lib/translation/standing-language';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';

@@ -13,7 +13,7 @@ import { transcriptionOffered } from '@/lib/view/audio-on-demand';
 import { attachmentSendRequest, mediaPageOffers, type MediaViewerCapabilities } from '@/lib/view/viewer-page-offers';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 import { isMineOf } from '@/lib/view/message';
-import { useStandingLanguageOf } from '@/lib/translation/choices';
+import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { mediaOffersWithin, messageActionsOf } from '@/lib/view/message-action-scope';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { threadMediaEntriesOf } from '@/lib/view/thread-media-list';

@@ -7,7 +7,8 @@ import { translationEntriesForContent, type TranslationEntry } from '@meeshy/sha
 
 import type { Message } from '@/lib/api/types';
 import { sameItems } from '@/lib/grouping';
-import { translationChoiceStore, useStandingLanguageOf, type ReadContent } from '@/lib/translation/choices';
+import { translationChoiceStore, type ReadContent } from '@/lib/translation/choices';
+import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
 
 import { kindOf, translatedLanguagesOf } from './message';

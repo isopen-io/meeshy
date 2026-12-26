@@ -10,7 +10,7 @@ import { compatibilityRendition } from '@/lib/media/video-rendition';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import type { FeedAuthor, FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { shortRelativeTime } from '@/lib/relative-time';
-import type { StandingLanguageOf } from '@/lib/translation/choices';
+import type { StandingLanguageOf } from '@/lib/translation/standing-language';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { resolveMediaAlt, resolveMediaCaption } from '@/lib/api/prism';
