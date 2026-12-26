@@ -1812,6 +1812,95 @@
         "mark": "held",
         "whole": true
       }
+    },
+    {
+      "label": "gardé, portrait au remplissage de trop",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":\"AAAA==\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, vignette au remplissage de trop",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"AAAA==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, portrait au remplissage d’un signe pour trois",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":\"AAA==\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, vignette au remplissage d’un signe pour trois",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"AAA==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, portrait au remplissage de quatre signes",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":\"AAAA====\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, vignette au remplissage de quatre signes",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"AAAA====\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, portrait au remplissage seul",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":\"====\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, vignette au remplissage seul",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"====\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "gardé, portrait vide et vignette juste",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":\"\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "message:64f0c0ffee0000000000a001",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "une virgule finale dans une liste",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"plus\":[1 , ],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "une virgule finale au bout du manifeste",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\",}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "une moitié d’emoji dans un champ inconnu d’un gardé",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"plus\":[\"\\ud83d\"]}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
     }
   ],
   "versions": [

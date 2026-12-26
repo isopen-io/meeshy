@@ -490,13 +490,13 @@ Les doubles Prisma de ces suites doivent servir `participant.findMany`. L'ordre 
 
 ## lecture-10 · Les statistiques par membre perdent des messages quand plusieurs arrivent ensemble, et rien ne les corrige ensuite
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : corrigé (a6f6e161b4c) · **Issue** : #26457
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : corrigé (a582ef9fcae) · **Issue** : #26457
 
 **Où** : `src/services/ConversationMessageStatsService.ts:124`, `src/services/ConversationMessageStatsService.ts:201`, `src/services/ConversationMessageStatsService.ts:74`
 
-**Vérifié dans le code** : La base additionne elle-même : deux messages simultanés comptent tous les deux. Le recalcul se fait par pages, un seul à la fois, et le cache garde au plus 1 000 conversations (67bfc03df6e).
+**Vérifié dans le code** : La base additionne elle-même : deux messages simultanés comptent tous les deux (a6f6e161b4c). Un message envoyé, édité ou supprimé pendant un recalcul est retenu puis compté une seule fois : 5 et 8 statistiques fausses sur 8 avant, 0 après.
 
-**Ce qui reste** : Un message compté pendant un recalcul complet peut être perdu ou compté deux fois : lu dans le code, non mesuré.
+**Ce qui reste** : La protection vaut dans un seul processus, comme la passerelle est déployée aujourd'hui.
 
 ### Preuve
 

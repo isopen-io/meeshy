@@ -90,6 +90,11 @@ struct FocalIdentityHeader: View, Equatable {
     var authorBlock: FocalAuthorBlockOffer? = nil
     /// L'accent de la conversation, qui teinte la baguette.
     var wandAccentColor: String = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Aux tailles d'accessibilité la ligne est au NOM (#26572) : la baguette, invisible au repos, y réservait
+    /// sa largeur et le coupait. Ses entrées restent dans le menu du message.
+    private var showsWand: Bool { !wandActions.isEmpty && !typeSize.isAccessibilitySize }
 
     static func == (lhs: FocalIdentityHeader, rhs: FocalIdentityHeader) -> Bool {
         lhs.isMe == rhs.isMe
@@ -137,7 +142,7 @@ struct FocalIdentityHeader: View, Equatable {
         HStack(spacing: MeeshySpacing.xsPlus) {
             authorAvatar
             profileButton
-            if !wandActions.isEmpty {
+            if showsWand {
                 FocalAuthorWandMenu(actions: wandActions, block: authorBlock,
                                     accentColor: wandAccentColor.isEmpty ? senderColorHex : wandAccentColor,
                                     isDark: isDark, nameSize: nameSize)
@@ -239,7 +244,8 @@ struct FocalIdentityHeader: View, Equatable {
             Text(displayName)
                 .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
                 .foregroundStyle(nameColor)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                .multilineTextAlignment(.leading)
 
             if agentStyle.showsSpark {
                 AgentSparkGlyph()

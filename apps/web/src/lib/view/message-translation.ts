@@ -31,6 +31,8 @@ export type MessageTranslationHost = TranslationSettings & {
   /** Montre la version voulue ; la demande quand elle manque. `members` : la suite dont on touche le pied. */
   readonly show: (message: Message, language: string, members?: readonly string[]) => void;
   readonly explore: (messageId: string) => void;
+  /** Un compte tient les réglages ; un invité n'en a pas. */
+  readonly hasAccount: boolean;
 };
 
 export const MessageTranslationContext = createContext<MessageTranslationHost | null>(null);

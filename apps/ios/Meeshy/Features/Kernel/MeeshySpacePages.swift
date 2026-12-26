@@ -46,6 +46,10 @@ private struct ComposerPanelCloseKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+private struct ComposerPanelRevealBarKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
 private struct ComposerPanelDoorKey: EnvironmentKey {
     static let defaultValue: ((ComposerDrawerTab) -> Void)? = nil
 }
@@ -86,6 +90,13 @@ extension EnvironmentValues {
     var composerPanelClose: (() -> Void)? {
         get { self[ComposerPanelCloseKey.self] }
         set { self[ComposerPanelCloseKey.self] = newValue }
+    }
+
+    /// Une pièce vient de rejoindre la zone de saisie : en plein écran, le panneau reprend sa forme d'avant pour la montrer.
+    /// `nil` hors d'une barre (feuille d'une scène, Réglages).
+    var composerPanelRevealBar: (() -> Void)? {
+        get { self[ComposerPanelRevealBarKey.self] }
+        set { self[ComposerPanelRevealBarKey.self] = newValue }
     }
 
     /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le

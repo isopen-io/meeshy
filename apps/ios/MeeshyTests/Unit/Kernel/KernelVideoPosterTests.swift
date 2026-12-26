@@ -1,4 +1,5 @@
 import AVFoundation
+import UniformTypeIdentifiers
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -214,9 +215,45 @@ final class KernelVideoPosterTests: XCTestCase {
         phone.gateway.forgetTape()
         await model.readShown(entry, sparing: false)
         let shown = try XCTUnwrap(model.entries[.video]?.first?.manifest)
-        XCTAssertNotNil(shown.durationMs)
+        XCTAssertEqual(Double(try XCTUnwrap(shown.durationMs)), 10_000, accuracy: 200)
         XCTAssertNotNil(shown.thumbnail)
         XCTAssertFalse(phone.gateway.tape.contains { $0.hasSuffix("/parts/1") }, "\(phone.gateway.tape)")
+    }
+
+    /// Les bouts d'un MP4 fragmenté annonçaient « 0:01 » pour quarante secondes, et l'ouvrir n'y changeait rien (#23821).
+    @MainActor
+    func test_aLongFragmentedVideo_saysNoDuration_untilItIsOpened() async throws {
+        let movie = try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000, fragmented: true)
+        let (_, model, entry) = try await Self.keptWithoutReading(movie)
+        XCTAssertGreaterThan(entry.row.partCount, 2)
+
+        await model.readShown(entry, sparing: false)
+        XCTAssertNil(model.entries[.video]?.first?.manifest.durationMs, "ses bouts ne disent pas sa durée")
+
+        await model.readMissing(of: entry, from: movie)
+        XCTAssertEqual(Double(try XCTUnwrap(model.entries[.video]?.first?.manifest.durationMs)), 10_000, accuracy: 200)
+    }
+
+    func test_contentReadByItsEnds_tellsItsDuration_onlyWithItsWholeIndexAndNoFragment() {
+        let part = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        func movie(_ boxes: (String, Int)...) -> Data {
+            var data = Data(count: boxes.reduce(0) { $0 + $1.1 })
+            var offset = 0
+            for (kind, size) in boxes {
+                data.replaceSubrange(offset..<offset + 8, with: withUnsafeBytes(of: UInt32(size).bigEndian) { Data($0) } + Data(kind.utf8))
+                offset += size
+            }
+            return data
+        }
+        func tells(_ content: Data) -> Bool { KernelShownReading.tellsItsDuration(content, parts: [0, 3]) }
+        XCTAssertTrue(tells(movie(("ftyp", 24), ("mdat", 3 * part), ("moov", part - 24))), "l'index à la fin")
+        XCTAssertTrue(tells(movie(("ftyp", 24), ("moov", 900), ("mdat", 4 * part - 924))), "l'index au début")
+        XCTAssertFalse(tells(movie(("ftyp", 24), ("moov", 900), ("moof", 100), ("mdat", 4 * part - 1024))), "des fragments")
+        XCTAssertFalse(tells(movie(("ftyp", 24), ("moov", part), ("mdat", 3 * part - 24))), "un index à demi lu")
+        XCTAssertFalse(tells(movie(("ftyp", part + 8), ("mdat", 2 * part), ("moov", part - 8))), "une boîte dans un trou")
+        XCTAssertFalse(tells(movie(("ftyp", 24), ("mdat", 4 * part - 24))), "aucun index")
+        XCTAssertFalse(tells(Data(count: 4 * part)))
+        XCTAssertTrue(KernelShownReading.tellsItsDuration(Data(count: 4 * part), parts: [0, 1, 2, 3]), "tout est lu : le lecteur tranche")
     }
 
     /// Une vidéo rangée comme avant #23820 : son manifeste scellé ne dit ni son affiche ni sa durée.
@@ -280,10 +317,17 @@ final class KernelVideoPosterTests: XCTestCase {
 /// reçoit un thunk Objective-C, et sa génération fait planter le compilateur Swift 6.2.1 de la CI.
 enum KernelNoiseMovie {
     /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul.
-    static func make(side: Int, frames: Int, bitRate: Int) async throws -> Data {
+    static func make(side: Int, frames: Int, bitRate: Int, fragmented: Bool = false) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let fragments = KernelMovieFragments()
+        let writer = fragmented ? AVAssetWriter(contentType: .mpeg4Movie) : try AVAssetWriter(outputURL: url, fileType: .mp4)
+        if fragmented {
+            writer.outputFileTypeProfile = .mpeg4AppleHLS
+            writer.preferredOutputSegmentInterval = CMTime(value: 1, timescale: 1)
+            writer.initialSegmentStartTime = .zero
+            writer.delegate = fragments
+        }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: side, AVVideoHeightKey: side,
             AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bitRate],
@@ -313,6 +357,18 @@ enum KernelNoiseMovie {
         }
         input.markAsFinished()
         await writer.finishWriting()
-        return try Data(contentsOf: url)
+        return fragmented ? fragments.movie : try Data(contentsOf: url)
+    }
+}
+
+/// Les morceaux d'un MP4 fragmenté, mis bout à bout dans l'ordre où l'écrivain les rend.
+private final class KernelMovieFragments: NSObject, AVAssetWriterDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var written = Data()
+    var movie: Data { lock.withLock { written } }
+
+    func assetWriter(_ writer: AVAssetWriter, didOutputSegmentData segmentData: Data, segmentType: AVAssetSegmentType,
+                     segmentReport: AVAssetSegmentReport?) {
+        lock.withLock { written.append(segmentData) }
     }
 }

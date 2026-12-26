@@ -118,6 +118,18 @@ Audit final du 2026-12-26, sur `104d5c7d157` : non bloquant. 76 mutations jouée
 | Le web (`kernel-crypto.ts`) et Android (`KernelCrypto.kt`) décodent sans rigueur aujourd'hui | **À faire avec les miroirs** : décodage strict et groupement par objet écrits dans #26486 à #26489. |
 | Android lève une `StackOverflowError` vers 5 000 listes imbriquées | **À faire** : le miroir Kotlin compte les niveaux avant d'analyser (#26488). |
 
+### Ce que l'audit du miroir iPhone a changé (#26486)
+
+`auditeur-adversarial` du 2026-12-26, sur `28d8843f492` : non bloquant pour `dev`. 280 000 manifestes et 130 000 listes croisés avec la loi TypeScript.
+
+| Point | Réponse |
+|---|---|
+| Un portrait ou une vignette de gardé au remplissage de trop (`AAAA==`) : `Data(base64Encoded:)` l'accepte, le web et Android refusent. Sur l'iPhone, la bonne ligne aurait cédé à celle que les autres n'ouvrent pas | **Corrigé** : aucun objet, l'élément reste lisible. Huit cas communs, plus la virgule finale et la moitié d'emoji dans un champ inconnu. |
+| Le refus d'une moitié d'emoji tenait au décodeur du système | **Corrigé** : le parcours d'octets la refuse lui-même. |
+| Les messages portent leur marque avant que l'app reconnaisse leurs doublons : une version publiée entre les deux aurait laissé des copies marquées, dont #26487 aurait retiré une | **Corrigé** : l'app cherche aussi les messages avant de garder, dans la même livraison. Les médias restent sans marque jusqu'à leur recherche. |
+| Garder avec le code un message que seule une ligne sans code contient | Reconnu si la version est la même. Sinon il se range à côté : qui ajoute sans code ne s'authentifie pas, sa ligne ne prend la place de rien. |
+| Relire un manifeste d'1 Mio coûte 10 ms | L'ouverture d'un élément ne calcule plus son objet. La composition d'un texte d'1 Mio (15 ms) reste sur le fil principal, cas que personne n'a encore produit. |
+
 ### Conséquences
 
 - **Le même média ajouté deux fois sans code, sous deux noms ou deux sources, reste en double** tant qu'aucune copie ne fut ajoutée avec code. De même pour un message dont les votes, un nom affiché ou une vignette ont changé entre les deux ajouts.

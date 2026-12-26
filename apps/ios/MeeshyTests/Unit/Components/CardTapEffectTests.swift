@@ -307,7 +307,7 @@ final class ThumbnailBounceTests: XCTestCase {
              ["CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)",
               ".modifier(ElasticPress())"]),
             ("Meeshy/Features/Stories/Views/MyStoryCard.swift", ["OpensCard(onOpen: onOpen)"]),
-            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", ["OpensCard { onTouch(entry) }"]),
+            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", ["OpensCard(onHold: { onHold(entry) }) { onTouch(entry) }"]),
             ("Meeshy/Features/Kernel/SourcesScenes.swift",
              ["CardBounceButton(action: { Task { await touch(media, key: key) } })", ".modifier(ElasticPress("]),
             ("Meeshy/Features/Kernel/SourcesConversations.swift",
