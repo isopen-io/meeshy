@@ -2,6 +2,7 @@
 <resources>
     <string name="gallery_duplicate_title">موجود بالفعل في هاتفك</string>
     <string name="gallery_duplicate_message">هذا الملف موجود بالفعل في معرضك. لم تتم إضافة أي شيء.</string>
+    <string name="gallery_duplicate_message_several">هذه الملفات موجودة بالفعل في معرضك. لم تتم إضافتها.</string>
     <string name="gallery_duplicate_view">عرض</string>
     <string name="gallery_duplicate_copy">حفظ نسخة</string>
     <string name="gallery_duplicate_copy_saved">تم حفظ النسخة</string>

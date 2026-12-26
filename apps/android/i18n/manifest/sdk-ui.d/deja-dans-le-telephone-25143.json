@@ -13,6 +13,10 @@
           "status": "android-only"
         },
         {
+          "androidName": "gallery_duplicate_message_several",
+          "status": "android-only"
+        },
+        {
           "androidName": "gallery_duplicate_view",
           "status": "android-only"
         },

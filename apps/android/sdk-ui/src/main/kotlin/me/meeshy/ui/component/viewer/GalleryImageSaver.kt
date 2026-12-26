@@ -12,10 +12,12 @@ import me.meeshy.sdk.model.GallerySaveReport
 import me.meeshy.sdk.model.GallerySaveRequest
 import me.meeshy.sdk.model.MediaSaveOutcome
 
-/** Le média était déjà dans la galerie : la feuille [AlreadyInPhonePrompt] parle, aucun toast ne doit la doubler. */
-public class AlreadyInPhoneSignal : Exception("already in the gallery")
+/** Le média était déjà dans la galerie : la feuille [AlreadyInPhonePrompt] pose [request], aucun toast ne doit la doubler. */
+public class AlreadyInPhoneSignal(public val request: AlreadyInPhoneRequest) : Exception("already in the gallery")
 
-public val Result<Unit>.isAlreadyInPhone: Boolean get() = exceptionOrNull() is AlreadyInPhoneSignal
+public val Result<Unit>.isAlreadyInPhone: Boolean get() = alreadyInPhone != null
+
+public val Result<Unit>.alreadyInPhone: AlreadyInPhoneRequest? get() = (exceptionOrNull() as? AlreadyInPhoneSignal)?.request
 
 /**
  * Writes a viewed media into the device gallery via MediaStore — through the shared
@@ -37,9 +39,13 @@ public object GalleryImageSaver {
     ): Result<Unit> {
         val saver = GalleryMediaSaver(context.applicationContext)
         return announced(mimeHint) { request -> saver.saveRemoteReport(url, mimeHint, request) }
+            .also { result -> result.alreadyInPhone?.let(AlreadyInPhonePrompt::show) }
     }
 
-    /** [save] d'un fichier que l'hôte tient déjà, sous son nom d'origine [name] ; [file] reste à son hôte. */
+    /**
+     * [save] d'un fichier que l'hôte tient déjà, sous son nom d'origine [name] ; [file] reste à son hôte. Déjà dans la
+     * galerie, la question revient à l'hôte ([alreadyInPhone]) : il n'en pose qu'une pour plusieurs fichiers.
+     */
     public suspend fun saveFile(
         context: Context,
         file: File,
@@ -54,12 +60,11 @@ public object GalleryImageSaver {
         val report = write(GallerySaveRequest.IF_ABSENT)
         return when (GallerySaveLaw.announcement(GallerySaveOrigin.USER, report.outcome)) {
             GallerySaveAnnouncement.SAVED -> Result.success(Unit)
-            GallerySaveAnnouncement.ALREADY_IN_PHONE -> {
-                AlreadyInPhonePrompt.show(
+            GallerySaveAnnouncement.ALREADY_IN_PHONE -> Result.failure(
+                AlreadyInPhoneSignal(
                     AlreadyInPhoneRequest(report.existingUri, mimeHint) { write(GallerySaveRequest.COPY).outcome == MediaSaveOutcome.SAVED },
-                )
-                Result.failure(AlreadyInPhoneSignal())
-            }
+                ),
+            )
             else -> Result.failure(IllegalStateException("Gallery save failed"))
         }
     }

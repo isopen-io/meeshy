@@ -70,6 +70,7 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
         private set
     private var isClosed = false
     private val held = MeeshySpaceCopies(discard)
+    private var exporting: MeeshySpacePiece? = null
 
     /** Ce que la feuille d'envoi emprunte le temps d'être montrée et d'envoyer. */
     val copies: ShareCopies get() = held
@@ -104,12 +105,27 @@ internal class MeeshySpaceTaking(discard: (MediaUploadItem) -> Unit = MediaIntak
     fun close() {
         isClosed = true
         cancel()
+        dropExport()
     }
 
     /** Le Kernel ou l'album lit [piece] : sa copie reste jusqu'à [giveBack], même retirée de la sélection. */
     fun lend(piece: MeeshySpacePiece) = held.lend(piece.item)
 
     fun giveBack(piece: MeeshySpacePiece) = held.giveBack(piece.item)
+
+    /** Le sélecteur s'ouvre pour [piece] : elle est retenue jusqu'à son retour, la sélection pouvant changer d'ici là. */
+    fun startExport(piece: MeeshySpacePiece) {
+        dropExport()
+        lend(piece)
+        exporting = piece
+    }
+
+    /** Le sélecteur est revenu : la pièce retenue, à rendre ([giveBack]) ; `null` quand le processus l'a oubliée. */
+    fun exported(): MeeshySpacePiece? = exporting.also { exporting = null }
+
+    fun dropExport() {
+        exported()?.let(::giveBack)
+    }
 
     /** Le studio ne reçoit qu'UN média ; plusieurs s'enregistrent d'affilée si l'album les prend tous. */
     fun exits(offersKernel: Boolean, keepsLinks: Boolean, hasGallery: Boolean): List<MeeshySpaceExit> {

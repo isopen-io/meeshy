@@ -6,12 +6,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import me.meeshy.app.chat.ComposerFilesState
 import me.meeshy.sdk.composer.ComposerFileCopy
+import me.meeshy.sdk.media.AlreadyInPhoneRequest
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.composer.ShareableFile
-import me.meeshy.ui.component.viewer.isAlreadyInPhone
+import me.meeshy.ui.component.viewer.alreadyInPhone
 
 /** Un toucher : un média choisi se retire ; sinon sa copie se prépare et rejoint la sélection. Un échec se dit ([onFailed]), sauf une fois annulé. */
 internal suspend fun MeeshySpaceTaking.toggle(
@@ -43,26 +44,48 @@ private suspend fun adopt(copy: File, file: ShareableFile, cacheDir: File): Medi
     }
 }
 
-/**
- * Range [pieces] l'une après l'autre, chacune par [save], et rend ce qu'il reste à dire une fois : `true` enregistré, `false`
- * au premier échec, qui arrête la suite ; `null` quand toutes étaient déjà dans le téléphone, qui l'a déjà demandé.
- */
+/** Le sort d'un lot enregistré : [saved] sur [total], et les questions de ceux que le téléphone avait déjà. */
+internal data class MeeshySpaceSaved(val total: Int, val saved: Int, val already: List<AlreadyInPhoneRequest>) {
+    enum class Said { ALL, PARTLY, NONE }
+
+    /** Ce qu'il reste à dire une fois ; `null` quand tout était déjà dans le téléphone, dont la question parle seule. */
+    val said: Said?
+        get() = when {
+            total == already.size -> null
+            saved + already.size == total -> Said.ALL
+            saved > 0 -> Said.PARTLY
+            else -> Said.NONE
+        }
+}
+
+/** Range [pieces] l'une après l'autre, chacune par [save] ; un échec n'arrête pas les suivantes. */
 internal suspend fun MeeshySpaceTaking.saveAll(
     pieces: List<MeeshySpacePiece>,
     save: suspend (File, MediaUploadItem) -> Result<Unit>,
-): Boolean? {
-    var said: Boolean? = null
-    for (piece in pieces) {
-        val file = piece.item.localFile ?: return false
+): MeeshySpaceSaved {
+    val results = pieces.mapNotNull { piece ->
+        val file = piece.item.localFile ?: return@mapNotNull null
         lend(piece)
-        val result = try {
+        try {
             save(file, piece.item)
         } finally {
             giveBack(piece)
         }
-        if (result.isSuccess) said = true else if (!result.isAlreadyInPhone) return false
     }
-    return said
+    return MeeshySpaceSaved(pieces.size, results.count { it.isSuccess }, results.mapNotNull { it.alreadyInPhone })
+}
+
+/** Écrit par [write] la pièce retenue à l'ouverture du sélecteur ; sans rien d'écrit, [erase] retire le document déjà créé. */
+internal suspend fun MeeshySpaceTaking.export(write: suspend (File) -> Boolean, erase: suspend () -> Unit): Boolean {
+    val piece = exported()
+    var isWritten = false
+    try {
+        isWritten = piece?.item?.localFile?.let { write(it) } ?: false
+    } finally {
+        piece?.let(::giveBack)
+        if (!isWritten) withContext(NonCancellable) { erase() }
+    }
+    return isWritten
 }
 
 /** Une copie choisie est toujours un fichier à nous ; `null` ne se voit que d'un média tenu en mémoire. */
