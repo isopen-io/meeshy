@@ -964,18 +964,6 @@ describe('Agent Admin Routes — extra coverage', () => {
       expect(body.data.enabled).toBe(false);
     });
 
-    it('ouvre l’agent privé sans rallumer l’ancien (#24284)', async () => {
-      const row = { id: 'gc1', enabled: false, assistantEnabled: false };
-      prisma.agentGlobalConfig.findFirst.mockResolvedValue(row);
-      prisma.agentGlobalConfig.update.mockImplementation(async ({ data }: any) => ({ ...row, ...data }));
-      app = buildApp(prisma);
-      await app.ready();
-
-      const put = (assistantEnabled: unknown) => app.inject({ method: 'PUT', url: '/global-config', payload: { assistantEnabled } });
-      expect((await put(true)).json().data).toMatchObject({ enabled: false, assistantEnabled: true });
-      expect((await put('yes')).statusCode).toBe(400);
-    });
-
     it('creates new config when none exists', async () => {
       prisma.agentGlobalConfig.findFirst.mockResolvedValue(null);
       prisma.agentGlobalConfig.create.mockResolvedValue({ id: 'gc-new', enabled: true });

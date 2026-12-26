@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { findFirstIn } from '../../../__tests__/helpers/mongo-where';
+import { findFirstIn, findManyIn, findUniqueIn } from '../../../__tests__/helpers/mongo-where';
 import { isAgentConversation } from '../agentConversation';
 import { namesKnownTo } from '../knownNames';
 
@@ -37,16 +37,18 @@ describe('isAgentConversation (#24284)', () => {
 describe('namesKnownTo (#24284)', () => {
   const kofi = { username: 'kofi_m', displayName: 'Kofi', firstName: null, lastName: null };
   const awa = { username: 'awa_d', displayName: null, firstName: 'Awa', lastName: 'Diallo' };
+  const people = [{ id: 'awa', ...awa }, { id: 'kofi', ...kofi }, { id: 'zoe', ...kofi, username: 'zoe', displayName: 'Zoé' }, { id: 'yao', ...kofi, username: 'yao', displayName: 'Yao' }, { id: 'inconnue', ...kofi, username: 'inconnue', displayName: 'Inconnue' }];
   const book = {
-    user: { findUnique: async () => awa },
-    friendRequest: { findMany: async () => [{ senderId: 'awa', sender: awa, receiver: kofi }, { senderId: 'zoe', sender: { ...kofi, username: 'zoe', displayName: 'Zoé' }, receiver: awa }] },
+    user: { findUnique: findUniqueIn(people), findMany: findManyIn(people).findMany },
+    friendRequest: { findMany: async () => [{ senderId: 'awa', receiverId: 'kofi' }, { senderId: 'zoe', receiverId: 'awa' }] },
+    userRelation: { findMany: async () => [{ userLowId: 'awa', userHighId: 'yao', grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC', transitions: [{ from: 'FRIEND' }] }] },
     contactAlias: { findMany: async () => [{ name: 'Tonton' }] },
     userContact: { findMany: async () => [{ displayName: null, usernames: ['mari'] }] },
   };
 
-  it('réunit soi, ses amis des deux sens, ses surnoms et son carnet', async () => {
+  it('réunit soi, ses amis d’aujourd’hui et d’hier, ses surnoms et son carnet', async () => {
     const names = await namesKnownTo(book as never, 'awa');
-    expect([...names].sort()).toEqual(['Awa Diallo', 'Kofi', 'Tonton', 'Zoé', 'awa_d', 'kofi_m', 'mari', 'zoe']);
+    expect([...names].sort()).toEqual(['Awa Diallo', 'Kofi', 'Tonton', 'Yao', 'Zoé', 'awa_d', 'kofi_m', 'mari', 'yao', 'zoe']);
   });
 
   it('lève quand une lecture échoue', async () => {

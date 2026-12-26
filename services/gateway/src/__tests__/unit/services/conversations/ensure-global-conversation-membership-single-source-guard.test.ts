@@ -71,6 +71,13 @@ const EXPECTED_USER_CREATORS = [
   'services/admin/user-management.service.ts',
 ] as const;
 
+/**
+ * Le compte officiel de l'agent (#24283) n'est PAS une personne : il ne siège dans aucune
+ * conversation hors des têtes-à-têtes que chacun ouvre en l'activant. L'ajouter au salon global
+ * le ferait lire et parler devant tout le monde — ce que #24282 vient de fermer.
+ */
+const NOT_A_PERSON = 'services/official-agent/seed.ts';
+
 const USER_WRITE = /\.user\.(create|createMany|upsert)\s*\(/;
 
 describe('garde — ajout au salon global, source unique', () => {
@@ -128,7 +135,11 @@ describe('garde — ajout au salon global, source unique', () => {
       .filter((file) => USER_WRITE.test(readFileSync(file, 'utf8')))
       .map((file) => relative(GATEWAY_SRC, file));
 
-    expect(creators.sort()).toEqual([...EXPECTED_USER_CREATORS].sort());
+    expect(creators.sort()).toEqual([...EXPECTED_USER_CREATORS, NOT_A_PERSON].sort());
+  });
+
+  it("le compte de l'agent n'entre pas dans le salon global", () => {
+    expect(readFileSync(join(GATEWAY_SRC, NOT_A_PERSON), 'utf8')).not.toMatch(/ensureGlobalConversationMembership|participant\s*\.\s*(create|upsert)/);
   });
 
   it('le balayage de création de compte SAIT reconnaître une écriture', () => {

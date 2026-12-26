@@ -95,7 +95,8 @@ describe('#21086 — l’inventaire par SITE de la lecture d’agrégation', () 
     const EMETTEURS = [
       'socketio/handlers/ReactionHandler.ts',
       'routes/reactions.ts',
-      'socketio/MeeshySocketIOManager.ts',
+      // La réaction de l'agent, sortie de `MeeshySocketIOManager.ts` (#24282).
+      'socketio/agent-reaction-bridge.ts',
       'services/calls/callReactionOnBubble.ts',
     ] as const;
 

@@ -13,7 +13,6 @@ import {
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { AttachmentService } from '../../services/attachments';
 import { getCacheStore } from '../../services/CacheStore';
-import { createDirectConversation } from '../../services/conversations/createDirectConversation';
 import { getSharedNotificationService } from '../../services/notifications/notification-service-registry';
 import {
   activateAgent, agentState, AgentAccountMissing, AgentUnavailableForActivation, deactivateAgent, forgetAgentExchange,
@@ -21,7 +20,9 @@ import {
 } from '../../services/official-agent/activation';
 import { forgetExchange } from '../../services/official-agent/forgetExchange';
 import { getOfficialAgentHost } from '../../services/official-agent/host';
+import { openAgentConversation } from '../../services/official-agent/openConversation';
 import { ReachabilityBusyError, withCacheLock } from '../../services/phoneReachability/phoneReachabilityStore';
+import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { logError } from '../../utils/logger';
 import {
   sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess, sendUnauthorized,
@@ -109,7 +110,7 @@ function activationDeps(fastify: FastifyInstance): ActivationDeps {
     prisma,
     host: getOfficialAgentHost(),
     policyVersion: CONSENT_POLICY_VERSION,
-    createConversation: (pair) => createDirectConversation({ prisma, manager, report }, pair),
+    createConversation: (pair) => openAgentConversation({ prisma, manager, io: manager?.getIO(), report }, pair),
     exclusively: (key, run) => withCacheLock(getCacheStore(), key, run),
     forget: (userId) =>
       forgetExchange(
@@ -130,7 +131,7 @@ async function answering(
   gesture: (userId: string) => Promise<void>,
 ): Promise<void> {
   const userId = request.auth?.userId;
-  if (!userId) return sendUnauthorized(reply, 'Authentication required');
+  if (!userId) return sendUnauthorized(reply, 'Authentication required', { code: AUTH_ERROR_CODES.UNAUTHORIZED });
   try {
     return await gesture(userId);
   } catch (error) {

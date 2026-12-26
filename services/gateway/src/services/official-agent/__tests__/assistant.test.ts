@@ -4,6 +4,12 @@ import { AgentUnavailableError, type AssistantReplyInput } from '../../AgentHttp
 import { agentNotice, type AgentNoticeKind } from '../agentNotices';
 import { officialAssistant, type AssistantDeps } from '../assistant';
 import type { AssistantAvailability } from '../assistantAvailability';
+import { repairOrphanedMessageSenders } from '../../messaging/repairOrphanedMessageSenders';
+
+jest.mock('../../messaging/repairOrphanedMessageSenders', () => ({
+  ...jest.requireActual<typeof import('../../messaging/repairOrphanedMessageSenders')>('../../messaging/repairOrphanedMessageSenders'),
+  repairOrphanedMessageSenders: jest.fn(async () => ({})),
+}));
 
 const NOW = new Date('2026-12-26T12:00:00.000Z');
 const minutesAgo = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
@@ -14,6 +20,8 @@ const AWA = {
   systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null,
   birthDate: new Date('1990-01-01T00:00:00.000Z'), aiAgentConsentAt: minutesAgo(60) as Date | null, userPreferences: null as MongoDocument | null,
 };
+
+const KOFI = { id: 'kofi', username: 'kofi_m', displayName: 'Kofi Mensah', firstName: null, lastName: null, role: 'USER', isActive: true };
 
 const line = (id: string, by: 'awa' | 'agent', minutes: number, content: string | null, more: MongoDocument = {}): MongoDocument => ({
   id, conversationId: 'dm', content, originalLanguage: 'fr', messageType: 'text', messageSource: by === 'agent' ? 'agent' : 'user',
@@ -30,14 +38,15 @@ function world({
   person?: Partial<typeof AWA>; messages?: MongoDocument[]; availability?: AssistantAvailability; replies?: readonly (string | Error)[]; left?: number;
   deps?: Partial<AssistantDeps>; hidden?: readonly string[];
 } = {}) {
-  const people = [AGENT, { ...AWA, ...person }] as MongoDocument[];
+  const people = [AGENT, { ...AWA, ...person }, KOFI] as MongoDocument[];
   const prisma = {
-    user: { findFirst: findFirstIn(people), findUnique: findUniqueIn(people) },
+    user: { findFirst: findFirstIn(people), findUnique: findUniqueIn(people), findMany: findManyIn(people).findMany },
     participant: { findFirst: findFirstIn([{ id: 'p-agent', conversationId: 'dm', userId: 'agent', conversation: { type: 'direct' } }, { id: 'p', conversationId: 'other', userId: 'awa', conversation: { type: 'direct' } }]) },
     message: { findMany: findManyIn(messages).findMany },
     userConversationPreferences: { findFirst: async (): Promise<unknown> => null },
     userMessageDeletion: { findMany: async (): Promise<unknown> => hidden.map((messageId) => ({ messageId })) },
-    friendRequest: { findMany: async (): Promise<unknown> => [{ senderId: 'awa', sender: AWA, receiver: { username: 'kofi_m', displayName: 'Kofi Mensah', firstName: null, lastName: null } }] },
+    friendRequest: { findMany: async (): Promise<unknown> => [{ senderId: 'awa', receiverId: 'kofi' }] },
+    userRelation: { findMany: async (): Promise<unknown> => [] },
     contactAlias: { findMany: async (): Promise<unknown> => [{ name: 'Tonton Blaise' }] },
     userContact: { findMany: async (): Promise<unknown> => [{ displayName: 'Mariama', usernames: [] }] },
   };
@@ -258,6 +267,20 @@ describe('officialAssistant — l’agent répond en privé (#24284)', () => {
     await w.ask();
     expect(w.asked).toEqual([]);
     expect(w.said).toEqual([notice('unavailable')]);
+  });
+
+  it('un expéditeur disparu ne coupe pas l’échange : la conversation se répare et la lecture se rejoue', async () => {
+    const w = world();
+    const read = w.prisma.message.findMany;
+    const reads = { count: 0 };
+    w.prisma.message.findMany = (async (args: never) => {
+      reads.count += 1;
+      if (reads.count === 1) throw new Error('Inconsistent query result: Field sender is required to return data, got `null` instead.');
+      return read(args);
+    }) as never;
+    await w.ask();
+    expect(jest.mocked(repairOrphanedMessageSenders)).toHaveBeenCalledWith(expect.anything(), { conversationIds: ['dm'] });
+    expect(w.said).toEqual([{ content: 'Un tajine !', language: 'fr' }]);
   });
 
   it('une base muette ne lève jamais', async () => {

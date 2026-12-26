@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import { AGENT_REPLY_LENGTHS, AGENT_TONES, AGENT_TOPICS_MAX, AGENT_TOPIC_MAX_LENGTH } from './agent-assistant-options.js';
+
+export { AGENT_REPLY_LENGTHS, AGENT_TONES, AGENT_TOPICS_MAX, AGENT_TOPIC_MAX_LENGTH } from './agent-assistant-options.js';
+export type { AgentReplyLength, AgentTone } from './agent-assistant-options.js';
+
 /**
  * L'AGENT MEESHY EN PRIVÉ (#24284) — le contrat entre la passerelle et les trois clients.
  *
@@ -7,17 +12,8 @@ import { z } from 'zod';
  * `ai-agent`. Aucun réglage n'est obligatoire, et aucun ne change ce que l'agent a le droit
  * de lire : ils ne disent que la manière de répondre.
  */
-export const AGENT_TONES = ['friendly', 'direct', 'funny', 'calm'] as const;
-export type AgentTone = (typeof AGENT_TONES)[number];
-
-export const AGENT_REPLY_LENGTHS = ['short', 'medium', 'long'] as const;
-export type AgentReplyLength = (typeof AGENT_REPLY_LENGTHS)[number];
-
 /** Questions répondues par personne et par jour. */
 export const AGENT_ASSISTANT_DAILY_LIMIT = 30;
-
-export const AGENT_TOPIC_MAX_LENGTH = 60;
-export const AGENT_TOPICS_MAX = 10;
 
 const topicSchema = z
   .string()

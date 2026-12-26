@@ -1,6 +1,7 @@
-import { ROOMS, SERVER_EVENTS, type TypingEvent } from '@meeshy/shared/types/socketio-events';
+import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { OFFICIAL_AGENT_DISPLAY_NAME, OFFICIAL_AGENT_USERNAME } from '@meeshy/shared/utils/official-agent';
 import type { AgentResponsePayload } from '../../socketio/agent-response-bridge';
+import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { guardedInterval, type TimerErrorLogger } from '../../utils/guarded-timer';
 import type { AssistantVoice } from './assistant';
 
@@ -9,7 +10,7 @@ const TYPING_REFRESH_MS = 3000;
 
 export type AgentVoiceManager = {
   handleAgentResponse(response: AgentResponsePayload): Promise<string | null>;
-  getIO(): { to(room: string): { emit(event: string, payload: TypingEvent): unknown } } | null | undefined;
+  getIO(): ServerEmitIO | null | undefined;
 };
 
 /** L'agent parle par le MÊME pont que ses autres messages (#24282) ; « écrit… » ne va qu'à la personne. */

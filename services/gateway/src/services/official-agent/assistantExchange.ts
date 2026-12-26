@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { applyPersonalHistoryHiding, readPersonalHistoryHiding } from '../personalHistoryFilter';
 import { translatableTextOf } from '../messaging/atRestTranslationSource';
+import { withOrphanedSenderRepair } from '../messaging/withOrphanedSenderRepair';
 import { contentDisappears } from '../messaging/sealMessageAttachments';
 import { AT_REST_MESSAGE_SELECT, type AtRestKeyring } from '../messaging/serverAtRest';
 import { isAgentNotice } from './agentNotices';
@@ -49,12 +50,14 @@ export async function readExchange(
   { conversationId, userId, agentId, since }: { readonly conversationId: string; readonly userId: string; readonly agentId: string; readonly since: Date },
 ): Promise<readonly ReadMessage[]> {
   const hiding = await readPersonalHistoryHiding(prisma, { userId, conversationId });
-  const rows = await prisma.message.findMany({
-    where: applyPersonalHistoryHiding({ conversationId, createdAt: { gte: since }, messageSource: { in: ['user', 'agent'] } }, hiding),
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    take: EXCHANGE_MESSAGES,
-    select: EXCHANGE_SELECT,
-  });
+  const rows = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () =>
+    prisma.message.findMany({
+      where: applyPersonalHistoryHiding({ conversationId, createdAt: { gte: since }, messageSource: { in: ['user', 'agent'] } }, hiding),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: EXCHANGE_MESSAGES,
+      select: EXCHANGE_SELECT,
+    }),
+  );
   const read = await Promise.all(
     rows
       .filter((row) => !row.deletedAt && (row.sender?.userId === userId || row.sender?.userId === agentId))

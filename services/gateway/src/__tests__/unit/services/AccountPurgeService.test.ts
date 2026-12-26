@@ -716,6 +716,14 @@ describe('anonymizeUserIdentity', () => {
     expect(data).toMatchObject({ activitySharingConsentedAt: null, activitySharingConsentVersion: null });
   });
 
+  it('efface l’accord à l’agent Meeshy et sa version (#24284) : plus rien ne part vers un fournisseur d’IA', async () => {
+    const prisma = fakeUserPrisma();
+    await anonymizeUserIdentity(prisma, USER_ID);
+
+    const [{ data }] = (prisma.user.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: any }];
+    expect(data).toMatchObject({ aiAgentConsentAt: null, aiAgentConsentVersion: null });
+  });
+
   it('efface la coupure du mode de déplacement (#18742) : elle part avec le compte', async () => {
     const prisma = fakeUserPrisma();
     await anonymizeUserIdentity(prisma, USER_ID);
