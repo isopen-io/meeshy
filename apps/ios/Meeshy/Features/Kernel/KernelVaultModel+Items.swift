@@ -334,7 +334,7 @@ extension KernelVaultModel {
         let startedAt = epoch
         let arrivals = picked.map { entry -> String in
             let arrival = UUID().uuidString
-            deliver(.started(KernelPickStart(id: arrival, name: entry.manifest.name, mimeType: entry.manifest.mimeType,
+            deliver(.started(KernelPickStart(id: arrival, name: entry.manifest.shownName, mimeType: entry.manifest.mimeType,
                                              thumbnail: entry.manifest.thumbnail)))
             return arrival
         }
@@ -361,7 +361,7 @@ extension KernelVaultModel {
             } else {
                 data = try await content(of: entry) { deliver(.progressed(id: arrival, fraction: $0)) }
             }
-            deliver(.delivered(id: arrival, KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType,
+            deliver(.delivered(id: arrival, KernelPickedItem(data: data, name: entry.manifest.shownName, mimeType: entry.manifest.mimeType,
                                                              thumbnail: entry.manifest.thumbnail, arrivalId: arrival)))
         } catch {
             guard epoch == startedAt else { return deliver(.left(id: arrival)) }

@@ -29,9 +29,10 @@ function conversationEngine({ encryptionMode, deviceTranslates, isOnline }: Conv
   });
 }
 
-type OpenOffer = { readonly offer: ConversationOffer; readonly note: (suite: readonly string[], reader: ConversationOfferReader) => void };
+type OpenOffer = { readonly offer: ConversationOffer; readonly note: (suite: readonly string[]) => void };
 
-function openOffer({ conversationId, viewerId }: ConversationOfferReader): OpenOffer {
+function openOffer(reader: RefObject<ConversationOfferReader>): OpenOffer {
+  const { conversationId, viewerId } = reader.current;
   const state = createStore<ConversationTranslationOfferState>(() => ({ kind: 'none' }));
   const scope = readingModeScopeOf({ id: viewerId });
   const memory = deviceConversationOfferMemory();
@@ -49,20 +50,28 @@ function openOffer({ conversationId, viewerId }: ConversationOfferReader): OpenO
       state,
       settingsChanged: visit.settingsChanged,
       tell: visit.tell,
-      leave: visit.leave,
+      leave: () => {
+        beforeAnyPlace = null;
+        visit.leave();
+      },
       placeIs: (next) => {
         isOnScreen = next;
+        if (next === null) return;
         beforeAnyPlace?.();
         beforeAnyPlace = null;
       },
       Band: ConversationOfferBand,
       Place: ConversationOfferPlace,
     },
-    note: (suite, reader) => {
-      const { conversationDisplay, accountDisplay } = reader;
-      const tell = () => visit.translated({ suite, engine: conversationEngine(reader), conversationDisplay, accountDisplay });
+    note: (suite) => {
+      /* Dit avec les réglages du moment : ils ont pu changer pendant que le geste attendait. */
+      const tell = () => {
+        const now = reader.current;
+        if (now.conversationId !== conversationId || now.viewerId !== viewerId) return;
+        visit.translated({ suite, engine: conversationEngine(now), conversationDisplay: now.conversationDisplay, accountDisplay: now.accountDisplay });
+      };
       tell();
-      /* Un second geste fait pendant que l'offre se chargeait : elle se propose dès qu'elle a sa place. */
+      /* Un geste fait sans composeur (l'offre se chargeait, une sélection l'a remplacé) : elle se propose dès qu'elle a sa place. */
       if (isOnScreen === null) beforeAnyPlace = tell;
     },
   };
@@ -78,8 +87,8 @@ export function noteTranslatedMessage(reader: RefObject<ConversationOfferReader>
   if (suite.length === 0) return;
   const visitOf = `${now.viewerId}|${now.conversationId}`;
   const known = opened.get(reader);
-  const mine = known?.visitOf === visitOf ? known : { ...openOffer(now), visitOf };
+  const mine = known?.visitOf === visitOf ? known : { ...openOffer(reader), visitOf };
   opened.set(reader, mine);
   show(mine.offer);
-  mine.note(suite, now);
+  mine.note(suite);
 }

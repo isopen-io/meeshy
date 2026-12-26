@@ -140,11 +140,11 @@ Faible. Si l'incrément échoue, `shareCount` retarde d'un. `withRetry` attend a
 
 ## motifs-transverses-5 · Ouvrir la galerie d'une conversation, chercher une pièce jointe ou voir les médias partagés parcourt toutes les pièces jointes de la plateforme
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (4f324101445) · **Issue** : #26474
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (0a625bbef90) · **Issue** : #26474
 
 **Où** : `src/services/attachments/AttachmentService.ts:698`, `src/routes/attachments/metadata.ts:782`, `src/routes/attachments/search.ts:288`, `src/services/relations/sharedMedia.ts:348`, `src/services/relations/sharedMedia.ts:354`
 
-**Vérifié dans le code** : La galerie et la recherche de pièces partent des messages du lecteur, puis relisent les candidates sous leur garde complète. 27 565 pièces : galerie 1 534 à 1 743 ms avant, 16 à 245 ms après ; recherche 1 564 à 1 879 ms avant, 153 à 221 ms après.
+**Vérifié dans le code** : La galerie et la recherche de pièces partent des messages du lecteur, puis relisent les candidates sous leur garde complète. 27 565 pièces : galerie 1 534 à 1 743 ms avant, 16 à 245 ms après ; recherche 1 564 à 1 879 ms avant, 153 à 221 ms après. Les médias partagés avec une personne (30 000 messages) : 29 585 documents rendus avant, 2 555 après.
 
 ### Preuve
 

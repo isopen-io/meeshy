@@ -74,7 +74,7 @@ Faible. Une erreur dans initializeOnce est déjà attrapée fournisseur par four
 
 **Vérifié dans le code** : Une table unique (src/services/deviceState/deviceStates.ts) dit, pour chacun des douze états, comment composer son relais, le rejouer entre deux personnes et le solder quand un compte perd ses accès. Les trois lieux qui énuméraient ces états à la main la lisent. Un état oublié ne compile plus.
 
-**Ce qui reste** : L'acceptation d'une demande d'ami relit encore les faits de la paire pour chaque relais : les lire une seule fois change les requêtes, donc demande un lot à part, mesuré.
+**Ce qui reste** : L'acceptation d'une demande d'ami relit les faits de la paire pour chaque relais. Mesuré : les partager sans risque ne gagne que 4 lectures sur 58, et aller plus loin changerait des décisions d'accès. Écarté.
 
 ### Preuve
 
@@ -138,13 +138,13 @@ src/services/device-state/__tests__/registry.test.ts : (1) les clés de `deviceS
 
 ## architecture-4 · La loi d'accès à une conversation vit dans routes/ alors que services/ et socketio/ en dépendent : un seul fichier porte la moitié des imports à l'envers, et cinq cycles s'exécutent réellement.
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (f09f8db90b3) · **Issue** : #26482
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (bc4402ebb62) · **Issue** : #26482
 
 **Où** : `src/routes/conversations/utils/access-control.ts:63`, `src/routes/conversations/utils/access-control.ts:177`, `src/routes/conversations/utils/access-control.ts:279`, `src/routes/conversations/utils/access-control.ts:323`, `src/services/battery/batteryDeps.ts:214`
 
-**Vérifié dans le code** : La règle d'accès à une conversation vit dans src/services/access/conversationAccess.ts ; routes/ ne garde que la traduction HTTP. Imports à l'envers : services vers routes 46 puis 27, socketio vers routes 27 puis 9. Un cliquet tient ces comptes exacts (src/__tests__/layer-direction-ratchet.test.ts).
+**Vérifié dans le code** : La règle d'accès à une conversation, la garde de lecture d'une publication, l'aperçu du dernier message et les échéances d'éphémère vivent dans services/. Imports à l'envers : services vers routes 46, puis 27, puis 11 ; socketio vers routes 27, puis 9, puis 3. Plus aucune boucle d'imports (fb6702e3752). Deux cliquets tiennent ces comptes exacts.
 
-**Ce qui reste** : Les 27 et 9 imports à l'envers restants, et deux boucles d'imports (ConversationMessageStatsService et profile-bio).
+**Ce qui reste** : Les 11 et 3 imports à l'envers restants.
 
 ### Preuve
 
@@ -238,7 +238,7 @@ Lot 2 : les tests qui espionnent `console.error` à travers utils/logger devront
 
 **Vérifié dans le code** : RoutePlugin dit le vrai type d'un greffon, strictBindCallApply est activé, et un cliquet par fichier (services/gateway/scripts/strict-types-ratchet.mjs) refuse toute erreur stricte neuve ; type-check le joue, donc la CI aussi. 949 erreurs strictes avant, 815 après ; src/routes/index.ts passe de 118 à 0.
 
-**Ce qui reste** : Les 815 erreurs restantes, fichier par fichier : la référence ne peut que baisser.
+**Ce qui reste** : Les 814 erreurs restantes, fichier par fichier : la référence ne peut que baisser.
 
 ### Preuve
 

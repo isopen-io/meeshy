@@ -35,7 +35,7 @@ extension KernelCrypto {
         guard (1...128).contains(id.utf8.count), id.utf8.allSatisfy(isBase64URL) else { throw Failure.malformed }
     }
 
-    private static func isBase64URL(_ byte: UInt8) -> Bool {
+    static func isBase64URL(_ byte: UInt8) -> Bool {
         (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte == 45 || byte == 95
     }
 

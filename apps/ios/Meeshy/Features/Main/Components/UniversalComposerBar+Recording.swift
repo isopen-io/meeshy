@@ -77,9 +77,7 @@ extension UniversalComposerBar {
     private func fieldTextArea(leadingDoor: Bool) -> some View {
         ZStack(alignment: .leading) {
             if text.isEmpty {
-                Text(fieldPlaceholder)
-                    .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
-                    .lineLimit(1)
+                ComposerFieldHint(text: fieldPlaceholder)
                     .foregroundColor(placeholderColor)
                     .padding(.leading, leadingDoor ? 2 : 16)
                     .padding(.trailing, MeeshySpacing.xs)

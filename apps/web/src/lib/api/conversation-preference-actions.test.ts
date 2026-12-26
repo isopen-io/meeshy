@@ -160,6 +160,18 @@ describe('le même réglage basculé deux fois vite (#26428)', () => {
     expect(shown()).toBe('inherit');
   });
 
+  test('un geste dépassé pendant son envoi le dit, même quand la passerelle l’a accepté', async () => {
+    const { sent, write, served } = bench();
+    const first = write('translated');
+    await settle();
+    const second = write('inherit');
+    sent[0]?.answer(200, served('translated'));
+    expect(await first).toBe('superseded');
+    await settle();
+    sent[1]?.answer(200, served('inherit'));
+    expect(await second).toBe('applied');
+  });
+
   test('le second ne part qu’une fois le premier répondu : la passerelle finit sur le dernier choix', async () => {
     const { sent, write, served } = bench();
     void write('translated');

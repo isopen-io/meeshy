@@ -36,7 +36,7 @@ export function ConversationOfferPlace({ offer, language, text, isShown, onOffer
   const region = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     offer.placeIs(() => isOnScreen(region.current));
-    return () => offer.placeIs(() => false);
+    return () => offer.placeIs(null);
   }, [offer]);
 
   const isOffered = kind !== 'none';

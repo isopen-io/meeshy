@@ -16,8 +16,8 @@ const scheduled = (run: () => void, delay: number): (() => void) => {
  * distinctes traduites d'un geste, la mémoire de la conversation, l'horloge. Chaque geste passe par
  * `conversationTranslationOfferStep` ; ce qu'elle rend s'applique tel quel.
  *
- * L'offre n'est proposée que si une bande est à l'écran pour la montrer (`hasBand`) : barre repliée, fil en lecture
- * seule ou sélection en cours, l'occasion passe sans être consommée.
+ * L'offre n'est proposée que si une bande est à l'écran pour la montrer (`hasBand`) : barre repliée ou mise de côté,
+ * l'occasion passe sans être consommée. Sans composeur (sélection en cours), l'hôte la redit quand il revient.
  */
 export function openConversationOfferVisit({
   state,
