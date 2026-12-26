@@ -84,8 +84,9 @@ import {
 import { openedFolderKey } from './kernel-folder-access';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
-import { KernelServiceError, type KernelError } from './kernel-errors';
+import { KernelServiceError, refusalOrRetry, type KernelError } from './kernel-errors';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
+import { kernelTurns } from './kernel-turns';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { KernelDepositGrant, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
 import type { KernelItem } from '@meeshy/shared/prisma/client';
@@ -255,6 +256,7 @@ export class KernelVaultService {
   readonly destroyAt: number;
   private readonly now: () => Date;
   private readonly depositsEnabled: () => boolean;
+  private readonly turns = kernelTurns();
 
   constructor(options: KernelVaultServiceOptions) {
     this.prisma = options.prisma;
@@ -523,12 +525,10 @@ export class KernelVaultService {
     const proven = await this.opaque.finishLogin(ledger.pendingServerState, finishLoginRequest);
     if (!proven) return { ok: false, failure: await this.recordFailure(vault.id, userId, loginId, context) };
 
-    const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } });
-    // Le code est juste : une porte refermée entre-temps ne fait pas de cet essai une interruption.
-    const release = async (error: unknown): Promise<never> => {
-      if (error instanceof KernelServiceError) await this.releaseAttempt(vault.id, loginId);
-      throw error;
-    };
+    // Le code est juste : quoi qui empêche d'ouvrir ensuite, cet essai n'est pas une interruption, et sa place se rend.
+    const release = (error: unknown): Promise<never> => this.releaseAttempt(vault.id, loginId)
+      .then(() => error, (unreleased: unknown) => unreleased).then((cause) => { throw refusalOrRetry(cause); });
+    const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } }).catch(release);
     const session = target === 'VAULT' ? null : await this.requireSession(userId, sessionToken).catch(release);
     // Succès : le compteur repart de zéro et la porte s'ouvre, en UNE écriture conditionnée par CET essai. Un changement
     // de code retire l'essai dans SA transaction : l'ancien code n'ouvre rien après lui (#26097).
@@ -930,7 +930,7 @@ export class KernelVaultService {
     const item = readSessionItem(input);
     const session = await this.requireCategoryAccess(userId, sessionToken, item.category);
     await requireFolderReady(this.prisma, session, item.category);
-    return createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys));
+    return this.turns(session.vaultId, () => createSessionItem(this.prisma, session, item, (keys) => this.effects.removeBlobs(keys)));
   }
 
   async itemForWrite(userId: string, sessionToken: string | null, itemId: string) {

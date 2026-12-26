@@ -22,7 +22,7 @@ import {
   type ConversationRoomEmitter,
   type ParticipantRoomTarget,
 } from '../../socketio/emitToConversationParticipants';
-import { participationEstVivante } from '../../routes/conversations/utils/access-control';
+import { participationEstVivante } from '@meeshy/shared/utils/participation-vivante';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 
 /**

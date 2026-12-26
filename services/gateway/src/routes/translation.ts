@@ -11,6 +11,7 @@ import { SERVER_AT_REST_UNREADABLE } from '../services/messaging/serverAtRest';
 import { resolveServerTargetLanguages } from '../services/message-translation/serverTargetLanguages';
 import { historyReaderFromAuthContext } from '../services/historyFloor';
 import { readerMayTranslateMessage } from '../services/messaging/translationReadGate';
+import type { TranslationResult } from '../services/zmq-translation';
 
 // Schémas de validation
 const TranslateRequestSchema = z.object({
@@ -45,6 +46,13 @@ function getPredictedModelType(textLength: number): 'basic' | 'medium' | 'premiu
   if (textLength <= 100) return 'medium';
   return 'premium';
 }
+
+// Sans réponse du traducteur, le service rend l'ORIGINAL marqué `fallback` : ce n'est pas une traduction.
+const isTranslated = (result: TranslationResult | null): result is TranslationResult =>
+  result !== null && result.modelType !== 'fallback';
+
+const sendTranslationFailed = (reply: FastifyReply) =>
+  sendError(reply, 500, 'TRANSLATION_ERROR', { message: 'Translation failed' });
 
 // =============================================================================
 // OpenAPI Schemas
@@ -251,7 +259,7 @@ export async function translationRoutes(fastify: FastifyInstance) {
 
       const startTime = Date.now();
 
-      let result: any;
+      let result: TranslationResult | null;
       let messageId: string | undefined;
       let conversationId: string | undefined;
 
@@ -341,7 +349,7 @@ export async function translationRoutes(fastify: FastifyInstance) {
         messageId = handleResult.messageId;
 
         // Attendre la vraie traduction avec un timeout plus long
-        let translationResult = null;
+        let translationResult: TranslationResult | null = null;
         const maxWaitTime = 10000; // 10 secondes
         const checkInterval = 500; // Vérifier toutes les 500ms
         let waitedTime = 0;
@@ -354,24 +362,12 @@ export async function translationRoutes(fastify: FastifyInstance) {
         }
 
         // #16557 — l'attente dure jusqu'à dix secondes : un rappel survenu entre-temps
-        // ne laisse sortir ni la traduction, ni le repli, qui porte le clair.
+        // ne laisse pas sortir la traduction.
         if (!(await readerMayTranslate())) {
           return sendNotFound(reply, 'Message not found');
         }
 
-        if (!translationResult) {
-          // Fallback seulement si la traduction n'est pas disponible après le timeout
-          result = {
-            translatedText: `[${validatedData.target_language.toUpperCase()}] ${messageText}`,
-            sourceLanguage: messageSourceLanguage,
-            targetLanguage: validatedData.target_language,
-            confidenceScore: 0.1,
-            processingTime: 0.001,
-            modelType: 'fallback'
-          };
-        } else {
-          result = translationResult;
-        }
+        result = translationResult;
 
       } else {
         // Cas 2: un TEXTE à traduire, qui n'est PAS un envoi. Cette branche
@@ -392,6 +388,11 @@ export async function translationRoutes(fastify: FastifyInstance) {
           validatedData.target_language,
           finalModelType
         );
+      }
+
+      if (!isTranslated(result)) {
+        logWarn(request.log, `translate-blocking: the translator gave no translation within ${Date.now() - startTime} ms`);
+        return sendTranslationFailed(reply);
       }
 
       const processingTime = (Date.now() - startTime) / 1000;
@@ -428,11 +429,7 @@ export async function translationRoutes(fastify: FastifyInstance) {
         });
       }
 
-      return reply.status(500).send({
-        success: false,
-        error: 'TRANSLATION_ERROR',
-        message: 'Translation failed'
-      });
+      return sendTranslationFailed(reply);
     }
   });
 
@@ -522,28 +519,15 @@ export async function translationRoutes(fastify: FastifyInstance) {
     }
   }, async (_request: FastifyRequest, reply: FastifyReply) => {
     try {
-      // Test avec un nouveau message (comportement WebSocket)
-      const messageData: any = {
-        conversationId: 'test-conversation',
-        content: 'Hello world',
-        originalLanguage: 'en'
-      };
+      const testResult = await translationService.translateTextDirectly('Hello world', 'en', 'fr');
 
-      const handleResult = await translationService.handleNewMessage(messageData);
-
-      // Attendre un peu pour que la traduction soit traitée
-      await new Promise(resolve => setTimeout(resolve, 2000));
-
-      // Récupérer le résultat de traduction
-      const testResult = await translationService.getTranslation(handleResult.messageId, 'fr');
-
-      if (!testResult) {
-        return sendError(reply, 500, 'TEST_FAILED', { message: `Translation service test failed - no result available (messageId: ${handleResult.messageId})` });
+      if (!isTranslated(testResult)) {
+        return sendError(reply, 500, 'TEST_FAILED', { message: 'Translation service test failed - no translation came back' });
       }
 
       return sendSuccess(reply, {
         message: 'Translation service is working',
-        message_id: handleResult.messageId,
+        message_id: testResult.messageId,
         test_result: {
           translated_text: testResult.translatedText,
           source_language: testResult.sourceLanguage,

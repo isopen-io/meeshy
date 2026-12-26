@@ -36,6 +36,7 @@ function noticePrisma(now: () => Date) {
       create: async ({ data }: { data: { eventType: string } }) => { const row = { ...data, id: String(events.length), createdAt: now() }; events = [...events, row]; return row; },
       deleteMany: async ({ where }: { where: { id: string } }) => { events = events.filter((e) => e.id !== where.id); },
     },
+    written: () => events.map(({ eventType }) => eventType),
     user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
   };
 }
@@ -224,6 +225,14 @@ describe('les ouvertures interrompues restent limitées à part', () => {
     await resetKernelLedger(h.prisma, h.ledger().vaultId, h.now());
     expect(await h.attempt(CODE)).toBe(true);
   });
+
+  it('la remise à zéro ne garde aucune trace des essais, date du dernier échec comprise', async () => {
+    const h = await openedVault();
+    await h.attempt('1');
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, lastFailureAt: h.now() });
+    await resetKernelLedger(h.prisma, h.ledger().vaultId, h.now());
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 0, lastFailureAt: null, lockedUntil: null, interruptedAt: null });
+  });
 });
 
 describe('aucun essai n’échappe au compte, aucun ne se compte deux fois', () => {
@@ -370,6 +379,7 @@ describe('le propriétaire le sait', () => {
     await notify();
     await notify();
     expect(sent).toHaveLength(1);
+    expect(KERNEL_EVENT_TYPES).toEqual(expect.arrayContaining(prisma.written()));
     clock = new Date(clock.getTime() + 24 * HOUR);
     await notify();
     expect(sent).toHaveLength(2);
@@ -386,8 +396,9 @@ describe('le propriétaire le sait', () => {
   it('le journal sert tout type KERNEL_UNLOCK*, l’interruption seulement à qui sait la montrer', () => {
     expect(kernelJournalTypes({ everything: false, interrupted: true })).toEqual(expect.arrayContaining(KERNEL_EVENT_TYPES.filter((type) => type.startsWith('KERNEL_UNLOCK'))));
     const before = kernelJournalTypes({ everything: false, interrupted: false });
-    for (const type of ['KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_DESTROYED', 'KERNEL_CATEGORY_CODE_CHANGED'] as const) expect(before).not.toContain(type);
+    for (const type of ['KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_DESTROYED', 'KERNEL_CATEGORY_CODE_CHANGED', 'KERNEL_DEPOSIT_SETTING_CHANGED'] as const) expect(before).not.toContain(type);
     expect(kernelJournalTypes({ everything: true, interrupted: false })).toEqual(KERNEL_EVENT_TYPES);
+    expect(KERNEL_EVENT_TYPES).toContain('KERNEL_DEPOSIT_SETTING_CHANGED');
   });
 });
 
@@ -413,6 +424,46 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     await h.begin();
     h.ledger().pendingExpiresAt = null;
     expect(await refusalOf(h.begin())).toBeNull();
+  });
+
+  describe('un code juste que la base n’a pas pu inscrire : la place est rendue, et l’essai suivant ouvre', () => {
+    /** `lose` casse la base une fois le code prouvé, et rend de quoi la réparer. */
+    const lost = async (lose: (prisma: Awaited<ReturnType<typeof openedVault>>['prisma']) => () => void) => {
+      let repair: (() => void) | null = null;
+      const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); repair ??= lose(h.prisma); return proven; } }));
+      expect(await refusalOf(h.attempt(CODE))).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+      repair!();
+      expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+      expect(await h.attempt(CODE)).toBe(true);
+      expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    };
+
+    it.each([
+      ['trop sollicitée', 'P2034', 'write conflict'],
+      ['trop lente', 'P2028', 'Transaction already closed: a query cannot be executed on an expired transaction'],
+      ['injoignable', 'P1001', 'connection refused'],
+    ])('%s (%s)', async (_what, code, message) => lost((prisma) => {
+      const { $transaction } = prisma;
+      prisma.$transaction = () => Promise.reject(Object.assign(new Error(message), { code }));
+      return () => { prisma.$transaction = $transaction; };
+    }));
+
+    it('dès la lecture des clés', async () => lost(({ kernelCategoryKey }) => {
+      const { findMany } = kernelCategoryKey;
+      kernelCategoryKey.findMany = () => Promise.reject(new Error('connection refused'));
+      return () => { kernelCategoryKey.findMany = findMany; };
+    }));
+
+    it('place que la base ne peut pas rendre non plus : la réponse invite quand même à recommencer', async () => {
+      const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); down = true; return proven; } }));
+      let down = false;
+      const { $transaction, kernelAttemptLedger } = h.prisma;
+      const { updateMany } = kernelAttemptLedger;
+      const unlessDown = <T>(run: () => Promise<T>) => (down ? Promise.reject(new Error('connection refused')) : run());
+      h.prisma.$transaction = (run) => unlessDown(() => $transaction(run));
+      kernelAttemptLedger.updateMany = (args: unknown) => unlessDown(() => updateMany(args));
+      expect(await refusalOf(h.attempt(CODE))).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+    });
   });
 
   it('une requête que la bibliothèque refuse rend la place aussitôt', async () => {

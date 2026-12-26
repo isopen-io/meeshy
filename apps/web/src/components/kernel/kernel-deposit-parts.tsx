@@ -1,34 +1,18 @@
 import { useState, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
-import { GlyphSvg } from '@/components/glyph';
-import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelDepositRing } from '@/lib/kernel/kernel-deposit-ring';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
+import type { KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { LinkAlert } from '@/routes/link-page-parts';
 
-import { CARD, FOCUS, INK, INK_2, problemText, TextButton, useKernelText } from './kernel-parts';
+import { INK_2, problemText, SettingSwitch, TextButton, useKernelText } from './kernel-parts';
 
 /** La passerelle annonce-t-elle l'ajout sans code ? Fermé, rien de ce fichier ne se montre, hors ce qui est déjà gardé. */
 const useOffer = (vault: KernelVault): boolean => useStore(vault.store, ({ status }) => vault.deposits !== null && status?.deposit?.available === true);
 
 const useAsksCode = (vault: KernelVault): boolean => useStore(vault.store, () => vault.asksCodeOnAdd());
-
-/** Le seul code que ce navigateur demandera pour ajouter : l'ouverture lui donne ses clés. */
-export function KernelCodeOnce({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCategory }) {
-  const text = useKernelText();
-  const isOffered = useOffer(vault);
-  const isShut = useStore(vault.store, ({ phase }) => phase.kind === 'locked');
-  const asksCode = useAsksCode(vault);
-  if (!isOffered || !isShut || asksCode || vault.deposits?.lacksKey(category) !== true) return null;
-  return (
-    <p className="text-center text-caption" style={INK_2} data-kernel-code-once>
-      {text.say('kernel.keep.codeOnce')}
-    </p>
-  );
-}
 
 /** « Demander le code à chaque ajout » : l'interrupteur, pour un coffre ouvert que la passerelle laisse remplir sans code. */
 export function KernelCodeOnAdd({ vault }: { readonly vault: KernelVault }) {
@@ -51,18 +35,9 @@ function CodeOnAdd({ vault, deposits }: { readonly vault: KernelVault; readonly 
     setPending(null);
   };
   return (
-    <section className="grid gap-2">
-      <button type="button" role="switch" aria-checked={isOn} aria-describedby="kernel-code-on-add" disabled={isWorking || !canChangeSetting} data-kernel-setting="code-on-add" onClick={() => void flip()} className={`btn-press-fade flex w-full items-center justify-between gap-3 rounded-card px-4 text-start text-body disabled:opacity-60 ${FOCUS}`} style={{ minHeight: 52, ...CARD, ...INK }}>
-        {text.say('kernel.settings.codeOnAdd')}
-        <span style={isOn ? { color: 'var(--color-ios-brand)' } : INK_2}>
-          <GlyphSvg glyph={isOn ? KERNEL_GLYPHS.checkCircle : KERNEL_GLYPHS.circle} size={20} />
-        </span>
-      </button>
-      <p id="kernel-code-on-add" className="px-4 text-caption" style={INK_2}>
-        {text.say('kernel.settings.codeOnAdd.footer')}
-      </p>
+    <SettingSwitch data="code-on-add" label={text.say('kernel.settings.codeOnAdd')} detail={text.say('kernel.settings.codeOnAdd.footer')} isOn={isOn} disabled={isWorking || !canChangeSetting} onFlip={() => void flip()}>
       {problem === null ? null : <LinkAlert>{problemText(text, problem)}</LinkAlert>}
-    </section>
+    </SettingSwitch>
   );
 }
 

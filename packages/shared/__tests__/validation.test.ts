@@ -625,8 +625,7 @@ describe('NotificationPreferenceSchemas.update — DND time format', () => {
   // isWithinDnd, which only holds for zero-padded hours. This schema is a write
   // boundary, so it must reject a single-digit hour ("9:00") rather than let it
   // reach persistence — converging on the canonical /^([01]\d|2[0-3]):([0-5]\d)$/
-  // already enforced by the gateway (notification-schemas.ts, isValidDndTime) and
-  // the shared NotificationPreferenceSchema default schema.
+  // already enforced by the shared NotificationPreferenceSchema default schema.
   it('rejects a single-digit start hour', () => {
     const result = NotificationPreferenceSchemas.update.safeParse({ dndStartTime: '9:00' });
     expect(result.success).toBe(false);

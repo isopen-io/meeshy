@@ -1,6 +1,7 @@
 import { KERNEL_DESTROY_AT, kernelAttemptPolicy, kernelOffersDestroy } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { alertPositionText, readAlertPosition } from '../../kernel/kernel-alert-position';
 import { composeKernelAlertEmail, type KernelAlertEmailData } from '../kernel-alert-email';
+import { KERNEL_ALERT_COPY, KERNEL_EMAIL_LANGUAGES } from '../kernel-email-copy';
 
 const shell = { styles: '', footerHtml: '<i>pied</i>', footerText: 'pied' };
 const base: KernelAlertEmailData = {
@@ -63,5 +64,25 @@ describe('composeKernelAlertEmail', () => {
     expect(told(true)).toContain('à ta demande');
     expect(told(false)).toContain('Ton Kernel a été détruit. ');
     expect(told()).not.toContain('demande');
+  });
+
+  it.each(KERNEL_EMAIL_LANGUAGES)('%s : chaque courriel se lit dans sa langue, avec les faits et le lien (#26091)', (language) => {
+    for (const kind of ['first-alert', 'offer-destroy', 'final-warning', 'destroyed'] as const) {
+      const { subject, html, text } = composeKernelAlertEmail({ ...base, language, kind, consecutiveFailures: 5, destroyUrl: 'https://x/y' }, shell);
+      const copy = KERNEL_ALERT_COPY[language];
+      expect(subject).toBe(copy.subject[kind]);
+      expect(html).toContain(`<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">`);
+      for (const fact of ['Lyon, France', 'iPhone15,2', '5']) expect(text).toContain(fact);
+      if (kind === 'destroyed') continue;
+      expect(text).toContain('4 décembre 2026 à 12:00');
+      expect([kind, text.includes(copy.button) && text.includes(copy.notYou)]).toEqual([kind, kind !== 'first-alert']);
+    }
+  });
+
+  it('aucune langue ne reprend le texte d’une autre ; une langue sans texte se lit en anglais', () => {
+    const offered = (language: string) => composeKernelAlertEmail({ ...base, language, kind: 'offer-destroy', destroyUrl: 'https://x/y' }, shell).text;
+    expect(new Set(KERNEL_EMAIL_LANGUAGES.map(offered)).size).toBe(7);
+    expect(offered('ja')).toBe(offered('en'));
+    expect(offered('es-MX')).toBe(offered('es'));
   });
 });

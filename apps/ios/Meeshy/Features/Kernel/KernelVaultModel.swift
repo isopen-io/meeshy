@@ -166,6 +166,9 @@ final class KernelVaultModel: ObservableObject {
     /// Les messages gardés, tels que lus (#26055) : déchiffrés, donc effacés avec les clés.
     @Published var keptShelf = KernelKeptShelf()
 
+    /// Les durées et les affiches lues ici, faute d'être dans le manifeste : une relecture les garde.
+    var shownReading = KernelShownReading()
+
     let service: any KernelServiceProviding
     let alertPosition: KernelAlertPositionSource
     let keptService: any KernelKeptServiceProviding
@@ -585,6 +588,8 @@ final class KernelVaultModel: ObservableObject {
         (sessionToken, sessionAccount, sessionExpiresAt) = (nil, nil, nil)
         openedCategories = []
         entries = [:]
+        shownReading.turn?.cancel()
+        shownReading = KernelShownReading()
         unreadableDeposits = [:]
         deposits.forget()
         listing = []
@@ -649,6 +654,7 @@ final class KernelVaultModel: ObservableObject {
     func closeCategories(_ categories: Set<KernelCategory>) {
         for category in categories {
             categoryKeys[category] = nil
+            shownReading.forget((entries[category] ?? []).map(\.id))
             entries[category] = nil
             unreadableDeposits[category] = nil
         }
@@ -656,11 +662,12 @@ final class KernelVaultModel: ObservableObject {
         deposits.followFolderKeys()
     }
 
-    func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
+    func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = shownReading.completing(list) }
 
     /// Retire ces éléments de ce qui est montré, et de toute liste déjà partie qui les tiendrait encore.
     func withdraw(_ ids: Set<String>, from category: KernelCategory) {
         removed += ids
+        shownReading.forget(ids)
         for id in ids { thumbnails.remove(id) }
         if let shown = entries[category] { entries[category] = shown.filter { !ids.contains($0.id) } }
         if let rows = unreadableDeposits[category] { unreadableDeposits[category] = rows.filter { !ids.contains($0.id) } }
@@ -693,6 +700,7 @@ final class KernelVaultModel: ObservableObject {
         keptShelf = KernelKeptShelf()
         categoryKeys = categoryKeys.filter { categories.contains($0.key) }
         openedCategories.formIntersection(categories)
+        shownReading = KernelShownReading()
         entries = entries.filter { categories.contains($0.key) }
         unreadableDeposits = unreadableDeposits.filter { categories.contains($0.key) }
         deposits.followFolderKeys()

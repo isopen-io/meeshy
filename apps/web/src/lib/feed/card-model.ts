@@ -236,6 +236,8 @@ export type FeedCardModel = {
   readonly id: string;
   readonly viewer: FeedCardViewer;
   readonly isReel: boolean;
+  /** Le genre servi quand ce n'est ni un post ni un réel (une humeur, une story enregistrée) : le lien gardé le dit (#26059). */
+  readonly otherType?: string;
   readonly author: FeedCardAuthor;
   readonly relativeTime: string;
   /** L'HORLOGE ISO du post, TELLE QUE SERVIE (#6902) — `relativeTime` ci-dessus
@@ -659,6 +661,7 @@ export function resolveFeedCardModel(
     id: post.id,
     viewer: { liked: post.isLikedByMe === true, bookmarked: post.isBookmarkedByMe === true, reposted: post.isRepostedByMe === true },
     isReel,
+    ...(isReel || post.type === 'POST' ? {} : { otherType: post.type }),
     ...(post.commentsDisabled === true ? { commentsDisabled: true as const } : {}),
     ...(post.visibility != null && !isRepostable(post.visibility) ? { repostClosed: true as const } : {}),
     author: cardAuthorOf(post.author),

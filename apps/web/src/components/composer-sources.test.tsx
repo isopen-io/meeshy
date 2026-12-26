@@ -7,7 +7,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { DEFAULT_USER_PERMISSIONS, type ParticipantPermissions } from '@meeshy/shared/types/participant';
 
-import type { ComposerContactSource } from './composer-attachment-panel';
+import type { ComposerAttachmentPanelProps, ComposerContactSource } from './composer-attachment-panel';
 import ComposerTray from './composer-tray';
 
 /**
@@ -67,6 +67,7 @@ type PanelOptions = {
   readonly canLocate?: boolean;
   readonly contact?: ComposerContactSource;
   readonly rights?: ParticipantPermissions;
+  readonly ownMedia?: ComposerAttachmentPanelProps['ownMedia'];
 };
 
 function mountPanel(gestures: Gestures = {}, options: PanelOptions = {}): HTMLDivElement {
@@ -86,6 +87,7 @@ function mountPanel(gestures: Gestures = {}, options: PanelOptions = {}): HTMLDi
         canLocate={options.canLocate ?? true}
         {...(options.contact === undefined ? {} : { contact: options.contact })}
         {...(options.rights === undefined ? {} : { rights: options.rights })}
+        {...(options.ownMedia === undefined ? {} : { ownMedia: options.ownMedia })}
       />,
     );
   });
@@ -217,6 +219,12 @@ describe('les sept libellés viennent du CATALOGUE, aucun n’est en dur (#7280,
       tile.getAttribute('data-composer-source'),
     );
     expect(ids).toEqual(['photo', 'camera', 'file', 'location', 'emoji']);
+  });
+
+  test('« Meeshy » prend la place de « Fichier », qu’il porte désormais (#23089)', () => {
+    const el = mountPanel({}, { ownMedia: { onRequest: () => {} } });
+    const ids = [...el.querySelectorAll('[data-composer-source]')].map((tile) => tile.getAttribute('data-composer-source'));
+    expect(ids).toEqual(['photo', 'camera', 'meeshy', 'location', 'emoji']);
   });
 
   test('le geste de chaque tuile s’annonce lui aussi dans la langue d’interface', () => {

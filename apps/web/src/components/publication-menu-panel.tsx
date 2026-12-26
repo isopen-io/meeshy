@@ -62,6 +62,8 @@ export type PostMenuPanelProps = {
   readonly sceneExport?: PostMenuSceneExport | undefined;
   /** « Imager » (#16166, #16393) — la demande que l'atelier de carte reçoit ; `null` : rien ne s'image. */
   readonly imageRequest?: PublicationImageRequest | null;
+  /** « Ajouter au Kernel » (#26059) — `null` : cette passerelle ne garde pas de lien. */
+  readonly keep?: { readonly label: string; readonly run: () => void } | null;
   readonly menu: PostMenuHost;
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
@@ -98,6 +100,7 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
     studioEditable,
     sceneExport,
     imageRequest = null,
+    keep = null,
     menu,
     onShare,
     onGesture,
@@ -152,6 +155,8 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
             icon: <GlyphSvg glyph={bookmarked ? FEED_GLYPHS.bookmarkFill : FEED_GLYPHS.bookmark} size={16} />,
             run: () => onGesture?.(postId, 'bookmark'),
           };
+        case 'keep':
+          return { id, label: keep?.label ?? '', icon: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={16} />, run: () => keep?.run() };
         case 'views':
           return { id, label: translate(language, 'story.action.views'), icon: <Glyph name="eye" size={16} />, run: () => setViewing(true) };
         case 'pin':

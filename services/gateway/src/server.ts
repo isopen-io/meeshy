@@ -25,9 +25,10 @@ import { configureAtRestFileAccess } from './services/attachments/atRest/atRestF
 import { atRestFileAccessFor } from './services/attachments/atRest/atRestFileAccessFor';
 import { startTranslatorForget } from './services/translatorForgetBootstrap';
 import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
-import { startBioTranslation } from './services/profile/BioTranslationService';
+import { announceTranslatedBios, startBioTranslation } from './services/profile/translatedBioAnnounce';
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
+import { skipEmptyLists } from './utils/prisma-empty-lists';
 import { GATEWAY_PRISMA_OPTIONS, logPrismaErrors } from './utils/prisma-error-log';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
 // logger sans importer `server.ts` (effets de bord au chargement du module —
@@ -240,7 +241,7 @@ class MeeshyServer {
     }
 
     const stripDataUri = (v: string | null | undefined) => (v?.startsWith('data:') ? null : v ?? null);
-    this.prisma = logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
+    this.prisma = skipEmptyLists(logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
       result: {
         user: {
           avatar: { needs: { avatar: true }, compute: (u) => stripDataUri(u.avatar) },
@@ -250,7 +251,7 @@ class MeeshyServer {
           avatar: { needs: { avatar: true }, compute: (c) => stripDataUri(c.avatar) },
         },
       },
-    }) as unknown as PrismaClient;
+    }) as unknown as PrismaClient);
 
     registerEmailRecipientLookup(prismaRecipientAddressLookup(this.prisma)); // #8238 — garde centrale des e-mails
     configureAtRestFileAccess(atRestFileAccessFor(this.prisma)); // #13100 — les fichiers scellés au repos s'ouvrent par ce processus
@@ -818,8 +819,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     registerRouteUsageHook(this.server);
     logger.info('✅ Route usage counter hook registered');
 
-    // Socket.IO will be configured after server initialization
-    // No need to register a plugin as Socket.IO attaches directly to the HTTP server
+    // Socket.IO attaches directly to the HTTP server, after initialization: no plugin to register here
 
     // Decorators for dependency injection
     this.server.decorate('prisma', this.prisma);
@@ -827,6 +827,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     this.server.decorate('translationService', this.translationService);
     this.server.decorate('mentionService', this.mentionService);
     this.server.decorate('socketIOHandler', this.socketIOHandler);
+    announceTranslatedBios(this.server);
     this.server.decorate('jobMappingCache', this.jobMappingCache);
     // Lu par la supervision d'administration (routes/admin/monitoring.ts) : sans elle, la carte « Présence » restait vide.
     this.server.decorate('statusService', this.statusService);

@@ -4,13 +4,14 @@ Ce document dit où aller et dans quel ordre. Les défauts isolés sont dans [`f
 
 ## 1. Le constat en une phrase
 
-La passerelle est juste dans ses règles (présence, blocage, confidentialité, idempotence) et coûteuse dans ses lectures : **le prix d'un geste dépend trop souvent de la taille de la plateforme au lieu de dépendre du compte qui le fait.** Trois causes couvrent l'essentiel des lenteurs mesurées.
+La passerelle est juste dans ses règles (présence, blocage, confidentialité, idempotence) et coûteuse dans ses lectures : **le prix d'un geste dépend trop souvent de la taille de la plateforme au lieu de dépendre du compte qui le fait.** Quatre causes couvrent l'essentiel des lenteurs mesurées.
 
 | Cause | Ce qu'elle produit | La règle qui l'empêche |
 |---|---|---|
 | Un filtre qui traverse une relation Prisma (`participants: { some: … }`) | un `$lookup` sur toute la collection, avant de filtrer | résoudre d'abord les identifiants du lecteur, puis filtrer par `id: { in }` |
 | Un `take` imbriqué sur une relation « plusieurs » | tous les enfants de tous les parents chargés, puis coupés en mémoire | une lecture bornée par page, dans un second temps |
 | Un `OR` de deux `in`, ou un tri sans index terminé par `id` | parcours complet ou tri en mémoire | deux lectures indexées, ou un index `(clé, date, id)` |
+| Une liste vide dans un filtre (`in: []`, `OR: []`) | la collection entière relue pour ne rien trouver, et les autres branches du `OR` perdent leur index | posée une fois au client de base (`utils/prisma-empty-lists.ts`, #26570) : rien à écrire dans les lectures. Dans le doute, elle rend le filtre d'origine : Prisma ignore une branche sans condition (`{}`, `undefined`), et un `OR` imbriqué qui n'en a plus d'autre laisse tout passer |
 
 ## 2. La cible : quatre couches, une seule direction
 
@@ -66,7 +67,9 @@ Les deux grands gestionnaires (874 lignes pour la liste, 798 pour les messages) 
 
 ### 3.3 Les appels : un seul écrivain de fin, un seul diffuseur
 
-`setupCallEvents` fait 2 261 lignes et dix endroits savent terminer un appel. C'est cette dispersion, plus que la complexité du sujet, qui a produit les défauts de fin d'appel.
+> **Mis à jour le 26 décembre** : le découpage est fait, avec un module par événement (`call-*-event(s).ts`) ; `setupCallEvents` passe de 2 261 à 93 lignes, à comportement constant. Restent les changements de comportement : armer le minuteur de sonnerie avant l'éventail (étape 2), extraire le tampon des offres (étape 3), un seul écrivain de fin (étapes 4 et 5).
+
+`setupCallEvents` faisait 2 261 lignes et dix endroits savent terminer un appel. C'est cette dispersion, plus que la complexité du sujet, qui a produit les défauts de fin d'appel.
 
 | Étape | Contenu | Taille |
 |---|---|---|

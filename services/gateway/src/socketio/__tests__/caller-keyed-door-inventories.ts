@@ -293,6 +293,9 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['socketio/agent-response-bridge.ts#clause:userId: response.asUserId, conversationId: response.conversationId, i...', 'clause-d-appartenance'],
   ['socketio/call-invite-events.ts#clause:conversationId: request.conversationId, userId: request.inviterUserId...', 'clause-d-appel'],
   ['socketio/call-invite-lifecycle.ts#clause:conversationId: invitation.conversationId, userId: invitation.invitee...', 'clause-d-appel'],
+  // appels-12 (#26465) — la ligne a DÉMÉNAGÉ de `CallEventsHandler.ts`, où le balayage ne savait pas la juger (source
+  // homonyme) : la participation à l'appel de `call:force-leave`, lue après la porte d'appartenance vivante.
+  ['socketio/call-leave-events.ts#prédicat:(p) => p.participant?.userId === userId && !p.leftAt', 'predicat-sur-participants-d-appel'],
   ['socketio/handlers/ConversationHandler.ts#clause:conversationId: normalizedId, userId', 'clause-d-appartenance'],
   ['socketio/handlers/guestLinkWatch.ts#clause:id: guest.id', 'clause-par-cle-primaire'],
   // #24541 — la clause a DÉMÉNAGÉ, elle n'est pas neuve : `StatusHandler._resolveIdentity`
@@ -361,7 +364,6 @@ export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'services/messaging/captureNoticeVisibility.ts#clause/where-illisible:1',
   'services/messaging/messageReadAccess.ts#clause/where-illisible:0',
   'services/shareLinkReadGate.ts#clause/where-illisible:0',
-  'socketio/CallEventsHandler.ts#prédicat/source-ambigue:0',
   'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:0',
   'socketio/handlers/StatusHandler.ts#prédicat/source-introuvable:1',
 ];

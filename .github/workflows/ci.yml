@@ -755,6 +755,12 @@ jobs:
       - name: Scheduled dev verdict guard
         run: node scripts/ci/check-verdict-planifie.mjs --self-test && node scripts/ci/check-verdict-planifie.mjs
 
+      # #26557 — un `@@index` n'arrive en base que par sa migration, jouée à la main.
+      # Un index neuf du schéma sans fichier de migration rougit ici ; la dette
+      # antérieure (`index-sans-migration.json`) ne peut que rétrécir.
+      - name: Declared index has its migration guard
+        run: bash infrastructure/scripts/meeshy-deploy-staging.sh --self-test && node scripts/ci/index-du-schema.mjs --self-test && node scripts/ci/index-du-schema.mjs --migrations
+
       - name: Web navigator zone read-set guard
         run: node scripts/ci/check-web-navigateur-read-set.mjs --self-test && node scripts/ci/check-web-navigateur-read-set.mjs
 

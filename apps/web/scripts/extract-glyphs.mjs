@@ -1491,7 +1491,7 @@ emit({
   role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
 });
 
-const KERNEL = ['trash', 'gear', 'video-camera', 'music-note', 'file-text', 'backspace', 'info', 'check-circle', 'circle', 'caret-right', 'hourglass'];
+const KERNEL = ['trash', 'gear', 'video-camera', 'music-note', 'file-text', 'backspace', 'info', 'check-circle', 'circle', 'caret-right', 'hourglass', 'chat-circle'];
 
 emit({
   ids: KERNEL,

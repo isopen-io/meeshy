@@ -28,6 +28,7 @@ import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
 import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed } from '../relations/alertResend';
 import { sharedReads } from '../relations/sharedReads';
+import { safely, servedUnlessBusy } from '../deviceState/relayKit';
 import { unwellAllowedAmong, unwellConsentGiven, type UnwellDb } from './unwellAccess';
 import {
   clearUnwell as clearStoredUnwell,
@@ -70,14 +71,6 @@ export type UnwellDeclareOutcome =
 type Departure = { readonly readerId: string; readonly pushed: boolean };
 
 const SWEEPS_IN_FLIGHT = 20;
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'état est déjà rangé */
-  }
-};
 
 const iso = (deps: UnwellRelayDeps): string => new Date(deps.now()).toISOString();
 const nowDate = (deps: UnwellRelayDeps): Date => new Date(deps.now());
@@ -390,20 +383,13 @@ export async function unwellSnapshotFor(deps: UnwellRelayDeps, readerId: string)
   const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
   const allowed = [...(await unwellAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
-  const items = await Promise.all(allowed.map(async (emitterId): Promise<UnwellState | null> => {
-    try {
-      return await withUnwellLock(deps.cache, emitterId, async () => {
-        const stored = liveOrNull(deps, await readUnwell(deps.cache, emitterId));
-        const state = stored === null ? null : stateOf(deps, emitterId, stored);
-        if (stored === null || state === null) return null;
-        if (!(await sees(deps, emitterId, readerId))) return null;
-        if (!stored.servedTo.includes(readerId)) await storeUnwell(deps.cache, emitterId, { ...stored, servedTo: [...stored.servedTo, readerId] }, deps.now());
-        return state;
-      });
-    } catch (error) {
-      if (error instanceof ReachabilityBusyError) return null;
-      throw error;
-    }
+  const items = await servedUnlessBusy(allowed, (emitterId) => withUnwellLock(deps.cache, emitterId, async (): Promise<UnwellState | null> => {
+    const stored = liveOrNull(deps, await readUnwell(deps.cache, emitterId));
+    const state = stored === null ? null : stateOf(deps, emitterId, stored);
+    if (stored === null || state === null) return null;
+    if (!(await sees(deps, emitterId, readerId))) return null;
+    if (!stored.servedTo.includes(readerId)) await storeUnwell(deps.cache, emitterId, { ...stored, servedTo: [...stored.servedTo, readerId] }, deps.now());
+    return state;
   }));
-  return { items: items.filter((item): item is UnwellState => item !== null) };
+  return { items };
 }

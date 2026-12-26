@@ -21,13 +21,16 @@ public struct KernelKeptEntry: Equatable, Identifiable, Sendable, KernelKeptPriv
     public let summary: Summary
     /// Ajouté sans code : le détail le dit.
     public let isDeposit: Bool
+    /// Son objet, sa version et sa marque ; `nil` si rien ne les dit : illisible, plus récent, écriture douteuse.
+    public let object: KernelObjectReading?
     let clientItemId: String
 
-    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false) {
+    public init(id: String, createdAt: Date, summary: Summary, clientItemId: String, isDeposit: Bool = false, object: KernelObjectReading? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.summary = summary
         self.isDeposit = isDeposit
+        self.object = object
         self.clientItemId = clientItemId
     }
 }
@@ -296,14 +299,19 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Une page, de la plus récente à la plus ancienne. `preferredLanguages` : le prisme du lecteur, ordonné.
     public func page(after cursor: String? = nil, preferredLanguages: [String]) async throws -> KernelKeptPage {
         let rows = try await service.keptItems(cursor: cursor, session: session)
-        let entries = rows.items.map { row in
-            KernelKeptEntry(id: row.id, createdAt: row.createdAt,
-                            summary: Self.summary(of: reading(row), preferredLanguages), clientItemId: row.clientItemId,
-                            isDeposit: row.isDeposit)
-        }
+        let entries = await entries(of: rows.items, preferredLanguages)
         try await stayInside()
         if let cursor, rows.nextCursor == cursor { throw CursorRepeated() }
         return KernelKeptPage(entries: entries, nextCursor: rows.nextCursor)
+    }
+
+    /// Hors du fil de l'appelant : la loi relit chaque manifeste entier.
+    @concurrent private func entries(of rows: [KernelKeptRow], _ preferredLanguages: [String]) async -> [KernelKeptEntry] {
+        rows.map { row in
+            let (reading, object) = reading(row)
+            return KernelKeptEntry(id: row.id, createdAt: row.createdAt, summary: Self.summary(of: reading, preferredLanguages),
+                                   clientItemId: row.clientItemId, isDeposit: row.isDeposit, object: object)
+        }
     }
 
     private static func summary(of reading: KernelKeptReading, _ preferredLanguages: [String]) -> KernelKeptEntry.Summary {
@@ -321,16 +329,16 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     }
 
     /// Une clé, un manifeste ou un corps refusés : illisible.
-    private func reading(_ row: KernelKeptRow) -> KernelKeptReading {
+    private func reading(_ row: KernelKeptRow) -> (reading: KernelKeptReading, object: KernelObjectReading?) {
         guard let dek = try? KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey),
-              let json = try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: dek) else { return .unreadable }
-        return KernelKept.read(json, partCount: row.partCount)
+              let json = try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: dek) else { return (.unreadable, nil) }
+        return KernelKept.open(json, partCount: row.partCount)
     }
 
     /// Relit l'élément entier. Une ligne servie pour un AUTRE élément est illisible.
     public func open(_ entry: KernelKeptEntry) async throws -> KernelKeptOpening {
         let row = try await service.keptItem(id: entry.id, session: session)
-        let reading = reading(row)
+        let reading = reading(row).reading
         try await stayInside()
         guard row.id == entry.id, row.clientItemId == entry.clientItemId else { return .unreadable }
         switch reading {

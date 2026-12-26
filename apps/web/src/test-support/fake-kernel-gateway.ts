@@ -14,7 +14,7 @@ type Json = Readonly<Record<string, unknown>>;
 type Door = { readonly record: string; readonly wrappedKey: string };
 type Item = FakeKernelItem;
 
-export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean };
+export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean; /** « Position dans les alertes » ; absente : une passerelle plus ancienne. */ readonly alertPosition?: boolean; /** Le dossier des éléments gardés ; faux : une passerelle plus ancienne. */ readonly kept?: boolean };
 
 const identifiers = { server: 'meeshy-kernel' };
 const CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
@@ -33,10 +33,13 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
   const overrides = new Map<string, () => Promise<KernelResponse> | KernelResponse>();
   let state: 'NONE' | 'ACTIVE' | 'DESTROYED' = 'NONE';
   let codeKind: unknown;
+  let alertPosition: unknown = options.alertPosition;
   let failures = 0;
   let lockedUntil: number | null = null;
   let serial = 0;
   let password = 'mot-de-passe';
+  let keptKey: string | null = null;
+  const servesKept = options.kept !== false;
 
   const reply = (status: number, body: Json): KernelResponse => ({ status, body: new TextEncoder().encode(JSON.stringify(body)) });
   const ok = (data: unknown, extra: Json = {}): KernelResponse => reply(200, { success: true, data, ...extra });
@@ -60,6 +63,8 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     }
   };
 
+  const countIn = (folder: string): number => [...items.values()].filter((item) => isKept(item) && item.json.category === folder).length;
+
   const status = (): Json => {
     const next = kernelAttemptsBeforeNextConsequence(failures);
     return {
@@ -72,12 +77,14 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
       nextPauseMs: next.lockForMs,
       nextFailureDestroys: kernelNextFailureDestroys(failures),
       codeKind,
+      alertPosition,
       ...(state === 'DESTROYED' ? { destroyedAt: new Date(now()).toISOString(), reason: failures >= 10 ? 'FAILURES' : 'REQUEST' } : {}),
       categories: CATEGORIES.map((category) => ({
         category,
         mode: doors.has(category) ? 'OWN_CODE' : 'INHERITED',
-        itemCount: [...items.values()].filter((item) => isKept(item) && item.json.category === category).length,
+        itemCount: countIn(category),
       })),
+      ...(servesKept ? { folders: [{ folder: 'KEPT', ready: keptKey !== null, itemCount: countIn('KEPT') }] } : {}),
       ...(options.deposits === true && state === 'ACTIVE' ? deposits.status() : {}),
     };
   };
@@ -86,6 +93,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     state = 'DESTROYED';
     [doors, inherited, items, logins].forEach((map) => map.clear());
     sessions.clear();
+    keptKey = null;
   };
 
   const wrong = (): KernelResponse => {
@@ -115,6 +123,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
         target === 'VAULT'
           ? CATEGORIES.map((category) => (doors.has(category) ? { category, mode: 'OWN_CODE' } : { category, mode: 'INHERITED', wrappedKey: inherited.get(category) }))
           : [{ category: target, mode: 'OWN_CODE', wrappedKey: doors.get(target)?.wrappedKey }],
+      ...(target === 'VAULT' && keptKey !== null ? { folders: [{ folder: 'KEPT', wrappedKey: keptKey }] } : {}),
       ...(options.deposits === true ? { deposit: deposits.grant() } : {}),
     };
   };
@@ -182,6 +191,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
   const itemRoute = (request: KernelRequest, rest: string, query: URLSearchParams): KernelResponse => {
     const [itemId = '', verb, index] = rest.split('/').filter(Boolean);
     if (itemId === '' && request.method === 'POST') {
+      if (request.json?.category === 'KEPT' && keptKey === null) return no(404, 'KERNEL_FOLDER_NOT_READY');
       const found = [...items.values()].find((item) => item.json.clientItemId === request.json?.clientItemId);
       const isReplaced = found?.state === 'PENDING' && found.json.depositSeal !== undefined;
       if (isReplaced) items.delete(found.id);
@@ -224,6 +234,14 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     if (head.startsWith('deposit')) return options.deposits === true ? deposits.respond(request, route, url.searchParams) : absent(request);
     if (!sessions.has(request.session ?? '')) return no(403, 'KERNEL_SESSION_REQUIRED');
     if (head === 'code') return code(step, body, request);
+    if (head === 'alert-position') {
+      alertPosition = body.enabled;
+      return ok(status());
+    }
+    if (head === 'folders' && servesKept) {
+      keptKey ??= text(body.wrappedKey);
+      return ok({ folder: 'KEPT', wrappedKey: keptKey });
+    }
     if (head === 'items') return itemRoute(request, route.slice('items'.length), url.searchParams);
     if (head === 'attempts') return ok([{ kind: 'KERNEL_UNLOCK_FAILED', success: false, at: new Date(now()).toISOString(), device: 'Firefox', location: 'Paris', ip: '10.0.x.x' }]);
     return absent(request);
@@ -258,6 +276,10 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
       password = value;
     },
     state: () => state,
+    keptKey: () => keptKey,
+    setKeptKey: (value: string) => {
+      keptKey = value;
+    },
   };
 }
 
