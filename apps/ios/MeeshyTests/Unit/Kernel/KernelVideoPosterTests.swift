@@ -5,6 +5,7 @@ import MeeshySDK
 
 /// L'affiche d'une vidéo du Kernel (#23119) : tirée du clair EN MÉMOIRE, jamais écrite, scellée ensuite avec le
 /// manifeste comme la vignette d'une image.
+@MainActor
 final class KernelVideoPosterTests: XCTestCase {
 
     func test_video_givesAJPEGPoster_atMost256Pixels() async throws {

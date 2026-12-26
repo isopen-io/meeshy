@@ -19,12 +19,10 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
-const mockRequestMagicLink = jest.fn() as jest.Mock<any>;
 const mockValidateMagicLink = jest.fn() as jest.Mock<any>;
 
 jest.mock('../../../services/MagicLinkService', () => ({
   MagicLinkService: jest.fn().mockImplementation(() => ({
-    requestMagicLink: (...args: unknown[]) => mockRequestMagicLink(...args),
     validateMagicLink: (...args: unknown[]) => mockValidateMagicLink(...args),
   })),
 }));

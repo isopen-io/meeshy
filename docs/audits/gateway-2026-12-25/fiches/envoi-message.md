@@ -76,11 +76,11 @@ Aucun changement de forme pour les clients. Une lecture `Participant` qui échou
 
 ## envoi-message-2 · Chaque message relance six requêtes par destinataire connecté pour graver la même remise, sans borne de simultanéité
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (96fb79fd757) · **Issue** : #26466
 
 **Où** : `src/socketio/autoDeliveryReceipt.ts:173`, `src/services/MessageReadStatusService.ts:611`, `src/services/messaging/freezeMessageStatus.ts:103`
 
-**Vérifié dans le code** : socketio/autoDeliveryReceipt.ts:173 lance toujours `markMessagesAsReceived` pour chaque destinataire connecté, tous à la fois, sans groupement ni borne.
+**Vérifié dans le code** : Les lecteurs connectés et à jour sont gravés ensemble (services/messaging/markDeliveredTogether.ts) ; un lecteur en retard garde l'accusé unitaire. 300 lecteurs : 1 787 à 1 813 commandes et 2 222 à 2 658 ms avant, 16 commandes et 87 à 144 ms après, 300 remises gravées dans les deux cas.
 
 ### Preuve
 
@@ -173,11 +173,13 @@ Même contenu écrit et même événement émis. Les 78 suites touchant ces chem
 
 ## envoi-message-3 · Le badge de notification relit une fenêtre de messages par conversation du destinataire, et 11689df46 a sorti ce calcul de la borne de 16
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26453
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (3e958925bc6) · **Issue** : #26453
 
 **Où** : `src/services/MessageReadStatusService.ts:492`, `src/services/notifications/NotificationService.ts:1187`, `src/services/notifications/conversationUnreadBadge.ts:112`
 
-**Vérifié dans le code** : services/MessageReadStatusService.ts:492 fait encore une lecture par conversation, toutes ensemble. services/notifications/conversationUnreadBadge.ts:140 n'a pas de borne, et NotificationService.ts:1187 l'appelle dans un envoi non attendu. 11689df4648 avait seulement évité ce calcul aux comptes sans appareil ; le défaut décrit reste entier.
+**Vérifié dans le code** : Le calcul de la pastille est borné à 8 à la fois pour toute la passerelle (services/notifications/conversationUnreadBadge.ts) et compte par lot de 200 conversations (services/unreadCountsAcross.ts). 300 destinataires, 120 conversations chacun : 41 986 commandes et 33,7 s avant, 5 686 commandes et 7,9 à 8,4 s après, même pastille.
+
+**Ce qui reste** : Rien au-delà de 300 destinataires n'est mesuré : la dernière pastille attend jusqu'à 5,0 s.
 
 ### Preuve
 
@@ -340,11 +342,13 @@ Au-delà de 1 000, la valeur sature. Seules les sommes de sections repliées (`f
 
 ## envoi-message-7 · Deux diffuseurs jumeaux envoient message:new avec des contenus différents selon que l'envoi vient de REST ou du WebSocket
 
-**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (7eae525f91a) · **Issue** : #26466
 
 **Où** : `src/socketio/MeeshySocketIOManager.ts:2841`, `src/socketio/handlers/MessageHandler.ts:1271`
 
-**Vérifié dans le code** : Les deux diffuseurs existent toujours (socketio/MeeshySocketIOManager.ts:2409 et socketio/handlers/MessageHandler.ts:1271), et socketio/__tests__/message-new-producer-parity.test.ts:319 garde la liste des écarts admis.
+**Vérifié dans le code** : Une seule fonction compose `message:new` pour REST et le socket (socketio/newMessage/buildNewMessagePayload.ts) : transfert, mention, lien suivi et citation arrivent complets par les deux chemins.
+
+**Ce qui reste** : La suite de la diffusion (salles, pastilles, file hors ligne, accusé) reste écrite deux fois.
 
 ### Preuve
 
@@ -384,11 +388,11 @@ Les clients reçoivent en direct des champs qu'ils ne recevaient que par la list
 
 ## envoi-message-8 · Le contrôle de blocage charge tous les membres d'un groupe avant de répondre, alors qu'il ne concerne que les conversations à deux
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (6f1596eb05b) · **Issue** : #26466
 
 **Où** : `src/routes/conversations/messages-send.ts:372`, `src/utils/direct-message-block.ts:12`, `src/socketio/handlers/MessageHandler.ts:322`, `src/socketio/handlers/MessageHandler.ts:507`
 
-**Vérifié dans le code** : utils/direct-message-block.ts:16 et routes/conversations/messages-send.ts:377 lisent toujours tous les membres actifs avant de regarder le type ; la route REST garde sa propre copie de la règle.
+**Vérifié dans le code** : Le contrôle lit d'abord le type de la conversation ; les membres ne se lisent que pour un tête-à-tête, par la même fonction pour REST et le socket. Conversation de 5 000 membres : 49,2 ms et 5 001 documents avant, 2,2 ms et 1 document après.
 
 ### Preuve
 
@@ -429,11 +433,11 @@ REST passe d'une lecture fraîche au verdict en cache de 5 minutes que le WebSoc
 
 ## envoi-message-9 · Chaque notification recompte toute la boîte du destinataire, deux fois
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (bc691e325cd) · **Issue** : #26466
 
 **Où** : `src/services/notifications/NotificationService.ts:1015`, `src/services/notifications/NotificationService.ts:2585`
 
-**Vérifié dans le code** : services/notifications/NotificationService.ts:2585 fait toujours deux comptages à chaque appel, et la ligne 1015 l'appelle après chaque notification créée ; aucun regroupement dans le temps.
+**Vérifié dans le code** : La première demande part tout de suite, celles des 250 ms suivantes se comptent une seule fois, et une réponse lente ne passe plus derrière une plus récente (services/notifications/notificationCountsEmitter.ts). Dix notifications en 100 ms : 20 comptages avant, 4 après.
 
 ### Preuve
 
@@ -469,11 +473,11 @@ La pastille de la boîte se met à jour jusqu'à 250 ms plus tard. Les tests qui
 
 ## envoi-message-10 · Trois restes inutiles sur le chemin d'envoi : une option jamais passée, un paramètre ignoré et une vérification de citation jouée deux fois
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (e65753214cc) · **Issue** : #26466
 
 **Où** : `src/services/messaging/MessagingService.ts:770`, `src/services/notifications/NotificationService.ts:3518`, `src/socketio/MeeshySocketIOManager.ts:1717`, `src/routes/conversations/messages-send.ts:440`, `src/services/messaging/MessagingService.ts:449`
 
-**Vérifié dans le code** : Les trois restes sont là : `options.skip` (services/messaging/MessagingService.ts:773), le paramètre ignoré de `setSocketIO` (services/notifications/NotificationService.ts:3518) et la double vérification de citation (routes/conversations/messages-send.ts:440 et MessagingService.ts:449).
+**Vérifié dans le code** : L'admission d'une citation se juge une fois : renvoyer une réponse après coup rend le message déjà envoyé. Une panne de lecture pendant l'admission rend 503, que le client peut rejouer, au lieu d'un refus définitif. La mise en file d'une traduction perd ses options mortes (d202cfe1764).
 
 ### Preuve
 

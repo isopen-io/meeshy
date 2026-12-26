@@ -19,6 +19,7 @@
  */
 
 import { computeConversationUnreadBadge } from '../../../services/notifications/conversationUnreadBadge';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 const USER_ID = 'user-1';
 
@@ -33,6 +34,11 @@ type ConversationFixture = {
 };
 
 type Where = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+function messagesOf(read: (args: { where: Where }) => Promise<unknown>) {
+  const findMany = jest.fn(read);
+  return { findMany, aggregateRaw: jest.fn(aggregateUnreadOver(findMany)) };
+}
 
 /**
  * Faux Prisma fidèle aux trois requêtes que la chaîne réelle émet
@@ -90,13 +96,9 @@ function makePrisma(fixtures: readonly ConversationFixture[]) {
         }),
       },
       userMessageDeletion: { findMany: jest.fn(async () => []) },
-      // #7199 (G2) a fait de `computeUnreadCounts` (`unreadCountsCore.ts`) le
-      // site UNIQUE du calcul : un `message.findMany` borné par le plancher,
-      // compté en mémoire — plus le `message.count` par conversation d'avant
-      // le merge. Le faux Prisma modélise donc désormais le MÊME contrat que
-      // la liste et le push temps réel.
-      message: {
-        findMany: jest.fn(async ({ where }: { where: Where }) => {
+      // Le non-lu se compte par lot, dans la base (#26453) : `messages` décrit
+      // ce que chaque conversation contient, `aggregateRaw` le groupe.
+      message: messagesOf(async ({ where }: { where: Where }) => {
           const conversationId = where.conversationId as string;
           counted.push(conversationId);
           const unreadMessages = byConversation.get(conversationId)?.unreadMessages ?? 0;
@@ -108,7 +110,6 @@ function makePrisma(fixtures: readonly ConversationFixture[]) {
             senderId: 'someone-else',
           }));
         }),
-      },
     },
   };
 }
@@ -187,7 +188,7 @@ describe('computeConversationUnreadBadge — cas vide et panne', () => {
     const { prisma } = makePrisma([]);
 
     await expect(badgeOf(prisma)).resolves.toBe(0);
-    expect(prisma.message.findMany).not.toHaveBeenCalled();
+    expect(prisma.message.aggregateRaw).not.toHaveBeenCalled();
   });
 
   it('test_returnsZero_whenEveryConversationIsRead', async () => {
@@ -236,7 +237,7 @@ describe('computeConversationUnreadBadge — cas vide et panne', () => {
     const { prisma } = makePrisma([
       { conversationId: 'conv-a', participantId: 'participant-a', unreadMessages: 3 },
     ]);
-    (prisma.message.findMany as jest.Mock).mockRejectedValue(new Error('replica set election'));
+    prisma.message.aggregateRaw.mockRejectedValue(new Error('replica set election'));
 
     await expect(badgeOf(prisma)).rejects.toThrow();
   });

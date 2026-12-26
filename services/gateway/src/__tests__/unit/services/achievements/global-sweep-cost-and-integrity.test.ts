@@ -25,6 +25,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ACHIEVEMENT_FAMILIES, familyId } from '@meeshy/shared/types/achievement-families';
 import { achievementKey } from '@meeshy/shared/types/achievement-catalog';
 import { GlobalAchievements } from '../../../../services/achievements/GlobalAchievements';
+import { gloryTables } from '../../../helpers/glory-tables';
 
 jest.mock('../../../../services/notifications/notification-service-registry', () => ({
   getSharedNotificationService: () => ({ createNotification: async () => ({}) }),
@@ -135,6 +136,7 @@ function makeDatabase(params: {
     },
     trackingLinkClick: { count: zero('trackingLinkClick') },
     user: { findUnique: jest.fn(async () => ({ longestStreakDays: 0, meeshMintedLifetime: 0, systemLanguage: 'fr' })) },
+    ...gloryTables(),
     engagementMilestone: {
       findMany: jest.fn(async () => [...graved].map((milestoneKey) => ({ milestoneKey }))),
       create: jest.fn(async (args: unknown) => {

@@ -3,7 +3,7 @@
  *
  * Handles voice profile management:
  * - Consent workflow (GDPR compliant)
- * - Profile registration via attachmentId OR direct audio
+ * - Profile registration from direct audio
  * - Profile calibration (add audio samples)
  * - Profile update with fingerprint verification
  * - Profile deletion
@@ -12,12 +12,10 @@
  * Audio processing is delegated to Translator via ZMQ.
  */
 
-import { readStoredFileBytes } from './attachments/atRest/atRestFiles';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { mergePreferenceKeysAtomically } from '../routes/me/preferences/preference-atomic-merge';
 import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
-import path from 'path';
 import {
   ZmqTranslationClient,
   VoiceProfileAnalyzeRequest,
@@ -44,7 +42,6 @@ import { consentBirthDate } from './voice-cloning-gate';
 import { writeBirthDateOnce } from './auth/birth-date-write';
 import { EngagementService } from './engagement/EngagementService';
 import { guardedTimeout } from '../utils/guarded-timer';
-import { callerMayUseAttachment } from './attachments/attachmentUseAdmission';
 // Logger dédié pour VoiceProfileService
 const logger = enhancedLogger.child({ module: 'VoiceProfileService' });
 
@@ -70,14 +67,7 @@ export type { VoiceProfileConsentRequest, VoiceProfileConsentStatus, ServiceResu
 // Alias for backward compatibility (internal use with Date instead of string)
 export interface ConsentRequest extends VoiceProfileConsentRequest {}
 
-/**
- * Audio input - either from attachment or direct upload
- */
 export interface AudioInput {
-  // Option 1: From existing attachment
-  attachmentId?: string;
-
-  // Option 2: Direct audio data
   audioData?: string;  // base64 encoded audio
   audioFormat?: string;  // wav, mp3, ogg, webm
 }
@@ -127,12 +117,26 @@ export interface VoiceProfileDetails extends SharedVoiceProfileDetails {
 // SERVICE
 // ═══════════════════════════════════════════════════════════════════════════
 
+const requiredAudio = ({ audioData, audioFormat }: AudioInput): { audioData: string; audioFormat: string } => {
+  if (!audioData) throw new Error('audioData must be provided');
+  if (!audioFormat) throw new Error('audioFormat is required');
+  return { audioData, audioFormat };
+};
+
+type ConsentDates = { readonly voiceProfileConsentAt?: Date | null; readonly voiceCloningEnabledAt?: Date | null; readonly ageVerifiedAt?: Date | null };
+
+/** Les trois dates de consentement, sous les noms servis. */
+const servedConsentDates = (dates: ConsentDates): VoiceProfileConsentStatus => ({
+  voiceRecordingConsentAt: dates.voiceProfileConsentAt?.toISOString() ?? null,
+  voiceCloningEnabledAt: dates.voiceCloningEnabledAt?.toISOString() ?? null,
+  ageVerificationConsentAt: dates.ageVerifiedAt?.toISOString() ?? null
+});
+
 export class VoiceProfileService extends EventEmitter {
   private prisma: PrismaClient;
   private zmqClient: ZmqTranslationClient;
   private fastify?: FastifyInstance;
   private engagement?: Pick<EngagementService, 'recordActivity'>;
-  private uploadBasePath: string;
   private pendingRequests: Map<string, {
     resolve: (value: VoiceProfileEvent) => void;
     reject: (error: Error) => void;
@@ -159,8 +163,6 @@ export class VoiceProfileService extends EventEmitter {
     this.zmqClient = zmqClient;
     this.fastify = fastify;
     this.engagement = engagement;
-    // UPLOAD_PATH doit être défini dans Docker, fallback sécurisé vers /app/uploads
-    this.uploadBasePath = process.env.UPLOAD_PATH || '/app/uploads';
 
     // Listen for ZMQ events (camelCase event names from ZMQ client)
     this.zmqClient.on('voiceProfileAnalyzeResult', (event: VoiceProfileAnalyzeResult) => {
@@ -200,108 +202,13 @@ export class VoiceProfileService extends EventEmitter {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // AUDIO INPUT RESOLUTION
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Resolve audio input to base64 data and format
-   * Supports both attachmentId and direct audio data
-   */
-  private async resolveAudioInput(
-    userId: string,
-    input: AudioInput
-  ): Promise<{ audioData: string; audioFormat: string }> {
-    // Option 1: Direct audio data
-    if (input.audioData) {
-      if (!input.audioFormat) {
-        throw new Error('audioFormat is required when providing audioData directly');
-      }
-      return {
-        audioData: input.audioData,
-        audioFormat: input.audioFormat
-      };
-    }
-
-    // Option 2: From attachment
-    if (input.attachmentId) {
-      const attachment = await this.prisma.messageAttachment.findUnique({
-        where: { id: input.attachmentId },
-        include: {
-          message: {
-            select: {
-              conversationId: true,
-              senderId: true
-            }
-          }
-        }
-      });
-
-      if (!attachment) {
-        throw new Error('Attachment not found');
-      }
-
-      // Verify it's an audio file
-      if (!attachment.mimeType.startsWith('audio/')) {
-        throw new Error(`Invalid attachment type: ${attachment.mimeType}. Expected audio file.`);
-      }
-
-      // Verify user has access
-      const hasAccess = await this.verifyAttachmentAccess(userId, attachment);
-      if (!hasAccess) {
-        throw new Error('Access denied to this attachment');
-      }
-
-      // Read audio file
-      const fullPath = path.join(this.uploadBasePath, attachment.filePath);
-      const audioBuffer = await readStoredFileBytes(fullPath, { uploadRoot: this.uploadBasePath });
-      const audioData = audioBuffer.toString('base64');
-
-      // Determine format from mime type
-      const audioFormat = this.mimeTypeToFormat(attachment.mimeType);
-
-      return { audioData, audioFormat };
-    }
-
-    throw new Error('Either attachmentId or audioData must be provided');
-  }
-
-  /**
-   * #20113 F5 — porte PARTAGÉE : `callerMayUseAttachment`.
-   *
-   * Ce fichier en portait un exemplaire, jumeau ligne pour ligne de celui de
-   * l'autre service, et tous deux demandaient « l'ai-je déposée ? » AVANT
-   * l'appartenance — un court-circuit qui survivait au départ de la
-   * conversation et à un bannissement. La règle, son ordre et sa raison vivent
-   * désormais à un seul endroit.
-   */
-  private async verifyAttachmentAccess(userId: string, attachment: any): Promise<boolean> {
-    return callerMayUseAttachment(this.prisma, userId, attachment);
-  }
-
-  private mimeTypeToFormat(mimeType: string): string {
-    const formats: Record<string, string> = {
-      'audio/wav': 'wav',
-      'audio/wave': 'wav',
-      'audio/x-wav': 'wav',
-      'audio/mpeg': 'mp3',
-      'audio/mp3': 'mp3',
-      'audio/ogg': 'ogg',
-      'audio/webm': 'webm',
-      'audio/mp4': 'm4a',
-      'audio/x-m4a': 'm4a',
-      'audio/flac': 'flac'
-    };
-    return formats[mimeType] || 'wav';
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // CONSENT MANAGEMENT
   // ═══════════════════════════════════════════════════════════════════════════
 
   async updateConsent(
     userId: string,
     consent: ConsentRequest
-  ): Promise<ServiceResult<{ consentUpdated: boolean }>> {
+  ): Promise<ServiceResult<{ consentUpdated: boolean } & VoiceProfileConsentStatus>> {
     try {
       // #9927 — la date de naissance ne va jamais au journal : seulement sa présence.
       const { birthDate: declaredBirthDateText, ...loggableConsent } = consent;
@@ -312,7 +219,7 @@ export class VoiceProfileService extends EventEmitter {
       // Récupérer l'état actuel pour gérer les dépendances
       const existingUser = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: { dataProcessingConsentAt: true, voiceDataConsentAt: true, voiceProfileConsentAt: true, birthDate: true }
+        select: { dataProcessingConsentAt: true, voiceDataConsentAt: true, voiceProfileConsentAt: true, voiceCloningEnabledAt: true, ageVerifiedAt: true, birthDate: true }
       });
       const { birthDate: existingBirthDate, ...existingConsents } = existingUser ?? { birthDate: null };
       logger.info('[VoiceProfileService] Existing user consents:', existingConsents);
@@ -362,7 +269,8 @@ export class VoiceProfileService extends EventEmitter {
 
       if (birthDateToWrite) await writeBirthDateOnce(this.prisma, userId, { birthDate: birthDateToWrite, ageVerifiedAt: now });
       if (Object.keys(userData).length === 0 && declaredBirthDateText) {
-        return { success: true, data: { consentUpdated: birthDateToWrite !== null } };
+        const ageVerifiedAt = birthDateToWrite ? now : existingUser?.ageVerifiedAt;
+        return { success: true, data: { consentUpdated: birthDateToWrite !== null, ...servedConsentDates({ ...existingUser, ageVerifiedAt }) } };
       }
 
       if (Object.keys(userData).length === 0) {
@@ -389,7 +297,7 @@ export class VoiceProfileService extends EventEmitter {
       logger.info('[VoiceProfileService] Consent updated successfully', result);
       return {
         success: true,
-        data: { consentUpdated: true }
+        data: { consentUpdated: true, ...servedConsentDates(result) }
       };
     } catch (error) {
       logger.error('[VoiceProfileService] Error updating consent', error);
@@ -438,20 +346,12 @@ export class VoiceProfileService extends EventEmitter {
         ageVerifiedAt: user.ageVerifiedAt
       });
 
-      // Helper pour convertir Date en string ISO ou null
-      const toISOString = (date: Date | null | undefined): string | null => {
-        return date ? date.toISOString() : null;
-      };
-
       const result = {
         hasVoiceRecordingConsent: !!user.voiceProfileConsentAt,
         hasVoiceCloningConsent: !!user.voiceCloningEnabledAt,
         hasAgeVerification: !!user.ageVerifiedAt,
-        birthDate: toISOString(user.birthDate),
-        // Timestamps ISO pour le frontend
-        voiceRecordingConsentAt: toISOString(user.voiceProfileConsentAt),
-        voiceCloningEnabledAt: toISOString(user.voiceCloningEnabledAt),
-        ageVerificationConsentAt: toISOString(user.ageVerifiedAt)
+        birthDate: user.birthDate?.toISOString() ?? null,
+        ...servedConsentDates(user)
       };
 
       logger.info('[VoiceProfileService] Returning consent status:', result);
@@ -519,8 +419,7 @@ export class VoiceProfileService extends EventEmitter {
         return { success: false, error: 'Profile already exists. Use update or calibrate endpoint.', errorCode: 'PROFILE_EXISTS' };
       }
 
-      // Resolve audio input (attachmentId or direct audio)
-      const { audioData, audioFormat } = await this.resolveAudioInput(userId, request);
+      const { audioData, audioFormat } = requiredAudio(request);
 
       // Check if browser transcription is provided - if so, skip server transcription
       const hasBrowserTranscription = !!request.browserTranscription?.text;
@@ -721,8 +620,7 @@ export class VoiceProfileService extends EventEmitter {
         return { success: false, error: 'Profile not found. Register first.', errorCode: 'PROFILE_NOT_FOUND' };
       }
 
-      // Resolve audio input
-      const { audioData, audioFormat } = await this.resolveAudioInput(userId, request);
+      const { audioData, audioFormat } = requiredAudio(request);
 
       // Send audio to Translator for analysis
       const requestId = randomUUID();

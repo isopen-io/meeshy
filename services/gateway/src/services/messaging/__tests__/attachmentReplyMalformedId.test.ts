@@ -137,8 +137,11 @@ describe('une citation dont l’identifiant est malformé (#22270)', () => {
 describe('les trois transports d’envoi citent la loi de citation (#22270)', () => {
   const source = (relative: string): string => readFileSync(join(__dirname, '../../..', relative), 'utf8');
 
-  it('la route REST appelle `admitAttachmentReply`', () => {
-    expect(source('routes/conversations/messages-send.ts')).toContain('await admitAttachmentReply(prisma, {');
+  it('la route REST hérite de la loi en remettant la citation à `handleMessage` (#26466)', () => {
+    const route = source('routes/conversations/messages-send.ts');
+    expect(route).toMatch(/const messageRequest = \{[^}]*\breplyToId,/);
+    expect(route).toMatch(/^\s+attachmentReplyTo,$/m);
+    expect(route).toContain('messagingService.handleMessage(');
   });
 
   it('le pipeline socket l’appelle aussi — `MessagingService.handleMessage`', () => {

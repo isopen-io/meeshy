@@ -46,6 +46,7 @@ import { ProfileBlockedSharedRow } from '@/routes/user-profile-blocked-shared';
 import { ProfileConversationsSection } from '@/routes/user-profile-conversations';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
+import { useAuthorStoryRings } from '@/lib/view/use-author-story-rings';
 import { ProfileInCommonSection } from '@/routes/user-profile-in-common';
 import { ProfileCardSection } from '@/routes/user-profile-card';
 import { preloadRelationRowsWhenIdle, ProfileRelationRows, rowOffered } from '@/routes/user-profile-relation-rows';
@@ -189,6 +190,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
   /* Avant la fiche servie, « soi » se lit sur l'identifiant que le cache
      portait : jamais une question « partagées avec moi-même » au serveur. */
   const isSelf = view.data === undefined ? subjectId !== '' && subjectId === rowViewerId : view.data.isSelf === true;
+  /* L'anneau de story du héros (#24836) — lu dans le cache du plateau,
+     jamais demandé par avatar. */
+  const storyRingOf = useAuthorStoryRings({ id: rowViewerId === '' ? null : rowViewerId, isAnonymous: !signedIn });
 
   const [chosenFace, selectFace, faceBase] = useProfileFace('vitrine');
   const face = isSelf ? 'vitrine' : chosenFace;
@@ -261,6 +265,10 @@ export function UserProfileView({ username }: { readonly username: string }) {
     preloadRelationRowsWhenIdle(browserIdle);
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
+  /* UN DIRECT EXISTE DÉJÀ AVEC ELLE (#24836) : lu dans les conversations en
+     commun déjà chargées ci-dessus — aucune requête de plus. Sans lui, le
+     héros offrait « Écrire » depuis la conversation directe avec elle. */
+  const isDirect = shared.data?.some((conversation) => conversation.type === 'direct') === true;
 
   const relationPill =
     served === null || isSelf || !signedIn || relation.kind === 'blocked' ? null : (
@@ -305,6 +313,11 @@ export function UserProfileView({ username }: { readonly username: string }) {
               presence={presence}
               mood={mood}
               relationPill={relationPill}
+              storyRing={storyRingOf(person.id)}
+              canWrite={!isSelf && relation.kind !== 'blocked'}
+              isDirect={isDirect}
+              isMuted={relation.kind === 'blocked'}
+              onWrite={() => onAction('write')}
               game={
                 /* LE JEU SUR LA BANNIÈRE (#10092) — niveau et rang ; sur celle d'un autre, ce que SA visibilité autorise, rien sinon. */
                 relation.kind === 'blocked' ? null : isSelf ? (

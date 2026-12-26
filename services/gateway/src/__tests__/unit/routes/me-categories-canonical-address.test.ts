@@ -32,7 +32,7 @@ const USER_ID = '68a000000000000000000001';
 const now = new Date('2026-08-30T00:00:00Z');
 
 const makeCategoryRow = (overrides: Record<string, unknown> = {}) => ({
-  id: 'cat-1',
+  id: '68b000000000000000000001',
   userId: USER_ID,
   name: 'Travail',
   color: '#3B82F6',
@@ -105,7 +105,7 @@ describe('GET /me/categories sert les catégories de l’appelant (#4359)', () =
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.success).toBe(true);
-    expect(body.data[0].id).toBe('cat-1');
+    expect(body.data[0].id).toBe('68b000000000000000000001');
     expect(body.data[0].name).toBe('Travail');
     await app.close();
   });
@@ -135,7 +135,7 @@ describe('GET /me/preferences/categories reste vivante et annonce sa dépréciat
     const res = await lireAlias(app);
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().data[0].id).toBe('cat-1');
+    expect(res.json().data[0].id).toBe('68b000000000000000000001');
     await app.close();
   });
 
@@ -168,11 +168,11 @@ describe('Les routes scopées par :categoryId annoncent un successeur DÉRIVÉ d
 
     const res = await app.inject({
       method: 'PATCH',
-      url: `${PREFIXE_API}/me/preferences/categories/cat-42`,
+      url: `${PREFIXE_API}/me/preferences/categories/68b000000000000000000042`,
       payload: { name: 'Renamed' },
     });
 
-    expect(res.headers.link).toBe(`</api/v1/me/categories/cat-42>; rel="successor-version"`);
+    expect(res.headers.link).toBe(`</api/v1/me/categories/68b000000000000000000042>; rel="successor-version"`);
     await app.close();
   });
 
@@ -181,10 +181,10 @@ describe('Les routes scopées par :categoryId annoncent un successeur DÉRIVÉ d
 
     const res = await app.inject({
       method: 'DELETE',
-      url: `${PREFIXE_API}/me/preferences/categories/cat-99`,
+      url: `${PREFIXE_API}/me/preferences/categories/68b000000000000000000099`,
     });
 
-    expect(res.headers.link).toBe(`</api/v1/me/categories/cat-99>; rel="successor-version"`);
+    expect(res.headers.link).toBe(`</api/v1/me/categories/68b000000000000000000099>; rel="successor-version"`);
     await app.close();
   });
 
@@ -206,7 +206,7 @@ describe('GET /me/preferences/categories/:categoryId (détail) — hors périmè
   it("n'annonce AUCUNE dépréciation : pas d'alias, pas de nouvelle adresse (#4182 critère 6)", async () => {
     const app = await monter();
 
-    const res = await app.inject({ method: 'GET', url: `${PREFIXE_API}/me/preferences/categories/cat-1` });
+    const res = await app.inject({ method: 'GET', url: `${PREFIXE_API}/me/preferences/categories/68b000000000000000000001` });
 
     expect(res.statusCode).toBe(200);
     expect(res.headers.deprecation).toBeUndefined();
@@ -217,7 +217,7 @@ describe('GET /me/preferences/categories/:categoryId (détail) — hors périmè
   it("n'a AUCUN équivalent monté sous /me/categories/:categoryId en GET", async () => {
     const app = await monter();
 
-    const res = await app.inject({ method: 'GET', url: `${PREFIXE_API}/me/categories/cat-1` });
+    const res = await app.inject({ method: 'GET', url: `${PREFIXE_API}/me/categories/68b000000000000000000001` });
 
     expect(res.statusCode).toBe(404);
     await app.close();
@@ -246,12 +246,12 @@ describe('Les deux adresses servent EXACTEMENT la même chose — une seule impl
 
     const canonique = await app.inject({
       method: 'PATCH',
-      url: `${PREFIXE_API}/me/categories/cat-1`,
+      url: `${PREFIXE_API}/me/categories/68b000000000000000000001`,
       payload: { name: 'Updated' },
     });
     const alias = await app.inject({
       method: 'PATCH',
-      url: `${PREFIXE_API}/me/preferences/categories/cat-1`,
+      url: `${PREFIXE_API}/me/preferences/categories/68b000000000000000000001`,
       payload: { name: 'Updated' },
     });
 
@@ -264,8 +264,8 @@ describe('Les deux adresses servent EXACTEMENT la même chose — une seule impl
   it('parité clé à clé, DELETE /:categoryId', async () => {
     const app = await monter();
 
-    const canonique = await app.inject({ method: 'DELETE', url: `${PREFIXE_API}/me/categories/cat-1` });
-    const alias = await app.inject({ method: 'DELETE', url: `${PREFIXE_API}/me/preferences/categories/cat-1` });
+    const canonique = await app.inject({ method: 'DELETE', url: `${PREFIXE_API}/me/categories/68b000000000000000000001` });
+    const alias = await app.inject({ method: 'DELETE', url: `${PREFIXE_API}/me/preferences/categories/68b000000000000000000001` });
 
     expect(alias.json()).toEqual(canonique.json());
 

@@ -11,6 +11,9 @@
 import { describe, it, expect } from '@jest/globals';
 import { collectReferencedKeys, sweepBucket, type ListedObject } from '../mediaBucketSweep';
 import type { MirrorRowSource } from '../mediaMirror';
+import { bucketSweepSources } from '../mediaMirrorCli';
+import { kernelStorageKey } from '../../../kernel/kernel-deposit-store';
+import { ogImageStorageKey } from '../../../linkUnfurl/ogImage/cache';
 
 const NOW = new Date('2026-10-23T12:00:00Z');
 const OLD = new Date('2026-10-20T12:00:00Z');
@@ -142,5 +145,42 @@ describe('sweepBucket — le seau ne garde que ce qu’une ligne vivante nomme',
     expect(report.kind === 'swept' && report.counts.removed).toBe(2);
     const secondPass = events.slice(objects.length);
     expect(secondPass.indexOf('remove:2026/09/u9/a.jpg')).toBeLessThan(secondPass.indexOf('list:2026/09/u9/b.jpg'));
+  });
+});
+
+describe('le seau a d’autres écrivains que les médias (#26476)', () => {
+  const VAULT = 'aaaaaaaaaaaaaaaaaaaaaaa1';
+  const ITEM = 'bbbbbbbbbbbbbbbbbbbbbbb1';
+  const ERASED_ITEM = 'bbbbbbbbbbbbbbbbbbbbbbb2';
+  const preview = ogImageStorageKey({ postId: 'ccccccccccccccccccccccc1', version: 'v1', format: 'wide' });
+
+  const referencedBy = (rows: { readonly media: readonly string[]; readonly kernel: readonly string[] }) => {
+    const table = (values: ReadonlyArray<Record<string, unknown>>) => ({ findMany: async () => values });
+    const prisma = {
+      messageAttachment: table(rows.media.map((filePath, index) => ({ id: String(index), filePath }))),
+      postMedia: table([]),
+      sound: table([]),
+      kernelItem: table(rows.kernel.map((storageKey, index) => ({ id: String(index), storageKey }))),
+    };
+    return collectReferencedKeys({ sources: bucketSweepSources(prisma as never), uploadRoot: '/srv/uploads', pageSize: 500 });
+  };
+
+  it('garde chaque part d’un élément vivant du Kernel, et retire celles d’un élément effacé', async () => {
+    const kept = [0, 1, 11].map((part) => `${kernelStorageKey(VAULT, ITEM)}/${part}`);
+    const erased = `${kernelStorageKey(VAULT, ERASED_ITEM)}/0`;
+    const b = bucket([...live(), ...kept.map((key) => ({ key, lastModified: OLD })), { key: erased, lastModified: OLD }]);
+
+    await sweepBucket({ ...b, referenced: await referencedBy({ media: LIVE, kernel: [kernelStorageKey(VAULT, ITEM)] }), now: NOW, graceMs: GRACE_MS, apply: true });
+
+    expect(b.removed).toEqual([erased]);
+  });
+
+  it('ne juge pas les images d’aperçu : ni effacées, ni comptées', async () => {
+    const b = bucket([...live(), { key: preview, lastModified: OLD }, { key: '2026/09/u9/purged.jpg', lastModified: OLD }]);
+
+    const report = await sweepBucket({ ...b, referenced: new Set(LIVE), now: NOW, graceMs: GRACE_MS, apply: true });
+
+    expect(b.removed).toEqual(['2026/09/u9/purged.jpg']);
+    expect(report).toEqual({ kind: 'swept', counts: { kept: 3, removed: 1, 'would-remove': 0, young: 0, failed: 0 } });
   });
 });

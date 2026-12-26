@@ -54,7 +54,7 @@ describe('Notifications - Tests de Sécurité', () => {
     };
 
     userSocketsMap = new Map();
-    service.setSocketIO(mockIO as any, userSocketsMap);
+    service.setSocketIO(mockIO as any);
   });
 
   describe('Protection XSS', () => {

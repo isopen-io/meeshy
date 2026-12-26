@@ -60,11 +60,11 @@ Faible. La liste redevient non vide pour les clients existants, dans la forme d�
 
 ## stockage-chiffrement-repos-3 · La galerie et la recherche de pièces joignent toute la collection des pièces jointes à chaque appel, et la recherche peut sauter des résultats entre deux pages
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (4f324101445) · **Issue** : #26474
 
 **Où** : `src/services/attachments/AttachmentService.ts:698`, `src/routes/attachments/search.ts:288`, `src/routes/attachments/search.ts:301`, `src/routes/attachments/search.ts:304`, `src/services/together/togetherGate.ts:58`
 
-**Vérifié dans le code** : services/gateway/src/services/attachments/AttachmentService.ts:675-704 et routes/attachments/search.ts:286-306 : les deux lectures filtrent encore les pièces par leur message ; le curseur de recherche (l.301, l.304) reste sur la date seule. Le script d'index du 2026-12-26 n'ajoute rien sur MessageAttachment.
+**Vérifié dans le code** : La galerie et la recherche de pièces partent des messages du lecteur, puis relisent les candidates sous leur garde complète. 27 565 pièces : galerie 1 534 à 1 743 ms avant, 16 à 245 ms après ; recherche 1 564 à 1 879 ms avant, 153 à 221 ms après. Le curseur porte (createdAt, id) et un nom qui porte un signe se cherche à la lettre.
 
 ### Preuve
 
@@ -134,11 +134,11 @@ L'ordre devient celui des messages, puis des pièces dans leur ordre de dépôt,
 
 ## stockage-chiffrement-repos-4 · Un seau S3 qui accepte la connexion sans répondre suspend la requête sans fin et arrête le miroir pour toujours : le délai configuré n'émet qu'un avertissement
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26476
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (c52435f59bf) · **Issue** : #26476
 
 **Où** : `src/services/storage/objects/mediaObjectStoreFactory.ts:20`, `src/services/storage/objects/mediaObjectStoreFactory.ts:32`, `src/services/storage/objects/S3ObjectStore.ts:71`, `src/jobs/media-mirror-follow.ts:54`, `src/routes/attachments/storedBytes.ts:180`
 
-**Vérifié dans le code** : services/gateway/src/services/storage/objects/mediaObjectStoreFactory.ts:32 : la configuration ne passe que les deux délais, sans `throwOnRequestTimeout` ; S3ObjectStore.ts:71 n'a pas de délai propre au dépôt.
+**Vérifié dans le code** : Le délai du client S3 interrompt vraiment la requête et couvre l'envoi du corps (30 s, plus une seconde par 512 Ko). Témoin contre un serveur TCP muet.
 
 ### Preuve
 
@@ -189,11 +189,11 @@ Un délai de dépôt trop court perdrait la copie du seau, pas l'original : l'é
 
 ## stockage-chiffrement-repos-5 · Le balayage horaire du seau efface les copies des fichiers du Kernel et des images d'aperçu, parce qu'il ne connaît que trois tables
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26476
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (169bfb877c7) · **Issue** : #26476
 
 **Où** : `src/services/storage/objects/mediaMirrorCli.ts:185`, `src/services/storage/objects/mediaBucketSweep.ts:67`, `src/services/kernel/KernelDepositService.ts:279`, `src/services/kernel/kernel-deposit-store.ts:96`, `src/routes/me/kernel-http.ts:31`, `src/services/linkUnfurl/ogImage/cache.ts:88`
 
-**Vérifié dans le code** : services/gateway/src/services/storage/objects/mediaMirrorCli.ts:185-190 : les sources sont toujours les trois mêmes tables ; mediaBucketSweep.ts:67 condamne toute clé inconnue assez ancienne, sans épargner `kernel/` ni `og-images/`.
+**Vérifié dans le code** : Le balayage lit aussi KernelItem.storageKey et n'efface ni ne compte og-images/.
 
 ### Preuve
 
@@ -241,11 +241,11 @@ Ajouter une source Kernel au balayage : une clé est référencée si elle comme
 
 ## stockage-chiffrement-repos-6 · Le balayage du scellement fait une requête par conversation toutes les dix minutes, même quand aucune pièce n'a été déposée
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26476
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : corrigé (5a896041a68) · **Issue** : #26476
 
 **Où** : `src/services/attachments/atRest/atRestBackfill.ts:37`, `src/services/attachments/atRest/atRestBackfill.ts:45`, `src/services/attachments/atRest/atRestBackfill.ts:62`, `src/jobs/at-rest-file-sweep.ts:40`
 
-**Vérifié dans le code** : services/gateway/src/services/attachments/atRest/atRestBackfill.ts:60-63 : toutes les conversations concernées sont lues, puis une requête part par conversation, même quand `since` est donné (jobs/at-rest-file-sweep.ts:140).
+**Vérifié dans le code** : Le balayage part des pièces récentes. 300 conversations sans pièce récente : 301 requêtes et 400 à 417 ms avant, 1 requête et 3 à 8 ms après.
 
 ### Preuve
 
@@ -304,11 +304,11 @@ Oublier la marge laisserait en clair une pièce déposée longtemps avant l'envo
 
 ## stockage-chiffrement-repos-7 · La fiche d'une pièce ordinaire porte un ETag constant : une transcription ou un rendu arrivé après la première lecture peut ne jamais atteindre ce client
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26476
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (167409d3d8e) · **Issue** : #26476
 
 **Où** : `src/routes/attachments/metadata.ts:312`, `src/routes/attachments/metadata.ts:315`, `src/routes/attachments/metadata.ts:319`
 
-**Vérifié dans le code** : services/gateway/src/routes/attachments/metadata.ts:314 : l'ETag d'une pièce ordinaire lit toujours `updatedAt`, champ absent du modèle MessageAttachment, donc il reste constant ; le cache d'une heure est inchangé (l.319).
+**Vérifié dans le code** : L'empreinte porte sur la fiche servie : complétée, elle rend 200 ; inchangée, 304.
 
 ### Preuve
 
@@ -351,11 +351,11 @@ Un peu plus de requêtes de revalidation. Aucun changement de corps. Adapter le 
 
 ## stockage-chiffrement-repos-8 · Un téléversement dont l'écriture en base échoue laisse son fichier et ses rendus sur le disque pour toujours
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26476
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : corrigé (00347e2e365) · **Issue** : #26476
 
 **Où** : `src/routes/uploads/tus-handler.ts:529`, `src/routes/uploads/tus-handler.ts:618`, `src/services/attachments/UploadProcessor.ts:384`, `src/services/attachments/UploadProcessor.ts:444`, `src/services/storage/OrphanMediaCleanupService.ts:182`
 
-**Vérifié dans le code** : services/gateway/src/routes/uploads/tus-handler.ts:529, 679 et 763 : rien n'entoure les créations en base après le renommage du fichier, donc un échec le laisse sur le disque ; même forme dans UploadProcessor.ts:444.
+**Vérifié dans le code** : withDeposit retire les fichiers d'un dépôt qu'aucune ligne ne nomme ; dans le doute ils restent.
 
 ### Preuve
 

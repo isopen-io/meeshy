@@ -2,6 +2,21 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
+/// Les réglages, derrière le code quand le Kernel s'est rouvert sans lui (D7).
+struct KernelSettingsDoor: View {
+    @ObservedObject var model: KernelVaultModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if model.isReduced {
+            KernelUnlockView(model: model, info: model.lockInfo, onCancel: { dismiss() })
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
+        } else {
+            KernelSettingsView(model: model)
+        }
+    }
+}
+
 /// N12 — réglages du Kernel.
 struct KernelSettingsView: View {
     @ObservedObject var model: KernelVaultModel

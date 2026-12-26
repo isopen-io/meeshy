@@ -635,7 +635,12 @@ export const FocalRow = memo(function FocalRow({
             {...(isMine ? {} : { authorId: hereKeyOf(message.sender), sender: message.sender, participant: { id: message.senderId, name: senderAvatarName } })}
             initials={initialsOf(senderAvatarName)}
             color="var(--accent)"
-            size={AVATAR_SIZE}
+            /* Le cercle exige 28 px (`circle.minAvatar`) : la pastille monte
+               au seuil dans sa réserve fixe `AVATAR_FRAME` (#24836). */
+            size={Math.max(AVATAR_SIZE, 28)}
+            isDirect={!group}
+            isSelf={isMine}
+            isAnonymous={isAnonymousSender}
             {...(senderPhoto === undefined ? {} : { src: senderPhoto })}
             /* `name` VOYAGE AVEC `profileUsername`, jamais seul : il ne sert
                ici qu'à NOMMER le lien (« Voir le profil de … »). Posé

@@ -128,14 +128,15 @@ struct KernelUnlockView: View {
         return String(localized: "kernel.created.locked", defaultValue: "Ton Kernel est créé. Ouvre-le avec ton code.")
     }
 
-    static func remaining(_ info: KernelLockInfo) -> String? {
+    static func remaining(_ info: KernelLockInfo, bundle: Bundle = .main, locale: Locale = .current) -> String? {
         guard info.failures > 0 else { return nil }
         let n = info.attemptsBeforeNextConsequence
         if info.nextConsequenceIsDestroy {
-            return String(localized: "kernel.unlock.beforeDestroy", defaultValue: "Encore \(n) essai(s) avant la destruction du Kernel.")
+            return String(localized: "kernel.unlock.beforeDestroy", defaultValue: "Encore \(n) essais avant la destruction du Kernel.",
+                          bundle: bundle, locale: locale)
         }
         let pause = MediaFormat.duration(info.nextPause, style: .approximate)
-        return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essai(s) avant une pause de \(pause).")
+        return String(localized: "kernel.unlock.beforePause", defaultValue: "Encore \(n) essais avant une pause de \(pause).", bundle: bundle, locale: locale)
     }
 
     /// N3 et N5 lisent la MÊME ligne : la réponse que l'échec vient de rendre,

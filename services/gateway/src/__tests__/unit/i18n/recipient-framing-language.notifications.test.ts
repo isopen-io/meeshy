@@ -136,7 +136,7 @@ describe('NotificationService — les canaux NOMMÉS descendent le Prisme de cad
       to: jest.fn().mockReturnThis(),
       emit: jest.fn(),
       in: jest.fn().mockReturnValue({ fetchSockets: jest.fn().mockResolvedValue([]) }),
-    } as never, new Map());
+    } as never);
   }
 
   function givenReader(prefs: Record<string, unknown>) {

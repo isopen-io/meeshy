@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, MAX_VIEWED_LANGUAGES, mergeViewedLanguages } from '../../utils/viewed-languages';
 import { startEphemeralCountdowns } from './ephemeralCountdown';
 
@@ -89,6 +90,31 @@ export interface FreezeMessageStatusParams {
   readonly messageLanguages?: Readonly<Record<string, string>>;
 }
 
+const CREATE_ATTEMPTS = 5;
+
+const isRowTaken = (error: unknown): boolean => (error as { readonly code?: unknown } | null)?.code === 'P2002';
+
+/**
+ * Crée les lignes qui manquent. La remise groupée ou un second appareil peuvent en poser une entre la lecture et
+ * l'écriture : la base refuse alors le lot ENTIER, et l'accusé se perdait. On relit, et la ligne apparue se complète.
+ */
+async function createMissing<Row extends { readonly messageId: string }>(
+  ids: readonly string[],
+  read: () => Promise<readonly Row[]>,
+  create: (missing: readonly string[]) => Promise<number>,
+): Promise<{ readonly existing: readonly Row[]; readonly toCreate: readonly string[]; readonly created: number }> {
+  for (let attempt = 1; ; attempt += 1) {
+    const existing = await read();
+    const known = new Set(existing.map((entry) => entry.messageId));
+    const toCreate = ids.filter((id) => !known.has(id));
+    try {
+      return { existing, toCreate, created: toCreate.length > 0 ? await create(toCreate) : 0 };
+    } catch (error) {
+      if (!isRowTaken(error) || attempt >= CREATE_ATTEMPTS) throw error;
+    }
+  }
+}
+
 /** @returns nombre d'entrées RÉELLEMENT figées par cet appel. */
 export async function freezeMessageStatus(
   prisma: FreezeStatusPrisma,
@@ -122,26 +148,23 @@ export async function freezeMessageStatus(
     const languageFor = (messageId: string): string | undefined =>
       anyLanguage ? normalizeLanguageCode(perMessage?.[messageId]) ?? defaultLanguage : undefined;
 
-    const existing = await prisma.messageStatusEntry.findMany({
-      where: { messageId: { in: ids }, participantId },
-      select: {
-        messageId: true,
-        deliveredAt: true,
-        readAt: true,
-        viewedLanguages: true,
-      },
-    });
-    const existingIds = new Set(existing.map((e) => e.messageId));
-    const toCreate = ids.filter((id) => !existingIds.has(id));
-
-    let frozen = 0;
-    if (toCreate.length > 0) {
-      const created = await prisma.messageStatusEntry.createMany({
+    const { existing, toCreate, created } = await createMissing(
+      ids,
+      () => prisma.messageStatusEntry.findMany({
+        where: { messageId: { in: ids }, participantId },
+        select: {
+          messageId: true,
+          deliveredAt: true,
+          readAt: true,
+          viewedLanguages: true,
+        },
+      }),
+      async (missing) => (await withRetry(() => prisma.messageStatusEntry.createMany({
         // Les colonnes de l'AUTRE moitié sont écrites explicitement à `null` :
         // la discipline d'ÉCRITURE que `utils/prisma-unset.ts` nomme comme la
         // jumelle du prédicat de lecture. Le prédicat rend exactes les lignes
         // DÉJÀ en base ; ceci rend exactes celles à venir.
-        data: toCreate.map((messageId) =>
+        data: missing.map((messageId) =>
           field === 'readAt'
             ? {
                 messageId,
@@ -163,9 +186,9 @@ export async function freezeMessageStatus(
                 readAt: null,
               },
         ),
-      });
-      frozen += created?.count ?? toCreate.length;
-    }
+      })))?.count ?? missing.length,
+    );
+    let frozen = created;
 
     // Write-once: ne renseigne le champ que sur les entrées où il est encore
     // nul (ex: une entrée créée par la livraison reçoit ensuite son `readAt`).
@@ -184,13 +207,13 @@ export async function freezeMessageStatus(
       // touchait aucun : `markedCount: 0` sur un lot parfaitement légitime,
       // et pas un `readAt` gravé. C'est le défaut mesuré sur staging (#7345),
       // sur la séquence NOMINALE : un message est livré avant d'être lu.
-      const updated = await prisma.messageStatusEntry.updateMany({
+      const updated = await withRetry(() => prisma.messageStatusEntry.updateMany({
         where:
           field === 'readAt'
             ? { messageId: { in: toUpdate }, participantId, ...unsetOrNull('readAt') }
             : { messageId: { in: toUpdate }, participantId, ...unsetOrNull('deliveredAt') },
         data: field === 'readAt' ? { readAt: at } : { deliveredAt: at, receivedAt: at },
-      });
+      }));
       frozen += updated?.count ?? toUpdate.length;
     }
 

@@ -29,6 +29,9 @@ import { mapWithConcurrency, settleWithConcurrency } from '@meeshy/shared/utils/
  * file — un groupe ordinaire part toujours d'un seul coup, et le débit d'un
  * grand groupe se remesure en production (p95 des routes, retard de boucle)
  * avant d'ajuster cette borne.
+ *
+ * Le badge ne tient plus dans cette borne-ci : le push part sans être attendu.
+ * Il a la sienne, là où il se calcule (`UNREAD_STATES_IN_FLIGHT`, #26453).
  */
 export const NOTIFICATION_FANOUT_CONCURRENCY = 16;
 

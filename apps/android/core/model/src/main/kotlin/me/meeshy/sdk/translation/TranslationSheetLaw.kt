@@ -21,6 +21,8 @@ data class TranslationSheetLaw(
     val refusal: TranslationEngineDecision.Refusal?,
     val canTranscribe: Boolean,
     val canReport: Boolean,
+    /** `null` : rien à régler d'ici (hôte sans contexte, session anonyme, interrupteur sans effet). */
+    val setting: Setting? = null,
 ) {
     enum class RowState(val wire: String) {
         ORIGINAL("original"), AVAILABLE("available"), RUNNING("running"), FAILED("failed"), OFFERED("offered")
@@ -38,6 +40,48 @@ data class TranslationSheetLaw(
     )
 
     enum class Transcript(val wire: String) { NONE("none"), ABSENT("absent"), RUNNING("running"), READY("ready"), FAILED("failed") }
+
+    /**
+     * Ce que l'hôte remet pour la rangée de réglage (#26428). La portée est dite par l'hôte, jamais déduite du
+     * genre de contenu : une légende, un vocal ou une transcription vivent dans une conversation comme sous un
+     * post. Les réglages sont remis tels que relus. [hasAccount] : une session anonyme n'a personne pour tenir un
+     * réglage.
+     */
+    sealed interface SettingContext {
+        val accountDisplay: TranslationDisplay.Setting
+        val hasAccount: Boolean
+
+        data class Conversation(
+            val conversationDisplay: TranslationDisplay.Setting,
+            override val accountDisplay: TranslationDisplay.Setting,
+            override val hasAccount: Boolean,
+        ) : SettingContext
+
+        data class Account(
+            override val accountDisplay: TranslationDisplay.Setting,
+            override val hasAccount: Boolean,
+        ) : SettingContext
+    }
+
+    /**
+     * La rangée de réglage, en tête de la feuille : « Toujours traduire cette conversation » sous un contenu
+     * d'une conversation, « Traduire automatiquement en français » sous un post, un commentaire, un réel ou une
+     * story.
+     *
+     * [isOn] : le mode d'avant le contenu est `translated` ; `rules` est éteint. [writes] : ce que l'interrupteur
+     * écrit, tel quel (`inherit`, `original` ou `translated`), pour qu'aucun hôte ne le décide. Sous une
+     * conversation, `inherit` chaque fois que le compte donne déjà l'état voulu ; sur le compte, toujours un choix
+     * explicite.
+     */
+    sealed interface Setting {
+        val isOn: Boolean
+        val writes: String
+
+        data class Conversation(override val isOn: Boolean, override val writes: String) : Setting
+
+        /** [language] : celle de l'interface, que la rangée nomme. */
+        data class Account(override val isOn: Boolean, val language: String, override val writes: String) : Setting
+    }
 
     /** Ce que la feuille lit d'une demande : jamais son contenu. */
     data class Request(
@@ -64,6 +108,8 @@ data class TranslationSheetLaw(
         /** Ce que la loi du moteur rend pour une langue PAS ENCORE disponible. */
         val engine: TranslationEngineDecision,
         val transcript: Transcript = Transcript.NONE,
+        /** `null` : l'hôte ne porte pas encore la rangée de réglage, et la feuille est celle d'avant. */
+        val setting: SettingContext? = null,
     )
 
     companion object {
@@ -117,8 +163,43 @@ data class TranslationSheetLaw(
                 refusal = (input.engine as? TranslationEngineDecision.None)?.reason,
                 canTranscribe = mayRequest && (input.transcript == Transcript.ABSENT || input.transcript == Transcript.FAILED),
                 canReport = showsTranslation,
+                setting = settingFor(input),
             )
         }
+
+        /**
+         * Pas de rangée sans compte pour tenir le réglage, ni quand l'interrupteur n'aurait aucun effet. Une rangée
+         * ALLUMÉE reste toujours, pour qu'on puisse l'éteindre ; être hors ligne ne la retire pas ; celle du compte
+         * agit ailleurs que sur ce contenu, et reste.
+         */
+        private fun settingFor(input: Input): Setting? {
+            val context = input.setting?.takeIf { it.hasAccount } ?: return null
+            val inherited = translatesByDefault(TranslationDisplay.Setting.UNSET, context.accountDisplay)
+            return when (context) {
+                is SettingContext.Account -> Setting.Account(
+                    isOn = inherited,
+                    language = input.interfaceLanguage,
+                    writes = if (inherited) ORIGINAL else TRANSLATED,
+                )
+                is SettingContext.Conversation -> {
+                    val isOn = translatesByDefault(context.conversationDisplay, context.accountDisplay)
+                    if (!isOn && translatesNothingHere(input.engine)) return null
+                    val explicit = if (isOn) ORIGINAL else TRANSLATED
+                    Setting.Conversation(isOn = isOn, writes = if (inherited == isOn) explicit else INHERIT)
+                }
+            }
+        }
+
+        private fun translatesByDefault(conversation: TranslationDisplay.Setting, account: TranslationDisplay.Setting): Boolean =
+            TranslationDisplay.mode(conversation, account).first == TranslationDisplay.Mode.TRANSLATED
+
+        /** Chiffré de bout en bout, sans appareil capable : rien ne traduira ici, quel que soit le réglage. */
+        private fun translatesNothingHere(engine: TranslationEngineDecision): Boolean =
+            (engine as? TranslationEngineDecision.None)?.reason == TranslationEngineDecision.Refusal.ENCRYPTED
+
+        private const val INHERIT = "inherit"
+        private const val ORIGINAL = "original"
+        private const val TRANSLATED = "translated"
 
         private fun keyOf(language: String): String = LanguageCodeNormalizer.normalizeForDedup(language)
     }
