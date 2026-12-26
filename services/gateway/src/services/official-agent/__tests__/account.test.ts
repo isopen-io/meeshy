@@ -24,6 +24,13 @@ describe('officialAgentId', () => {
     expect(findFirst).toHaveBeenCalledTimes(1);
   });
 
+  it('relit un compte trouvé au bout de cinq minutes : désactivé, l’agent se tait', async () => {
+    const { client } = clientWith({ id: 'agent-1' }, null);
+    await expect(officialAgentId(client, () => 0)).resolves.toBe('agent-1');
+    await expect(officialAgentId(client, () => 299_999)).resolves.toBe('agent-1');
+    await expect(officialAgentId(client, () => 300_001)).resolves.toBeNull();
+  });
+
   it('ne garde l’absence qu’une minute : le compte se sème au démarrage', async () => {
     const { client, findFirst } = clientWith(null, { id: 'agent-1' });
     await expect(officialAgentId(client, () => 0)).resolves.toBeNull();

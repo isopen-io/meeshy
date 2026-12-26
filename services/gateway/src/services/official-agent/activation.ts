@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   AGENT_ASSISTANT_DAILY_LIMIT, readAgentSettings, type AgentAssistantState, type AgentSettingsPatch,
 } from '@meeshy/shared/types/agent-assistant';
+import { agentConsentVersion, isAgentConsentCurrent } from '@meeshy/shared/utils/agent-consent';
 import type { DirectPair } from '../conversations/directPair';
 import { officialAgentId } from './account';
 import { findAgentConversation } from './agentConversation';
@@ -10,7 +11,8 @@ import type { OfficialAgentHost } from './host';
 /**
  * L'ESPACE « AGENT MEESHY » DES RÉGLAGES (#24284) — activer, régler, oublier.
  *
- * L'accord `ai-agent` ne s'écrit qu'ici : un seul interrupteur, une seule colonne. Le retrait
+ * L'accord `ai-agent` ne s'écrit qu'ici : un seul interrupteur, une seule colonne. Il vaut pour
+ * la politique ET le fournisseur affichés ; si l'un change, l'écran le redemande. Le retrait
  * marche toujours, même agent coupé ; l'octroi exige un agent qui peut répondre.
  */
 export type ActivationDeps = {
@@ -27,8 +29,14 @@ export type ActivationDeps = {
 
 export class AgentUnavailableForActivation extends Error {}
 export class AgentAccountMissing extends Error {}
+/** La personne a accepté un autre texte ou un autre fournisseur que ceux d'aujourd'hui. */
+export class AgentConsentOutdated extends Error {
+  constructor(readonly expected: string) {
+    super('agent consent outdated');
+  }
+}
 
-const STATE_SELECT = { aiAgentConsentAt: true, userPreferences: { select: { agent: true } } } as const;
+const STATE_SELECT = { aiAgentConsentAt: true, aiAgentConsentVersion: true, userPreferences: { select: { agent: true } } } as const;
 
 const lockOf = (userId: string): string => `agent:assistant:activation:${userId}`;
 
@@ -40,16 +48,18 @@ export async function agentState(deps: ActivationDeps, userId: string): Promise<
     officialAgentId(prisma),
   ]);
   if (!row) throw new AgentAccountMissing();
+  const terms = { policyVersion: deps.policyVersion, provider: availability?.provider ?? null };
+  const granted = isAgentConsentCurrent({ consentedAt: row.aiAgentConsentAt, version: row.aiAgentConsentVersion }, terms);
   const [conversationId, remaining] = await Promise.all([
     agentId ? findAgentConversation(prisma, { userId, peerId: agentId }) : null,
     host?.quota.remaining(userId) ?? 0,
   ]);
   return {
     available: availability?.state === 'ready',
-    provider: availability?.provider ?? null,
-    granted: row.aiAgentConsentAt !== null && row.aiAgentConsentAt !== undefined,
-    grantedAt: row.aiAgentConsentAt?.toISOString() ?? null,
-    policyVersion: deps.policyVersion,
+    provider: terms.provider,
+    granted,
+    grantedAt: granted ? (row.aiAgentConsentAt?.toISOString() ?? null) : null,
+    policyVersion: agentConsentVersion(terms),
     conversationId,
     quota: { limit: AGENT_ASSISTANT_DAILY_LIMIT, remaining },
     settings: readAgentSettings(row.userPreferences?.agent),
@@ -57,7 +67,7 @@ export async function agentState(deps: ActivationDeps, userId: string): Promise<
 }
 
 /** Accorde et ouvre le tête-à-tête. Rejouable : ni seconde conversation, ni second accueil. */
-export function activateAgent(deps: ActivationDeps, userId: string): Promise<AgentAssistantState> {
+export function activateAgent(deps: ActivationDeps, userId: string, citedVersion: string): Promise<AgentAssistantState> {
   const { prisma, host } = deps;
   return deps.exclusively(lockOf(userId), async () => {
     const [availability, agentId, row] = await Promise.all([
@@ -67,14 +77,17 @@ export function activateAgent(deps: ActivationDeps, userId: string): Promise<Age
     ]);
     if (!row) throw new AgentAccountMissing();
     if (!host || !agentId || availability?.state !== 'ready') throw new AgentUnavailableForActivation();
+    const terms = { policyVersion: deps.policyVersion, provider: availability.provider };
+    const expected = agentConsentVersion(terms);
+    if (citedVersion !== expected) throw new AgentConsentOutdated(expected);
 
     const pair: DirectPair = { userId, peerId: agentId };
     const known = await findAgentConversation(prisma, pair);
     const conversationId = known ?? (await deps.createConversation(pair)).id;
-    if (!row.aiAgentConsentAt) {
+    if (!isAgentConsentCurrent({ consentedAt: row.aiAgentConsentAt, version: row.aiAgentConsentVersion }, terms)) {
       await prisma.user.update({
         where: { id: userId },
-        data: { aiAgentConsentAt: deps.now(), aiAgentConsentVersion: deps.policyVersion },
+        data: { aiAgentConsentAt: deps.now(), aiAgentConsentVersion: expected },
         select: { id: true },
       });
     }
@@ -84,7 +97,7 @@ export function activateAgent(deps: ActivationDeps, userId: string): Promise<Age
 }
 
 /**
- * Retire l'accord : plus rien ne part, même une réponse en route. L'échange reste, « Oublier » l'efface.
+ * Retire l'accord : plus rien ne part, et l'appel en cours s'arrête. L'échange reste, « Oublier » l'efface.
  * Écrit tout de suite, puis redit derrière une activation encore en cours : le dernier geste gagne.
  */
 export async function deactivateAgent(deps: ActivationDeps, userId: string): Promise<AgentAssistantState> {
@@ -95,6 +108,7 @@ export async function deactivateAgent(deps: ActivationDeps, userId: string): Pro
       select: { id: true },
     });
   await withdraw();
+  deps.host?.assistant.stop(userId);
   await deps.exclusively(lockOf(userId), withdraw);
   return agentState(deps, userId);
 }

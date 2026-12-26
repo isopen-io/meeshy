@@ -5,9 +5,9 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 const hostWith = (over: Partial<OfficialAgentHost> = {}, answer = jest.fn<OfficialAgentHost['assistant']['answer']>(async () => undefined)) => {
   setOfficialAgentHost({
-    assistant: { answer, welcome: async () => undefined },
+    assistant: { answer, welcome: async () => undefined, stop: () => undefined, settled: async () => undefined },
     availability: async () => ({ state: 'ready', provider: 'anthropic' }),
-    quota: { spend: async () => true, giveBack: async () => undefined, remaining: async () => 30 },
+    quota: { spend: async () => null, giveBack: async () => undefined, remaining: async () => 30 },
     talksToAgent: async (conversationId) => conversationId === 'dm-agent',
     ...over,
   } as OfficialAgentHost);

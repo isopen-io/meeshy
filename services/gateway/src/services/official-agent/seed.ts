@@ -63,6 +63,9 @@ export async function ensureOfficialAgentAccount(prisma: SeedPrisma, logger: See
     logger.info('[INIT] ✅ Compte officiel de l\'agent Meeshy semé');
   } catch (error) {
     if (!isUniqueViolation(error)) throw error;
+    forgetOfficialAgentId(prisma);
+    if (await officialAgentId(prisma)) return;
+    logger.error('[INIT] ❌ Une donnée du compte de l\'agent Meeshy est déjà prise : il reste indisponible', error);
   } finally {
     forgetOfficialAgentId(prisma);
   }

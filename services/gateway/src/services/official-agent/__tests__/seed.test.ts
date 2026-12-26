@@ -16,7 +16,7 @@ const world = (rows: Row[] = []) => {
     return users.find((u) => u.username.toLowerCase() === wanted.toLowerCase() && (!where.role || u.role === where.role)) ?? null;
   });
   const logger = { info: jest.fn(), error: jest.fn() };
-  return { prisma: { user: { create, findFirst } } as never, create, logger };
+  return { prisma: { user: { create, findFirst } } as never, create, logger, users };
 };
 
 describe('ensureOfficialAgentAccount', () => {
@@ -66,10 +66,22 @@ describe('ensureOfficialAgentAccount', () => {
   });
 
   it('deux démarrages simultanés ne font pas tomber le second', async () => {
+    const { prisma, create, logger, users } = world();
+    create.mockImplementationOnce(async ({ data }: any) => {
+      users.push({ id: 'other-gateway', ...data });
+      throw Object.assign(new Error('unique'), { code: 'P2002' });
+    });
+    await expect(ensureOfficialAgentAccount(prisma, logger)).resolves.toBeUndefined();
+    await expect(officialAgentId(prisma)).resolves.toBe('other-gateway');
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('une adresse déjà prise laisse l’agent absent, et le journal le dit', async () => {
     const { prisma, create, logger } = world();
     create.mockImplementationOnce(async () => {
       throw Object.assign(new Error('unique'), { code: 'P2002' });
     });
-    await expect(ensureOfficialAgentAccount(prisma, logger)).resolves.toBeUndefined();
+    await ensureOfficialAgentAccount(prisma, logger);
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 });

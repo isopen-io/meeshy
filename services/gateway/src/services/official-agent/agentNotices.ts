@@ -33,12 +33,12 @@ const NOTICES: Record<NotificationLanguage, Record<AgentNoticeKind, string>> = {
     declined: 'No puedo responder a esa petición. Intenta formularla de otra manera.',
   },
   pt: {
-    welcome: 'Olá! Sou o agente do Meeshy, uma inteligência artificial. Faça-me uma pergunta, peça uma ideia ou que eu reformule um texto. Só leio esta conversa e posso enganar-me.',
-    notActivated: 'Não estou ativado. Para falar comigo: Definições → Agente Meeshy.',
-    quotaReached: 'Já usou todas as suas perguntas de hoje. Continuamos amanhã!',
-    unavailable: 'Não consigo responder agora. Escreva «Tentar de novo» daqui a pouco.',
-    textOnly: 'Só leio mensagens escritas: nem fotos, nem áudios, nem mensagens que desaparecem.',
-    declined: 'Não posso responder a esse pedido. Tente formulá-lo de outra forma.',
+    welcome: 'Olá! Sou o agente Meeshy, uma inteligência artificial. Faça uma pergunta, peça uma ideia ou me mande um texto para reformular. Só leio esta conversa e posso errar.',
+    notActivated: 'Não estou ativado. Para falar comigo: Configurações → Agente Meeshy.',
+    quotaReached: 'Você já usou todas as suas perguntas de hoje. Continuamos amanhã!',
+    unavailable: 'Não consigo responder agora. Escreva “Tentar de novo” daqui a pouco.',
+    textOnly: 'Só leio mensagens escritas: nada de fotos, áudios ou mensagens que desaparecem.',
+    declined: 'Não posso responder a esse pedido. Tente escrever de outro jeito.',
   },
   it: {
     welcome: 'Ciao! Sono l’agente Meeshy, un’intelligenza artificiale. Fammi una domanda, chiedimi un’idea o di riformulare un testo. Leggo solo questa conversazione e posso sbagliare.',

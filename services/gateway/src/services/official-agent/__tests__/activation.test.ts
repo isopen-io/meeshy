@@ -3,17 +3,19 @@ import { findConversationsIn, participationsOf, type DirectDoc } from '../../../
 import { findFirstIn, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 import { KeyedMutex } from '../../../utils/keyed-mutex';
 import {
-  activateAgent, agentState, AgentAccountMissing, AgentUnavailableForActivation, deactivateAgent, forgetAgentExchange,
+  activateAgent, agentState, AgentAccountMissing, AgentConsentOutdated, AgentUnavailableForActivation, deactivateAgent, forgetAgentExchange,
   saveAgentSettings, type ActivationDeps,
 } from '../activation';
 
 const NOW = new Date('2026-12-26T12:00:00.000Z');
+const TERMS = 'v1:anthropic';
 
 function world({ availability = { state: 'ready', provider: 'anthropic' }, agentExists = true, host = true, createFails = false } = {}) {
   const awa: MongoDocument = { id: 'awa', aiAgentConsentAt: null, aiAgentConsentVersion: null, userPreferences: null };
   const people = [awa, ...(agentExists ? [{ id: 'agent', username: 'meeshy_ia', role: 'AGENT', isActive: true }] : [])];
   const conversations: DirectDoc[] = [];
   const welcomed: string[] = [];
+  const stopped: string[] = [];
   const locks = new KeyedMutex();
   const prisma = {
     user: {
@@ -29,7 +31,7 @@ function world({ availability = { state: 'ready', provider: 'anthropic' }, agent
     prisma: prisma as never,
     host: host
       ? ({
-          assistant: { answer: async () => undefined, welcome: async ({ conversationId }: { conversationId: string }) => { welcomed.push(conversationId); } },
+          assistant: { answer: async () => undefined, welcome: async ({ conversationId }: { conversationId: string }) => { welcomed.push(conversationId); }, stop: (userId: string) => { stopped.push(`${userId} ${String(awa.aiAgentConsentAt)}`); } },
           availability: async () => availability,
           quota: { remaining: async () => 12 },
         } as never)
@@ -46,35 +48,35 @@ function world({ availability = { state: 'ready', provider: 'anthropic' }, agent
     mergeSettings: async (_userId, patch) => { awa.userPreferences = { agent: patch }; },
     now: () => NOW,
   };
-  return { deps, awa, conversations, welcomed };
+  return { deps, awa, conversations, welcomed, stopped };
 }
 
 describe('L’agent dans les Réglages (#24284)', () => {
   it('avant activation : éteint, sans conversation, réglages par défaut', async () => {
     const { deps } = world();
     await expect(agentState(deps, 'awa')).resolves.toEqual({
-      available: true, provider: 'anthropic', granted: false, grantedAt: null, policyVersion: 'v1', conversationId: null,
+      available: true, provider: 'anthropic', granted: false, grantedAt: null, policyVersion: TERMS, conversationId: null,
       quota: { limit: 30, remaining: 12 }, settings: { tone: 'friendly', length: 'short', language: null, interests: [], avoid: [] },
     });
   });
 
   it('activer accorde, ouvre la conversation et dit bonjour une fois', async () => {
     const w = world();
-    const state = await activateAgent(w.deps, 'awa');
+    const state = await activateAgent(w.deps, 'awa', TERMS);
     expect(state).toMatchObject({ granted: true, grantedAt: NOW.toISOString(), conversationId: 'dm1' });
-    expect(w.awa.aiAgentConsentVersion).toBe('v1');
-    await activateAgent(w.deps, 'awa');
+    expect(w.awa.aiAgentConsentVersion).toBe(TERMS);
+    await activateAgent(w.deps, 'awa', TERMS);
     expect(w.conversations).toHaveLength(1);
     expect(w.welcomed).toEqual(['dm1']);
   });
 
   it('couper puis réactiver garde la même conversation, sans second bonjour', async () => {
     const w = world();
-    await activateAgent(w.deps, 'awa');
-    const off = await deactivateAgent(w.deps, 'awa');
+    await activateAgent(w.deps, 'awa', TERMS);
+    const off = await deactivateAgent(w.deps, 'awa', TERMS);
     expect(off).toMatchObject({ granted: false, grantedAt: null, conversationId: 'dm1' });
     expect(w.awa.aiAgentConsentVersion).toBeNull();
-    await activateAgent(w.deps, 'awa');
+    await activateAgent(w.deps, 'awa', TERMS);
     expect(w.conversations).toHaveLength(1);
     expect(w.welcomed).toEqual(['dm1']);
   });
@@ -86,21 +88,63 @@ describe('L’agent dans les Réglages (#24284)', () => {
     ['aucun agent n’est monté', { host: false }],
   ])('refuse d’activer quand %s, et n’écrit rien', async (_why, over) => {
     const w = world(over);
-    await expect(activateAgent(w.deps, 'awa')).rejects.toBeInstanceOf(AgentUnavailableForActivation);
+    await expect(activateAgent(w.deps, 'awa', TERMS)).rejects.toBeInstanceOf(AgentUnavailableForActivation);
     expect(w.awa.aiAgentConsentAt).toBeNull();
     expect(w.conversations).toEqual([]);
   });
 
+  it.each([
+    ['le fournisseur a changé', 'v1:openai'],
+    ['la politique a changé', 'v0:anthropic'],
+    ['aucun fournisseur n’était nommé', 'v1'],
+  ])('refuse un accord lu ailleurs : %s, et n’écrit rien', async (_why, cited) => {
+    const w = world();
+    const refusal = await activateAgent(w.deps, 'awa', cited).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(AgentConsentOutdated);
+    expect((refusal as AgentConsentOutdated).expected).toBe(TERMS);
+    expect(w.awa.aiAgentConsentAt).toBeNull();
+    expect(w.conversations).toEqual([]);
+  });
+
+  it('un accord donné à un autre fournisseur se lit « coupé », et se redonne avec sa date', async () => {
+    const w = world();
+    const before = new Date('2026-11-01T00:00:00.000Z');
+    Object.assign(w.awa, { aiAgentConsentAt: before, aiAgentConsentVersion: 'v1:openai' });
+    await expect(agentState(w.deps, 'awa')).resolves.toMatchObject({ granted: false, grantedAt: null });
+    await expect(activateAgent(w.deps, 'awa', TERMS)).resolves.toMatchObject({ granted: true, grantedAt: NOW.toISOString() });
+    expect(w.awa.aiAgentConsentVersion).toBe(TERMS);
+  });
+
+  it('réactiver un accord en cours ne change pas sa date', async () => {
+    const w = world();
+    const before = new Date('2026-12-01T00:00:00.000Z');
+    Object.assign(w.awa, { aiAgentConsentAt: before, aiAgentConsentVersion: TERMS });
+    await expect(activateAgent(w.deps, 'awa', TERMS)).resolves.toMatchObject({ grantedAt: before.toISOString() });
+  });
+
+  it('pendant une panne, un accord en cours reste affiché', async () => {
+    const w = world({ availability: { state: 'down', provider: null as unknown as string } });
+    Object.assign(w.awa, { aiAgentConsentAt: NOW, aiAgentConsentVersion: TERMS });
+    await expect(agentState(w.deps, 'awa')).resolves.toMatchObject({ available: false, granted: true, policyVersion: 'v1' });
+  });
+
+  it('couper arrête la réponse en cours, une fois l’accord retiré', async () => {
+    const w = world();
+    await activateAgent(w.deps, 'awa', TERMS);
+    await deactivateAgent(w.deps, 'awa', TERMS);
+    expect(w.stopped).toEqual(['awa null']);
+  });
+
   it('une création qui échoue n’accorde rien', async () => {
     const w = world({ createFails: true });
-    await expect(activateAgent(w.deps, 'awa')).rejects.toThrow('mongo down');
+    await expect(activateAgent(w.deps, 'awa', TERMS)).rejects.toThrow('mongo down');
     expect(w.awa.aiAgentConsentAt).toBeNull();
   });
 
   it('couper marche même quand l’agent est en panne', async () => {
     const w = world({ host: false });
-    w.awa.aiAgentConsentAt = NOW;
-    await expect(deactivateAgent(w.deps, 'awa')).resolves.toMatchObject({ granted: false, available: false });
+    Object.assign(w.awa, { aiAgentConsentAt: NOW, aiAgentConsentVersion: TERMS });
+    await expect(deactivateAgent(w.deps, 'awa', TERMS)).resolves.toMatchObject({ granted: false, available: false });
   });
 
   it('couper pendant une activation encore en cours : le dernier geste gagne', async () => {
@@ -110,8 +154,8 @@ describe('L’agent dans les Réglages (#24284)', () => {
     const slow = new Promise<void>((resolve) => { finish = resolve; });
     const deps: ActivationDeps = { ...w.deps, createConversation: async (pair) => { await slow; return createConversation(pair); } };
 
-    const turningOn = activateAgent(deps, 'awa');
-    const turningOff = deactivateAgent(deps, 'awa');
+    const turningOn = activateAgent(deps, 'awa', TERMS);
+    const turningOff = deactivateAgent(deps, 'awa', TERMS);
     await new Promise((resolve) => setImmediate(resolve));
     finish();
 
@@ -122,18 +166,18 @@ describe('L’agent dans les Réglages (#24284)', () => {
 
   it('oublier garde l’accord et les réglages, la conversation disparaît', async () => {
     const w = world();
-    await activateAgent(w.deps, 'awa');
+    await activateAgent(w.deps, 'awa', TERMS);
     await saveAgentSettings(w.deps, 'awa', { tone: 'calm' });
     const { erased, state } = await forgetAgentExchange(w.deps, 'awa');
     expect(erased).toBe(true);
     expect(state).toMatchObject({ granted: true, conversationId: null, settings: { tone: 'calm' } });
-    await expect(activateAgent(w.deps, 'awa')).resolves.toMatchObject({ conversationId: 'dm2' });
+    await expect(activateAgent(w.deps, 'awa', TERMS)).resolves.toMatchObject({ conversationId: 'dm2' });
     expect(w.welcomed).toEqual(['dm1', 'dm2']);
   });
 
   it('un compte absent se dit', async () => {
     const { deps } = world();
     await expect(agentState(deps, 'nobody')).rejects.toBeInstanceOf(AgentAccountMissing);
-    await expect(activateAgent(deps, 'nobody')).rejects.toBeInstanceOf(AgentAccountMissing);
+    await expect(activateAgent(deps, 'nobody', TERMS)).rejects.toBeInstanceOf(AgentAccountMissing);
   });
 });

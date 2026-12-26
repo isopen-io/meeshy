@@ -67,6 +67,7 @@ async function world({ signedIn = true, host = {} }: { signedIn?: boolean; host?
     },
     conversation: {
       ...findConversationsIn(conversations),
+      updateMany: async () => ({ count: 1 }),
       create: async ({ data }: { data: { type: string; identifier: string; encryptionMode?: string; participants: { create: { userId: string }[] } } }) => {
         const id = `dm${conversations.length + 1}`;
         conversations.push({
@@ -92,9 +93,9 @@ async function world({ signedIn = true, host = {} }: { signedIn?: boolean; host?
   };
   if (host) {
     setOfficialAgentHost({
-      assistant: { answer: async () => undefined, welcome: async () => undefined },
+      assistant: { answer: async () => undefined, welcome: async () => undefined, stop: () => undefined, settled: async () => undefined },
       availability: async () => ({ state: 'ready', provider: 'anthropic' }),
-      quota: { spend: async () => true, giveBack: async () => undefined, remaining: async () => 27 },
+      quota: { spend: async () => null, giveBack: async () => undefined, remaining: async () => 27 },
       talksToAgent: async () => false,
       ...host,
     } as OfficialAgentHost);
@@ -110,7 +111,8 @@ async function world({ signedIn = true, host = {} }: { signedIn?: boolean; host?
 }
 
 const turn = (app: FastifyInstance, payload: unknown) => app.inject({ method: 'PUT', url: '/api/v1/me/agent', payload: payload as object });
-const on = { granted: true, policyVersion: CONSENT_POLICY_VERSION };
+const TERMS = `${CONSENT_POLICY_VERSION}:anthropic`;
+const on = { granted: true, policyVersion: TERMS };
 
 describe('/me/agent (#24284)', () => {
   let opened: FastifyInstance | null = null;
@@ -132,7 +134,7 @@ describe('/me/agent (#24284)', () => {
     expect(res.json()).toEqual({
       success: true,
       data: {
-        available: true, provider: 'anthropic', granted: false, grantedAt: null, policyVersion: CONSENT_POLICY_VERSION, conversationId: null,
+        available: true, provider: 'anthropic', granted: false, grantedAt: null, policyVersion: TERMS, conversationId: null,
         quota: { limit: 30, remaining: 27 }, settings: { tone: 'friendly', length: 'short', language: null, interests: [], avoid: [] },
       },
     });
@@ -143,7 +145,7 @@ describe('/me/agent (#24284)', () => {
     const first = await turn(app, on);
     expect(first.statusCode).toBe(200);
     expect(first.json().data).toMatchObject({ granted: true, conversationId: 'dm1' });
-    expect(awa).toMatchObject({ aiAgentConsentVersion: CONSENT_POLICY_VERSION });
+    expect(awa).toMatchObject({ aiAgentConsentVersion: TERMS });
     expect(awa.aiAgentConsentAt).toBeInstanceOf(Date);
     await turn(app, on);
     expect(conversations).toHaveLength(1);
@@ -167,11 +169,11 @@ describe('/me/agent (#24284)', () => {
     expect(conversations).toEqual([]);
   });
 
-  it('politique périmée : 409 avec la version attendue', async () => {
+  it.each([['une politique périmée', '1999-01-01:anthropic'], ['un autre fournisseur', `${CONSENT_POLICY_VERSION}:openai`]])('%s : 409 avec la version attendue', async (_why, policyVersion) => {
     const { app, awa } = await open();
-    const res = await turn(app, { granted: true, policyVersion: '1999-01-01' });
+    const res = await turn(app, { granted: true, policyVersion });
     expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ code: 'CONSENT_POLICY_VERSION_MISMATCH', expectedPolicyVersion: CONSENT_POLICY_VERSION });
+    expect(res.json()).toMatchObject({ code: 'CONSENT_POLICY_VERSION_MISMATCH', expectedPolicyVersion: TERMS });
     expect(awa.aiAgentConsentAt).toBeNull();
   });
 

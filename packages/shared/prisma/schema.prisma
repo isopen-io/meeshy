@@ -513,10 +513,11 @@ model User {
   publicLeagueConsentVersion String?
 
   /// L'accord à l'agent Meeshy (#24284) — daté par le SERVEUR, retirable d'un geste.
-  /// `PUT /me/consents/ai-agent` et `PUT /me/agent` écrivent la MÊME colonne.
+  /// Seul `PUT /me/agent` l'écrit ; il ne vaut qu'avec la version ci-dessous
+  /// (`isAgentConsentCurrent`, `packages/shared/utils/agent-consent.ts`).
   /// `null`/absent = l'agent ne répond pas et rien ne part vers le fournisseur d'IA.
   aiAgentConsentAt      DateTime?
-  /// La version de la politique sous laquelle il a été donné (`CONSENT_POLICY_VERSION`).
+  /// Ce que la personne a accepté : la politique ET le fournisseur (`2026-08-30:anthropic`).
   aiAgentConsentVersion String?
 
   /// Le consentement à l'interopérabilité WhatsApp (#17120, chantier #17007) —

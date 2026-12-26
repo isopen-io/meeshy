@@ -12,10 +12,11 @@ import {
 } from '@meeshy/shared/types/agent-assistant';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { AttachmentService } from '../../services/attachments';
+import { CONSENT_POLICY_VERSION } from '../../services/consentPolicyVersion';
 import { getCacheStore } from '../../services/CacheStore';
 import { getSharedNotificationService } from '../../services/notifications/notification-service-registry';
 import {
-  activateAgent, agentState, AgentAccountMissing, AgentUnavailableForActivation, deactivateAgent, forgetAgentExchange,
+  activateAgent, agentState, AgentAccountMissing, AgentConsentOutdated, AgentUnavailableForActivation, deactivateAgent, forgetAgentExchange,
   saveAgentSettings, type ActivationDeps,
 } from '../../services/official-agent/activation';
 import { forgetExchange } from '../../services/official-agent/forgetExchange';
@@ -28,7 +29,6 @@ import {
   sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess, sendUnauthorized,
 } from '../../utils/response.js';
 import { issuesServies, zodIssueSchema } from '../../utils/zod-issue-schema';
-import { CONSENT_POLICY_VERSION } from './consents';
 import { mergeCategoriesAtomically } from './preferences/preference-atomic-merge';
 
 const settingsSchema = {
@@ -47,7 +47,7 @@ const stateProperties = {
   provider: { type: 'string', nullable: true, description: "Le sous-traitant d'IA qui lira les messages" },
   granted: { type: 'boolean' },
   grantedAt: { type: 'string', format: 'date-time', nullable: true },
-  policyVersion: { type: 'string', description: 'La version à citer dans PUT /me/agent' },
+  policyVersion: { type: 'string', description: 'À citer tel quel dans PUT /me/agent : la politique et le fournisseur affichés' },
   conversationId: { type: 'string', nullable: true },
   quota: { type: 'object', properties: { limit: { type: 'integer' }, remaining: { type: 'integer' } } },
   settings: settingsSchema,
@@ -106,15 +106,19 @@ function activationDeps(fastify: FastifyInstance): ActivationDeps {
   const { prisma } = fastify;
   const report = (message: string, error: unknown): void => logError(message, error, { source: 'me-agent-routes' });
   const manager = fastify.socketIOHandler?.getManager();
+  const host = getOfficialAgentHost();
   return {
     prisma,
-    host: getOfficialAgentHost(),
+    host,
     policyVersion: CONSENT_POLICY_VERSION,
     createConversation: (pair) => openAgentConversation({ prisma, manager, io: manager?.getIO(), report }, pair),
     exclusively: (key, run) => withCacheLock(getCacheStore(), key, run),
     forget: (userId) =>
       forgetExchange(
-        { prisma, io: manager?.getIO(), manager, announcer: getSharedNotificationService(), attachments: new AttachmentService(prisma), report },
+        {
+          prisma, io: manager?.getIO(), manager, announcer: getSharedNotificationService(),
+          attachments: new AttachmentService(prisma), answering: host?.assistant ?? null, report,
+        },
         userId,
       ),
     mergeSettings: async (userId, patch) => {
@@ -139,6 +143,13 @@ async function answering(
     if (error instanceof AgentAccountMissing) return sendNotFound(reply, 'USER_NOT_FOUND');
     if (error instanceof AgentUnavailableForActivation) {
       return sendError(reply, 503, 'AGENT_UNAVAILABLE', { code: 'AGENT_UNAVAILABLE', message: "L'agent n'est pas disponible pour le moment. Rien n'a été activé." });
+    }
+    if (error instanceof AgentConsentOutdated) {
+      return sendError(reply, 409, 'CONSENT_POLICY_VERSION_MISMATCH', {
+        code: 'CONSENT_POLICY_VERSION_MISMATCH',
+        message: "Ce que tu acceptes a changé (le texte ou le fournisseur). Relis l'écran avant d'accepter.",
+        details: { expectedPolicyVersion: error.expected },
+      });
     }
     if (error instanceof ReachabilityBusyError) {
       return sendError(reply, 409, 'AGENT_BUSY', { code: 'AGENT_BUSY', message: 'Un autre geste est en cours sur cet agent. Réessaie dans un instant.' });
@@ -181,15 +192,7 @@ export async function meAgentRoutes(fastify: FastifyInstance) {
       answering(request, reply, async (userId) => {
         const { granted, policyVersion } = SwitchBodySchema.parse(request.body);
         const deps = activationDeps(fastify);
-        if (!granted) return sendSuccess(reply, await deactivateAgent(deps, userId));
-        if (policyVersion !== CONSENT_POLICY_VERSION) {
-          return sendError(reply, 409, 'CONSENT_POLICY_VERSION_MISMATCH', {
-            code: 'CONSENT_POLICY_VERSION_MISMATCH',
-            message: "La politique de confidentialité a changé. Relis l'écran avant d'accepter.",
-            details: { expectedPolicyVersion: CONSENT_POLICY_VERSION },
-          });
-        }
-        return sendSuccess(reply, await activateAgent(deps, userId));
+        return sendSuccess(reply, granted ? await activateAgent(deps, userId, policyVersion) : await deactivateAgent(deps, userId));
       }),
   );
 

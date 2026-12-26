@@ -18,7 +18,8 @@ const AGENT = { id: 'agent', username: 'meeshy_ia', role: 'AGENT', isActive: tru
 const AWA = {
   id: 'awa', username: 'awa_d', displayName: 'Awa Diallo', firstName: 'Awa', lastName: 'Diallo', role: 'USER', isActive: true,
   systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null,
-  birthDate: new Date('1990-01-01T00:00:00.000Z'), aiAgentConsentAt: minutesAgo(60) as Date | null, userPreferences: null as MongoDocument | null,
+  birthDate: new Date('1990-01-01T00:00:00.000Z'), aiAgentConsentAt: minutesAgo(60) as Date | null, aiAgentConsentVersion: 'v1:anthropic' as string | null,
+  deactivatedAt: null as Date | null, deletedAt: null as Date | null, userPreferences: null as MongoDocument | null,
 };
 
 const KOFI = { id: 'kofi', username: 'kofi_m', displayName: 'Kofi Mensah', firstName: null, lastName: null, role: 'USER', isActive: true };
@@ -39,7 +40,9 @@ function world({
   deps?: Partial<AssistantDeps>; hidden?: readonly string[];
 } = {}) {
   const people = [AGENT, { ...AWA, ...person }, KOFI] as MongoDocument[];
+  const conversation = { id: 'dm', deletedAt: null as Date | null };
   const prisma = {
+    conversation: { findUnique: findUniqueIn([conversation]) },
     user: { findFirst: findFirstIn(people), findUnique: findUniqueIn(people), findMany: findManyIn(people).findMany },
     participant: { findFirst: findFirstIn([{ id: 'p-agent', conversationId: 'dm', userId: 'agent', conversation: { type: 'direct' } }, { id: 'p', conversationId: 'other', userId: 'awa', conversation: { type: 'direct' } }]) },
     message: { findMany: findManyIn(messages).findMany },
@@ -55,11 +58,13 @@ function world({
   const asked: AssistantReplyInput[] = [];
   const reported: string[] = [];
   const counted = { spent: 0, given: 0 };
+  const receipt = { key: 'today', shared: true };
   const firsts = new Set<string>();
   const queue = [...replies];
   const assistant = officialAssistant({
     prisma: prisma as never,
     keyring: {} as never,
+    policyVersion: 'v1',
     availability: async () => availability,
     reply: async (input) => {
       asked.push(input);
@@ -68,8 +73,8 @@ function world({
       return { text: next };
     },
     quota: {
-      spend: async () => { counted.spent += 1; return counted.spent - counted.given <= left; },
-      giveBack: async () => { counted.given += 1; },
+      spend: async () => { counted.spent += 1; return counted.spent - counted.given <= left ? receipt : null; },
+      giveBack: async (taken) => { expect(taken).toBe(receipt); counted.given += 1; },
       remaining: async () => left,
     },
     voice: { say: async ({ content, language }) => { said.push({ content, language }); return `m${said.length}`; }, typing: ({ writing }) => { typed.push(writing); } },
@@ -80,7 +85,7 @@ function world({
     ...deps,
   });
   const ask = (messageId = 'q', conversationId = 'dm') => assistant.answer({ conversationId, messageId, authorUserId: 'awa' });
-  return { assistant, ask, said, typed, asked, reported, counted, prisma };
+  return { assistant, ask, said, typed, asked, reported, counted, prisma, conversation, awa: people[1]! };
 }
 
 const notice = (kind: AgentNoticeKind, language = 'fr') => agentNotice(kind, language);
@@ -154,11 +159,78 @@ describe('officialAssistant — l’agent répond en privé (#24284)', () => {
     w.prisma.user.findUnique = (async (args: never) => {
       const row = await findUniqueIn(people)(args);
       reads += 1;
-      return reads > 2 && row ? { ...row, aiAgentConsentAt: null } : row;
+      return reads > 3 && row ? { ...row, aiAgentConsentAt: null } : row;
     }) as never;
     await w.ask();
     expect(w.asked).toHaveLength(1);
     expect(w.said).toEqual([]);
+  });
+
+  it('dit au service quel fournisseur la personne a accepté', async () => {
+    const w = world();
+    await w.ask();
+    expect(w.asked[0]!.provider).toBe('anthropic');
+  });
+
+  it.each([
+    ['un autre fournisseur', 'v1:openai'],
+    ['une ancienne politique', 'v0:anthropic'],
+    ['aucune version', null],
+  ])('un accord donné pour %s ne vaut plus : rien ne part', async (_why, aiAgentConsentVersion) => {
+    const w = world({ person: { aiAgentConsentVersion } });
+    await w.ask();
+    expect(w.asked).toEqual([]);
+    expect(w.said).toEqual([notice('notActivated')]);
+  });
+
+  it.each([
+    ['désactivé', { deactivatedAt: minutesAgo(1) }],
+    ['supprimé', { deletedAt: minutesAgo(1) }],
+    ['suspendu', { isActive: false }],
+  ])('un compte %s ne reçoit rien et n’envoie rien', async (_why, person) => {
+    const w = world({ person });
+    await w.ask();
+    expect([w.asked, w.said]).toEqual([[], []]);
+  });
+
+  it.each([
+    ['l’accord est retiré', (w: ReturnType<typeof world>) => { w.awa.aiAgentConsentAt = null; }],
+    ['l’échange est oublié', (w: ReturnType<typeof world>) => { w.conversation.deletedAt = NOW; }],
+    ['l’accord est retiré puis redonné', (w: ReturnType<typeof world>) => { w.awa.aiAgentConsentAt = NOW; }],
+  ])('%s entre deux essais : rien ne repart, rien ne se publie', async (_what, change) => {
+    const w: ReturnType<typeof world> = world({ replies: [new AgentUnavailableError('down'), 'trop tard'], deps: { pause: async () => change(w) } });
+    await w.ask();
+    expect(w.asked).toHaveLength(1);
+    expect(w.said).toEqual([]);
+  });
+
+  it('l’échange est oublié avant le premier envoi : rien ne part', async () => {
+    const w = world();
+    w.conversation.deletedAt = NOW;
+    await w.ask();
+    expect([w.asked, w.said]).toEqual([[], []]);
+  });
+
+  it('couper arrête l’appel en cours, celui de cette personne seulement', async () => {
+    const signals: AbortSignal[] = [];
+    const w = world({
+      deps: {
+        reply: (_input, signal) => new Promise((_resolve, reject) => {
+          signals.push(signal);
+          signal.addEventListener('abort', () => reject(new AgentUnavailableError('stopped')));
+        }),
+      },
+    });
+    const answering = w.ask();
+    while (signals.length === 0) await new Promise((resolve) => setImmediate(resolve));
+    w.assistant.stop('kofi');
+    expect(signals[0]!.aborted).toBe(false);
+    w.assistant.stop('awa');
+    await w.assistant.settled('dm');
+    await answering;
+    expect(signals).toHaveLength(1);
+    expect(w.said).toEqual([]);
+    expect(w.typed).toEqual([true, false]);
   });
 
   it('coupé par l’administration : silence complet', async () => {

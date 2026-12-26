@@ -2,18 +2,27 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { purgeConversation, type ObsoleteAttachmentRemover, type ObsoletePurgePrisma } from '../../jobs/obsolete-conversation-purge';
 import { obsoleteConversation, type ObsoleteConversationDeps } from '../conversations/obsoleteConversation';
 import { getSharedDeliveryQueue } from '../delivery-queue-registry';
+import { purgeTranslationCacheFor } from '../message-translation/translationCacheRegistry';
 import { officialAgentId } from './account';
+import type { OfficialAssistant } from './assistant';
 
 /**
  * « OUBLIER NOTRE ÉCHANGE » (#24284) — supprimé des deux côtés, tout de suite.
  *
- * La conversation quitte d'abord la liste de tous les appareils (`obsoleteConversation`), puis
- * ses messages, pièces, notifications et copies en file s'effacent. Si l'effacement s'arrête en
- * route, la marque de purge reste : le balayage des conversations obsolètes le finit.
+ * La conversation quitte d'abord la liste de tous les appareils (`obsoleteConversation`), la
+ * réponse en route s'arrête, puis messages, pièces, notifications et copies en file s'effacent.
+ * Si l'effacement s'arrête en route, la marque reste et `resumeForgottenExchanges` le finit : la
+ * personne l'a demandé pour tout de suite, il n'attend ni les 48 h ni l'interrupteur de la purge
+ * générale (`OBSOLETE_CONVERSATION_PURGE_ENABLED`), qui ne vise que les autres conversations.
  */
+
+/** La marque d'un échange à oublier : une échéance que la purge générale n'écrit jamais. */
+export const FORGOTTEN_PURGE_AFTER = new Date(0);
+
 export type ForgetExchangeDeps = Pick<ObsoleteConversationDeps, 'io' | 'manager' | 'announcer'> & {
   readonly prisma: PrismaClient;
   readonly attachments: ObsoleteAttachmentRemover;
+  readonly answering: Pick<OfficialAssistant, 'stop' | 'settled'> | null;
   readonly report: (message: string, error: unknown) => void;
 };
 
@@ -26,28 +35,64 @@ async function exchangesWith(prisma: PrismaClient, userId: string, agentId: stri
   return [...new Set(seats.map((seat) => seat.conversationId))];
 }
 
-async function forgetQueuedCopies(prisma: PrismaClient, conversationId: string): Promise<void> {
-  const queue = getSharedDeliveryQueue();
-  if (!queue) return;
+type Eraser = { readonly prisma: PrismaClient; readonly attachments: ObsoleteAttachmentRemover };
+
+/** Les copies hors base d'abord (elles se nomment par leurs messages), puis tout le contenu. Rejouable. */
+async function eraseContent({ prisma, attachments }: Eraser, conversationId: string): Promise<boolean> {
   const messages = await prisma.message.findMany({ where: { conversationId }, select: { id: true } });
-  await Promise.all(messages.map((message) => queue.purgeMessage(message.id)));
+  const ids = messages.map((message) => message.id);
+  purgeTranslationCacheFor(ids);
+  const queue = getSharedDeliveryQueue();
+  if (queue) await Promise.all(ids.map((id) => queue.purgeMessage(id)));
+  return purgeConversation(prisma as ObsoletePurgePrisma, attachments, conversationId);
 }
 
-/** Rend `false` quand un échange est encore en cours d'effacement (le balayage le finira). LÈVE si l'un n'a pas pu être retiré. */
+/** Rend `false` quand un échange est encore en cours d'effacement (la reprise le finira). LÈVE si l'un n'a pas pu être retiré. */
 export async function forgetExchange(deps: ForgetExchangeDeps, userId: string): Promise<boolean> {
-  const { prisma, attachments, report } = deps;
+  const { prisma, answering, report } = deps;
   const agentId = await officialAgentId(prisma);
   if (!agentId) return true;
   let erased = true;
   for (const conversationId of await exchangesWith(prisma, userId, agentId)) {
     await obsoleteConversation(deps, { conversationId, actorId: userId });
+    await prisma.conversation.updateMany({ where: { id: conversationId, purgeAfter: { not: null } }, data: { purgeAfter: FORGOTTEN_PURGE_AFTER } });
     try {
-      await forgetQueuedCopies(prisma, conversationId);
-      erased = (await purgeConversation(prisma as ObsoletePurgePrisma, attachments, conversationId)) && erased;
+      answering?.stop(userId);
+      await answering?.settled(conversationId);
+      erased = (await eraseContent(deps, conversationId)) && erased;
     } catch (error) {
       erased = false;
-      report('agent exchange: erasure left to the sweep', error);
+      report('agent exchange: erasure left to its resume', error);
     }
   }
   return erased;
+}
+
+export type ForgottenResume = { readonly found: number; readonly erased: number };
+
+const RESUMED_PER_PASS = 100;
+
+/**
+ * Finit les effacements demandés par « Oublier » qu'une panne a interrompus. Ne touche QUE ce
+ * qui porte sa marque : un tête-à-tête fermé et effacé, dont l'agent est (ou était) membre.
+ */
+export async function resumeForgottenExchanges({ report, ...eraser }: Eraser & Pick<ForgetExchangeDeps, 'report'>): Promise<ForgottenResume> {
+  const { prisma } = eraser;
+  const agentId = await officialAgentId(prisma);
+  if (!agentId) return { found: 0, erased: 0 };
+  const marked = await prisma.conversation.findMany({
+    where: { purgeAfter: FORGOTTEN_PURGE_AFTER, deletedAt: { not: null }, isActive: false, type: 'direct' },
+    select: { id: true, participants: { select: { userId: true } } },
+    take: RESUMED_PER_PASS,
+  });
+  const forgotten = marked.filter(({ participants }) => participants.length === 0 || participants.some(({ userId }) => userId === agentId));
+  let erased = 0;
+  for (const { id } of forgotten) {
+    try {
+      if (await eraseContent(eraser, id)) erased += 1;
+    } catch (error) {
+      report('agent exchange: erasure still failing, tried again at the next pass', error);
+    }
+  }
+  return { found: forgotten.length, erased };
 }

@@ -7,13 +7,14 @@ import { officialAgentId } from './account';
  * - `off` : l'administration ne l'a pas ouvert (`assistantEnabled`), le service n'est pas
  *   déployé, ou son compte n'existe pas. Il se tait et l'écran le dit.
  * - `down` : ouvert, mais le service ou sa clé ne répond pas. Une question reçoit « réessaie ».
- * - `ready`.
+ * - `ready` : il répond, et l'on sait QUI lira les messages. Un service prêt qui ne le dit pas
+ *   vaut une panne : personne n'a pu l'accepter.
  *
  * Une lecture en échec vaut `off` ou `down`, jamais `ready`.
  */
 export type AssistantAvailability =
   | { readonly state: 'off' | 'down'; readonly provider: string | null }
-  | { readonly state: 'ready'; readonly provider: string | null };
+  | { readonly state: 'ready'; readonly provider: string };
 
 type AvailabilityPrisma = Pick<PrismaClient, 'user' | 'agentGlobalConfig'>;
 
@@ -70,6 +71,6 @@ export function assistantAvailability({
       return { state: 'off', provider: null };
     }
     const { ready, provider } = await statusNow(status);
-    return { state: ready ? 'ready' : 'down', provider };
+    return ready && provider ? { state: 'ready', provider } : { state: 'down', provider };
   };
 }

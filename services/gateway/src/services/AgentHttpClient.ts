@@ -37,7 +37,7 @@ export class AgentHttpClient {
   constructor(private baseUrl: string) {}
 
   private async request<T>(path: string, options: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
-    const { timeoutMs = 5000, ...fetchOptions } = options;
+    const { timeoutMs = 5000, signal: callerSignal, ...fetchOptions } = options;
     const token = agentInternalToken();
     if (token === null) throw new AgentUnavailableError('AGENT_INTERNAL_TOKEN is not configured on the gateway');
     const controller = new AbortController();
@@ -46,7 +46,7 @@ export class AgentHttpClient {
     try {
       const response = await fetch(`${this.baseUrl}${path}`, {
         ...fetchOptions,
-        signal: controller.signal,
+        signal: callerSignal ? AbortSignal.any([controller.signal, callerSignal]) : controller.signal,
         headers: {
           'Content-Type': 'application/json',
           ...fetchOptions.headers,
@@ -151,12 +151,16 @@ export class AgentHttpClient {
     return { ready: status?.ready === true, provider: typeof status?.provider === 'string' ? status.provider : null };
   }
 
-  /** La réponse de l'agent privé (#24284). Les textes remis ici sont déjà MASQUÉS (`identityMask`). */
-  async assistantReply(input: AssistantReplyInput): Promise<{ readonly text: string }> {
+  /**
+   * La réponse de l'agent privé (#24284). Les textes remis ici sont déjà MASQUÉS (`identityMask`).
+   * `signal` ferme la connexion, et le service arrête alors l'appel au modèle.
+   */
+  async assistantReply(input: AssistantReplyInput, signal?: AbortSignal): Promise<{ readonly text: string }> {
     const reply = await this.request<{ text?: unknown } | undefined>('/api/agent/assistant/reply', {
       method: 'POST',
       body: JSON.stringify(input),
       timeoutMs: ASSISTANT_REPLY_TIMEOUT_MS,
+      signal,
     });
     if (typeof reply?.text !== 'string') throw new AgentUnavailableError('Agent answered without a text');
     return { text: reply.text };
@@ -167,6 +171,8 @@ export class AgentHttpClient {
 const ASSISTANT_REPLY_TIMEOUT_MS = 30_000;
 
 export type AssistantReplyInput = {
+  /** Celui que la personne a accepté : le service refuse (409) s'il en emploie un autre. */
+  readonly provider: string;
   readonly turns: readonly { readonly role: 'user' | 'assistant'; readonly text: string }[];
   readonly settings: AgentSettings;
   readonly language: string;

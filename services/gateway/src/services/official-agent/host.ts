@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { AgentHttpClient } from '../AgentHttpClient';
 import { getCacheStore } from '../CacheStore';
+import { CONSENT_POLICY_VERSION } from '../consentPolicyVersion';
 import { gatewayKeyring } from '../messaging/atRestTranslationSource';
 import { knownOfficialAgentId } from './account';
 import type { PostSaveEngagementService } from '../messaging/messagePostSaveEffects';
@@ -52,8 +53,9 @@ export function buildOfficialAgentHost({ prisma, redis, manager, client }: {
   const assistant = officialAssistant({
     prisma,
     keyring: gatewayKeyring(prisma),
+    policyVersion: CONSENT_POLICY_VERSION,
     availability,
-    reply: (input) => (service ? service.assistantReply(input) : Promise.reject(new Error('agent service not deployed'))),
+    reply: (input, signal) => (service ? service.assistantReply(input, signal) : Promise.reject(new Error('agent service not deployed'))),
     quota,
     voice: agentVoice({ manager, agentId: () => knownOfficialAgentId(prisma), logger }),
     firstToday: (key) => getCacheStore().setnx(key, '1', NOTICE_TTL_SECONDS),

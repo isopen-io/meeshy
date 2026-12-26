@@ -37,6 +37,10 @@ describe('assistantAvailability (#24284)', () => {
     await expect(w.read()).resolves.toEqual({ state: 'ready', provider: 'openai' });
   });
 
+  it('prêt sans dire qui lira les messages vaut une panne : personne ne peut l’avoir accepté', async () => {
+    await expect(setup({ status: async () => ({ ready: true, provider: null }) }).read()).resolves.toEqual({ state: 'down', provider: null });
+  });
+
   it('ne demande qu’une fois au service, même à plusieurs, et relit l’interrupteur à chaque fois', async () => {
     const w = setup();
     await Promise.all([w.read(), w.read(), w.read()]);

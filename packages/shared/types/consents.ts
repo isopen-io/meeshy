@@ -70,7 +70,8 @@ export function isGameConsentPurpose(value: string): value is GameConsentPurpose
 /**
  * L'accord à l'agent Meeshy (#24284) : sans lui, aucun message ne part vers le
  * fournisseur d'IA. Servi à CÔTÉ de `consents` (`agentConsents`), pour la même
- * raison que ceux du jeu, et écrit par la même porte.
+ * raison que ceux du jeu. Il ne s'écrit que par `PUT /me/agent`, qui ouvre aussi la
+ * conversation, et ne vaut que pour le fournisseur affiché (`utils/agent-consent.ts`).
  */
 export const AGENT_CONSENT_PURPOSES = ['ai-agent'] as const;
 

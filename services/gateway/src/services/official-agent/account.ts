@@ -5,11 +5,13 @@ import { OFFICIAL_AGENT_ROLE, OFFICIAL_AGENT_USERNAME } from '@meeshy/shared/uti
  * QUI est l'agent (#24282, #24283) — la réponse unique, lue par les ponts qui publient en
  * son nom, par la conversation privée et par les portes qui l'écartent.
  *
- * L'identifiant trouvé est immuable : il se garde par client Prisma. L'ABSENCE ne se garde
- * qu'une minute, parce que le compte se sème au démarrage et que d'ici là tout est refusé.
+ * Trouvé, il se garde cinq minutes par client Prisma : un compte désactivé par l'administration
+ * fait donc taire l'agent sans redémarrage. L'ABSENCE ne se garde qu'une minute, parce que le
+ * compte se sème au démarrage et que d'ici là tout est refusé.
  */
 type AgentAccountPrisma = Pick<PrismaClient, 'user'>;
 
+const PRESENCE_TTL_MS = 5 * 60_000;
 const ABSENCE_TTL_MS = 60_000;
 
 type Known = { readonly id: string | null; readonly until: number };
@@ -24,7 +26,7 @@ export async function officialAgentId(prisma: AgentAccountPrisma, now: () => num
     select: { id: true },
   });
   const id = account?.id ?? null;
-  knownByClient.set(prisma, { id, until: id ? Number.POSITIVE_INFINITY : now() + ABSENCE_TTL_MS });
+  knownByClient.set(prisma, { id, until: now() + (id ? PRESENCE_TTL_MS : ABSENCE_TTL_MS) });
   return id;
 }
 

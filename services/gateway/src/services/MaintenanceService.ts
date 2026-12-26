@@ -27,6 +27,7 @@ import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } 
 import { guardedInterval } from '../utils/guarded-timer';
 import { cutTogetherWhere } from './together/togetherDeps';
 import { forgetExchange } from './official-agent/forgetExchange';
+import { getOfficialAgentHost } from './official-agent/host';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
 
 export class MaintenanceService {
@@ -787,6 +788,7 @@ export class MaintenanceService {
       manager: undefined,
       announcer: getSharedNotificationService(),
       attachments: this.attachmentService,
+      answering: getOfficialAgentHost()?.assistant ?? null,
       report: (message, error) => logger.warn(`[DELETION] ${message} user=${userId}`, error),
     }, userId));
   }

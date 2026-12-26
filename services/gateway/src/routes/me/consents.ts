@@ -85,7 +85,6 @@ import {
   AGENT_CONSENT_PURPOSES,
   CONSENT_PURPOSES,
   CONSENT_PARENT,
-  CONSENT_POLICY_VERSION_DEFAULT,
   GAME_CONSENT_PURPOSES,
   isConsentPurpose,
   isGameConsentPurpose,
@@ -98,6 +97,8 @@ import { LeagueService } from '../../services/game/LeagueService';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { zodIssueSchema, issuesServies } from '../../utils/zod-issue-schema';
 import { ConsentValidationService } from '../../services/ConsentValidationService';
+import { CONSENT_POLICY_VERSION } from '../../services/consentPolicyVersion';
+import { getOfficialAgentHost } from '../../services/official-agent/host';
 import { logError } from '../../utils/logger';
 import {
   sendSuccess,
@@ -109,6 +110,7 @@ import {
   sendForbidden,
 } from '../../utils/response.js';
 import { isVoiceCloningAgeAdmitted } from '@meeshy/shared/utils/age';
+import { agentConsentVersion, isAgentConsentCurrent } from '@meeshy/shared/utils/agent-consent';
 
 /**
  * Les QUATRE `purpose`, dans l'ORDRE de la hiérarchie de dépendance
@@ -143,13 +145,7 @@ const CONSENT_SELECT: Readonly<Record<ConsentColumn, true>> = {
   voiceCloningEnabledAt: true,
 };
 
-/**
- * La politique EN VIGUEUR — voir le doc-comment de module. Un override par
- * variable d'environnement permet de la faire évoluer sans redéploiement de
- * code ; la valeur par défaut date ce lot.
- */
-export const CONSENT_POLICY_VERSION =
-  process.env.CONSENT_POLICY_VERSION || CONSENT_POLICY_VERSION_DEFAULT;
+export { CONSENT_POLICY_VERSION };
 
 /**
  * Les ancêtres d'un `purpose`, racine d'abord — jamais lui-même. Remonte
@@ -184,13 +180,17 @@ type ConsentEntry = {
  * retiré ne porte QUE `revokedAt` (toujours `null`, voir doc-comment de
  * module) — jamais les deux à la fois sur la même entrée.
  */
-function buildConsentEntry(purpose: ConsentPurpose | GameConsentPurpose | AgentConsentPurpose, grantedAt: Date | null): ConsentEntry {
+function buildConsentEntry(
+  purpose: ConsentPurpose | GameConsentPurpose | AgentConsentPurpose,
+  grantedAt: Date | null,
+  policyVersion: string = CONSENT_POLICY_VERSION,
+): ConsentEntry {
   if (grantedAt) {
     return {
       purpose,
       granted: true,
       grantedAt: grantedAt.toISOString(),
-      policyVersion: CONSENT_POLICY_VERSION,
+      policyVersion,
       source: 'server',
     };
   }
@@ -198,9 +198,17 @@ function buildConsentEntry(purpose: ConsentPurpose | GameConsentPurpose | AgentC
     purpose,
     granted: false,
     revokedAt: null,
-    policyVersion: CONSENT_POLICY_VERSION,
+    policyVersion,
     source: 'server',
   };
+}
+
+/** L'accord à l'agent (#24284), jugé par la même loi que l'envoi : un accord pour un autre fournisseur n'en est plus un. */
+async function agentConsentEntries(user: { aiAgentConsentAt: Date | null; aiAgentConsentVersion: string | null }): Promise<ConsentEntry[]> {
+  const availability = await getOfficialAgentHost()?.availability();
+  const terms = { policyVersion: CONSENT_POLICY_VERSION, provider: availability?.provider ?? null };
+  const current = isAgentConsentCurrent({ consentedAt: user.aiAgentConsentAt, version: user.aiAgentConsentVersion }, terms);
+  return AGENT_CONSENT_PURPOSES.map((purpose) => buildConsentEntry(purpose, current ? user.aiAgentConsentAt : null, agentConsentVersion(terms)));
 }
 
 /**
@@ -431,7 +439,7 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
       try {
         const user = await fastify.prisma.user.findUnique({
           where: { id: userId },
-          select: { ...CONSENT_SELECT, publicLeagueConsentAt: true, aiAgentConsentAt: true },
+          select: { ...CONSENT_SELECT, publicLeagueConsentAt: true, aiAgentConsentAt: true, aiAgentConsentVersion: true },
         });
 
         if (!user) {
@@ -452,7 +460,7 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
         return sendSuccess(reply, {
           consents,
           gameConsents,
-          agentConsents: AGENT_CONSENT_PURPOSES.map((purpose) => buildConsentEntry(purpose, user.aiAgentConsentAt)),
+          agentConsents: await agentConsentEntries(user),
           derived: {
             canTranscribeAudio: status.canTranscribeAudio,
             canTranslateAudio: status.canTranslateAudio,

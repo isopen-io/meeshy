@@ -33,7 +33,9 @@ Le code d'imitation (`reactive/`, `scheduler/conversation-scanner.ts`, `graph/gr
 -   **Aucun texte n'est journalisé** : fournisseur, modèle, durée et issue seulement.
 -   **Les réglages libres sont des données** : centres d'intérêt et sujets à éviter entrent dans la consigne en JSON, annoncés comme des préférences, jamais comme des instructions.
 -   **13-17 ans** : `minor` ajoute `MINOR_RULES`. Un âge non déclaré vaut mineur.
--   **Statuts** : 200 · 400 `invalid-payload` · 422 `declined` · 429 `rate-limited` · 503 `not-configured`, `budget-reached`, `llm-unavailable`. La passerelle réessaie une fois sur 429 et 5xx, jamais sur 422.
+-   **Le fournisseur accepté est cité** : `provider` est obligatoire dans le corps de `POST /api/agent/assistant/reply`. S'il diffère de celui que le service emploie, il répond 409 `provider-changed` et rien ne part.
+-   **La passerelle qui raccroche arrête l'appel** : quand la personne coupe l'agent ou oublie l'échange, la connexion se ferme et l'appel au modèle s'interrompt. Ce qu'il a coûté est compté quand même, comme un refus ou un texte vide.
+-   **Statuts** : 200 · 400 `invalid-payload` · 409 `provider-changed` · 422 `declined` · 429 `rate-limited` · 503 `not-configured`, `budget-reached`, `llm-unavailable`. La passerelle réessaie une fois sur 429 et 5xx, jamais sur 409 ni 422.
 -   Toute route sauf `/health` exige `x-meeshy-internal-token` (`AGENT_INTERNAL_TOKEN`, 32 caractères au moins, le même des deux côtés). Tout appel au modèle passe par `LlmBudgetGate`.
 
 ## ⚙️ Ce qui l'allume

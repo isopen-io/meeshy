@@ -15,6 +15,12 @@ describe('agentNotices (#24284)', () => {
     expect(agentNotice('unavailable', null).language).toBe('fr');
   });
 
+  it('parle le portugais du Brésil, avec le mot que montre l’app', () => {
+    expect(agentNotice('notActivated', 'pt').content).toContain('Configurações → Agente Meeshy');
+    const texts = AGENT_NOTICE_KINDS.map((kind) => agentNotice(kind, 'pt').content).join(' ');
+    expect(texts).not.toMatch(/Definições|enganar-me|Faça-me/);
+  });
+
   it('is recognized as a notice, a real answer is not', () => {
     expect(isAgentNotice(agentNotice('welcome', 'ar').content)).toBe(true);
     expect(isAgentNotice('Bonjour !')).toBe(false);
