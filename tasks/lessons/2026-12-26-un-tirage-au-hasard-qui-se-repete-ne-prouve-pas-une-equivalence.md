@@ -1,4 +1,4 @@
-# Un tirage au hasard qui se répète ne prouve pas une équivalence
+## Un tirage au hasard qui se répète ne prouve pas une équivalence
 
 **Fait (#26570).** Une règle réécrit les filtres Prisma. Son témoin comparait « 400 filtres tirés au
 hasard » avec et sans elle, et il était vert. Deux relectures ont trouvé des filtres où les deux
