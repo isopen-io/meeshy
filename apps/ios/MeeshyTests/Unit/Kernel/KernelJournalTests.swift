@@ -72,6 +72,24 @@ final class KernelJournalTests: XCTestCase {
         XCTAssertEqual(KernelJournalLine(try row("KERNEL_UNLOCKED", device: "okhttp/4.12.0")).place, "Douala · Android")
     }
 
+    /// La passerelle sert le modèle, le système et l'app : rien n'en est retiré.
+    func test_theServedDevice_isShownWhole() throws {
+        for served in ["iPhone 14 Pro · iOS 18.2 · Meeshy 3.4", "iPhone15,2 · iOS 18.2", "Pixel 8 · Android 15 · Meeshy 3.4", "Apple Macintosh · Mac OS 10.15.7 · Chrome 130.0", "Windows 10"] {
+            XCTAssertEqual(KernelJournalDevice.label(for: served), served)
+            XCTAssertEqual(KernelJournalLine(try row("KERNEL_UNLOCKED", device: served)).place, "Douala · \(served)")
+        }
+    }
+
+    /// VoiceOver lit la ligne d'un bloc, l'appareil compris.
+    func test_theServedDevice_isReadByVoiceOver() throws {
+        let served = "iPhone 14 Pro · iOS 18.2 · Meeshy 3.4"
+        let attempt = try row("KERNEL_UNLOCKED", device: served)
+        let screen = RenderedScreen(KernelJournalRow(line: KernelJournalLine(attempt), at: attempt.at))
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.labels.contains { $0.contains(KernelJournalEvent.opened.title) && $0.contains(served) }, "\(screen.labels)")
+    }
+
     /// L'app nomme tout : elle demande tout le journal.
     func test_theJournal_isAskedWhole() {
         XCTAssertEqual(KernelService.wholeJournal, [URLQueryItem(name: "all", value: "1")])

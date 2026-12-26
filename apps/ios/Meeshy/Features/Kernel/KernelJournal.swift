@@ -88,10 +88,20 @@ nonisolated struct KernelJournalLine: Equatable {
     }
 }
 
-/// Un appareil lisible, tiré du texte brut que la passerelle a noté (« Meeshy/2 CFNetwork/… Darwin/… », ou celui d'un
-/// navigateur). Il ne porte pas le modèle : on dit le système et l'app, jamais plus. Illisible, il se montre tel quel.
+/// L'appareil d'une ligne. La passerelle sert un libellé prêt à lire (« iPhone 14 Pro · iOS 18.2 · Meeshy 3.4 ») : il se montre
+/// tel quel. Une ligne d'avant ne garde que l'agent brut (« Meeshy/2 CFNetwork/… Darwin/… », ou celui d'un navigateur), qui ne
+/// porte pas le modèle : on en dit le système et l'app, jamais plus.
 nonisolated enum KernelJournalDevice {
-    static func label(for agent: String) -> String {
+    static func label(for served: String) -> String {
+        isRawAgent(served) ? reading(served) : served
+    }
+
+    /// Un agent brut commence toujours par « produit/version ».
+    private static func isRawAgent(_ served: String) -> Bool {
+        served.range(of: #"^[^\s/]+/\d"#, options: .regularExpression) != nil
+    }
+
+    private static func reading(_ agent: String) -> String {
         let system = systems.first { agent.contains($0.mark) }?.name
         let app = apps.first { agent.contains($0.mark) }?.name
         let label = [app, system].compactMap { $0 }.joined(separator: " · ")
