@@ -159,6 +159,8 @@ struct BlurRevealModifier: ViewModifier {
                     RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous)
                         .blur(radius: shouldBlur ? 5 : 0)
                 )
+                // La bulle fusionne ses enfants : sans ceci, un lien ou un bouton du texte voilé y laissait son nom.
+                .accessibilityHidden(shouldBlur)
         } else {
             content
         }

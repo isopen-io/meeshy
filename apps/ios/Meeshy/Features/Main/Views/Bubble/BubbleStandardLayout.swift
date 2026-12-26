@@ -333,17 +333,9 @@ struct BubbleStandardLayout: View {
     /// not a reply. The combined bubble element flattens the visual quote card's
     /// own sub-views, so this is the only way the reply reaches VoiceOver.
     var replyAccessibilityLabel: String? {
-        guard let reply = content.reply?.reference else { return nil }
-        let author: String = reply.isMe
-            ? String(localized: "a11y.bubble.replyTo.you", bundle: .main)
-            : (reply.authorName.isEmpty
-                ? String(localized: "a11y.bubble.replyTo.unknown", bundle: .main)
-                : reply.authorName)
-        let excerpt = reply.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excerpt.isEmpty {
-            return String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), author)
-        }
-        return String(format: String(localized: "a11y.bubble.replyTo.excerpt", bundle: .main), author, excerpt)
+        MessageAccessibilityLabelComposer.replyAccessibilityLabel(
+            content.reply?.reference, isVeiled: MessageAccessibilityLabelComposer.isVeiled(content)
+        )
     }
 
     private var accessibilityActionRows: some View {
@@ -380,9 +372,10 @@ struct BubbleStandardLayout: View {
     /// (cf. BubbleContentBuilder), donc la mention n'apparaît qu'une fois.
     static func nonMediaAccessibilityParts(
         hasSharedPlace: Bool,
-        nonMedia: [MessageAttachment]
+        nonMedia: [MessageAttachment],
+        isVeiled: Bool = false
     ) -> [String] {
-        MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: hasSharedPlace, nonMedia: nonMedia)
+        MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: hasSharedPlace, nonMedia: nonMedia, isVeiled: isVeiled)
     }
 
     // MARK: - Body
