@@ -52,6 +52,8 @@ import me.meeshy.ui.component.motion.rememberMotionCallGate
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.app.chat.appearance.rememberConversationAppearance
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesController
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesScreenEffect
 import me.meeshy.ui.component.bubble.BubbleSkin
 import me.meeshy.ui.component.bubble.LocalBubbleSkin
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
@@ -147,6 +149,8 @@ fun ChatScreen(
     val unreadAtOpening by viewModel.unreadAtOpening.collectAsStateWithLifecycle()
     val peerWithoutDevice = remember(viewModel) { viewModel.controllers.find<EndToEndPeerWithoutDeviceController>() }
     val peerSecurityKey = remember(viewModel) { viewModel.controllers.find<PeerSecurityKeyController>() }
+    val suggestedReplies = remember(viewModel) { viewModel.controllers.find<SuggestedRepliesController>() }
+    SuggestedRepliesScreenEffect(suggestedReplies)
     EndToEndPeerWithoutDeviceEffect(peerWithoutDevice, onOpenConversation)
     // « Peut-être au volant » (#18754, ACT-02) : un direct dont le pair roule en voiture fait précéder l'appel d'un second geste.
     val drivingGate = rememberMotionCallGate(
@@ -188,6 +192,7 @@ fun ChatScreen(
         unreadAtOpening = unreadAtOpening,
         peerWithoutDevice = peerWithoutDevice,
         peerSecurityKey = peerSecurityKey,
+        suggestedReplies = suggestedReplies,
     )
     val encryptionSwitched = stringResource(R.string.conversation_encryption_switched_enabled)
     EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() }) {
