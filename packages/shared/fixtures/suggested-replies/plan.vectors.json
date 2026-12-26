@@ -1,0 +1,1287 @@
+{
+ "_doc": "La loi du déclenchement (utils/suggested-replies/plan.ts, planSuggestedReplies) : `expected` est le silence et sa raison, ou l'ancre, la langue de réponse, la situation et le nombre de phrases du plancher. ÉCRITS À LA MAIN. Rejoués par vitest, MeeshySDK et :core:model.",
+ "cases": [
+  {
+   "_label": "fonction coupée",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": false,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "disabled"
+   }
+  },
+  {
+   "_label": "conversation en lecture seule",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": true,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "read-only"
+   }
+  },
+  {
+   "_label": "fil vide",
+   "input": {
+    "items": [],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "empty-thread"
+   }
+  },
+  {
+   "_label": "le dernier élément est un événement système",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "system",
+      "speaker": "system",
+      "text": "Alice a rejoint"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-is-system"
+   }
+  },
+  {
+   "_label": "le dernier message est le mien",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Tu viens ?",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Oui",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-is-mine"
+   }
+  },
+  {
+   "_label": "le dernier reçu est supprimé",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "deleted": true
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unavailable"
+   }
+  },
+  {
+   "_label": "le dernier reçu a expiré",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "nature": "timed-flame",
+      "expiresAt": 1799999999999
+     }
+    ],
+    "witness": {
+     "displayed": [
+      "m3"
+     ]
+    },
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unavailable"
+   }
+  },
+  {
+   "_label": "expiré ET chiffré : l'expiration se lit d'abord",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "endToEnd": true,
+      "expiresAt": 1800000000000
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unavailable"
+   }
+  },
+  {
+   "_label": "chiffré de bout en bout, illisible ici",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "endToEnd": true
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unreadable-e2ee"
+   }
+  },
+  {
+   "_label": "chiffré de bout en bout, déchiffré sur cet appareil",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "endToEnd": true
+     }
+    ],
+    "witness": {
+     "decrypted": [
+      "m3"
+     ]
+    },
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "thanks",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "vue unique pas encore ouverte",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Tu viens ce soir ?",
+      "language": "fr",
+      "nature": "view-once"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unopened-protected"
+   }
+  },
+  {
+   "_label": "vue unique ouverte pendant cette visite",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Tu viens ce soir ?",
+      "language": "fr",
+      "nature": "view-once"
+     }
+    ],
+    "witness": {
+     "opened": [
+      "m3"
+     ]
+    },
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "invitation",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "flouté pas encore révélé",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "blurred": true
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unopened-protected"
+   }
+  },
+  {
+   "_label": "flouté révélé pendant cette visite",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "blurred": true
+     }
+    ],
+    "witness": {
+     "revealed": [
+      "m3"
+     ]
+    },
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "thanks",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "flamme à durée affichée, pas encore expirée",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Bonne nuit !",
+      "language": "fr",
+      "nature": "timed-flame",
+      "expiresAt": 1800000030000
+     }
+    ],
+    "witness": {
+     "displayed": [
+      "m3"
+     ]
+    },
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "farewell",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "flamme après lecture pas encore affichée",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr",
+      "nature": "after-read-flame"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unopened-protected"
+   }
+  },
+  {
+   "_label": "vue unique non ouverte au texte sensible : la protection parle avant le sujet",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Mon père est décédé",
+      "language": "fr",
+      "nature": "view-once"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "last-unopened-protected"
+   }
+  },
+  {
+   "_label": "le dernier message n'est pas à l'écran",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": false,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "anchor-not-displayed"
+   }
+  },
+  {
+   "_label": "le composer n'est pas vide",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": false,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "composer-not-empty"
+   }
+  },
+  {
+   "_label": "langue du lecteur inconnue",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": null,
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "no-language"
+   }
+  },
+  {
+   "_label": "sujet sensible : un deuil",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Mon grand-père est décédé cette nuit",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "sensitive-topic"
+   }
+  },
+  {
+   "_label": "sujet sensible lu dans toutes les langues, quelle que soit l'étiquette",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "my dad is in the hospital",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "sensitive-topic"
+   }
+  },
+  {
+   "_label": "groupe trop grand",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Qui vient ce soir ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": true,
+    "activeMembers": 12
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "group-too-large"
+   }
+  },
+  {
+   "_label": "groupe : un constat qui ne s'adresse pas au lecteur",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Je suis arrivé",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": true,
+    "activeMembers": 4
+   },
+   "expected": {
+    "kind": "silent",
+    "reason": "group-not-addressed"
+   }
+  },
+  {
+   "_label": "groupe : le message me mentionne",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut !",
+      "language": "fr",
+      "addressesMe": true
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": true,
+    "activeMembers": 4
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "greeting",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "groupe : une question posée au groupe",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Qui vient ce soir ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": true,
+    "activeMembers": 4
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "open-question",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "le lecteur écrit en pt-BR, le message est en anglais",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Thanks!",
+      "language": "en"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "pt-BR",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "pt",
+    "situation": "thanks",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "lecteur en chinois : aucune phrase du plancher, le contexte reste pour un modèle",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "你好",
+      "language": "zh"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "zh",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "zh",
+    "situation": null,
+    "floorCount": 0
+   }
+  },
+  {
+   "_label": "texte sans langue : on le lit dans la langue du lecteur",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Merci !",
+      "language": null
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "thanks",
+    "floorCount": 3
+   }
+  },
+  {
+   "_label": "message qu'aucune règle ne reconnaît",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Il pleut",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": null,
+    "floorCount": 0
+   }
+  },
+  {
+   "_label": "appel manqué",
+   "input": {
+    "items": [
+     {
+      "id": "m1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "other",
+      "speaker": "u1",
+      "kind": "missed-call"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000,
+    "readerLanguage": "fr",
+    "enabled": true,
+    "composerEmpty": true,
+    "anchorDisplayed": true,
+    "readOnly": false,
+    "isGroup": false
+   },
+   "expected": {
+    "kind": "suggest",
+    "anchorId": "m3",
+    "replyLanguage": "fr",
+    "situation": "missed-call",
+    "floorCount": 3
+   }
+  }
+ ]
+}
