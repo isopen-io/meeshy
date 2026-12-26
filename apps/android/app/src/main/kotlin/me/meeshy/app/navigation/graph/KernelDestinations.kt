@@ -14,6 +14,7 @@ import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.closeSheet
 import me.meeshy.app.navigation.navigateSingleTop
 import me.meeshy.app.navigation.pushFrom
+import me.meeshy.app.navigation.rememberKeptMessageOpener
 import me.meeshy.app.navigation.sheetComposable
 import me.meeshy.core.kernel.kept.KernelKeptLink
 
@@ -25,12 +26,17 @@ import me.meeshy.core.kernel.kept.KernelKeptLink
 class KernelDestinations @Inject constructor() : NavGraphContributor {
     override fun contribute(builder: NavGraphBuilder, navController: NavHostController) {
         builder.sheetComposable(ROUTE, navController, secure = true) { entry, dismiss ->
+            val openConversation = rememberKeptMessageOpener(navController)
             KernelScreen(
                 onClose = dismiss,
                 onCreatePassword = { navController.pushFrom(entry, Routes.CHANGE_PASSWORD) },
                 onOpenLink = { target ->
                     navController.closeSheet(entry)
                     navController.navigateSingleTop(linkRoute(target))
+                },
+                onOpenConversation = { origin ->
+                    navController.closeSheet(entry)
+                    openConversation(origin)
                 },
             )
         }

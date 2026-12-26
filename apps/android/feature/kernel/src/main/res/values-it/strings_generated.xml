@@ -118,6 +118,8 @@
     <string name="kernel_kept_already">Già nel tuo Kernel</string>
     <string name="kernel_kept_author_guest">Ospite</string>
     <string name="kernel_kept_author_unknown">Autore sconosciuto</string>
+    <string name="kernel_kept_conversationGone">Questa conversazione non esiste più. La tua copia resta nel Kernel.</string>
+    <string name="kernel_kept_conversationUnreachable">Impossibile aprire la conversazione. Controlla la connessione.</string>
     <string name="kernel_kept_delete_question">Eliminare definitivamente questo messaggio dal Kernel? Non si potrà recuperare.</string>
     <string name="kernel_kept_done">Messaggio conservato nel Kernel</string>
     <string name="kernel_kept_editedOn">Modificato il %1$s</string>
@@ -144,8 +146,11 @@
     <string name="kernel_kept_kind_video">Video</string>
     <string name="kernel_kept_list_failed">I tuoi messaggi conservati non si caricano</string>
     <string name="kernel_kept_maybeKept">Questo messaggio potrebbe essere già conservato. Riprova: non verrà conservato due volte.</string>
+    <string name="kernel_kept_messageGone">Questo messaggio non è più nella conversazione. La tua copia resta nel Kernel.</string>
     <string name="kernel_kept_newer">Aggiorna Meeshy per leggerlo</string>
     <string name="kernel_kept_notKept">Messaggio non conservato. Riprova dalla conversazione.</string>
+    <string name="kernel_kept_openConversation">Vedi nella conversazione</string>
+    <string name="kernel_kept_open_conversation_only">Apri la conversazione</string>
     <string name="kernel_kept_open_failed">Questo messaggio non si carica</string>
     <string name="kernel_kept_opensWithKernelCode">Conservati in un messaggio, foto e file si aprono con il codice del Kernel.</string>
     <string name="kernel_kept_poll_closed">Sondaggio terminato</string>

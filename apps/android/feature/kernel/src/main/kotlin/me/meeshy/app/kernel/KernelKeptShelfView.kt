@@ -34,6 +34,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.kept.KernelChatsAnswer
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.vault.KernelKeptContents
@@ -68,6 +70,10 @@ internal class KernelKeptActions(
     val bytes: suspend (KernelKeptContents, KernelKeptPiece, (Double) -> Unit) -> KernelKeptBytes = { _, _, _ -> KernelKeptBytes.Failed },
     /** Les langues du lecteur, dans l'ordre. */
     val languages: () -> List<String> = { emptyList() },
+    /** La conversation d'un message gardé et ce message existent-ils encore ? */
+    val chats: suspend (KernelKeptOrigin) -> KernelChatsAnswer = { KernelChatsAnswer.UNREACHABLE },
+    /** Le Kernel se referme, puis la conversation s'ouvre sur ce message. */
+    val openConversation: (KernelKeptOrigin) -> Unit = {},
 )
 
 /**

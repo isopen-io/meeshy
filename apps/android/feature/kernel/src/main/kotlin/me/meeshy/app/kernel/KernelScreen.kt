@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.kept.KernelKeptLink
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelFeed
@@ -70,6 +71,7 @@ fun KernelScreen(
     onClose: () -> Unit,
     onCreatePassword: () -> Unit,
     onOpenLink: (KernelKeptLink.Target) -> Unit = {},
+    onOpenConversation: (KernelKeptOrigin) -> Unit = {},
     viewModel: KernelViewModel = hiltViewModel(),
 ) {
     KernelSecureWindow()
@@ -84,8 +86,11 @@ fun KernelScreen(
     }
     val openLink: (KernelKeptLink.Target) -> Unit = {
         closed = true
-        viewModel.leave()
-        onOpenLink(it)
+        viewModel.leaveTo { onOpenLink(it) }
+    }
+    val openConversation: (KernelKeptOrigin) -> Unit = {
+        closed = true
+        viewModel.leaveTo { onOpenConversation(it) }
     }
     MeeshyBackground {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -94,7 +99,7 @@ fun KernelScreen(
                 when (val current = host) {
                     KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
                     KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword, openLink = openLink)
+                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword, openLink = openLink, openConversation = openConversation)
                 }
             }
         }
@@ -109,6 +114,7 @@ internal fun KernelVaultContent(
     createPassword: () -> Unit,
     pick: KernelPick? = null,
     openLink: (KernelKeptLink.Target) -> Unit = {},
+    openConversation: (KernelKeptOrigin) -> Unit = {},
 ) {
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
@@ -158,6 +164,8 @@ internal fun KernelVaultContent(
                     open = viewModel::openKept,
                     bytes = viewModel::keptBytes,
                     languages = viewModel::readerLanguages,
+                    chats = viewModel::chats,
+                    openConversation = openConversation,
                 ),
                 openLink = openLink,
             )

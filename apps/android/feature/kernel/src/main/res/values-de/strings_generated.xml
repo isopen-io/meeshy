@@ -118,6 +118,8 @@
     <string name="kernel_kept_already">Schon in deinem Kernel</string>
     <string name="kernel_kept_author_guest">Gast</string>
     <string name="kernel_kept_author_unknown">Unbekannter Autor</string>
+    <string name="kernel_kept_conversationGone">Diese Unterhaltung gibt es nicht mehr. Deine Kopie bleibt im Kernel.</string>
+    <string name="kernel_kept_conversationUnreachable">Die Unterhaltung konnte nicht geöffnet werden. Prüfe deine Verbindung.</string>
     <string name="kernel_kept_delete_question">Diese Nachricht endgültig aus dem Kernel löschen? Sie lässt sich nicht wiederherstellen.</string>
     <string name="kernel_kept_done">Nachricht im Kernel aufbewahrt</string>
     <string name="kernel_kept_editedOn">Bearbeitet am %1$s</string>
@@ -144,8 +146,11 @@
     <string name="kernel_kept_kind_video">Video</string>
     <string name="kernel_kept_list_failed">Deine aufbewahrten Nachrichten lassen sich nicht laden</string>
     <string name="kernel_kept_maybeKept">Diese Nachricht ist vielleicht schon aufbewahrt. Versuche es erneut: Sie wird nicht doppelt aufbewahrt.</string>
+    <string name="kernel_kept_messageGone">Diese Nachricht ist nicht mehr in der Unterhaltung. Deine Kopie bleibt im Kernel.</string>
     <string name="kernel_kept_newer">Aktualisiere Meeshy, um sie zu lesen</string>
     <string name="kernel_kept_notKept">Nachricht nicht aufbewahrt. Versuche es aus der Unterhaltung erneut.</string>
+    <string name="kernel_kept_openConversation">In der Unterhaltung anzeigen</string>
+    <string name="kernel_kept_open_conversation_only">Unterhaltung öffnen</string>
     <string name="kernel_kept_open_failed">Diese Nachricht lässt sich nicht laden</string>
     <string name="kernel_kept_opensWithKernelCode">In einer Nachricht aufbewahrt, öffnen sich Fotos und Dateien mit dem Kernel-Code.</string>
     <string name="kernel_kept_poll_closed">Umfrage beendet</string>

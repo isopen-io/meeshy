@@ -118,6 +118,8 @@
     <string name="kernel_kept_already">موجود بالفعل في Kernel</string>
     <string name="kernel_kept_author_guest">ضيف</string>
     <string name="kernel_kept_author_unknown">مؤلف غير معروف</string>
+    <string name="kernel_kept_conversationGone">لم تعد هذه المحادثة موجودة. نسختك باقية في Kernel.</string>
+    <string name="kernel_kept_conversationUnreachable">تعذّر فتح المحادثة. تحقّق من اتصالك.</string>
     <string name="kernel_kept_delete_question">هل تريد حذف هذه الرسالة نهائيًا من Kernel؟ لا يمكن استرجاعها.</string>
     <string name="kernel_kept_done">حُفظت الرسالة في Kernel</string>
     <string name="kernel_kept_editedOn">عُدّلت في %1$s</string>
@@ -144,8 +146,11 @@
     <string name="kernel_kept_kind_video">فيديو</string>
     <string name="kernel_kept_list_failed">تعذّر تحميل رسائلك المحفوظة</string>
     <string name="kernel_kept_maybeKept">ربما حُفظت هذه الرسالة بالفعل. أعد المحاولة: لن تُحفظ مرتين.</string>
+    <string name="kernel_kept_messageGone">لم تعد هذه الرسالة في المحادثة. نسختك باقية في Kernel.</string>
     <string name="kernel_kept_newer">حدّث Meeshy لقراءتها</string>
     <string name="kernel_kept_notKept">لم تُحفظ الرسالة. أعد المحاولة من المحادثة.</string>
+    <string name="kernel_kept_openConversation">عرض في المحادثة</string>
+    <string name="kernel_kept_open_conversation_only">فتح المحادثة</string>
     <string name="kernel_kept_open_failed">تعذّر تحميل هذه الرسالة</string>
     <string name="kernel_kept_opensWithKernelCode">الصور والملفات المحفوظة في رسالة تُفتح برمز Kernel.</string>
     <string name="kernel_kept_poll_closed">انتهى الاستطلاع</string>

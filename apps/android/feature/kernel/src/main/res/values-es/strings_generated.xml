@@ -118,6 +118,8 @@
     <string name="kernel_kept_already">Ya está en tu Kernel</string>
     <string name="kernel_kept_author_guest">Invitado</string>
     <string name="kernel_kept_author_unknown">Autor desconocido</string>
+    <string name="kernel_kept_conversationGone">Esta conversación ya no existe. Tu copia sigue en el Kernel.</string>
+    <string name="kernel_kept_conversationUnreachable">No se pudo abrir la conversación. Revisa tu conexión.</string>
     <string name="kernel_kept_delete_question">¿Eliminar definitivamente este mensaje del Kernel? No se podrá recuperar.</string>
     <string name="kernel_kept_done">Mensaje guardado en el Kernel</string>
     <string name="kernel_kept_editedOn">Editado el %1$s</string>
@@ -144,8 +146,11 @@
     <string name="kernel_kept_kind_video">Vídeo</string>
     <string name="kernel_kept_list_failed">Tus mensajes guardados no se cargan</string>
     <string name="kernel_kept_maybeKept">Puede que este mensaje ya esté guardado. Inténtalo de nuevo: no se guardará dos veces.</string>
+    <string name="kernel_kept_messageGone">Este mensaje ya no está en la conversación. Tu copia sigue en el Kernel.</string>
     <string name="kernel_kept_newer">Actualiza Meeshy para leerlo</string>
     <string name="kernel_kept_notKept">Mensaje no guardado. Vuelve a intentarlo desde la conversación.</string>
+    <string name="kernel_kept_openConversation">Ver en la conversación</string>
+    <string name="kernel_kept_open_conversation_only">Abrir la conversación</string>
     <string name="kernel_kept_open_failed">Este mensaje no se carga</string>
     <string name="kernel_kept_opensWithKernelCode">Guardados en un mensaje, fotos y archivos se abren con el código del Kernel.</string>
     <string name="kernel_kept_poll_closed">Encuesta terminada</string>
