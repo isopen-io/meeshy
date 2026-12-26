@@ -65,10 +65,10 @@ const plus = (a: Space, b: Space): Space => ({ items: a.items + b.items, bytes: 
 const line = (bytes: number): Space => ({ items: 1, bytes });
 const holds = (limit: Space, used: Space): boolean => used.items <= limit.items && used.bytes <= limit.bytes;
 
-/** Un compte de lignes par palier, plutôt qu'une somme : elle dépasserait un entier de 32 bits. */
+/** Un seul groupe : ranger les lignes par palier coûterait quatre fois plus à la base (#26563). */
 async function usedSpace(prisma: KernelPrisma, ...where: Prisma.KernelItemWhereInput[]): Promise<Space> {
-  const buckets = await prisma.kernelItem.groupBy({ by: ['cipherSize'], where: { AND: where }, _count: { _all: true } });
-  return buckets.map(({ cipherSize, _count }) => ({ items: _count._all, bytes: cipherSize * _count._all })).reduce(plus, { items: 0, bytes: 0 });
+  const { _count, _sum } = await prisma.kernelItem.aggregate({ where: { AND: where }, _count: { _all: true }, _sum: { cipherSize: true } });
+  return { items: _count._all, bytes: _sum.cipherSize ?? 0 };
 }
 
 /** Une ligne remplacée cède sa place : elle ne compte pas contre celle qui la prend. */

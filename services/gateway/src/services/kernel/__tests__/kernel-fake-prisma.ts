@@ -1,7 +1,7 @@
 /**
  * Un Prisma en mémoire, juste assez pour `KernelVaultService` : égalité,
  * `null`, `isSet`, `lt`/`lte`/`gt`, `in`, `startsWith`, `NOT`, `AND`/`OR`, `increment`,
- * `count`, `groupBy` par une colonne, un tableau par égalité entière.
+ * `count`, `groupBy` par une colonne, `aggregate` (nombre et sommes), un tableau par égalité entière.
  *
  * Fidèle à Prisma sur MongoDB (#22267) : un champ optionnel que `create` ne
  * nomme pas n'est PAS écrit (il est absent, pas `null`), et `{ champ: null }`
@@ -123,6 +123,11 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       const groups = new Map<string, number>();
       rows.filter((x) => matches(x, where)).forEach((r) => groups.set(r[by[0]], (groups.get(r[by[0]]) ?? 0) + 1));
       return [...groups.entries()].map(([k, n]) => ({ [by[0]]: k, _count: { _all: n } }));
+    },
+    async aggregate({ where, _sum }: any) {
+      const hit = rows.filter((x) => matches(x, where));
+      const sum = (column: string) => (hit.length ? hit.reduce((total, row) => total + row[column], 0) : null);
+      return { _count: { _all: hit.length }, _sum: Object.fromEntries(Object.keys(_sum).map((column) => [column, sum(column)])) };
     },
   };
   return api;

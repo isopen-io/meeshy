@@ -257,6 +257,16 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(bytes).toBe(KERNEL_VAULT_QUOTA.bytes);
   });
 
+  it('le quota se tient au palier près : la dernière place de 64 Kio se prend, et une seule fois', async () => {
+    const w = await world();
+    await settled(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { cipherSize: GIB });
+    const halves = Array.from({ length: 14 }, (_, n) => GIB / 2 ** (n + 1));
+    await Promise.all(halves.map((cipherSize, n) => settled(w, 1, { first: (n + 1).toString(16), clientItemId: `m${n}`, cipherSize })));
+    expect(accepted([await w.withCode('POST', '/kernel/items', itemBody('dernier'))])).toHaveLength(1);
+    expect((await w.items()).reduce((total, { cipherSize }) => total + cipherSize, 0)).toBe(KERNEL_VAULT_QUOTA.bytes);
+    expect(await w.withCode('POST', '/kernel/items', itemBody('de-trop'))).toMatchObject({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+  });
+
   it('120 créations à la fois, sans relâche, n’empêchent jamais le propriétaire d’ouvrir', async () => {
     const w = await world({ opaque: RIGHT_CODE });
     let bursting = true;
