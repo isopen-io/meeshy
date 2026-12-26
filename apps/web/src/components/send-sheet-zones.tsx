@@ -210,7 +210,7 @@ export function ActionsZone({
             );
           })}
           {actions.map((action) => (
-            <button key={action.id} type="button" disabled={disabled || action.busy === true} aria-busy={action.busy === true ? true : undefined} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary}>
+            <button key={action.id} type="button" disabled={disabled || action.busy === true} aria-busy={action.busy === true ? true : undefined} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary} style={{ paddingInline: 16 }}>
               <GlyphSvg glyph={ACTION_GLYPH[action.glyph]} size={GLYPH_SIZE.md} />
               {action.label}
             </button>
