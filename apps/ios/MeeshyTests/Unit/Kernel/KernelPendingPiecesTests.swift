@@ -130,6 +130,7 @@ final class KernelPendingPiecesTests: XCTestCase {
 
 /// #23134 — un écran par hôte, monté pour de vrai : l'appui long d'une pièce en attente offre « Ajouter au Kernel », et la
 /// feuille s'ouvre sur CETTE pièce. Le compte et le Kernel sont joués ; aucun appel ne quitte l'appareil.
+/// Une conversation n'est montée que par sa zone : son état, sa tuile et l'autorité de son menu, pas l'écran entier.
 @MainActor
 final class KernelPendingPieceScreensTests: XCTestCase {
 
@@ -211,9 +212,18 @@ final class KernelPendingPieceScreensTests: XCTestCase {
             incoming: incoming, isChoosing: true, reply: model, onStop: {}, onReply: { _ in }, loadImage: { _ in nil }))
     }
 
-    func test_conversation_keepsThePieceHeld() async throws {
+    func test_conversationTray_keepsThePieceHeld() async throws {
         let asked = try pdf("contrat.pdf"), other = try pdf("devis.pdf")
-        try await assertTheSheetOpens(on: asked, besides: other, from: ConversationTray(state: tray([other, asked]), isRegistered: true))
+        try await assertTheSheetOpens(on: asked, besides: other, from: ConversationTray(state: tray([other, asked]), viewer: viewer()))
+    }
+
+    /// Entré par un lien d'invité, même celui qui a un compte n'y garde rien. La feuille d'un invité ne montre aucune pièce : ce
+    /// qu'il y choisit arrive ici, et `test_theGuestSheet_neverOffersTheKernel` tient la feuille.
+    func test_conversationTray_ofAGuest_offersNothing() async throws {
+        let screen = try await mounted(ConversationTray(state: tray([try pdf("contrat.pdf")]), viewer: viewer(asGuest: true)))
+        XCTAssertTrue(screen.says("contrat.pdf"), "la pièce est à l'écran")
+        XCTAssertFalse(screen.offers(action: keep))
+        screen.dismount()
     }
 
     // MARK: - La publication audio
@@ -233,21 +243,6 @@ final class KernelPendingPieceScreensTests: XCTestCase {
         XCTAssertTrue(screen.says("0:12"), "le son est à l'écran")
         XCTAssertFalse(screen.offers(action: keep))
         screen.dismount()
-    }
-
-    // MARK: - Un invité
-
-    func test_guest_isOfferedNothing_inTheConversationNorInItsSheet() async throws {
-        let conversation = try await mounted(ConversationTray(state: tray([try pdf("contrat.pdf")]), isRegistered: false))
-        XCTAssertTrue(conversation.says("contrat.pdf"), "la pièce est à l'écran")
-        XCTAssertFalse(conversation.offers(action: keep))
-        conversation.dismount()
-
-        let sheet = try await mounted(GuestAttachmentSheet(conversationTitle: "Voyage", allowance: GuestAttachmentAllowance(kinds: [.pdf, .image]),
-                                                           onAccepted: { _ in }))
-        XCTAssertTrue(sheet.says(GuestAttachmentCopy.title("Voyage")), "la feuille est à l'écran")
-        XCTAssertFalse(sheet.offers(action: keep))
-        sheet.dismount()
     }
 
     // MARK: - Fabriques
@@ -274,6 +269,14 @@ final class KernelPendingPieceScreensTests: XCTestCase {
             state.appendFilePiece(ImportedFileCopy(tempURL: url, fileName: url.lastPathComponent, mimeType: "application/pdf", fileSize: 12))
         }
         return state
+    }
+
+    /// Le lecteur tel que le menu de la conversation le lit : un compte, entré en membre ou en invité.
+    private func viewer(asGuest: Bool = false) -> ConversationViewerAuthority {
+        let guest = AnonymousSessionContext(sessionToken: "jeton", participantId: "invite-1", permissions: ParticipantPermissions(),
+                                            linkId: "lien", conversationId: "c1")
+        return ConversationMenuAuthority.make(conversation: nil, currentUser: MeeshyUser(id: "compte-a", username: "moi"),
+                                              guest: asGuest ? guest : nil).viewer
     }
 
     private func soundCard(borrowing sound: APISound?) throws -> AudioPostStatusCard {
@@ -352,10 +355,11 @@ final class KernelPendingPieceScreensTests: XCTestCase {
         }
     }
 
-    /// La zone d'une conversation : son état, sa tuile et la porte de sa feuille.
+    /// La zone d'une conversation : son état, sa tuile et la porte de sa feuille, composés comme l'écran. Le Kernel y est dit
+    /// servi, sans lire ce que ce build embarque.
     private struct ConversationTray: View {
         let state: ConversationComposerState
-        let isRegistered: Bool
+        let viewer: ConversationViewerAuthority
         @State private var files: [KernelLocalFile]?
         @State private var player = AudioPlaybackManager()
 
@@ -365,7 +369,7 @@ final class KernelPendingPieceScreensTests: XCTestCase {
                     ConversationPendingAttachmentTile(
                         attachment: attachment, thumbnail: nil, fileURL: state.pendingMediaFiles[attachment.id], player: player,
                         onTap: {}, onRemove: {},
-                        onKeepInKernel: state.kernelFile(of: attachment, viewerIsRegistered: isRegistered, kernelAvailable: true)
+                        onKeepInKernel: state.kernelFile(of: attachment, viewerIsRegistered: viewer.isRegistered, kernelAvailable: true)
                             .map { file in { files = [file] } },
                         onToggleAudio: {})
                 }
