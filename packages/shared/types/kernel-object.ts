@@ -92,7 +92,8 @@ export type KernelObjectReading = {
 export type KernelObjectInput = {
   readonly folder: KernelFolder;
   /**
-   * Le manifeste déchiffré, décodé STRICTEMENT (`new TextDecoder('utf-8', { fatal: true })`). Un octet UTF-8 invalide : aucun objet.
+   * Le manifeste déchiffré, décodé STRICTEMENT : `new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })`. Un octet UTF-8 invalide ou une
+   * marque d'ordre des octets (BOM) en tête : aucun objet. Android refuse le BOM, et sans `ignoreBOM` le décodeur le retire en silence.
    * Remplacé par « \ufffd », il donnerait un objet à une ligne que l'iPhone n'ouvre pas.
    */
   readonly json: string;
