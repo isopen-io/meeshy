@@ -29,7 +29,7 @@ import {
 
 import { refuserAccesConversation, verdictAccesConversation, type MessagesDeRefusDAcces } from '../conversations/utils/access-control';
 import { sendSuccess, sendInternalError, sendNotFound, sendUnauthorized, sendForbidden, sendBadRequest, sendConflict, sendPaginatedSuccess } from '../../utils/response';
-import { validatePagination } from '../../utils/pagination';
+import { buildPaginationMeta, validatePagination } from '../../utils/pagination';
 import { SecuritySanitizer } from '../../utils/sanitize';
 import { permissionsService } from '../../services/admin/permissions.service';
 import { resolveLinkSharer } from './link-sharer';
@@ -71,6 +71,19 @@ const isUniqueViolation = (error: unknown): boolean =>
 const REFUS_DE_RATTACHEMENT: MessagesDeRefusDAcces = {
   sansSession: 'Authentication required to attach a tracking link to this conversation'
 };
+
+/** Un client qui ne demande pas de page reçoit les mille liens les plus récents d'une conversation, et `hasMore` (#26461). */
+const CONVERSATION_LINKS_PAGE = 1_000;
+
+const linksPaginationSchema = {
+  type: 'object',
+  properties: {
+    limit: { type: 'number', description: 'Items per page' },
+    offset: { type: 'number', description: 'Number of items skipped' },
+    total: { type: 'number', description: 'Total number of links' },
+    hasMore: { type: 'boolean', description: 'Whether more links exist' }
+  }
+} as const;
 
 /**
  * Routes de création et gestion des liens de tracking
@@ -584,15 +597,7 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
                 }
               }
             },
-            pagination: {
-              type: 'object',
-              properties: {
-                limit: { type: 'number', description: 'Items per page' },
-                offset: { type: 'number', description: 'Number of items skipped' },
-                total: { type: 'number', description: 'Total number of links' },
-                hasMore: { type: 'boolean', description: 'Whether more links exist' }
-              }
-            }
+            pagination: linksPaginationSchema
           }
         },
         403: {
@@ -647,7 +652,7 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
    * 7. Récupérer tous les liens de tracking d'une conversation
    * GET /api/tracking-links/conversation/:conversationId
    */
-  fastify.get('/tracking-links/conversation/:conversationId', {
+  fastify.get<{ Querystring: { limit?: string; offset?: string } }>('/tracking-links/conversation/:conversationId', {
     onRequest: [authRequired],
     schema: {
       description: 'Get all tracking links associated with a specific conversation. Only active conversation members can access these links. Returns all tracking links created within the conversation context.',
@@ -661,6 +666,13 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
             type: 'string',
             description: 'Unique conversation identifier'
           }
+        }
+      },
+      querystring: {
+        type: 'object',
+        properties: {
+          limit: { type: 'number', minimum: 1, maximum: CONVERSATION_LINKS_PAGE, default: CONVERSATION_LINKS_PAGE, description: 'Maximum number of links to return' },
+          offset: { type: 'number', minimum: 0, default: 0, description: 'Number of links to skip, for the next page' }
         }
       },
       response: {
@@ -677,7 +689,8 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
                   items: trackingLinkSchema
                 }
               }
-            }
+            },
+            pagination: linksPaginationSchema
           }
         },
         403: {
@@ -712,11 +725,11 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
         return sendForbidden(reply, 'Vous n\'êtes pas membre de cette conversation');
       }
 
-      const links = await trackingLinkService.getConversationTrackingLinks(conversationId);
+      const asked = request.query as { readonly limit?: string; readonly offset?: string };
+      const page = validatePagination(asked.offset, asked.limit, { defaultLimit: CONVERSATION_LINKS_PAGE, maxLimit: CONVERSATION_LINKS_PAGE });
+      const { links, total } = await trackingLinkService.getConversationTrackingLinks(conversationId, page);
 
-      return sendSuccess(reply, {
-        trackingLinks: links
-      });
+      return sendPaginatedSuccess(reply, { trackingLinks: links }, buildPaginationMeta(total, page.offset, page.limit, links.length));
 
     } catch (error) {
       logError(fastify.log, 'Get conversation tracking links error:', error);

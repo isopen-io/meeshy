@@ -1122,6 +1122,9 @@ model ConversationShareLink {
 
   creator               User                   @relation("ShareLinkCreator", fields: [createdBy], references: [id])
   conversation          Conversation           @relation(fields: [conversationId], references: [id])
+
+  @@index([conversationId, isActive]) // Les liens d'une conversation : fermeture, suppression (#26461)
+  @@index([createdBy, createdAt]) // « Mes liens » (#26461)
 }
 
 /// Unified participant in a conversation (registered user, anonymous, or bot)
@@ -2954,6 +2957,8 @@ model AffiliateToken {
   creator          User                @relation("AffiliateTokenCreator", fields: [createdBy], references: [id])
   affiliations     AffiliateRelation[]
   emailInvitations EmailInvitation[]
+
+  @@index([createdBy]) // Les jetons de parrainage d'une personne (#26461)
 }
 
 /// Relation d'affiliation entre utilisateurs
@@ -2971,6 +2976,7 @@ model AffiliateRelation {
   referredUser   User           @relation("ReferredUser", fields: [referredUserId], references: [id])
 
   @@index([affiliateUserId, createdAt]) // Filleuls d'une personne (#26461)
+  @@index([affiliateTokenId, referredUserId]) // Un parrainage, et les filleuls d'un jeton (#26461)
 }
 
 /// Relation d'invitation par e-mail persistée (#3691) — QUI a invité QUI, par
@@ -3264,6 +3270,13 @@ model AdminBroadcast {
   inAppCompletedAt   DateTime?
   inAppSentCount     Int      @default(0)
   inAppFailedCount   Int      @default(0)
+  /// Où en est l'envoi, pour qu'une passerelle qui redémarre le reprenne (#26478) ;
+  /// absents d'une diffusion partie avant, qui se clôt sans reprendre.
+  emailRunId         String?  // l'envoi qui a le droit d'écrire ; une reprise le remplace
+  emailAttemptId     String?  @db.ObjectId // dernier destinataire à qui l'on a commencé d'écrire
+  emailCursorId      String?  @db.ObjectId // dernier destinataire dont l'e-mail est parti ou refusé
+  inAppRunId         String?
+  inAppCursorId      String?  @db.ObjectId // dernier destinataire de la dernière page finie
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 

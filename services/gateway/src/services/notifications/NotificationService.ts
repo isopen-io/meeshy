@@ -772,6 +772,8 @@ export class NotificationService {
    * Crée une notification avec la structure V2
    */
   async createNotification(params: {
+    /** Choisi par l'appelant, il rend la création unique : la base refuse la seconde. */
+    id?: string;
     userId: string;
     type: NotificationType;
     priority: NotificationPriority;
@@ -922,6 +924,7 @@ export class NotificationService {
 
       const notification = await this.prisma.notification.create({
         data: {
+          ...(params.id === undefined ? {} : { id: params.id }),
           userId: params.userId,
           type: params.type,
           priority: params.priority,
@@ -929,10 +932,8 @@ export class NotificationService {
           subtitle: persistedSubtitle,
           content: sanitizedContent,
 
-          // Relation optionnelle avec Message
           messageId: params.context.messageId || null,
 
-          // Groupes V2 (cast en any car Prisma doit être régénéré)
           actor: (sanitizedActor || null) as any,
           context: servedContext as any,
           metadata: sanitizedMetadata as any,
@@ -943,7 +944,6 @@ export class NotificationService {
           expiresAt: params.expiresAt || null,
           createdAt: new Date(),
 
-          // Delivery (cast en any car Prisma Json type)
           delivery: {
             emailSent: false,
             pushSent: false,
@@ -2448,6 +2448,7 @@ export class NotificationService {
   // ==============================================
 
   async createSystemNotification(params: {
+    id?: string;
     recipientUserId: string;
     content: string;
     /** Titre explicite (sujet d'une annonce admin) — persisté, le builder n'en produit pas pour `system`. */
@@ -2459,6 +2460,7 @@ export class NotificationService {
     expiresAt?: Date;
   }): Promise<Notification | null> {
     return this.createNotification({
+      id: params.id,
       userId: params.recipientUserId,
       type: 'system',
       priority: params.priority || 'normal',
@@ -2466,9 +2468,7 @@ export class NotificationService {
       title: params.title,
       lang: params.lang,
       expiresAt: params.expiresAt,
-
       context: {},
-
       metadata: {
         action: 'view_details',
         systemType: params.systemType,

@@ -5,7 +5,7 @@
  *
  * @jest-environment node
  */
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { describeWithMongod, realPrisma, returnedBy, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AttachmentReactionService } from '../../AttachmentReactionService';
 import { CommentReactionService } from '../../CommentReactionService';
@@ -95,6 +95,20 @@ describeWithMongod('ce que les lectures de réactions servent, sur un MongoDB r�
     expect({ ...served, userIds: [...served.userIds].sort() }).toEqual({
       emoji: '❤️', count: 3, userIds: [reactor(1), reactor(2), READER], hasCurrentUser: false,
     });
+  });
+
+  it('la charge diffusée d’un commentaire : la base rend la liste des réacteurs en un document, quel que soit leur nombre', async () => {
+    const service = new CommentReactionService(prisma);
+    const [popular, crowd] = ['e'.repeat(24), Array.from({ length: 300 }, (_, n) => reactor(100 + n))];
+    await prisma.commentReaction.createMany({ data: crowd.map((userId) => ({ commentId: popular, userId, emoji: '❤️' })) });
+    await prisma.commentReaction.create({ data: { commentId: popular, userId: READER, emoji: '👍' } });
+
+    let served: Awaited<ReturnType<typeof service.getEmojiAggregation>> | undefined;
+    const returned = await returnedBy(prisma, async () => { served = await service.getEmojiAggregation(popular, '❤️', crowd[7]); });
+
+    expect({ ...served, userIds: [...(served?.userIds ?? [])].sort() }).toEqual({ emoji: '❤️', count: 300, userIds: crowd, hasCurrentUser: true });
+    expect(returned.CommentReaction).toBe(1);
+    await expect(service.getEmojiAggregation(popular, '🎉', READER)).resolves.toEqual({ emoji: '🎉', count: 0, userIds: [], hasCurrentUser: false });
   });
 
   it('un message : les réacteurs de chaque emoji et l’heure de chaque réaction', async () => {

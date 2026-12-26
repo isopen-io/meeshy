@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { EngagementService } from './engagement/EngagementService.js';
@@ -24,6 +24,18 @@ export const AFFILIATE_CONVERSION_WINDOW_HOURS = 24;
 const isFreshAccount = (createdAt: unknown, now: Date): boolean =>
   createdAt instanceof Date &&
   now.getTime() - createdAt.getTime() <= AFFILIATE_CONVERSION_WINDOW_HOURS * 60 * 60 * 1000;
+
+/**
+ * L'`_id` d'un parrainage : une empreinte du lien et du filleul. L'inscription convertit le lien et le client le
+ * redemande aussitôt : lus ensemble, les deux appels écrivaient deux parrainages. La base refuse désormais le second.
+ */
+export const affiliateReferralId = (affiliateTokenId: string, referredUserId: string): string =>
+  createHash('sha256').update(`affiliate-relation:${affiliateTokenId}:${referredUserId}`).digest('hex').slice(0, 24);
+
+const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { readonly code?: unknown }).code === 'P2002';
+
+type ReferralRow = { readonly id: string; readonly status: string };
 
 export class AffiliateTrackingService {
   /**
@@ -157,7 +169,9 @@ export class AffiliateTrackingService {
         });
 
         if (reserved.count === 0) {
-          return { success: false, error: 'Limite d\'utilisation atteinte' };
+          // La dernière place a pu partir au même filleul, par l'autre appel.
+          const already = await this.referralOf(prisma, affiliateToken.id, userId);
+          return already ? { success: true, data: already } : { success: false, error: 'Limite d\'utilisation atteinte' };
         }
       } else {
         // Token illimité : increment atomique inconditionnel (jamais `currentUses + 1`
@@ -171,15 +185,8 @@ export class AffiliateTrackingService {
       }
 
       // Créer la relation d'affiliation (la place est déjà réservée atomiquement).
-      const affiliateRelation = await prisma.affiliateRelation.create({
-        data: {
-          affiliateTokenId: affiliateToken.id,
-          affiliateUserId: affiliateToken.createdBy,
-          referredUserId: userId,
-          status: 'completed',
-          completedAt: new Date()
-        }
-      });
+      const { row: affiliateRelation, created } = await this.recordReferral(prisma, affiliateToken, userId);
+      if (!created) return { success: true, data: affiliateRelation };
 
       // #19446 — le parrain voit son compte de filleuls bouger ; l'écho ne retient rien.
       try {
@@ -290,6 +297,43 @@ export class AffiliateTrackingService {
     } catch (error) {
       logger.error('Erreur conversion affiliation', error as Error);
       return { success: false, error: 'Erreur lors de la conversion' };
+    }
+  }
+
+  /** Le parrainage déjà écrit sous l'empreinte de la paire, `null` sinon. */
+  private static async referralOf(prisma: Pick<PrismaClient, 'affiliateRelation'>, affiliateTokenId: string, referredUserId: string): Promise<ReferralRow | null> {
+    return prisma.affiliateRelation.findUnique({
+      where: { id: affiliateReferralId(affiliateTokenId, referredUserId) },
+      select: { id: true, status: true },
+    });
+  }
+
+  /** Écrit le parrainage. Déjà écrit par un appel simultané : la place réservée se rend, et c'est sa ligne qui répond. */
+  private static async recordReferral(
+    prisma: Pick<PrismaClient, 'affiliateRelation' | 'affiliateToken'>,
+    affiliateToken: { readonly id: string; readonly createdBy: string },
+    referredUserId: string,
+  ): Promise<{ readonly row: ReferralRow; readonly created: boolean }> {
+    try {
+      const row = await prisma.affiliateRelation.create({
+        data: {
+          id: affiliateReferralId(affiliateToken.id, referredUserId),
+          affiliateTokenId: affiliateToken.id,
+          affiliateUserId: affiliateToken.createdBy,
+          referredUserId,
+          status: 'completed',
+          completedAt: new Date()
+        }
+      });
+      return { row, created: true };
+    } catch (error) {
+      const already = isUniqueViolation(error) ? await this.referralOf(prisma, affiliateToken.id, referredUserId) : null;
+      if (!already) throw error;
+      await prisma.affiliateToken.updateMany({
+        where: { id: affiliateToken.id, currentUses: { gt: 0 } },
+        data: { currentUses: { decrement: 1 } },
+      });
+      return { row: already, created: false };
     }
   }
 

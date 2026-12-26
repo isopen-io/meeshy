@@ -44,6 +44,7 @@ import { broadcastRoutes } from '../../../routes/admin/broadcasts';
 import { BroadcastSenderJob } from '../../../jobs/broadcast-sender';
 import type { BroadcastTargeting } from '../../../jobs/broadcast-recipients';
 import { matchesWhere, type MongoDoc, type WhereShape } from '../../../services/posts/__tests__/helpers/mongoWhereMatcher';
+import { withRawBroadcastWrites } from '../../helpers/broadcast-raw-writes';
 
 /** `BroadcastIdParamSchema` exige un ObjectId. */
 const BROADCAST_ID = '6777000000000000000067b1';
@@ -146,7 +147,7 @@ async function adressesEcrites(prisma: ReturnType<typeof makePrisma>, targeting:
       return { success: true };
     }),
   };
-  await new BroadcastSenderJob(prisma as never, emailService as never).execute(BROADCAST_ID);
+  await new BroadcastSenderJob(withRawBroadcastWrites(prisma) as never, emailService as never).execute(BROADCAST_ID);
   return sent.sort();
 }
 
