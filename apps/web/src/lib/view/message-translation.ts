@@ -1,9 +1,14 @@
-import { createContext } from 'react';
+import { createContext, useCallback } from 'react';
+import { useStore } from 'zustand/react';
 
 import type { TranslatableContentKind, TranslationAction } from '@meeshy/shared/utils/translation-display';
 import { contentTranslationAction, type TranslationOfferInput, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
+import { translationEntriesForContent, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import type { Message } from '@/lib/api/types';
+import { sameItems } from '@/lib/grouping';
+import { translationChoiceStore, useStandingLanguageOf, type ReadContent } from '@/lib/translation/choices';
+import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
 
 import { kindOf, translatedLanguagesOf } from './message';
 
@@ -40,3 +45,42 @@ export const messageTranslationAction = ({
     ...input,
     content: { kind: message.content.trim() === '' ? 'voice' : 'message', originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message) },
   });
+
+export const readMessage = (message: Message): ReadContent => ({ id: message.id, originalLanguage: message.originalLanguage, languages: translatedLanguagesOf(message), editedAt: message.editedAt });
+
+/** La langue choisie sur un message du fil, tant qu'elle vaut encore : son texte, ses pièces, sa copie et son plein écran la lisent ici. */
+export function useDisplayLanguageOf(messageOf: (id: string) => Message | undefined): (id: string) => string | undefined {
+  const standing = useStandingLanguageOf();
+  return useCallback(
+    (id) => {
+      const message = translationChoiceStore.getState().byContent.has(id) ? messageOf(id) : undefined;
+      return message === undefined ? undefined : standing(readMessage(message));
+    },
+    [messageOf, standing],
+  );
+}
+
+/** Ce qui déplace une marque : l'état des demandes, jamais leur mesure ni leur ordre, qui bougent à chaque instant. */
+const requestedStates = ({ entries }: TranslationRequests): string =>
+  Object.entries(entries)
+    .map(([key, { request, isUnsent }]) => key + request.state + request.failure + isUnsent)
+    .sort()
+    .join();
+
+export const useRequestedStates = (): string => useStore(translationRequestStore.store, requestedStates);
+
+type MessageState = { readonly chosen: string | undefined; readonly requests: readonly TranslationEntry[] };
+
+/** Ce que chaque message propose, demandes comprises : la même action tant que ni son choix ni ses demandes ne changent, pour que sa suite garde sa marque (#26433). */
+export function rememberedActions(actionOf: (message: Message, state: MessageState) => TranslationAction): (message: Message) => TranslationAction {
+  const known = new WeakMap<Message, MessageState & { readonly action: TranslationAction }>();
+  return (message) => {
+    const chosen = translationChoiceStore.getState().byContent.get(message.id);
+    const requests = translationEntriesForContent(translationRequestStore.store.getState().entries, message);
+    const last = known.get(message);
+    if (last !== undefined && last.chosen === chosen && sameItems(last.requests, requests)) return last.action;
+    const action = actionOf(message, { chosen, requests });
+    known.set(message, { chosen, requests, action });
+    return action;
+  };
+}

@@ -4,7 +4,7 @@ import type { CanvasDocument } from '@/lib/canvas/document';
 import { chosenLanguages, hasOtherLanguages, type TranslatableContent } from '@/lib/feed/content-translation';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { translatableStory } from '@/lib/stories/translatable-story';
-import { useStandingLanguage } from '@/lib/translation/standing-choice';
+import { useStandingLanguage } from '@/lib/translation/choices';
 
 export type StoryTranslation = {
   readonly content: TranslatableContent | undefined;

@@ -19,8 +19,7 @@ import { chooseContentLanguage, clearTranslationChoices, translationChoiceStore 
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { closeTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { displayPrism } from '@/lib/view/display-prism';
-import { MessageTranslationContext } from '@/lib/view/message-translation';
-import { useDisplayLanguageOf } from '@/lib/view/use-display-language-of';
+import { MessageTranslationContext, useDisplayLanguageOf } from '@/lib/view/message-translation';
 import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';

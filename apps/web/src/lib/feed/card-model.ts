@@ -10,7 +10,7 @@ import { compatibilityRendition } from '@/lib/media/video-rendition';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import type { FeedAuthor, FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { shortRelativeTime } from '@/lib/relative-time';
-import type { StandingLanguageOf } from '@/lib/translation/standing-choice';
+import type { StandingLanguageOf } from '@/lib/translation/choices';
 import { initialsOf } from '@/lib/view/conversation';
 
 import { resolveMediaAlt, resolveMediaCaption } from '@/lib/api/prism';
@@ -328,7 +328,7 @@ const COMMENTS_PREVIEW_MAX = 3;
 
 type ReadingParams = {
   readonly preferredLanguages: readonly string[];
-  /** La version choisie contenu par contenu, tant qu'elle vaut encore (`lib/translation/standing-choice.ts`). */
+  /** La version choisie contenu par contenu, tant qu'elle vaut encore (`lib/translation/choices.ts`). */
   readonly chosen?: StandingLanguageOf | undefined;
 };
 

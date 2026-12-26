@@ -6,7 +6,7 @@ import { electServedAudio, type Served, type ServedTrack } from '@/lib/api/prism
 import type { PostComment } from '@/lib/api/publication-comments';
 import { chosenLanguages } from '@/lib/feed/content-translation';
 import { resolveFeedText } from '@/lib/feed/text';
-import type { ReadContent } from '@/lib/translation/standing-choice';
+import type { ReadContent } from '@/lib/translation/choices';
 
 /**
  * **LE PRISME D'UN COMMENTAIRE, TEXTE ET VOCAL** (#16541) — la jumelle, pour

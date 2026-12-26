@@ -62,7 +62,7 @@ import { copyPlainText } from './copy-text';
 import { isMineOf } from './message';
 import { mapsUrlOf, stickerOf } from './message-body';
 import { editOffered } from './message-edit';
-import { useDisplayLanguageOf } from './use-display-language-of';
+import { useDisplayLanguageOf } from './message-translation';
 import { useDoubleTap, type DoubleTap } from './use-double-tap';
 import { SELECTION_CAP, copyTextOf, orderedIds, selectionReducer, type SelectionState } from './selection';
 import { useMessageDelete } from './use-message-delete';

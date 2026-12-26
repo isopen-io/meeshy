@@ -13,11 +13,11 @@ import { transcriptionOffered } from '@/lib/view/audio-on-demand';
 import { attachmentSendRequest, mediaPageOffers, type MediaViewerCapabilities } from '@/lib/view/viewer-page-offers';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 import { isMineOf } from '@/lib/view/message';
-import { useStandingLanguageOf } from '@/lib/translation/standing-choice';
+import { useStandingLanguageOf } from '@/lib/translation/choices';
 import { mediaOffersWithin, messageActionsOf } from '@/lib/view/message-action-scope';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { threadMediaEntriesOf } from '@/lib/view/thread-media-list';
-import { readMessage } from '@/lib/view/use-display-language-of';
+import { readMessage } from '@/lib/view/message-translation';
 import { useMediaHubIndex } from '@/lib/view/use-media-hub-index';
 
 import { carrierOfMessage } from './media-hub-viewer-host';

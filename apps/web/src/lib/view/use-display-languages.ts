@@ -5,7 +5,7 @@ import type { TranslationOfferSettings } from '@meeshy/shared/utils/translation-
 
 import { APP_PREFERENCES_QUERY_KEY, TRANSLATION_RULES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
-import { useStandingLanguageOf } from '@/lib/translation/standing-choice';
+import { useStandingLanguageOf } from '@/lib/translation/choices';
 import { currentInterfaceLanguage, subscribeInterfaceLanguage } from '@/lib/interface-language';
 
 import { displayPrism } from './display-prism';
