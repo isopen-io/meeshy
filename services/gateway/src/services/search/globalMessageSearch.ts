@@ -7,7 +7,7 @@ import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/ty
 import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
-import { buildLastMessagePreviewTranslations } from '../../routes/conversations/utils/last-message-preview';
+import { buildLastMessagePreviewTranslations } from '../conversations/last-message-preview';
 import { applyHistoryFloor, HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../historyFloor';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHidingByConversation, NO_PERSONAL_HIDING } from '../personalHistoryFilter';
 import { withoutCaptureNotices } from '../messaging/captureNoticeVisibility';

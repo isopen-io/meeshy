@@ -5,7 +5,7 @@ import type { LastMessagePreviewAttachment } from '@meeshy/shared/types/socketio
 import {
   buildLastMessagePreviewTranslations,
   truncateMessagePreview,
-} from '../../routes/conversations/utils/last-message-preview';
+} from '../../services/conversations/last-message-preview';
 import { isPreviewWithheld } from '../../services/conversations/last-message-nature';
 import {
   previewAltOf,
