@@ -131,7 +131,9 @@ struct KernelContentView: View {
             Image(uiImage: image).resizable().scaledToFit()
         } else if mime == "application/pdf" {
             KernelPDFView(data: data)
-        } else if mime.hasPrefix("video/") || mime.hasPrefix("audio/") {
+        } else if mime.hasPrefix("audio/") {
+            KernelSoundPlayer(data: data, manifest: manifest)
+        } else if mime.hasPrefix("video/") {
             KernelMemoryPlayer(data: data, mimeType: mime)
         } else if mime.hasPrefix("text/"), let text = String(data: data, encoding: .utf8) {
             ScrollView { Text(text).font(.body.monospaced()).padding() }

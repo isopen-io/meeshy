@@ -126,7 +126,9 @@ final class MeeshyPanelScrollPullView: UIView, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        pull != nil && bounds.contains(touch.location(in: self))
+        guard bounds.contains(touch.location(in: self)) else { return false }
+        MeeshyPanelRowSwipe.goesFirst(in: pageScrolls(under: touch.view))
+        return pull != nil
     }
 
     /// Avec une liste seulement : le geste d'une tuile ou d'un bouton s'arrête quand le panneau part.
