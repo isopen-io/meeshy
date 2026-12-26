@@ -64,9 +64,9 @@ describe('le jeton rendu à la demande la plus récente reste le sien', () => {
   const inProgress = { status: 409, code: 'KERNEL_DEPOSIT_IN_PROGRESS' };
   type Started = { id: string; depositToken: string };
   /** Joue `meanwhile` juste avant la prochaine écriture de la base, une seule fois. */
-  const beforeNextWrite = (w: World, table: { [name: string]: any }, method: string, meanwhile: () => Promise<unknown>) => {
+  const beforeNextWrite = <M extends string>(table: Record<M, (...args: never[]) => Promise<unknown>>, method: M, meanwhile: () => Promise<unknown>) => {
     const write = table[method];
-    table[method] = async (...args: unknown[]) => {
+    table[method] = async (...args: never[]) => {
       table[method] = write;
       await meanwhile();
       return write(...args);
@@ -75,10 +75,10 @@ describe('le jeton rendu à la demande la plus récente reste le sien', () => {
 
   it.each<[string, (w: World, meanwhile: () => Promise<unknown>) => Promise<unknown>]>([
     ['pendant que la première attend sa place', async (w, meanwhile) => whileItWaits(w, meanwhile)],
-    ['pendant que la première écrit sa ligne', async (w, meanwhile) => beforeNextWrite(w, w.prisma.kernelItem, 'create', meanwhile)],
+    ['pendant que la première écrit sa ligne', async (w, meanwhile) => beforeNextWrite(w.prisma.kernelItem, 'create', meanwhile)],
     ['pendant que la première renouvelle un jeton vivant', async (w, meanwhile) => {
       await w.start('un');
-      beforeNextWrite(w, w.prisma, '$transaction', meanwhile);
+      beforeNextWrite(w.prisma, '$transaction', meanwhile);
     }],
   ])('%s : la première s’arrête là, l’autre écrit et valide', async (_when, arrange) => {
     const w = await kernelWorld();
@@ -112,7 +112,7 @@ describe('le jeton rendu à la demande la plus récente reste le sien', () => {
         };
         second = other.start('un');
         await taken;
-        beforeNextWrite(w, kernelItem, 'updateMany', async () => {
+        beforeNextWrite(kernelItem, 'updateMany', async () => {
           kernelItem.findFirst = async (args: unknown) => {
             kernelItem.findFirst = findFirst;
             fail();
