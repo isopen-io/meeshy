@@ -3537,13 +3537,13 @@
           {
             "id": "a",
             "senderId": "mia",
-            "createdAt": "2026-08-17T09:00:00.000Z",
+            "createdAt": "2026-08-17T23:59:00.000Z",
             "replyToMessageId": null
           },
           {
             "id": "b",
             "senderId": "mia",
-            "createdAt": "2026-08-18T05:00:00.000Z",
+            "createdAt": "2026-08-18T00:01:00.000Z",
             "replyToMessageId": null
           }
         ],
@@ -3607,7 +3607,7 @@
             "laneId": "mia",
             "laneIndex": 0,
             "rank": 0,
-            "createdAtMs": 1786957200000,
+            "createdAtMs": 1787011140000,
             "isViewer": false,
             "replyToMessageId": null,
             "isFirstInGroup": true,
@@ -3618,7 +3618,7 @@
             "laneId": "mia",
             "laneIndex": 0,
             "rank": 1,
-            "createdAtMs": 1787029200000,
+            "createdAtMs": 1787011260000,
             "isViewer": false,
             "replyToMessageId": null,
             "isFirstInGroup": false,
@@ -3632,6 +3632,214 @@
         "layout": "serialized",
         "serializationReason": "belowMinimum",
         "silenceWindowMs": 86400000,
+        "maxLanes": 7,
+        "minVoices": 3
+      }
+    },
+    {
+      "_label": "deux-minutes-de-silence-gardent-la-suite-en-riviere",
+      "input": {
+        "messages": [
+          {
+            "id": "a",
+            "senderId": "mia",
+            "createdAt": "2026-08-17T09:00:00.000Z",
+            "replyToMessageId": null
+          },
+          {
+            "id": "b",
+            "senderId": "mia",
+            "createdAt": "2026-08-17T09:02:00.000Z",
+            "replyToMessageId": null
+          }
+        ],
+        "participants": [
+          {
+            "id": "me",
+            "displayName": "Moi"
+          },
+          {
+            "id": "mia",
+            "displayName": "Mia"
+          },
+          {
+            "id": "sarah",
+            "displayName": "Sarah"
+          },
+          {
+            "id": "tom",
+            "displayName": "Tom"
+          },
+          {
+            "id": "lena",
+            "displayName": "Lena"
+          }
+        ],
+        "viewerId": "me"
+      },
+      "expected": {
+        "lanes": [
+          {
+            "laneId": "mia",
+            "laneIndex": 0,
+            "isViewer": false,
+            "colorSeed": "Mia",
+            "spans": [
+              {
+                "startRank": 0,
+                "endRank": 1,
+                "isOpen": true,
+                "nodes": [
+                  {
+                    "rank": 0,
+                    "kind": "bubble",
+                    "messageId": "a"
+                  },
+                  {
+                    "rank": 1,
+                    "kind": "bubble",
+                    "messageId": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "bubbles": [
+          {
+            "messageId": "a",
+            "laneId": "mia",
+            "laneIndex": 0,
+            "rank": 0,
+            "createdAtMs": 1786957200000,
+            "isViewer": false,
+            "replyToMessageId": null,
+            "isFirstInGroup": true,
+            "isSystem": false
+          },
+          {
+            "messageId": "b",
+            "laneId": "mia",
+            "laneIndex": 0,
+            "rank": 1,
+            "createdAtMs": 1786957320000,
+            "isViewer": false,
+            "replyToMessageId": null,
+            "isFirstInGroup": false,
+            "isSystem": false
+          }
+        ],
+        "connectors": [],
+        "rankCount": 2,
+        "laneCount": 1,
+        "voiceCount": 1,
+        "layout": "serialized",
+        "serializationReason": "belowMinimum",
+        "silenceWindowMs": 1800000,
+        "maxLanes": 7,
+        "minVoices": 3
+      }
+    },
+    {
+      "_label": "trois-minutes-de-silence-rompent-la-suite-en-riviere",
+      "input": {
+        "messages": [
+          {
+            "id": "a",
+            "senderId": "mia",
+            "createdAt": "2026-08-17T09:00:00.000Z",
+            "replyToMessageId": null
+          },
+          {
+            "id": "b",
+            "senderId": "mia",
+            "createdAt": "2026-08-17T09:03:00.000Z",
+            "replyToMessageId": null
+          }
+        ],
+        "participants": [
+          {
+            "id": "me",
+            "displayName": "Moi"
+          },
+          {
+            "id": "mia",
+            "displayName": "Mia"
+          },
+          {
+            "id": "sarah",
+            "displayName": "Sarah"
+          },
+          {
+            "id": "tom",
+            "displayName": "Tom"
+          },
+          {
+            "id": "lena",
+            "displayName": "Lena"
+          }
+        ],
+        "viewerId": "me"
+      },
+      "expected": {
+        "lanes": [
+          {
+            "laneId": "mia",
+            "laneIndex": 0,
+            "isViewer": false,
+            "colorSeed": "Mia",
+            "spans": [
+              {
+                "startRank": 0,
+                "endRank": 1,
+                "isOpen": true,
+                "nodes": [
+                  {
+                    "rank": 0,
+                    "kind": "bubble",
+                    "messageId": "a"
+                  },
+                  {
+                    "rank": 1,
+                    "kind": "bubble",
+                    "messageId": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "bubbles": [
+          {
+            "messageId": "a",
+            "laneId": "mia",
+            "laneIndex": 0,
+            "rank": 0,
+            "createdAtMs": 1786957200000,
+            "isViewer": false,
+            "replyToMessageId": null,
+            "isFirstInGroup": true,
+            "isSystem": false
+          },
+          {
+            "messageId": "b",
+            "laneId": "mia",
+            "laneIndex": 0,
+            "rank": 1,
+            "createdAtMs": 1786957380000,
+            "isViewer": false,
+            "replyToMessageId": null,
+            "isFirstInGroup": true,
+            "isSystem": false
+          }
+        ],
+        "connectors": [],
+        "rankCount": 2,
+        "laneCount": 1,
+        "voiceCount": 1,
+        "layout": "serialized",
+        "serializationReason": "belowMinimum",
+        "silenceWindowMs": 1800000,
         "maxLanes": 7,
         "minVoices": 3
       }

@@ -1,0 +1,90 @@
+{
+  "$format": "{ _label, input: { dayOffsetMinutes?: number, turns: [{ senderId: string, isSystem?: boolean, atMs: number }] }, expected: { heads: boolean[], tails: boolean[] } } — `turns` du plus ancien au plus récent, `atMs` en millisecondes depuis l’époque Unix, `dayOffsetMinutes` le décalage UTC du calendrier du lecteur (0 si absent, heures pleines). `heads[i]` : le message i ouvre une suite ; `tails[i]` : il la ferme. Loi : `utils/message-grouping.ts` (#25144) — même auteur identifié, même jour du lecteur, aucun des deux n’est un avis système, et moins de 180 000 ms depuis le message PRÉCÉDENT. Écrits à la main : aucun `expected` n’est calculé par la loi.",
+  "vectors": [
+    {
+      "_label": "deux-messages-du-meme-auteur-a-trente-secondes-forment-une-suite",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843630000 }] },
+      "expected": { "heads": [true, false], "tails": [false, true] }
+    },
+    {
+      "_label": "a-179999-ms-la-suite-tient",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843779999 }] },
+      "expected": { "heads": [true, false], "tails": [false, true] }
+    },
+    {
+      "_label": "a-exactement-180000-ms-le-silence-rompt",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843780000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "a-180001-ms-le-silence-rompt",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843780001 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "un-silence-au-milieu-ouvre-un-nouveau-groupe",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843660000 }, { "senderId": "a", "atMs": 1797843720000 }, { "senderId": "a", "atMs": 1797844000000 }, { "senderId": "a", "atMs": 1797844030000 }] },
+      "expected": { "heads": [true, false, false, true, false], "tails": [false, false, true, false, true] }
+    },
+    {
+      "_label": "la-fenetre-se-mesure-de-voisin-a-voisin-pas-depuis-la-tete",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843750000 }, { "senderId": "a", "atMs": 1797843900000 }, { "senderId": "a", "atMs": 1797844050000 }] },
+      "expected": { "heads": [true, false, false, false], "tails": [false, false, false, true] }
+    },
+    {
+      "_label": "six-heures-le-meme-jour-ne-sont-plus-une-suite",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797865200000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "un-autre-auteur-rompt-dans-la-fenetre",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "b", "atMs": 1797843610000 }, { "senderId": "a", "atMs": 1797843620000 }] },
+      "expected": { "heads": [true, true, true], "tails": [true, true, true] }
+    },
+    {
+      "_label": "une-rafale-puis-une-reponse-puis-un-silence",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843620000 }, { "senderId": "a", "atMs": 1797843645000 }, { "senderId": "b", "atMs": 1797843660000 }, { "senderId": "b", "atMs": 1797843700000 }, { "senderId": "a", "atMs": 1797843710000 }, { "senderId": "a", "atMs": 1797844000000 }] },
+      "expected": { "heads": [true, false, false, true, false, true, true], "tails": [false, false, true, false, true, true, true] }
+    },
+    {
+      "_label": "un-avis-systeme-ne-continue-ni-ne-prolonge-une-suite",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "isSystem": true, "atMs": 1797843610000 }, { "senderId": "a", "atMs": 1797843620000 }] },
+      "expected": { "heads": [true, true, true], "tails": [true, true, true] }
+    },
+    {
+      "_label": "un-expediteur-sans-identifiant-ne-groupe-jamais",
+      "input": { "turns": [{ "senderId": "", "atMs": 1797843600000 }, { "senderId": "", "atMs": 1797843610000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "une-horloge-en-avance-de-cinq-secondes-ne-rompt-pas",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843595000 }] },
+      "expected": { "heads": [true, false], "tails": [false, true] }
+    },
+    {
+      "_label": "minuit-rompt-meme-a-soixante-secondes",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797897570000 }, { "senderId": "a", "atMs": 1797897630000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "minuit-du-lecteur-decale-de-deux-heures-rompt-a-soixante-secondes",
+      "input": { "dayOffsetMinutes": 120, "turns": [{ "senderId": "a", "atMs": 1797890370000 }, { "senderId": "a", "atMs": 1797890430000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "le-meme-instant-utc-est-le-meme-jour-chez-un-lecteur-decale",
+      "input": { "dayOffsetMinutes": 120, "turns": [{ "senderId": "a", "atMs": 1797897570000 }, { "senderId": "a", "atMs": 1797897630000 }] },
+      "expected": { "heads": [true, false], "tails": [false, true] }
+    },
+    {
+      "_label": "lecteur-a-l-ouest-minuit-local-rompt",
+      "input": { "dayOffsetMinutes": -300, "turns": [{ "senderId": "a", "atMs": 1797915570000 }, { "senderId": "a", "atMs": 1797915630000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "un-seul-message-ouvre-et-ferme-sa-suite",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }] },
+      "expected": { "heads": [true], "tails": [true] }
+    }
+  ]
+}

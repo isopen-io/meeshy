@@ -47,6 +47,8 @@
  * @see docs/design/2026-08-15-conversation-modes-verdict.html (le procès gagné)
  */
 
+import { continuesGroup } from './message-grouping.js';
+
 /** Un message tel que la Rivière a besoin de le connaître — rien de plus. */
 export type RiverMessageInput = {
   readonly id: string;
@@ -92,7 +94,8 @@ export type ResolveRiverLanesInput = {
    * Décalage UTC du calendrier du LECTEUR, en minutes (défaut `0` = UTC) —
    * il ne sert qu'à trancher `isFirstInGroup` sur un changement de jour, à
    * l'identique d'iOS (`Calendar.current.isDate(_:inSameDayAs:)`,
-   * `MessageListViewController`). Une bascule d'heure d'été peut décaler d'une
+   * `MessageListViewController`) — la loi de la suite est celle de
+   * `message-grouping.ts`. Une bascule d'heure d'été peut décaler d'une
    * heure la frontière d'un jour ancien : c'est le prix d'une loi PURE, qui ne
    * peut pas embarquer une base de fuseaux — et l'enjeu est un en-tête
    * d'identité en plus ou en moins, jamais un contenu.
@@ -546,37 +549,22 @@ const assignColumns = (
   return { indexByLaneId: new Map(packing.indexByLaneId), overflowed: packing.overflowed };
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
- * Jour calendaire du LECTEUR pour un instant donné — miroir arithmétique de
- * `Calendar.current.isDate(_:inSameDayAs:)` (cf. `dayBoundaryOffsetMinutes`).
- */
-const dayIndex = (timeMs: number, offsetMinutes: number): number =>
-  Math.floor((timeMs + offsetMinutes * 60 * 1000) / DAY_MS);
-
-/**
- * Deux rangs voisins appartiennent-ils à la même suite ?
- *
- * Un message SYSTÈME n'est pas une prise de parole : il n'entre dans aucune
- * suite, ni comme prédécesseur ni comme successeur. Décider sur le seul
- * `senderId` faisait suivre la première vraie bulle d'un nouveau venu dans le
- * groupe de sa propre annonce d'arrivée — qui porte l'arrivant pour auteur
- * (`packages/shared/utils/join-notice.ts`) — et la rangée perdait avatar, nom
- * et heure d'un coup.
- *
- * Miroirs de cette règle : `apps/web/utils/message-grouping.ts` et
- * `MessageDayGrouping.isGroupHead` (iOS) — toute évolution touche les trois.
+ * Deux rangs voisins appartiennent-ils à la même suite ? La loi est UNE, et elle
+ * vit dans `message-grouping.ts` (#25144) : même auteur identifié, même jour du
+ * lecteur, aucun avis système, et moins de trois minutes depuis le message
+ * PRÉCÉDENT. La Rivière la lit telle quelle — jamais une seconde règle de suite.
  */
 const continues = (
   earlier: PlacedMessage,
   later: PlacedMessage,
   offsetMinutes: number,
-): boolean => {
-  if (earlier.isSystem || later.isSystem) return false;
-  if (earlier.senderId !== later.senderId) return false;
-  return dayIndex(earlier.timeMs, offsetMinutes) === dayIndex(later.timeMs, offsetMinutes);
-};
+): boolean =>
+  continuesGroup(
+    { senderId: earlier.senderId, isSystem: earlier.isSystem, atMs: earlier.timeMs },
+    { senderId: later.senderId, isSystem: later.isSystem, atMs: later.timeMs },
+    offsetMinutes,
+  );
 
 /**
  * Tête de groupe, règle d'iOS mot pour mot : le rang PRÉCÉDENT change

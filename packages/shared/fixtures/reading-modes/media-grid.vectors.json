@@ -1,0 +1,95 @@
+{
+  "$format": "{ _label, input: { width, spacing?, ratios: [largeur/hauteur | null] }, expected: null | { height, cells: [{ x, y, width, height }] } } — la grille de médias d'une bulle de 2 à 4 pièces (`utils/media-grid.ts`, #25144) : chaque pièce garde le RAPPORT de son média (largeur/hauteur), borné à [0,6 ; 1,8], 4/3 quand il est inconnu. Deux pièces : une rangée justifiée, hauteur d'au moins 0,5 × largeur. Trois : un héros à gauche (60 % de la largeur utile), deux cases empilées à droite, hauteur d'au moins 0,55 × largeur. Quatre ou plus : deux rangées justifiées, chacune dans [0,3 ; 0,5] × largeur ; au-delà de quatre, seules les quatre premières comptent. Une seule pièce, aucune, ou une largeur nulle : `null` (le solo a ses propres lois). `x`, `y` depuis le coin haut-gauche de la grille. Écrits par un oracle Python indépendant de la loi TS, jamais générés en l'exécutant (arrondis à 6 décimales).",
+  "vectors": [
+    {
+      "_label": "deux-paysages-4-3-se-posent-cote-a-cote-a-la-hauteur-plancher",
+      "input": {"width": 300, "ratios": [1.333333, 1.333333]},
+      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}]}
+    },
+    {
+      "_label": "deux-portraits-3-4-montent-a-la-hauteur-de-leur-rapport",
+      "input": {"width": 300, "ratios": [0.75, 0.75]},
+      "expected": {"height": 198.666667, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 198.666667}, {"x": 151.0, "y": 0, "width": 149.0, "height": 198.666667}]}
+    },
+    {
+      "_label": "un-paysage-16-9-et-un-portrait-9-16-se-partagent-la-largeur-au-prorata",
+      "input": {"width": 300, "ratios": [1.777778, 0.5625]},
+      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 222.803738, "height": 150.0}, {"x": 224.803738, "y": 0, "width": 75.196262, "height": 150.0}]}
+    },
+    {
+      "_label": "deux-rapports-inconnus-valent-4-3",
+      "input": {"width": 300, "ratios": [null, null]},
+      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}]}
+    },
+    {
+      "_label": "un-rapport-nul-ou-negatif-vaut-4-3",
+      "input": {"width": 300, "ratios": [0, -1]},
+      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}]}
+    },
+    {
+      "_label": "un-rapport-extreme-est-borne-a-0-6-et-1-8",
+      "input": {"width": 300, "ratios": [0.2, 5]},
+      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 74.5, "height": 150.0}, {"x": 76.5, "y": 0, "width": 223.5, "height": 150.0}]}
+    },
+    {
+      "_label": "trois-un-heros-portrait-fixe-la-hauteur-des-deux-cases-de-droite",
+      "input": {"width": 300, "ratios": [0.75, 1.333333, 1.333333]},
+      "expected": {"height": 238.4, "cells": [{"x": 0, "y": 0, "width": 178.8, "height": 238.4}, {"x": 180.8, "y": 0, "width": 119.2, "height": 118.2}, {"x": 180.8, "y": 120.2, "width": 119.2, "height": 118.2}]}
+    },
+    {
+      "_label": "trois-un-heros-paysage-prend-la-hauteur-plancher",
+      "input": {"width": 300, "ratios": [1.777778, 0.75, 0.75]},
+      "expected": {"height": 165.0, "cells": [{"x": 0, "y": 0, "width": 178.8, "height": 165.0}, {"x": 180.8, "y": 0, "width": 119.2, "height": 81.5}, {"x": 180.8, "y": 83.5, "width": 119.2, "height": 81.5}]}
+    },
+    {
+      "_label": "trois-un-heros-tres-haut-prend-toute-la-largeur-utile",
+      "input": {"width": 300, "ratios": [0.6, 1.333333, 1.333333]},
+      "expected": {"height": 298.0, "cells": [{"x": 0, "y": 0, "width": 178.8, "height": 298.0}, {"x": 180.8, "y": 0, "width": 119.2, "height": 148.0}, {"x": 180.8, "y": 150.0, "width": 119.2, "height": 148.0}]}
+    },
+    {
+      "_label": "quatre-paysages-deux-rangees-a-hauteur-de-leurs-rapports",
+      "input": {"width": 300, "ratios": [1.333333, 1.333333, 1.333333, 1.333333]},
+      "expected": {"height": 225.5, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 0, "y": 113.75, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 113.75, "width": 149.0, "height": 111.75}]}
+    },
+    {
+      "_label": "quatre-portraits-chaque-rangee-est-bornee-a-la-moitie-de-la-largeur",
+      "input": {"width": 300, "ratios": [0.75, 0.75, 0.75, 0.75]},
+      "expected": {"height": 302.0, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 0, "width": 149.0, "height": 150.0}, {"x": 0, "y": 152.0, "width": 149.0, "height": 150.0}, {"x": 151.0, "y": 152.0, "width": 149.0, "height": 150.0}]}
+    },
+    {
+      "_label": "quatre-rangees-de-rapports-differents",
+      "input": {"width": 300, "ratios": [1.777778, 0.75, 1.333333, 0.5625]},
+      "expected": {"height": 269.89011, "cells": [{"x": 0, "y": 0, "width": 209.582418, "height": 117.89011}, {"x": 211.582418, "y": 0, "width": 88.417582, "height": 117.89011}, {"x": 0, "y": 119.89011, "width": 205.517241, "height": 150.0}, {"x": 207.517241, "y": 119.89011, "width": 92.482759, "height": 150.0}]}
+    },
+    {
+      "_label": "cinq-pieces-ne-montrent-que-les-quatre-premieres",
+      "input": {"width": 300, "ratios": [1.333333, 1.333333, 1.333333, 1.333333, 0.75]},
+      "expected": {"height": 225.5, "cells": [{"x": 0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 0, "width": 149.0, "height": 111.75}, {"x": 0, "y": 113.75, "width": 149.0, "height": 111.75}, {"x": 151.0, "y": 113.75, "width": 149.0, "height": 111.75}]}
+    },
+    {
+      "_label": "une-autre-largeur-met-tout-a-l-echelle",
+      "input": {"width": 200, "ratios": [0.75, 1.333333, 1.333333]},
+      "expected": {"height": 158.4, "cells": [{"x": 0, "y": 0, "width": 118.8, "height": 158.4}, {"x": 120.8, "y": 0, "width": 79.2, "height": 78.2}, {"x": 120.8, "y": 80.2, "width": 79.2, "height": 78.2}]}
+    },
+    {
+      "_label": "un-autre-interstice-reduit-d-autant-la-largeur-utile",
+      "input": {"width": 300, "spacing": 4, "ratios": [1.333333, 0.75]},
+      "expected": {"height": 150.0, "cells": [{"x": 0, "y": 0, "width": 189.44, "height": 150.0}, {"x": 193.44, "y": 0, "width": 106.56, "height": 150.0}]}
+    },
+    {
+      "_label": "une-seule-piece-n-est-pas-une-grille",
+      "input": {"width": 300, "ratios": [1.333333]},
+      "expected": null
+    },
+    {
+      "_label": "aucune-piece-n-est-pas-une-grille",
+      "input": {"width": 300, "ratios": []},
+      "expected": null
+    },
+    {
+      "_label": "une-largeur-nulle-n-est-pas-une-grille",
+      "input": {"width": 0, "ratios": [1.333333, 1.333333]},
+      "expected": null
+    }
+  ]
+}
