@@ -1,5 +1,7 @@
+import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel-attempt-policy';
+
 import { encodeBase64Url } from './bytes';
-import { KernelRefused } from './kernel-refusal';
+import { KernelRefused, type KernelRefusal } from './kernel-refusal';
 import type { KernelCategory, KernelStatus } from './kernel-wire';
 
 export type KernelLockInfo = {
@@ -47,6 +49,8 @@ export type KernelUnlockOutcome =
   | { readonly kind: 'wrong'; readonly info: KernelLockInfo }
   | { readonly kind: 'paused'; readonly until: number }
   | { readonly kind: 'destroyed' }
+  /** Rien n'est parti : un échec de plus détruit le coffre, et la personne ne l'a pas encore accepté. */
+  | { readonly kind: 'last-try' }
   | { readonly kind: 'failed'; readonly problem: KernelProblem };
 
 /** Un dossier à code propre pas encore ouvert : on demande son code, on ne verrouille pas tout. */
@@ -93,6 +97,19 @@ export function phaseOf(status: KernelStatus, isOpen: boolean, now: number): Ker
   if (isOpen) return { kind: 'open' };
   if (status.unlockRetryAt !== null && status.unlockRetryAt > now) return { kind: 'paused', until: status.unlockRetryAt, failures, interrupted: true };
   return { kind: 'locked', info: lockInfoOf(status) };
+}
+
+export const HOUR_MS = 3_600_000;
+
+/** L'état du coffre tel que la réponse d'un essai le dit ; `null` : elle n'en dit rien. */
+export function statusAfter(status: KernelStatus, refusal: KernelRefusal, now: number): KernelStatus | null {
+  if (refusal.kind === 'locked') return { ...status, lockedUntil: refusal.until ?? now + HOUR_MS };
+  if (refusal.kind === 'destroyed') return { ...status, state: 'DESTROYED', destroyedAt: null, destroyedByFailures: false };
+  if (refusal.kind !== 'wrong-code') return null;
+  const { consecutiveFailures, lockedUntil, destroyed, attemptsBeforeNextConsequence, nextFailureDestroys } = refusal.failure;
+  if (destroyed) return { ...status, state: 'DESTROYED', consecutiveFailures, destroyedAt: now, destroyedByFailures: true };
+  const { consequence, lockForMs } = kernelAttemptsBeforeNextConsequence(consecutiveFailures);
+  return { ...status, consecutiveFailures, lockedUntil, attemptsBeforeNextConsequence, nextFailureDestroys, nextConsequence: consequence, nextPauseMs: lockForMs };
 }
 
 export function problemOf(error: unknown): KernelProblem {

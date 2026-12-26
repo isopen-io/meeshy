@@ -35,23 +35,28 @@ function useUnlock(vault: KernelVault, category: KernelCategory | null) {
   const sharesPosition = useStore(vault.store, (state) => state.status?.alertPosition === true);
   useEffect(() => vault.prepareAttempt(), [vault, sharesPosition]);
   const [trying, setTrying] = useState(false);
-  const submit = async (code: string): Promise<void> => {
+  const submit = async (code: string, lastTryAccepted: boolean): Promise<KernelUnlockOutcome> => {
     setTrying(true);
-    const outcome = await vault.unlock(code, category);
+    const outcome = await vault.unlock(code, category, { lastTryAccepted });
     setTrying(false);
-    if (outcome.kind === 'opened') return;
+    if (outcome.kind === 'opened' || outcome.kind === 'last-try') return outcome;
     setTried({ outcome, reads: vault.store.getState().statusReads });
     setRefusals((count) => count + 1);
+    return outcome;
   };
   const outcome = tried?.outcome ?? null;
   return { submit, trying, refusals, outcome, info: outcome?.kind === 'wrong' && tried?.reads === reads ? outcome.info : null };
 }
 
-/** Le dernier essai ne part qu'après « Saisir mon code » : « Annuler » rend le pavé, et un code tapé sans cet accord ramène l'avertissement. */
-function useLastTry(isLast: boolean, submit: (code: string) => Promise<void>) {
+/** Le dernier essai ne part qu'après « Saisir mon code » : « Annuler » rend le pavé, et un code tapé sans cet accord ramène l'avertissement, même si le coffre ne l'apprend qu'en relisant son état. */
+function useLastTry(isLast: boolean, submit: (code: string, lastTryAccepted: boolean) => Promise<KernelUnlockOutcome>) {
   const [stage, setStage] = useState<'warning' | 'pad' | 'agreed'>('warning');
   const warning = isLast && stage === 'warning' ? <FinalWarning onContinue={() => setStage('agreed')} onCancel={() => setStage('pad')} /> : null;
-  const send = (code: string): void => (isLast && stage !== 'agreed' ? setStage('warning') : void submit(code));
+  const send = async (code: string): Promise<void> => {
+    if (isLast && stage !== 'agreed') return setStage('warning');
+    const { kind } = await submit(code, isLast);
+    if (kind === 'last-try') setStage('warning');
+  };
   return { warning, send };
 }
 
@@ -83,7 +88,7 @@ export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelV
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
       <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />
       <CodeTitle title={text.say('kernel.unlock.prompt')} detail={notice} alert={outcomeText(text, attempt.outcome, shown)} alertId={alertId} />
-      <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={send} />
+      <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={(code) => void send(code)} />
     </section>
   );
 }
@@ -101,7 +106,7 @@ export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVa
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
       <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />
       <CodeTitle title={title} alert={outcomeText(text, attempt.outcome, attempt.info)} alertId={alertId} />
-      <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={send} />
+      <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={(code) => void send(code)} />
     </section>
   );
 }

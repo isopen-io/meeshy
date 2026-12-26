@@ -13,11 +13,13 @@ import { createKernelKeyRing, type KernelKeys } from './kernel-key-ring';
 import {
   createCategoryGrace,
   createOwnEchoes,
+  HOUR_MS,
   KernelCategoryClosed,
   KernelLeftDuringOperation,
   newOrigin,
   phaseOf,
   problemOf,
+  statusAfter,
   type KernelCreateOutcome,
   type KernelLockInfo,
   type KernelPhase,
@@ -71,7 +73,8 @@ export type KernelVault = {
   mayKeep(category: KernelFolder): boolean;
   refresh(): Promise<void>;
   create(code: string, codeKind: KernelCodeKind): Promise<KernelCreateOutcome>;
-  unlock(code: string, category?: KernelCategory | null): Promise<KernelUnlockOutcome>;
+  /** Relit l'état avant tout envoi. Quand un échec de plus détruit, rien ne part sans `lastTryAccepted`. */
+  unlock(code: string, category?: KernelCategory | null, options?: { readonly lastTryAccepted?: boolean }): Promise<KernelUnlockOutcome>;
   /** Clés et clair effacés AVANT le retour, session serveur révoquée dans la foulée. */
   leave(): Promise<void>;
   lock(): Promise<void>;
@@ -95,8 +98,6 @@ export type KernelVault = {
   /** `null` : inconnu, l'écran demande le mot de passe et la passerelle tranche. */
   accountHasPassword(): Promise<boolean | null>;
 };
-
-const HOUR_MS = 3_600_000;
 
 const INITIAL: KernelVaultState = {
   phase: { kind: 'loading' },
@@ -169,29 +170,38 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     }
   };
 
-  /** Une réponse doublée par une lecture plus récente ne s'applique pas : elle rendrait l'état d'avant une création. */
-  const refresh = async (): Promise<void> => {
-    if (isRetired) return;
+  /** Détruit ou mis en pause : aucune clé ne survit à un coffre qui n'est plus ouvert. */
+  const follow = (status: KernelStatus): void => {
+    const phase = phaseOf(status, ring.isOpen(), now());
+    if (phase.kind !== 'open' && ring.isOpen()) void leave();
+    store.setState((state) => ({ status, statusReads: state.statusReads + 1, phase }));
+    deposits?.read(status);
+  };
+
+  /** Rend ce que cette lecture a appris. Doublée par une plus récente, elle ne s'affiche pas : elle rendrait l'état d'avant une création. */
+  const readStatus = async (): Promise<{ readonly status: KernelStatus } | { readonly problem: KernelProblem }> => {
+    if (isRetired) return { problem: 'locked' };
     const read = ++lastRead;
     // Hors d'une page sûre (http), le navigateur ne chiffre pas : le Kernel n'existe pas.
-    if (globalThis.crypto?.subtle === undefined) return patch({ phase: { kind: 'unavailable' } });
+    if (globalThis.crypto?.subtle === undefined) {
+      patch({ phase: { kind: 'unavailable' } });
+      return { problem: 'unavailable' };
+    }
     try {
       const status = await service.status();
-      if (read !== lastRead) return;
-      const phase = phaseOf(status, ring.isOpen(), now());
-      // Détruit ou mis en pause depuis un autre appareil : aucune clé ne survit à un coffre qui n'est plus ouvert.
-      if (phase.kind !== 'open' && ring.isOpen()) void leave();
-      store.setState((state) => ({ status, statusReads: state.statusReads + 1, phase }));
-      deposits?.read(status);
+      if (read === lastRead) follow(status);
+      return { status };
     } catch (error) {
-      if (read !== lastRead) return;
-      if (error instanceof KernelRefused && error.refusal.kind === 'unavailable') {
+      const problem = problemOf(error);
+      if (read !== lastRead) return { problem };
+      if (problem === 'unavailable') {
         if (ring.isOpen()) void leave();
-        return patch({ phase: { kind: 'unavailable' } });
-      }
-      store.setState(({ phase }) => (phase.kind === 'loading' || phase.kind === 'failed' ? { phase: { kind: 'failed', problem: problemOf(error) } } : {}));
+        patch({ phase: { kind: 'unavailable' } });
+      } else store.setState(({ phase }) => (phase.kind === 'loading' || phase.kind === 'failed' ? { phase: { kind: 'failed', problem } } : {}));
+      return { problem };
     }
   };
+  const refresh = async (): Promise<void> => void (await readStatus());
 
   const revoke = (token: string): Promise<void> => service.lock(token).catch(() => undefined);
 
@@ -210,6 +220,9 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     }
   };
 
+  /** Quitté des yeux ou changé ailleurs, un compte d'échecs peut dater : le pavé ne se rend qu'une fois l'état relu. */
+  const doubt = (): void => store.setState(({ phase }) => (phase.kind === 'locked' ? { phase: { kind: 'loading' } } : {}));
+
   /** Efface toute clé et tout manifeste déchiffré ; rend le jeton à révoquer. */
   const forgetKeys = (): string | null => {
     const token = ring.forget();
@@ -217,7 +230,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     grace.reset();
     library.forget();
     closeOpaque();
-    store.setState(({ phase }) => ({ readable: [], expiresAt: null, library: EMPTY_LIBRARY, phase: phase.kind === 'open' ? { kind: 'loading' } : phase }));
+    store.setState(({ phase }) => ({ readable: [], expiresAt: null, library: EMPTY_LIBRARY, phase: phase.kind === 'open' || phase.kind === 'locked' ? { kind: 'loading' } : phase }));
     return token;
   };
 
@@ -353,7 +366,21 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   const sharesPosition = (): boolean => store.getState().status?.alertPosition === true;
   const attemptPosition = (): SharedLocationFix | null => (sharesPosition() ? alertPosition.known() : null);
 
+  /** Un échec compté ailleurs peut avoir fait de cet essai le dernier : le code ne part que sur l'état lu à l'instant. */
+  const heldBack = async (lastTryAccepted: boolean): Promise<KernelUnlockOutcome | null> => {
+    const read = await readStatus();
+    if ('problem' in read) return { kind: 'failed', problem: read.problem };
+    const phase = phaseOf(read.status, ring.isOpen(), now());
+    if (phase.kind === 'paused') return { kind: 'paused', until: phase.until };
+    if (phase.kind === 'destroyed') return { kind: 'destroyed' };
+    return read.status.nextFailureDestroys && !lastTryAccepted ? { kind: 'last-try' } : null;
+  };
+
+  /** Ce que l'essai a appris s'affiche sans attendre la relecture : manquée, elle ne tait ni une pause ni une destruction. */
   const outcomeOf = async (refusal: KernelRefusal): Promise<KernelUnlockOutcome> => {
+    const { status } = store.getState();
+    const learned = status === null ? null : statusAfter(status, refusal, now());
+    if (learned !== null) follow(learned);
     await refresh();
     if (refusal.kind === 'locked') return { kind: 'paused', until: refusal.until ?? now() + HOUR_MS };
     if (refusal.kind === 'destroyed') return { kind: 'destroyed' };
@@ -397,10 +424,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
    * faux, puis révoquer la session obtenue sans rien en adopter. Sinon elle compterait une ouverture interrompue, et la
    * troisième ferme le Kernel. Une réponse illisible n'est ni l'un ni l'autre : elle ne se déclare jamais fausse.
    */
-  const unlock = (code: string, category: KernelCategory | null = null): Promise<KernelUnlockOutcome> =>
-    busy(() => settled(() => openWithCode(code, category)));
+  const unlock: KernelVault['unlock'] = (code, category = null, { lastTryAccepted = false } = {}) =>
+    busy(() => settled(() => openWithCode(code, category, lastTryAccepted)));
 
-  const openWithCode = async (code: string, category: KernelCategory | null): Promise<KernelUnlockOutcome> => {
+  const openWithCode = async (code: string, category: KernelCategory | null, lastTryAccepted: boolean): Promise<KernelUnlockOutcome> => {
     const left: KernelUnlockOutcome = { kind: 'failed', problem: 'locked' };
     if (isAway || isRetired) return left;
     const startedAt = ring.epoch();
@@ -408,7 +435,8 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     const held = category === null ? null : ring.session(now());
     let orphan: string | null = null;
     try {
-      const login = await opaque.startLogin(code);
+      const [refused, login] = await Promise.all([heldBack(lastTryAccepted), opaque.startLogin(code)]);
+      if (refused !== null) return refused;
       if (hasLeft()) return left;
       const started = await service.unlockStart(category ?? VAULT, login.request, held);
       const done = await opaque.finishLogin(code, login.state, started.loginResponse);
@@ -559,9 +587,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     hidden() {
       isAway = true;
       if (ring.isOpen() || working > 0) void lock();
+      else doubt();
     },
     shown() {
       isAway = false;
+      doubt();
       void refresh();
     },
     stateChanged(news) {

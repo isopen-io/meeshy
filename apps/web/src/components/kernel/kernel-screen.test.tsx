@@ -121,6 +121,12 @@ const opened = async (bench?: Bench, linkReader?: KernelLinkReader) => {
   return s;
 };
 
+const turn = async (state: DocumentVisibilityState): Promise<void> => {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+};
+afterEach(() => void Reflect.deleteProperty(document, 'visibilityState'));
+
 describe('créer son Kernel', () => {
   test('présentation, type de code, code, confirmation, accord, catégories, puis l’accueil', async () => {
     const s = await screen();
@@ -210,6 +216,34 @@ describe('ouvrir', () => {
     await s.says('Ton Kernel a été détruit');
     await s.press('[data-kernel-action="recreate"]');
     await s.shows('[data-kernel-setup="welcome"]');
+  });
+
+  test('des échecs comptés ailleurs sans que rien ne l’annonce : le code tapé ramène l’avertissement, et ne part qu’après l’accord', async () => {
+    const bench = await created();
+    const s = await screen(bench);
+    await s.shows('[data-kernel-code-form]');
+    bench.gateway.setFailures(9);
+    await s.typeCode('faux-code-3');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+    expect([bench.gateway.paths().includes('POST /unlock/start'), bench.gateway.state()]).toEqual([false, 'ACTIVE']);
+    await s.press('[data-kernel-action="final-continue"]');
+    await s.typeCode('faux-code-3');
+    await s.says('Ton Kernel a été détruit');
+  });
+
+  test('de retour sur l’onglet sans réseau, pas de pavé sur un état ancien : « Réessayer » le relit', async () => {
+    const bench = await created();
+    const s = await screen(bench);
+    await s.shows('[data-kernel-code-form]');
+    await turn('hidden');
+    bench.gateway.setFailures(9);
+    bench.gateway.answer('/api/v1/me/kernel', () => bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await turn('visible');
+    await s.shows('[data-kernel-action="refresh"]');
+    expect(s.find('[data-kernel-code-form]')).toBe(null);
+    bench.gateway.restore();
+    await s.press('[data-kernel-action="refresh"]');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
   });
 
   test('la porte d’un dossier avertit pareil : « Annuler » rend son pavé, et rien ne part sans l’accord', async () => {
@@ -787,11 +821,6 @@ test('l’écran se rend en arabe', async () => {
 });
 
 describe('un secret en cours de saisie s’oublie quand l’onglet se masque', () => {
-  const turn = async (state: DocumentVisibilityState): Promise<void> => {
-    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
-    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
-  };
-  afterEach(() => void Reflect.deleteProperty(document, 'visibilityState'));
   const typed = (s: Awaited<ReturnType<typeof screen>>, selector: string): string => (s.find(selector) as HTMLInputElement | null)?.value ?? 'absent';
 
   test('le code du Kernel, que les gestionnaires de mots de passe ignorent aussi', async () => {
