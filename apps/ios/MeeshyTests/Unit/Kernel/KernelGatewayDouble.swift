@@ -56,11 +56,14 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var alertPosition: Bool?
     private var attempts: [[String: Any]] = []
     private var isCreated: Bool
+    private let givesObjectIds: Bool
 
-    /// `isCreated: false` : aucun Kernel encore, un appareil le crée.
-    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true) {
+    /// `isCreated: false` : aucun Kernel encore, un appareil le crée. `givesObjectIds` : des identifiants comme les vrais, que la loi des
+    /// doublons exige.
+    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true, givesObjectIds: Bool = false) {
         self.ownCodes = ownCodes
         self.isCreated = isCreated
+        self.givesObjectIds = givesObjectIds
     }
 
     // MARK: - Lire et régler
@@ -72,6 +75,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     var items: [Item] { lock.withLock { stored } }
     var depositPairs: [String: KernelDepositPair] { lock.withLock { pairs } }
     func forgetTape() { lock.withLock { recorded = [] } }
+    /// Les fichiers partent, les lignes restent servies.
+    func dropParts() { lock.withLock { for index in stored.indices { stored[index].parts = [:] } } }
 
     /// `after` : les premiers appels passent.
     func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0) {
@@ -165,7 +170,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     /// `/me/kernel/items/i1/parts/0` → `/me/kernel/items/:id/parts/:n`.
     private static func shape(_ path: String) -> String {
-        path.replacingOccurrences(of: "/i[0-9]+", with: "/:id", options: .regularExpression)
+        path.replacingOccurrences(of: "/(i[0-9]+|[0-9a-f]{24})(?=/|$)", with: "/:id", options: .regularExpression)
             .replacingOccurrences(of: "/parts/[0-9]+", with: "/parts/:n", options: .regularExpression)
     }
 
@@ -331,7 +336,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private func newItem(_ json: [String: Any], folder: String, isDeposit: Bool) -> Item {
         born += 1
-        return Item(id: "i\(born)", clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
+        return Item(id: givesObjectIds ? String(format: "%024x", born) : "i\(born)", clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
                     manifest: json["encryptedManifest"] as? String ?? "", partCount: json["partCount"] as? Int ?? 1,
                     createdAt: "2026-12-24T10:\(String(format: "%02d", born % 60)):00.000Z")
     }
@@ -364,7 +369,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
         switch (method, steps.count) {
         case ("DELETE", _): stored.remove(at: index)
         case ("GET", 4): return Self.ok(row(stored[index]))
-        case ("GET", _): return (200, try XCTUnwrap(stored[index].parts[Int(steps[5]) ?? 0]))
+        case ("GET", _):
+            guard let part = stored[index].parts[Int(steps[5]) ?? 0] else { return Self.refusal(404, "KERNEL_NOT_FOUND") }
+            return (200, part)
         case _ where stored[index].isDeposit: return Self.refusal(400, "KERNEL_INVALID_INPUT")
         case ("PUT", _): stored[index].parts[Int(steps[5]) ?? 0] = body
         default: stored[index].state = "COMMITTED"

@@ -54,6 +54,7 @@ struct KernelHomeView: View {
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) { await model.decodeEverything() }
         .adaptiveOnChange(of: cap) { _, now in selection.cap = now }
+        .adaptiveOnChange(of: selection.ids) { _, now in model.reunion?.spare(now) }
         .adaptiveOnChange(of: selection.isActive) { _, now in pageSends?(now) }
         .onAppear { panelQuery?.onSearchable(isSearchable) }
         .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }

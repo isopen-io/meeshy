@@ -335,7 +335,8 @@ final class KernelKeepListTests: XCTestCase {
         for isPublication in [false, true] {
             let model = try await closed()
             let coordinator = MediaSaveCoordinator(exitGate: .open)
-            coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: nil)
+            // Le compte connecté sur ce simulateur, s'il y en a un : la feuille d'un autre se refermerait.
+            coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: KernelBackgroundKeep.shared.owner())
             let screen = RenderedScreen(MeeshyColors.backgroundPrimary(isDark: false).ignoresSafeArea()
                 .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }, accentColor: isPublication ? "E11D48" : nil))
                 .environment(\.composerPanelTint, isPublication ? nil : Color(hex: "E11D48"))

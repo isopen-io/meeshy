@@ -224,8 +224,20 @@ final class KernelMediaOnceTests: XCTestCase {
 
         try await phone.keep([photo("mer.jpg", sea)])
 
-        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, [], "sa marque suffit")
+        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/:id/parts/:n"], "sa marque suffit, si son début est toujours là")
         XCTAssertEqual(phone.gateway.tape.filter { $0 == "GET /me/kernel/items" }.count, 1, "une seule lecture du dossier")
+    }
+
+    /// Effacer les fichiers d'une ligne puis échouer à l'effacer la laissait servie, vide : dire « déjà gardé » perdrait la photo.
+    func test_theSameContent_whoseFilesAreGone_isKeptAgain() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        try await phone.keep([photo("mer.jpg", sea)])
+        phone.gateway.dropParts()
+
+        let toast = try await phone.keep([photo("mer.jpg", sea)])
+
+        XCTAssertEqual(phone.gateway.items.count, 2)
+        XCTAssertEqual(toast?.message, KernelKeepCopy.kept(in: .image))
     }
 
     func test_oneByteOfDifference_isAnotherMedia() async throws {

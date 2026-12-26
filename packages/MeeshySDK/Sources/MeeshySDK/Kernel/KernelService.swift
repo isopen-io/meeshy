@@ -145,7 +145,7 @@ public struct KernelUnlockFailure: Decodable, Sendable, Equatable {
     public let nextFailureDestroys: Bool
 }
 
-public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable, Equatable {
+public struct KernelItemRow: KernelFolderRow, Decodable, Sendable, Identifiable, Equatable {
     public let id: String
     /// L'identifiant tiré par l'appareil : la DEK est scellée sous lui.
     public let clientItemId: String
