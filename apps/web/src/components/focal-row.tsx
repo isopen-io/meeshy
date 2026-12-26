@@ -26,12 +26,12 @@ import {
   AVATAR_FRAME,
   AVATAR_INSET,
   AVATAR_SIZE,
-  GROUP_TOP_PADDING,
   META_TEXT_OPACITY,
   ROW_PADDING_HORIZONTAL,
-  ROW_PADDING_VERTICAL,
   STICKER_SIDE,
   TEXT_INDENT,
+  rowBlockPaddingOf,
+  rowRhythmOf,
 } from '@/lib/reading-mode/metrics';
 import { useFocusFrame } from '@/lib/view/use-focus-frame';
 import { translate } from '@/lib/i18n-catalog';
@@ -61,6 +61,7 @@ import { Badges, Check, EditedMark, ExternalOriginMark, Quote, reactionEntries, 
 import { carriesExternalOrigin } from '@/lib/view/content-origin';
 import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import { FailedSendBand } from './failed-send-band';
+import { OwnRowRail } from './own-row-rail';
 import { useMessageTranslation } from './message-translation-mark';
 
 const defaultNow = (): number => Date.now();
@@ -77,11 +78,19 @@ const defaultNow = (): number => Date.now();
  * (`tail`) : c'est l'INVERSE de la bulle, la remarque explicite du contrat
  * iOS (« attention : c'est l'inverse de la bulle »).
  *
- * `mode` ne change PAS la disposition — « input.density n'est PAS lu » —
- * `script` et `focal` partagent CETTE rangée ; ce qui les distingue est la
- * PERSPECTIVE au défilement (`reading-mode/scene.ts`, appliquée par l'hôte
- * en mode `focal` seul, HORS de cette rangée — même partition qu'iOS, où le
- * pass de perspective vit dans `MessageListViewController`, pas `FocalRow`).
+ * `mode` EST la densité de la rangée (#25144, décision porteur du 2026-12-20 :
+ * « Script = lecture dense, Focal = lecture aérée »). `script` et `focal`
+ * partagent CETTE disposition, mais pas son RYTHME VERTICAL : la rangée LIT
+ * `rowRhythmOf(mode)` (`reading-mode/metrics.ts`, colonne web de la loi
+ * `packages/shared/utils/row-rhythm.ts`) pour sa marge haute et basse
+ * (`paddingVertical`), pour la respiration que `groupTopPadding` ajoute en TÊTE
+ * de suite, pour l'écart entre l'identité et le contenu, et pour l'air que garde
+ * la ligne de drapeaux (`flagLineTuck`). L'ancienne note — « input.density n'est
+ * PAS lu » — décrivait un fil resserré servi aux deux lectures. La
+ * PERSPECTIVE au défilement (`reading-mode/scene.ts`, appliquée par l'hôte en
+ * mode `focal` seul, HORS de cette rangée — même partition qu'iOS, où le pass de
+ * perspective vit dans `MessageListViewController`, pas `FocalRow`) mesure les
+ * boîtes RENDUES des rangées : elle suit donc le rythme sans le lire.
  * `data-reading-mode` reste posé pour que le gate visuel et un lecteur
  * d'écran puissent DIRE dans quel mode ils sont.
  *
@@ -252,6 +261,7 @@ export const FocalRow = memo(function FocalRow({
   senderStoryRing?: AuthorStoryRing;
 }) {
   const { message, head } = place;
+  const rhythm = rowRhythmOf(mode);
   const nowMs = now();
   /* LA PRÉSENCE VIVANTE DE L'EXPÉDITEUR (#10571) — avant tout retour anticipé. */
   const senderPresence = usePresence(message.sender, { now });
@@ -290,8 +300,7 @@ export const FocalRow = memo(function FocalRow({
         style={{
           gridTemplateColumns: `${TEXT_INDENT}px 1fr`,
           paddingInline: ROW_PADDING_HORIZONTAL,
-          paddingBlockStart: head ? GROUP_TOP_PADDING : ROW_PADDING_VERTICAL,
-          paddingBlockEnd: ROW_PADDING_VERTICAL,
+          ...rowBlockPaddingOf(mode, head),
         }}
       >
         <div style={{ gridColumn: '1 / -1' }}>
@@ -324,6 +333,7 @@ export const FocalRow = memo(function FocalRow({
         mode={mode}
         message={message}
         head={head}
+        tail={place.tail}
         isMine={isMine}
         group={group}
         selecting={selected !== undefined}
@@ -406,6 +416,8 @@ export const FocalRow = memo(function FocalRow({
    * `deliveredCount: 0` ferait sinon peindre la coche « envoyé » juste à
    * côté. Site unique, partagé avec `Bubble` (`lib/view/message.ts`). */
   const delivery = checkStatusOf(message, localDelivery);
+  /** Mon message dont l'envoi n'est pas parti : son accusé reste visible au repos (#25144). */
+  const pinsDelivery = isMine && delivery === 'pending';
 
   // Le tampon n'est calculé QUE quand il est rendu (§5.6 de la spécification
   // #5648) — cette rangée ne re-rend que sur un changement de `elected`
@@ -556,8 +568,9 @@ export const FocalRow = memo(function FocalRow({
       style={{
         gridTemplateColumns: `${TEXT_INDENT}px 1fr`,
         paddingInline: ROW_PADDING_HORIZONTAL,
-        paddingBlockStart: head ? GROUP_TOP_PADDING : ROW_PADDING_VERTICAL,
-        paddingBlockEnd: ROW_PADDING_VERTICAL,
+        ...rowBlockPaddingOf(mode, head),
+        /* MON MESSAGE : la rangée est le repère de son filet (`OwnRowRail`). */
+        ...(isMine ? { position: 'relative' as const } : {}),
         borderRadius: 10,
         backgroundColor: highlighted
           ? 'color-mix(in srgb, var(--accent) 22%, transparent)'
@@ -566,6 +579,12 @@ export const FocalRow = memo(function FocalRow({
             : 'transparent',
       }}
     >
+      {/* LE FILET DE MES MESSAGES (#25144) — un décor posé HORS de la grille
+          (`position: absolute`), donc sans cellule ni effet sur la mise en page ;
+          il couvre la rangée et ses marges, et s'arrête avant la respiration de
+          tête de suite. Jamais sur un message d'autrui, ni sur un avis système. */}
+      {isMine ? <OwnRowRail mode={mode} head={head} tail={place.tail} /> : null}
+
       {/* LA BANDE DE TÊTE — badges (épinglé, transféré, #5936) puis chrome
           de protection (F11, #7454), AU-DESSUS de l'identité
           (`FocalRow.swift:233`, `:365-376`). Elle s'étend sur les DEUX
@@ -701,13 +720,16 @@ export const FocalRow = memo(function FocalRow({
              `FocusIdentity` la remplace en overlay. */
           <div
             data-identity
-            className="pb-0.5 flex items-center gap-1.5"
+            className="flex items-center gap-1.5"
             /* `minHeight: AVATAR_FRAME` (34) — le CADRE réservé par
                `Focus.avatarSize` (revue #5648, `FocusIdentity` débordait
                dans le texte sans lui) : la ligne d'identité a maintenant
                la MÊME hauteur, pastille de présence posée ou non — la
-               présence NE DOIT PAS faire grandir la rangée. */
-            style={{ opacity: elected ? 0 : 1, minHeight: AVATAR_FRAME }}
+               présence NE DOIT PAS faire grandir la rangée.
+               `paddingBlockEnd` — l'ÉCART ENTRE DEUX BLOCS de la colonne
+               (`VStack(spacing: Row.paddingVertical)` côté iOS, #25144) : il
+               suit la densité, 2 px en Script, 3 px en Focal. */
+            style={{ opacity: elected ? 0 : 1, minHeight: AVATAR_FRAME, paddingBlockEnd: rhythm.paddingVertical }}
             /* `aria-hidden` (revue #5935, défauts majeurs 1/4) —
                `role="article"` + `aria-label` sur `[data-row]`
                (`thread-modes.tsx`) NE réduit PAS le sous-arbre : sans ce
@@ -809,6 +831,7 @@ export const FocalRow = memo(function FocalRow({
             </div>
 
             <FocalBottomLine
+              mode={mode}
               mounts={showsBottomLine}
               message={message}
               elected={elected}
@@ -883,10 +906,29 @@ export const FocalRow = memo(function FocalRow({
             >
               {time(message.createdAt)}
             </time>
-            {delivery === null ? null : (
+            {delivery === null || pinsDelivery ? null : (
               <Check status={delivery} isMine={isMine} {...(sendStartedAt === undefined ? {} : { sendStartedAt })} {...(sendProgressKey === undefined ? {} : { progressKey: sendProgressKey })} />
             )}
           </div>
+
+          {/* L'ACCUSÉ « PAS ENCORE PARTI » ÉCHAPPE AU RÉVÉLÉ (#25144) — comme sur
+              iOS (`FocalMetaRow.showsDeliveryAtRest` : `.sending`, `.clock`,
+              `.slow` restent au repos, les coches d'un message PARTI paraissent
+              au geste, comme l'heure). Mon message dont l'envoi attend ou court
+              garde son horloge à l'écran ; rien n'indique sinon qu'il n'est pas
+              parti, la colonne méta valant `opacity: 0` au repos. Il vit donc
+              dans SA boîte, sœur de la colonne méta et posée juste APRÈS elle —
+              l'ordre « heure, accusé » du révélé est conservé — comme le
+              badge « modifié » juste au-dessus. Le retrait compense l'écart de
+              la rangée (`gap-2`) pour garder celui de la colonne méta (`gap-1`).
+              `aria-hidden` : `statusLabel` est déjà dans le libellé de la rangée.
+              Elle s'efface sur la rangée ÉLUE (`thread-scene.css`) : le tampon
+              de l'élue porte déjà l'accusé. */}
+          {pinsDelivery && delivery !== null ? (
+            <div data-pending-delivery data-loupe-follow className="flex shrink-0 items-center pb-0.5 -ms-1" aria-hidden>
+              <Check status={delivery} isMine={isMine} {...(sendStartedAt === undefined ? {} : { sendStartedAt })} {...(sendProgressKey === undefined ? {} : { progressKey: sendProgressKey })} />
+            </div>
+          ) : null}
 
           {elected && nowMoment !== null ? (
             <>

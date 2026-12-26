@@ -14,12 +14,110 @@
  */
 import type { CSSProperties } from 'react';
 
+import type { RowDensity, RowRhythm } from '@meeshy/shared/utils/row-rhythm';
+
 /** `FocalMetrics.Row.paddingVertical` / `.paddingHorizontal` — `2/16` (2 depuis le resserrement du fil, 053cccb6eb). */
 export const ROW_PADDING_VERTICAL = 2;
 export const ROW_PADDING_HORIZONTAL = 16;
 
 /** `FocalMetrics.Row.groupTopPadding` — respiration entre deux groupes d'expéditeur (4 depuis le resserrement du fil, #24725). */
 export const GROUP_TOP_PADDING = 4;
+
+/**
+ * LE RYTHME VERTICAL DE LA RANGÉE PLATE (#25144, décision porteur du
+ * 2026-12-20 : « Script = lecture dense, Focal = lecture aérée »).
+ *
+ * Les deux cotes ci-dessus, avec `FLAG_LINE_TUCK`, sont celles de SCRIPT : le
+ * fil resserré du 2026-12-19 (#24725, #24827), inchangé, que `check-curve.mjs`
+ * compare à `FocalMetrics.Row`. Les trois cotes `_AIRED` sont celles de FOCAL —
+ * l'air d'avant le resserrement, tête de suite plus marquée — comparées à
+ * `FocalMetrics.AiredRow`. Littéraux et non lecture de la loi, comme toute cote
+ * de ce fichier : `check-curve.mjs` lit une VALEUR ; l'accord avec la loi
+ * partagée (`packages/shared/utils/row-rhythm.ts`) et ses vecteurs est tenu par
+ * `metrics.test.ts`.
+ */
+/** Ce que la ligne de drapeaux rend à la rangée en Script — la cible de la ligne est plus grande que son dessin. */
+export const FLAG_LINE_TUCK = 2;
+/** `FocalMetrics.AiredRow.paddingVertical` — la marge haute ET basse d'une rangée en Focal. */
+export const ROW_PADDING_VERTICAL_AIRED = 3;
+/** `FocalMetrics.AiredRow.groupTopPadding` — la respiration ajoutée en tête de suite en Focal. */
+export const GROUP_TOP_PADDING_AIRED = 8;
+/** `FocalMetrics.AiredRow.flagLineTuck` — ce que la ligne de drapeaux rend à la rangée en Focal. */
+export const FLAG_LINE_TUCK_AIRED = 3;
+
+const ROW_RHYTHMS: Readonly<Record<RowDensity, RowRhythm>> = {
+  script: { paddingVertical: ROW_PADDING_VERTICAL, groupTopPadding: GROUP_TOP_PADDING, flagLineTuck: FLAG_LINE_TUCK },
+  focal: { paddingVertical: ROW_PADDING_VERTICAL_AIRED, groupTopPadding: GROUP_TOP_PADDING_AIRED, flagLineTuck: FLAG_LINE_TUCK_AIRED },
+};
+
+/**
+ * `rowRhythmOf` — LA colonne web de la loi `rowRhythm` (iOS : `FocalMetrics`,
+ * Android : `FocalRowRhythm`). Le mode de lecture d'une rangée plate (`script`
+ * ou `focal`) EST sa densité : l'hôte la calcule, la rangée la LIT ici — plus
+ * aucune cote verticale d'une rangée n'est lue ailleurs.
+ */
+export const rowRhythmOf = (density: RowDensity): RowRhythm => ROW_RHYTHMS[density];
+
+/**
+ * LA MARGE VERTICALE D'UNE RANGÉE, en px. `paddingVertical` joue deux fois entre
+ * deux rangées d'une suite (le bas de l'une, le haut de l'autre : 4 en Script, 6
+ * en Focal) ; `groupTopPadding` S'AJOUTE à la marge haute d'une tête de suite
+ * (8 en Script, 14 en Focal entre deux suites) — comme `FocalRow.swift` et
+ * `FocalFlatRow.kt`, jamais à sa place.
+ */
+export function rowBlockPaddingOf(
+  density: RowDensity,
+  head: boolean,
+): { readonly paddingBlockStart: number; readonly paddingBlockEnd: number } {
+  const { paddingVertical, groupTopPadding } = rowRhythmOf(density);
+  return { paddingBlockStart: paddingVertical + (head ? groupTopPadding : 0), paddingBlockEnd: paddingVertical };
+}
+
+/**
+ * L'AIR AU-DESSUS DE LA LIGNE DE DRAPEAUX, en px : l'écart entre deux blocs de
+ * la rangée (`paddingVertical`) plus ce que la ligne rend à la rangée
+ * (`flagLineTuck`) — son dessin est plus petit que sa cible tactile, qui
+ * déborde de part et d'autre. 4 en Script, comme la ligne l'a toujours porté.
+ */
+export const flagLineBlockStartOf = (density: RowDensity): number => {
+  const { paddingVertical, flagLineTuck } = rowRhythmOf(density);
+  return paddingVertical + flagLineTuck;
+};
+
+/**
+ * LE FILET DE MES MESSAGES (#25144, décision porteur du 2026-12-20) — une barre
+ * verticale à l'attaque de la rangée plate, dans l'accent de la conversation, qui
+ * dit « c'est moi » là où il n'y a ni bulle ni alignement à droite.
+ *
+ * `OWN_ROW_RAIL_WIDTH` est `FocalMetrics.OwnMarker.width`, gardée par
+ * `check-curve.mjs`. Le filet est CARRÉ : des bouts arrondis pinceraient la barre
+ * à la jonction de deux rangées, là où elle doit se lire d'un seul tenant.
+ *
+ * `OWN_ROW_RAIL_SEAM` n'a pas de miroir : c'est une affaire de navigateur. Les
+ * rangées du fil sont posées par une translation à la hauteur MESURÉE de la
+ * précédente (arrondie), donc deux rangées qui se touchent peuvent laisser entre
+ * elles une fraction de pixel que l'œil lit comme une fine rayure plus claire. Une
+ * rangée de la suite qui n'est pas la dernière déborde d'un pixel sur la
+ * suivante, dont le filet est de la même teinte au même endroit : rien ne se voit.
+ */
+export const OWN_ROW_RAIL_WIDTH = 2.5;
+export const OWN_ROW_RAIL_SEAM = 1;
+
+/**
+ * OÙ LE FILET COMMENCE ET FINIT dans sa rangée, en px. Il couvre la rangée ET ses
+ * marges verticales — il se prolonge d'une rangée de la suite à la suivante — mais
+ * pas la respiration de TÊTE de suite (`groupTopPadding`), posée avant lui :
+ * c'est elle qui le coupe entre deux suites, exactement comme `FocalRow.swift`.
+ */
+export function ownRowRailInsetsOf(
+  density: RowDensity,
+  { head, tail }: { readonly head: boolean; readonly tail: boolean },
+): { readonly insetBlockStart: number; readonly insetBlockEnd: number } {
+  return {
+    insetBlockStart: head ? rowRhythmOf(density).groupTopPadding : 0,
+    insetBlockEnd: tail ? 0 : -OWN_ROW_RAIL_SEAM,
+  };
+}
 
 /** `FocalMetrics.Avatar.size` — la pastille RENDUE (22), distincte du cadre réservé (34). */
 export const AVATAR_SIZE = 22;

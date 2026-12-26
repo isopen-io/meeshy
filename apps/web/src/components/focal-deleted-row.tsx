@@ -2,7 +2,7 @@ import type { Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { FlatRowMode } from '@/lib/reading-mode/decision';
-import { AVATAR_FRAME, AVATAR_SIZE, GROUP_TOP_PADDING, ROW_PADDING_HORIZONTAL, ROW_PADDING_VERTICAL, TEXT_INDENT } from '@/lib/reading-mode/metrics';
+import { AVATAR_FRAME, AVATAR_SIZE, ROW_PADDING_HORIZONTAL, TEXT_INDENT, rowBlockPaddingOf, rowRhythmOf } from '@/lib/reading-mode/metrics';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { initialsOf } from '@/lib/view/conversation';
 import { focalSenderOf } from '@/lib/view/focal-sender';
@@ -12,6 +12,7 @@ import type { usePresence } from '@/lib/view/use-presence';
 import { AuthorAvatar } from './author-avatar';
 import { GlyphSvg } from './glyph';
 import { THREAD_IDENTITY_GLYPHS } from './glyphs-thread-identity';
+import { OwnRowRail } from './own-row-rail';
 import { PersonName } from './person-name';
 import { ProtectionNotice } from './protected-content';
 
@@ -24,11 +25,16 @@ import { ProtectionNotice } from './protected-content';
  * qui les taisait faisait perdre son auteur à toute la suite dès que son
  * premier message était supprimé — et à un message seul, son auteur tout
  * court. La suppression retire le CONTENU, jamais qui parlait.
+ *
+ * **ET LE MIEN GARDE SON FILET (#25144).** Un message supprimé est encore un
+ * message de MA suite : sans lui, la barre qui relie mes messages s'ouvrirait en
+ * deux au milieu de la suite (`OwnRowRail`, comme `FocalOwnMarker.marks`).
  */
 export function FocalDeletedRow({
   mode,
   message,
   head,
+  tail,
   isMine,
   group,
   selecting,
@@ -38,6 +44,8 @@ export function FocalDeletedRow({
   readonly mode: FlatRowMode;
   readonly message: Message;
   readonly head: boolean;
+  /** La rangée finit-elle la suite ? Elle décide si le filet déborde sur la suivante. */
+  readonly tail: boolean;
   readonly isMine: boolean;
   readonly group: boolean;
   /** Mode sélection actif : la gouttière des autres rangées porte une coche, pas un visage. */
@@ -46,6 +54,7 @@ export function FocalDeletedRow({
   readonly presence: ReturnType<typeof usePresence>;
 }) {
   const sender = head ? focalSenderOf({ message, isMine, group, senderStoryRing }) : null;
+  const rhythm = rowRhythmOf(mode);
   return (
     <div
       data-reading-mode={mode}
@@ -54,10 +63,11 @@ export function FocalDeletedRow({
       style={{
         gridTemplateColumns: `${TEXT_INDENT}px 1fr`,
         paddingInline: ROW_PADDING_HORIZONTAL,
-        paddingBlockStart: head ? GROUP_TOP_PADDING : ROW_PADDING_VERTICAL,
-        paddingBlockEnd: ROW_PADDING_VERTICAL,
+        ...rowBlockPaddingOf(mode, head),
+        ...(isMine ? { position: 'relative' as const } : {}),
       }}
     >
+      {isMine ? <OwnRowRail mode={mode} head={head} tail={tail} /> : null}
       {sender === null || selecting ? (
         <div aria-hidden />
       ) : (
@@ -87,7 +97,7 @@ export function FocalDeletedRow({
       )}
       <div data-row-content>
         {sender === null ? null : (
-          <div data-identity className="pb-0.5 flex items-center gap-1.5" style={{ minHeight: AVATAR_FRAME }} aria-hidden>
+          <div data-identity className="flex items-center gap-1.5" style={{ minHeight: AVATAR_FRAME, paddingBlockEnd: rhythm.paddingVertical }} aria-hidden>
             {sender.isAnonymous ? (
               <GlyphSvg
                 glyph={THREAD_IDENTITY_GLYPHS.maskHappy}

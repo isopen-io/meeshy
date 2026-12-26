@@ -1,6 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 
+import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes';
+
 import { LOAD_MORE_LEAD_ROWS, type ListPaginationState } from '@/lib/lens/pagination';
+import { usesFlatRow } from '@/lib/reading-mode/decision';
+import { rowBlockPaddingOf } from '@/lib/reading-mode/metrics';
 
 import { useLoadMoreSentinel } from './use-load-more-sentinel';
 
@@ -130,8 +134,31 @@ export function useHeadAnchor(firstMessageId: string | undefined): HeadAnchor {
  * sentinelle ci-dessous. Elle était en dur dans le premier ; l'écrire deux
  * fois aurait fait dériver l'avance de la pagination de la hauteur qu'elle
  * est censée mesurer.
+ *
+ * C'est l'estimation de la lecture DENSE — Script, et les bulles, dont la
+ * disposition n'a pas de rythme plat. Le sens de la sentinelle reste cette
+ * valeur de base : l'avance de pagination se compte en rangées moyennes, elle
+ * n'a pas à suivre le rythme de chaque densité.
  */
 export const THREAD_ROW_ESTIMATE = 88;
+
+/**
+ * L'ESTIMATION D'UNE RANGÉE SELON SA DENSITÉ (#25144, décision porteur du
+ * 2026-12-20 : « Script = lecture dense, Focal = lecture aérée »). Une rangée
+ * Focal est plus haute qu'une rangée Script de ce que son rythme lui ajoute —
+ * 2 px en continuation, 6 px en tête de suite (`rowBlockPaddingOf`, la même
+ * marge que la rangée RENDUE) : l'estimer comme une rangée dense la sous-estime
+ * à chaque rangée non encore mesurée, et la barre de défilement saute d'autant
+ * quand la mesure réelle arrive. Seul `estimateSize` du virtualiseur la lit.
+ */
+export function threadRowEstimateOf({ mode, head }: { readonly mode: ConversationReadingMode; readonly head: boolean }): number {
+  if (!usesFlatRow(mode)) return THREAD_ROW_ESTIMATE;
+  const extent = (density: 'script' | 'focal'): number => {
+    const { paddingBlockStart, paddingBlockEnd } = rowBlockPaddingOf(density, head);
+    return paddingBlockStart + paddingBlockEnd;
+  };
+  return THREAD_ROW_ESTIMATE + extent(mode) - extent('script');
+}
 
 /**
  * `rootMargin` du HAUT — l'avance de cinq rangées de la Lentille

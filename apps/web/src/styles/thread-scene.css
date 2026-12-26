@@ -60,6 +60,18 @@ main[data-revealed='true'] .focal-meta {
   transition-duration: 0s !important;
 }
 
+/* L'ACCUSÉ « PAS ENCORE PARTI » D'UN DE MES MESSAGES échappe au révélé (#25144,
+   `focal-row.tsx`, `iOS FocalMetaRow.showsDeliveryAtRest`) : sa boîte est SŒUR de
+   `.focal-meta`, jamais dedans, donc elle ne reçoit pas son `opacity: 0` du repos
+   — rien d'autre à écrire pour qu'elle reste visible. Sur la rangée ÉLUE en
+   revanche le tampon (`.focus-stamp`) porte déjà l'accusé, et le doubler serait
+   un second texte pour la même information : elle s'efface, sans fondu, comme
+   la colonne méta. `visibility` et non `opacity`, pour qu'aucune règle du révélé
+   n'ait jamais de raison de la rallumer. */
+[data-elected='true'] [data-pending-delivery] {
+  visibility: hidden;
+}
+
 /* LES SUPERPOSITIONS DE LA RANGÉE ÉLUE — `position: absolute` sur le bloc
    de contenu (`position: relative`, `focal-row.tsx`) : AUCUNE hauteur
    réservée, zéro relayout au changement d'élection.

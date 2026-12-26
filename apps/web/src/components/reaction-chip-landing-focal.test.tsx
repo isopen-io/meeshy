@@ -48,6 +48,7 @@ const rowMessage = (id: string) => message({ id, senderId: 'u-1', content: 'Bonj
 
 const bottomLine = (messageId: string, reactions: readonly (readonly [string, number])[]) => (
   <FocalBottomLine
+    mode="focal"
     mounts
     isCarrier={false}
     elected={false}
