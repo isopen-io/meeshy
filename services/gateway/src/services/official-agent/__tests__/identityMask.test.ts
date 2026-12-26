@@ -43,6 +43,27 @@ describe('identityMask — ce que le fournisseur d’IA ne voit jamais (#24284)'
     expect(mask(written)).toBe(masked);
   });
 
+  it.each(['06,12,34,56,78', '06:12:34:56:78', '06;12;34;56;78', '06•12•34•56•78', '06_12_34_56_78', '06－12－34－56－78', '06, 12, 34, 56, 78', '+237,699,123,456'])(
+    'masks a number whatever separates its pairs: %s',
+    (written) => expect(mask(`Appelle ${written} ce soir`)).toBe('Appelle [T1] ce soir'),
+  );
+
+  it.each([['tel0612 34 56 78', 'tel[T1]'], ['06 12 34 56 78svp', '[T1]svp']])('masks a spaced number stuck to a word: %s', (written, masked) => {
+    expect(mask(written)).toBe(masked);
+  });
+
+  it.each(['de 18:30-19:45', 'de 18:30 à 20:00', 'entre 10,5 et 12,75', 'le 26/12/2026 18h30', 'soit 1,234,567 euros', 'la moyenne de 10, 20, 30, 40', 'à 12:30, 13:45, 14:20, 15:10', 'à 08:30, 09:45, 10:20'])('keeps hours and amounts: %s', (written) => {
+    expect(mask(written)).toBe(written);
+  });
+
+  it.each([
+    ['mon profil...facebook.com/awa.diallo', 'mon profil...[L1]'],
+    ['-facebook.com/awa.diallo', '-[L1]'],
+    ['_facebook.com/awa.diallo', '_[L1]'],
+    ['mon_compte.blogspot.com/awa', '[L1]'],
+    ['Facebook.Com/awa.diallo', '[L1]'],
+  ])('masks an address behind a sign or in mixed case: %s', (written, masked) => expect(mask(written)).toBe(masked));
+
   it('leaves no digit of a long list of numbers', () => {
     expect(mask(Array.from({ length: 12 }, (_, i) => `06123456${10 + i}`).join(' '))).not.toMatch(/\d{3}/);
   });
@@ -141,7 +162,7 @@ describe('les adresses écrites par le modèle ne se montrent pas', () => {
     expect(withoutLinks(written)).toBe(written);
   });
 
-  it.each(['C’est fini.On y va', 'fin.Me voilà', 'version 2.0.14', 'et/ou', 'env. 3 km/h', 'p.ex. ceci', 'à 18.30/19.00'])('garde une phrase ordinaire : %s', (written) => {
+  it.each(['C’est fini.On y va', 'fin.Me voilà', 'version 2.0.14', 'et/ou', 'env. 3 km/h', 'p.ex. ceci', 'à 18.30/19.00', 'photo.png/jpg', 'cv.pdf/docx', 'bon...me voilà'])('garde une phrase ordinaire : %s', (written) => {
     expect(withoutLinks(written)).toBe(written);
   });
 

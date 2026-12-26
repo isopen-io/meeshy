@@ -25,11 +25,23 @@ const TOKEN = /\[([PTEL])(\d{1,4})\]/g;
 const EMAIL = /[^\s@<>()[\],;:"]{1,64}@(?:[^\s@<>()[\],;:".]{1,63}\.){1,8}[^\s@<>()[\],;:".]{0,62}[\p{L}\p{N}]/gu;
 /** `https://` se reconnaît partout ; seule une lettre LATINE collée devant change un schéma : « 访问www.… » est une adresse. */
 const SCHEME_LINK = /(?:https?:\/\/|(?<![a-z0-9])[a-z][a-z0-9+.-]{1,20}:\/\/|(?<![a-z0-9.])www\.)[^\s<>"]+/giu;
-const DOMAIN_LABELS = String.raw`(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.){1,5}`;
-const BARE_LINK =
-  /(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.){1,5}(?:com|net|org|info|fr|me|io|app|co|cm|ci|ga|cd|sn|ma|be|ch|ca|uk|de|es|it|pt|eu|us|br|cn|jp|dev|ai|tv|gg|ly|link|site|shop|online|xyz)(?![\p{L}\p{N}-])(?:\/[^\s<>"]*)?/giu;
-/** Sans longueur maximale : deux numéros côte à côte, ou une carte et son échéance, ne font qu'un jeton. */
-const PHONE = /(?<![\p{L}\p{N}])\(?\+?\(?\p{Nd}[\p{Nd}\s()./\u00B7\u2010-\u2015\u2212-]{5,}\p{Nd}(?![\p{L}\p{N}])|\p{Nd}{8,}/gu;
+const DOMAIN_LABELS = String.raw`(?<![\p{L}\p{N}@])(?:[\p{L}\p{N}][\p{L}\p{N}_-]{0,62}\.){1,5}`;
+const BARE_LINK = new RegExp(
+  String.raw`${DOMAIN_LABELS}(?:com|net|org|info|fr|me|io|app|co|cm|ci|ga|cd|sn|ma|be|ch|ca|uk|de|es|it|pt|eu|us|br|cn|jp|dev|ai|tv|gg|ly|link|site|shop|online|xyz)(?![\p{L}\p{N}-])(?:\/[^\s<>"]*)?`,
+  'giu',
+);
+/**
+ * Sans longueur maximale : deux numéros côte à côte, ou une carte et son échéance, ne font qu'un jeton. Entre
+ * virgules ou deux-points, il faut un début de numéro et quatre groupes : une liste de notes ou d'heures reste lisible.
+ */
+const PHONE = new RegExp(
+  [
+    String.raw`(?:(?<![\p{L}\p{N}])\(?\+?\(?|(?<!\p{N})(?=0))\p{Nd}[\p{Nd}\s()./\u00B7\u2010-\u2015\u2022\u2212\uFF0D-]{5,}\p{Nd}`,
+    String.raw`(?<!\p{Nd})(?:\+\p{Nd}{1,3}|0\p{Nd}{1,2})([,;:_]\s?)\p{Nd}{2,3}(?:\1\p{Nd}{2,3}){2,}\p{Nd}*`,
+    String.raw`\p{Nd}{8,}`,
+  ].join('|'),
+  'gu',
+);
 const HANDLE = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_][\p{L}\p{N}_.-]{1,40}/gu;
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const BETWEEN_WORDS = /^[\s_'’.-]{1,3}$/u;
@@ -193,22 +205,23 @@ const patternSpans = (pattern: RegExp, trimEnd: RegExp | null = null, keeps: (wr
  * reconnaît au chemin qui le suit, sauf après une extension de fichier (`Node.js/Express`) ou devant un simple
  * nombre (`self.width/2`). Limite assumée : un `piege.top` nu passe.
  */
-const SOURCE_FILE = 'js|jsx|ts|tsx|mjs|cjs|md|mdx|py|html?|s?css|json|ya?ml|xml|txt|csv|java|cpp|php|swift|kts?|go|sql|vue';
+const FILE = 'js|jsx|ts|tsx|mjs|cjs|md|mdx|py|html?|s?css|json|ya?ml|xml|txt|csv|java|cpp|php|swift|kts?|go|sql|vue|png|jpe?g|gif|svg|webp|heic|pdf|docx?|xlsx?|pptx?';
 const WRITTEN_DOMAIN = new RegExp(
   [
-    String.raw`${DOMAIN_LABELS}(?!(?:${SOURCE_FILE})\/)\p{L}[\p{L}\p{N}-]{1,23}\/(?=[^\s<>"]*\p{L})[^\s<>"]+`,
+    String.raw`${DOMAIN_LABELS}(?!(?:${FILE})\/)\p{L}[\p{L}\p{N}-]{1,23}\/(?=[^\s<>"]*\p{L})[^\s<>"]+`,
     String.raw`${DOMAIN_LABELS}(?:ru|su|tk|ml|gq|cf|ws|biz|tech|vip|icu|online|site|website|bid|loan|nl|ng|gh|ke|za|tr|ae|sa|dz|tn|kr|hk|sg|vn|nz|mx|ar|xn--[a-z0-9-]{1,40})(?![\p{L}\p{N}-])`,
-    String.raw`(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}-]{1,63}\.){0,4}[\p{L}\p{N}]{1,40}-[\p{L}\p{N}-]{1,22}\.(?:top|store|click|live|space|club|win|work)(?![\p{L}\p{N}-])`,
+    String.raw`(?<![\p{L}\p{N}@])(?:[\p{L}\p{N}-]{1,63}\.){0,4}[\p{L}\p{N}]{1,40}-[\p{L}\p{N}-]{1,22}\.(?:top|store|click|live|space|club|win|work)(?![\p{L}\p{N}-])`,
   ].join('|'),
   'giu',
 );
 const MARKDOWN_LINK = /\[([^[\]]{0,300})\]\([^()\s]{1,2000}\)/g;
-/** « fin.Me voilà » est une phrase sans espace ; « PIEGE.COM » et « piege.com » sont des adresses. */
-const isWrittenInOneCase = (link: string): boolean => {
-  const suffix = link.split('/')[0]!.split('.').at(-1)!;
-  return suffix === suffix.toLowerCase() || suffix === suffix.toUpperCase();
+/** « fin.Me voilà » est une phrase sans espace ; « PIEGE.COM », « piege.com » et « Piege.Com/x » sont des adresses. */
+const isAnAddress = (link: string): boolean => {
+  const [host, path] = link.split('/', 2);
+  const suffix = host!.split('.').at(-1)!;
+  return Boolean(path) || suffix === suffix.toLowerCase() || suffix === suffix.toUpperCase();
 };
-const hiddenWhenAnAddress = (link: string): string => (isWrittenInOneCase(link) ? '…' : link);
+const hiddenWhenAnAddress = (link: string): string => (isAnAddress(link) ? '…' : link);
 const TOKEN_NAME = /^[PTEL]\d{1,4}$/;
 
 /**
@@ -268,7 +281,7 @@ export function identityMask(names: readonly string[]): IdentityMask {
       const typedTokens = pass([{ text: text.replace(INVISIBLE, ''), hidden: false }], 'P', patternSpans(TOKEN));
       const emails = pass(typedTokens, 'E', patternSpans(EMAIL));
       const schemes = pass(emails, 'L', patternSpans(SCHEME_LINK, TRAILING_PUNCTUATION));
-      const links = [BARE_LINK, WRITTEN_DOMAIN].reduce((segments, pattern) => pass(segments, 'L', patternSpans(pattern, TRAILING_PUNCTUATION, isWrittenInOneCase)), schemes);
+      const links = [BARE_LINK, WRITTEN_DOMAIN].reduce((segments, pattern) => pass(segments, 'L', patternSpans(pattern, TRAILING_PUNCTUATION, isAnAddress)), schemes);
       const phones = pass(links, 'T', patternSpans(PHONE, null, isPhone));
       const handles = pass(phones, 'P', patternSpans(HANDLE, /[.-]+$/));
       const asked = pass(pass(handles, 'P', askedSpans(ABOUT_SOMEONE, () => true), true), 'P', askedSpans(LOOK_FOR, startsLikeAName), true);
