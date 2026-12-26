@@ -329,7 +329,10 @@ public class OutboxDrainer(
      */
     private suspend fun cascadeReason(failed: List<String>): String {
         val reasons = failed.mapNotNull { outbox.row(it)?.lastError }
-        return CASCADED.firstNotNullOfOrNull { isReason -> reasons.firstOrNull(isReason) } ?: "Prerequisite(s) failed: ${failed.joinToString()}"
+        return CASCADED.firstNotNullOfOrNull { isReason -> reasons.firstOrNull(isReason) }
+            // L'attente trop longue enveloppe cette raison-là : le dépendant porte la raison nue, celle que sa bulle sait lire (#13820).
+            ?: OutboxPlaintextAdmission.REASON_MODE_UNCONFIRMED.takeIf { reasons.any(OutboxPlaintextAdmission::isModeUnconfirmed) }
+            ?: "Prerequisite(s) failed: ${failed.joinToString()}"
     }
 
     /**
@@ -396,7 +399,6 @@ public class OutboxDrainer(
             MediaRefusal::isReason,
             MediaOnlineOnly::isReason,
             KernelPieceRetry::keepsBytes,
-            OutboxPlaintextAdmission::isModeUnconfirmed,
         )
 
         /** How long a deferred row waits before the drainer looks at it again. */
