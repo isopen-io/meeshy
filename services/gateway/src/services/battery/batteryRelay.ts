@@ -139,7 +139,6 @@ export const BATTERY_CLOCK_TOLERANCE_MS = 2 * MINUTE_MS;
 const receivedAt = (measuredAt: string, now: number): string =>
   Math.abs(Date.parse(measuredAt) - now) > BATTERY_CLOCK_TOLERANCE_MS ? new Date(now).toISOString() : measuredAt;
 
-/** Un lecteur injoignable n'arrête pas l'éventail. */
 /**
  * Ce que le RÉGLAGE du lecteur fait du canal que le contexte a décidé : `critical` ne laisse
  * interrompre que le critique, `pill` jamais ; un push retenu devient SyncPill (app ouverte).
