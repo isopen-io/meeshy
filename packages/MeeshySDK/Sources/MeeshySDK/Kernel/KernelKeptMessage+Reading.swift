@@ -16,6 +16,9 @@ struct KernelKeptFields {
         return value
     }
 
+    /// Aucun champ hors de `known` ; un nul vaut absent.
+    func hasOnly(_ known: Set<String>) -> Bool { fields.allSatisfy { $0.value == .null || known.contains($0.key) } }
+
     private func required<T>(_ value: T?) throws -> T {
         guard let value else { throw Mismatch() }
         return value
@@ -87,6 +90,14 @@ struct KernelKeptFields {
     }
 }
 
+extension StickerJSONValue {
+    /// Les textes d'un sticker se lisent clé par clé : un nul y vaudrait un texte refusé.
+    fileprivate var withoutNulls: StickerJSONValue {
+        guard case .object(let fields) = self else { return self }
+        return .object(fields.filter { $0.value != .null }.mapValues(\.withoutNulls))
+    }
+}
+
 extension KernelKeptMessage {
     init(reading body: KernelKeptFields) throws {
         self.init(
@@ -154,7 +165,7 @@ extension KernelKeptPiece {
 
 extension KernelKeptSticker {
     fileprivate init(reading json: KernelKeptFields) throws {
-        self.init(ref: json.present("ref").flatMap(StickerReference.read), emoji: try json.stringOrNil("emoji"),
+        self.init(ref: json.present("ref").flatMap { StickerReference.read($0.withoutNulls) }, emoji: try json.stringOrNil("emoji"),
                   alt: try json.stringOrNil("alt"))
     }
 }
