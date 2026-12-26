@@ -152,7 +152,7 @@ struct StoryComposerBarView: View {
     private func commentReplyBanner(_ reply: FeedComment) -> some View {
         StoryQuoteBanner(systemImage: "arrowshape.turn.up.left.fill",
                          title: String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main),
-                         preview: reply.displayContent,
+                         preview: CommentVeilRules.quoted(reply),
                          accentColor: reply.authorColor,
                          showsBottomRule: true,
                          onCancel: cancelCommentReply)

@@ -288,7 +288,7 @@ extension PostDetailView {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color(hex: reply.authorColor))
 
-                    Text(reply.displayContent)
+                    Text(CommentVeilRules.quoted(reply))
                         .font(.caption)
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)

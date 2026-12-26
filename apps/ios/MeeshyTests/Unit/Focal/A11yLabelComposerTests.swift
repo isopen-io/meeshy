@@ -240,3 +240,42 @@ final class A11yLabelComposerTests: XCTestCase {
     }
 
 }
+
+/// Un contenu flouté ne se lit nulle part : ni au lecteur d'écran, ni dans le bandeau qui le cite (#26636).
+@MainActor
+final class BlurredContentStaysHiddenTests: XCTestCase {
+    private static let secret = "Le code est 4812"
+
+    private func label(isBlurred: Bool) -> String {
+        var message = Message(id: "m1", conversationId: "c1", senderId: "p-1", content: Self.secret, attachments: [
+            MessageAttachment(id: "a1", fileName: "contrat-secret.pdf", originalName: "contrat-secret.pdf", mimeType: "application/pdf", fileSize: 1)
+        ])
+        message.replyTo = ReplyReference(messageId: "m0", authorName: "Lucía", previewText: "Quel est le mot de passe ?")
+        message.isBlurred = isBlurred
+        return MessageAccessibilityLabelComposer.compose(
+            BubbleContent(message: message, translations: [], preferredTranslation: nil, currentUserId: "moi", timeString: "14:31"))
+    }
+
+    func test_compose_blurredMessage_saysNeitherTextNorFileNorQuote() {
+        let said = label(isBlurred: true)
+
+        XCTAssertFalse(said.contains("4812"), said)
+        XCTAssertFalse(said.contains("contrat-secret"), said)
+        XCTAssertFalse(said.contains("mot de passe"), said)
+        XCTAssertTrue(said.contains("Lucía"), said)
+    }
+
+    func test_compose_ordinaryMessage_saysTextFileAndQuote() {
+        let said = label(isBlurred: false)
+
+        XCTAssertTrue(said.contains("4812") && said.contains("contrat-secret") && said.contains("mot de passe"), said)
+    }
+
+    func test_replyBanner_blurredComment_namesTheVeil() {
+        let blurred = FeedComment(author: "Lucía", content: Self.secret, effectFlags: Int(MessageEffectFlags.blurred.rawValue))
+
+        XCTAssertFalse(CommentVeilRules.quoted(blurred).contains("4812"))
+        XCTAssertFalse(CommentVeilRules.quoted(blurred).isEmpty)
+        XCTAssertEqual(CommentVeilRules.quoted(FeedComment(author: "Lucía", content: "Hola")), "Hola")
+    }
+}
