@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState, type FocusEventHandler, type ReactNode } from 'react';
 
-import type { SuggestedRepliesSource } from './suggested-replies-row';
-import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fold';
+import { suggestedReplyDeadlineOf } from '@/lib/suggested-replies/deadline';
 
-type SuggestedRepliesProps = { readonly source: SuggestedRepliesSource; readonly composerEmpty: boolean };
+import type { SuggestedRepliesProps, SuggestedRepliesSource } from './suggested-replies-row';
+import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fold';
 
 /**
  * Le coordinateur, la loi partagée et les moteurs arrivent dans leur propre chunk (#22910) :
@@ -67,7 +67,7 @@ export function ThreadComposerChrome({
     <div className="thread-composer-chrome thread-column" onFocus={onFocus} onBlur={onBlur}>
       {suggestions === undefined || fold === undefined ? null : (
         <Suspense fallback={null}>
-          <SuggestedReplies source={suggestions} composerEmpty={!pending} />
+          <SuggestedReplies source={suggestions} composerEmpty={!pending} deadlineOf={suggestedReplyDeadlineOf} />
         </Suspense>
       )}
       <div className="thread-composer-dock" {...(fold === undefined ? { 'data-plate': 'always' } : {})}>

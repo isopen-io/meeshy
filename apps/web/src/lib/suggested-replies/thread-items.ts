@@ -5,7 +5,6 @@ import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 import { prismFor, served, servedTranscript } from '@/lib/api/prism';
 import type { Attachment, Message } from '@/lib/api/types';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
-import { peekEphemeralDeadline } from '@/lib/view/ephemeral-reception';
 import { isMineOf, kindOf } from '@/lib/view/message';
 import { isSystemMessage } from '@/lib/view/message-badges';
 import { metadataOf } from '@/lib/view/message-metadata';
@@ -27,6 +26,11 @@ export type SuggestedReplyThreadInput = {
   readonly chosenOf?: (messageId: string) => string | undefined;
   readonly endToEndConversation: boolean;
   readonly now: number;
+  /**
+   * L'échéance d'un éphémère pour CE lecteur, en millisecondes — la loi du fil
+   * (`suggestedReplyDeadlineOf`, `./deadline.ts`), remise par l'hôte. Absente : aucune.
+   */
+  readonly deadlineOf?: ((message: Message, isMine: boolean, now: number) => number | null) | undefined;
 };
 
 /** La loi remonte au plus seize entrées : la queue du fil suffit, même quand des éléments protégés s'y intercalent. */
@@ -70,13 +74,12 @@ const itemOf = (message: Message, input: SuggestedReplyThreadInput, mine: Readon
   const viewerId = input.viewer.id ?? '';
   const isMine = viewerId !== '' && isMineOf(message, viewerId);
   const caller = isSystemMessage(message) ? missedCallFrom(message) : null;
-  const deadline = peekEphemeralDeadline({ message, isMine, now: input.now });
   const protection = {
     nature: contentExitLaw(message).nature,
     blurred: blurredOf(message) || (message.attachments ?? []).some(blurredOf),
     endToEnd: input.endToEndConversation || endToEndSealed(message),
     deleted: message.deletedAt !== undefined && message.deletedAt !== null,
-    expiresAt: deadline.state === 'scheduled' ? deadline.expiresAtMs : null,
+    expiresAt: input.deadlineOf?.(message, isMine, input.now) ?? null,
   } as const;
 
   if (caller !== null) {

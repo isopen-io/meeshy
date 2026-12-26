@@ -98,6 +98,21 @@ describe('suggestedReplyItemsOf — le fil tel que le lecteur l’a lu', () => {
     expect(items.map((item) => item.addressesMe === true)).toEqual([false, true, true, true, false]);
   });
 
+  test('l’échéance d’un éphémère vient de la loi du fil, pour ce lecteur ; sans elle, aucune', () => {
+    const asked: { readonly id: string; readonly isMine: boolean; readonly now: number }[] = [];
+    const deadlineOf = (subject: Message, isMine: boolean, now: number): number | null => {
+      asked.push({ id: subject.id, isMine, now });
+      return subject.id === 'e' ? NOW + 30_000 : null;
+    };
+    const items = itemsOf([message({ id: 'e', ephemeralDuration: 30 }), message({ id: 'n', senderId: 'u-me' })], { deadlineOf });
+    expect(items.map((item) => item.expiresAt)).toEqual([NOW + 30_000, null]);
+    expect(asked).toEqual([
+      { id: 'e', isMine: false, now: NOW },
+      { id: 'n', isMine: true, now: NOW },
+    ]);
+    expect(itemsOf([message({ id: 'e', ephemeralDuration: 30 })])[0]?.expiresAt).toBeNull();
+  });
+
   test('un message chiffré de bout en bout est scellé : le web ne le déchiffre jamais', () => {
     const [item] = itemsOf([message({ isEncrypted: true, encryptionMode: 'e2ee' })]);
     expect(item?.endToEnd).toBe(true);

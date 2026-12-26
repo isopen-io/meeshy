@@ -6,10 +6,10 @@ import { MeeshyChipRow, type MeeshyChip } from '@/components/kit/meeshy-chip-row
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { SuggestedRepliesRow } from '@/lib/suggested-replies/coordinator';
-import { useSuggestedReplies, type SuggestedRepliesSource } from '@/lib/suggested-replies/use-suggested-replies';
+import { useSuggestedReplies, type DeadlineOf, type SuggestedRepliesSource } from '@/lib/suggested-replies/use-suggested-replies';
 import { composerInsertStore } from '@/lib/view/composer-insert';
 
-export type { SuggestedRepliesSource } from '@/lib/suggested-replies/use-suggested-replies';
+export type { DeadlineOf, SuggestedRepliesSource } from '@/lib/suggested-replies/use-suggested-replies';
 
 const RIGHT_TO_LEFT: ReadonlySet<string> = new Set(['ar', 'he', 'fa', 'ur']);
 
@@ -53,6 +53,13 @@ export function SuggestedRepliesRowView({ row }: { readonly row: SuggestedReplie
   );
 }
 
-export function SuggestedReplies({ source, composerEmpty }: { readonly source: SuggestedRepliesSource; readonly composerEmpty: boolean }) {
-  return <SuggestedRepliesRowView row={useSuggestedReplies(source, composerEmpty)} />;
+export type SuggestedRepliesProps = {
+  readonly source: SuggestedRepliesSource;
+  readonly composerEmpty: boolean;
+  /** La loi des flammes du fil (`suggestedReplyDeadlineOf`), remise par l'hôte : ce chunk ne l'importe pas. */
+  readonly deadlineOf?: DeadlineOf | undefined;
+};
+
+export function SuggestedReplies(props: SuggestedRepliesProps) {
+  return <SuggestedRepliesRowView row={useSuggestedReplies(props)} />;
 }

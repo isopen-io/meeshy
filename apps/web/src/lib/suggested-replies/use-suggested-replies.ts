@@ -39,7 +39,17 @@ const localEngine = (): SuggestedReplyEngine => {
 
 type Displayed = { readonly conversationId: string; readonly ids: ReadonlySet<string> };
 
-export function useSuggestedReplies(source: SuggestedRepliesSource, composerEmpty: boolean): SuggestedRepliesRow | null {
+export type DeadlineOf = (message: Message, isMine: boolean, now: number) => number | null;
+
+export function useSuggestedReplies({
+  source,
+  composerEmpty,
+  deadlineOf,
+}: {
+  readonly source: SuggestedRepliesSource;
+  readonly composerEmpty: boolean;
+  readonly deadlineOf?: DeadlineOf | undefined;
+}): SuggestedRepliesRow | null {
   const { conversation, messages, viewer, readerLanguage, displayLanguages, chosenOf, anchorShown, encryptionMode } = source;
   const conversationId = conversation?.id ?? '';
   const [coordinator] = useState(() => createSuggestedRepliesCoordinator({ engine: localEngine() }));
@@ -62,8 +72,9 @@ export function useSuggestedReplies(source: SuggestedRepliesSource, composerEmpt
         chosenOf: (id) => chosen.current?.(id),
         endToEndConversation,
         now: Date.now(),
+        deadlineOf,
       }),
-    [messages, viewer.id, viewer.handle, displayLanguages, choices, endToEndConversation],
+    [messages, viewer.id, viewer.handle, displayLanguages, choices, endToEndConversation, deadlineOf],
   );
 
   /* UNE FLAMME N'ENTRE QU'AFFICHÉE : l'ancre l'est quand le bas du fil est à l'écran, et
