@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * #24428 — N12 et N13 : l'interrupteur « code propre » d'un dossier, changer le code, le journal des tentatives, et la
@@ -167,8 +168,9 @@ class KernelSettingsScreenTest {
         }
     }
 
-    /** #24492 — la ligne grandit avec un appareil au nom long, même en très grand texte sur un petit écran. */
+    /** #24492 — la ligne grandit avec un appareil au nom long, même en très grand texte sur un petit écran. Vraies polices : le nom passe à la ligne. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `a long device is never cut, even in very large text`() {
         val device = "Samsung Galaxy Tab S10 Ultra 5G Enterprise Edition · Android 16 · Meeshy 3.4.12"
         val rows = listOf(KernelAttemptRow(kind = "KERNEL_UNLOCKED", success = true, at = "2026-12-18T10:00:00Z", device = device, location = "Lyon", ip = "81.2.x.x"))
@@ -182,6 +184,7 @@ class KernelSettingsScreenTest {
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(place, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         val drawn = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(place, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(drawn)
+        assertThat(drawn.single().lineCount).isGreaterThan(2)
         assertThat(drawn.single().hasVisualOverflow).isFalse()
     }
 
