@@ -7753,10 +7753,11 @@
       "mountPrefix": "/api/v1/voice",
       "securityLevel": "inconnu",
       "securityLevelCandidates": [
-        "S2",
-        "S3"
+        "S4",
+        "S5",
+        "S6"
       ],
-      "securityBasisKey": "authenticated-only",
+      "securityBasisKey": "admin-rank",
       "hierarchyGated": false,
       "adminPrefixed": false
     },

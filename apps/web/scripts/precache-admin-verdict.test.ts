@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -23,7 +23,7 @@ import { precacheSocle } from '../vite/precache-socle';
  */
 type Files = Readonly<Record<string, string>>;
 
-const WORKSPACE = mkdtempSync(join(tmpdir(), 'precache-admin-verdict-'));
+const WORKSPACE = realpathSync(mkdtempSync(join(tmpdir(), 'precache-admin-verdict-')));
 afterAll(() => rmSync(WORKSPACE, { recursive: true, force: true }));
 
 const screen = (name: string, head = ''): string => `${head}export default function Screen() { return '${name}'; }\n`;

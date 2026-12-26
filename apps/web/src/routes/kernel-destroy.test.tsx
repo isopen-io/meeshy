@@ -31,9 +31,14 @@ const refused = (status: number, code?: string): ApiFailure => ({ ok: false, sta
 const DONE: ApiResult<null> = { ok: true, data: null };
 
 function scripted(...replies: readonly ApiResult<null>[]) {
+  return scriptedFor(null, ...replies);
+}
+
+function scriptedFor(hasPassword: boolean | null, ...replies: readonly ApiResult<null>[]) {
   const confirmed: Array<readonly [string, string]> = [];
   const links: string[] = [];
   const deps: KernelDestroyDeps = {
+    hasPassword: async () => hasPassword,
     confirm: async (token, password) => {
       confirmed.push([token, password]);
       return replies[confirmed.length - 1] ?? DONE;
@@ -92,6 +97,16 @@ describe('/kernel/destroy — avec le mot de passe, sous session', () => {
     expect(host.querySelector('h1')?.textContent).toBe('My Kernel est détruit');
   });
 
+  test('quitter la page des yeux vide le mot de passe : au retour, il se retape', async () => {
+    const script = scripted();
+    const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
+    await typePassword(host, 'mon mot de passe');
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect(passwordField(host)?.value).toBe('');
+    await submit(host);
+    expect(script.confirmed).toEqual([]);
+  });
+
   test('trop d’essais : la page le dit, sans accuser le lien', async () => {
     const script = scripted(refused(429, 'RATE_LIMIT_EXCEEDED'));
     const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
@@ -112,6 +127,23 @@ describe('/kernel/destroy — avec le mot de passe, sous session', () => {
     expect(script.links).toEqual(['sent']);
     expect(host.textContent).toContain('rouvre le courriel');
   });
+
+  test('sans mot de passe, l’écran le sait à l’ouverture : rien à inventer, le lien au clic', async () => {
+    const script = scriptedFor(false);
+    const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
+    expect(host.querySelector('h1')?.textContent).toBe('Crée d’abord un mot de passe');
+    expect(passwordField(host)).toBeNull();
+    expect([script.confirmed, script.links]).toEqual([[], []]);
+    await click(buttonNamed(host, 'Recevoir le lien par e-mail'));
+    expect(script.links).toEqual(['sent']);
+  });
+
+  for (const hasPassword of [true, null])
+    test(`mot de passe présent ou inconnu (${hasPassword}) : le champ reste, la passerelle tranche`, async () => {
+      const script = scriptedFor(hasPassword);
+      const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
+      expect(passwordField(host)).not.toBeNull();
+    });
 
   test('un jeton refusé se dit, sans proposer de réessayer', async () => {
     const script = scripted(refused(400, 'KERNEL_INVALID_INPUT'));

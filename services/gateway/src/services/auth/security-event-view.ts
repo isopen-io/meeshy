@@ -110,6 +110,8 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   KERNEL_UNLOCKED: 'holder',
   KERNEL_CODE_CHANGED: 'holder',
   KERNEL_CATEGORY_CODE_CHANGED: 'holder',
+  // « Demander le code à chaque ajout » ne se change que sous la session du coffre (#25158).
+  KERNEL_DEPOSIT_SETTING_CHANGED: 'holder',
   KERNEL_UNLOCK_FAILED: 'unproven',
   KERNEL_UNLOCK_INTERRUPTED: 'unproven',
   KERNEL_INTERRUPTED_NOTICE: 'unproven',

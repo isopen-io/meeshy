@@ -5,7 +5,8 @@
  * @jest-environment node
  */
 import { afterAll, beforeAll, expect, it } from '@jest/globals';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { describeWithMongod, realPrisma, returnedBy, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { sharedMediaPart } from '../sharedLinks';
 import { sharedMedia, sharedMediaKindOf, type SharedAttachmentKind, type SharedScope } from '../sharedMedia';
 
 const minute = (n: number) => new Date(Date.UTC(2026, 5, 1, 0, n));
@@ -23,7 +24,7 @@ describeWithMongod('sharedMedia', () => {
   const conversation = async (identifier: string) => (await prisma.conversation.create({ data: { identifier, type: 'group' } })).id;
 
   type Protection = { readonly isViewOnce?: boolean; readonly isBlurred?: boolean; readonly isEncrypted?: boolean };
-  type Carrier = Protection & { readonly expiresAt?: Date | null; readonly deletedAt?: Date };
+  type Carrier = Protection & { readonly expiresAt?: Date | null; readonly deletedAt?: Date; readonly content?: string };
   type Piece = Protection & { readonly mimeType: string; readonly at: Date };
 
   const send = async (conversationId: string, at: Date, pieces: readonly Piece[], carrier: Carrier = {}) => {
@@ -60,6 +61,7 @@ describeWithMongod('sharedMedia', () => {
     scope = {
       conversationIds: [duo, group],
       historyFloor: { AND: [{ OR: [{ conversationId: duo }, { conversationId: group, createdAt: { gte: minute(2) } }] }] },
+      floors: new Map([[group, minute(2)]]),
       readerParticipantIds: new Map(),
     };
   }, 60_000);
@@ -86,5 +88,44 @@ describeWithMongod('sharedMedia', () => {
   it.each(['image', 'video', 'audio', 'file'] as const)('le genre « %s » rend exactement les pièces que la mémoire y classe', async (kind) => {
     const everything = await walk(undefined, 100);
     expect(await walk(kind, 1)).toEqual(everything.filter((name) => sharedMediaKindOf(name) === kind));
+  });
+
+  it('une pièce protégée n’occupe aucune place : la page porte autant de pièces qu’on en demande', async () => {
+    const page = await sharedMedia(prisma, { scope, viewerId, targetId: viewerId, limit: 5 });
+
+    expect(page.items.map((item) => item.originalName.split('@')[1])).toEqual(['40', '31', '9', '9', '5']);
+  });
+
+  it('le plancher d’historique du lecteur, lu sur sa participation, borne les pièces comme les liens', async () => {
+    const [reader, friend] = [await user('arrivante'), await user('ami')];
+    const [open, bounded] = [await conversation('ouverte'), await conversation('bornee')];
+    const join = (conversationId: string, userId: string, canViewHistory: boolean) =>
+      prisma.participant.create({ data: { conversationId, type: 'user', userId, displayName: 'P', joinedAt: minute(15), permissions: { canViewHistory }, sessionTokenHash: `${conversationId}-${userId}` } });
+    await Promise.all([join(open, reader, true), join(bounded, reader, false), join(open, friend, true), join(bounded, friend, true)]);
+    for (const [conversationId, first] of [[open, 1], [bounded, 2]] as const) {
+      await send(conversationId, minute(first), [{ mimeType: 'image/png', at: minute(first) }], { content: `https://example.test/${first}` });
+      await send(conversationId, minute(first + 20), [{ mimeType: 'image/png', at: minute(first + 20) }], { content: `https://example.test/${first + 20}` });
+    }
+    const pair = { viewerId: reader, targetId: friend, limit: 10 };
+
+    const pieces = await sharedMediaPart(prisma, pair);
+    const links = await sharedMediaPart(prisma, { ...pair, kind: 'link' });
+
+    expect(pieces.items.map((item) => item.originalName)).toEqual(['image/png@22', 'image/png@21', 'image/png@1']);
+    expect(pieces.counts).toMatchObject({ image: 3, link: 3 });
+    expect(links.links?.map((link) => link.url)).toEqual(['https://example.test/22', 'https://example.test/21', 'https://example.test/1']);
+  });
+
+  it('deux cents messages sans pièce de plus ne font rien rendre de plus à la base', async () => {
+    const silent = await conversation('sans-piece');
+    const { id: senderId } = await prisma.participant.create({ data: { conversationId: silent, type: 'user', userId: viewerId, displayName: 'V', permissions: {}, sessionTokenHash: 'sans-piece' } });
+    await prisma.message.createMany({
+      data: Array.from({ length: 200 }, (_, n) => ({ conversationId: silent, senderId, content: 'x', originalLanguage: 'fr', createdAt: minute(n), deletedAt: null })),
+    });
+    const wider: SharedScope = { ...scope, conversationIds: [...scope.conversationIds, silent], historyFloor: {} };
+    const open: SharedScope = { ...scope, historyFloor: {} };
+    const returned = (within: SharedScope) => returnedBy(prisma, () => sharedMedia(prisma, { scope: within, viewerId, targetId: viewerId, kind: 'image', limit: 30 }));
+
+    expect(await returned(wider)).toEqual(await returned(open));
   });
 });

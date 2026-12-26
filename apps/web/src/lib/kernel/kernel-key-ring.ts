@@ -1,7 +1,7 @@
 import { bytesOf, wipe, type Bytes } from './bytes';
-import type { KernelCategory } from './kernel-wire';
+import type { KernelFolder } from './kernel-wire';
 
-export type KernelKeys = { readonly masterKey: Bytes; readonly categories: ReadonlyMap<KernelCategory, Bytes> };
+export type KernelKeys = { readonly masterKey: Bytes; readonly categories: ReadonlyMap<KernelFolder, Bytes> };
 
 /**
  * Les clés du coffre, EN MÉMOIRE seulement : aucun stockage du navigateur ne les reçoit. Chaque lecture rend une COPIE,
@@ -10,7 +10,7 @@ export type KernelKeys = { readonly masterKey: Bytes; readonly categories: Reado
  */
 export function createKernelKeyRing() {
   let masterKey: Bytes | null = null;
-  let categories = new Map<KernelCategory, Bytes>();
+  let categories = new Map<KernelFolder, Bytes>();
   let token: string | null = null;
   let expiresAt = 0;
   let epoch = 0;
@@ -24,13 +24,13 @@ export function createKernelKeyRing() {
   return {
     epoch: (): number => epoch,
     isOpen: (): boolean => masterKey !== null && token !== null,
-    isReadable: (category: KernelCategory): boolean => categories.has(category),
-    readable: (): readonly KernelCategory[] => [...categories.keys()],
+    isReadable: (category: KernelFolder): boolean => categories.has(category),
+    readable: (): readonly KernelFolder[] => [...categories.keys()],
     session: (now: number): string | null => (expiresAt > now ? token : null),
     /** L'échéance de la session en cours : l'écran sort à cet instant plutôt qu'au prochain geste. */
     expiresAt: (): number | null => (token === null ? null : expiresAt),
     masterKey: (): Bytes | null => (masterKey === null ? null : bytesOf(masterKey)),
-    categoryKey: (category: KernelCategory): Bytes | null => {
+    categoryKey: (category: KernelFolder): Bytes | null => {
       const key = categories.get(category);
       return key === undefined ? null : bytesOf(key);
     },
@@ -45,14 +45,14 @@ export function createKernelKeyRing() {
       expiresAt = session.expiresAt;
       return { previous };
     },
-    addCategory(at: number, category: KernelCategory, key: Bytes, until: number): boolean {
+    addCategory(at: number, category: KernelFolder, key: Bytes, until: number): boolean {
       if (epoch !== at || token === null || masterKey === null) return false;
       wipe(categories.get(category));
       categories.set(category, bytesOf(key));
       expiresAt = until;
       return true;
     },
-    close(closed: readonly KernelCategory[]): void {
+    close(closed: readonly KernelFolder[]): void {
       closed.forEach((category) => {
         wipe(categories.get(category));
         categories.delete(category);

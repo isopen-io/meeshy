@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from './http';
-import { confirmKernelDestroy, kernelDestroyFailureOf, sendKernelPasswordLink } from './kernel-destroy';
+import { confirmKernelDestroy, kernelAccountHasPassword, kernelDestroyFailureOf, sendKernelPasswordLink } from './kernel-destroy';
 
 /** `/kernel/destroy` (#26091) : le mot de passe part avec le jeton, et chaque refus a son sens. */
 
@@ -54,5 +54,19 @@ describe('le lien pour créer un mot de passe', () => {
     const { deps, sent } = wire({ ok: true, data: { user: { email: null } } });
     expect((await sendKernelPasswordLink(deps)).ok).toBe(false);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('le compte a-t-il un mot de passe ?', () => {
+  for (const hasPassword of [true, false])
+    test(`la passerelle le dit : ${hasPassword}`, async () => {
+      const { deps, sent } = wire({ ok: true, data: { user: { id: 'u', security: { hasPassword } } } });
+      expect(await kernelAccountHasPassword(deps)).toBe(hasPassword);
+      expect(sent.map(({ method, path }) => [method, path])).toEqual([['GET', '/api/v1/me?fields=id&expand=security']]);
+    });
+
+  test('un refus ou une réponse muette reste inconnu', async () => {
+    expect(await kernelAccountHasPassword(wire(refusal(503)).deps)).toBe(null);
+    expect(await kernelAccountHasPassword(wire({ ok: true, data: { user: { id: 'u' } } }).deps)).toBe(null);
   });
 });

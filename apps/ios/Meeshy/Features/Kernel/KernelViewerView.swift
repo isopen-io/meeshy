@@ -96,8 +96,7 @@ struct KernelViewerView: View {
         do {
             let content = try await model.content(of: entry) { progress = $0 }
             data = content
-            await model.drawMissingPoster(of: entry, from: content)
-            await model.readMissingDuration(of: entry, from: content)
+            await model.readMissing(of: entry, from: content)
         } catch {
             guard !Task.isCancelled else { return }
             failed = true
@@ -131,7 +130,9 @@ struct KernelContentView: View {
             Image(uiImage: image).resizable().scaledToFit()
         } else if mime == "application/pdf" {
             KernelPDFView(data: data)
-        } else if mime.hasPrefix("video/") || mime.hasPrefix("audio/") {
+        } else if mime.hasPrefix("audio/") {
+            KernelSoundPlayer(data: data, manifest: manifest)
+        } else if mime.hasPrefix("video/") {
             KernelMemoryPlayer(data: data, mimeType: mime)
         } else if mime.hasPrefix("text/"), let text = String(data: data, encoding: .utf8) {
             ScrollView { Text(text).font(.body.monospaced()).padding() }

@@ -2,22 +2,24 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import { kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
 import type { KernelResponse } from '@/lib/kernel/kernel-transport';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
+import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
+import type { KernelFolder, KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { idleFetch } from '@/lib/media/idle-fetch';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, secretFile, settle, until } from '@/test-support/kernel-bench';
 import { kernelDepositBench, LEA, settled } from '@/test-support/kernel-deposit-bench';
 
-import { chooseWhatToKeep, keepWithoutCode, type KernelDepositLot } from './kernel-deposit-door';
-import { KernelAddedWithoutCode, KernelCodeOnAdd, KernelCodeOnce, KernelUnreadableDeposits } from './kernel-deposit-parts';
+import { keepWithoutCode } from './kernel-deposit-door';
+import { KernelAddedWithoutCode, KernelCodeOnAdd, KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { keepEndPill, readMedia } from './kernel-keep-door';
+import { KernelKeepSheet } from './kernel-keep-sheet';
 import { KernelTextProvider } from './kernel-parts';
 
 const mounter = createActMounter();
@@ -45,14 +47,13 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
   let who: string | null = LEA;
   const watchers = new Set<(account: string | null) => void>();
   const leftover = createKernelLeftover();
-  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelCategory[])[], busy: 0, refreshed: 0 };
-  const keep = (items: readonly KernelKeepItem[], choose: KernelDepositLot['choose'] = null): Promise<boolean> =>
+  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelFolder[])[], busy: 0, refreshed: 0 };
+  const keep = (items: readonly KernelKeepItem[]): Promise<boolean> =>
     keepWithoutCode({
       session: { leftover, refreshOpen: async () => void (seen.refreshed += 1), account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
       depositor: browser.depositor,
       owner: LEA,
       items,
-      choose,
       onBusy: () => void (seen.busy += 1),
       onEnd: (end) => void seen.ends.push(end),
       onCode: (rest, kept) => void (seen.code.push(rest), seen.keptBefore.push(kept)),
@@ -240,7 +241,7 @@ describe('garder sans code (#25160)', () => {
     const frozen: typeof fetch = (async () => new Response(new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array([1])) }), { headers: { 'Content-Length': '9' } })) as unknown as typeof fetch;
     const media = { id: 'm1', fileUrl: 'https://media.invalid/a.jpg', mimeType: 'image/jpeg', originalName: 'plage.jpg' };
     let turn = 0;
-    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, 'conversation', signal, idleFetch(30, frozen)) : Promise.resolve(photo())))]);
+    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, signal, idleFetch(30, frozen)) : Promise.resolve(photo())))]);
     await until('arrêté', () => d.seen.ends.length === 1);
     expect([d.seen.ends[0]?.reason, d.leftover.store.getState().map(({ id }) => id), d.leftover.underWay.getState().size]).toEqual(['offline', ['m1'], 0]);
     expect(keepEndPill(d.seen.ends[0]!, kernelTextOf('fr'), () => undefined).action?.label).toBe('Réessayer');
@@ -266,18 +267,22 @@ describe('garder sans code (#25160)', () => {
     expect([d.seen.ends, d.seen.code, d.bench.gateway.items.size, file.itemKey()]).toEqual([[], [], 0, null]);
   });
 
-  test('une publication : la question d’abord ; renoncer ne garde rien', async () => {
+  test('un lien part sans code dès que son dossier existe ; avant, le code (#26059)', async () => {
     const d = await door();
-    expect(await d.keep([itemOf(async () => photo()), itemOf(async () => photo(), 'm2')], async () => null)).toBe(true);
-    await settle(20);
-    expect([d.seen.ends, d.bench.gateway.items.size]).toEqual([[], 0]);
-    const items = [itemOf(async () => photo()), itemOf(async () => photo(), 'm2')];
-    let answer: Promise<readonly KernelKeepItem[] | null> = Promise.resolve(null);
-    await act(async () => {
-      answer = chooseWhatToKeep(items, 1, kernelTextOf('fr'));
-    });
-    await act(async () => document.querySelector<HTMLElement>('[data-kernel-action="keep-shown"]')?.click());
-    expect(await answer).toEqual([items[1]!]);
+    const target = { kind: 'post', id: 'p1', type: 'POST' } as const;
+    const item: KernelKeepItem = { id: 'link:post:p1', name: 'Au port', category: 'KEPT', link: target, read: async () => kernelLink(target, 'Au port') };
+    expect(await d.keep([item])).toBe(false);
+    const vault = d.browser.open();
+    await vault.unlock(CODE);
+    await vault.library.add(kernelLink({ kind: 'community', id: 'c1' }, 'Photographes'));
+    await vault.leave();
+    const again = d.browser.open();
+    await again.unlock(CODE);
+    await settled(again);
+    await again.leave();
+    expect(await d.keep([item])).toBe(true);
+    await until('gardé', () => d.seen.ends.length === 1);
+    expect(d.seen.ends[0]).toMatchObject({ reason: 'kept', kept: ['KEPT'], rest: [] });
   });
 });
 
@@ -307,19 +312,14 @@ describe('ce qui se montre', () => {
     expect(host.textContent).toBe('');
   });
 
-  test('« une fois sur cet appareil » : au seuil d’un navigateur sans clé, et là seulement', async () => {
+  test('le code se demande en une phrase, même au navigateur qui n’a pas encore de clé (#26179)', async () => {
     const d = await door();
-    const known = await show(<KernelCodeOnce vault={d.vault} category="IMAGE" />);
-    expect(known.textContent).toBe('');
-    const fresh = d.bench.browser().open();
-    await fresh.refresh();
-    const host = await show(<KernelCodeOnce vault={fresh} category="IMAGE" />);
-    expect(host.textContent).toContain('Une fois sur cet appareil');
-    d.bench.gateway.deposits.setting.requiresCode = true;
-    await act(async () => {
-      await fresh.refresh();
-    });
-    expect(host.textContent).toBe('');
+    const session = createKernelSession({ createVault: () => d.bench.browser().open(), identity: () => LEA, watchIdentity: () => () => undefined, watchState: () => () => undefined, document, window });
+    const host = await mounter.mount(<KernelKeepSheet session={session} owner={LEA} items={[itemOf(async () => photo())]} text={kernelTextOf('fr')} names={[]} sendPasswordLink={async () => true} onClose={() => undefined} onOpenKernel={() => undefined} onEnd={() => undefined} />);
+    await waits('le code', () => host.querySelector('[data-kernel-code-form]') !== null && host.textContent?.includes('Se range dans') === true);
+    const pad = host.querySelector('[data-kernel-code-form]')!;
+    const above = [...host.querySelectorAll('h2:not([data-sheet-title]), p')].filter((node) => (node.compareDocumentPosition(pad) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    expect(above.map((node) => node.textContent).filter((words) => words !== '')).toEqual(['Saisis ton code Kernel']);
   });
 
   test('un élément ajouté sans code le dit, un autre non', async () => {

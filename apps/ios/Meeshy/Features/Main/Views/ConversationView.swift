@@ -478,7 +478,7 @@ struct ConversationView: View {
             hidesComposerChrome: hidesComposerChromeForScroll,
             hasMentionQuery: viewModel.activeMentionQuery != nil,
             onDismissError: { viewModel.error = nil },
-            onLeaveSummary: { viewModel.markCaughtUpFromSummaryOrRiver() },
+            onLeaveSummary: { if !LivingSummaryAssembly.hasNothingToSummarize(viewModel.messages) { viewModel.markCaughtUpFromSummaryOrRiver() } },
             background: { conversationBackground },
             reader: { readerModeBranch },
             list: { messageListLayer },
@@ -514,7 +514,7 @@ struct ConversationView: View {
             isAnonymous: isAnonymous,
             scrollState: $scrollState,
             overlayState: $overlayState,
-            showScript: { readingModeController.select(.script) },
+            showScript: { readingModeController.select(.script) }, leaveEmptySummary: { readingModeController.leaveEmptySummary() },
             reply: { triggerReply(for: $0) }, menuAuthority: { menuAuthority }, presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) },
             openViewOnce: { openViewOnce(messageId: $0) },
             openMedia: openMediaFullscreen

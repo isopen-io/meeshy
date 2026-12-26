@@ -22,7 +22,7 @@ import { readAlertPosition } from '../../services/kernel/kernel-alert-position';
 import { readCodeProof } from '../../services/kernel/kernel-code-trial';
 import type { KernelCodeInput, KernelSetupInput } from '../../services/kernel/kernel-setup-input';
 import { readableStates } from '../../services/kernel/kernel-kept-store';
-import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
+import { journalDevice, kernelJournalTypes } from '../../services/kernel/kernel-journal';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { announceWaitingDeposits } from '../../services/kernel/kernel-deposit-notice';
 import { forVaultJournal } from '../../services/auth/security-event-view';
@@ -239,13 +239,13 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       where: { userId, eventType: { in: [...kernelJournalTypes({ everything: all === '1', interrupted: interrupted === '1' })] } },
       orderBy: { createdAt: 'desc' },
       take: 100,
-      select: { eventType: true, status: true, createdAt: true, userAgent: true, geoLocation: true, ipAddress: true },
+      select: { eventType: true, status: true, createdAt: true, userAgent: true, geoLocation: true, ipAddress: true, metadata: true },
     });
     return sendSuccess(reply, rows.map(forVaultJournal).map((r) => ({
       kind: r.eventType,
       success: r.status === 'SUCCESS',
       at: r.createdAt.toISOString(),
-      device: r.userAgent ? r.userAgent.slice(0, 120) : null,
+      device: journalDevice(r),
       location: r.geoLocation,
       ip: partialIp(r.ipAddress),
     })));

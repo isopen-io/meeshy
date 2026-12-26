@@ -6,6 +6,7 @@ import { EMOJI_MAX_LENGTH } from '@meeshy/shared/types/reaction';
 import { utf16Bounded } from '@meeshy/shared/utils/validation-primitives';
 import { carriesStickerReference, parseMessageSticker } from '../../services/stickers/messageSticker';
 import { enforceMediaIdsOnCreate, enforceMediaIdsOnUpdate, enforceStoryLimits, enforceStoryTextLengthOnCreate } from './storyLimits';
+import { MobileTranscriptionSchema, type MobileTranscription } from '../../services/posts/mobile-transcription';
 import { sceneLinkSlotIssues } from '@meeshy/shared/utils/scene-link';
 import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurationSchema } from './storyEffectsBounds';
 
@@ -14,29 +15,14 @@ import { StoryKeyframesBoundsSchema, StoryScenesBoundsSchema, StoryTimelineDurat
 // ============================================
 
 // L'implémentation vit dans `utils/keyset-cursor` — hors du domaine posts, qui
-// n'est plus son seul lecteur. Ré-exportée ici pour que les imports existants
-// (PostFeedService, PostCommentService) ne bougent pas.
+// n'est plus son seul lecteur. Ré-exportée ici pour les routes.
 export { decodeCursor, encodeCursor, keysetBeforeClause } from '../../utils/keyset-cursor';
 export type { CursorData } from '../../utils/keyset-cursor';
+export { MobileTranscriptionSchema, type MobileTranscription };
 
 // ============================================
 // ZOD SCHEMAS
 // ============================================
-
-export const MobileTranscriptionSchema = z.object({
-  text: z.string(),
-  language: z.string(),
-  confidence: z.number().optional(),
-  duration_ms: z.number().int().optional(),
-  segments: z.array(z.object({
-    text: z.string(),
-    start: z.number().optional(),
-    end: z.number().optional(),
-    speaker_id: z.string().optional(),
-  })).optional(),
-});
-
-export type MobileTranscription = z.infer<typeof MobileTranscriptionSchema>;
 
 // ============================================
 // StoryEffects — bounded structural schema

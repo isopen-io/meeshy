@@ -1,10 +1,15 @@
-import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
+import { GLYPHS } from '@/components/glyphs';
+import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
+import type { Bytes } from '@/lib/kernel/bytes';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import type { KernelLinkTarget, KernelShelf } from '@/lib/kernel/kernel-kept';
 import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import type { KernelCategory, KernelFolder } from '@/lib/kernel/kernel-wire';
 
 const TextContext = createContext<KernelText | null>(null);
 export const KernelTextProvider = TextContext.Provider;
@@ -17,11 +22,29 @@ export function useKernelText(): KernelText {
 
 export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   RECENTS: 'kernel.home.recents',
+  CONVERSATIONS: 'kernel.web.conversations',
+  PUBLICATIONS: 'kernel.web.space.post',
+  COMMUNITIES: 'kernel.web.communities',
   IMAGE: 'kernel.category.image',
   VIDEO: 'kernel.category.video',
   DOCUMENT: 'kernel.category.document',
   AUDIO: 'kernel.category.audio',
 };
+
+export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory | KernelShelf, GlyphShape>> = {
+  IMAGE: GLYPHS.image,
+  VIDEO: KERNEL_GLYPHS.videoCamera,
+  DOCUMENT: KERNEL_GLYPHS.fileText,
+  AUDIO: KERNEL_GLYPHS.musicNote,
+  CONVERSATIONS: KERNEL_GLYPHS.chatCircle,
+  PUBLICATIONS: GLYPHS.linkSimple,
+  COMMUNITIES: GLYPHS.users,
+};
+
+const POST_KINDS: Readonly<Record<string, KernelKey>> = { STORY: 'kernel.web.kind.story', REEL: 'kernel.web.kind.reel', STATUS: 'kernel.web.kind.mood' };
+
+/** Ce qu'un lien gardé désigne, en un mot. */
+export const kindName = (link: KernelLinkTarget): KernelKey => (link.kind === 'community' ? 'kernel.web.kind.community' : POST_KINDS[link.type] ?? 'kernel.web.kind.post');
 
 const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   unavailable: 'kernel.error.unavailable',
@@ -38,15 +61,38 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'opening-in-progress': 'kernel.error.in_progress',
   full: 'kernel.error.full',
   'too-large': 'kernel.keep.tooLarge',
+  'position-refused': 'kernel.web.positionRefused',
   generic: 'kernel.error.generic',
 };
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);
 
+/** Ce qui vient d'être gardé, dit une fois : leur nombre, le dossier du média, ou le lien. */
+export function keptText(text: KernelText, { total, last, already }: { readonly total: number; readonly last: KernelFolder; readonly already: boolean }): string {
+  if (total > 1) return text.count('kernel.web.keep.doneMany', total);
+  if (last !== 'KEPT') return text.say('kernel.keep.done', text.say(TAB_NAMES[last]));
+  return text.say(already ? 'kernel.kept.already' : 'kernel.bookmark.done');
+}
+
 export const INK = { color: 'var(--color-ios-ink)' } as const;
 export const INK_2 = { color: 'var(--color-ios-ink-2)' } as const;
 export const CARD = { backgroundColor: 'var(--color-ios-card)' } as const;
 export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+
+/** Ce que dit une ligne sous son titre. Un extrait, écrit par quelqu'un d'autre, a son propre sens : collé à une date arabe, un texte latin se couperait par son début. */
+export const DetailLine = ({ facts, excerpt = '' }: { readonly facts: string; readonly excerpt?: string | undefined }) =>
+  excerpt === '' ? (
+    <span dir="auto" className="truncate text-caption" style={INK_2}>
+      {facts}
+    </span>
+  ) : (
+    <span className="flex min-w-0 text-caption" style={INK_2}>
+      <span className="shrink-0 whitespace-pre">{`${facts} · `}</span>
+      <span dir="auto" className="truncate">
+        {excerpt}
+      </span>
+    </span>
+  );
 
 export function HeaderButton({ glyph, label, onClick, data, mirrored = false }: { readonly glyph: GlyphShape; readonly label: string; readonly onClick: () => void; readonly data?: string; readonly mirrored?: boolean }) {
   return (
@@ -63,6 +109,25 @@ export function TextButton({ children, onClick, disabled = false, danger = false
     <button type="button" onClick={onClick} disabled={disabled} data-kernel-action={data} className={`btn-press rounded-chip px-4 text-body font-medium disabled:opacity-50 ${FOCUS}`} style={{ minHeight: 44, color: danger ? 'var(--color-error)' : 'var(--color-ios-brand)' }}>
       {children}
     </button>
+  );
+}
+
+/** Un réglage qui s'allume et s'éteint, et la phrase qui dit ce qu'il fait. */
+export function SettingSwitch({ label, detail, isOn, onFlip, disabled, data, children }: { readonly label: string; readonly detail: string; readonly isOn: boolean; readonly onFlip: () => void; readonly disabled: boolean; readonly data: string; readonly children?: ReactNode }) {
+  const detailId = useId();
+  return (
+    <section className="grid gap-2">
+      <button type="button" role="switch" aria-checked={isOn} aria-describedby={detailId} disabled={disabled} data-kernel-setting={data} onClick={onFlip} className={`btn-press-fade flex w-full items-center justify-between gap-3 rounded-card px-4 text-start text-body disabled:opacity-60 ${FOCUS}`} style={{ minHeight: 52, ...CARD, ...INK }}>
+        {label}
+        <span style={isOn ? { color: 'var(--color-ios-brand)' } : INK_2}>
+          <GlyphSvg glyph={isOn ? KERNEL_GLYPHS.checkCircle : KERNEL_GLYPHS.circle} size={20} />
+        </span>
+      </button>
+      <p id={detailId} className="px-4 text-caption" style={INK_2}>
+        {detail}
+      </p>
+      {children}
+    </section>
   );
 }
 
@@ -125,6 +190,11 @@ export function useBlobUrl(source: Blob | null): string | null {
   return url;
 }
 
+/** La vignette d'un élément, lue dans son manifeste : en mémoire, le temps de l'afficher. */
+export function useThumbnailUrl(thumbnail: Bytes | undefined): string | null {
+  return useBlobUrl(useMemo(() => (thumbnail === undefined ? null : new Blob([thumbnail], { type: 'image/jpeg' })), [thumbnail]));
+}
+
 /** La pastille numérotée d'un élément retenu : la même sur mes Scènes et dans My Kernel. */
 export function RankBadge({ rank, tint = 'var(--accent)' }: { readonly rank: number; readonly tint?: string }) {
   const { language } = useKernelText();
@@ -134,3 +204,15 @@ export function RankBadge({ rank, tint = 'var(--accent)' }: { readonly rank: num
     </span>
   );
 }
+
+/** Le rang d'un élément retenu, dit au lecteur d'écran : sa pastille n'est qu'un dessin. */
+export const rankSaid = (text: KernelText, rank: number | null): string | null => (rank === null || rank === 0 ? null : text.say('kernel.web.rank', rank));
+
+export const SelectionMark = ({ rank }: { readonly rank: number }) =>
+  rank > 0 ? (
+    <RankBadge rank={rank} tint="var(--color-ios-brand)" />
+  ) : (
+    <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center" style={{ color: 'var(--color-ios-brand)' }}>
+      <GlyphSvg glyph={KERNEL_GLYPHS.circle} size={22} />
+    </span>
+  );

@@ -9,13 +9,16 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getRequestContext } from '../GeoIPService';
 import type { EmailService } from '../EmailService';
+import { kernelEmailLanguage } from '../email/kernel-email-copy';
 import { RECIPIENT_ADDRESS_UNVERIFIED } from '../email/recipient-policy';
 import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
 import { broadcastToUser } from '../../utils/socket-broadcast';
+import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../../utils/recipient-language';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emailSecretLink } from '../../utils/email-secret-link';
 import { alertPositionText } from './kernel-alert-position';
+import { withDeviceLabel } from './kernel-journal';
 import { removeKernelFiles } from './kernel-refused-files';
 import type { KernelAlertRequest, KernelAttemptContext, KernelInterruptedNotice, KernelNotices, KernelSideEffects } from './KernelVaultService';
 
@@ -43,7 +46,7 @@ export async function kernelAttemptContextFrom(request: FastifyRequest): Promise
     const ctx = await getRequestContext(request, { geoTimeoutMs: 800 });
     const d = ctx.deviceInfo;
     const deviceLabel = [
-      ctx.client?.deviceModel || [d?.vendor, d?.model].filter(Boolean).join(' ') || null,
+      ctx.client?.deviceName || ctx.client?.deviceModel || [d?.vendor, d?.model].filter(Boolean).join(' ') || null,
       [d?.os, ctx.client?.osVersion ?? d?.osVersion].filter(Boolean).join(' ') || null,
       ctx.client?.appVersion ? `Meeshy ${ctx.client.appVersion}` : d?.browser ? [d.browser, d.browserVersion].filter(Boolean).join(' ') : null,
     ].filter(Boolean).join(' · ') || null;
@@ -62,6 +65,16 @@ export async function kernelAttemptContextFrom(request: FastifyRequest): Promise
   }
 }
 
+const OWNER_SELECT = { email: true, firstName: true, displayName: true, timezone: true, ...RECIPIENT_LANG_SELECT } as const;
+
+/** La langue du propriétaire et ses dates, dans son fuseau. */
+function framedFor(user: RecipientLanguagePrefs & { readonly timezone: string | null }, fallbackZone: string | null) {
+  const language = kernelEmailLanguage(recipientLanguage(user, 'en'));
+  const tz = safeTimeZone(user.timezone ?? fallbackZone);
+  const fmt = (d: Date) => `${formatInTimeZone(d, language, tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`;
+  return { language, fmt };
+}
+
 /** Le journal de sécurité et les courriels, sans rien de la requête ni du socket. */
 export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user'>, emailService: Pick<EmailService, 'sendKernelAlertEmail' | 'sendKernelInterruptedEmail'> | undefined): KernelNotices {
   const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
@@ -76,7 +89,7 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
             severity: event.severity,
             status: event.status,
             description: event.description,
-            metadata: (event.metadata ?? undefined) as never,
+            metadata: withDeviceLabel(event.metadata, event.context) as never,
             ipAddress: event.context?.ip ?? null,
             userAgent: event.context?.userAgent ?? null,
             deviceFingerprint: event.context?.deviceFingerprint ?? null,
@@ -93,15 +106,9 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
     async sendAlert(request: KernelAlertRequest) {
       if (!emailService) return true;
       try {
-        const user = await prisma.user.findUnique({
-          where: { id: request.userId },
-          select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
-        });
+        const user = await prisma.user.findUnique({ where: { id: request.userId }, select: OWNER_SELECT });
         if (!user?.email) return true;
-        const language = user.systemLanguage === 'fr' ? 'fr' : 'en';
-        const locale = language === 'fr' ? 'fr-FR' : 'en-US';
-        const tz = safeTimeZone(user.timezone ?? request.context?.timezone ?? null);
-        const fmt = (d: Date) => `${formatInTimeZone(d, locale, tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`;
+        const { language, fmt } = framedFor(user, request.context?.timezone ?? null);
         const { success, error } = await emailService.sendKernelAlertEmail({
           to: user.email,
           name: user.displayName || user.firstName,
@@ -138,13 +145,9 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           select: { id: true },
         });
         if (recent) return;
-        const user = await prisma.user.findUnique({
-          where: { id: userId },
-          select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
-        });
+        const user = await prisma.user.findUnique({ where: { id: userId }, select: OWNER_SELECT });
         if (!user?.email) return;
-        const language = user.systemLanguage === 'fr' ? 'fr' : 'en';
-        const tz = safeTimeZone(user.timezone ?? null);
+        const { language, fmt } = framedFor(user, null);
         // La marque précède l'envoi (deux constats ensemble n'en envoient qu'un) ; un envoi raté la retire.
         mark = await prisma.securityEvent.create({
           data: { userId, eventType: 'KERNEL_INTERRUPTED_NOTICE', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel: interrupted openings notice' },
@@ -155,9 +158,7 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           name: user.displayName || user.firstName,
           language,
           interruptions,
-          retryAt: retryAt
-            ? `${formatInTimeZone(retryAt, language === 'fr' ? 'fr-FR' : 'en-US', tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`
-            : null,
+          retryAt: retryAt ? fmt(retryAt) : null,
         });
         if (!success) throw new Error(error ?? 'email not sent');
       } catch (error) {

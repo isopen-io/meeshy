@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
-import { ephemeralDeadlineForReader, type TombstoneRow } from '../../routes/conversations/ephemeralTombstone';
+import { ephemeralDeadlineForReader, type TombstoneRow } from '../../services/messaging/ephemeralTombstone';
 
 export const PREVIEW_DEADLINE_SCAN_CAP = 2000;
 

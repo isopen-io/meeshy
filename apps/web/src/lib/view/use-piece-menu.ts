@@ -9,7 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { findCachedConversation } from '@/lib/api/conversations';
-import { kernelOffer, keepMediaInKernel } from '@/lib/kernel/kernel-offer';
+import { keepInKernel, kernelOffer } from '@/lib/kernel/kernel-offer';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 
@@ -179,7 +179,7 @@ export function usePieceMenu(params: {
       }
       if (id === 'pieceKeep') {
         if (!offers.save || !kernelOffer.isOffered()) return;
-        void keepMediaInKernel({ medias: [piece] }, 'conversation').catch(() => announce(translate(lang, 'media.viewer.offline')));
+        void keepInKernel({ media: piece }).catch(() => announce(translate(lang, 'media.viewer.offline')));
         return;
       }
       if (id === 'pieceSave') {

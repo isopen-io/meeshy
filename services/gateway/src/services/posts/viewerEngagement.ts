@@ -9,7 +9,7 @@ import { viewerListAccess, type InteractionsReader, type ViewerListAccess } from
 
 export { viewerListAccess, type InteractionsReader, type ViewerListAccess };
 import { NOT_DELETED } from './softDelete';
-import { filterConsumablePostIds, type PostConsumptionPrisma } from '../../routes/posts/postConsumptionGate';
+import { filterConsumablePostIds, type PostConsumptionPrisma } from './postConsumptionGate';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { errorIdentity } from '../../utils/error-identity';

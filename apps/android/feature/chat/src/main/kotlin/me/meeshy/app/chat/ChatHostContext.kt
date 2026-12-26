@@ -196,6 +196,7 @@ internal class ChatReadingModeBinding(
     val state: ReadingModeUiState,
     val select: (me.meeshy.sdk.model.reading.mode.ConversationReadingMode) -> Unit,
     val resetToAuto: () -> Unit,
+    val leaveEmptySummary: () -> Unit,
     /** Le Résumé vivant : l'enrichissement de l'agent, l'identité du lecteur, sa relance. */
     val summary: LivingSummaryBinding = LivingSummaryBinding.NONE,
 )

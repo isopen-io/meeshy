@@ -74,6 +74,16 @@ describe('createHttpTransport — priorité réseau (#21151)', () => {
   });
 });
 
+describe('createHttpTransport — lecture sans copie (#26059)', () => {
+  test('`cache` demandé ⇒ transmis à fetch ; sinon, aucun', async () => {
+    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    await transport.request({ method: 'GET', path: '/api/v1/posts/p1', cache: 'no-store' });
+    await transport.request({ method: 'GET', path: '/api/v1/conversations' });
+    expect(calls.map((call) => call.init.cache)).toEqual(['no-store', undefined]);
+  });
+});
+
 describe('createHttpTransport — les deux régimes d’identité (APIClient.swift:480-483)', () => {
   test('crédential enregistré ⇒ Authorization Bearer, PAS de X-Session-Token', async () => {
     const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
