@@ -208,7 +208,8 @@ final class PollComposeViewModelTests: XCTestCase {
 
     /// Envoyer un sondage retire l'offre de tout traduire (#26427) : le fil l'apprend quand il est parti, jamais avant.
     func test_send_tellsTheThread_onlyOnceThePollHasLeft() async {
-        for (result, expected) in [(Result<PollCreation, Error>.success(makeCreation()), 1), (.failure(rejection(.e2eeUnsupported)), 0)] {
+        let cases: [(Result<PollCreation, Error>, Int)] = [(.success(makeCreation()), 1), (.failure(rejection(.e2eeUnsupported)), 0)]
+        for (result, expected) in cases {
             var told = 0
             let sut = PollComposeViewModel(
                 conversationId: "conversation-1", originalLanguage: "fr", service: makeService(result), mayCreate: { true },
