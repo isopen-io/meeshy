@@ -91,7 +91,7 @@ class MessageActionsEnricher @Inject constructor(
             .addRemoteInput(input)
             .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
             .setShowsUserInterface(false)
-            .setAllowGeneratedReplies(true)
+            .setAllowGeneratedReplies(false)
             .build()
     }
 
