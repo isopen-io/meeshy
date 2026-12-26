@@ -84,7 +84,7 @@ import {
 import { openedFolderKey } from './kernel-folder-access';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
-import { KernelServiceError, type KernelError } from './kernel-errors';
+import { KernelServiceError, refusalOrRetry, type KernelError } from './kernel-errors';
 import { attemptLost, releaseAttempt } from './kernel-attempt-release';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
 import { kernelTurns } from './kernel-turns';
@@ -988,8 +988,10 @@ export class KernelVaultService {
     if (ledger) return ledger;
     try {
       return await this.prisma.kernelAttemptLedger.create({ data: { vaultId, consecutiveFailures: 0 } });
-    } catch {
-      return this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
+    } catch (error) {
+      const written = await this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
+      if (!written) throw refusalOrRetry(error);
+      return written;
     }
   }
 }

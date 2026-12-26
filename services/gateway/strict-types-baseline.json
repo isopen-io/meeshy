@@ -205,7 +205,6 @@
   "src/services/conversations/linkAdmissionMediaRightsBackfill.ts": 1,
   "src/services/conversations/memberAdmission.ts": 2,
   "src/services/game/DuoService.ts": 1,
-  "src/services/kernel/KernelVaultService.ts": 23,
   "src/services/kernel/kernel-kept-store.ts": 1,
   "src/services/message-translation/MessageTranslationService.ts": 31,
   "src/services/messaging/MessageProcessor.ts": 2,

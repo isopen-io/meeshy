@@ -419,6 +419,16 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     expect(await refusalOf(h.begin())).toMatchObject({ code: 'NO_ATTEMPT' });
   });
 
+  it('le registre des essais ne s’est pas écrit : l’appareil recommence, et l’ouverture passe ensuite', async () => {
+    const h = await openedVault();
+    const { kernelAttemptLedger } = h.prisma;
+    const { create } = kernelAttemptLedger;
+    await kernelAttemptLedger.deleteMany({});
+    kernelAttemptLedger.create = async () => { kernelAttemptLedger.create = create; throw new Error('base injoignable'); };
+    expect(await refusalOf(h.begin())).toEqual({ code: 'UNAVAILABLE', retryAfter: 2 });
+    expect(await h.attempt(CODE)).toBe(true);
+  });
+
   it('un essai en place sans échéance ne bloque pas le coffre', async () => {
     const h = await openedVault();
     await h.begin();
