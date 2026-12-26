@@ -452,7 +452,7 @@ describe('VoiceProfileService', () => {
           audio_data: 'base64-audio-data',
           audio_format: 'wav',
           is_update: false
-        })
+        }), expect.objectContaining({ retryEnabled: false })
       );
     });
 
@@ -612,7 +612,7 @@ describe('VoiceProfileService', () => {
         expect.objectContaining({
           is_update: true,
           existing_fingerprint: mockVoiceModel.fingerprint
-        })
+        }), expect.objectContaining({ retryEnabled: false })
       );
     });
 
@@ -643,7 +643,7 @@ describe('VoiceProfileService', () => {
         expect.objectContaining({
           is_update: false,
           existing_fingerprint: undefined
-        })
+        }), expect.objectContaining({ retryEnabled: false })
       );
     });
 
@@ -841,7 +841,7 @@ describe('VoiceProfileService', () => {
       expect(mockZmqClient.sendVoiceProfileRequest).toHaveBeenCalledWith(
         expect.objectContaining({
           is_update: true
-        })
+        }), expect.objectContaining({ retryEnabled: false })
       );
     });
   });

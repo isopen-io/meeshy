@@ -107,7 +107,7 @@ export async function examinedBy(prisma: Pick<ReturnType<typeof realPrisma>, '$r
   await prisma.$runCommandRaw({ profile: 2 });
   await run();
   await prisma.$runCommandRaw({ profile: 0 });
-  const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', batchSize: 5_000 }) as unknown as {
+  const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', projection: { ns: 1, docsExamined: 1 }, batchSize: 5_000 }) as unknown as {
     readonly cursor: { readonly firstBatch: ReadonlyArray<{ readonly ns: string; readonly docsExamined?: number }> };
   };
   return cursor.firstBatch.reduce<Record<string, number>>((total, { ns, docsExamined = 0 }) => {

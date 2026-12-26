@@ -44,12 +44,13 @@ import { MessageTranslationService } from './services/message-translation/Messag
 import { setSharedTranslationCache } from './services/message-translation/translationCacheRegistry';
 import { MessagingService } from './services/MessagingService';
 import { MentionService } from './services/MentionService';
-import { StatusService } from './services/StatusService';
+import { statusServiceFor, type StatusService } from './services/StatusService';
 import { createUnifiedAuthMiddleware } from './middleware/auth';
 import { registerGlobalRateLimiter } from './middleware/rate-limiter';
 import { registerClientMutationIdHook } from './middleware/clientMutationId';
 import { registerRouteUsageHook } from './plugins/route-usage.plugin';
 import { registerRequestTimingHooks } from './plugins/request-timing.plugin';
+import { httpObserverFromEnv } from './services/metrics/httpMetrics';
 import { redactReaderFileUrl } from './utils/redact-reader-file-url';
 import { createDeviceLocaleMiddleware } from './middleware/deviceLocale';
 import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
@@ -57,6 +58,7 @@ import { requestIdPlugin } from './middleware/request-id';
 import { CORS_METHODS, CORS_EXPOSED_HEADERS } from './config/cors-methods';
 import { writeCrashLog } from './utils/crash-log';
 import { flushNotificationsAtShutdown } from './services/notifications/flushAtShutdown';
+import { runShutdownSteps } from './utils/run-shutdown-steps';
 import { createShutdownDrain, registerShutdownDrain, resolveDrainMs, runTwoPhaseShutdown } from './utils/shutdown-drain';
 import { fastifyCorsOrigin, isCorsRejection, CORS_REJECTION_MESSAGE } from './config/cors-origins';
 import { conditionalGetOnSend } from './utils/etag';
@@ -173,6 +175,9 @@ class MeeshyServer {
 
   /** Sonde de dérive de typage (#4243) — démarrée avec les crons, arrêtée avec eux. */
   private sondeDeTypage: SondeDeTypage | null = null;
+  private readonly instanceCensus = startGatewayInstanceCensus(getCacheStore());
+  private translatorForget: { stop(): void } | null = null;
+  private atRestFileSweep: { stop(): void } | null = null;
 
   constructor() {
     // Check if HTTPS mode is enabled
@@ -249,7 +254,7 @@ class MeeshyServer {
 
     registerEmailRecipientLookup(prismaRecipientAddressLookup(this.prisma)); // #8238 — garde centrale des e-mails
     configureAtRestFileAccess(atRestFileAccessFor(this.prisma)); // #13100 — les fichiers scellés au repos s'ouvrent par ce processus
-    this.statusService = new StatusService(this.prisma); // requis par AuthMiddleware
+    this.statusService = statusServiceFor(this.prisma); // requis par AuthMiddleware
 
     // Initialiser le cache multi-niveau partagé pour les mappings de jobs (avant MessageTranslationService)
     this.jobMappingCache = new MultiLevelJobMappingCache(getCacheStore());
@@ -275,7 +280,7 @@ class MeeshyServer {
 
     // Initialiser la delivery queue Redis
     // #19947 — le recensement atteste l'instance unique sans laquelle la file ne garde aucun clair dans le tas.
-    this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma), { soleInstance: startGatewayInstanceCensus(getCacheStore()) });
+    this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma), { soleInstance: this.instanceCensus });
     // #16706 — l'instance VIVANTE est celle-ci : `manager.setDeliveryQueue` la fait descendre
     // jusqu'aux quatre handlers qui enfilent, donc la seule dont la tranche MÉMOIRE porte des
     // entrées de message. Les sites qui détruisent un contenu la retrouvent par le registre
@@ -792,7 +797,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
 
     // Request timing — log slow requests (>2s); the address is redacted when
     // it is a reader-signed file address (#9600, audit L1-B).
-    registerRequestTimingHooks(this.server, { logger });
+    registerRequestTimingHooks(this.server, { logger, observe: httpObserverFromEnv(process.env) });
     logger.info('✅ Request timing hook registered');
 
     // Compteur d'acces par route et par version cliente (#4275). Quatre issues
@@ -872,11 +877,6 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
         this.server.decorate('socialEvents', socialEventsHandler);
         logger.info('[GWY] ✅ SocialEventsHandler exposed for routes');
 
-        // Câbler le callback de broadcast sur le StatusService REST
-        // Permet aux requêtes REST de marquer un utilisateur en ligne et broadcaster
-        this.statusService.setPresenceCallback(manager.getPresenceBroadcastCallback());
-        logger.info('[GWY] ✅ StatusService presence callback wired to SocketIO broadcast');
-
         // Exposer la source de vérité runtime de présence aux routes REST.
         // Utilisé par GET /conversations pour overrider isOnline (potentiellement
         // obsolète en DB) et par GET /users/presence pour le snapshot à la demande.
@@ -932,8 +932,8 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     // Initialize translation service
     try {
       await this.translationService.initialize();
-      startTranslatorForget({ zmq: this.translationService.getZmqClient(), redis: getCacheStore().getNativeClient() as never }); // #13102
-      startAtRestFileSweep(this.prisma); // #13100
+      this.translatorForget = startTranslatorForget({ zmq: this.translationService.getZmqClient(), redis: getCacheStore().getNativeClient() as never }); // #13102
+      this.atRestFileSweep = startAtRestFileSweep(this.prisma); // #13100
       startBioTranslation(this.server, this.prisma); // #19395 — l'écouteur de la bio traduite
       startFriendRequestMessageTranslation(this.server, this.prisma); // #19361 — l'écouteur du mot d'une demande, avant tout retour
       const isHealthy = await this.translationService.healthCheck();
@@ -1205,7 +1205,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       // exécutée en production jusqu'à ce que `/posts/nearby` rende 500. Un
       // contrôle RÉTROACTIF sur une base qui contient déjà des données est par
       // définition incompatible avec une porte « base vide ».
-      this.sondeDeTypage = demarrerSondeDeTypage(this.prisma);
+      this.sondeDeTypage = demarrerSondeDeTypage(this.prisma, { cache: getCacheStore() });
       logger.info('✓ Schema drift probe started');
 
       // Start expired-messages sweep (per-minute): erase content + ciphertext
@@ -1245,95 +1245,37 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     });
   }
 
+  /** Les sockets d'abord, pour que les clients rejoignent la nouvelle instance (#8297) ; Redis après ceux qui y écrivent, la base en dernier. */
   private async closeServices(): Promise<void> {
     logger.info('🛑 Shutting down server...');
-
-    try {
-      // Appels en mode arrêt, puis sockets fermées : les clients rejoignent
-      // aussitôt la nouvelle instance (#8297).
-      await this.socketIOHandler.close();
-      await flushNotificationsAtShutdown();
-
-      if (this.callCleanupService) {
-        this.callCleanupService.stop();
-        logger.info('✓ Call cleanup service stopped');
-      }
-
-      if (this.backgroundJobs) {
-        this.backgroundJobs.stopAll();
-        logger.info('✓ Background jobs stopped');
-      }
-
-      if (this.tusCleanup) {
-        this.tusCleanup.stop();
-        logger.info('✓ TUS cleanup service stopped');
-      }
-
-      // Stop expired-stories cleanup cron
-      if (this.expiredStoriesCleanup) {
-        this.expiredStoriesCleanup.stop();
-        logger.info('✓ Expired stories cleanup service stopped');
-      }
-
-      // Stop schema drift probe (#4243)
-      if (this.sondeDeTypage) {
-        this.sondeDeTypage.arreter();
-        logger.info('✓ Schema drift probe stopped');
-      }
-
-      // Stop expired-messages sweep
-      if (this.expiredMessagesCleanup) {
-        this.expiredMessagesCleanup.stop();
-        logger.info('✓ Expired messages cleanup service stopped');
-      }
-
-      // Stop per-recipient ephemeral expiry sweep
-      if (this.ephemeralRecipientExpiry) {
-        this.ephemeralRecipientExpiry.stop();
-        logger.info('✓ Ephemeral recipient expiry service stopped');
-      }
-
-      // Stop expired-share-links sweep
-      if (this.expiredShareLinksCleanup) {
-        this.expiredShareLinksCleanup.stop();
-        logger.info('✓ Expired share links cleanup service stopped');
-      }
-
-      // Stop orphan-media cleanup worker
-      if (this.orphanMediaCleanup) {
-        this.orphanMediaCleanup.stop();
-        logger.info('✓ Orphan media cleanup service stopped');
-      }
-
-      // SECURITY: Clear all cryptographic material from memory
-      try {
-        await shutdownEncryptionService();
-        logger.info('✓ Encryption service shutdown (sensitive data cleared)');
-      } catch (encError) {
-        logger.warn('⚠️ Encryption service shutdown error:', encError);
-      }
-
-      if (this.agentClient) {
-        await this.agentClient.close();
-        logger.info('✓ Agent ZMQ client closed');
-      }
-
-      if (this.translationService) {
-        await this.translationService.close();
-        logger.info('✓ Translation service connection closed');
-      }
-
-      await this.server.close();
-      logger.info('✓ HTTP server closed');
-
-      await this.prisma.$disconnect();
-      logger.info('✓ Database connection closed');
-
-      logger.info('✅ Server shutdown completed successfully');
-    } catch (error) {
-      logger.error('❌ Error during shutdown:', error);
-      throw error;
-    }
+    await runShutdownSteps(
+      [
+        { name: 'Socket.IO', stop: () => this.socketIOHandler.close() },
+        { name: 'Notification flush', stop: () => flushNotificationsAtShutdown() },
+        { name: 'Call cleanup', stop: () => this.callCleanupService.stop() },
+        { name: 'Background jobs', stop: () => this.backgroundJobs.stopAll() },
+        { name: 'TUS cleanup', stop: () => this.tusCleanup.stop() },
+        { name: 'Expired stories cleanup', stop: () => this.expiredStoriesCleanup.stop() },
+        { name: 'Schema drift probe', stop: () => this.sondeDeTypage?.arreter() },
+        { name: 'Expired messages cleanup', stop: () => this.expiredMessagesCleanup.stop() },
+        { name: 'Ephemeral recipient expiry', stop: () => this.ephemeralRecipientExpiry.stop() },
+        { name: 'Expired share links cleanup', stop: () => this.expiredShareLinksCleanup.stop() },
+        { name: 'Orphan media cleanup', stop: () => this.orphanMediaCleanup.stop() },
+        { name: 'Translator forget replay', stop: () => this.translatorForget?.stop() },
+        { name: 'At-rest file sweep', stop: () => this.atRestFileSweep?.stop() },
+        // SECURITY: Clear all cryptographic material from memory
+        { name: 'Encryption service', stop: () => shutdownEncryptionService() },
+        { name: 'Agent ZMQ client', stop: () => this.agentClient?.close() },
+        { name: 'Translation service', stop: () => this.translationService.close() },
+        // Les requêtes en cours finissent : elles ont déjà eu la vidange (GATEWAY_DRAIN_MS) pour le faire.
+        { name: 'HTTP server', stop: () => this.server.close(), deadlineMs: 8_000 },
+        { name: 'Instance census', stop: () => this.instanceCensus.stop() },
+        { name: 'Redis', stop: () => getCacheStore().close() },
+        { name: 'Database', stop: () => this.prisma.$disconnect() },
+      ],
+      logger
+    );
+    logger.info('✅ Server shutdown completed successfully');
   }
 }
 

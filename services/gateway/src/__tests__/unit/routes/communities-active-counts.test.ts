@@ -136,6 +136,7 @@ describe('GET /users/me/dashboard-stats', () => {
       where.userId === USER && where.isActive === true ? [{ communityId: COMMUNITY }] : [{ communityId: COMMUNITY }, { communityId: 'quittée' }]);
     const response = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
 
+    expect(response.statusCode).toBe(200);
     expect(response.json().data.stats.totalCommunities).toBe(1);
     const args = firstArg(prisma.community.findMany);
     expect(args.where).toEqual({ id: idAmong([COMMUNITY]) });

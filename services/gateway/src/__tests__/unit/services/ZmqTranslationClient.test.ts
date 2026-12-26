@@ -36,12 +36,12 @@ const mockSubSocket = {
   close: jest.fn()
 };
 
-const mockContext = {};
+const mockPingSocket = { connect: jest.fn(), send: jest.fn(), close: jest.fn() };
 
 jest.mock('zeromq', () => ({
-  Push: jest.fn().mockImplementation(() => mockPushSocket),
+  Push: jest.fn().mockImplementation((options?: { conflate?: boolean }) => (options?.conflate ? mockPingSocket : mockPushSocket)),
   Subscriber: jest.fn().mockImplementation(() => mockSubSocket),
-  Context: jest.fn().mockImplementation(() => mockContext)
+  Context: jest.fn().mockImplementation(() => ({}))
 }));
 
 // UUID figé pour les assertions de taskId — le reste du module reste RÉEL
@@ -1092,7 +1092,7 @@ describe('ZmqTranslationClient', () => {
       const isHealthy = await client.healthCheck();
 
       expect(isHealthy).toBe(true);
-      expect(mockPushSocket.send).toHaveBeenCalled();
+      expect(mockPingSocket.send).toHaveBeenCalled();
     });
 
     it('should return false when not running', async () => {
@@ -1103,7 +1103,7 @@ describe('ZmqTranslationClient', () => {
 
     it('should return false when the ping send genuinely fails (#5611)', async () => {
       await client.initialize();
-      (mockPushSocket.send as jest.Mock).mockRejectedValueOnce(new Error('Send failed'));
+      (mockPingSocket.send as jest.Mock).mockRejectedValueOnce(new Error('Send failed'));
 
       const isHealthy = await client.healthCheck();
 
@@ -2217,7 +2217,7 @@ describe('ZmqTranslationClient', () => {
 
     it('should call sendPing and schedule a timeout — lines 664-682', async () => {
       await client.testReception();
-      expect(mockPushSocket.send).toHaveBeenCalled();
+      expect(mockPingSocket.send).toHaveBeenCalled();
       // Advance to trigger the inner setTimeout
       jest.advanceTimersByTime(3001);
       await Promise.resolve();

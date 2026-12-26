@@ -70,6 +70,8 @@ export class GatewayInstanceCensus implements SoleInstanceWitness {
   private readonly ttlMs: number;
   private readonly now: () => number;
   private last: Census | null = null;
+  private crowdedSince: number | null = null;
+  private crowdReported = false;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly options: GatewayInstanceCensusOptions) {
@@ -95,10 +97,29 @@ export class GatewayInstanceCensus implements SoleInstanceWitness {
       await client.set(instanceKey(this.instanceId), String(this.now()), 'PX', this.ttlMs);
       await client.sadd(INSTANCE_REGISTRY_KEY, this.instanceId);
       this.last = { count: await this.countLive(client), at: this.now() };
+      this.reportWrongClaim(this.last);
     } catch (error) {
       this.last = null;
       logger.warn('Gateway instance census failed: the single-process condition is unverified', { error });
     }
+  }
+
+  /**
+   * `GATEWAY_INSTANCES=1` retire l'adaptateur Redis de Socket.IO : à deux
+   * passerelles, chacune ne diffuserait plus qu'à ses propres sockets (#26468).
+   * Une passerelle tuée net reste comptée le temps de sa clé : on ne signale
+   * qu'au-delà, et une fois par épisode.
+   */
+  private reportWrongClaim({ count, at }: Census): void {
+    if (this.declaredInstances !== 1 || count <= 1) {
+      this.crowdedSince = null;
+      this.crowdReported = false;
+      return;
+    }
+    this.crowdedSince ??= at;
+    if (this.crowdReported || at - this.crowdedSince <= this.ttlMs) return;
+    this.crowdReported = true;
+    logger.error('GATEWAY_INSTANCES declares a single gateway but several are alive: broadcasts do not cross instances', { alive: count });
   }
 
   /**

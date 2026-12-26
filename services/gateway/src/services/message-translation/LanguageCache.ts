@@ -3,13 +3,13 @@
  * Évite les requêtes répétées pour extraire les langues des participants
  */
 
-interface LanguageCacheEntry {
-  languages: string[];
+interface LanguageCacheEntry<Value> {
+  languages: Value;
   timestamp: number;
 }
 
-export class LanguageCache {
-  private cache: Map<string, LanguageCacheEntry> = new Map();
+export class LanguageCache<Value = string[]> {
+  private cache: Map<string, LanguageCacheEntry<Value>> = new Map();
   private readonly ttl: number;
   private readonly maxSize: number;
 
@@ -21,7 +21,7 @@ export class LanguageCache {
   /**
    * Ajoute les langues d'une conversation au cache
    */
-  set(conversationId: string, languages: string[]): void {
+  set(conversationId: string, languages: Value): void {
     const now = Date.now();
 
     // Cache plein : purger d'abord les entrées EXPIRÉES (slots morts) avant
@@ -48,7 +48,7 @@ export class LanguageCache {
   /**
    * Récupère les langues d'une conversation si le cache est valide
    */
-  get(conversationId: string): string[] | null {
+  get(conversationId: string): Value | null {
     const entry = this.cache.get(conversationId);
 
     if (!entry) {

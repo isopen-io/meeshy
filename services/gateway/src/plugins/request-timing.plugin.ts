@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import type { HttpObserver } from '../services/metrics/httpMetrics';
 import { redactReaderFileUrl } from '../utils/redact-reader-file-url';
 
 type TimingLogger = {
@@ -9,7 +10,8 @@ type TimingLogger = {
 
 /**
  * Le chronométrage des requêtes lentes — extrait de `server.ts` (hors budget de
- * taille) par #9600.
+ * taille) par #9600. `observe` reçoit la durée de CHAQUE requête, pour les
+ * mesures par route (#26468).
  *
  * Au-delà de 2 s une ligne `info`, au-delà de 5 s une ligne `warn`. L'adresse
  * écrite passe par `redactReaderFileUrl` : un flux audio ou vidéo dure presque
@@ -20,7 +22,7 @@ type TimingLogger = {
  */
 export function registerRequestTimingHooks(
   fastify: FastifyInstance,
-  deps: { readonly logger: TimingLogger; readonly now?: () => number }
+  deps: { readonly logger: TimingLogger; readonly now?: () => number; readonly observe?: HttpObserver }
 ): void {
   const now = deps.now ?? (() => performance.now());
 
@@ -32,7 +34,9 @@ export function registerRequestTimingHooks(
   fastify.addHook('onResponse', (request, reply, done) => {
     const start = request.__startTime;
     if (start !== undefined) {
-      const durationMs = Math.round(now() - start);
+      const elapsedMs = now() - start;
+      deps.observe?.({ method: request.method, route: request.routeOptions.url, statusCode: reply.statusCode, seconds: elapsedMs / 1000 });
+      const durationMs = Math.round(elapsedMs);
       const level = durationMs > 5000 ? 'warn' : durationMs > 2000 ? 'info' : null;
       if (level) {
         const url = redactReaderFileUrl(request.url);
