@@ -25,6 +25,7 @@ struct KernelHomeView: View {
     @Environment(\.composerPanelTint) private var panelTint
     @Environment(\.composerPanelSelectionCap) private var panelCap
     @Environment(\.composerPanelRevealBar) private var revealBar
+    @Environment(\.composerPanelPageSends) private var pageSends
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -53,11 +54,13 @@ struct KernelHomeView: View {
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) { await model.decodeEverything() }
         .adaptiveOnChange(of: cap) { _, now in selection.cap = now }
+        .adaptiveOnChange(of: selection.isActive) { _, now in pageSends?(now) }
         .onAppear { panelQuery?.onSearchable(isSearchable) }
         .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }
         .onDisappear {
             panelQuery?.write("")
             panelQuery?.onSearchable(false)
+            pageSends?(false)
         }
     }
 

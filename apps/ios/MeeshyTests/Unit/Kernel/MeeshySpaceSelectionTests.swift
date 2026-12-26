@@ -222,13 +222,13 @@ final class MeeshySpaceSelectionTests: XCTestCase {
 
     func test_besideKeyboard_largeDetent_shrinksSoBarAndZoneStayOnScreen() {
         let detents = ComposerPanelDetents(compact: 336, windowHeight: 874, safeAreaTop: 62, safeAreaBottom: 34)
-        XCTAssertEqual(detents.height(.large, besideKeyboard: 336, safeAreaBottom: 34), 296)
-        XCTAssertEqual(detents.height(.compact, besideKeyboard: 336, safeAreaBottom: 34), 296)
+        XCTAssertEqual(detents.height(.large, besideKeyboard: 336), 296)
+        XCTAssertEqual(detents.height(.compact, besideKeyboard: 336), 296)
     }
 
     func test_besideKeyboard_neverBelowOneRowOfTiles() {
         let detents = ComposerPanelDetents(compact: 336, windowHeight: 874, safeAreaTop: 62, safeAreaBottom: 34)
-        XCTAssertEqual(detents.height(.large, besideKeyboard: 800, safeAreaBottom: 34), ComposerPanelHandleLaw.minimumHeight)
+        XCTAssertEqual(detents.height(.large, besideKeyboard: 800), ComposerPanelHandleLaw.minimumHeight)
     }
 }
 
