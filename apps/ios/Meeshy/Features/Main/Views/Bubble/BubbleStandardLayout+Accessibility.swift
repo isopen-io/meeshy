@@ -26,7 +26,8 @@ extension BubbleStandardLayout {
         parts.append(contentsOf: MessageAccessibilityLabelComposer.mediaAccessibilityParts(visual: visualAttachments, audio: audioAttachments))
         parts.append(contentsOf: Self.nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
-            nonMedia: nonMediaAttachments
+            nonMedia: nonMediaAttachments,
+            isVeiled: MessageAccessibilityLabelComposer.isVeiled(content)
         ))
         parts.append(content.meta.timeString)
         if content.isMe {

@@ -212,6 +212,11 @@ public enum MeeshyTranslationMarkWords {
         return String(localized: "kit.translation_mark.unavailable_in", defaultValue: "Indisponible en \(name)", bundle: bundle ?? .module, locale: locale)
     }
 
+    /// L'action nommée qui ouvre la feuille des langues : la marque et l'hôte qui l'absorbe disent le même mot.
+    public static func explore(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(localized: "kit.translation_mark.explore", defaultValue: "Explorer les langues", bundle: bundle ?? .module, locale: locale)
+    }
+
     /// La valeur du bouton : ce qui est affiché en ce moment.
     public static func toggleValue(mode: MeeshyTranslationMarkMode, bundle: Bundle? = nil, locale: Locale = .current) -> String {
         mode == .original

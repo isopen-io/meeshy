@@ -17,7 +17,7 @@ final class TranslationAccessibilityActionsTests: XCTestCase {
     func test_oneGestureAway_offersTheWordsOfTheMark_thenTheLanguages() {
         XCTAssertEqual(offers(.translate(language: "fr", state: .ready)), [
             .show(name: MeeshyTranslationMarkWords.see(in: "fr", locale: locale), language: "fr"),
-            .explore(name: TranslationAccessibilityActions.exploreName)
+            .explore(name: MeeshyTranslationMarkWords.explore(locale: locale))
         ])
     }
 
@@ -33,7 +33,7 @@ final class TranslationAccessibilityActionsTests: XCTestCase {
 
     func test_whatATapCannotDo_isNotOffered() {
         for state in [TranslationAction.State.pending, .waiting, .unavailable] {
-            XCTAssertEqual(offers(.translate(language: "fr", state: state)), [.explore(name: TranslationAccessibilityActions.exploreName)], "\(state)")
+            XCTAssertEqual(offers(.translate(language: "fr", state: state)), [.explore(name: MeeshyTranslationMarkWords.explore(locale: locale))], "\(state)")
         }
         XCTAssertEqual(offers(.translate(language: "fr", state: .pending), explores: false), [])
     }
@@ -50,23 +50,6 @@ final class TranslationAccessibilityActionsTests: XCTestCase {
         actions.offers(locale: locale).forEach(actions.perform)
         XCTAssertEqual(shown, ["fr"])
         XCTAssertEqual(explored, 1)
-    }
-
-    /// L'app n'atteint pas encore le mot « Explorer les langues » du kit : sa copie dit la même chose dans les sept langues.
-    func test_exploreName_isTheWordOfTheKit_inEveryLanguage() throws {
-        let repository = AppSourceGuard.appRoot.deletingLastPathComponent().deletingLastPathComponent()
-        let app = try words(of: "a11y.translation.explore", in: AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Localizable.xcstrings"))
-        let kit = try words(of: "kit.translation_mark.explore",
-                            in: repository.appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI/Resources/Localizable.xcstrings"))
-        XCTAssertEqual(app.count, 7)
-        XCTAssertEqual(app, kit)
-    }
-
-    private func words(of key: String, in catalog: URL) throws -> [String: String] {
-        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: catalog)) as? [String: Any])
-        let entry = try XCTUnwrap((json["strings"] as? [String: Any])?[key] as? [String: Any], key)
-        let localizations = try XCTUnwrap(entry["localizations"] as? [String: [String: [String: String]]], key)
-        return localizations.compactMapValues { $0["stringUnit"]?["value"] }
     }
 
     // MARK: - Une seule voie dans la bulle

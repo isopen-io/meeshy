@@ -80412,54 +80412,6 @@
         }
       }
     },
-    "a11y.translation.explore": {
-      "comment": "Action nommée d'une bulle : la feuille de traduction. Le mot de la marque du kit (kit.translation_mark.explore).",
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "استكشاف اللغات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sprachen erkunden"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Explore languages"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Explorar idiomas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Explorer les langues"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esplora le lingue"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Explorar idiomas"
-          }
-        }
-      }
-    },
     "a11y.translation.shown_in": {
       "comment": "VoiceOver, après « Voir en français » : « Traduit en français ». %@ : le nom de la langue.",
       "extractionState": "manual",

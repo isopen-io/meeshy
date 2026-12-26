@@ -140,6 +140,13 @@ final class RiverBubbleSpokenBodyTests: XCTestCase {
         XCTAssertFalse(content(viewOnce).spokenBody.contains(Self.secret))
     }
 
+    func test_spokenBody_expiredMessage_keepsTheText() {
+        let expired = MessageProtectionDescriptor(badges: [], ephemeralState: .expired)
+
+        XCTAssertTrue(content(expired).withholdsText)
+        XCTAssertFalse(content(expired).spokenBody.contains(Self.secret))
+    }
+
     func test_spokenBody_unprotectedMessage_saysTheText() {
         XCTAssertEqual(content(.unprotected).spokenBody, Self.secret)
     }

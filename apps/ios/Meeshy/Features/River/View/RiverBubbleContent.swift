@@ -191,9 +191,15 @@ struct RiverContactCards: Equatable {
 }
 
 extension RiverBubbleContent {
+    /// Le texte est voilé, retenu ou échu : ni lui ni sa langue ne se disent.
+    var withholdsText: Bool { viewOnceChip != nil || protection.requiresVeil || protection.isExpired }
+
     /// CE QUE LE LECTEUR D'ÉCRAN DIT DU MESSAGE — jamais plus que ce que la bulle montre : un message voilé se nomme par sa
     /// protection et ne se dit pas, comme dans le Fil et le Focal.
     var spokenBody: String {
+        if protection.isExpired {
+            return String(localized: "quote.ephemeral.expired", defaultValue: "Message éphémère expiré", bundle: .main)
+        }
         if let viewOnceChip { return ViewOnceChip.accessibilityLabel(for: viewOnceChip) }
         if protection.requiresVeil {
             return MessageProtectionChrome.accessibilityLabels(for: protection).joined(separator: ", ")

@@ -1,5 +1,6 @@
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// La langue dans laquelle un contenu se LIT à voix haute (#26430, loi 8) : celle de ce qui est affiché, sur le texte du
@@ -121,5 +122,106 @@ final class SpokenVersionTests: XCTestCase {
         let served = bubble(message("¿Quedamos?", language: "es"), translations: [translation(to: "fr", "On se voit ?")], chosen: "fr")
         let label = String(MessageAccessibilityLabelComposer.compose(served, locale: french).characters)
         XCTAssertTrue(label.contains("de l'espagnol : On se voit ?"), label)
+    }
+}
+
+/// Ce que l'écran voile, retient ou a perdu ne se dit pas : ni le texte, ni sa traduction, ni sa langue (#26430).
+@MainActor
+final class VeiledContentSpeechTests: XCTestCase {
+
+    private let french = Locale(identifier: "fr_FR")
+    private static let secret = "El código es 4812"
+    private static let translated = "Le code est 4812"
+
+    private func message(attachments: [MessageAttachment] = []) -> Message {
+        Message(id: "m1", conversationId: "c1", senderId: "p-1", content: Self.secret, originalLanguage: "es", attachments: attachments)
+    }
+
+    private func bubble(_ message: Message) -> BubbleContent {
+        BubbleContent(
+            message: message,
+            translations: [MessageTranslation(id: "t-fr", messageId: "m1", sourceLanguage: "es", targetLanguage: "fr",
+                                              translatedContent: Self.translated, translationModel: "nllb", confidenceScore: nil)],
+            preferredTranslation: nil,
+            translationOffer: TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr"], canRequest: true),
+            activeDisplayLangCode: "fr", currentUserId: "moi", timeString: "14:31"
+        )
+    }
+
+    private func label(_ content: BubbleContent) -> String {
+        String(MessageAccessibilityLabelComposer.compose(content, locale: french).characters)
+    }
+
+    private func assertSaysNothing(of content: BubbleContent, file: StaticString = #filePath, line: UInt = #line) {
+        let said = MessageAccessibilityLabelComposer.compose(content, locale: french)
+        XCTAssertFalse(String(said.characters).contains("4812"), String(said.characters), file: file, line: line)
+        XCTAssertFalse(String(said.characters).contains("espagnol"), String(said.characters), file: file, line: line)
+        XCTAssertNil(said.runs.first { $0.languageIdentifier != nil }, file: file, line: line)
+        let action: TranslationAction = content.translation?.action ?? TranslationAction.none
+        XCTAssertEqual(action, TranslationAction.none, "aucun geste de traduction", file: file, line: line)
+    }
+
+    func test_anOrdinaryMessage_isSaid_andOffersItsOriginal() {
+        let content = bubble(message())
+        XCTAssertTrue(label(content).contains(Self.translated), label(content))
+        XCTAssertEqual(content.translation?.action, .showOriginal)
+    }
+
+    func test_aBlurredMessage_saysNeitherItsTranslationNorItsLanguage() {
+        var blurred = message()
+        blurred.isBlurred = true
+        assertSaysNothing(of: bubble(blurred))
+    }
+
+    /// Le serveur vide le texte d'un message supprimé ; sa traduction pouvait rester en mémoire et se dire à sa place.
+    func test_aDeletedMessage_saysItIsGone_neverItsTranslation() {
+        var deleted = message()
+        deleted.content = ""
+        deleted.deletedAt = Date()
+        let content = bubble(deleted)
+        assertSaysNothing(of: content)
+        XCTAssertNil(content.text)
+        XCTAssertTrue(label(content).contains(String(localized: "bubble.system.deleted", defaultValue: "Message supprimé", bundle: .main)))
+    }
+
+    func test_anExpiredMessage_saysNothingOfItsText() {
+        var expired = message()
+        expired.expiresAt = Date(timeIntervalSinceNow: -60)
+        assertSaysNothing(of: bubble(expired))
+    }
+
+    func test_aBlurredMessage_namesNeitherItsFileNorWhatItQuotes() {
+        var blurred = message(attachments: [
+            MessageAttachment(id: "a1", fileName: "contrat-secret.pdf", originalName: "contrat-secret.pdf", mimeType: "application/pdf", fileSize: 1)
+        ])
+        blurred.replyTo = ReplyReference(messageId: "m0", authorName: "Lucía", previewText: "¿Cuál es el código?")
+
+        let veiled = label(bubble(blurred))
+        XCTAssertFalse(veiled.contains("contrat-secret"), veiled)
+        XCTAssertFalse(veiled.contains("Cuál es"), veiled)
+        XCTAssertTrue(veiled.contains("Lucía"), veiled)
+
+        blurred.isBlurred = false
+        let clear = label(bubble(blurred))
+        XCTAssertTrue(clear.contains("contrat-secret") && clear.contains("Cuál es"), clear)
+    }
+
+    /// Une bulle fusionne ses enfants : un lien voilé y laisserait son nom si le voile ne le taisait pas aussi.
+    func test_theVeil_silencesWhatItCovers_inBothSkins() throws {
+        let veils = ["Main/Views/Bubble/BubbleBlurRevealLifecycle.swift": ".accessibilityHidden(shouldBlur)",
+                     "Focal/Row/FocalProtectedContent.swift": ".accessibilityHidden(isMasked)"]
+        for (path, veil) in veils {
+            let code = AppSourceGuard.stripComments(try String(
+                contentsOf: AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features/\(path)"), encoding: .utf8))
+            XCTAssertTrue(code.contains(veil), path)
+        }
+    }
+
+    func test_theReplyBanner_ofABlurredComment_namesTheVeil() {
+        let blurred = FeedComment(author: "Lucía", content: Self.secret, effectFlags: Int(MessageEffectFlags.blurred.rawValue),
+                                  originalLanguage: "es", translatedContent: Self.translated)
+        XCTAssertFalse(CommentVeilRules.quoted(blurred).contains("4812"))
+        XCTAssertFalse(CommentVeilRules.quoted(blurred).isEmpty)
+        XCTAssertEqual(CommentVeilRules.quoted(FeedComment(author: "Lucía", content: "Hola")), "Hola")
     }
 }

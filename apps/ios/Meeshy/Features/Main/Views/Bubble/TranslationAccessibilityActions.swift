@@ -32,11 +32,6 @@ struct TranslationAccessibilityActions: View {
 
     static let none = TranslationAccessibilityActions(action: .none, onToggle: nil, onExplore: nil)
 
-    /// Le même mot que la marque du kit, qui ne le remet pas encore à l'app.
-    static var exploreName: String {
-        String(localized: "a11y.translation.explore", defaultValue: "Explorer les langues", bundle: .main)
-    }
-
     var body: some View {
         ForEach(offers(locale: locale), id: \.self) { offer in
             Button(offer.name) { perform(offer) }
@@ -45,7 +40,7 @@ struct TranslationAccessibilityActions: View {
 
     func offers(locale: Locale) -> [Offer] {
         guard let reading = TranslationMarkReading(action, locale: locale) else { return [] }
-        let explore: [Offer] = onExplore == nil ? [] : [.explore(name: Self.exploreName)]
+        let explore: [Offer] = onExplore == nil ? [] : [.explore(name: MeeshyTranslationMarkWords.explore(locale: locale))]
         guard case .show(let language) = reading.tap, onToggle != nil else { return explore }
         return [.show(name: reading.spokenVerb(locale: locale), language: language)] + explore
     }

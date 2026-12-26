@@ -84,7 +84,7 @@ extension SpokenVersion {
 
 // MARK: - Les textes déjà résolus
 
-extension SpokenVersion {
+nonisolated extension SpokenVersion {
     /// La version d'un texte que son modèle a déjà choisie : la langue dont la traduction est CE texte, sinon l'original.
     init(served text: String?, among versions: [String: String]?, originalLanguage: String?) {
         let served = text.flatMap { text in versions?.keys.sorted().first { versions?[$0] == text } }

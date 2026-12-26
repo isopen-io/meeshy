@@ -38,10 +38,23 @@ enum MessageAccessibilityLabelComposer {
     }
 
     /// Le texte du message dans SA langue de lecture, précédé de « en espagnol » ou « traduit de l'espagnol » quand elle
-    /// n'est pas celle de l'interface (#26430). Site unique des deux bulles. `nil` : rien à lire, ou un contenu flouté.
+    /// n'est pas celle de l'interface (#26430). Site unique des deux bulles. `nil` : rien à lire, ou un contenu voilé.
     static func spokenText(of content: BubbleContent, locale: Locale) -> AttributedString? {
-        guard let text = content.text, !text.raw.isEmpty, !content.isBlurred else { return nil }
+        guard let text = content.text, !text.raw.isEmpty, !isVeiled(content) else { return nil }
         return text.version.introduced(BringMarkPresentation.phrase(text.raw, isBring: content.isBring), locale: locale)
+    }
+
+    static func isVeiled(_ content: BubbleContent) -> Bool {
+        content.isBlurred || content.requiresVeil
+    }
+
+    /// Un message supprimé ou échu ne dit plus rien de ce qu'il portait, sa traduction comprise.
+    private static func goneLabel(_ content: BubbleContent) -> String? {
+        if content.protection.isExpired || content.kind == .ephemeralExpired {
+            return String(localized: "quote.ephemeral.expired", defaultValue: "Message éphémère expiré", bundle: .main)
+        }
+        guard content.kind == .deleted else { return nil }
+        return String(localized: "bubble.system.deleted", defaultValue: "Message supprimé", bundle: .main)
     }
 
     static func compose(_ content: BubbleContent, locale: Locale) -> AttributedString {
@@ -50,6 +63,12 @@ enum MessageAccessibilityLabelComposer {
         // Un avis système n'est la parole de personne (#12917) : aucun auteur, jamais « Inconnu ».
         if !content.isMe, content.kind != .system {
             parts.append(content.senderName ?? String(localized: "a11y.message.unknown_sender", bundle: .main))
+        }
+
+        if let gone = goneLabel(content) {
+            parts.append(gone)
+            parts.append(content.meta.timeString)
+            return parts.text
         }
 
         // #7618 — une vue unique non ouverte ne se DIT pas plus qu'elle ne se
@@ -64,7 +83,7 @@ enum MessageAccessibilityLabelComposer {
             return parts.text
         }
 
-        if let replyLabel = replyAccessibilityLabel(content.reply) {
+        if let replyLabel = replyAccessibilityLabel(content.reply?.reference, isVeiled: isVeiled(content)) {
             parts.append(replyLabel)
         }
 
@@ -77,7 +96,8 @@ enum MessageAccessibilityLabelComposer {
         ))
         parts.append(contentsOf: nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
-            nonMedia: nonMediaAttachments(content.attachments)
+            nonMedia: nonMediaAttachments(content.attachments),
+            isVeiled: isVeiled(content)
         ))
 
         parts.append(content.meta.timeString)
@@ -109,12 +129,14 @@ enum MessageAccessibilityLabelComposer {
 
     /// « 2 images », « 1 vidéo », « 3 audios » : le même compte pour la bulle et pour la rangée plate.
     static func mediaAccessibilityParts(visual: [MeeshyMessageAttachment], audio: [MeeshyMessageAttachment]) -> [String] {
-        let counts = [
-            (String(localized: "a11y.message.images", bundle: .main), visual.filter { $0.type == .image }.count),
-            (String(localized: "a11y.message.videos", bundle: .main), visual.filter { $0.type == .video }.count),
-            (String(localized: "a11y.message.audios", bundle: .main), audio.count)
-        ]
-        return counts.filter { $0.1 > 0 }.map { String(format: $0.0, $0.1) }
+        let images = visual.filter { $0.type == .image }.count
+        let videos = visual.filter { $0.type == .video }.count
+        // Le catalogue ne se lit que pour ce qui se dit : ce libellé se compose à chaque rendu d'une rangée.
+        return [
+            images > 0 ? String(format: String(localized: "a11y.message.images", bundle: .main), images) : nil,
+            videos > 0 ? String(format: String(localized: "a11y.message.videos", bundle: .main), videos) : nil,
+            audio.isEmpty ? nil : String(format: String(localized: "a11y.message.audios", bundle: .main), audio.count)
+        ].compactMap { $0 }
     }
 
     // MARK: - Attachments par catégorie — miroir de `BubbleStandardLayout`
@@ -145,15 +167,16 @@ enum MessageAccessibilityLabelComposer {
 
     // MARK: - Segments composés — mêmes règles que `BubbleStandardLayout`
 
-    private static func replyAccessibilityLabel(_ reply: BubbleContent.Reply?) -> String? {
-        guard let reference = reply?.reference else { return nil }
+    /// Sous un voile, la citation est voilée avec le reste : son auteur se dit, pas son extrait.
+    static func replyAccessibilityLabel(_ reference: ReplyReference?, isVeiled: Bool) -> String? {
+        guard let reference else { return nil }
         let author: String = reference.isMe
             ? String(localized: "a11y.bubble.replyTo.you", bundle: .main)
             : (reference.authorName.isEmpty
                 ? String(localized: "a11y.bubble.replyTo.unknown", bundle: .main)
                 : reference.authorName)
         let excerpt = reference.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excerpt.isEmpty {
+        if excerpt.isEmpty || isVeiled {
             return String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), author)
         }
         return String(format: String(localized: "a11y.bubble.replyTo.excerpt", bundle: .main), author, excerpt)
@@ -169,9 +192,12 @@ enum MessageAccessibilityLabelComposer {
     /// `FocalNoBubbleSourceGuardTests.test_noBubbleAnywhereInFocal`, « aucune
     /// bulle nulle part ») — ce miroir WS-1, déjà dans `Focal/`, est le SEUL
     /// point d'accès légal à cette loi pour tout consommateur du chantier.
+    ///
+    /// Une pièce voilée se dit par sa nature : ni son nom de fichier, ni le contact qu'elle porte.
     static func nonMediaAccessibilityParts(
         hasSharedPlace: Bool,
-        nonMedia: [MeeshyMessageAttachment]
+        nonMedia: [MeeshyMessageAttachment],
+        isVeiled: Bool = false
     ) -> [String] {
         var parts: [String] = []
         if hasSharedPlace {
@@ -180,6 +206,8 @@ enum MessageAccessibilityLabelComposer {
         for attachment in nonMedia {
             if attachment.type == .location {
                 parts.append(String(localized: "a11y.message.location", bundle: .main))
+            } else if isVeiled || attachment.declaresBlur || attachment.declaresViewOnce {
+                parts.append(MediaKindLabel.name(.file))
             } else if attachment.isContactCard {
                 // #8142 — une carte de visite se dit par le contact, jamais par
                 // son fichier : la même phrase que la carte elle-même.

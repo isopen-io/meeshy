@@ -119,7 +119,8 @@ extension FeedPostCard {
                             .font(.footnote.weight(.semibold))
                             .foregroundColor(theme.accentText(comment.authorColor))
 
-                        if let origLang = comment.originalLanguage, comment.translatedContent != nil {
+                        if let origLang = comment.originalLanguage, comment.translatedContent != nil,
+                           !CommentVeilRules.isVeiled(effects: comment.effects, isRevealed: false) {
                             MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
 
                             let userLangs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)

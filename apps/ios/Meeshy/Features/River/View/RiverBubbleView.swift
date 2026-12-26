@@ -666,7 +666,7 @@ struct RiverBubbleView: View, Equatable {
         var parts = SpokenLabel()
         parts.append(content.senderDisplayName)
         if content.isBring { parts.append(BringMarkPresentation.word) }
-        if content.viewOnceChip != nil || content.protection.requiresVeil {
+        if content.withholdsText {
             parts.append(content.spokenBody)
         } else {
             parts.append(content.version.introduced(content.text))

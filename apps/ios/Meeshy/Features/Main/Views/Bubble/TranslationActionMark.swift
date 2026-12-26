@@ -72,8 +72,7 @@ struct TranslationActionMark: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// Aux tailles d'accessibilité, un verbe plus large que sa ligne se resserre au lieu de se couper (#26430) : le kit le
-    /// tient encore sur une seule.
+    /// Aux tailles d'accessibilité, un verbe plus long que les deux lignes du kit se resserre au lieu de se couper (#26430).
     static func minimumScale(at typeSize: DynamicTypeSize) -> CGFloat { typeSize.isAccessibilitySize ? 0.5 : 1 }
 
     /// Le temps que le doigt tient la marque avant que la feuille s'ouvre : le seuil du fil, lu à sa source. C'est

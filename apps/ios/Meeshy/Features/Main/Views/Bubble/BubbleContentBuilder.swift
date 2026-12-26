@@ -133,7 +133,8 @@ extension BubbleContent {
         // chargeur de média ne peut plus rendre ce que ce modèle ne porte pas.
         // #7579 — une vue unique DÉJÀ OUVERTE non plus : son contenu est purgé.
         let isSealed = message.isViewOnceSealed
-        let withholdsContent = isSealed || message.isViewOnceOpened
+        // #26430 — un message supprimé garde parfois ses traductions en mémoire : elles ne le disent plus.
+        let withholdsContent = isSealed || message.isViewOnceOpened || message.isDeleted
         // #8009 — ce que le toucher de la puce ouvrira, lu AVANT le sceau.
         self.viewOnceOpensFullscreen = isSealed && message.openableViewOnceMedia != nil
         let message = message.sealedForDisplay
@@ -646,11 +647,13 @@ extension BubbleContent {
             ? .voice : .message
     }
 
-    /// « Voir en français », « Voir l'original », ou rien : un émoji n'a pas de langue, un contenu voilé ne dit pas la sienne.
+    /// « Voir en français », « Voir l'original », ou rien : un émoji n'a pas de langue, un contenu voilé ou échu ne dit pas la sienne.
     static func translationAction(
         of message: Message, offer: TranslationOffer?, languages: [String], chosen: String?
     ) -> TranslationAction {
-        guard let offer, emojiOnlyResult(of: message) == .notEmojiOnly, !standingProtection(of: message).requiresVeil else { return .none }
+        guard let offer, emojiOnlyResult(of: message) == .notEmojiOnly else { return .none }
+        let protection = standingProtection(of: message)
+        guard !protection.requiresVeil, !protection.isExpired else { return .none }
         return offer.action(kind: translationKind(of: message), originalLanguage: message.originalLanguage, languages: languages, chosen: chosen)
     }
 

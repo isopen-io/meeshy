@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import SwiftUI
 @testable import MeeshyUI
 
 /// K51 — ce qui arrive à la version que le geste promet (#26426) : un glyphe et une encre par état, jamais un
@@ -46,6 +47,22 @@ struct MeeshyTranslationMarkStatusTests {
             #expect(Self.recipe(status).glyph.systemImage != nil, "\(status)")
         }
         #expect(Self.recipe(.pending(progress: nil)).glyph.systemImage == nil)
+    }
+
+    @Test("aux tailles d'accessibilité, le verbe prend deux lignes ; ailleurs, une")
+    @MainActor
+    func verb_wrapsOnlyAtAccessibilitySizes() {
+        #expect(MeeshyTranslationMark.actionLineLimit(at: .large) == 1)
+        #expect(MeeshyTranslationMark.actionLineLimit(at: .xxxLarge) == 1)
+        #expect(MeeshyTranslationMark.actionLineLimit(at: .accessibility1) == 2)
+        #expect(MeeshyTranslationMark.actionLineLimit(at: .accessibility5) == 2)
+    }
+
+    @Test("« Explorer les langues » vient du kit")
+    @MainActor
+    func explore_isTheWordOfTheNamedAction() throws {
+        let fr = try KitAtomVectors.lproj("fr", bundle: .module)
+        #expect(MeeshyTranslationMarkWords.explore(bundle: fr, locale: Locale(identifier: "fr")) == "Explorer les langues")
     }
 
     @Test("les mots du document, au caractère près")
