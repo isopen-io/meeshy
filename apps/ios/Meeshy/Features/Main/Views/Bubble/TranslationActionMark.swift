@@ -25,7 +25,7 @@ struct TranslationActionMark: View {
             EmptyView()
         case .showOriginal:
             MeeshyTranslationMark(sourceLanguageName: nil, onToggle: { onToggle(nil) }, density: .action, tint: tint, onExplore: onExplore)
-        case .translate(let language, let state):
+        case .translate(let language, let state, _, _):
             MeeshyTranslationMark(
                 sourceLanguageName: nil, isShowingOriginal: true, onToggle: { onToggle(language) }, density: .action,
                 isPending: state == .pending, tint: tint, onExplore: onExplore,
