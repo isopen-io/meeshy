@@ -238,12 +238,15 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     private func isStillMine(_ batch: KernelKeepBatch) -> Bool {
-        guard let owner = batch.owner, account() == owner else {
+        guard let owner = batch.owner, isUnder(owner) else {
             batch.message?.draft.discard()
             return false
         }
         return true
     }
+
+    /// `owner` est-il encore le compte de l'app ?
+    func isUnder(_ owner: String) -> Bool { account() == owner }
 
     func requestSave(_ request: MediaSaveRequest) {
         guard mayLeave(request.attachmentId) else { return }
@@ -341,11 +344,11 @@ final class MediaSaveCoordinator: ObservableObject {
     /// **G5 (#22800) : des médias de la Galerie du panneau**, déjà lus par
     /// PhotoKit. Tous prêts ou aucun, comme une publication ; la copie
     /// temporaire d'une vidéo ne reste pas en clair dans `tmp`, même en échec.
-    func keepInKernel(galleryAssets assets: [RecentMediaAsset]) async {
+    /// `owner` : le compte qui les a choisis, lu avant que PhotoKit ne les lise.
+    func keepInKernel(galleryAssets assets: [RecentMediaAsset], for owner: String?) async {
         guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else {
             return RecentMediaAsset.discardTemporaryCopies(assets)
         }
-        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
@@ -393,14 +396,14 @@ final class MediaSaveCoordinator: ObservableObject {
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
     /// `shareId` : la fiche qui les garde sur le disque ; chaque pièce s'en retire une fois rangée (#26230).
-    func keepInKernel(shared incoming: ShareIncoming, shareId: String? = nil) async {
+    /// `owner` : le compte à qui la fiche a été servie.
+    func keepInKernel(shared incoming: ShareIncoming, shareId: String? = nil, for owner: String?) async {
         let media = incoming.media.filter { $0.fileURL != nil }
         let files = media.compactMap { piece in
             piece.fileURL.map { KernelLocalFile(url: $0, name: piece.originalName ?? $0.lastPathComponent, mimeType: piece.mimeType) }
         }
         let text = incoming.text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         guard !isProcessing, kernelBatch == nil, !files.isEmpty || text != nil, mayLeave(nil) else { return }
-        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
