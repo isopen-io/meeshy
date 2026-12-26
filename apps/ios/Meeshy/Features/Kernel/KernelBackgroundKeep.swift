@@ -174,7 +174,7 @@ final class KernelBackgroundKeep {
                 return true
             }
             var rest = Array(items.dropFirst(done))
-            if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
+            if let cut = rest.first, model.commits.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.relist(Set(items[kept..<done].map(\.category)), except: lookup.read)
             await model.deposits.settle()
@@ -261,6 +261,9 @@ final class KernelBackgroundKeep {
         }
         if saysDoubts, !lost.isEmpty { announcer.refused(lost.sorted().joined(separator: "\n")) }
     }
+
+    /// Un ajout est en route, ou l'on ignore son sort.
+    var isAtWork: Bool { !runs.isEmpty || !depositRuns.isEmpty || !doubts.isEmpty }
 
     // MARK: - Un message dont on ignore le sort
 
