@@ -3,7 +3,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
 import { PostReactionService } from './PostReactionService';
-import type { MobileTranscription } from '../routes/posts/types';
+import type { MobileTranscription } from './posts/mobile-transcription';
 import { repostCommunityId } from './posts/repostCommunity';
 import { PostAudioService } from './posts/PostAudioService';
 import { NOT_DELETED } from './posts/postIncludes';

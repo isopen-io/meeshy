@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { readSeenCounts } from './posts/seenCounts';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
-import { decodeCursor, encodeCursor } from '../routes/posts/types';
+import { decodeCursor, encodeCursor } from '../utils/keyset-cursor';
 import { statusPostSelect, trayStorySelect, NOT_DELETED } from './posts/postIncludes';
 import { postListSelect, storyListSelect, withTopComments, type ListedPost } from './posts/topComments';
 import { withAudienceListFor } from './posts/audienceList';

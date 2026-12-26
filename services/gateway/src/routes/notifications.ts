@@ -773,7 +773,7 @@ export async function notificationRoutes(fastify: FastifyInstance) {
   // ============================================
 
   // Aucun client ne l'appelle et personne n'y a jamais été admis : elle refuse, sans aucun
-  // effacement derrière. Son adresse part avec la prochaine régénération des catalogues de routes.
+  // effacement derrière. Tant qu'elle est déclarée ici, le manifeste et les catalogues des clients la citent (#26558).
   fastify.delete(
     '/notifications/admin/clear-all',
     {

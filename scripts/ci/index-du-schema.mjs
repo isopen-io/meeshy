@@ -24,6 +24,8 @@
 //                  docker exec -i -e U meeshy-database-staging sh -c 'mongosh "$U" --quiet'
 //     production : export MONGO_READER_PASSWORD=<lu dans /opt/meeshy/production/.env, jamais affiché>
 //                  docker exec -i -e MONGO_READER_PASSWORD meeshy-database mongosh --quiet
+//   … | node scripts/ci/index-du-schema.mjs --comparer --base staging   (sans les absences admises de cette base)
+//     Le déploiement du staging la joue à chaque poussée (docker.yml).
 //   node scripts/ci/index-du-schema.mjs --migrations
 //   node scripts/ci/index-du-schema.mjs --ecrire-la-dette   (après avoir donné sa migration à un index)
 //   node scripts/ci/index-du-schema.mjs --self-test
@@ -40,6 +42,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCHEMA = join(ROOT, 'packages/shared/prisma/schema.prisma');
 const MIGRATIONS = [join(ROOT, 'packages/shared/prisma/migrations'), join(ROOT, 'scripts/migrations/mongodb')];
 const DEBT = join(ROOT, 'scripts/ci/index-sans-migration.json');
+const ADMITTED = join(ROOT, 'scripts/ci/index-absents-admis.json');
+const DEPLOY = join(ROOT, 'infrastructure/scripts/meeshy-deploy-staging.sh');
+const PLAYER = 'infrastructure/scripts/jouer-migration-mongo.sh';
 const MARK = 'INDEX_DU_SCHEMA';
 
 const label = ({ collection, key }) =>
@@ -93,6 +98,16 @@ export const compare = (declared, survey) =>
     { present: 0, missing: [], notUnique: [], absent: [] },
   );
 
+export const withAdmitted = ({ missing, ...verdict }, admitted) => ({
+  ...verdict,
+  missing: missing.filter((index) => !admitted.includes(label(index))),
+  admitted: missing.filter((index) => admitted.includes(label(index))),
+  settled: admitted.filter((name) => !missing.some((index) => label(index) === name)),
+});
+
+/** `mongosh meeshy < fichier` : sans accès, il finit par « Créés (0) » et a l’air d’un succès. */
+export const playsBlind = ({ name, text }) => name >= '2026-12-26' && /^\d{4}-/.test(name) && /mongosh meeshy --quiet/.test(text);
+
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const isMigrated = ({ collection, key }, files) => {
@@ -112,7 +127,8 @@ export const migrationVerdict = (declared, files, debt) => {
 };
 
 const migrationFiles = () =>
-  MIGRATIONS.flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith('.js')).map((name) => readFileSync(join(folder, name), 'utf8')));
+  MIGRATIONS.flatMap((folder) =>
+    readdirSync(folder).filter((name) => name.endsWith('.js')).map((name) => ({ name, text: readFileSync(join(folder, name), 'utf8') })));
 
 const declaredHere = () => {
   const declared = declaredIndexes(readFileSync(SCHEMA, 'utf8'));
@@ -123,36 +139,51 @@ const declaredHere = () => {
   return declared;
 };
 
+const admittedFor = (base) => {
+  if (!base) return [];
+  const known = JSON.parse(readFileSync(ADMITTED, 'utf8'))[base];
+  if (known) return Object.keys(known);
+  console.error(`Base inconnue de index-absents-admis.json : ${base}`);
+  process.exit(2);
+};
+
 const runCompare = () => {
+  const [, , , option, base] = process.argv;
   const survey = readSurvey(readFileSync(0, 'utf8'));
   if (!survey) {
     console.error('ILLISIBLE : la base n’a rendu aucun relevé (accès refusé, conteneur absent ou base vide). Ce n’est pas un verdict.');
     process.exit(2);
   }
-  const { present, missing, notUnique, absent } = compare(declaredHere(), survey);
+  const { present, missing, notUnique, absent, admitted, settled } = withAdmitted(compare(declaredHere(), survey), admittedFor(option === '--base' ? base : null));
   missing.forEach((index) => console.log(`MANQUE   ${index.unique ? 'unique ' : ''}${label(index)}`));
   notUnique.forEach((index) => console.log(`NON UNIQUE ${label(index)}`));
+  admitted.forEach((index) => console.log(`ABSENCE ADMISE ${label(index)}`));
+  settled.forEach((name) => console.log(`ENTRÉE MORTE ${name} : l’index est là, retirez-la de scripts/ci/index-absents-admis.json`));
+  if (missing.length > 0) console.log(`Jouez la migration de chacun : ${PLAYER} staging <fichier>`);
   if (absent.length > 0) console.log(`Collections pas encore créées (rien à juger) : ${absent.join(', ')}`);
   console.log(`${present} index présents, ${missing.length} manquants, ${notUnique.length} posés sans leur unicité.`);
-  process.exit(missing.length + notUnique.length > 0 ? 1 : 0);
+  process.exit(missing.length + notUnique.length + settled.length > 0 ? 1 : 0);
 };
 
 const runMigrations = () => {
   const debt = JSON.parse(readFileSync(DEBT, 'utf8'));
-  const { fresh, settled, orphans } = migrationVerdict(declaredHere(), migrationFiles(), debt);
+  const files = migrationFiles();
+  const blind = files.filter(playsBlind);
+  const { fresh, settled, orphans } = migrationVerdict(declaredHere(), files.map(({ text }) => text), debt);
+  blind.forEach(({ name }) => console.log(`COMMANDE AVEUGLE ${name} : sans accès, « mongosh meeshy » a l’air d’un succès. Donnez ${PLAYER}.`));
   fresh.forEach((name) => console.log(`SANS MIGRATION ${name}`));
   settled.forEach((name) => console.log(`ENTRÉE MORTE   ${name} (migrée ou retirée du schéma)`));
   if (fresh.length > 0) {
-    console.log('Un index du schéma n’arrive en base que par un fichier de packages/shared/prisma/migrations/ : ajoutez le sien (modèle : 2026-10-31-relation-feature-setting-indexes.mongodb.js).');
+    console.log('Un index du schéma n’arrive en base que par un fichier de packages/shared/prisma/migrations/ : ajoutez le sien (modèle : 2026-12-26-forgotten-schema-indexes.mongodb.js).');
   }
   if (settled.length > 0) console.log('Retirez les entrées mortes : node scripts/ci/index-du-schema.mjs --ecrire-la-dette');
   console.log(`${orphans.length} index sans fichier de migration, ${debt.length} admis (antérieurs à la règle).`);
-  process.exit(fresh.length + settled.length > 0 ? 1 : 0);
+  process.exit(fresh.length + settled.length + blind.length > 0 ? 1 : 0);
 };
 
 const runWriteDebt = () => {
   const known = JSON.parse(readFileSync(DEBT, 'utf8'));
-  const { orphans, fresh } = migrationVerdict(declaredHere(), migrationFiles(), known);
+  const { orphans, fresh } = migrationVerdict(declaredHere(), migrationFiles().map(({ text }) => text), known);
   if (known.length > 0 && fresh.length > 0) {
     console.error(`REFUSÉ : la dette ne grandit pas. Ajoutez une migration pour ${fresh.join(', ')}.`);
     process.exit(1);
@@ -205,6 +236,14 @@ const selfTest = () => {
   assert.deepEqual(readSurvey(`rs0 [direct: primary] test> ${MARK} ${JSON.stringify(full)}\n`), full, 'l’invite de mongosh est tolérée');
   assert.equal(surveyScript().trim().split('\n').length, 1, 'mongosh lit son entrée ligne par ligne');
   assert.ok(!/create|drop|insert|update|delete/i.test(surveyScript()), 'le relevé ne fait que lire');
+
+  const lacking = compare(declared, { ...full, Post: [full.Post[0]] });
+  const judged = withAdmitted(lacking, ['Post(ownerId, slug)', 'Post(slug)']);
+  assert.deepEqual(judged.missing.map(label), ['Post(ownerId, at desc)'], 'une absence admise ne cache que la sienne');
+  assert.deepEqual(judged.settled, ['Post(slug)'], 'une absence admise dont l’index est posé est une entrée morte');
+  assert.ok(readFileSync(DEPLOY, 'utf8').includes(`\n${surveyScript()}JS\n`), 'l’hôte joue la requête que cet outil sait lire');
+  const blind = (name) => playsBlind({ name, text: 'docker exec -i base mongosh meeshy --quiet < fichier' });
+  assert.deepEqual([blind('2026-12-25-a.js'), blind('2027-01-02-a.js'), blind('rename_a.js')], [false, true, false], 'la commande aveugle ne revient pas');
 
   const files = ["{ collection: 'Post', key: { ownerId: 1, at: -1 } }", "db.logs.createIndex({ 'day': 1 }, {})"];
   assert.deepEqual(migrationVerdict(declared, files, ['Post(slug)']).fresh, ['Post(ownerId, slug)'], 'un index neuf sans migration est nommé');

@@ -24,7 +24,7 @@ import {
   sharedTranslationServerReadsMessage,
   sharedTranslationSourceVersion,
 } from '@meeshy/shared/utils/shared-translation-eligibility';
-import { mayConsumePost } from '../../routes/posts/postConsumptionGate';
+import { mayConsumePost } from '../posts/postConsumptionGate';
 import { detectContentLanguage } from '../../utils/content-language';
 import { isEmojiOnly } from '../../utils/emoji-only';
 import { isUrlOnly } from '../../utils/url-content';

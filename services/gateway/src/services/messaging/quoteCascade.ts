@@ -9,8 +9,8 @@ import {
   isEphemeralServableToReader,
   loadEphemeralReaderDeadlines,
   type EphemeralReaderResolution,
-} from '../../routes/conversations/ephemeralReaderDeadlines';
-import { isLapsedForReader, withholdRawContent } from '../../routes/conversations/ephemeralTombstone';
+} from './ephemeralReaderDeadlines';
+import { isLapsedForReader, withholdRawContent } from './ephemeralTombstone';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { accountParticipantIds } from '../calls/liveCallParticipations';
 import { unsetOrNull } from '../../utils/prisma-unset';

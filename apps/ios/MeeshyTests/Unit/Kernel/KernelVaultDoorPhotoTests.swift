@@ -154,9 +154,11 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
         let rest = try edges(of: scene.screen, rows: [vaultRow, titleRow])
         await scene.service.releaseUnlockFinish()
 
+        // Sur une machine lente, la secousse commence et finit plus tard : on la suit jusqu'à son retour.
+        func isOver(_ sway: Sway) -> Bool { reduceMotion || (sway.vault > 6 && sway.pad > 6 && sway.left < 1) }
         var sway = Sway()
         let start = Date()
-        while Date().timeIntervalSince(start) < 1.5 {
+        while Date().timeIntervalSince(start) < (isOver(sway) ? 1.5 : 10) {
             let now = try edges(of: scene.screen, rows: [vaultRow, titleRow])
             let offsets = zip(now, rest).map { abs($0 - $1) }
             sway = Sway(vault: max(sway.vault, offsets[0]), pad: max(sway.pad, offsets[1]), left: offsets.max() ?? 0)

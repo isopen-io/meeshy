@@ -173,6 +173,50 @@ final class KernelNewCodeFlowTests: XCTestCase {
         }
     }
 
+    /// Couper le code propre d'un dossier refermé demande ce code au lieu de ne rien faire ; le code tapé, il se retire.
+    @MainActor
+    func test_turningOffTheCodeOfAClosedFolder_asksForThatCode_thenRemovesIt() async throws {
+        let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.video]))
+        let model = try await phone.openKernel()
+        phone.gateway.forgetTape()
+
+        let closed = await model.turnOffOwnCode(of: .video)
+        XCTAssertEqual(closed, .needsItsCode)
+        XCTAssertEqual(phone.gateway.tape, [], "rien n'est parti")
+
+        let opened = await model.unlock(code: KernelGatewayDouble.ownCode, category: .video)
+        XCTAssertEqual(opened, .opened)
+        phone.gateway.forgetTape()
+        let removed = await model.turnOffOwnCode(of: .video)
+        XCTAssertEqual(removed, .removed)
+        XCTAssertEqual(model.mode(of: .video), .inherited, "\(phone.gateway.tape)")
+    }
+
+    /// « Annuler » pendant que le code se vérifie : le dossier s'est ouvert, son code ne se retire ni maintenant ni plus tard.
+    func test_ownCodeRequest_cancelledWhileTheCodeIsChecked_removesNothing() {
+        var request = KernelOwnCodeRequest(asked: .video)
+        request.asked = nil
+        XCTAssertFalse(request.opened(.video))
+        XCTAssertNil(request.takeReopened())
+        request.asked = .audio
+        XCTAssertFalse(request.opened(.video), "le code d'un autre dossier")
+        XCTAssertTrue(request.opened(.audio))
+        XCTAssertNil(request.asked)
+        XCTAssertEqual(request.takeReopened(), .audio)
+        XCTAssertNil(request.takeReopened(), "une seule fois")
+    }
+
+    /// Un refus se dit : l'interrupteur resté allumé ne suffit pas.
+    @MainActor
+    func test_turningOffAFolderCode_refused_saysWhy() async throws {
+        let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.video]))
+        let model = try await phone.openKernel(opening: .video)
+        phone.gateway.cut("POST /me/kernel/code/finish")
+        let refused = await model.turnOffOwnCode(of: .video)
+        XCTAssertEqual(refused, .refused(try XCTUnwrap(model.lastError)))
+        XCTAssertEqual(model.mode(of: .video), .ownCode)
+    }
+
     @MainActor private final class ServedKind: ObservableObject {
         @Published var kind: KernelCodeKind?
         nonisolated deinit {}

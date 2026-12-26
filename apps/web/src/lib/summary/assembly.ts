@@ -142,7 +142,8 @@ function deriveParticipants(messages: readonly Message[], participants: readonly
 }
 
 export function buildLivingSummary(input: LivingSummaryInput): LivingSummaryModel {
-  const episodeInputs = input.messages.map(episodeInput);
+  /* Les épisodes comptent les mêmes messages que l'en-tête : ceux que quelqu'un a écrits (#26569). */
+  const episodeInputs = input.messages.map(episodeInput).filter((message) => !message.isSystem);
   const episodes: readonly ConversationEpisode[] = segmentEpisodes(episodeInputs, { locale: input.locale });
 
   const digestInputs = input.messages.map((m) => digestInput(m, input.viewer));

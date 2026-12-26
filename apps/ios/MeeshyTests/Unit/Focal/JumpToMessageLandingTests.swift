@@ -33,6 +33,29 @@ final class JumpToMessageLandingTests: XCTestCase {
         )
     }
 
+    func test_leaveEmptySummary_showsTheThread_andWritesNoChoice() {
+        for sticky in [nil, ConversationReadingMode.summary] {
+            let store = InMemoryLandingStore()
+            store.stubbedMode = sticky
+            let controller = ReadingModeController(
+                conversationId: "c1", scope: .registered(userId: "u1"), unreadCount: 999,
+                capabilities: makeCapabilities(), isFlagEnabled: true, landsOnMessage: false, store: store
+            )
+            XCTAssertEqual(controller.mode, .summary)
+
+            controller.leaveEmptySummary()
+
+            XCTAssertEqual(controller.mode, .script)
+            XCTAssertEqual(store.stubbedMode, sticky, "le prochain Résumé qui a de quoi dire s'ouvre encore")
+        }
+    }
+
+    func test_leaveEmptySummary_elsewhere_changesNothing() {
+        let controller = makeController(sticky: .focal, landsOnMessage: false)
+        controller.leaveEmptySummary()
+        XCTAssertEqual(controller.mode, .focal)
+    }
+
     func test_init_unreadOverCapWithoutJump_opensTheLiveSummary() {
         XCTAssertEqual(makeController(unreadCount: 999, landsOnMessage: false).mode, .summary,
                        "témoin discriminant : sans cible, la loi garde son Résumé vivant")

@@ -451,7 +451,7 @@ jest.mock('../../utils/logger-enhanced', () => ({
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { SERVER_EVENTS, CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy } from '../utils/message-payload-filter';
-import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
+import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../services/conversations/last-message-preview';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
 
 import { unreadCountsMeasured } from '../../services/unreadVerdict';

@@ -8,7 +8,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, beforeEach } from '@jest/globals';
+import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ConversationMessageStatsService } from '../../../services/ConversationMessageStatsService';
 import { ORPHANED_SENDER_PRISMA_MESSAGE } from '../../helpers/orphaned-sender-db';
@@ -125,7 +125,7 @@ describe('recalcul des statistiques d’une conversation', () => {
     expect(stored()?.totalMessages).toBe(701);
   });
 
-  it('une rafale pendant un recalcul n’en ajoute qu’un, commun à toute la rafale', async () => {
+  it('une rafale pendant un recalcul compte entière, et n’en relance aucun', async () => {
     const burst: Promise<void>[] = [];
     const { prisma, reads, stored } = world(lines(700), (nth, add) => {
       if (nth !== 2) return;
@@ -138,8 +138,33 @@ describe('recalcul des statistiques d’une conversation', () => {
     await service.getStats(prisma, CONVERSATION);
     await Promise.all(burst);
 
-    expect(reads).toHaveLength(4);
+    expect(reads).toHaveLength(2);
     expect(stored()?.totalMessages).toBe(720);
+  });
+
+  it('un message compté par un recalcul de plus d’une minute, que le suivant fait encore attendre, ne compte qu’une fois (#26558)', async () => {
+    const clock = { now: START + 3_600_000 };
+    const time = jest.spyOn(Date, 'now').mockImplementation(() => clock.now);
+    const effects: Promise<void>[] = [];
+    const { prisma, reads, stored } = world(lines(700), (nth, add) => {
+      if (nth === 1) {
+        effects.push(service.onMessageEdited(prisma, CONVERSATION, author(1), 'un mot', 'un mot'));
+        add(line(5000, new Date(clock.now)));
+        effects.push(service.onNewMessage(prisma, CONVERSATION, author(1), 'un mot', [], 'fr', 'text', messageId(5000)));
+      }
+      if (nth === 2) clock.now += 61_000;
+    });
+
+    try {
+      await service.getStats(prisma, CONVERSATION);
+      await Promise.all(effects);
+      for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      time.mockRestore();
+    }
+
+    expect(reads).toHaveLength(4);
+    expect(stored()?.totalMessages).toBe(701);
   });
 
   it('un recalcul qui échoue ne bloque pas le suivant', async () => {
