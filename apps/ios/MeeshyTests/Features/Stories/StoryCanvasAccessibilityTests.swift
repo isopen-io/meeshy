@@ -56,7 +56,7 @@ final class StoryCanvasAccessibilityTests: XCTestCase {
             index: 0, total: 1, authorName: "Lucía",
             textObjects: [makeText("Hola", translations: ["fr": "Salut"], sourceLanguage: "es"), makeText("Adiós", id: "t2", sourceLanguage: "es")],
             preferredLanguages: ["fr"],
-            voiceTranscript: "Ciao a tutti", voiceLanguage: "it",
+            voice: StoryVoiceTranscription(language: "it", content: "Ciao a tutti"),
             stickerDescriptions: ["Cadran"]
         )
         let spoken = label.runs.compactMap { run in run.languageIdentifier.map { [$0, String(label[run.range].characters)] } }

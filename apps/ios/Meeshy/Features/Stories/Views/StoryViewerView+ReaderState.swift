@@ -57,7 +57,7 @@ extension StoryViewerView {
 
     // MARK: - Contenu dérivé de la story courante
 
-    var currentVoiceTranscription: StoryVoiceTranscription? { // internal for cross-file extension access
+    var currentVoiceCaption: StoryVoiceTranscription? { // internal for cross-file extension access
         StoryReaderContentRules.voiceTranscription(
             effects: currentStory?.storyEffects,
             isRequested: showAudioTranscript,

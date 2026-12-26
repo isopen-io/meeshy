@@ -138,7 +138,7 @@ struct FeedPostLocationMapCard: View {
         Text(text)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Color.white)
-            .spokenLanguage(overlayLanguage)
+            .modifier(SpokenLanguage(overlayLanguage))
             .lineLimit(4)
             .multilineTextAlignment(.leading)
             .padding(.horizontal, MeeshySpacing.md)

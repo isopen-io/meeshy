@@ -1297,6 +1297,7 @@
 		36B6ACDA0B347B25C2949B66 /* CallView+CallControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A58100E6830E199ACF0F30E /* CallView+CallControls.swift */; };
 		36C8F99685CCF5280A5A9D49 /* MessageTranslationDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37C4C27506749CC373F2815 /* MessageTranslationDesk.swift */; };
 		12C3F730C62C65F8EB936E6B /* MessageTranslationDesk+Setting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DE68031922228A09ECD2FD3 /* MessageTranslationDesk+Setting.swift */; };
+		A046B54F311935A94E512DA9 /* MessageTranslationDesk+Choice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ABB830D511CFE51D3F04F9 /* MessageTranslationDesk+Choice.swift */; };
 		36E9BB538B52D9BE858DE54C /* CallInAppBannerActionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 475AFC3416F6E5649E22A545 /* CallInAppBannerActionsTests.swift */; };
 		36FAB70E324DA33E6579CDF8 /* ProfileFallRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 913FD5688AB7C0752525B8E1 /* ProfileFallRow.swift */; };
 		36FFD36E1BDF4B7DB8684535 /* ReelFeedAutoplayCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C175C5037FE8EE353B0088E /* ReelFeedAutoplayCoordinatorTests.swift */; };
@@ -11675,6 +11676,7 @@
 		F36389F7C4B8106A6300AB70 /* EmailChangeConfirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmailChangeConfirmation.swift; sourceTree = "<group>"; };
 		F37C4C27506749CC373F2815 /* MessageTranslationDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageTranslationDesk.swift; sourceTree = "<group>"; };
 		3DE68031922228A09ECD2FD3 /* MessageTranslationDesk+Setting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageTranslationDesk+Setting.swift"; sourceTree = "<group>"; };
+		76ABB830D511CFE51D3F04F9 /* MessageTranslationDesk+Choice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageTranslationDesk+Choice.swift"; sourceTree = "<group>"; };
 		F381217A3BED8DE084A68032 /* InteractivePopEnabler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractivePopEnabler.swift; sourceTree = "<group>"; };
 		F3826286D60762B78CE247E6 /* ExplicitUnreadMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplicitUnreadMarks.swift; sourceTree = "<group>"; };
 		F3873D15D263EBF105343167 /* CallFeedbackLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallFeedbackLayer.swift; sourceTree = "<group>"; };
@@ -17948,6 +17950,7 @@
 				472CBEECC003EF110637E2D1 /* MessageForwardService.swift */,
 				FCDB2D7AB18EFEE8920F9A24 /* MessagePersistenceActor+DetachedQuoteCascade.swift */,
 				312E52C770058E1521A437F3 /* MessageRecord+OptimisticText.swift */,
+				76ABB830D511CFE51D3F04F9 /* MessageTranslationDesk+Choice.swift */,
 				3DE68031922228A09ECD2FD3 /* MessageTranslationDesk+Setting.swift */,
 				F37C4C27506749CC373F2815 /* MessageTranslationDesk.swift */,
 				05CFD90DB0BEF97F4EE511F7 /* MultiAttachmentSendPlanner.swift */,
@@ -22466,6 +22469,7 @@
 				62D9C5669277FD2A97605460 /* MessageTranscriptionDetailView.swift in Sources */,
 				36C8F99685CCF5280A5A9D49 /* MessageTranslationDesk.swift in Sources */,
 				12C3F730C62C65F8EB936E6B /* MessageTranslationDesk+Setting.swift in Sources */,
+				A046B54F311935A94E512DA9 /* MessageTranslationDesk+Choice.swift in Sources */,
 				31870713E8823B73103802C8 /* MessageTranslationMerge.swift in Sources */,
 				5FFE32AD4C10FBADDC4F425A /* MessageTranslationSheet.swift in Sources */,
 				E64CE802525AFEF18F7635C9 /* MessageViewsConsumption.swift in Sources */,

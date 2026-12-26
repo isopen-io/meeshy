@@ -66,7 +66,7 @@ struct FeedRepostQuoteCard: View {
                             .accessibilityHidden(true)
                     }
                     Text(Self.bodyText(for: repost))
-                        .spokenLanguage(SpokenVersion(repost: repost).language)
+                        .modifier(SpokenLanguage(SpokenVersion(repost: repost).language))
                         .font(.footnote)
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(4)

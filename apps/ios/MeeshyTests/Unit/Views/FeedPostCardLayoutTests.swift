@@ -248,8 +248,8 @@ final class PostTextFootTests: XCTestCase {
 
     func test_feedCard_theFootFollowsTheText_inBothFoldStates() throws {
         let card = try source(Self.card)
-        let expanded = try XCTUnwrap(card.range(of: "MessageTextRenderer.render(effectiveContent"))
-        let collapsed = try XCTUnwrap(card.range(of: "MessageTextRenderer.render(truncation.text", range: expanded.upperBound..<card.endIndex))
+        let expanded = try XCTUnwrap(card.range(of: "postText(effectiveContent"))
+        let collapsed = try XCTUnwrap(card.range(of: "postText(truncation.text", range: expanded.upperBound..<card.endIndex))
         let foot = try XCTUnwrap(
             card.range(of: "textFoot(isFoldable: PostTextFoot.foldsOnCard(isTruncated: truncation.isTruncated, isExpanded: isTextExpanded))",
                        range: collapsed.upperBound..<card.endIndex),

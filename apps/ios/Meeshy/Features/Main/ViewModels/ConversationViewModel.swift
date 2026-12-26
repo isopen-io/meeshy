@@ -109,7 +109,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
     var translationRequests: TranslationRequestCenter = .shared
     /// L'offre de tout traduire, que la bande au-dessus du champ observe seule (#26427).
     lazy var translationVisit: ConversationTranslationVisit = translationDesk.openVisit()
-    /// Ce que VoiceOver dit des gestes de traduction de ce fil (#26430).
     var translationSpeech = TranslationSpeech()
     /// Le fil dit quels messages sont sous les yeux ; `nil` sans fil monté.
     var isMessageOnScreen: ((String) -> Bool)?

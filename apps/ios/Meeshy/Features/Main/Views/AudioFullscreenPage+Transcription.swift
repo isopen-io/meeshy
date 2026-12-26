@@ -96,7 +96,7 @@ extension AudioFullscreenPage {
                     }
                 )
                 .equatable()
-                .spokenLanguage(language)
+                .modifier(SpokenLanguage(language))
             }
         } else {
             transcriptionEmptyState

@@ -108,9 +108,7 @@ extension PostDetailView {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.bottom, MeeshySpacing.xsPlus)
-                    .accessibilityLabel(Text(repostTranslation.version(of: TranslatableContent(repost: repost)).phrase(
-                        String(format: String(localized: "a11y.post.repost_content", defaultValue: "Contenu repartagé : %@", bundle: .main), repostDisplayContent),
-                        quoting: repostDisplayContent)))
+                    .accessibilityLabel(repostTranslation.version(of: TranslatableContent(repost: repost)).repostLabel(repostDisplayContent))
                     .modifier(SocialTranslated(content: TranslatableContent(repost: repost), translation: repostTranslation))
 
                 SocialTranslationMark(content: TranslatableContent(repost: repost), translation: repostTranslation, tint: theme.textMuted)

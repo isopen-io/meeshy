@@ -264,7 +264,7 @@ struct StoryCommentRowView: View, Equatable {
             usesRelativeFont: true,
             trackedLinks: comment.trackedLinkMap
         )
-            .spokenLanguage(readingLanguage)
+            .modifier(SpokenLanguage(readingLanguage))
             .tint(textColor)
             .lineLimit(Self.maxLines)
             .multilineTextAlignment(.leading)

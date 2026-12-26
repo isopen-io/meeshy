@@ -62,8 +62,12 @@ enum MessageExitTransport {
         displayedVersion(message, in: viewModel).text
     }
 
-    /// Ce texte et la langue dans laquelle il est écrit, pour la voix de lecture (#26430).
-    static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {
+    /// La langue de ce texte et son origine, pour la voix de lecture (#26430).
+    static func spokenVersion(_ message: Message, in viewModel: ConversationViewModel) -> SpokenVersion {
+        SpokenVersion(language: displayedVersion(message, in: viewModel).language, originalLanguage: message.originalLanguage)
+    }
+
+    private static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {
         BubbleContent.displayedVersion(
             of: message,
             translations: UnencryptedMessageGate.translations(of: message, in: viewModel),

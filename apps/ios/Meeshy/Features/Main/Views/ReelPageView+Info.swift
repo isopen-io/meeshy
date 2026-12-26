@@ -215,7 +215,7 @@ extension ReelPageView {
                 ) { text, size in
                     // #9075 — les adresses de la légende s'ouvrent par `/l/`.
                     MediaCaptionRichText(text, size: size, trackedLinks: reel.trackedLinkMap, validUsernames: reel.validMentionUsernames)
-                        .spokenLanguage(descriptionLanguage)
+                        .modifier(SpokenLanguage(descriptionLanguage))
                 }
             }
         }

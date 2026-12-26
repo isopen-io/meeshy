@@ -31,8 +31,7 @@ extension PostDetailView {
                 : effectiveContent
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 MessageTextRenderer.render(bodyText, fontSize: 16, color: theme.textPrimary, mentionColor: MeeshyColors.mentionColor(isDark: theme.mode.isDark), hashtagColor: MeeshyColors.hashtagColor(isDark: theme.mode.isDark), accentColor: Color(hex: accentColor), trackedLinks: postTrackedLinks, validUsernames: post.validMentionUsernames)
-                    .spokenLanguage(readingLanguage)
-                    .tint(Color(hex: accentColor))
+                    .modifier(SpokenLanguage(translatable.flatMap { translation.version(of: $0).language })).tint(Color(hex: accentColor))
                 // Le pied du texte (#26425) : « voir plus » puis la marque de
                 // traduction, sur une même ligne — la même que sur la carte.
                 PostTextFootLine(isFoldable: truncation.isTruncated, showsTranslation: translation.offersMark(for: translatable)) {

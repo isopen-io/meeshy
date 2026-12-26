@@ -33,7 +33,7 @@ nonisolated enum StoryCanvasAccessibility {
                       voiceTranscript: String?,
                       stickerDescriptions: [String] = []) -> String {
         String(spokenLabel(index: index, total: total, authorName: authorName, textObjects: textObjects,
-                           preferredLanguages: preferredLanguages, voiceTranscript: voiceTranscript, voiceLanguage: nil,
+                           preferredLanguages: preferredLanguages, voice: voiceTranscript.map { StoryVoiceTranscription(language: "", content: $0) },
                            stickerDescriptions: stickerDescriptions).characters)
     }
 
@@ -43,8 +43,7 @@ nonisolated enum StoryCanvasAccessibility {
                             authorName: String?,
                             textObjects: [StoryTextObject],
                             preferredLanguages: [String],
-                            voiceTranscript: String?,
-                            voiceLanguage: String?,
+                            voice: StoryVoiceTranscription?,
                             stickerDescriptions: [String] = []) -> AttributedString {
         var segments = SpokenLabel()
 
@@ -77,13 +76,13 @@ nonisolated enum StoryCanvasAccessibility {
             segments.append(stickers.joined(separator: ". "))
         }
 
-        if let voiceTranscript, !voiceTranscript.trimmed.isEmpty {
+        if let voice, !voice.content.trimmed.isEmpty {
             let phrase = String(
                 localized: "story.viewer.a11y.transcript",
-                defaultValue: "Transcription : \(voiceTranscript.trimmed)",
+                defaultValue: "Transcription : \(voice.content.trimmed)",
                 bundle: .main
             )
-            segments.append(SpokenVersion(language: voiceLanguage).phrase(phrase, quoting: voiceTranscript.trimmed))
+            segments.append(SpokenVersion(language: voice.language).phrase(phrase, quoting: voice.content.trimmed))
         }
 
         return segments.text

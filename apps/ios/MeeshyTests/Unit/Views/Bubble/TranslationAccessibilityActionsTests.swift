@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -86,6 +87,12 @@ final class TranslationAccessibilityActionsTests: XCTestCase {
     }
 
     // MARK: - Très grand texte
+
+    func test_theVerb_shrinksRatherThanBeingCut_onlyAtAccessibilitySizes() {
+        XCTAssertEqual(TranslationActionMark.minimumScale(at: .xxxLarge), 1)
+        XCTAssertLessThan(TranslationActionMark.minimumScale(at: .accessibility1), 1)
+        XCTAssertLessThan(TranslationActionMark.minimumScale(at: .accessibility5), 1)
+    }
 
     /// La marque et l'heure ne se partagent plus une ligne : la bulle ne s'élargit pas au-delà de ce qu'on lui propose.
     func test_theFooterNeverWidensTheBubble_beyondWhatItIsOffered() {

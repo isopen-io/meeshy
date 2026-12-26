@@ -7,7 +7,7 @@ import SwiftUI
 ///
 /// Elle ne porte que sur le texte du contenu : le reste d'un libellé garde la langue de l'interface. Un libellé la reçoit
 /// par l'attribut `languageIdentifier` du texte ; un texte posé seul, par la locale de son environnement
-/// (`spokenLanguage(_:)`), la voie que SwiftUI lit pour un `Text`.
+/// (`SpokenLanguage`), la voie que SwiftUI lit pour un `Text`.
 nonisolated struct SpokenVersion: Equatable, Sendable {
     /// La langue affichée ; `nil` : inconnue, rien n'est dit.
     let language: String?
@@ -67,11 +67,18 @@ extension SpokenVersion {
         return TranslationLanguagePhrase.phrase(code: language, role: .original, locale: locale)
     }
 
+    /// Le texte d'une publication repartagée, dans sa carte.
+    @MainActor
+    func repostLabel(_ content: String) -> Text {
+        Text(phrase(String(format: String(localized: "a11y.post.repost_content", defaultValue: "Contenu repartagé : %@", bundle: .main), content),
+                    quoting: content))
+    }
+
     /// « en espagnol : ¿Quedamos a las 7? » : la mention dans la langue de l'interface, le texte dans la sienne.
     @MainActor
     func introduced(_ content: String, locale: Locale = .current) -> AttributedString {
-        guard !content.isEmpty, let provenance = provenance(locale: locale) else { return text(content) }
-        return AttributedString("\(provenance) : ") + text(content)
+        guard !content.isEmpty, let mention = provenance(locale: locale) else { return text(content) }
+        return AttributedString("\(mention) : ") + text(content)
     }
 }
 
@@ -133,9 +140,15 @@ nonisolated struct SpokenLabel {
     }
 }
 
-extension View {
-    /// À poser sur le texte d'un contenu, et sur lui seul : ce qui l'entoure garde la langue de l'interface.
-    func spokenLanguage(_ language: String?) -> some View {
-        transformEnvironment(\.locale) { $0 = SpokenVersion.locale(for: language, in: $0) }
+/// À poser sur le texte d'un contenu, et sur lui seul : ce qui l'entoure garde la langue de l'interface.
+struct SpokenLanguage: ViewModifier {
+    let language: String?
+
+    init(_ language: String?) {
+        self.language = language
+    }
+
+    func body(content: Content) -> some View {
+        content.transformEnvironment(\.locale) { $0 = SpokenVersion.locale(for: language, in: $0) }
     }
 }

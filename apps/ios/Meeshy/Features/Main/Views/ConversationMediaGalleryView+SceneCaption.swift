@@ -65,7 +65,7 @@ struct GalleryCaptionBlock: View {
             // #9075 — la légende d'une scène est un texte DU POST : ses adresses
             // s'ouvrent par la carte des liens suivis du post.
             MediaCaptionRichText(texte, size: taille, trackedLinks: trackedLinks, validUsernames: validUsernames)
-                .spokenLanguage(translation.version(of: content).language)
+                .modifier(SpokenLanguage(translation.version(of: content).language))
         }
         .padding(.vertical, MeeshySpacing.sm)
         .modifier(SocialTranslated(content: content, translation: translation, surface: .dark))

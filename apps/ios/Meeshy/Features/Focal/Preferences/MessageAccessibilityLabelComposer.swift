@@ -68,27 +68,13 @@ enum MessageAccessibilityLabelComposer {
             parts.append(replyLabel)
         }
 
-        if let spokenText = spokenText(of: content, locale: locale) {
-            parts.append(spokenText)
+        if let text = spokenText(of: content, locale: locale) {
+            parts.append(text)
         }
 
-        let visual = visualAttachments(content.attachments)
-        if !visual.isEmpty {
-            let imageCount = visual.filter { $0.type == .image }.count
-            let videoCount = visual.filter { $0.type == .video }.count
-            if imageCount > 0 {
-                parts.append(String(format: String(localized: "a11y.message.images", bundle: .main), imageCount))
-            }
-            if videoCount > 0 {
-                parts.append(String(format: String(localized: "a11y.message.videos", bundle: .main), videoCount))
-            }
-        }
-
-        let audio = audioAttachments(content.attachments)
-        if !audio.isEmpty {
-            parts.append(String(format: String(localized: "a11y.message.audios", bundle: .main), audio.count))
-        }
-
+        parts.append(contentsOf: mediaAccessibilityParts(
+            visual: visualAttachments(content.attachments), audio: audioAttachments(content.attachments)
+        ))
         parts.append(contentsOf: nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
             nonMedia: nonMediaAttachments(content.attachments)
@@ -119,6 +105,16 @@ enum MessageAccessibilityLabelComposer {
         }
 
         return parts.text
+    }
+
+    /// « 2 images », « 1 vidéo », « 3 audios » : le même compte pour la bulle et pour la rangée plate.
+    static func mediaAccessibilityParts(visual: [MeeshyMessageAttachment], audio: [MeeshyMessageAttachment]) -> [String] {
+        let counts = [
+            (String(localized: "a11y.message.images", bundle: .main), visual.filter { $0.type == .image }.count),
+            (String(localized: "a11y.message.videos", bundle: .main), visual.filter { $0.type == .video }.count),
+            (String(localized: "a11y.message.audios", bundle: .main), audio.count)
+        ]
+        return counts.filter { $0.1 > 0 }.map { String(format: $0.0, $0.1) }
     }
 
     // MARK: - Attachments par catégorie — miroir de `BubbleStandardLayout`

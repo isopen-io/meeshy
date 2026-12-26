@@ -89,7 +89,7 @@ struct ReelAudioView: View {
                 fontSize: 22,
                 onSeek: { time in player.seekToTime(time) }
             )
-            .spokenLanguage(language ?? media.transcription?.language)
+            .modifier(SpokenLanguage(language ?? media.transcription?.language))
             .padding(.horizontal, MeeshySpacing.xl)
             // Clear the bottom chrome (control + flags + author + rail).
             .padding(.bottom, 200)

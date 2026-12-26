@@ -109,7 +109,7 @@ struct FeedCaptionOverlay: View {
             Text(deplie ? Self.full(caption) : abrege)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Color.white)
-                .spokenLanguage(language)
+                .modifier(SpokenLanguage(language))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, MeeshySpacing.mdPlus)

@@ -23,19 +23,7 @@ extension BubbleStandardLayout {
         if let spokenText = MessageAccessibilityLabelComposer.spokenText(of: content, locale: .current) {
             parts.append(spokenText)
         }
-        if !visualAttachments.isEmpty {
-            let imageCount = visualAttachments.filter { $0.type == .image }.count
-            let videoCount = visualAttachments.filter { $0.type == .video }.count
-            if imageCount > 0 {
-                parts.append(String(format: String(localized: "a11y.message.images", bundle: .main), imageCount))
-            }
-            if videoCount > 0 {
-                parts.append(String(format: String(localized: "a11y.message.videos", bundle: .main), videoCount))
-            }
-        }
-        if !audioAttachments.isEmpty {
-            parts.append(String(format: String(localized: "a11y.message.audios", bundle: .main), audioAttachments.count))
-        }
+        parts.append(contentsOf: MessageAccessibilityLabelComposer.mediaAccessibilityParts(visual: visualAttachments, audio: audioAttachments))
         parts.append(contentsOf: Self.nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
             nonMedia: nonMediaAttachments

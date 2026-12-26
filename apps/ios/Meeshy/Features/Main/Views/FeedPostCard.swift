@@ -183,6 +183,16 @@ struct FeedPostCard: View {
         BackgroundSoundBadge.announcement(for: post)
     }
 
+    /// Le texte servi, replié ou entier, lu dans sa langue (#26430).
+    private func postText(_ text: String) -> some View {
+        MessageTextRenderer.render(text, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
+            .modifier(SpokenLanguage(translation.version(of: translatable).language))
+            .lineLimit(nil)
+            .tint(postLinkTint)
+            .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
+            .accessibilityAction { onTapPost?(post) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Main content
@@ -202,19 +212,9 @@ struct FeedPostCard: View {
                     let truncation = truncatedContent
                     if !isLocationOnlyPost {
                         if isTextExpanded {
-                            MessageTextRenderer.render(effectiveContent, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
-                                .spokenLanguage(readingLanguage)
-                                .lineLimit(nil)
-                                .tint(postLinkTint)
-                                .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
-                                .accessibilityAction { onTapPost?(post) }
+                            postText(effectiveContent)
                         } else {
-                            MessageTextRenderer.render(truncation.text + (truncation.isTruncated ? "..." : ""), color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
-                                .spokenLanguage(readingLanguage)
-                                .lineLimit(nil)
-                                .tint(postLinkTint)
-                                .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
-                                .accessibilityAction { onTapPost?(post) }
+                            postText(truncation.text + (truncation.isTruncated ? "..." : ""))
                         }
 
                         textFoot(isFoldable: PostTextFoot.foldsOnCard(isTruncated: truncation.isTruncated, isExpanded: isTextExpanded))
@@ -382,7 +382,7 @@ struct FeedPostCard: View {
                             FeedPostLocationMapCard(
                                 place: place,
                                 overlayText: effectiveContent.isEmpty ? nil : effectiveContent,
-                                overlayLanguage: readingLanguage,
+                                overlayLanguage: translation.version(of: translatable).language,
                                 onOpen: { fullscreenPlace = BubbleFullscreenPlace(place: place) }
                             )
                         } else {

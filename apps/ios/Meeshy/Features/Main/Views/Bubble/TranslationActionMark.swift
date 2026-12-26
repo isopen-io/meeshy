@@ -70,6 +70,11 @@ struct TranslationActionMark: View {
     var onExplore: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Aux tailles d'accessibilité, un verbe plus large que sa ligne se resserre au lieu de se couper (#26430) : le kit le
+    /// tient encore sur une seule.
+    static func minimumScale(at typeSize: DynamicTypeSize) -> CGFloat { typeSize.isAccessibilitySize ? 0.5 : 1 }
 
     /// Le temps que le doigt tient la marque avant que la feuille s'ouvre : le seuil du fil, lu à sa source. C'est
     /// l'instant où la marque réclame la pression ; la feuille s'ouvre donc avec elle, avant le menu du message.
@@ -90,6 +95,7 @@ struct TranslationActionMark: View {
             )
             // Un toucher sans effet ne se présente pas comme un bouton (#26430) ; tenir reste une action nommée.
             .accessibilityRemoveTraits(reading.tap == .nothing ? .isButton : [])
+            .minimumScaleFactor(Self.minimumScale(at: typeSize))
         }
     }
 
