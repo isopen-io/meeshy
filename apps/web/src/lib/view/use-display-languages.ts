@@ -15,6 +15,9 @@ import { useReaderLanguages } from './use-reader';
 const subscribeCache = (listener: () => void): (() => void) => appQueryClient.getQueryCache().subscribe(listener);
 export const accountDisplay = (): unknown =>
   appQueryClient.getQueryData<{ readonly translationDisplay?: unknown }>(APP_PREFERENCES_QUERY_KEY)?.translationDisplay;
+/** Le réglage du compte est-il lu ? Avant, « personne n'a choisi » serait une supposition : aucun interrupteur ne la montre (#26428). */
+const isAccountRead = (): boolean => appQueryClient.getQueryData(APP_PREFERENCES_QUERY_KEY) !== undefined;
+export const useIsAccountDisplayRead = (): boolean => useSyncExternalStore(subscribeCache, isAccountRead, isAccountRead);
 export const defaultRules = (): readonly TranslationDefaultRule[] | undefined => appQueryClient.getQueryData(TRANSLATION_RULES_QUERY_KEY);
 
 /** Les réglages d'affichage de la personne, tels que la loi les attend ; l'objet garde son identité tant que rien ne change. */

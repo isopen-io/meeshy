@@ -6,10 +6,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 
 import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
+import { apiDeps } from '@/lib/api/deps';
+import type { HttpRequest } from '@/lib/api/http';
+import { sessionStore } from '@/lib/api/session';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
+import { REQUEST_STORAGE_PREFIX, translationRequestStore } from '@/lib/translation/request-store';
 import { createActMounter } from '@/test-support/act-mount';
-import type { RendreGlobal } from '@/test-support/global-patch';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 import { stubOnline } from '@/test-support/navigator-online';
@@ -113,8 +117,9 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
   });
 
   test('un invité garde l’action sur ce qui est déjà traduit', async () => {
+    /* En espagnol : la langue du navigateur des témoins (`en-US`) compte parmi celles que cette personne sait lire. */
     const { offers } = (await mount({ hasAccount: false }))();
-    expect([offers(row('m-1')), offers(untranslated)]).toEqual([true, false]);
+    expect([offers(row('m-1', { originalLanguage: 'es' })), offers(row('m-1', { originalLanguage: 'es', translations: [] }))]).toEqual([true, false]);
   });
 });
 
@@ -123,4 +128,33 @@ test('choisir au pied d’une suite montre toute la suite dans cette langue', as
   const api = await mount({ messages });
   act(() => api().host.show(messages[1] as Message, 'fr', ['m-0', 'm-1']));
   expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);
+});
+
+describe('demander ce qui manque', () => {
+  const real = sessionStore.getState().session;
+  let restoreTransport: RendreGlobal = () => {};
+  afterEach(() => {
+    restoreTransport();
+    sessionStore.setState({ session: real });
+    Object.keys(localStorage).filter((key) => key.startsWith(REQUEST_STORAGE_PREFIX)).forEach((key) => localStorage.removeItem(key));
+  });
+
+  test('le geste part à la passerelle et la rangée le sait en cours, sans autre geste', async () => {
+    const sent: HttpRequest[] = [];
+    const request = (input: HttpRequest) => {
+      sent.push(input);
+      return new Promise<never>(() => {});
+    };
+    sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u-me', username: 'moi', systemLanguage: 'fr' }, token: 't' } as never });
+    const { translationRequests } = await import('@/lib/translation/live');
+    expect(translationRequests).toBeDefined();
+    restoreTransport = stubGlobal(apiDeps.transport, 'request', request);
+    const api = await mount({ messages: [untranslated] });
+    await act(async () => {
+      api().host.show(untranslated, 'fr');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(sent.filter(({ method }) => method === 'POST').map(({ body }) => body)).toMatchObject([{ targetLanguage: 'fr' }]);
+    expect(Object.values(translationRequestStore.store.getState().entries).map(({ request: { state, target } }) => [target.id, state])).toEqual([['m-1', 'pending']]);
+  });
 });

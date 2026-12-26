@@ -10,6 +10,7 @@ import { MeeshyField } from './meeshy-field';
 import { MeeshyNote } from './meeshy-note';
 import { MeeshyProgressRing } from './meeshy-progress-ring';
 import { MeeshySkeleton } from './meeshy-skeleton';
+import { MeeshyToggleRow } from './meeshy-toggle-row';
 
 /** Les phrases, dans la langue de l'interface : le kit n'en écrit aucune. */
 export type MeeshyTranslationSheetWords = {
@@ -27,6 +28,8 @@ export type MeeshyTranslationSheetWords = {
   readonly retryIn: (language: string) => string;
   readonly translateInto: (language: string) => string;
   readonly partial: string;
+  readonly alwaysTranslateConversation: string;
+  readonly translateAutomaticallyInto: (language: string) => string;
   readonly loading: string;
   readonly transcribe: string;
   readonly correctSpokenLanguage: string;
@@ -47,6 +50,10 @@ export type MeeshyTranslationSheetContentProps = {
   readonly onDisplay: (language: string | null) => void;
   /** Demander une langue qui manque, ou redemander celle qui a échoué. */
   readonly onRequest: (language: string) => void;
+  /** Bascule la rangée de réglage. Sans hôte pour l'écrire, la rangée ne paraît pas. */
+  readonly onSettingChange?: (() => void) | undefined;
+  /** L'écriture ne partirait pas : l'interrupteur dit son état et ne répond pas. */
+  readonly isSettingDisabled?: boolean | undefined;
   readonly onTranscribe?: (() => void) | undefined;
   readonly onCorrectSpokenLanguage?: (() => void) | undefined;
   readonly onReport?: (() => void) | undefined;
@@ -149,7 +156,7 @@ const Retry = ({ name, words, onPress }: { readonly name: string; readonly words
  * commentaire et une story. Elle ne décide rien : la loi partagée (`resolveTranslationSheet`) dit les
  * rangées et leurs gestes, l'hôte dit les noms et les phrases.
  */
-export function MeeshyTranslationSheetContent({ sheet, words, languageName, onDisplay, onRequest, onTranscribe, onCorrectSpokenLanguage, onReport, tone = 'theme' }: MeeshyTranslationSheetContentProps) {
+export function MeeshyTranslationSheetContent({ sheet, words, languageName, onDisplay, onRequest, onSettingChange, isSettingDisabled, onTranscribe, onCorrectSpokenLanguage, onReport, tone = 'theme' }: MeeshyTranslationSheetContentProps) {
   const [search, setSearch] = useState('');
   const needle = folded(useDeferredValue(search).trim());
   const others = sheet?.others;
@@ -173,6 +180,17 @@ export function MeeshyTranslationSheetContent({ sheet, words, languageName, onDi
   const canTranscribe = sheet.canTranscribe && onTranscribe !== undefined;
   return (
     <div className="kit-translate">
+      {sheet.setting === null || onSettingChange === undefined ? null : (
+        <MeeshyToggleRow
+          className="kit-translate__setting"
+          title={sheet.setting.scope === 'conversation' ? words.alwaysTranslateConversation : words.translateAutomaticallyInto(languageName(sheet.setting.language))}
+          accessory={{ type: 'toggle', isOn: sheet.setting.isOn }}
+          tone={tone}
+          disabled={isSettingDisabled}
+          data={{ 'data-translation-setting': sheet.setting.scope }}
+          onAction={onSettingChange}
+        />
+      )}
       {sheet.original === null ? null : (
         <Section title={words.original}>
           <Row row={sheet.original} {...gestures} />
