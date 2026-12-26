@@ -9,7 +9,7 @@ import {
   isEphemeralServableToReader,
   loadEphemeralReaderDeadlines,
   type EphemeralReaderResolution,
-} from '../../routes/conversations/ephemeralReaderDeadlines';
+} from './ephemeralReaderDeadlines';
 import { isLapsedForReader, withholdRawContent } from '../../routes/conversations/ephemeralTombstone';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { accountParticipantIds } from '../calls/liveCallParticipations';

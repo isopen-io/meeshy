@@ -22,7 +22,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
-import { readEphemeralReaderResolution } from '../../../routes/conversations/ephemeralReaderDeadlines';
+import { readEphemeralReaderResolution } from '../ephemeralReaderDeadlines';
 import { readerParticipationForMessage } from '../messageReadAccess';
 import { starredMessageVerdict } from './starredMessageVerdict';
 import { refusesContentGesture } from '../captureNoticeVisibility';
