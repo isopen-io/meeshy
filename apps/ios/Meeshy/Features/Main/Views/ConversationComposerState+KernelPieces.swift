@@ -87,6 +87,12 @@ enum KernelPieceCopy {
                defaultValue: "Une pièce de ton Kernel ne part qu'avec du réseau : elle n'attend jamais sur l'appareil. Réessaie une fois connecté.")
     }
 
+    /// Ni le fil ni la file durable ne la tiennent plus : il faut la choisir de nouveau (#26581).
+    static var lost: String {
+        String(localized: "kernel.piece.lost",
+               defaultValue: "Non envoyé : média absent de cet appareil. Touchez pour le retirer, puis rechoisissez-le.")
+    }
+
     /// Au toucher d'Envoyer, hors ligne, une zone qui porte une pièce du Kernel
     /// ne bouge pas : la pièce reste, et le motif est dit.
     @MainActor

@@ -147,6 +147,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
         let transcriber: FakeVoiceTranscriber
         let journal: Journal
         let pieces: FakePieceSealer
+        let unsent: UnsentPieces
     }
 
     private let place = SharedPlace(latitude: 48.85, longitude: 2.35, name: "Paris")
@@ -159,6 +160,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
     ) -> Fixture {
         let journal = Journal()
         let pieces = FakePieceSealer()
+        let unsent = UnsentPieces()
         let host = MockAttachmentSendHost(journal: journal)
         let uploader = MockMediaGroupUploader(journal: journal)
         let queue = MockAttachmentGroupQueue(journal: journal)
@@ -177,7 +179,8 @@ final class AttachmentSendRunnerTests: XCTestCase {
                 linkOrigins: { serverIds in
                     if journalsOrigins { journal.add("origins:\(serverIds.keys.sorted().joined(separator: ","))") }
                     linkOrigins(serverIds)
-                }
+                },
+                keepForRetry: { unsent.hold($0) }
             ),
             network: network,
             uploadSession: { _ in hasSession ? session : nil },
@@ -188,7 +191,7 @@ final class AttachmentSendRunnerTests: XCTestCase {
             endToEndPieces: { hasSession ? pieces : nil }
         )
         host.endToEndSealsPieces = sealsPieces
-        return Fixture(runner: runner, host: host, uploader: uploader, queue: queue, network: network, transcriber: transcriber, journal: journal, pieces: pieces)
+        return Fixture(runner: runner, host: host, uploader: uploader, queue: queue, network: network, transcriber: transcriber, journal: journal, pieces: pieces, unsent: unsent)
     }
 
     private func attachment(_ id: String, mimeType: String = "image/jpeg") -> MeeshyMessageAttachment {
@@ -431,7 +434,8 @@ final class AttachmentSendRunnerTests: XCTestCase {
 
         await fx.runner.run(batch)
 
-        XCTAssertEqual(fx.journal.entries, ["abort", "toast:\(failureToast)", "restorePlace:false"])
+        XCTAssertEqual(fx.journal.entries, ["abort", "markFailed:t1:\(failureToast)", "toast:\(failureToast)", "restorePlace:false"],
+                       "la bulle propose de réessayer, elle ne reste pas sur l'horloge")
         XCTAssertTrue(fx.host.sent.isEmpty)
     }
 
@@ -825,6 +829,102 @@ extension AttachmentSendRunnerTests {
         let removed = await waitUntilGone(url)
         XCTAssertTrue(removed)
     }
+
+    // MARK: - « Réessayer » sous une pièce du Kernel (#26581)
+
+    private func kernelBatch(_ url: URL, kind: MultiAttachmentSendPlanner.Kind = .visual) -> AttachmentSendBatch {
+        var kernel = send("t1", kind: kind, attachmentIds: ["k"])
+        kernel.carriesKernelPiece = true
+        let other = send("t2", attachmentIds: ["b"])
+        let text = Planned(kind: .text, attachments: [], text: "Salut", carriesReply: false)
+        return AttachmentSendBatch(
+            plan: [kernel.group, other.group, text], mediaGroupSends: [kernel, other],
+            mediaFiles: ["k": url, "b": URL(fileURLWithPath: "/tmp/b.bin")], thumbnails: [:],
+            textGroup: text, textTempId: "cid_text", place: place, relation: .none, replyToId: nil,
+            protection: .none, language: "fr", currentUserId: "me", guestAllowedKinds: nil
+        )
+    }
+
+    private func held(_ taken: UnsentPieces.Taken) -> AttachmentSendBatch? {
+        guard case .batch(let batch) = taken else { return nil }
+        return batch
+    }
+
+    func test_run_offlineKernelPiece_isKeptAlone_andLeavesOnceUnderTheSameIdentifier() async throws {
+        let fx = makeSUT(online: false)
+        fx.host.rowsPointingToLocalFile = ["t1", "t2"]
+        let url = try realFile("kernel")
+        await fx.runner.run(kernelBatch(url))
+
+        let batch = try XCTUnwrap(held(fx.unsent.take("t1")))
+        XCTAssertEqual(batch.mediaGroupSends.map(\.tempId), ["t1"])
+        XCTAssertEqual(batch.mediaFiles, ["k": url], "la même copie, aucune autre")
+        XCTAssertNil(batch.textGroup, "le texte est déjà parti")
+        XCTAssertNil(batch.place)
+        fx.network.isOnline = true
+        fx.host.sent = []
+        await fx.runner.run(batch)
+
+        XCTAssertEqual(fx.host.sent.map { $0.reusedClientMessageId?.rawValue }, ["t1"])
+        XCTAssertFalse(fx.journal.entries.contains("enqueueOffline:t1"), "rien ne s'écrit dans la file durable")
+    }
+
+    func test_run_offlineKernelPiece_aSecondTapWhileItLeaves_sendsNothingMore() async throws {
+        let fx = makeSUT(online: false)
+        fx.host.rowsPointingToLocalFile = ["t1", "t2"]
+        await fx.runner.run(kernelBatch(try realFile("kernel")))
+
+        XCTAssertNotNil(held(fx.unsent.take("t1")))
+        guard case .leaving = fx.unsent.take("t1") else { return XCTFail("la pièce repart déjà") }
+        fx.unsent.settle("t1")
+        guard case .gone = fx.unsent.take("t1") else { return XCTFail("une pièce repartie n'est plus tenue") }
+    }
+
+    func test_run_offlineKernelPieceAlone_saysItNeedsTheNetwork() async {
+        let fx = makeSUT(online: false)
+        var kernel = send("t1", attachmentIds: ["k"])
+        kernel.carriesKernelPiece = true
+
+        await fx.runner.run(makeBatch(sends: [kernel]))
+
+        XCTAssertEqual(fx.journal.entries.last, "toast:\(KernelPieceCopy.onlineOnly)")
+    }
+
+    func test_run_offlineKernelSound_keepsItsFileWhileItsBubbleShowsIt() async throws {
+        let fx = makeSUT(online: false, localFilePoll: .milliseconds(10))
+        fx.host.rowsPointingToLocalFile = ["t1"]
+        let url = try realFile("kernel-sound")
+
+        await fx.runner.run(kernelBatch(url, kind: .audio))
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
+
+        fx.host.rowsPointingToLocalFile = []
+        let removed = await waitUntilGone(url)
+        XCTAssertTrue(removed, "la bulle partie, son fichier part aussi")
+    }
+
+    func test_unsentPieces_forgetsTheFileWithItsBubble() async throws {
+        let fx = makeSUT(online: false)
+        fx.host.rowsPointingToLocalFile = ["t1", "t2"]
+        let url = try realFile("kernel")
+        await fx.runner.run(kernelBatch(url))
+
+        fx.unsent.forget("t1")
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        guard case .gone = fx.unsent.take("t1") else { return XCTFail("une bulle supprimée ne se renvoie pas") }
+    }
+
+    func test_unsentPieces_withoutItsFile_isNoLongerHeld() async throws {
+        let fx = makeSUT(online: false)
+        fx.host.rowsPointingToLocalFile = ["t1", "t2"]
+        let url = try realFile("kernel")
+        await fx.runner.run(kernelBatch(url))
+        try FileManager.default.removeItem(at: url)
+
+        guard case .gone = fx.unsent.take("t1") else { return XCTFail("sans fichier, rien à renvoyer") }
+    }
 }
 
 // MARK: - Toucher l'anneau d'une pièce annule l'envoi de sa bulle (#25138)
@@ -903,19 +1003,22 @@ extension AttachmentSendRunnerTests {
         let host: MockAttachmentSendHost
         let offers: CancelOffers
         let journal: Journal
+        let unsent: UnsentPieces
     }
 
     private func cancelSUT(uploader: any MediaGroupUploading) -> CancelFixture {
         let journal = Journal()
         let host = MockAttachmentSendHost(journal: journal)
         let offers = CancelOffers()
+        let unsent = UnsentPieces()
         let runner = AttachmentSendRunner(
             host: host,
             callbacks: AttachmentSendCallbacks(
                 restorePlace: { _, _ in },
                 setProgress: { _, _, _ in },
                 abortUpload: {},
-                offerCancel: { tempId, cancel in offers.record(tempId, cancel) }
+                offerCancel: { tempId, cancel in offers.record(tempId, cancel) },
+                keepForRetry: { unsent.hold($0) }
             ),
             network: FakeNetworkMonitor(isOnline: true),
             uploadSession: { _ in
@@ -928,7 +1031,7 @@ extension AttachmentSendRunnerTests {
             transcriber: FakeVoiceTranscriber(),
             feedback: SpyFeedback(journal: journal)
         )
-        return CancelFixture(runner: runner, host: host, offers: offers, journal: journal)
+        return CancelFixture(runner: runner, host: host, offers: offers, journal: journal, unsent: unsent)
     }
 
     /// LE témoin de l'annulation : l'envoi s'arrête, la bulle rejoint « non envoyé » par le
@@ -945,6 +1048,19 @@ extension AttachmentSendRunnerTests {
                        "ni file durable, ni échec enregistré, ni toast : l'auteur a choisi")
         XCTAssertTrue(fx.host.sent.isEmpty)
         XCTAssertNil(fx.offers.handlers["t1"], "une bulle annulée n'offre plus d'annulation")
+    }
+
+    /// « Non envoyé » propose de renvoyer : la bulle annulée garde donc de quoi le faire (#26581).
+    func test_run_ringTouched_keepsThePieceForRetry() async throws {
+        let uploader = HangingUploader()
+        let fx = cancelSUT(uploader: uploader)
+        fx.host.rowsPointingToLocalFile = ["t1"]
+        uploader.onStart = { fx.offers.touchRing(of: "t1") }
+
+        await fx.runner.run(batch(pointing: try realFile("photo"), tempId: "t1", attachmentId: "a1"))
+
+        guard case .batch(let kept) = fx.unsent.take("t1") else { return XCTFail("rien à renvoyer") }
+        XCTAssertEqual(kept.mediaGroupSends.map(\.tempId), ["t1"])
     }
 
     /// Une bulle du lot annulée AVANT son tour ne monte jamais ; les autres partent.

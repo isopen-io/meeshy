@@ -613,9 +613,9 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
             .deletingLastPathComponent()   // Unit
             .deletingLastPathComponent()   // MeeshyTests
             .deletingLastPathComponent()   // ios
-            .appendingPathComponent("Meeshy/Features/Main/ViewModels/ConversationViewModel+Send.swift"), encoding: .utf8)
-        let start = try XCTUnwrap(source.range(of: "private func resetOutboxRowForRetry("))
-        let end = try XCTUnwrap(source.range(of: "\n    func ", range: start.upperBound..<source.endIndex))
+            .appendingPathComponent("Meeshy/Features/Main/ViewModels/Conversation/FailedMessageReplay.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "private func rearmQueuedRow("))
+        let end = try XCTUnwrap(source.range(of: "\n    private func ", range: start.upperBound..<source.endIndex))
         let body = source[start.upperBound..<end.lowerBound]
         XCTAssertTrue(body.contains("offlineQueue.retryByClientMessageId"))
         XCTAssertFalse(body.contains("OutboxFlushTrigger"),
@@ -644,6 +644,95 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         ) { $0.deliveryStatus != .failed }
         XCTAssertTrue(leftFailedState,
             "resetting the outbox row must also flip the local record out of .failed, or the retry band never clears")
+    }
+
+    // MARK: - « Réessayer » sous une pièce que la file durable ne tient pas (#26581)
+
+    /// Le même envoi que le fil, sans réseau ni téléversement : note ce qu'on lui remet.
+    @MainActor
+    private final class RunnerSpy: AttachmentSendRunning {
+        nonisolated deinit {}
+        private(set) var ran: [[String]] = []
+        var whileRunning: @MainActor () async -> Void = {}
+
+        func run(_ batch: AttachmentSendBatch) async {
+            ran.append(batch.mediaGroupSends.map(\.tempId))
+            await whileRunning()
+        }
+    }
+
+    private func heldPiece(_ tempId: String, file: URL) -> AttachmentSendBatch {
+        let piece = MeeshyMessageAttachment(id: "k", mimeType: "image/jpeg", fileUrl: file.absoluteString)
+        let group = MultiAttachmentSendPlanner.PlannedMessage(kind: .visual, attachments: [piece], text: nil, carriesReply: false)
+        var send = OutgoingMediaGroup(group: group, tempId: tempId, locals: [piece])
+        send.carriesKernelPiece = true
+        return AttachmentSendBatch(
+            plan: [group], mediaGroupSends: [send], mediaFiles: ["k": file], thumbnails: [:],
+            textGroup: nil, textTempId: nil, place: nil, relation: .none, replyToId: nil,
+            protection: .none, language: "fr", currentUserId: "me", guestAllowedKinds: nil
+        )
+    }
+
+    private func pieceFile() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("held-\(UUID().uuidString).jpg")
+        try Data([1, 2, 3]).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    private func failedPiece(_ localId: String, file: URL, fixture fx: Fixture) async throws -> Message {
+        try await seedFailedMediaMessage(
+            localId: localId, attachment: MeeshyMessageAttachment(id: "k", mimeType: "image/jpeg", fileUrl: file.absoluteString),
+            fixture: fx
+        )
+        let seeded = await MessageStoreObservationHelper.awaitMessageProperty(id: localId, in: fx.sut) { $0.deliveryStatus == .failed }
+        XCTAssertTrue(seeded, "precondition: la bulle en échec doit être visible")
+        return try XCTUnwrap(fx.sut.messages.first { $0.id == localId })
+    }
+
+    func test_retry_heldKernelPiece_leavesAgainOnce_andNeverAsksTheOutbox() async throws {
+        let fx = try await makeFixture(isOnline: true)
+        let file = try pieceFile()
+        let failed = try await failedPiece("m_kernel", file: file, fixture: fx)
+        fx.sut.collaborators.unsentPieces.hold(heldPiece("m_kernel", file: file))
+        let (runner, toast) = (RunnerSpy(), MockFeedbackToast())
+        let replay = PlainPieceReplay(thread: fx.sut, toast: toast, runner: { _, _ in runner })
+        runner.whileRunning = { await replay.resend(failed) }
+
+        await replay.resend(failed)
+
+        XCTAssertEqual(runner.ran, [["m_kernel"]], "un second toucher pendant le renvoi n'envoie rien de plus")
+        let retried = await fx.offlineQueue.retriedClientMessageIds
+        XCTAssertTrue(retried.isEmpty)
+        XCTAssertTrue(toast.errorMessages.isEmpty)
+        let left = await MessageStoreObservationHelper.awaitMessageProperty(id: "m_kernel", in: fx.sut) { $0.deliveryStatus != .failed }
+        XCTAssertTrue(left, "la bulle montre qu'elle repart")
+    }
+
+    func test_retry_pieceNoLongerHeld_asksToChooseItAgain_andItsToastRemovesTheBubble() async throws {
+        let fx = try await makeFixture(isOnline: true)
+        await fx.offlineQueue.setRetryError(OfflineQueueError.itemNotFound)
+        let failed = try await failedPiece("m_kernel_gone", file: try pieceFile(), fixture: fx)
+        let (runner, toast) = (RunnerSpy(), MockFeedbackToast())
+
+        await PlainPieceReplay(thread: fx.sut, toast: toast, runner: { _, _ in runner }).resend(failed)
+
+        XCTAssertTrue(runner.ran.isEmpty)
+        XCTAssertEqual(toast.errorMessages, [KernelPieceCopy.lost])
+        try XCTUnwrap(toast.errorTapActions.first)()
+        let removed = await MessageStoreObservationHelper.awaitRecord(localId: "m_kernel_gone", from: fx.persistencePool) { $0.deletedAt != nil }
+        XCTAssertNotNil(removed, "toucher le bandeau retire la bulle, comme il le dit")
+    }
+
+    func test_removeFailedMessage_erasesTheHeldPieceAtOnce() async throws {
+        let fx = try await makeFixture(isOnline: true)
+        let file = try pieceFile()
+        _ = try await failedPiece("m_kernel_removed", file: file, fixture: fx)
+        fx.sut.collaborators.unsentPieces.hold(heldPiece("m_kernel_removed", file: file))
+
+        fx.sut.removeFailedMessage(messageId: "m_kernel_removed")
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     /// A `.failed` text-only message (no attachments) keeps the existing
@@ -753,8 +842,10 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         try await fx.sut.messagePersistence.insertOptimistic(record)
     }
 
-    private func seedFailedMediaMessage(localId: String, fixture fx: Fixture) async throws {
-        let attachmentsJson = try JSONEncoder().encode([MeeshyMessageAttachment.image()])
+    private func seedFailedMediaMessage(
+        localId: String, attachment: MeeshyMessageAttachment = .image(), fixture fx: Fixture
+    ) async throws {
+        let attachmentsJson = try JSONEncoder().encode([attachment])
         let record = MessageRecord(
             localId: localId, serverId: nil,
             conversationId: fx.conversationId, senderId: fx.userId,
@@ -828,5 +919,10 @@ private extension FakeOfflineMessageQueue {
 
     func setShouldThrow(_ value: Bool) {
         shouldThrow = value
+    }
+
+    func setRetryError(_ error: any Error) {
+        errorToThrow = error
+        shouldThrow = true
     }
 }

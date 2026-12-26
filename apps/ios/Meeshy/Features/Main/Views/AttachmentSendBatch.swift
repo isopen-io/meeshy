@@ -51,8 +51,27 @@ struct AttachmentSendBatch {
         return generate()
     }
 
-    func cleanupURLs() -> (audio: [URL], visual: [URL]) {
-        (urls(of: .audio), urls(of: .visual))
+    /// Un son dont le groupe attend « Réessayer » (`unsent`) reste, comme une photo, tant que sa bulle le montre.
+    func cleanupURLs(unsent: Set<String> = []) -> (audio: [URL], visual: [URL]) {
+        let waiting = mediaGroupSends.filter { $0.group.kind == .audio && unsent.contains($0.tempId) }
+            .flatMap(\.group.attachments).compactMap { mediaFiles[$0.id] }
+        return (urls(of: .audio).filter { !waiting.contains($0) }, urls(of: .visual) + waiting)
+    }
+
+    /// Ce groupe, sans le reste du lot : le texte et le lieu partent de leur côté.
+    func alone(_ send: OutgoingMediaGroup) -> AttachmentSendBatch {
+        let ids = Set(send.group.attachments.map(\.id))
+        return AttachmentSendBatch(
+            plan: [send.group], mediaGroupSends: [send],
+            mediaFiles: mediaFiles.filter { ids.contains($0.key) }, thumbnails: thumbnails.filter { ids.contains($0.key) },
+            textGroup: nil, textTempId: nil, place: nil, relation: relation, replyToId: replyToId,
+            protection: protection, language: language, currentUserId: currentUserId,
+            guestAllowedKinds: guestAllowedKinds, textOrigin: textOrigin
+        )
+    }
+
+    var stillHasItsFiles: Bool {
+        !mediaFiles.isEmpty && mediaFiles.values.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func urls(of kind: MultiAttachmentSendPlanner.Kind) -> [URL] {
