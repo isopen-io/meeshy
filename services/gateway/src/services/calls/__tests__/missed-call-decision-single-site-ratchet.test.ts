@@ -37,7 +37,7 @@ import * as path from 'path';
 const SRC = path.resolve(__dirname, '../../..');
 
 /** Les fichiers qui décident, pour un transport : le découpage du gestionnaire (#26465) garde ses modules dans la portée. */
-const PORTEE = ['socketio/CallEventsHandler.ts', 'socketio/call-leave-events.ts', 'services/CallService.ts'] as const;
+const PORTEE = ['socketio/CallEventsHandler.ts', 'socketio/call-end-event.ts', 'socketio/call-leave-events.ts', 'services/CallService.ts'] as const;
 
 const DECISION = /===\s*(?:'missed'|"missed"|CallStatus\.missed)/;
 /** Une comparaison qui cite aussi `'ended'` teste la TERMINALITÉ, pas la décision. */

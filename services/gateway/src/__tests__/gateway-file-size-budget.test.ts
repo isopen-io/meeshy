@@ -190,7 +190,7 @@ const MAX_LINES = 1000;
  */
 const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'services/notifications/NotificationService.ts': 3761,
-  'socketio/CallEventsHandler.ts': 2889,
+  'socketio/CallEventsHandler.ts': 2594,
   // #20857 — 3816 → 3722, les 94 lignes de marge RENDUES au dépôt. Le lot a
   // extrait vers `flooredAudience.ts` le bloc de lecture que ses deux canaux
   // frères écrivaient à l'identique, si bien que le fichier est 12 lignes plus

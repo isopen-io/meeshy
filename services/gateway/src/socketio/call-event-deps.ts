@@ -7,10 +7,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallEndedEvent } from '@meeshy/shared/types/video-call';
 import type { CallAlreadyEndedError, CallService } from '../services/CallService';
+import type { PushNotificationService } from '../services/PushNotificationService';
 import type { SocketRateLimiter } from '../utils/socket-rate-limiter';
 import type { CallSocketAuth } from './call-client-reports';
 import type { CallDeviceHolders } from './call-device-holders';
-import type { CallParticipantResolverDeps } from './call-participants';
+import type { CallInvitationLifecycle } from './call-invite-lifecycle';
+import type { CallParticipantResolverDeps, resolveActiveCallParticipantDetailed } from './call-participants';
 import type { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
 import type { MeeshyIOServer as SocketIOServer, MeeshySocket as Socket } from './typed-socket';
@@ -46,14 +48,21 @@ export type CallEventDeps = {
   readonly callService: CallService;
   readonly rateLimiter: SocketRateLimiter;
   readonly callHolders: CallDeviceHolders;
+  readonly callInvitations: CallInvitationLifecycle;
   readonly peerReconnection: PeerReconnectionAnnouncer;
   /** Partagée avec le gestionnaire, qui la vide à la fin de l'appel. */
   readonly qualityDegradedStreaks: Map<string, { streak: number; lastAt: number }>;
+  /** Posé après la construction : relu à chaque usage. */
+  readonly pushService: () => PushNotificationService | null;
   readonly isShuttingDown: () => boolean;
   readonly participantResolverDependencies: () => CallParticipantResolverDeps;
   readonly transcriptionRelayDependencies: () => CallTranscriptionRelayDeps;
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
+  readonly resolveActiveCallParticipantDetailed: (userId: string, callId: string) => ReturnType<typeof resolveActiveCallParticipantDetailed>;
+  readonly resolvePreJoinDeclineParticipantId: (userId: string, callId: string) => Promise<string | null>;
   readonly invalidateSignalSession: (callId: string) => void;
+  /** Vide TOUTES les places de l'appel ; pour un seul départ, `clearBufferedOfferFor`. */
+  readonly clearBufferedOffer: (callId: string) => void;
   readonly clearBufferedOfferFor: (callId: string, ...participantIdentities: readonly (string | null | undefined)[]) => void;
   readonly postCallSummary: (callId: string) => Promise<void>;
   readonly handleMissedCall: (callId: string) => Promise<void>;
