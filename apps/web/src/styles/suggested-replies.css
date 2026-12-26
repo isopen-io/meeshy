@@ -10,6 +10,13 @@
   .suggested-replies[data-reveal='enter'] > * {
     animation: suggested-replies-in var(--motion-morph-duration) var(--motion-morph) both;
   }
+
+  /* Mouvement réduit : l'entrée garde son fondu et perd son déplacement. */
+  @media (prefers-reduced-motion: reduce) {
+    .suggested-replies[data-reveal='enter'] > * {
+      animation-name: suggested-replies-fade;
+    }
+  }
 }
 
 /* L'ACCENT DE LA CONVERSATION — le kit ne teinte que les puces sélectionnées, et une
@@ -38,11 +45,5 @@
 
   to {
     opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .suggested-replies[data-reveal='enter'] > * {
-    animation-name: suggested-replies-fade;
   }
 }
