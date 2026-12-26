@@ -597,6 +597,29 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertTrue(model.asksCodeOnAdd, "seule une ouverture relâche, sceau à l'appui")
     }
 
+    /// L'état demandé sous un compte ne juge pas l'épingle du suivant, ni la sienne une fois ce compte parti.
+    func test_theAccountChangesWhileTheStatusIsRead_neitherPinMoves() async throws {
+        let bench = KernelDepositBench()
+        let model = try bench.makeModel(requiresCode: true, version: 1)
+        for (account, vaultId) in [(KernelDepositBench.account, "abcdef0123456789abcdef01"), ("compte-b", "bbbbbbbbbbbbbbbbbbbbbbbb")] {
+            var pin = KernelDepositPin()
+            pin.pin("cle-de-\(account)", of: "IMAGE", in: try bench.vault(vaultId))
+            try bench.pins.save(pin, for: account)
+        }
+        let accounts = [KernelDepositBench.account, "compte-b"]
+        let before = accounts.map(bench.pins.pin(for:))
+        await bench.service.hold(.status)
+        let reading = Task { await model.refresh() }
+        await bench.service.untilWaiting(at: .status)
+
+        bench.activeAccount = "compte-b"
+        await bench.service.release(.status)
+        await reading.value
+
+        XCTAssertEqual(accounts.map(bench.pins.pin(for:)), before)
+        XCTAssertFalse(model.asksCodeOnAdd, "le réglage d'un compte ne vaut pas pour l'autre")
+    }
+
     func test_aServerWithoutDeposits_offersNoSetting_andReceivesNothingNew() async throws {
         let bench = KernelDepositBench()
         let model = try bench.makeModel()

@@ -211,13 +211,16 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - État
 
-    /// `true` : l'état a été relu.
+    /// `true` : l'état a été relu. Demandé sous un compte qui a changé depuis, il ne dit rien de sûr, ni de l'un ni de l'autre : rien
+    /// ne s'en écrit.
     @discardableResult
     func refresh() async -> Bool {
         guard opaque != nil else { phase = .unavailable; return false }
+        let owner = account()
         do {
             let status = try await service.status()
-            deposits.read(status, account: account())
+            guard account() == owner else { return false }
+            deposits.read(status, account: owner)
             self.status = status
             phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
             return true
