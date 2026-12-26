@@ -9,7 +9,8 @@ nonisolated enum KernelPhase: Equatable {
     case unavailable
     case intro
     case locked(KernelLockInfo)
-    case pausedUntil(Date, failures: Int)
+    /// `interrupted` : des ouvertures interrompues, aucun code faux (#26535).
+    case pausedUntil(Date, failures: Int, interrupted: Bool = false)
     case destroyed(at: Date?, cause: KernelErasureCause)
     case open
     case failed(String)
@@ -458,7 +459,7 @@ final class KernelVaultModel: ObservableObject {
     }
 
     private func outcome(of error: KernelServiceError) async -> UnlockOutcome {
-        if await !refresh(), let paused = KernelPhase.served(by: error) { phase = paused }
+        if await !refresh(), let paused = KernelPhase.served(by: error, isOpen: holdsKeys) { phase = paused }
         return KernelUnlockVerdict.outcome(of: error)
     }
 
@@ -701,35 +702,7 @@ final class KernelVaultModel: ObservableObject {
         handle(error)
     }
 
-    static func message(for error: Error) -> String {
-        switch error {
-        case KernelServiceError.unavailable:
-            return String(localized: "kernel.error.unavailable", defaultValue: "My Kernel n'est pas disponible pour le moment.")
-        case KernelServiceError.sessionRequired:
-            return String(localized: "kernel.error.locked", defaultValue: "Ton Kernel s'est verrouillé. Ouvre-le à nouveau.")
-        case KernelServiceError.invalidPassword:
-            return String(localized: "kernel.error.password", defaultValue: "Mot de passe du compte incorrect.")
-        case is KernelCodeNotProven:
-            return String(localized: "kernel.error.codeNotProven", defaultValue: "Ce code n'a pas pu être vérifié. Rien n'a changé : réessaie.")
-        case is KernelCategoryClosed:
-            return String(localized: "kernel.error.categoryClosed", defaultValue: "Cette catégorie a son propre code.")
-        case KernelServiceError.tooManyPasswordAttempts(let retryAfter?) where retryAfter > 0:
-            let wait = MediaFormat.duration(retryAfter, style: .approximate)
-            return String(localized: "kernel.error.passwordAttempts", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie dans \(wait).")
-        case KernelServiceError.tooManyPasswordAttempts:
-            return String(localized: "kernel.error.passwordAttempts.later", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie plus tard.")
-        case KernelServiceError.tooManyCodeChanges:
-            return String(localized: "kernel.error.codeChanges", defaultValue: "Trop de changements de code. Rien n'a changé. Réessaie plus tard.")
-        case KernelServiceError.destroyUnavailable:
-            return String(localized: "kernel.error.destroyUnavailable", defaultValue: "Rien n'a été effacé. Réessaie dans quelques minutes.")
-        case KernelServiceError.quotaExceeded:
-            return String(localized: "kernel.error.full", defaultValue: "Ton Kernel est plein. Retire des éléments avant d'en ajouter.")
-        case KernelServiceError.destroyed:
-            return String(localized: "kernel.error.destroyed", defaultValue: "Ce Kernel a été détruit.")
-        default:
-            return String(localized: "kernel.error.generic", defaultValue: "Une erreur est survenue. Réessaie.")
-        }
-    }
+    static func message(for error: Error) -> String { KernelErrorWords.message(for: error) }
 }
 
 /// Attendre une tâche, mais pas plus que le temps donné, ni après une annulation. La tâche, elle, continue.
