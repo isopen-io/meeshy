@@ -1,5 +1,5 @@
 import { anySignal } from '@/lib/api/abort';
-import { xhrFetch, type XhrFetchInit, type XhrLike } from '@/lib/api/xhr-fetch';
+import type { XhrFetchInit, XhrLike } from '@/lib/api/xhr-fetch';
 
 /** 32 Kio/s, en octets par milliseconde : le réseau le plus lent dont on attende encore la fin. */
 const SLOWEST_PACE = 32.768;
@@ -25,6 +25,8 @@ export async function idleUpload(idleMs: number, url: string, init: XhrFetchInit
   allow(idleMs);
   try {
     const signal = init.signal === undefined ? stalled.signal : anySignal([init.signal, stalled.signal]);
+    /** À la demande, comme `http.ts` : lue d'emblée ici, elle alourdirait le premier affichage. */
+    const { xhrFetch } = await import('@/lib/api/xhr-fetch');
     return await xhrFetch(url, { ...init, signal }, { onUploadProgress, ...(create === undefined ? {} : { create }) });
   } finally {
     clearTimeout(timer);
