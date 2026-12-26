@@ -272,6 +272,17 @@ read('un sticker de pack, sa langue et ses textes : tout est compris', 'KEPT',
 read('une photo et sa vignette : tout est compris', 'IMAGE', marked(media({ thumbnail: '/9j/4AAQ+w==' }), `media:${D1}`), is(`media:${D1}`, 'held'));
 read('une vidéo et sa durée : tout est compris', 'VIDEO', marked(media({ mimeType: 'video/mp4', durationMs: 1200, thumbnail: '/9j/4AAQ+w==' }), `media:${D1}`), is(`media:${D1}`, 'held'));
 
+// Le décodeur de l'iPhone accepte un remplissage de trop, que le web et Android refusent : la ligne qu'eux ne lisent pas ferait céder la bonne.
+for (const [name, value] of [['de trop', 'AAAA=='], ['d’un signe pour trois', 'AAA=='], ['de quatre signes', 'AAAA===='], ['seul', '====']]) {
+  read(`gardé, portrait au remplissage ${name}`, 'KEPT', marked(kept('message', { ...message, author: { ...message.author, avatar: value } }), M), null);
+  read(`gardé, vignette au remplissage ${name}`, 'KEPT', marked(kept('message', { ...message, pieces: [{ ...image, preview: value }] }, withFiles), M), null);
+}
+read('gardé, portrait vide et vignette juste', 'KEPT', marked(kept('message', { ...message, author: { ...message.author, avatar: '' }, pieces: [image] }, withFiles), M), is(M, 'held'));
+// Le décodeur de l'iPhone laisse passer une virgule finale, que JavaScript refuse.
+read('une virgule finale dans une liste', 'KEPT', ascii(kept('message', message)).replace('"pieces":[]', '"pieces":[],"plus":[1 , ]'), null);
+read('une virgule finale au bout du manifeste', 'IMAGE', ascii(marked(media(), D1_MARK)).replace(/\}$/, ',}'), null, { contentDigest: D1 });
+read('une moitié d’emoji dans un champ inconnu d’un gardé', 'KEPT', marked(kept('message', { ...message, plus: ['\ud83d'] }), M), null);
+
 same('rien ne change', {});
 differs('editedAt différent', { editedAt: '2026-12-20T08:32:00.000Z' });
 pair('editedAt d’un seul côté', rich, without(rich, 'editedAt'), false);
