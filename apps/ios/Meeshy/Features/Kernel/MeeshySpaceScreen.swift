@@ -23,11 +23,6 @@ struct MeeshySpaceScreen: View {
         _taking = StateObject(wrappedValue: taking())
     }
 
-    init(onClose: @escaping () -> Void, taking: @autoclosure @escaping () -> MeeshySpaceTaking = MeeshySpaceTaking()) {
-        self.onClose = onClose
-        _taking = StateObject(wrappedValue: taking())
-    }
-
     private struct SentPieces: Identifiable {
         let id = UUID()
         let incoming: ShareIncoming
