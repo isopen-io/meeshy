@@ -237,13 +237,15 @@ MessagingService: handleMessage()
   ↓
 Création message en DB
   ↓
-MessageHandler: broadcastNewMessage()
+newMessage/broadcastNewMessage.ts — LE diffuseur, commun au WebSocket et a REST
   ↓
-Récupération traductions + stats
+1. message:new en direct (participants lus AVANT pour une reponse ou un transfert seulement)
   ↓
-Broadcast: message:new (vers conversation room)
+2. File hors ligne : la seule sortie DURABLE, rien de ce qui suit ne la retarde
   ↓
-Mise à jour unread counts
+3. mention:created, puis conversation:updated et conversation:unread-updated
+  ↓
+4. Accuse de remise (✓ → ✓✓), detache
   ↓
 NotificationService: créer notifications
 ```
@@ -525,17 +527,16 @@ de conversations. Il porte un groupe indissociable — `lastMessagePreview`,
 destinataire**, parce que la carte de traductions est filtree au prisme du
 lecteur (`resolveLastMessagePreviewPrism`).
 
-Quatre FAMILLES d'emetteurs, et leur difference n'est pas le transport mais
+Trois FAMILLES d'emetteurs, et leur difference n'est pas le transport mais
 l'INSTANT :
 
 | Famille | Declencheur | Portee |
 |---|---|---|
-| `MessageHandler` (WS `message:send`) | envoi | tous les participants |
-| `MeeshySocketIOManager._broadcastNewMessage` (REST/ZMQ) | envoi | tous les participants |
+| `syncConversationListOnNewMessage` (WebSocket et REST) | envoi | tous les participants |
 | `emitConversationPreviewUpdate` — edition, suppression, epinglage, resume d'appel | mutation | tous les participants |
 | `MeeshySocketIOManager._handleTextTranslationReady` | **traduction NLLB qui atterrit** | `PreviewUpdateScope` |
 
-Le quatrieme existe parce que les trois premiers ne suffisent pas : l'apercu est
+Le troisieme existe parce que les deux premiers ne suffisent pas : l'apercu est
 servi **a l'envoi**, a un instant ou `Message.translations` vaut encore `null` —
 la traduction arrive une a deux secondes plus tard par ZMQ. Sans lui, la carte
 n'est jamais reservie et la ligne reste dans la langue de l'expediteur pour
@@ -840,9 +841,9 @@ il ne re-elargit pas le type du payload — un `Record<string, unknown>` casse
 l'emit type de `link:message:new`.
 
 **Le piege est de croire que le contrat ne concerne que le transport socket.**
-Il concerne les trois : `message:send` (`MessageHandler.broadcastNewMessage`),
-les deux routes de lien (`routes/links/messages.ts`) et le chemin REST/ZMQ
-(`MeeshySocketIOManager._broadcastNewMessage`). Ce dernier n'avait ni moitie du
+Il concerne les trois : `message:send` et le chemin REST/ZMQ, par le meme
+diffuseur (`newMessage/broadcastNewMessage.ts`), et les deux routes de lien
+(`routes/links/messages.ts`). Le chemin REST n'avait ni moitie du
 contrat jusqu'au cycle 68 : le cid n'etait pas dans le payload **du tout**.
 C'est pourtant le chemin de tout envoi non eligible au socket-first cote iOS —
 piece jointe, DM chiffre, vue-unique, ephemere, message a effets

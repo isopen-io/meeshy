@@ -56,20 +56,37 @@ class TusUploadResumeOverWireTest {
     }
 
     @Test
-    fun `a gateway that keeps failing is retried a bounded number of times, then the failure is said`() = runTest {
+    fun `a gateway that keeps failing without taking a byte is retried a bounded number of times, then the failure is said`() = runTest {
         gateway.failures = Int.MAX_VALUE
 
         val result = repository.upload(item(), TusUploadContext.STORY)
 
         assertThat(result).isInstanceOf(NetworkResult.Failure::class.java)
         assertThat((result as NetworkResult.Failure).error.httpStatus).isEqualTo(500)
-        assertThat(gateway.patchOffsets).hasSize(1 + TusUploadRepository.MAX_RESUMES)
+        val withoutProgress = List(1 + TusUploadRepository.MAX_RESUMES) { PARTIAL.toLong() }
+        assertThat(gateway.patchOffsets).isEqualTo(listOf(0L) + withoutProgress)
         assertThat(gateway.created).isEqualTo(1)
+    }
+
+    @Test
+    fun `an upload cut again and again goes on as long as each pass delivers bytes`() = runTest {
+        gateway.failures = 9
+        gateway.bytesPerCut = 400
+
+        val result = repository.upload(item(), TusUploadContext.STORY)
+
+        assertThat(result).isInstanceOf(NetworkResult.Success::class.java)
+        assertThat(gateway.patchOffsets).isEqualTo((0L..3_600L step 400L).toList())
+        assertThat(gateway.created).isEqualTo(1)
+        assertThat(gateway.received()).isEqualTo(bytes)
     }
 
     /** Une passerelle tus d'UNE session : chaque PATCH qui échoue en a quand même écrit [PARTIAL] octets, comme `@tus/server`. */
     private class FakeTusGateway : Dispatcher() {
         var failures = 0
+
+        /** Ce qu'une coupure laisse passer : jusqu'à [PARTIAL] au total, ou ce nombre d'octets à chaque passage. */
+        var bytesPerCut: Int? = null
         var created = 0
         var heads = 0
         val patchOffsets = mutableListOf<Long>()
@@ -98,7 +115,7 @@ class TusUploadResumeOverWireTest {
             val body = request.body.readByteArray()
             if (failures > 0) {
                 failures--
-                stored.write(body, 0, minOf(body.size, (PARTIAL - offset).toInt().coerceAtLeast(0)))
+                stored.write(body, 0, minOf(body.size, bytesPerCut ?: (PARTIAL - offset).toInt().coerceAtLeast(0)))
                 return MockResponse().setResponseCode(500)
             }
             stored.write(body)
