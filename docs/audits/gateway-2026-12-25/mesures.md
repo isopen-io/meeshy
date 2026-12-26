@@ -130,14 +130,29 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Liens d'une conversation, mes liens, mes jetons (8 000 lignes, avec index) | documents lus | 8 000 | 4 | #26461 |
 | Bloc de jeu d'un joueur classé | requêtes | 41 | 33 | #26477 |
 | | durée médiane | 66 ms | 50 ms | |
+| Lieux d'un lien suivi (10 000 lignes) | durée | 4 544 ms | 6,3 ms | #26558 |
+| Mesure des ambiances sonores | durée | 738 ms | 6,4 ms | #26558 |
+| Médias partagés avec une personne (30 000 messages) | documents rendus | 29 585 | 2 555 | #26558 |
+| | durée | 564 ms | 351 ms | |
+| Journal des appels | durée | 79,7 ms | 23,6 ms | #26558 |
+| Journal d'une personne sans appel | documents lus | 200 000 | 1 500 | #26558 |
+| | durée | 337,6 ms | 17,7 ms | |
+| Deux vues simultanées d'un même lecteur, sans index unique | personnes comptées pour 40 | 76 | 40 | #26558 |
+| Statistiques recalculées pendant des envois, 8 essais | statistiques fausses | 5 | 0 | #26558 |
+| Statistiques recalculées pendant des éditions, 8 essais | statistiques fausses | 8 | 0 | #26558 |
+| Vues d'une publication (100 000 vues en base) | documents lus | 200 003 | 3 | #26570 |
+| | durée | 54,9 ms | 12,2 ms | |
+| Fil de publications (20 000 communautés) : gain dû à l'index `Community.createdBy`, pas à la règle | documents lus | 20 011 | 11 | #26570 |
+| | durée | 50,5 ms | 38,8 ms | |
+| Retirer les bannières de 5 000 personnes | durée du calcul | 879 ms | 1,2 ms | #26570 |
 
-
-**Trois reculs, chacun le prix d'un résultat juste**
+**Quatre reculs, chacun assumé**
+- Les médias partagés d'une conversation de 300 messages coûtent 1 à 4 ms de plus ; à 30 000 messages, ils en coûtent 213 de moins.
 - Un retrait de commentaire isolé coûte 3 ms de plus : il ne peut plus être décompté deux fois.
 - Une demande d'ami coûte 3,5 ms de plus : la paire n'en garde plus deux.
 - Le classement « réponses reçues » coûte 95 ms de plus : le compte du premier était faux.
 
-Les index de #26461 ne produisent leur effet qu'une fois les migrations `2026-12-26-hot-read-indexes.mongodb.js` et `2026-12-26-link-and-token-indexes.mongodb.js` jouées.
+Les index de #26461 ne produisent leur effet qu'une fois les migrations `2026-12-26-hot-read-indexes.mongodb.js` et `2026-12-26-link-and-token-indexes.mongodb.js` jouées. De même pour `2026-12-26-call-invitation-index.mongodb.js` (#26558) et `2026-12-26-creator-indexes.mongodb.js` (#26570).
 
 ## 3. La passerelle entière, avant et après
 
@@ -176,11 +191,11 @@ Avant : `baf8d7802`, le code relu. Après : la branche du 26 décembre. Le même
 
 | Mesure | Avant | Après |
 |---|---|---|
-| Fichiers pris dans une boucle d'imports | 41 | 9 |
+| Fichiers pris dans une boucle d'imports | 41 | 0 |
 | Emplois de `any` (compilateur) | 581 | 521 |
-| Lignes à `any` (garde `check-any-debt.sh`) | 478 | 440 |
-| Erreurs sous les options strictes (`828aaf000a8`, puis la branche) | 949 | 815 |
-| Imports à l'envers, services et socketio vers routes (`828aaf000a8`, puis la branche) | 73 | 36 |
+| Lignes à `any` (garde `check-any-debt.sh`) | 478 | 438 |
+| Erreurs sous les options strictes (`828aaf000a8`, puis la branche) | 949 | 814 |
+| Imports à l'envers, services et socketio vers routes (`828aaf000a8`, puis la branche) | 73 | 14 |
 | `catch` vides | 85 | 69 |
 | La plus longue fonction | 2 279 lignes | 915 lignes |
 | Fonctions de 80 lignes et plus | 739 | 730 |
