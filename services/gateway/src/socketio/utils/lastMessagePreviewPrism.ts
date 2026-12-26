@@ -11,7 +11,7 @@ import {
   previewAltOf,
   previewAttachmentProtection,
   servedPreviewAttachment,
-} from '../../routes/conversations/utils/last-message-media';
+} from '../../services/conversations/last-message-media';
 
 /**
  * Le fragment `select` Prisma que TOUT émetteur d'aperçu de ligne de liste doit

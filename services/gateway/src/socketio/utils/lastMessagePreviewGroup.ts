@@ -6,7 +6,7 @@ import type {
   LastMessageSticker,
   LastMessageSystemEvent,
 } from '@meeshy/shared/types/conversation-preview';
-import { previewStickerOf, servedAttachmentSummary } from '../../routes/conversations/utils/last-message-media';
+import { previewStickerOf, servedAttachmentSummary } from '../../services/conversations/last-message-media';
 import { sharedPlaceFromMetadata, type SharedPlace } from '../../services/location/sharedPlace';
 import {
   PREVIEW_ATTACHMENT_SUMMARY_LIMIT,
