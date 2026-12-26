@@ -553,7 +553,7 @@ private class FlatBottomLineContent(
     val showsAdd: Boolean,
     val mountsReactions: Boolean,
 ) {
-    /** Elle se monte quand elle porte quelque chose : c'est alors elle qui ferme la rangée, et elle lui rend sa tuck. */
+    /** Elle se monte quand elle porte quelque chose : c'est alors elle qui ferme la rangée (la marge basse reste entière, Android ne lit pas `flagLineTuck`). */
     val isMounted: Boolean get() = mountsReactions || translation != TranslationAction.None
 
     companion object {
