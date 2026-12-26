@@ -11,10 +11,20 @@ extension Bundle {
     /// `Localizable` — un seul vocabulaire, jamais une copie des clés dans le
     /// catalogue de l'extension qui pourrait en diverger.
     ///
-    /// Et dans la langue que l'APP a publiée dans le groupe d'app, pas celle de
+    /// Et, dans l'extension, la langue que l'APP a publiée dans le groupe d'app, pas celle de
     /// l'appareil : l'override `AppleLanguages` posé au lancement de l'app
     /// n'atteint pas le processus de l'extension (#11515).
-    nonisolated static let meeshyShare: Bundle = shareCatalog(in: containingApp(of: .main))
+    nonisolated static let meeshyShare: Bundle = shareWords(for: .main)
+
+    /// Dans l'app, ses mots à elle : une langue publiée en cours de route ne vaut pour l'app qu'au lancement suivant, et l'écran de
+    /// partage ne la devance pas. Dans l'extension, l'app publiée fait foi.
+    nonisolated static func shareWords(
+        for bundle: Bundle,
+        store: InterfaceLanguageProviding = AppGroupInterfaceLanguageStore()
+    ) -> Bundle {
+        guard bundle.bundleURL.pathExtension == "appex" else { return bundle }
+        return shareCatalog(in: containingApp(of: bundle), store: store)
+    }
 
     nonisolated static func containingApp(of bundle: Bundle) -> Bundle {
         guard bundle.bundleURL.pathExtension == "appex" else { return bundle }

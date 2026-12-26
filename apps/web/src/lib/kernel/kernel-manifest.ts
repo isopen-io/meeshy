@@ -1,9 +1,19 @@
-import { KERNEL_KEPT_VERSION, paddedKeptManifestSize, type KernelKeptCommunityLink, type KernelKeptPostLink } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_KEPT_VERSION, paddedKeptManifestSize, type KernelKeptCommunityLink, type KernelKeptMessageBody, type KernelKeptPostLink } from '@meeshy/shared/types/kernel-kept';
 
 import { decodeBase64, encodeBase64, utf8, type Bytes } from './bytes';
 
-/** Le lien d'une publication ou d'une communauté (#26059). */
-export type KernelKeptDraft = { readonly kind: 'post'; readonly body: KernelKeptPostLink } | { readonly kind: 'community'; readonly body: KernelKeptCommunityLink };
+/** Un message entier (#26055), ou le lien d'une publication ou d'une communauté (#26059). */
+export type KernelKeptDraft =
+  | { readonly kind: 'message'; readonly body: KernelKeptMessageBody }
+  | { readonly kind: 'post'; readonly body: KernelKeptPostLink }
+  | { readonly kind: 'community'; readonly body: KernelKeptCommunityLink };
+
+/** Le manifeste d'un élément gardé passe 1 Mio : il ne part pas. */
+export class KernelManifestTooLarge extends RangeError {
+  constructor() {
+    super('kernel manifest too large');
+  }
+}
 
 /**
  * Ce que la passerelle ne voit JAMAIS : le nom, le type, les dimensions, la durée, la vignette. Scellé sous la DEK de
@@ -32,7 +42,7 @@ const REFERENCE_DATE_SECONDS = 978_307_200;
 function padded(manifest: Readonly<Record<string, unknown>>): string {
   const bytes = utf8(JSON.stringify({ ...manifest, pad: '' })).length;
   const size = paddedKeptManifestSize(bytes);
-  if (size === null) throw new RangeError('kernel manifest too large');
+  if (size === null) throw new KernelManifestTooLarge();
   return JSON.stringify({ ...manifest, pad: ' '.repeat(size - bytes) });
 }
 
@@ -51,7 +61,8 @@ const numberAt = (value: Record<string, unknown>, key: string): number | undefin
   return typeof field === 'number' && Number.isFinite(field) && field >= 0 ? field : undefined;
 };
 
-const optional = <K extends string, V>(key: K, value: V | null | undefined) => (value === null || value === undefined ? {} : ({ [key]: value } as Record<K, V>));
+/** Une valeur absente ne s'écrit pas : ni nul, ni clé vide. */
+export const optional = <K extends string, V>(key: K, value: V | null | undefined): Partial<Record<K, V>> => (value === null || value === undefined ? {} : ({ [key]: value } as Record<K, V>));
 
 /** `null` pour un JSON qui n'est pas un manifeste. */
 export function decodeManifest(json: string): KernelManifest | null {

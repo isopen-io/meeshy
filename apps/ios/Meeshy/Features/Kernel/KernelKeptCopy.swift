@@ -20,6 +20,9 @@ enum KernelKeptCopy {
         }
     }
 
+    /// La pièce d'un message, quand le message ne part pas avec elle (#26551).
+    static var pieceOnly: String { String(localized: "kernel.kept.goes.pieceOnly", defaultValue: "Seulement la pièce, pas le message.") }
+
     static var opensWithKernelCode: String {
         String(localized: "kernel.kept.opensWithKernelCode",
                defaultValue: "Gardés dans un message, photos et fichiers s'ouvrent avec le code du Kernel.")

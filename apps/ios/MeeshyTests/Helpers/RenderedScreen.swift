@@ -310,11 +310,92 @@ final class RenderedScreen {
         return cible?.accessibilityActivate() ?? false
     }
 
+    /// Touche un bouton d'une barre de navigation. UIKit le pose, et il ne s'active pas par `accessibilityActivate()` : VoiceOver y
+    /// simule un toucher. Ici, l'action que la barre tient se joue, une fois l'écran posé : UIKit ignore un renvoi demandé pendant une
+    /// présentation. `false` : aucun bouton actif de ce nom avant `borne`.
+    @discardableResult
+    func pressBarButton(labeled libelle: String, borne: TimeInterval = 10) -> Bool {
+        var toucher: (@MainActor () -> Bool)?
+        _ = RenderedScreen.attendre(borne: borne) {
+            let bouge = RenderedScreen.controleurs(window?.rootViewController).contains { $0.isBeingPresented || $0.isBeingDismissed }
+            toucher = bouge ? nil : boutonDeBarre(libelle)
+            return toucher != nil
+        }
+        return toucher?() ?? false
+    }
+
+    private func boutonDeBarre(_ libelle: String) -> (@MainActor () -> Bool)? {
+        let boutons = RenderedScreen.controleurs(window?.rootViewController).flatMap { (controleur: UIViewController) -> [UIBarButtonItem] in
+            let barre = controleur.navigationItem
+            let groupes = barre.leadingItemGroups + barre.trailingItemGroups
+            return (barre.leftBarButtonItems ?? []) + (barre.rightBarButtonItems ?? []) + groupes.flatMap { $0.barButtonItems }
+        }
+        let nomme = boutons.first { $0.isEnabled && ($0.title == libelle || $0.accessibilityLabel == libelle) }
+        if let nomme, let action = nomme.primaryAction {
+            return { action.performWithSender(nomme, target: nil); return true }
+        }
+        if let nomme, let action = nomme.action {
+            return { UIApplication.shared.sendAction(action, to: nomme.target, from: nomme, for: nil) }
+        }
+        let annonces = RenderedScreen.objets(racine).filter { $0.accessibilityLabel == libelle }
+        if let controle = annonces.compactMap({ RenderedScreen.controle(portant: $0) }).first(where: { $0.isEnabled }) {
+            return { controle.sendActions(for: [.touchUpInside, .primaryActionTriggered]); return true }
+        }
+        // Un bouton au style propre reste dessiné par SwiftUI : lui s'active par l'accessibilité.
+        guard let heberge = annonces.first(where: { !($0 is UIView) && !$0.accessibilityFrame.isEmpty }) else { return nil }
+        return { heberge.accessibilityActivate() }
+    }
+
+    private static func controleurs(_ depart: UIViewController?) -> [UIViewController] {
+        guard let depart else { return [] }
+        var suivants = depart.children
+        if let presente = depart.presentedViewController { suivants.append(presente) }
+        return [depart] + suivants.flatMap { controleurs($0) }
+    }
+
+    /// Le contrôle UIKit qui affiche cet élément : lui-même, ou celui qui le contient.
+    private static func controle(portant objet: NSObject) -> UIControl? {
+        var vue = objet as? UIView
+        while let courante = vue {
+            if let controle = courante as? UIControl { return controle }
+            vue = courante.superview
+        }
+        return nil
+    }
+
     /// Joue l'action nommée de l'élément qui annonce ce libellé, comme le rotor « Actions » de VoiceOver.
     @discardableResult
     func perform(action nom: String, on libelle: String) -> Bool {
         let cible = RenderedScreen.objets(racine).first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }
-        guard let action = cible?.accessibilityCustomActions?.first(where: { $0.name == nom }) else { return false }
+        return cible.flatMap { Self.action(nom, de: $0) }.map(Self.joue) ?? false
+    }
+
+    /// La même chose sur le premier élément qui OFFRE cette action et dont le libellé contient `fragment` ; `nil` : le
+    /// premier qui l'offre. Un nom se lit souvent deux fois, sur la vignette et dessous : seule la vignette a l'action.
+    @discardableResult
+    func perform(action nom: String, onLabelContaining fragment: String? = nil, borne: TimeInterval = 10) -> Bool {
+        var trouvee: UIAccessibilityCustomAction?
+        _ = RenderedScreen.attendre(borne: borne) {
+            trouvee = RenderedScreen.objets(racine)
+                .first { objet in
+                    Self.action(nom, de: objet) != nil && (fragment.map { (objet.accessibilityLabel ?? "").contains($0) } ?? true)
+                }
+                .flatMap { Self.action(nom, de: $0) }
+            return trouvee != nil
+        }
+        return trouvee.map(Self.joue) ?? false
+    }
+
+    /// Un élément de l'écran offre-t-il cette action nommée ?
+    func offers(action nom: String) -> Bool {
+        RenderedScreen.objets(racine).contains { Self.action(nom, de: $0) != nil }
+    }
+
+    private static func action(_ nom: String, de objet: NSObject) -> UIAccessibilityCustomAction? {
+        objet.accessibilityCustomActions?.first { $0.name == nom }
+    }
+
+    private static func joue(_ action: UIAccessibilityCustomAction) -> Bool {
         if let joue = action.actionHandler { return joue(action) }
         guard let porteur = action.target as? NSObject else { return false }
         porteur.perform(action.selector, with: action)

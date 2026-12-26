@@ -50,5 +50,6 @@ struct ComposerPanelPull: ViewModifier {
         content
             .environment(\.meeshyPanelHandle, motion.handle)
             .environment(\.meeshyPanelScrollPull, motion.scrollPull)
+            .environment(\.composerPanelRevealBar, motion.revealBar)
     }
 }

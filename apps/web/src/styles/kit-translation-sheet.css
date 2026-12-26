@@ -123,3 +123,19 @@
     margin: 0;
   }
 }
+
+/* La rangée de réglage (#26428) : une ligne du kit (K06, hors couche) posée en tête, son titre aligné sur les autres. */
+.kit-translate .kit-translate__setting {
+  inline-size: calc(100% + 2 * var(--ios-space-sm));
+  margin-inline: calc(-1 * var(--ios-space-sm));
+  border-radius: var(--ios-radius-sm);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.kit-translate .kit-translate__setting .kit-row__line {
+  padding-inline: var(--ios-space-sm);
+}
+
+.kit-translate .kit-translate__setting .kit-row__veil {
+  inset-inline: 0;
+}

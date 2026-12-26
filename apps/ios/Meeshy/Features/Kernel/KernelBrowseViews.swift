@@ -65,6 +65,7 @@ struct KernelEntryList: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
         .alert(KernelHomeCopy.deleteQuestion(1),
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {
@@ -83,7 +84,7 @@ struct KernelEntryList: View {
                 ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.manifest.name).lineLimit(1)
+                Text(entry.manifest.shownName).lineLimit(1)
                 Text(KernelEntryDetail.text(entry.manifest)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -140,7 +141,7 @@ struct KernelSealedTile: View {
             }
             .opacity(isSelecting && number == nil ? 0.75 : 1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(entry.manifest.name)
+            .accessibilityLabel(entry.manifest.shownName)
             .modifier(KernelRankAccessibility(number: number))
             .task(id: entry.id) { await decodeIfEvicted() }
     }

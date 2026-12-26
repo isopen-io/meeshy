@@ -1,10 +1,11 @@
-import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, paddedKeptContentSize } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, paddedKeptContentSize, type KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
 
 import { bytesOf, wipe, type Bytes } from './bytes';
 import { newClientItemId, randomKey } from './kernel-crypto';
 import { createKernelProvenance, type KernelProvenance } from './kernel-deposit-provenance';
 import type { KernelLinkTarget } from './kernel-kept';
-import type { KernelKeptDraft, KernelManifest } from './kernel-manifest';
+import type { KernelKeptRefusal } from './kernel-kept-gate';
+import { optional, type KernelKeptDraft, type KernelManifest } from './kernel-manifest';
 import type { KernelCategory, KernelFolder } from './kernel-wire';
 
 export type KernelIncomingInput = {
@@ -19,6 +20,14 @@ export type KernelIncomingInput = {
   readonly origin?: string;
 };
 
+/** Un message FIGÉ (#26055) : un nouvel essai renvoie CE corps, à la même date, sous le même identifiant. */
+export type KernelKeptParcel = {
+  readonly body: KernelKeptMessageBody;
+  readonly keptAtMs: number;
+  /** Le portillon, relu dans l'état local juste avant la validation. */
+  readonly recheck: () => KernelKeptRefusal | null;
+};
+
 /**
  * Ce qu'on range dans le Kernel : la COUTURE des autres portes (panneau d'ajout #23089, publication #24422, appui long
  * #22603), qui remettent des octets et rien d'autre. Son identifiant client et sa DEK naissent ensemble, une fois : un
@@ -29,6 +38,8 @@ export type KernelIncoming = KernelIncomingInput & {
   readonly category: KernelFolder;
   /** Un lien (#26059) : `name` ne sert alors qu'à l'écran, il n'est ni scellé ni envoyé. */
   readonly link?: KernelLinkTarget;
+  /** Un message entier : `name` est alors celui de son auteur, pour l'écran. */
+  readonly message?: KernelKeptParcel;
   readonly clientItemId: string;
   /** Une copie de la DEK, que l'appelant efface ; `null` une fois l'élément relâché. */
   readonly itemKey: () => Bytes | null;
@@ -36,6 +47,15 @@ export type KernelIncoming = KernelIncomingInput & {
   readonly release: () => void;
   /** Commencé avec le code, ou sans (#25160) : elle suit l'identifiant client, jusque dans une reprise. */
   readonly provenance: KernelProvenance;
+  readonly validation: KernelValidation;
+};
+
+/** Sa validation est partie sans qu'on sache sa réponse : il est peut-être déjà gardé. */
+export type KernelValidation = { readonly sent: () => void; readonly settled: () => void; readonly isPending: () => boolean };
+
+const createValidation = (): KernelValidation => {
+  let isPending = false;
+  return { sent: () => void (isPending = true), settled: () => void (isPending = false), isPending: () => isPending };
 };
 
 export function kernelCategoryOf(mimeType: string): KernelCategory {
@@ -57,6 +77,7 @@ function born(input: KernelIncomingInput, category: KernelFolder): KernelIncomin
       dek = null;
     },
     provenance: createKernelProvenance(),
+    validation: createValidation(),
   };
 }
 
@@ -68,6 +89,12 @@ export const kernelLink = (link: KernelLinkTarget, title: string): KernelIncomin
   link,
 });
 
+/** `content` : ses pièces bout à bout, bourrées jusqu'à un palier. */
+export const kernelMessage = (message: KernelKeptParcel, content: Blob): KernelIncoming => ({
+  ...born({ source: content, name: message.body.author.displayName, mimeType: KERNEL_KEPT_MIME_TYPE }, KERNEL_KEPT_FOLDER),
+  message,
+});
+
 /** Sa clé est encore en mémoire : le même élément peut repartir. */
 export function isHeld(incoming: KernelIncoming): boolean {
   const key = incoming.itemKey();
@@ -75,20 +102,30 @@ export function isHeld(incoming: KernelIncoming): boolean {
   return key !== null;
 }
 
-const draftOf = (link: KernelLinkTarget, keptAtMs: number): KernelKeptDraft => {
+const linkDraftOf = (link: KernelLinkTarget, keptAtMs: number): KernelKeptDraft => {
   const keptAt = new Date(keptAtMs).toISOString();
   return link.kind === 'post' ? { kind: 'post', body: { keptAt, ref: { postId: link.id, type: link.type } } } : { kind: 'community', body: { keptAt, ref: { communityId: link.id } } };
 };
 
-export const manifestOf = ({ name, mimeType, source, width, height, durationMs, thumbnail, origin, link }: KernelIncoming, addedAtMs: number): KernelManifest => ({
-  name: link === undefined ? name : KERNEL_KEPT_NAME,
-  mimeType,
-  plainSize: source.size,
-  addedAtMs,
-  ...(width === undefined ? {} : { width }),
-  ...(height === undefined ? {} : { height }),
-  ...(durationMs === undefined ? {} : { durationMs }),
-  ...(thumbnail === undefined ? {} : { thumbnail }),
-  ...(origin === undefined ? {} : { source: origin }),
-  ...(link === undefined ? {} : { kept: draftOf(link, addedAtMs) }),
-});
+const keptDraftOf = ({ link, message }: KernelIncoming, addedAtMs: number): KernelKeptDraft | null => {
+  if (message !== undefined) return { kind: 'message', body: message.body };
+  return link === undefined ? null : linkDraftOf(link, addedAtMs);
+};
+
+export const manifestOf = (incoming: KernelIncoming, nowMs: number): KernelManifest => {
+  const { name, mimeType, source, width, height, durationMs, thumbnail, origin, message } = incoming;
+  const addedAtMs = message?.keptAtMs ?? nowMs;
+  const kept = keptDraftOf(incoming, addedAtMs);
+  return {
+    name: kept === null ? name : KERNEL_KEPT_NAME,
+    mimeType,
+    plainSize: source.size,
+    addedAtMs,
+    ...optional('width', width),
+    ...optional('height', height),
+    ...optional('durationMs', durationMs),
+    ...optional('thumbnail', thumbnail),
+    ...optional('source', origin),
+    ...optional('kept', kept),
+  };
+};

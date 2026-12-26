@@ -92,6 +92,14 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertTrue(line.spoken.contains("Awa"))
     }
 
+    /// #26551 — la pièce d'un message, gardée sans lui, le dit ; un autre média n'en dit rien.
+    func test_line_ofAPieceKeptWithoutItsMessage_saysSo() throws {
+        var piece = try XCTUnwrap(try Self.items(1).first)
+        XCTAssertFalse(KernelKeepLine(piece).spoken.contains(KernelKeptCopy.pieceOnly))
+        piece.isPieceOnly = true
+        XCTAssertEqual(KernelKeepLine(piece).spoken, "\(piece.name). \(KernelKeptCopy.pieceOnly) \(KernelKeepCopy.filedIn(piece.category))")
+    }
+
     func test_provenance_travelsFromTheHostToTheSheet() async throws {
         struct Local: MediaSaveSourceResolving {
             let file: URL
@@ -292,6 +300,29 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
+    /// #26551 — avant le code, la feuille écrit sous la pièce qu'elle part sans son message.
+    func test_sheet_aPieceKeptWithoutItsMessage_saysItBeforeTheCode() async throws {
+        for look in Look.all {
+            for isPieceOnly in [true, false] {
+                var item = try XCTUnwrap(try Self.items(1).first)
+                item.isPieceOnly = isPieceOnly
+                let name = "pièce\(look.suffix) \(isPieceOnly)"
+                let screen = mount(sheet(KernelKeepBatch(items: [item], owner: nil), model: try await closed()), look: look)
+                try await settle()
+                try check(screen, name, look: look)
+                let phrase = screen.frame(labeled: KernelKeptCopy.pieceOnly)
+                XCTAssertEqual(phrase != nil, isPieceOnly, name)
+                if let phrase {
+                    let row = try XCTUnwrap(screen.frame(labeled: KernelKeepLine(item).spoken), name)
+                    XCTAssertGreaterThanOrEqual(phrase.minY, row.maxY - 1, name)
+                    XCTAssertGreaterThanOrEqual(try XCTUnwrap(screen.frame(of: "kernel.keep.list"), name).maxY, phrase.minY + 20, name)
+                    photograph(screen, "piece-seule", look)
+                }
+                screen.dismount()
+            }
+        }
+    }
+
     // MARK: - Ce que la phrase retirée disait se lit dans les conditions
 
     func test_termsOfService_sayHowTheKernelWorks() {
@@ -335,16 +366,19 @@ final class KernelKeepListTests: XCTestCase {
         for isPublication in [false, true] {
             let model = try await closed()
             let coordinator = MediaSaveCoordinator(exitGate: .open)
-            coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: nil)
+            // Le compte connecté sur ce simulateur, s'il y en a un : la feuille d'un autre se refermerait.
+            coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: KernelBackgroundKeep.shared.owner())
             let screen = RenderedScreen(MeeshyColors.backgroundPrimary(isDark: false).ignoresSafeArea()
                 .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }, accentColor: isPublication ? "E11D48" : nil))
                 .environment(\.composerPanelTint, isPublication ? nil : Color(hex: "E11D48"))
                 .environment(\.scenePhase, .active))
             defer { screen.dismount() }
+            // La feuille monte à son rythme : on attend sa touche, puis la couleur, jamais une durée.
+            try await patiently { screen.frame(labeled: "1") != nil }
             try await settle()
             let empty = try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen)
             XCTAssertTrue(screen.activate(labeled: "1"))
-            try await settle()
+            try await patiently { try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen) > empty + 40 }
             XCTAssertGreaterThan(try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen), empty + 40, "le point saisi garde la marque (\(isPublication))")
         }
     }
@@ -430,6 +464,13 @@ final class KernelKeepListTests: XCTestCase {
     }
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(1_200)) }
+
+    private func patiently(_ isDone: () throws -> Bool) async throws {
+        for _ in 0..<40 {
+            if try isDone() { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+    }
 
     private func photograph(_ screen: RenderedScreen, _ name: String, _ look: Look) {
         guard let image = screen.snapshotPNG().flatMap(UIImage.init(data:)) else { return XCTFail("photo \(name) vide") }

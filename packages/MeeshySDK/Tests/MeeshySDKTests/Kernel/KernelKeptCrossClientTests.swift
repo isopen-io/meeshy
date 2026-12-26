@@ -73,7 +73,7 @@ struct KernelKeptCrossClientTests {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             try encoder.encode(Self.seal()).write(to: URL(fileURLWithPath: out).appendingPathComponent("swift.json"))
         }
-        for client in ["swift", "kotlin", "swift-4kib", "kotlin-4kib"] {
+        for client in ["swift", "kotlin", "web", "swift-4kib", "kotlin-4kib"] {
             let file = Self.fixtures().appendingPathComponent("\(client).json")
             try Self.expectOpens(try JSONDecoder().decode(Sealed.self, from: Data(contentsOf: file)), client)
         }
@@ -182,7 +182,7 @@ struct KernelKeptCrossClientTests {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             try encoder.encode(Self.sealTwoParts()).write(to: URL(fileURLWithPath: out).appendingPathComponent("swift-two-parts.json"))
         }
-        for client in ["swift", "kotlin"] {
+        for client in ["swift", "kotlin", "web"] {
             let file = Self.fixtures().appendingPathComponent("\(client)-two-parts.json")
             try Self.expectTwoPartsOpen(try JSONDecoder().decode(TwoParts.self, from: Data(contentsOf: file)), client)
         }

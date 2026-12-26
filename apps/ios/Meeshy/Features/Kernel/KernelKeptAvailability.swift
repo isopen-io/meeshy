@@ -68,7 +68,9 @@ nonisolated final class KernelKeptAvailability: Sendable {
 /// été ouverte. Le serveur s'apprend donc dès qu'un compte est là, et tant qu'il reste inconnu, au retour du réseau ou de
 /// l'app : une lecture manquée hors ligne laissait « Ajouter au Kernel » absent jusqu'à la relance.
 struct KernelKeptLearner: ViewModifier {
-    @State private var occasions = Self.occasions(accounts: KernelBackgroundKeep.activeAccounts(), network: NetworkMonitor.shared)
+    /// Le profil, pas le seul compte : c'est lui qui dit si le compte est inscrit.
+    @State private var occasions = Self.occasions(
+        accounts: AuthManager.shared.$currentUser.map { $0?.id }.removeDuplicates().eraseToAnyPublisher(), network: NetworkMonitor.shared)
 
     /// Un lancement en réunit plusieurs : une seule question part.
     static func occasions(accounts: AnyPublisher<String?, Never>, network: any NetworkMonitorProviding, center: NotificationCenter = .default,

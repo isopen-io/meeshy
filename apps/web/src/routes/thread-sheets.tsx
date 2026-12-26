@@ -81,6 +81,7 @@ export type ThreadSheetsMenu = Pick<
   | 'servedOf'
   | 'starOf'
   | 'editOf'
+  | 'keepOf'
   | 'deleteOf'
   | 'deleteRequest'
   | 'onDismissDelete'
@@ -216,7 +217,7 @@ export function ThreadMessageSheets({
       {((message) =>
         message === undefined || message.deletedAt != null || protectionOf(message, Date.now()) !== 'standard' ? null : (
           <Suspense fallback={null}>
-            <MessageTranslationSheet message={message} host={translation} encryptionMode={encryptionMode} onTranscribe={() => messageMenu.onMenuAction(message.id, 'transcribe')} />
+            <MessageTranslationSheet message={message} conversationId={conversationId} host={translation} encryptionMode={encryptionMode} onTranscribe={() => messageMenu.onMenuAction(message.id, 'transcribe')} />
           </Suspense>
         ))(translationTarget === null ? undefined : messages.find((candidate) => candidate.id === translationTarget.contentId))}
 
@@ -259,6 +260,7 @@ export function ThreadMessageSheets({
               act={{
                 onEdit: messageMenu.editOf(detailFor),
                 onCopy: copyableOf(menuContext) ? () => messageMenu.onMenuAction(detailFor, 'copy') : null,
+                onKeep: messageMenu.keepOf(detailFor),
                 onDelete: messageMenu.deleteOf(detailFor),
                 pin: messageMenu.pinOf(detailFor),
                 onReport: messageMenu.reportOf(detailFor),

@@ -92,6 +92,11 @@ const EXEMPTIONS: readonly Exemption[] = [
     pourquoi: '`Reactor` (lib/api/reactors.ts) : la passerelle sert `participantId`, pas le compte — aucune clé de présence (ReactionService.users)',
   },
   {
+    fichier: 'components/kernel/kernel-kept-reader.tsx',
+    combien: 1,
+    pourquoi: 'l’auteur d’un message GARDÉ, scellé tel qu’il était : la copie ne porte aucune présence, et la relire ne demande rien au serveur (#26550)',
+  },
+  {
     fichier: 'components/message-receipts-sheet.tsx',
     combien: 3,
     pourquoi: 'les accusés sont rangés par `participantId`, pas par compte — aucune clé de présence',

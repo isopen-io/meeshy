@@ -8,7 +8,7 @@ const rendus: (() => void)[] = [];
 const installer = (platform: string) => rendus.push(stubGlobal(globalThis, 'Capacitor', { getPlatform: () => platform }));
 
 afterEach(() => {
-  for (const rendre of rendus.splice(0)) rendre();
+  for (const rendre of rendus.splice(0).reverse()) rendre();
 });
 
 describe('Capacitor chargé dans un navigateur n’est pas une coque', () => {
@@ -22,5 +22,9 @@ describe('Capacitor chargé dans un navigateur n’est pas une coque', () => {
       installer(platform);
       expect(coqueCourante()?.getPlatform?.()).toBe(platform);
     }
+  });
+
+  test('deux coques posées de suite se rendent dans l’ordre inverse : aucune ne reste pour la suite d’après', () => {
+    expect((globalThis as { Capacitor?: unknown }).Capacitor).toBeUndefined();
   });
 });

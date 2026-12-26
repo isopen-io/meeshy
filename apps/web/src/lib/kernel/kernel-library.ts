@@ -6,7 +6,7 @@ import { cipherSize, MAX_PLAIN_SIZE, openManifest, openManifestText, openPart, p
 import { wipe, type Bytes } from './bytes';
 import { manifestOf, type KernelIncoming } from './kernel-incoming';
 import { isSameLink, linkOf, type KernelLinkTarget } from './kernel-kept';
-import { KernelLeftDuringOperation, KernelTooLarge, type KernelProblem } from './kernel-laws';
+import { KernelLeftDuringOperation, KernelMessageRefused, KernelTooLarge, type KernelProblem } from './kernel-laws';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
 import type { KernelFolder, KernelItemRow } from './kernel-wire';
@@ -172,7 +172,23 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
       progress((index + 1) / total);
     }
     check();
-    await service.commitItem(itemId, session);
+  };
+
+  /**
+   * Le portillon se relit juste avant la validation, et quand on apprend que l'élément était déjà gardé (#26055) : le
+   * message a pu être supprimé pendant l'envoi. Refusé, il se retire ; seul un élément DÉJÀ gardé qu'on n'a pas pu retirer
+   * laisse un nouvel essai.
+   */
+  const ensureKeepable = async ({ message, validation }: KernelIncoming, item: { readonly id: string; readonly kept: boolean }, session: string): Promise<void> => {
+    const reason = message?.recheck() ?? null;
+    if (reason === null) return;
+    try {
+      await service.deleteItem(item.id, session);
+      validation.settled();
+    } catch (error) {
+      if (item.kept) throw error;
+    }
+    throw new KernelMessageRefused(reason);
   };
 
   /** Une liste qui ne se lit pas n'empêche jamais de garder. */
@@ -182,8 +198,10 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   };
 
   const store = async (incoming: KernelIncoming, dek: Bytes, check: () => void, progress: KernelProgress): Promise<KernelAddOutcome> => {
-    const { source, category, clientItemId, provenance, link } = incoming;
+    const { source, category, clientItemId, provenance, validation, link, message } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
+    const refusal = provenance.current().kind === 'none' ? (message?.recheck() ?? null) : null;
+    if (refusal !== null) throw new KernelMessageRefused(refusal);
     if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
     check();
     // Commencé, il est peut-être déjà là : la passerelle le reconnaît à son identifiant, le chercher le trouverait lui-même.
@@ -198,7 +216,17 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     // Commencé avec le code, il ne se dépose plus : la passerelle garde sa ligne sous cette enveloppe-ci.
     provenance.startsWithCode();
     const created = await service.createItem({ clientItemId, category, encryptedManifest, wrappedDek, cipherSize: cipherSize(source.size), partCount: partCount(source.size) }, session);
-    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
+    // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+    if (!created.kept) {
+      validation.settled();
+      await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
+    }
+    await ensureKeepable(incoming, created, session);
+    if (!created.kept) {
+      validation.sent();
+      await service.commitItem(created.id, session);
+    }
+    validation.settled();
     return { kept: true };
   };
 

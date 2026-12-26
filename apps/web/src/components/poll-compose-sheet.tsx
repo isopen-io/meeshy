@@ -31,11 +31,13 @@ export function PollComposeSheet({
   conversationId,
   language,
   onClose,
+  onSent,
   transport = apiDeps.transport,
 }: {
   readonly conversationId: string;
   readonly language: InterfaceLanguage;
   readonly onClose: () => void;
+  readonly onSent?: (() => void) | undefined;
   readonly transport?: Transport;
 }) {
   const queryClient = useQueryClient();
@@ -65,8 +67,9 @@ export function PollComposeSheet({
     const request = { question: verdict.question, options: verdict.options, multipleChoice, anonymous, clientMessageId };
     void createPoll({ queryClient, transport, conversationId, request }).then((outcome) => {
       setSending(false);
-      if (outcome === 'sent') onClose();
-      else setFailure(outcome);
+      if (outcome !== 'sent') return setFailure(outcome);
+      onSent?.();
+      onClose();
     });
   };
 

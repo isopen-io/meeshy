@@ -6,7 +6,7 @@ import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { Bytes } from '@/lib/kernel/bytes';
-import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import type { KernelKeepLoss, KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelLinkTarget, KernelShelf } from '@/lib/kernel/kernel-kept';
 import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelCategory, KernelFolder } from '@/lib/kernel/kernel-wire';
@@ -19,6 +19,11 @@ export function useKernelText(): KernelText {
   if (text === null) throw new Error('KernelTextProvider absent');
   return text;
 }
+
+/** Le serveur garde aussi les messages, les publications et les communautés (#26081). Tu, rien n'en est montré. */
+const KeepsMessagesContext = createContext(false);
+export const KernelKeepsMessagesProvider = KeepsMessagesContext.Provider;
+export const useKeepsMessages = (): boolean => useContext(KeepsMessagesContext);
 
 export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   RECENTS: 'kernel.home.recents',
@@ -39,6 +44,17 @@ export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory | KernelShelf, Glyp
   CONVERSATIONS: KERNEL_GLYPHS.chatCircle,
   PUBLICATIONS: GLYPHS.linkSimple,
   COMMUNITIES: GLYPHS.users,
+};
+
+/** `KernelCategoryLabel.tint` et `KernelKeptLabel.tint` d'iOS. */
+export const CATEGORY_TINTS: Readonly<Record<KernelCategory | KernelShelf, string>> = {
+  IMAGE: 'var(--ios-tile-photo)',
+  VIDEO: 'var(--ios-tile-voice)',
+  DOCUMENT: 'var(--ios-tile-file)',
+  AUDIO: 'var(--ios-tile-location)',
+  CONVERSATIONS: 'var(--ios-tile-camera)',
+  PUBLICATIONS: 'var(--ios-tile-coral)',
+  COMMUNITIES: 'var(--ios-tile-teal)',
 };
 
 const POST_KINDS: Readonly<Record<string, KernelKey>> = { STORY: 'kernel.web.kind.story', REEL: 'kernel.web.kind.reel', STATUS: 'kernel.web.kind.mood' };
@@ -63,15 +79,30 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'too-large': 'kernel.keep.tooLarge',
   'position-refused': 'kernel.web.positionRefused',
   generic: 'kernel.error.generic',
+  'kept:gone': 'kernel.kept.refusal.gone',
+  'kept:protected': 'kernel.kept.refusal.protected',
+  'kept:livePlace': 'kernel.kept.refusal.livePlace',
+  'kept:notAPerson': 'kernel.kept.refusal.notAPerson',
+  'kept:notSent': 'kernel.kept.refusal.notSent',
+  'kept:undecrypted': 'kernel.web.kept.undecrypted',
+  'kept:unknownType': 'kernel.kept.refusal.unknownType',
+  'message-too-large': 'kernel.kept.tooLarge',
 };
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);
 
-/** Ce qui vient d'être gardé, dit une fois : leur nombre, le dossier du média, ou le lien. */
-export function keptText(text: KernelText, { total, last, already }: { readonly total: number; readonly last: KernelFolder; readonly already: boolean }): string {
+/** Ce qui vient d'être gardé, dit une fois : leur nombre, le dossier du média, le message ou le lien. */
+export function keptText(text: KernelText, { total, last, already, isMessage }: { readonly total: number; readonly last: KernelFolder; readonly already: boolean; readonly isMessage: boolean }): string {
   if (total > 1) return text.count('kernel.web.keep.doneMany', total);
   if (last !== 'KEPT') return text.say('kernel.keep.done', text.say(TAB_NAMES[last]));
-  return text.say(already ? 'kernel.kept.already' : 'kernel.bookmark.done');
+  if (already) return text.say('kernel.kept.already');
+  return text.say(isMessage ? 'kernel.kept.done' : 'kernel.bookmark.done');
+}
+
+/** Pourquoi un message n'a pas été gardé : son brouillon est effacé, on repart de la conversation. */
+export function lossText(text: KernelText, loss: KernelKeepLoss): string {
+  if (loss === 'not-kept') return text.say('kernel.kept.notKept');
+  return loss === 'unconfirmed' ? text.say('kernel.kept.unconfirmed') : problemText(text, loss);
 }
 
 export const INK = { color: 'var(--color-ios-ink)' } as const;

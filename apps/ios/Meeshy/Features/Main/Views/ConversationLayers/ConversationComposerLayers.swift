@@ -313,8 +313,9 @@ struct ConversationComposerEditingCovers: ViewModifier {
     private func audioEditor(for target: PendingAudioEdit) -> some View {
         MeeshyAudioEditorView(url: target.url, accentColor: accentColor, onConfirm: { acceptedURL, _, trimStart, trimEnd in
             let durationMs = Int((trimEnd - trimStart) * 1000)
+            let editedURL = composerState.adoptRetouchedFile(acceptedURL, of: target.id)
             let staleURL = composerState.applyEditedAudio(
-                attachmentId: target.id, editedURL: acceptedURL, durationMs: durationMs
+                attachmentId: target.id, editedURL: editedURL, durationMs: durationMs
             )
             if let staleURL {
                 try? FileManager.default.removeItem(at: staleURL)

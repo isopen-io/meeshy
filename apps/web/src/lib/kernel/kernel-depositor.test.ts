@@ -7,6 +7,7 @@ import { SEGMENT_SIZE, SEGMENTS_PER_PART } from './kernel-crypto';
 import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import { createKernelDepositService, type KernelDepositSending } from './kernel-deposit-service';
 import { createKernelDepositor } from './kernel-depositor';
+import { KernelMessageRefused } from './kernel-laws';
 import { createKernelTransport } from './kernel-transport';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
 
@@ -61,6 +62,14 @@ describe('l’ajout d’un élément', () => {
     const stop = new AbortController();
     const { calls, service } = wire({ uploadPart: async () => stop.abort() });
     expect(await failureOf(sendDeposit(service, job(), stop.signal))).toBeInstanceOf(KernelDepositStopped);
+    expect(calls).toEqual(['start', 'part 0 t1', 'abandon t1']);
+  });
+
+  test('un message qui ne se garde plus au moment de valider : la ligne est abandonnée, jamais validée (#26055)', async () => {
+    const { calls, service } = wire();
+    const gone = new KernelMessageRefused('gone');
+    const refusing = { ...job(1), beforeCommit: () => { throw gone; } };
+    expect(await failureOf(sendDeposit(service, refusing, live()))).toBe(gone);
     expect(calls).toEqual(['start', 'part 0 t1', 'abandon t1']);
   });
 
@@ -129,6 +138,7 @@ describe('le parcours sans code, Kernel fermé', () => {
       now: bench.now,
     });
     expect(depositObstacleOf(await failureOf(flaky.deposit(file, decision.pin, live())))).toBe('unanswered');
+    expect(file.validation.isPending()).toBe(true);
     lost = false;
     expect((await flaky.decide(['DOCUMENT'], [file.provenance.current()])).kind).toBe('deposit');
     await flaky.deposit(file, decision.pin, live());
@@ -160,6 +170,7 @@ describe('le parcours sans code, Kernel fermé', () => {
     bench.gateway.deposits.served.available = true;
     const cut = createKernelDepositor({ service: createKernelDepositService(async (request) => (request.path.includes('/parts/') ? bench.gateway.refuse(400, 'KERNEL_INVALID_INPUT') : bench.gateway.transport(request))), box: depositBox, pins: browser.pins, account: LEA, now: bench.now });
     expect(depositObstacleOf(await failureOf(cut.deposit(file, decision.pin, live())))).toBe('needs-code');
+    expect(file.validation.isPending()).toBe(false);
     await vault.unlock(CODE);
     expect(await vault.library.add(file)).toEqual({ kept: true });
     const [item] = [...bench.gateway.items.values()];

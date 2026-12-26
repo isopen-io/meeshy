@@ -35,7 +35,7 @@ struct PostDetailView: View {
         initialPost: FeedPost? = nil,
         showComments: Bool = false,
         targetCommentId: String? = nil,
-        targetParentCommentId: String? = nil
+        targetParentCommentId: String? = nil, pendingPieces: [ComposerAttachment] = []
     ) {
         self.postId = postId
         self.initialPost = initialPost
@@ -44,6 +44,7 @@ struct PostDetailView: View {
         self.targetCommentId = targetCommentId
         self.targetParentCommentId = targetParentCommentId
         _mentionController = StateObject(wrappedValue: MentionComposerController(context: .post(id: postId)))
+        _commentAttachments = State(initialValue: pendingPieces)
     }
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router

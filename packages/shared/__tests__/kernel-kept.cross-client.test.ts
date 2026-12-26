@@ -39,11 +39,11 @@ const open = (key: Buffer, sealed: string, aad: string): Buffer => {
   return Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]);
 };
 
-/** Écrits par les clients eux-mêmes (`KernelKeptCrossClientTests.swift`, `KernelKeptCrossClientTest.kt`), jamais à la main. */
+/** Écrits par les clients eux-mêmes (`KernelKeptCrossClientTests.swift`, `KernelKeptCrossClientTest.kt`, `kernel-kept-sealed.test.ts`), jamais à la main. */
 describe('un message gardé scellé par un client s’ouvre selon le contrat partagé (#26055)', () => {
   /** `-4kib` : écrits avant que le plancher du manifeste passe de 4 à 8 Kio. Un élément déjà gardé se lit toujours. */
   it.each([
-    ['swift', 8192], ['kotlin', 8192], ['swift-4kib', 4096], ['kotlin-4kib', 4096],
+    ['swift', 8192], ['kotlin', 8192], ['web', 8192], ['swift-4kib', 4096], ['kotlin-4kib', 4096],
   ] as const)('%s', (client, manifestBytes) => {
     const sealed: Sealed = JSON.parse(readFileSync(new URL(`../fixtures/kernel-kept-sealed/${client}.json`, import.meta.url), 'utf8'));
     const folderKey = open(Buffer.from(sealed.masterKeyHex, 'hex'), sealed.wrappedFolderKey, 'ck:KEPT:v1');
@@ -77,7 +77,7 @@ describe('un message gardé scellé par un client s’ouvre selon le contrat par
    * Un contenu de DEUX parts pèse plus de 7 Mio : le fixture n'en garde que l'aléa et l'étiquette de chaque segment, et
    * l'empreinte de chaque part. Le clair suit une règle connue, le chiffré se recompose donc à l'octet près.
    */
-  it.each(['swift', 'kotlin'])('%s, en deux parts, dans leur ordre et jusqu’à leur fin', (client) => {
+  it.each(['swift', 'kotlin', 'web'])('%s, en deux parts, dans leur ordre et jusqu’à leur fin', (client) => {
     const sealed: TwoParts = JSON.parse(readFileSync(new URL(`../fixtures/kernel-kept-sealed/${client}-two-parts.json`, import.meta.url), 'utf8'));
     const folderKey = open(Buffer.from(sealed.masterKeyHex, 'hex'), sealed.wrappedFolderKey, 'ck:KEPT:v1');
     const dek = open(folderKey, sealed.wrappedDek, `dek:${sealed.clientItemId}:v1`);

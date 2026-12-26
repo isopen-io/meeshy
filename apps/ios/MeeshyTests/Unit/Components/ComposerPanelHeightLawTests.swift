@@ -253,7 +253,22 @@ final class ComposerPanelHeightLawTests: XCTestCase {
         let detents = ComposerPanelDetents(compact: 291, windowHeight: 874, safeAreaTop: 62, safeAreaBottom: 34,
                                            chromeReserve: ComposerPanelHeightLaw.chromeReserve(measuredChrome: 150))
         let keyboard = ComposerPanelHeightLaw.fieldKeyboardHeight(live: 336, lastKnown: 280)
-        let panel = detents.height(.large, besideKeyboard: keyboard, safeAreaBottom: 34)
+        let panel = detents.height(.large, besideKeyboard: keyboard)
         XCTAssertLessThanOrEqual(panel + keyboard + 150, 874 - 62 - ComposerPanelHeightLaw.hostHeaderAllowance)
+    }
+
+    /// Dans une conversation, cinq pièces jointes et la recherche du Kernel ouverte : la barre touche l'en-tête, flamme
+    /// comprise, sans passer dessous (#26577). iPhone 17 Pro : en-tête à 132, barre de 162, clavier de 302.
+    func test_besideLiveKeyboard_ofAConversation_theBarStopsUnderTheHeader() {
+        let zone = ComposerPanelHostReach.zoneHeight(windowHeight: 874, barBottomInset: 4, headerBottom: 132)
+        let detents = ComposerPanelDetents.forComposer(
+            lastKeyboardHeight: 302, contentFloor: 324, windowHeight: 874, safeAreaTop: 62, safeAreaBottom: 34,
+            measuredChrome: 162, offersGallery: true, hostZone: zone)
+        for detent in [ComposerPanelDetent.medium, .large] {
+            let barTop = 874 - 4 - 302 - detents.height(detent, besideKeyboard: 302) - 162
+            XCTAssertEqual(barTop, 132, "\(detent)")
+        }
+        XCTAssertEqual(detents.height(.whole, besideKeyboard: 302), detents.height(.whole) - 302,
+                       "plein écran : la barre s'est retirée, le panneau garde le haut de la fenêtre")
     }
 }
