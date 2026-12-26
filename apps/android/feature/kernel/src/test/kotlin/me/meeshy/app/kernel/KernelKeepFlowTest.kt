@@ -236,6 +236,21 @@ class KernelKeepFlowTest {
         assertThat(parts.coordinator.take()).isNull()
     }
 
+    /** #26578 : l'échec nomme le média comme la personne le connaît, ou ne le nomme pas. */
+    @Test
+    fun `a refusal never says a name an app made up`() = runBlocking {
+        suspend fun refusedName(name: String): String? {
+            val parts = KeepParts(HostGateway(), appScope)
+            assertThat(available(parts)).isTrue()
+            parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/gone.mp4", name = name)))
+            withTimeout(2_000) { while (parts.announcer.refusals.isEmpty()) delay(10) }
+            return parts.announcer.refusedNames.single()
+        }
+
+        assertThat(refusedName("compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.mp4")).isNull()
+        assertThat(refusedName("vacances.mp4")).isEqualTo("vacances.mp4")
+    }
+
     @Test
     fun `without the verb nothing is read`() = runBlocking {
         val fetcher = MapFetcher(emptyMap())

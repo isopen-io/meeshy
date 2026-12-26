@@ -6,6 +6,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelNameLaw
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -309,13 +310,29 @@ class KernelVaultTest {
         val picked = vault.library.state.value.entries.getValue(KernelCategory.IMAGE)
         val events = mutableListOf<KernelPickEvent>()
 
-        val job = vault.library.send(picked) { events += it }
+        val job = vault.library.send(picked, nameOf = { it.name }) { events += it }
         assertThat(events.filterIsInstance<KernelPickEvent.Started>().map { it.name }).containsExactly("b.jpg", "a.jpg").inOrder()
         job.join()
 
         val delivered = events.filterIsInstance<KernelPickEvent.Delivered>()
         assertThat(delivered.map { it.name }).containsExactly("a.jpg", "b.jpg")
         assertThat(delivered.first { it.name == "a.jpg" }.data).isEqualTo(byteArrayOf(1, 1))
+    }
+
+    /** #26578 : la copie part sous le nom que la personne voit dans le Kernel, de l'annonce à la remise. */
+    @Test
+    fun `envoyer fait partir chaque pièce sous le nom montré`() = runTest {
+        val vault = vault()
+        vault.create("1234")
+        vault.library.add(incoming(byteArrayOf(1), name = "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.jpg"))
+        vault.library.add(incoming(byteArrayOf(2), name = "plage.jpg"))
+        val picked = vault.library.state.value.entries.getValue(KernelCategory.IMAGE)
+        val events = mutableListOf<KernelPickEvent>()
+
+        vault.library.send(picked, nameOf = { KernelNameLaw.shown(it.name, it.mimeType) { "Photo du jour" } }) { events += it }.join()
+
+        assertThat(events.filterIsInstance<KernelPickEvent.Started>().map { it.name }).containsExactly("plage.jpg", "Photo du jour.jpg").inOrder()
+        assertThat(events.filterIsInstance<KernelPickEvent.Delivered>().map { it.name }).containsExactly("plage.jpg", "Photo du jour.jpg")
     }
 
     @Test

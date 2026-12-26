@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import me.meeshy.core.kernel.chosenName
 import me.meeshy.core.kernel.kept.KernelKeptMessage
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptPlace
@@ -238,7 +239,7 @@ private fun KeptFile(piece: KernelKeptPiece, onOpen: (KernelKeptPiece) -> Unit) 
     val isSound = KernelViewerKind.of(piece.mimeType) == KernelViewerKind.SOUND
     val kind = stringResource(keptPieceKind(piece.mimeType))
     MeeshyPersonRow(
-        title = if (isSound) kind else piece.name ?: kind,
+        title = if (isSound) kind else piece.chosenName ?: kind,
         subtitle = piece.durationMs?.let { DateUtils.formatElapsedTime(it / 1_000L) } ?: Formatter.formatShortFileSize(LocalContext.current, piece.size),
         showsDivider = false,
         onPress = { onOpen(piece) },
