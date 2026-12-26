@@ -312,8 +312,8 @@ export function useMessageMenu(params: {
 
   /** « AJOUTER AU KERNEL » (#26055) — le message entier, ou `null`. */
   const keepOf = useCallback(
-    (messageId: string) => kernelOffer.messages()?.messageKeepOf({ client, conversationId, scope, messageOf, failedOf, readerLanguages: shownLanguages }, announce, messageId) ?? null,
-    [client, conversationId, scope, messageOf, failedOf, shownLanguages, announce],
+    (messageId: string) => kernelOffer.messages()?.messageKeepOf({ client, transport, conversationId, scope, messageOf, failedOf, readerLanguages: shownLanguages }, announce, messageId) ?? null,
+    [client, transport, conversationId, scope, messageOf, failedOf, shownLanguages, announce],
   );
   /** Le texte SERVI d'UN message, `displayLanguage` inséré au rang 0 du
    * Prisme (D-14, un SEUL résolveur — jamais une seconde loi ici). */

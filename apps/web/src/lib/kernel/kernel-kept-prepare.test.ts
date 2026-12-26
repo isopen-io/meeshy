@@ -129,9 +129,31 @@ describe('un message se fige avec ses fichiers (#26055)', () => {
     expect(await prepare(source({ content: 'a'.repeat(KERNEL_LIMITS.maxManifestJsonBytes) }))).toBe('message-too-large');
   });
 
+  const poll = { question: 'On mange où ?', options: [{ id: 'o1', text: 'Ici', votes: 2 }], myOptionIds: ['o1'], closesAt: null, closedAt: null } as unknown as NonNullable<KernelKeptSource['poll']>;
+
+  test('un sondage dont l’écran n’a pas encore les réponses les lit avant de se figer (#26055)', async () => {
+    const incoming = ready(await prepare(source({ messageType: 'poll' }, { readPoll: async () => poll })));
+    expect(bodyOf(incoming).poll).toEqual({ question: 'On mange où ?', options: [{ text: 'Ici', votes: 2, mine: true }] });
+  });
+
+  test('ses réponses ne viennent pas : rien ne se garde, et réessayer les redemande', async () => {
+    let asked = 0;
+    const from = source({ messageType: 'poll' }, { readPoll: async () => ((asked += 1) === 1 ? 'offline' : poll) });
+    expect(await prepare(from)).toBe('offline');
+    expect(bodyOf(ready(await prepare(from))).poll?.question).toBe('On mange où ?');
+    expect(await prepare(source({ messageType: 'poll' }))).toBe('generic');
+  });
+
+  test('ce que l’écran montre déjà d’un sondage ne se redemande pas', async () => {
+    const readPoll = async (): Promise<never> => Promise.reject(new Error('redemandé'));
+    expect(bodyOf(ready(await prepare(source({ messageType: 'poll' }, { poll, readPoll })))).poll?.question).toBe('On mange où ?');
+    expect(bodyOf(ready(await prepare(source({}, { readPoll })))).poll).toBeUndefined();
+  });
+
   test('le portillon se lit avant tout téléchargement', async () => {
     const files = served({ a: [1] });
-    expect(await prepare(source({ attachments: [attachment('a')] }, { recheck: () => 'gone' }), files.read)).toBe('kept:gone');
+    const readPoll = async (): Promise<never> => Promise.reject(new Error('demandé'));
+    expect(await prepare(source({ messageType: 'poll', attachments: [attachment('a')] }, { recheck: () => 'gone', readPoll }), files.read)).toBe('kept:gone');
     expect(files.asked).toEqual([]);
   });
 });

@@ -37,6 +37,14 @@ async function readAll(media: readonly SavableMedia[], read: KeptFileReader, sig
   return files;
 }
 
+/** Un sondage sans ses réponses n'en est pas la copie : elles viennent, ou rien ne se garde. */
+async function withPoll(source: KernelKeptSource, signal: AbortSignal): Promise<KernelKeptSource | KernelProblem> {
+  const { message, poll, readPoll } = source;
+  if (poll !== undefined || message.messageType.toLowerCase() !== 'poll') return source;
+  const read = readPoll === undefined ? 'generic' : await readPoll(signal);
+  return typeof read === 'string' ? read : { ...source, poll: read };
+}
+
 type Pictures = { readonly files: readonly KeptFile[]; readonly portrait: Bytes | undefined };
 
 const placed = (draft: KeptBodyDraft, { files, portrait }: Pictures, withPreviews: boolean): KernelKeptMessageBody => {
@@ -80,7 +88,9 @@ export async function prepareKept(source: KernelKeptSource, read: KeptReaders, s
   const { keptAtMs, recheck } = source;
   const refusal = recheck();
   if (refusal !== null) return `kept:${refusal}`;
-  const { body: draft, media } = composeKept(source);
+  const whole = await withPoll(source, signal);
+  if (typeof whole === 'string') return whole;
+  const { body: draft, media } = composeKept(whole);
   const address = participantAvatarOf(source.message.sender);
   const portrait = address === undefined ? undefined : await read.portrait(address);
   const files = await readAll(media, read.file, signal);

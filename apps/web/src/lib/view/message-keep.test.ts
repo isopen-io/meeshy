@@ -5,6 +5,7 @@ import { conversationQueryKey } from '@/lib/api/conversations';
 import { message as fixture, minutesAgo } from '@/lib/api/fixtures-base';
 import { messagesQueryKey, patchThreadMessages } from '@/lib/api/messages';
 import { pollQueryKey } from '@/lib/api/polls';
+import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import type { Conversation, Message } from '@/lib/api/types';
 import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
 import { menuScope } from '@/test-support/menu-viewer';
@@ -18,11 +19,14 @@ const message = (id: string, change: Partial<Message> = {}): Message =>
 
 const conversation = (change: Partial<Conversation> = {}): Conversation => ({ id: 'c-a', type: 'group', title: 'Famille', isMember: true, encryptionMode: null, participants: [], ...change }) as unknown as Conversation;
 
-function thread(messages: readonly Message[], { scope = menuScope(), failed = [] }: { readonly scope?: ActionScope; readonly failed?: readonly string[] } = {}): KeepThread {
+const silent: ApiResult<unknown> = { ok: false, status: 0, error: 'muet' };
+
+function thread(messages: readonly Message[], { scope = menuScope(), failed = [], answer = async () => silent }: { readonly scope?: ActionScope; readonly failed?: readonly string[]; readonly answer?: (request: HttpRequest) => Promise<ApiResult<unknown>> } = {}): KeepThread {
   const client = new QueryClient();
   client.setQueryData(conversationQueryKey('c-a'), conversation());
   client.setQueryData(messagesQueryKey('c-a'), { pages: [{ messages, hasOlder: false, nextCursor: null }], pageParams: [undefined] });
-  return { client, conversationId: 'c-a', scope, messageOf: (id) => messages.find((one) => one.id === id), failedOf: (id) => failed.includes(id), readerLanguages: ['fr', 'es'] };
+  const transport = { request: <T,>(request: HttpRequest) => answer(request) as Promise<ApiResult<T>> };
+  return { client, transport, conversationId: 'c-a', scope, messageOf: (id) => messages.find((one) => one.id === id), failedOf: (id) => failed.includes(id), readerLanguages: ['fr', 'es'] };
 }
 
 describe('garder un message entier : l’entrée du menu (#26055)', () => {
@@ -57,7 +61,7 @@ describe('ce que le fil fige au geste (#26055)', () => {
     const from = thread([asked, answer]);
     const poll = { question: 'Où ?', options: [], myOptionIds: [] };
     from.client.setQueryData(pollQueryKey('c-a', 'm-2'), poll);
-    const { recheck, ...facts } = keptSourceOf(from, answer, NOW);
+    const { recheck, readPoll, ...facts } = keptSourceOf(from, answer, NOW);
     expect(facts).toEqual({
       message: answer,
       quoted: asked,
@@ -70,6 +74,18 @@ describe('ce que le fil fige au geste (#26055)', () => {
       keptAtMs: NOW,
     });
     expect(recheck()).toBeNull();
+  });
+
+  test('un sondage que l’écran n’a pas se lit comme sa carte le lit ; sans réponse, on le dit', async () => {
+    const asked: string[] = [];
+    const results = { pollId: 'p-1', messageId: 'm-1', conversationId: 'c-a', question: 'Où ?', multipleChoice: false, anonymous: false, closesAt: null, closedAt: null, totalVoters: 0, options: [{ id: 'o1', text: 'Ici', votes: 0 }], myOptionIds: [] };
+    const answers: readonly ApiResult<unknown>[] = [{ ok: true, data: results }, silent, { ok: false, status: 404, error: 'absent' }, { ok: true, data: null }];
+    const one = message('m-1', { messageType: 'poll' });
+    const { poll, readPoll } = keptSourceOf(thread([one], { answer: async ({ path }) => answers[asked.push(path) - 1] ?? silent }), one, NOW);
+    const read = () => readPoll?.(new AbortController().signal);
+    expect(poll).toBeUndefined();
+    expect([await read(), await read(), await read(), await read()]).toEqual([results, 'offline', 'generic', 'generic']);
+    expect(new Set(asked)).toEqual(new Set(['/api/v1/conversations/c-a/messages/m-1/poll']));
   });
 
   test('la langue choisie sur la bulle passe devant celles du fil', () => {

@@ -1,14 +1,16 @@
+import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import type { PollViewerResults } from '@meeshy/shared/types/poll';
 import type { QueryClient } from '@tanstack/react-query';
 
-import { conversationQueryKey, findCachedConversation } from '@/lib/api/conversations';
+import { conversationQueryKey, findCachedConversation, type ConversationsDeps } from '@/lib/api/conversations';
 import { findCachedThreadMessage } from '@/lib/api/messages';
-import { pollQueryKey } from '@/lib/api/polls';
+import { decodePollResults, pollQueryKey } from '@/lib/api/polls';
 import { prismFor } from '@/lib/api/prism';
 import type { Conversation, Message } from '@/lib/api/types';
 import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { keptFactsOf, keptRefusalOf, offersWholeMessage, type KernelKeptRefusal } from '@/lib/kernel/kernel-kept-gate';
 import type { KernelKeptSource } from '@/lib/kernel/kernel-kept-source';
+import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { translationChoiceStore } from '@/lib/translation/choices';
 import { isMessagePiecesCatalogLoaded } from '@/lib/i18n-message-pieces-catalog';
@@ -20,6 +22,7 @@ import { menuRegimeKnown, menuViewerOf, type ActionScope } from './message-actio
 /** Ce que le fil remet pour garder l'un de ses messages entier (#26055). */
 export type KeepThread = {
   readonly client: QueryClient;
+  readonly transport: ConversationsDeps['transport'];
   readonly conversationId: string;
   readonly scope: ActionScope;
   /** Le message tel que le fil le montre maintenant. */
@@ -53,6 +56,13 @@ export function messageKeepOf(thread: KeepThread, announce: (message: string) =>
   return () => kernelOffer.keep({ message: keptSourceOf(thread, message, Date.now()) }, announce);
 }
 
+/** Les réponses d'un sondage, par la route que lit sa carte. */
+async function readPollOf({ transport, conversationId }: KeepThread, messageId: string, signal: AbortSignal): Promise<PollViewerResults | KernelProblem> {
+  const answer = await transport.request<unknown>({ method: 'GET', path: conversationsEndpoints.byIdMessagesByMessageIdPoll(conversationId, messageId), signal });
+  if (!answer.ok) return answer.status === 0 ? 'offline' : 'generic';
+  return decodePollResults(answer.data) ?? 'generic';
+}
+
 /** Tout ce que l'écran sait du message, figé au geste ; le portillon, lui, relira le cache, même le fil quitté. */
 export function keptSourceOf(thread: KeepThread, message: Message, keptAtMs: number): KernelKeptSource {
   const { client, conversationId, scope } = thread;
@@ -62,6 +72,7 @@ export function keptSourceOf(thread: KeepThread, message: Message, keptAtMs: num
     message,
     quoted: message.replyToId === undefined ? undefined : thread.messageOf(message.replyToId),
     poll: client.getQueryData<PollViewerResults | null>(pollQueryKey(conversationId, message.id)) ?? undefined,
+    readPoll: (signal) => readPollOf(thread, message.id, signal),
     authorName: sender?.displayName ?? sender?.user?.username ?? '',
     conversationTitle: conversation === undefined ? '' : titleOf(conversation, scope.viewer.id),
     conversationType: conversation?.type,
