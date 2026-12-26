@@ -42,6 +42,13 @@ describe('Badges', () => {
     expect(html).toContain('aria-hidden="true"');
   });
 
+  test('« Généré par IA » se lit en toutes lettres, sous la teinte des étiquettes (#24282)', () => {
+    const html = renderToStaticMarkup(<Badges badges={[{ kind: 'agentGenerated' }]} />);
+    expect(html).toContain('data-badge="agent-generated"');
+    expect(html).toContain('Généré par IA');
+    expect(html).toContain('var(--color-ios-ink-3)');
+  });
+
   test('[] ⇒ null (aucun nœud)', () => {
     const html = renderToStaticMarkup(<Badges badges={[]} />);
     expect(html).toBe('');

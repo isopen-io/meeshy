@@ -498,6 +498,7 @@ function makePrisma(): any {
     },
     user: {
       findUnique: fn(),
+      findFirst: fn().mockResolvedValue({ id: 'agent-user-1' }),
       findMany: readUsers,
       findRaw: findRawFromFindMany(readUsers),
     },
@@ -1033,10 +1034,10 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 7. setDeliveryQueue / setAgentClient
+  // 7. setDeliveryQueue
   // -------------------------------------------------------------------------
 
-  describe('setDeliveryQueue / setAgentClient', () => {
+  describe('setDeliveryQueue', () => {
     it('setDeliveryQueue stores the queue on the manager', () => {
       const fakeQueue = { drain: jest.fn(), enqueue: jest.fn() };
       manager.setDeliveryQueue(fakeQueue as any);
@@ -1061,11 +1062,6 @@ describe('MeeshySocketIOManager', () => {
       expect(mockAttachmentReactionHandlerInstance.setDeliveryQueue).toHaveBeenCalledWith(fakeQueue);
     });
 
-    it('setAgentClient stores the client on the manager', () => {
-      const fakeClient = { sendEvent: jest.fn() };
-      manager.setAgentClient(fakeClient as any);
-      expect((manager as any).agentClient).toBe(fakeClient);
-    });
   });
 
   // -------------------------------------------------------------------------
@@ -5534,7 +5530,7 @@ describe('MeeshySocketIOManager', () => {
       await manager.handleAgentResponse({
         type: 'agent:response',
         conversationId: 'conv-123456789012',
-        asUserId: 'agent-1',
+        asUserId: 'agent-user-1',
         content: 'Hello @nobody',
         originalLanguage: 'fr',
         mentionedUsernames: ['nobody'],

@@ -555,6 +555,7 @@ final class DependencyContainer {
         ArrivalCelebrationController.shared.resetForLogout()
         TranslationRequestCenter.shared.resetForLogout()
         UnifiedMapDensityStoreHolder.forget()
+        AgentAssistantCache.purge()
     }
 
     // MARK: - App Group shared path (O6)

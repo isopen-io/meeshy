@@ -186,7 +186,6 @@ function makeHandler(verdict: Verdict) {
     privacyPreferencesService: {
       getPreferencesForUsers: jest.fn(async (users: Array<{ id: string }>) => new Map(users.map((u) => [u.id, { showReadReceipts: true }]))),
     } as any,
-    agentClient: null,
     deliveryQueue: null,
   };
   return { handler: new MessageHandler(deps), messagingService };

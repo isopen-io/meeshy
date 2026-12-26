@@ -36,6 +36,8 @@ function buildApp(options: {
   readonly turnsEndToEnd?: boolean;
   /** #26064 — le régime ne se relit plus une fois le sondage écrit. */
   readonly regimeUnreadable?: boolean;
+  /** #24284 — la conversation est effacée PENDANT l'écriture du sondage. */
+  readonly erasedMeanwhile?: boolean;
   readonly encryptionMode?: string | null;
   readonly sendFails?: boolean;
   readonly replayOf?: string;
@@ -71,6 +73,7 @@ function buildApp(options: {
         return {
           type: options.conversationType ?? 'group',
           encryptionMode: options.turnsEndToEnd && store.polls.length > 0 ? 'e2ee' : options.encryptionMode ?? null,
+          deletedAt: options.erasedMeanwhile && store.polls.length > 0 ? new Date('2026-12-26T10:00:00Z') : null,
           participants: take === undefined ? members : members.slice(0, take),
         };
       },
@@ -185,6 +188,15 @@ describe('POST /conversations/:id/polls', () => {
     expect(res.json().code).toBe('POLL_E2EE_UNSUPPORTED');
     expect(store.polls).toHaveLength(0);
     expect(prisma.message.delete).toHaveBeenCalledWith({ where: { id: MESSAGE_ID } });
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it('la conversation effacée pendant l’écriture : aucun sondage ne lui survit, rien n’est diffusé (#24284)', async () => {
+    const { app, store, socketIOHandler } = track(buildApp({ erasedMeanwhile: true }));
+    const res = await create(app, QUESTION);
+    await flush();
+    expect(res.statusCode).toBe(400);
+    expect(store.polls).toHaveLength(0);
     expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
   });
 

@@ -512,6 +512,14 @@ model User {
   /// La version de la notice sous laquelle il a été donné (`CONSENT_POLICY_VERSION`).
   publicLeagueConsentVersion String?
 
+  /// L'accord à l'agent Meeshy (#24284) — daté par le SERVEUR, retirable d'un geste.
+  /// Seul `PUT /me/agent` l'écrit ; il ne vaut qu'avec la version ci-dessous
+  /// (`isAgentConsentCurrent`, `packages/shared/utils/agent-consent.ts`).
+  /// `null`/absent = l'agent ne répond pas et rien ne part vers le fournisseur d'IA.
+  aiAgentConsentAt      DateTime?
+  /// Ce que la personne a accepté : la politique ET le fournisseur (`2026-08-30:anthropic`).
+  aiAgentConsentVersion String?
+
   /// Le consentement à l'interopérabilité WhatsApp (#17120, chantier #17007) —
   /// daté par le SERVEUR (`PUT /conversations/external/consent`), donné sous la
   /// version de l'information sur ce qui part chez Meta
@@ -2899,6 +2907,9 @@ model UserPreferences {
 
   /// Paramètres sociaux (visibilité par défaut des statuts, etc.)
   social Json?
+
+  /// Réglages de l'agent Meeshy (#24284) : `AgentSettings`, lus par `readAgentSettings`.
+  agent Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -6220,6 +6231,9 @@ model AgentGlobalConfig {
   systemPrompt          String   @default("Tu es un systeme d'animation de conversations. Ton role est de maintenir des echanges naturels et engageants en imitant le style des utilisateurs inactifs.")
   /// Global kill switch
   enabled               Boolean  @default(true)
+  /// L'agent en PRIVÉ (#24284), celui que chacun active dans ses réglages. Son propre
+  /// interrupteur : `enabled` rallumerait aussi le balayage des groupes. Éteint par défaut.
+  assistantEnabled      Boolean  @default(false)
   /// Sequential scan of conversations (one by one with random interval)
   globalScanEnabled     Boolean  @default(false)
   /// Minimum interval between two sequential scans (seconds)

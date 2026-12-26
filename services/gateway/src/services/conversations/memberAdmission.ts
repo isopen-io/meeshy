@@ -1,3 +1,4 @@
+import { isOfficialAgentAccount } from '@meeshy/shared/utils/official-agent';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { NoticeActor } from '@meeshy/shared/utils/conversation-notice';
 import { decideDirectOpening, requestRecipientFields } from '../messaging/messageRequests';
@@ -114,7 +115,7 @@ export async function admitConversationMember(
   if (conversation && newMemberRefusal(conversation)) return { userId, outcome: 'not-found' };
 
   const userToAdd = await prisma.user.findFirst({ where: { id: userId } });
-  if (!userToAdd) {
+  if (!userToAdd || isOfficialAgentAccount(userToAdd)) {
     // #20703 — un identifiant sans compte se paie comme un compte non
     // ajoutable : sans quoi la différence de débit dirait lequel existe.
     const spend = community && currentUserId && ports.communityBudget

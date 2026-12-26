@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { isBlockedBetween } from '../../utils/blocking';
-import { USABLE_ACCOUNT_WHERE } from '../../services/relations/usableAccount';
+import { ADDABLE_ACCOUNT_WHERE } from '../../services/relations/usableAccount';
 import { declaredAgeClass } from '@meeshy/shared/utils/age';
 
 /**
@@ -58,7 +58,7 @@ import { declaredAgeClass } from '@meeshy/shared/utils/age';
  */
 export async function isAddableUser(prisma: Pick<PrismaClient, 'user'>, actorId: string, targetId: string): Promise<boolean> {
   const target = await prisma.user.findFirst({
-    where: { id: targetId, ...USABLE_ACCOUNT_WHERE },
+    where: { id: targetId, ...ADDABLE_ACCOUNT_WHERE },
     select: { id: true, birthDate: true },
   });
   if (target === null) return false;

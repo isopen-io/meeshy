@@ -398,7 +398,7 @@ struct BubbleStandardLayout: View {
                     BubblePinnedIndicator()
                 }
 
-                if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
+                MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: isDark).equatable()
 
                 // Forwarded indicator — la vue ne choisit plus qui nommer :
                 // ForwardBadgePolicy tranche (groupe au moins public nommé,

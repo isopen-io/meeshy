@@ -20,7 +20,7 @@ export function createLlmProvider(config: LlmProviderConfig, wrapBase?: (base: L
     default:
       throw new Error(`Unknown LLM provider: ${(config as any).provider}`);
   }
-  return withRetry(wrapBase ? wrapBase(base) : base);
+  return { ...withRetry(wrapBase ? wrapBase(base) : base), endpoint: base.endpoint };
 }
 
 export { withFallback } from './llm-fallback';

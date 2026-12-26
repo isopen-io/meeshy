@@ -33,6 +33,7 @@ import { loadRecipientContexts, RECIPIENT_CONTEXT_BATCH } from '../notifications
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFanOutBudget';
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
+import { officialAgentUserIds } from '../official-agent/exclusions';
 import { listeningRegularRecipients } from './listeningRegularRecipients';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
@@ -439,7 +440,7 @@ export async function notifyMessageRecipients(params: {
           select: {
             userId: true,
             messageRequestAt: true,
-            user: { select: { isActive: true, deletedAt: true } },
+            user: { select: { isActive: true, deletedAt: true, username: true, role: true } },
             ...LINKED_READER_SELECT,
           },
         },
@@ -457,6 +458,7 @@ export async function notifyMessageRecipients(params: {
       ...deadFor.keys(),
       ...pendingRequestUserIds(conversation.participants),
       ...departedAccountUserIds(conversation.participants),
+      ...officialAgentUserIds(conversation.participants),
     ]);
     const validatedMentionUserIds = (params.validatedMentionUserIds ?? []).filter((id) => !silenced.has(id));
 
@@ -968,10 +970,12 @@ export async function notifyMessageRecipients(params: {
           where: { id: message.id },
           select: { deletedAt: true },
         });
-        // `deletedAt` non nul est la SEULE preuve d'un rappel. Une ligne absente
-        // ne prouve rien, et aucun chemin de la gateway ne supprime un message
-        // physiquement : retirer sur une non-preuve viderait des inboxes.
-        if (!live?.deletedAt) return;
+        // `deletedAt` non nul est la preuve d'un rappel. Une ligne ABSENTE ne prouve
+        // rien (un secondaire en retard en rend une), sauf si sa conversation est
+        // effacée : la purge supprime les messages physiquement (#24284).
+        const erasedWithConversation = live === null
+          && (await prisma.conversation.findUnique({ where: { id: conversationId }, select: { deletedAt: true } }))?.deletedAt != null;
+        if (!live?.deletedAt && !erasedWithConversation) return;
 
         await retractMessageNotifications(prisma, message.id, retractionAnnouncer);
       });

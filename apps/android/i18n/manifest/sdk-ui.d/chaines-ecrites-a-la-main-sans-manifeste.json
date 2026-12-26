@@ -9,10 +9,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "a11y_message_source_agent",
-          "status": "android-only"
-        },
-        {
           "androidName": "a11y_message_source_app",
           "status": "android-only"
         },

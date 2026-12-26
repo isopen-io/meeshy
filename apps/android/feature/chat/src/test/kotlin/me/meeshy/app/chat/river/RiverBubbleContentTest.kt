@@ -3,6 +3,7 @@ package me.meeshy.app.chat.river
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import java.util.Locale
+import me.meeshy.sdk.model.MessageSourceKind
 import me.meeshy.ui.component.StoryRingState
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleStoryReply
@@ -69,6 +70,15 @@ class RiverBubbleContentTest {
         val burned = open.copy(isViewOnce = true, isViewOnceOpenedByMe = true)
         assertThat(contentOf(burned).storyReply).isNull()
         assertThat(contentOf(burned).attachments).isNull()
+    }
+
+    @Test
+    fun `un message de l'agent se dit genere par IA, celui d'une personne jamais`() {
+        val agent = riverBubble("a", "meeshy", 0).copy(sourceKind = MessageSourceKind.Agent)
+
+        assertThat(contentOf(agent).isAgentGenerated).isTrue()
+        assertThat(contentOf(riverBubble("b", "alice", 0)).isAgentGenerated).isFalse()
+        assertThat(contentOf(agent)).isNotEqualTo(contentOf(agent.copy(sourceKind = MessageSourceKind.User)))
     }
 
     @Test

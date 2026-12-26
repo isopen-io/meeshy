@@ -229,7 +229,7 @@ struct SettingsView: View {
         case .switchAccount: SettingsSwitchAccountButton(isDisabled: isLoggingOut) { open(.switchAccount) }
         case .logout: SettingsLogoutButton(isDisabled: isLoggingOut) { open(.logout) }
         case .deleteAccount: SettingsDeleteAccountButton(isDisabled: isLoggingOut) { open(.deleteAccount) }
-        case .privacy, .security, .blockedUsers, .notifications, .voiceProfile, .mediaDownload,
+        case .privacy, .security, .blockedUsers, .notifications, .agent, .voiceProfile, .mediaDownload,
              .storage, .exportData, .helpCenter, .about, .terms, .privacyPolicy, .licenses:
             navigationRow(destination)
         }

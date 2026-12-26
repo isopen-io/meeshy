@@ -125,6 +125,7 @@ internal object NavBackChrome {
         arrow("Routes.SETTINGS", Routes.SETTINGS, settings("SettingsScreen.kt")),
         arrow("Routes.SETTINGS_FOCUS", Routes.SETTINGS_FOCUS, settings("SettingsScreen.kt")),
         sheet("Routes.NOTIFICATION_SETTINGS", Routes.NOTIFICATION_SETTINGS, IosPresentation.SHEET, settings("NotificationSettingsScreen.kt")),
+        sheet("Routes.AGENT_SETTINGS", Routes.AGENT_SETTINGS, IosPresentation.SHEET, settings("AgentSettingsScreen.kt")),
         sheet("Routes.CHANGE_PASSWORD", Routes.CHANGE_PASSWORD, IosPresentation.SHEET, settings("ChangePasswordScreen.kt")),
         sheet("Routes.TWO_FACTOR", "${Routes.TWO_FACTOR}?step={step}", IosPresentation.SHEET, settings("TwoFactorScreen.kt")),
         sheet("Routes.ACCOUNT_CONTACT", Routes.ACCOUNT_CONTACT, IosPresentation.SHEET, settings("SecurityScreen.kt")),

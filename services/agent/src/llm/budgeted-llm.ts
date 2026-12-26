@@ -1,6 +1,6 @@
 import { estimateCostUsd } from '../tracing/cost-estimator';
 import type { DailyBudgetManager } from '../scheduler/daily-budget';
-import type { LlmChatParams, LlmChatResponse, LlmProvider } from './types';
+import { LlmBilledError, type LlmChatParams, type LlmChatResponse, type LlmProvider } from './types';
 
 /**
  * #10287 — le budget quotidien en dollars (`AgentGlobalConfig.globalDailyBudgetUsd`)
@@ -16,7 +16,9 @@ import type { LlmChatParams, LlmChatResponse, LlmProvider } from './types';
  *   Compteur ou configuration illisible ⇒ refus (fermé) ;
  * - après l'appel servi : son coût estimé est ajouté — jetons au tarif du modèle
  *   (prudent pour un modèle inconnu), forfait par recherche web, et un minimum
- *   déduit du texte quand le fournisseur ne rend aucun comptage.
+ *   déduit du texte quand le fournisseur ne rend aucun comptage ;
+ * - un appel servi sans rien à montrer (refus, texte vide) est compté de même, et un
+ *   appel arrêté en route au plus cher qu'il a pu coûter.
  * Dépassement possible borné : les appels déjà partis quand le budget est franchi
  * (au plus `maxConcurrentCalls`, par processus) finissent et sont comptés.
  */
@@ -43,17 +45,29 @@ export function resolveMaxConcurrentCalls(globalConfig: { maxConcurrentCalls?: u
   return Number.isInteger(value) && value >= 1 ? value : 5;
 }
 
+const CHARS_PER_TOKEN = 4;
+/** Place que le raisonnement peut prendre en plus de la réponse demandée. */
+const HIDDEN_OUTPUT_TOKENS = 2048;
+const DEFAULT_OUTPUT_TOKENS = 1024;
+
+const promptTokens = (params: LlmChatParams): number =>
+  Math.ceil(((params.systemPrompt?.length ?? 0) + params.messages.reduce((n, m) => n + m.content.length, 0)) / CHARS_PER_TOKEN);
+
+const webSearchUsd = (params: LlmChatParams): number => (params.tools?.some((t) => t.type === 'web_search_preview') ? WEB_SEARCH_CALL_USD : 0);
+
+/** Un appel arrêté en route : le fournisseur facture ce qu'il a déjà produit, et ne le dit pas. */
+const abandonedCallCostUsd = (params: LlmChatParams, model: string): number =>
+  estimateCostUsd(model, promptTokens(params), (params.maxTokens ?? DEFAULT_OUTPUT_TOKENS) + HIDDEN_OUTPUT_TOKENS) + webSearchUsd(params);
+
 /** Le coût d'un appel servi, en dollars. */
 export function callCostUsd(params: LlmChatParams, response: LlmChatResponse): number {
   let { inputTokens, outputTokens } = response.usage ?? { inputTokens: 0, outputTokens: 0 };
   if (!(inputTokens > 0) && !(outputTokens > 0)) {
     // Aucun comptage rendu (proxy, fournisseur muet) : ~4 caractères par jeton, jamais 0 $.
-    const promptChars = (params.systemPrompt?.length ?? 0) + params.messages.reduce((n, m) => n + m.content.length, 0);
-    inputTokens = Math.ceil(promptChars / 4);
-    outputTokens = Math.ceil((response.content?.length ?? 0) / 4);
+    inputTokens = promptTokens(params);
+    outputTokens = Math.ceil((response.content?.length ?? 0) / CHARS_PER_TOKEN);
   }
-  const webSearch = params.tools?.some((t) => t.type === 'web_search_preview') ? WEB_SEARCH_CALL_USD : 0;
-  return estimateCostUsd(response.model, inputTokens, outputTokens) + webSearch;
+  return estimateCostUsd(response.model, inputTokens, outputTokens) + webSearchUsd(params);
 }
 
 type Limits = {
@@ -75,6 +89,7 @@ export class LlmBudgetGate {
     get name() {
       return inner.name;
     },
+    model: inner.model,
     chat: (params: LlmChatParams) => this.run(inner, params),
   });
 
@@ -94,6 +109,14 @@ export class LlmBudgetGate {
     this.waiting.shift()?.();
   }
 
+  private async recordFailedCall(inner: LlmProvider, params: LlmChatParams, error: unknown): Promise<void> {
+    if (error instanceof LlmBilledError && error.billed) {
+      await this.budget.recordLlmSpend(callCostUsd(params, { ...error.billed, content: '', latencyMs: 0 }));
+    } else if (params.signal?.aborted) {
+      await this.budget.recordLlmSpend(abandonedCallCostUsd(params, inner.model ?? 'unknown'));
+    }
+  }
+
   private async run(inner: LlmProvider, params: LlmChatParams): Promise<LlmChatResponse> {
     await this.acquire();
     try {
@@ -104,7 +127,11 @@ export class LlmBudgetGate {
         console.warn(`[LLM-Budget] Call refused: $${check.spentUsd.toFixed(4)} spent of $${budgetUsd.toFixed(2)} today`);
         throw new LlmBudgetExceededError(check.spentUsd, budgetUsd);
       }
-      const response = await inner.chat(params);
+      params.signal?.throwIfAborted();
+      const response = await inner.chat(params).catch(async (error: unknown) => {
+        await this.recordFailedCall(inner, params, error);
+        throw error;
+      });
       await this.budget.recordLlmSpend(callCostUsd(params, response));
       return response;
     } finally {

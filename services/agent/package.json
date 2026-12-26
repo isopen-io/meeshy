@@ -16,6 +16,7 @@
     "clean": "rm -rf dist node_modules coverage"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@langchain/core": "^1.3.4",
     "@langchain/langgraph": "^1.5.2",
     "@meeshy/shared": "workspace:*",

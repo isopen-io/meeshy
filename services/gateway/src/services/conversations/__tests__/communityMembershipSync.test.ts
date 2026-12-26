@@ -36,7 +36,7 @@ function prismaDouble(lignes: readonly Ligne[], options: { readonly vivants?: re
       // accepte une clause d'égalité nue qui, en base, n'apparie personne.
       findMany: jest.fn<any>(async (args: any) => {
         const lignesUser = (args.where.id.in as string[]).map((id) => (
-          vivants.has(id) ? { id, isActive: true } : { id, isActive: true, deactivatedAt: UN_PASSE }
+          vivants.has(id) ? { id, role: 'USER', isActive: true } : { id, role: 'USER', isActive: true, deactivatedAt: UN_PASSE }
         ));
         return findManyIn(lignesUser).findMany(args);
       }),

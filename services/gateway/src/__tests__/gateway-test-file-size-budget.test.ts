@@ -129,16 +129,16 @@ const MAX_LINES = 1000;
  * rougir la règle 3, et c'est le seul moment où quelqu'un relit ce tableau.
  */
 const DETTE_HERITEE: Readonly<Record<string, number>> = {
-  'socketio/__tests__/MeeshySocketIOManager.test.ts': 7814,
+  'socketio/__tests__/MeeshySocketIOManager.test.ts': 7810,
   '__tests__/unit/services/CallService.test.ts': 6145,
   '__tests__/unit/services/MessageReadStatusService.test.ts': 5125,
   'socketio/__tests__/CallEventsHandler.test.ts': 4650,
   '__tests__/unit/routes/messages-routes.test.ts': 4330,
-  '__tests__/unit/handlers/MessageHandler.core.test.ts': 4263,
+  '__tests__/unit/handlers/MessageHandler.core.test.ts': 3823,
   '__tests__/unit/routes/conversation-core.test.ts': 4020,
   '__tests__/unit/routes/conversation-messages-advanced.test.ts': 3556,
   '__tests__/unit/services/PushNotificationService.test.ts': 3280,
-  'socketio/handlers/__tests__/MessageHandler.test.ts': 3082,
+  'socketio/handlers/__tests__/MessageHandler.test.ts': 2881,
   '__tests__/unit/services/MessagingService.test.ts': 3000,
   '__tests__/unit/routes/participants.test.ts': 2938,
   '__tests__/unit/services/MessageTranslationService.audio.test.ts': 2731,

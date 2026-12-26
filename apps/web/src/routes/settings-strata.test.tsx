@@ -29,7 +29,7 @@ afterAll(async () => {
 });
 afterEach(() => unmountAll());
 
-const IDS: readonly SettingsBlockId[] = ['account', 'notifications', 'appearance', 'voice', 'media', 'interfaceFeatures', 'dataStorage', 'about', 'session', 'deleteAccount'];
+const IDS: readonly SettingsBlockId[] = ['account', 'notifications', 'agent', 'appearance', 'voice', 'media', 'interfaceFeatures', 'dataStorage', 'about', 'session', 'deleteAccount'];
 
 const blocks = Object.fromEntries(IDS.map((id) => [id, <p data-block={id}>{id}</p>])) as Record<SettingsBlockId, ReactNode>;
 
@@ -40,7 +40,7 @@ const fold = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('butto
 describe('les strates', () => {
   test('replié : la vie, le pli, puis le pied — aucune annexe montée', async () => {
     const host = await mount(<SettingsStrata language="fr" blocks={blocks} initiallyUnfolded={false} />);
-    expect(shown(host)).toEqual(['account', 'notifications', 'appearance', 'voice', 'media', 'session', 'deleteAccount']);
+    expect(shown(host)).toEqual(['account', 'notifications', 'agent', 'appearance', 'voice', 'media', 'session', 'deleteAccount']);
     expect(fold(host)?.getAttribute('aria-expanded')).toBe('false');
     const order = [...host.querySelectorAll('[data-block], button[data-settings-annex]')].map((node) => node.getAttribute('data-block') ?? 'fold');
     expect(order.indexOf('fold')).toBe(order.indexOf('media') + 1);
@@ -93,7 +93,7 @@ describe('les strates', () => {
 
   test('un bloc absent (aucune session) ne laisse aucune trace', async () => {
     const host = await mount(<SettingsStrata language="fr" blocks={{ ...blocks, session: null }} initiallyUnfolded={false} />);
-    expect(shown(host)).toEqual(['account', 'notifications', 'appearance', 'voice', 'media', 'deleteAccount']);
+    expect(shown(host)).toEqual(['account', 'notifications', 'agent', 'appearance', 'voice', 'media', 'deleteAccount']);
   });
 
   /* Repliées, les annexes ne sont pas montées : ce qu'elles chargent à la

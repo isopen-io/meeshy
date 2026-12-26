@@ -31,6 +31,7 @@ import { MessageAttachmentAltTranslationService } from '../services/attachments/
 import { startMediaReadyListener } from '../services/attachments/media-processing/ready-listener';
 import { getSharedOfflineEnqueuer } from '../services/delivery-queue-registry';
 import { getCacheStore } from '../services/CacheStore';
+import { buildOfficialAgentHost, setOfficialAgentHost } from '../services/official-agent/host';
 import { setSessionConnectionsReader } from '../services/SessionService';
 import { connectedSessionsOf } from './connectedSessions';
 
@@ -101,6 +102,8 @@ export class MeeshySocketIOHandler {
     });
     // Une séance « ensemble » s'arrête dans le geste qui ferme sa porte, dès le démarrage (#17022).
     shareTogetherCuts({ prisma: this.prisma, io: () => this.socketIOManager?.getIO() });
+    // L'agent privé répond par ce manager, et compte ses questions dans le même Redis (#24284).
+    setOfficialAgentHost(buildOfficialAgentHost({ prisma: this.prisma, redis: fastify.redis ?? null, manager: this.socketIOManager }));
     // L'état du jeu se propage aux appareils du compte après chaque écriture (#10900).
     setGameStateBroadcast(
       new GameStateBroadcast({

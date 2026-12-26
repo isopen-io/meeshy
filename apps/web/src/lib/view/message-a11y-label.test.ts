@@ -70,6 +70,18 @@ describe('composeMessageLabel — #11375, la modification d’un modérateur se 
   });
 });
 
+describe('composeMessageLabel — un message d’une intelligence artificielle le dit (#24282)', () => {
+  const spoken = (partial: Partial<Message>, language: InterfaceLanguage, delivery: Delivery | null = null) =>
+    composeMessageLabel({ message: message(partial), isMine: false, servedText: 'Bonjour', delivery, protection: 'standard', language });
+
+  test('dans la langue du lecteur, et pour ces messages-là seulement', async () => {
+    await Promise.all([loadInterfaceCatalog('fr'), loadInterfaceCatalog('en')]);
+    expect(spoken({ messageSource: 'agent' }, 'fr')).toContain('Généré par IA');
+    expect(spoken({ messageSource: 'agent' }, 'en')).toContain('AI-generated');
+    expect(spoken({ messageSource: 'user' }, 'fr')).not.toContain('Généré par IA');
+  });
+});
+
 describe('composeMessageLabel — l’ordre iOS', () => {
   test('reçu, citation, texte, médias, heure, modifié, épinglé, réactions', () => {
     const label = composeMessageLabel({ language: 'fr', protection: 'standard',

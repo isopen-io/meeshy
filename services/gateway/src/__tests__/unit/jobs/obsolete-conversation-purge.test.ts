@@ -21,7 +21,7 @@ const H48 = 48 * 60 * 60 * 1000;
 
 const MESSAGE_SCOPED = [
   'attachmentReaction', 'attachmentStatusEntry', 'reaction', 'mention', 'messageStatusEntry',
-  'userMessageDeletion', 'messageStar', 'sharedTranslation', 'messageEnvelope', 'notification',
+  'userMessageDeletion', 'messageStar', 'sharedTranslation', 'messageEnvelope', 'notification', 'poll',
 ] as const;
 const CONVERSATION_SCOPED = [
   'messageStatusEntry', 'attachmentStatusEntry', 'conversationReadCursor', 'messageEnvelope', 'sharedTranslation',
@@ -219,6 +219,24 @@ describe('#14643 — la cascade', () => {
     for (const call of prisma.message.findMany.mock.calls as any[]) {
       expect(call[0].where).toEqual({ conversationId: CONV });
     }
+  });
+});
+
+describe('#24284 — un message écrit PENDANT la purge', () => {
+  it('part avec les autres, avant que la marque ne se retire', async () => {
+    const { prisma, log } = prismaDouble([candidate()], [['m1'], [], ['late'], ['late'], [], []]);
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
+    expect(report.purged).toBe(1);
+    expect(prisma.message.deleteMany).toHaveBeenLastCalledWith({ where: { conversationId: CONV, id: { in: ['late'] } } });
+    expect(log.lastIndexOf('message.deleteMany')).toBeLessThan(log.indexOf('conversation.update'));
+  });
+
+  it('quand il en arrive sans fin, la marque reste et la passe suivante reprend', async () => {
+    const { prisma, log } = prismaDouble([candidate()]);
+    prisma.message.findMany = jest.fn<any>(async () => [{ id: 'encore' }]);
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
+    expect(report).toMatchObject({ purged: 0, truncated: true });
+    expect(log).not.toContain('conversation.update');
   });
 });
 

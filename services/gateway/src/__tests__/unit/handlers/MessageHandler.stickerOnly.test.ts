@@ -330,7 +330,6 @@ interface HandlerOptions {
   attachmentService?: any;
   readStatusService?: any;
   privacyPreferencesService?: any;
-  agentClient?: any;
   stats?: { messages_processed: number; errors: number };
   deliveryQueue?: any;
 }
@@ -356,7 +355,6 @@ function makeHandler(opts: HandlerOptions = {}) {
     attachmentService: opts.attachmentService ?? makeMockAttachmentService(),
     readStatusService: opts.readStatusService ?? makeMockReadStatusService(),
     privacyPreferencesService: opts.privacyPreferencesService ?? makeMockPrivacyPreferencesService(),
-    agentClient: opts.agentClient ?? null,
     deliveryQueue: opts.deliveryQueue ?? null,
   };
 

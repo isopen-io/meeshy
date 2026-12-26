@@ -82,7 +82,7 @@ describe('MessageTranslationService — un message écrit dans une conversation 
         data: { deletedAt: obsoletedAt },
       });
       expect(prisma.conversation.update).not.toHaveBeenCalled();
-      expect(prisma.conversation.updateMany).not.toHaveBeenCalled();
+      expect(prisma.conversation.updateMany.mock.calls.map(([write]) => Object.keys(write.data))).toEqual([['purgeAfter']]);
       expect(mockZmqClient.sendTranslationRequest).not.toHaveBeenCalled();
     },
   );

@@ -136,6 +136,7 @@ import { userRoutes } from './users';
 import meRoutes from './me';
 import { mePermissionsRoutes } from './me/permissions';
 import { meCategoriesRoutes } from './me/categories';
+import { meAgentRoutes } from './me/agent';
 import { meConsentsRoutes } from './me/consents';
 import { meTermsRoutes } from './me/terms';
 import { meEngagementRoutes } from './me/engagement';
@@ -351,6 +352,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // `routes/me/consents.ts`) — même patron de montage AUTONOME que
   // `me-permissions`/`me-categories` juste au-dessus (#4348).
   { name: 'me-consents', prefix: `${API_PREFIX}/me`, module: meConsentsRoutes },
+  { name: 'me-agent', prefix: `${API_PREFIX}/me`, module: meAgentRoutes },
   // Re-consentement CGU (#3635) — même patron de montage AUTONOME que
   // `me-consents` juste au-dessus.
   { name: 'me-terms', prefix: `${API_PREFIX}/me`, module: meTermsRoutes },

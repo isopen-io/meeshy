@@ -1,5 +1,6 @@
 import type { InfiniteData } from '@tanstack/react-query';
 
+import type { agentQueryOptions } from './agent-assistant';
 import type { authorPostsInfiniteOptions } from './author-posts';
 import type { bookmarkedPostsInfiniteOptions } from './bookmarked-posts';
 import type { callHistoryQueryOptions } from './calls';
@@ -67,6 +68,7 @@ export type PersistedShapes = {
   readonly 'conversations/:id/media': CachedBy<typeof mediaHubInfiniteOptions>;
   readonly 'starred': CachedBy<typeof starredListInfiniteOptions>;
   readonly 'me/profile': CachedBy<typeof myProfileQueryOptions>;
+  readonly 'me/agent': CachedBy<typeof agentQueryOptions>;
   readonly 'me/scenes/:kinds': CachedBy<typeof mediaLibraryQueryOptions>;
   readonly 'me/conversation-attachments/:family': CachedBy<typeof conversationAttachmentsQueryOptions>;
   readonly 'notifications/:category': CachedBy<typeof notificationsInfiniteOptions>;

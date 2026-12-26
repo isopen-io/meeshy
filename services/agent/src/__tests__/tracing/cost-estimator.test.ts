@@ -26,9 +26,10 @@ describe('estimateCostUsd', () => {
     expect(estimateCostUsd('claude-opus-5-5', 1000, 500)).toBeCloseTo(0.014, 5);
   });
 
-  it('prices claude-haiku-5-5 at the long-prompt rate 0.50 / 2.50, never underestimated', () => {
-    // (1000 * 0.50 + 500 * 2.50) / 1_000_000 = 0.00175
-    expect(estimateCostUsd('claude-haiku-5-5', 1000, 500)).toBeCloseTo(0.00175, 6);
+  it('prices claude-haiku-5-5 on the rate card its prompt length selects', () => {
+    // ≤ 100 000 jetons : 0,10 / 0,50 ; au-delà : 0,50 / 2,50.
+    expect(estimateCostUsd('claude-haiku-5-5', 1000, 500)).toBeCloseTo(0.00035, 7);
+    expect(estimateCostUsd('claude-haiku-5-5', 200_000, 1000)).toBeCloseTo(0.1025, 6);
   });
 
   it('uses fallback rate for unknown models', () => {

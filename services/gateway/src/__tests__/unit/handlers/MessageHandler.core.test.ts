@@ -7,7 +7,7 @@
  * - broadcastNewMessage
  * - Private helpers: _sendError, _sendResponse, _getUserContext, _parseTranslations,
  *   _buildMessagePayload, _serializeAttachmentsField, _updateUnreadCounts,
- *   _resolveMentionUserIds, _notifyAgent, _emitMessageNewByLanguage
+ *   _emitMessageNewByLanguage
  */
 
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
@@ -329,7 +329,6 @@ interface HandlerOptions {
   attachmentService?: any;
   readStatusService?: any;
   privacyPreferencesService?: any;
-  agentClient?: any;
   stats?: { messages_processed: number; errors: number };
   deliveryQueue?: any;
 }
@@ -355,7 +354,6 @@ function makeHandler(opts: HandlerOptions = {}) {
     attachmentService: opts.attachmentService ?? makeMockAttachmentService(),
     readStatusService: opts.readStatusService ?? makeMockReadStatusService(),
     privacyPreferencesService: opts.privacyPreferencesService ?? makeMockPrivacyPreferencesService(),
-    agentClient: opts.agentClient ?? null,
     deliveryQueue: opts.deliveryQueue ?? null,
   };
 
@@ -2055,209 +2053,6 @@ describe('MessageHandler._parseTranslations', () => {
 });
 
 // ============================================================
-// TESTS: _resolveMentionUserIds (private)
-// ============================================================
-
-describe('MessageHandler._resolveMentionUserIds (via handleMessageSend notifyAgent path)', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockNormalizeConversationId.mockResolvedValue('conv-normalized');
-    mockConversationStatsUpdateOnNewMessage.mockResolvedValue(null);
-    mockResolveMentionedUsers.mockResolvedValue([]);
-    mockPostReplyToFromMetadata.mockReturnValue(null);
-  });
-
-  it('returns [] when usernames list is empty', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentClient = { sendEvent: jest.fn(async () => {}) };
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      agentClient,
-      prisma,
-    });
-
-    await handler.handleMessageSend(socket, data as any, jest.fn());
-
-    // With no validatedMentions, _resolveMentionUserIds([]) returns early []
-    // agentClient.sendEvent is called with mentionedUserIds = []
-    const sendEventCalls: any = (agentClient.sendEvent as any).mock.calls;
-    expect(sendEventCalls.length).toBeGreaterThan(0);
-    expect(sendEventCalls[0][0]).toMatchObject({ mentionedUserIds: [] });
-  });
-
-  it('queries prisma.user.findMany when usernames are present', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentClient = { sendEvent: jest.fn(async () => {}) };
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-      user: { findFirst: jest.fn(async () => null) },
-    });
-
-    const messagingService = makeMockMessagingService({ validatedMentions: ['bob'] });
-    // Delegates mention resolution to the canonical resolveUsernamesToIds (SSOT);
-    // its case-insensitive query shape is locked in MentionService.test.ts.
-    mockResolveUsernamesToIds.mockResolvedValue(['user-bob']);
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      agentClient,
-      prisma,
-      messagingService,
-    });
-
-    await handler.handleMessageSend(socket, data as any, jest.fn());
-
-    expect(mockResolveUsernamesToIds).toHaveBeenCalledWith(expect.anything(), ['bob']);
-    const sendEventCalls: any = (agentClient.sendEvent as any).mock.calls;
-    expect(sendEventCalls.length).toBeGreaterThan(0);
-    expect(sendEventCalls[0][0]).toMatchObject({ mentionedUserIds: ['user-bob'] });
-  });
-
-  it('returns [] when prisma query throws', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentClient = { sendEvent: jest.fn(async () => {}) };
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-      user: { findFirst: jest.fn(async () => null) },
-    });
-
-    const messagingService = makeMockMessagingService({ validatedMentions: ['bob'] });
-    // Resolver throws → handler swallows and forwards an empty mention list.
-    mockResolveUsernamesToIds.mockRejectedValue(new Error('DB'));
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      agentClient,
-      prisma,
-      messagingService,
-    });
-
-    await handler.handleMessageSend(socket, data as any, jest.fn());
-
-    const sendEventCalls: any = (agentClient.sendEvent as any).mock.calls;
-    expect(sendEventCalls.length).toBeGreaterThan(0);
-    expect(sendEventCalls[0][0]).toMatchObject({ mentionedUserIds: [] });
-  });
-});
-
-// ============================================================
-// TESTS: _notifyAgent (private)
-// ============================================================
-
-describe('MessageHandler._notifyAgent', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockNormalizeConversationId.mockResolvedValue('conv-normalized');
-    mockConversationStatsUpdateOnNewMessage.mockResolvedValue(null);
-    mockResolveMentionedUsers.mockResolvedValue([]);
-    mockPostReplyToFromMetadata.mockReturnValue(null);
-  });
-
-  it('does NOT call agentClient when agentClient is null', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentClient = null;
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      agentClient,
-      prisma,
-    });
-
-    // Should not throw
-    await expect(handler.handleMessageSend(socket, data as any, jest.fn())).resolves.toBeUndefined();
-  });
-
-  it('calls agentClient.sendEvent when agentClient present and message has content', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentSendEvent = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      agentClient,
-      prisma,
-    });
-
-    await handler.handleMessageSend(socket, data as any, jest.fn());
-
-    const calls: any = (agentSendEvent as any).mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls[0][0]).toMatchObject({
-      type: 'agent:new-message',
-      conversationId: expect.any(String),
-      messageId: expect.any(String),
-    });
-  });
-
-  it('does NOT call agentClient when content is null', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentSendEvent = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const messagingService = makeMockMessagingService({ content: null, senderId: 'p1' });
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      agentClient,
-      prisma,
-      messagingService,
-    });
-
-    await handler.handleMessageSend(socket, data as any, jest.fn());
-    expect(agentSendEvent).not.toHaveBeenCalled();
-  });
-});
-
-// ============================================================
 // TESTS: _sendError without callback
 // ============================================================
 
@@ -2893,62 +2688,6 @@ describe('MessageHandler — branch coverage boosters', () => {
     expect(mhArgs[0][0].expiresAt).toBeInstanceOf(Date);
   });
 
-  // Cover lines 258-264: sender?.displayName ?? sender?.username (when displayName falsy, use username)
-  it('handleMessageSend: _notifyAgent sender with null displayName uses username as senderDisplayName', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const cb = jest.fn();
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentSendEvent: any = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-
-    // Message with sender.displayName = null, sender.user.username = 'alice_user'
-    const messagingService = makeMockMessagingService({
-      sender: { id: 'p1', userId: 'user-1', displayName: null, username: 'alice_user', avatar: null, user: { username: 'alice_user' } },
-    });
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({ connectedUsers: connectedUsers as any, socketToUser, agentClient, messagingService, prisma });
-    await handler.handleMessageSend(socket, data as any, cb);
-
-    const calls: any[] = agentSendEvent.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls[0][0].senderDisplayName).toBe('alice_user');
-    expect(calls[0][0].senderUsername).toBe('alice_user');
-  });
-
-  // Cover branches 20/21/22 (lines 258-264): sender present, displayName non-null
-  it('handleMessageSend: _notifyAgent sender with displayName → used as senderDisplayName', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const cb = jest.fn();
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentSendEvent: any = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-
-    const messagingService = makeMockMessagingService({
-      sender: { id: 'p1', userId: 'user-1', displayName: 'Alice Display', username: 'alice', avatar: null },
-    });
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({ connectedUsers: connectedUsers as any, socketToUser, agentClient, messagingService, prisma });
-    await handler.handleMessageSend(socket, data as any, cb);
-
-    const calls: any[] = agentSendEvent.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls[0][0].senderDisplayName).toBe('Alice Display');
-  });
-
   // Cover branch 10 (line 160): validation.error fallback to 'Message invalide'
   it('handleMessageSend: message length error with no error message → fallback to Message invalide', async () => {
     mockValidateMessageLength.mockReturnValue({ isValid: false, error: undefined });
@@ -3035,49 +2774,6 @@ describe('MessageHandler — branch coverage boosters', () => {
 
     expect(cb).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Service error' }));
     expect(mockPerformanceLogger.withTiming).not.toHaveBeenCalled();
-  });
-
-  // Cover branches 46-48 (lines 442-448): _notifyAgent sender info in sendWithAttachments
-  it('handleMessageSendWithAttachments: _notifyAgent called with sender info', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const data = {
-      conversationId: 'conv-abc',
-      content: 'hi',
-      clientMessageId: VALID_CID,
-      attachmentIds: ['61a41a4b5c5e4f4a5c5e4f4a'],
-    };
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-    const socket = makeSocket('socket-1');
-    const cb = jest.fn();
-
-    const agentSendEvent: any = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-
-    const attachmentService = makeMockAttachmentService([
-      { id: '61a41a4b5c5e4f4a5c5e4f4a', uploadedBy: 'user-1', mimeType: 'image/jpeg' },
-    ]);
-    const messagingService = makeMockMessagingService({
-      attachments: [{ id: 'att-1', mimeType: 'image/jpeg' }],
-      sender: { id: 'p1', userId: 'user-1', displayName: 'Alice', username: 'alice', avatar: null },
-    });
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      attachmentService,
-      messagingService,
-      prisma,
-      agentClient,
-    });
-    await handler.handleMessageSendWithAttachments(socket, data as any, cb);
-
-    const calls: any[] = agentSendEvent.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls[0][0].senderDisplayName).toBe('Alice');
   });
 
   // Cover branch 57 (line 475): handleMessageSendWithAttachments → success response data.id
@@ -3318,32 +3014,6 @@ describe('MessageHandler — branch coverage boosters', () => {
     }));
   });
 
-  // Cover branch 128/130 (lines 1052/1054): senderDisplayName/senderUsername when sender is null in _notifyAgent
-  it('handleMessageSend: _notifyAgent with no sender object → senderDisplayName undefined', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const socket = makeSocket('socket-1');
-    const cb = jest.fn();
-    const data = makeValidSendData();
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-
-    const agentSendEvent: any = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-
-    const messagingService = makeMockMessagingService({ sender: null, senderId: 'p1' });
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({ connectedUsers: connectedUsers as any, socketToUser, agentClient, messagingService, prisma });
-    await handler.handleMessageSend(socket, data as any, cb);
-
-    const calls: any[] = agentSendEvent.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls[0][0].senderDisplayName).toBeUndefined();
-    expect(calls[0][0].senderUsername).toBeUndefined();
-  });
-
   // Cover branch 59 (line 513): translations rejected (prisma throws during _getMessageTranslations DB fallback)
   it('broadcastNewMessage: _getMessageTranslations DB throws → uses [] fallback', async () => {
     const io = makeMockIo();
@@ -3495,49 +3165,6 @@ describe('MessageHandler — branch coverage boosters', () => {
 
     expect(mockIsBlockedBetween).not.toHaveBeenCalled();
     expect(cb).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
-  });
-
-  // Cover sendWithAttachments _notifyAgent when sender is null (branches 46/47/48)
-  it('handleMessageSendWithAttachments: _notifyAgent with null sender → senderDisplayName undefined', async () => {
-    const { connectedUsers, socketToUser } = makeAuthenticatedSetup();
-    const data = {
-      conversationId: 'conv-abc', content: 'hi', clientMessageId: VALID_CID,
-      attachmentIds: ['61a41a4b5c5e4f4a5c5e4f4a'],
-    };
-    mockValidateSocketEvent.mockReturnValue({ success: true, data });
-    const socket = makeSocket('socket-1');
-    const cb = jest.fn();
-
-    const agentSendEvent: any = jest.fn(async () => {});
-    const agentClient = { sendEvent: agentSendEvent };
-
-    const attachmentService = makeMockAttachmentService([
-      { id: '61a41a4b5c5e4f4a5c5e4f4a', uploadedBy: 'user-1', mimeType: 'image/jpeg' },
-    ]);
-    const messagingService = makeMockMessagingService({
-      sender: null,
-      senderId: 'p1',
-      content: 'hi',
-      attachments: [{ id: 'att-1', mimeType: 'image/jpeg' }],
-    });
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-
-    const { handler } = makeHandler({
-      connectedUsers: connectedUsers as any,
-      socketToUser,
-      attachmentService,
-      messagingService,
-      prisma,
-      agentClient,
-    });
-    await handler.handleMessageSendWithAttachments(socket, data as any, cb);
-
-    const calls: any[] = agentSendEvent.mock.calls;
-    expect(calls.length).toBeGreaterThan(0);
-    expect(calls[0][0].senderDisplayName).toBeUndefined();
   });
 
   // Cover branch in sendWithAttachments when originalMsg is null (forwardedFromId set but message not found)

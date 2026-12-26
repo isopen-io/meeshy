@@ -320,7 +320,7 @@ extension BubbleContent {
         // --- Other flags ---
         self.isBlurred = message.isBlurred
         self.isViewOnce = message.isViewOnce
-        (self.isPinned, self.isBring) = (message.pinnedAt != nil, message.bringMark != nil)
+        (self.isPinned, self.isBring, self.isAgentGenerated) = (message.pinnedAt != nil, message.bringMark != nil, AgentGeneratedLabel.applies(to: message))
         self.forwardAttribution = Self.resolvedForwardAttribution(of: message)
         self.editedAt = message.isEdited ? message.updatedAt : nil
         (self.editedByModerator, self.isExternal) = (message.editedByModerator, ContentOrigin.marksExternal(message: message.origin, attachments: message.attachments.map(\.origin)))

@@ -18,6 +18,7 @@ enum SettingsStratum: Int, CaseIterable, Comparable {
 enum SettingsDestination: String, CaseIterable, Hashable {
     case privacy, security, blockedUsers
     case notifications
+    case agent
     case theme, interfaceLanguage, autoTranslation, shop
     case voiceProfile
     case transcriptionMine, transcriptionAuto
@@ -35,6 +36,7 @@ enum SettingsDestination: String, CaseIterable, Hashable {
         case .security: return .sheet(.security)
         case .blockedUsers: return .sheet(.blockedUsers)
         case .notifications: return .sheet(.notifications)
+        case .agent: return .sheet(.agent)
         case .mediaDownload: return .sheet(.mediaDownload)
         case .storage: return .sheet(.storage)
         case .exportData: return .sheet(.dataExport)
@@ -58,7 +60,7 @@ enum SettingsDestination: String, CaseIterable, Hashable {
 /// Les feuilles que les Réglages présentent, portées par UN état : deux
 /// rangées ne peuvent pas ouvrir deux feuilles à la fois.
 enum SettingsSheet: Hashable, Identifiable {
-    case privacy, security, blockedUsers, notifications
+    case privacy, security, blockedUsers, notifications, agent
     case voiceProfileManage(opensWizardWhenEmpty: Bool), voiceProfileWizard
     case mediaDownload, storage, dataExport, support
     case about, terms, privacyPolicy, licenses
@@ -82,7 +84,7 @@ enum SettingsPresentation: Equatable {
 /// L'identité d'un bloc : son ancre de défilement, son titre, son icône et sa
 /// teinte. Les blocs du pied n'ont pas de titre : ce sont des boutons seuls.
 enum SettingsBlockID: String, Hashable {
-    case account, notifications, appearance, voice, transcription, media
+    case account, notifications, agent, appearance, voice, transcription, media
     case interfaceFeatures, dataStorage, help, about
     case session, deleteAccount
 
@@ -92,6 +94,7 @@ enum SettingsBlockID: String, Hashable {
         switch self {
         case .account: return String(localized: "settings.section.account", bundle: .main)
         case .notifications: return String(localized: "settings.section.notifications", bundle: .main)
+        case .agent: return AgentWording.title
         case .appearance: return String(localized: "settings.section.appearance", bundle: .main)
         case .voice: return String(localized: "settings.section.voice", bundle: .main)
         case .transcription: return String(localized: "settings.section.transcription", bundle: .main)
@@ -109,6 +112,7 @@ enum SettingsBlockID: String, Hashable {
         switch self {
         case .account: return "person.circle.fill"
         case .notifications: return "bell.fill"
+        case .agent: return AgentWording.iconName
         case .appearance: return "paintbrush.fill"
         case .voice: return "waveform.and.mic"
         case .transcription: return "text.quote"
@@ -131,7 +135,7 @@ enum SettingsBlockID: String, Hashable {
         case .interfaceFeatures: return MeeshyColors.indigo400Hex
         case .help: return MeeshyColors.successHex
         case .about: return MeeshyColors.infoHex
-        case .session: return MeeshyColors.brandPrimaryHex
+        case .session, .agent: return MeeshyColors.brandPrimaryHex
         }
     }
 
@@ -159,6 +163,7 @@ enum SettingsLayout {
     static let blocks: [SettingsBlock] = [
         SettingsBlock(id: .account, stratum: .life, destinations: [.privacy, .security, .blockedUsers]),
         SettingsBlock(id: .notifications, stratum: .life, destinations: [.notifications]),
+        SettingsBlock(id: .agent, stratum: .life, destinations: [.agent]),
         SettingsBlock(id: .appearance, stratum: .life, destinations: [.theme, .interfaceLanguage, .autoTranslation, .shop]),
         SettingsBlock(id: .voice, stratum: .life, destinations: [.voiceProfile]),
         SettingsBlock(id: .transcription, stratum: .life, destinations: [.transcriptionMine, .transcriptionAuto]),

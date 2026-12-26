@@ -235,8 +235,23 @@ export class RedisDeliveryQueue {
     return delivered;
   }
 
+  /**
+   * #24282 — l'interrupteur d'administration arrête AUSSI ce qui attend déjà. Une action mise
+   * en file avant la coupure partait jusqu'à six heures après elle. Lecture directe en base,
+   * jamais le cache : seul un « allumé » constaté à l'instant laisse partir.
+   */
+  private async agentIsOn(): Promise<boolean> {
+    const config = await this.persistence.getGlobalConfig();
+    return config?.enabled === true;
+  }
+
   private async deliver(item: RedisDeliveryItem): Promise<void> {
     try {
+      if (!(await this.agentIsOn())) {
+        console.log(`[RedisDeliveryQueue] Action abandonnée — l'agent est coupé (conv=${item.conversationId})`);
+        return;
+      }
+
       // La personne est-elle ENCORE absente ?
       //
       // Une action attend jusqu'à 360 minutes en file. La sélection l'a jugée

@@ -186,7 +186,8 @@ const SOCKETIO_SURFACES: Record<string, Classification> = {
   // faux chez celle qui a perdu ses lectures.
   // #21818 — 3 → 1 : les deux annonces d'échec passent par la même audience
   // (`protectedPieceEvents.ts` → `flooredAudience.ts`), sans lecture à elles.
-  'MeeshySocketIOManager.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #24282 — la dernière lecture (la réaction de l'agent) est partie dans `agent-reaction-bridge.ts`.
+  'agent-reaction-bridge.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // La lecture extraite des deux canaux frères : `conversationId` plus les sept
   // colonnes de protection du porteur, et RIEN de l'expéditeur.
   'flooredAudience.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -460,6 +461,9 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // jamais `sender`.
   'messaging/messageStars/MessageStarWriter.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/reproduceEditedMessageNotifications.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #24284 — l'échange avec l'agent charge `sender` pour dire qui parle ; « Oublier » ne lit que des identifiants.
+  'official-agent/assistantExchange.ts': { kind: 'applies', reads: 1, applications: 1 },
+  'official-agent/forgetExchange.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'notifications/NotificationService.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'notifications/reactionNotify.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'ReactionService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

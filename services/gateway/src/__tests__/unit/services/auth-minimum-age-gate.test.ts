@@ -30,8 +30,8 @@ jest.mock('../../../services/EmailService', () => ({
 }));
 
 import { AuthService } from '../../../services/AuthService';
-import { AgeBelowMinimumError, SessionLimitReachedError } from '../../../errors/custom-errors';
-import { assertAccountMeetsMinimumAge } from '../../../services/auth/minimum-age-gate';
+import { AgeBelowMinimumError, AuthenticationError, SessionLimitReachedError } from '../../../errors/custom-errors';
+import { assertAccountIsAPerson, assertAccountMeetsMinimumAge } from '../../../services/auth/minimum-age-gate';
 
 const NOW = new Date('2026-10-10T12:00:00.000Z');
 const yearsAgo = (years: number, days = 0): Date =>
@@ -148,5 +148,20 @@ describe('assertAccountMeetsMinimumAge — la porte partagée', () => {
   it('admet l’âge inconnu et 13 ans', async () => {
     await expect(assertAccountMeetsMinimumAge(reader(null), 'u1', NOW)).resolves.toBeUndefined();
     await expect(assertAccountMeetsMinimumAge(reader(yearsAgo(13)), 'u1', NOW)).resolves.toBeUndefined();
+  });
+});
+
+describe('assertAccountIsAPerson — l’agent Meeshy n’ouvre pas de session (#24283)', () => {
+  const reader = (row: { username: string; role: string } | null) => ({ user: { findUnique: jest.fn(async () => row) } });
+
+  it('refuse le compte officiel', async () => {
+    await expect(assertAccountIsAPerson(reader({ username: 'meeshy_ia', role: 'AGENT' }), 'u1')).rejects.toBeInstanceOf(AuthenticationError);
+  });
+
+  it.each([
+    ['une personne qui porte le rôle AGENT', { username: 'awa', role: 'AGENT' }],
+    ['un utilisateur', { username: 'awa', role: 'USER' }],
+  ])('laisse entrer %s', async (_who, row) => {
+    await expect(assertAccountIsAPerson(reader(row), 'u1')).resolves.toBeUndefined();
   });
 });

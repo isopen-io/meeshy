@@ -119,6 +119,20 @@ describe('agent — chaque geste qui écrit laisse sa ligne', () => {
   });
 });
 
+describe('PUT /global-config — l’agent privé a son propre interrupteur (#24284)', () => {
+  it('l’ouvre sans rallumer l’ancien, le journalise, et refuse une valeur qui n’est pas un booléen', async () => {
+    const { p, audit } = prisma();
+    const row = { id: 'g1', enabled: false, assistantEnabled: false };
+    p.agentGlobalConfig = modele({ findFirst: jest.fn(async () => row), update: jest.fn(async (a: { data: AnyRecord }) => ({ ...row, ...a.data })) });
+    const app = await build(p);
+    const put = (assistantEnabled: unknown) => app.inject({ method: 'PUT', url: '/global-config', payload: { assistantEnabled } });
+    expect((await put(true)).json().data).toMatchObject({ enabled: false, assistantEnabled: true });
+    expect(actions(audit).map((d) => d.action)).toEqual(['AGENT_GLOBAL_CONFIG_UPDATED']);
+    expect((await put('yes')).statusCode).toBe(400);
+    await app.close();
+  });
+});
+
 describe('agent — lectures et déclenchement honnêtes', () => {
   beforeEach(() => jest.clearAllMocks());
 

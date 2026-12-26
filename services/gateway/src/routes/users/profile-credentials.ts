@@ -31,6 +31,7 @@ import {
   sendCallerSessionRequired,
   sendDeviceTooRecent,
 } from '../../services/auth/device-seniority-gate';
+import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { disconnectSession } from '../../socketio/disconnectSession';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
@@ -343,7 +344,7 @@ export async function updateUsername(fastify: FastifyInstance) {
         }
       });
 
-      if (existingUser) {
+      if (existingUser || isReservedAgentUsername(body.newUsername)) {
         return sendBadRequest(reply, 'This username is already taken');
       }
 

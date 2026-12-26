@@ -1128,8 +1128,8 @@ describe('notifyMessageRecipients — le rappel qui court après l’éventail',
   });
 
   // Sens sûr : `deletedAt` non nul est la SEULE preuve d'un rappel. Une ligne
-  // absente ne prouve rien — et aucun chemin de la gateway ne supprime un
-  // message physiquement. Retirer sur une non-preuve viderait des inboxes.
+  // absente ne prouve rien tant que sa conversation vit : seule la purge d'une
+  // conversation supprime un message. Retirer sur une non-preuve viderait des inboxes.
   it('un message introuvable à la relecture ne fait retirer aucune ligne', async () => {
     const prisma = makePrisma({
       ...registeredSender,

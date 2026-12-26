@@ -253,7 +253,7 @@ nonisolated enum RiverConversationMapping {
                 // droit de nommer. Lire la seconde sans la première rendrait
                 // `.anonymous` sur tout message ordinaire — un badge
                 // « Transféré » sous chaque bulle de la rivière.
-                isBring: message.bringMark != nil, forwardAttribution: message.forwardedFromId == nil
+                isBring: message.bringMark != nil, isAgentGenerated: AgentGeneratedLabel.applies(to: message), forwardAttribution: message.forwardedFromId == nil
                     ? nil
                     : ForwardBadgePolicy.attribution(for: message.forwardedFrom),
                 // **#5059 — la story citée reste une SCÈNE.**

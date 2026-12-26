@@ -191,6 +191,7 @@ function makePersistence(recentCount = 0, presence?: { isOnline: boolean; dernie
   return {
     getRecentMessageCount: jest.fn().mockResolvedValue(recentCount),
     getAgentConfig: jest.fn().mockResolvedValue({ inactivityThresholdHours: 72 }),
+    getGlobalConfig: jest.fn().mockResolvedValue({ enabled: true }),
     getPresenceForDelivery: jest.fn().mockResolvedValue(
       presence ?? { isOnline: false, derniereConnexionMs: null },
     ),
@@ -813,6 +814,36 @@ describe('RedisDeliveryQueue — abandonne ce qui n\'a plus lieu d\'être livré
     await queue.enqueue('conv-1', makeMessage({ delaySeconds: 0 }));
     await queue.poll();
 
+    expect(publisher.publish).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RedisDeliveryQueue — l'interrupteur d'administration arrête aussi la file (#24282)", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const dueQueue = async (getGlobalConfig: jest.Mock) => {
+    const redis = createMockRedis();
+    const publisher = makePublisher();
+    const queue = new RedisDeliveryQueue(redis as any, publisher, { ...makePersistence(), getGlobalConfig });
+    await queue.enqueue('conv-1', makeMessage({ delaySeconds: 0 }));
+    jest.advanceTimersByTime(1_000);
+    await queue.poll();
+    return { publisher, queue };
+  };
+
+  it.each([
+    ["coupé", jest.fn().mockResolvedValue({ enabled: false })],
+    ['jamais réglé', jest.fn().mockResolvedValue(null)],
+    ['illisible', jest.fn().mockRejectedValue(new Error('mongo'))],
+  ])("ne publie rien quand l'agent est %s, et ne garde pas le message pour plus tard", async (_cas, getGlobalConfig) => {
+    const { publisher, queue } = await dueQueue(getGlobalConfig as jest.Mock);
+    expect(publisher.publish).not.toHaveBeenCalled();
+    expect(await queue.pendingCount).toBe(0);
+  });
+
+  it("publie quand l'agent est allumé", async () => {
+    const { publisher } = await dueQueue(jest.fn().mockResolvedValue({ enabled: true }));
     expect(publisher.publish).toHaveBeenCalledTimes(1);
   });
 });

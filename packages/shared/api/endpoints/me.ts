@@ -15,6 +15,15 @@
 /** GET · POST /api/v1/me/account/deletion */
 export const accountDeletion = '/api/v1/me/account/deletion';
 
+/** GET · PUT /api/v1/me/agent */
+export const agent = '/api/v1/me/agent';
+
+/** POST /api/v1/me/agent/forget */
+export const agentForget = '/api/v1/me/agent/forget';
+
+/** PATCH /api/v1/me/agent/settings */
+export const agentSettings = '/api/v1/me/agent/settings';
+
 /** PUT /api/v1/me/birth-date */
 export const birthDate = '/api/v1/me/birth-date';
 
