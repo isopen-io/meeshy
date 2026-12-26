@@ -22,6 +22,7 @@ import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import { phoneCallAllowedAmong, type PhoneCallDb } from './phoneCallAccess';
 import { clearPhoneCall, readPhoneCall, storePhoneCall, withPhoneCallLock, type PhoneCallCache, type StoredPhoneCall } from './phoneCallStore';
 
@@ -33,14 +34,6 @@ export type PhoneCallRelayDeps = {
   readonly context: BatteryContextReader;
   /** La session est-elle celle du téléphone suivi (le même que celui de la batterie) ? */
   readonly isTrackedDevice: (params: { readonly userId: string; readonly sessionId: string | null }) => Promise<boolean>;
-};
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'état est déjà rangé */
-  }
 };
 
 const iso = (deps: PhoneCallRelayDeps): string => new Date(deps.now()).toISOString();

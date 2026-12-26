@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from '@jest/globals';
 
-const CODE = readFileSync(join(__dirname, '../registeredState.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const CODE = ['../registeredState.ts', '../relayKit.ts']
+  .map((file) => readFileSync(join(__dirname, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''))
+  .join('\n');
 
 describe('le relais commun des états rangés, à la source', () => {
   it('n’importe aucun journal et n’écrit rien à la console', () => {
-    expect(CODE).toMatch(/registeredStateRelay/);
+    expect(CODE).toMatch(/registeredStateRelay[\s\S]*servedUnlessBusy/);
     expect(CODE).not.toMatch(/logger|console\.|\blog\w*\(/i);
   });
 

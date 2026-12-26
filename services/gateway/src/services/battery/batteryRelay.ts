@@ -42,6 +42,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
 import { sharedReads } from '../relations/sharedReads';
+import { safely } from '../deviceState/relayKit';
 import { batteryAccessAmong, batteryCandidatesOf, formerEmittersFor, isServed, sharedFormerEmitters, type BatteryDb, type BatteryReaderAccess, type FormerEmitters } from './batteryAccess';
 import {
   clearBatteryRecord,
@@ -139,14 +140,6 @@ const receivedAt = (measuredAt: string, now: number): string =>
   Math.abs(Date.parse(measuredAt) - now) > BATTERY_CLOCK_TOLERANCE_MS ? new Date(now).toISOString() : measuredAt;
 
 /** Un lecteur injoignable n'arrête pas l'éventail. */
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'épisode est déjà rangé */
-  }
-};
-
 /**
  * Ce que le RÉGLAGE du lecteur fait du canal que le contexte a décidé : `critical` ne laisse
  * interrompre que le critique, `pill` jamais ; un push retenu devient SyncPill (app ouverte).
