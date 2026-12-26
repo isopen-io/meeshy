@@ -25,6 +25,17 @@ Vrai MongoDB 8, Prisma 6.19.3, médianes de 30 passages :
 
 Jusqu'à 300 membres les requêtes sont les mêmes qu'avant : l'écart est celui de la mesure.
 
+Trois autres lectures, médianes de 3 passages :
+
+| lecture | avant | après |
+|---|---|---|
+| les salons d'une communauté, page de 20 (100 membres chacun) | 447 ms | 201 ms |
+| la même, page de 100 | 10 551 ms | 1 171 ms |
+| renommer un groupe de 5 000 membres | 2 520 ms | 530 ms |
+| « Vu par » d'un message, 5 000 personnes | 5 309 ms | 513 ms |
+
+La dernière demandait aussi ses participants par une seule liste d'identifiants : elle passe par `readByIds`, comme le détail des réactions.
+
 ### Écarté
 
 - **`QUERY_BATCH_SIZE`**, le découpage du moteur de Prisma : sans effet sur MongoDB (2 requêtes et 1 945 ms à 5 000, avec ou sans).
