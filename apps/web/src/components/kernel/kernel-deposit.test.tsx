@@ -89,6 +89,21 @@ describe('garder sans code (#25160)', () => {
     expect(d.watchers.size).toBe(0);
   });
 
+  test('une pièce gardée sans son message le dit à la fin, comme sur iPhone (#26551)', async () => {
+    const d = await door();
+    const piece: KernelKeepItem = { ...itemOf(async () => photo()), pieceOnly: true };
+    const saying = () => keepEndPill(d.seen.ends.at(-1)!, kernelTextOf('fr'), () => undefined).message;
+    await d.keep([piece]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(saying()).toBe('Gardé dans Images. Seulement la pièce, pas le message.');
+    await d.keep([{ ...piece, id: 'm2' }, itemOf(async () => photo('soir.jpg'), 'm3')]);
+    await until('le lot est fini', () => d.seen.ends.length === 2);
+    expect(saying()).toBe('2 médias gardés dans le Kernel. Seulement la pièce, pas le message.');
+    await d.keep([itemOf(async () => photo('soir.jpg'), 'm4')]);
+    await until('un média sans message', () => d.seen.ends.length === 3);
+    expect(saying()).toBe('Gardé dans Images');
+  });
+
   test('la passerelle ne l’annonce pas : le code, sans rien lire ni demander', async () => {
     const d = await door({ deposits: false });
     const from = d.bench.gateway.seen.length;

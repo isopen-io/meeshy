@@ -63,7 +63,10 @@ export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => v
   const action = { label: text.say('kernel.retry'), run: again };
   const lost = end.loss === undefined ? null : lossText(text, end.loss);
   if (lost !== null && end.rest.length === 0) return { id, kind: 'warning', message: lost };
-  if (end.reason === 'kept' && last !== undefined) return { id, kind: 'success', message: keptText(text, { total, last, already: end.already === true, isMessage: end.isMessage === true }) };
+  if (end.reason === 'kept' && last !== undefined) {
+    const said = keptText(text, { total, last, already: end.already === true, isMessage: end.isMessage === true });
+    return { id, kind: 'success', message: end.pieceOnly === true ? `${said}. ${text.say('kernel.kept.goes.pieceOnly')}` : said };
+  }
   if (lossOf(end.rest) === 'unconfirmed') return { id, kind: 'warning', message: text.say('kernel.kept.maybeKept'), action };
   const why = end.reason === 'locked' || end.reason === 'kept' ? text.say('kernel.keep.interrupted') : end.reason === 'needs-code' ? null : problemText(text, end.reason);
   const count = end.kept.length === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', end.kept.length, total);

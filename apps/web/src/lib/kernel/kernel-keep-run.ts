@@ -43,6 +43,8 @@ export type KernelKeepEnd = {
   readonly kept: readonly KernelFolder[];
   readonly already?: boolean;
   readonly isMessage?: boolean;
+  /** Gardé sans sa feuille, qui le disait avant le code : la fin est seule à dire que le message n'est pas gardé (#26551). */
+  readonly pieceOnly?: true;
   readonly rest: readonly KernelKeepItem[];
   /** Un message qui ne se gardera pas : rien ne le reprend d'ici. */
   readonly loss?: KernelKeepLoss;
