@@ -220,6 +220,10 @@ describe('ce que le message cite', () => {
     expect(reply(undefined, quoted)?.text).toBe('On se voit où ?');
   });
 
+  test('un message cité servi sans sa date se cite sans date', () => {
+    for (const createdAt of [undefined, null, '', 'hier']) expect(reply({ ...quoted, createdAt })).toEqual({ kind: 'message', author: 'Koffi', text: 'On se voit où ?' });
+  });
+
   for (const [label, replyTo, live] of [
     ['une nature non déclarée', { ...quoted, effectFlags: undefined }, undefined],
     ['un message flouté', { ...quoted, isBlurred: true }, undefined],

@@ -29,6 +29,11 @@ const PLACE_PIN = 'application/x-location';
 
 const filled = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined);
 const instant = (date: Date | string | number): string => new Date(date).toISOString();
+/** Un message cité n'a pas toujours sa date : la passerelle tait celle d'un avis de capture. */
+const instantIfKnown = (date: unknown): string | undefined => {
+  const at = date instanceof Date || typeof date === 'string' ? new Date(date) : null;
+  return at === null || Number.isNaN(at.getTime()) ? undefined : at.toISOString();
+};
 const translationsOf = (texts: Readonly<Record<string, string>>): readonly Translation[] =>
   Object.entries(texts)
     .filter(([, text]) => filled(text) !== undefined)
@@ -56,7 +61,7 @@ function quotedMessageOf({ message, quoted, keptAtMs }: KernelKeptSource, restor
   if (shown === undefined || !leaves) return { kind: 'message', withheld: true };
   const text = filled(shown.content);
   const author = filled(shown.sender?.displayName) ?? filled(shown.sender?.user?.username);
-  return { kind: 'message', ...optional('author', author), sentAt: instant(shown.createdAt), ...optional('text', text === undefined ? undefined : restored(text)) };
+  return { kind: 'message', ...optional('author', author), ...optional('sentAt', instantIfKnown(shown.createdAt)), ...optional('text', text === undefined ? undefined : restored(text)) };
 }
 
 function quoteOf(source: KernelKeptSource, restored: Restore): Quote | undefined {
