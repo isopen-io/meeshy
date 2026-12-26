@@ -470,9 +470,12 @@ final class KernelVaultModel: ObservableObject {
     private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?,
                         with opaque: KernelOpaqueClient) async throws -> (grant: KernelSessionGrant, exportKey: String) {
         let service = service
+        let startedAt = epoch
         let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.unlock")
         let check = Task { () async throws -> (grant: KernelSessionGrant, exportKey: String) in
             defer { lease.end() }
+            // Quitté avant que cette tâche ne commence : rien n'est encore parti, aucun essai ne se compte.
+            guard epoch == startedAt else { throw KernelServiceError.sessionRequired }
             let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
             guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
                 throw await service.unlockAbort(loginId: started.loginId, position: alertPosition.position(for: status))
@@ -664,9 +667,10 @@ final class KernelVaultModel: ObservableObject {
 
     func didTouchSession(until: Date) { sessionExpiresAt = until }
 
-    /// Referme des dossiers sans toucher au coffre : leur clé et leurs manifestes s'effacent.
+    /// Referme des dossiers sans toucher au coffre : leur clé, leurs manifestes et leurs vignettes s'effacent.
     func closeCategories(_ categories: Set<KernelCategory>) {
         for category in categories {
+            entries[category]?.forEach { thumbnails.remove($0.id) }
             categoryKeys[category] = nil
             entries[category] = nil
             unreadableDeposits[category] = nil
@@ -712,6 +716,7 @@ final class KernelVaultModel: ObservableObject {
         keptShelf = KernelKeptShelf()
         categoryKeys = categoryKeys.filter { categories.contains($0.key) }
         openedCategories.formIntersection(categories)
+        entries.filter { !categories.contains($0.key) }.values.joined().forEach { thumbnails.remove($0.id) }
         entries = entries.filter { categories.contains($0.key) }
         unreadableDeposits = unreadableDeposits.filter { categories.contains($0.key) }
         deposits.followFolderKeys()

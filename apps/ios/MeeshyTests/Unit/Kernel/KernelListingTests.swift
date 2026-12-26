@@ -41,6 +41,39 @@ final class KernelListingTests: XCTestCase {
         XCTAssertNil(model.lastError)
     }
 
+    /// Ce que fait l'accueil quand un compte change, sans écran ni délai : sa lecture s'annule, la suivante saute les dossiers déjà
+    /// en lecture.
+    func test_theReadingIsCancelled_andAskedAgain_noFolderStaysWaiting() async throws {
+        let (model, service) = try await Self.kernelWithItsVideosOpen()
+        let reading = await heldReading(of: model, from: service)
+
+        reading.cancel()
+        await model.decodeEverything()
+        XCTAssertTrue(model.entries.isEmpty, "les dossiers déjà en lecture se sautent")
+        await service.release(.items)
+        await reading.value
+
+        XCTAssertEqual(Set(model.entries.keys), Set(KernelCategory.allCases), "un dossier est resté en attente")
+        XCTAssertEqual(model.entries[.video]?.map(\.id), ["film"])
+        XCTAssertTrue(model.listing.isEmpty)
+        XCTAssertNil(model.lastError)
+    }
+
+    /// Un dossier qui se referme vide aussi ses vignettes de la mémoire.
+    func test_anOwnCodeFolderCloses_itsThumbnailsLeaveTheMemory() async throws {
+        let closings: [@MainActor (KernelVaultModel) -> Void] = [{ $0.closeCategories([.video]) }, { $0.narrowKeys(to: [.image]) }]
+        for close in closings {
+            let (model, _) = try await Self.kernelWithItsVideosOpen()
+            await model.decodeEverything()
+            XCTAssertNotNil(model.thumbnails.image(for: "film"))
+
+            close(model)
+
+            XCTAssertNil(model.entries[.video])
+            XCTAssertNil(model.thumbnails.image(for: "film"))
+        }
+    }
+
     /// Ce qu'un dossier refermé a oublié ne revient pas par une page demandée avant ; le reste du Kernel se lit quand même.
     func test_anOwnCodeFolderClosesWhileItIsRead_nothingOfItComesBack() async throws {
         let left = ContinuousClock.now

@@ -54,6 +54,10 @@ struct KernelUnlockView: View {
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
+        // L'accord vaut pour CE dernier essai : le compte revenu à zéro, le suivant se redemande.
+        .adaptiveOnChange(of: line.nextFailureDestroys) { _, destroys in
+            if !destroys { confirmedLastChance = false }
+        }
         .task(id: model.status?.alertPosition) { await model.alertPosition.prepare(for: model.status) }
     }
 
@@ -181,7 +185,7 @@ struct KernelUnlockView: View {
         // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
         guard isAbandoned?() != true else { return }
         submitting = true
-        // Accepté à l'instant, pour le compte d'essais que l'écran montre : un accord d'avant ne vaut pas pour un autre.
+        // Accepté à l'instant, pour le compte d'essais que l'écran montre.
         let accepted = confirmedLastChance && Self.lockLine(host: info, lastFailure: lastFailure).nextFailureDestroys
         Task {
             defer { submitting = false }

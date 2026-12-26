@@ -147,6 +147,21 @@ final class KernelLastTryTests: XCTestCase {
         }
     }
 
+    /// L'état est lu, le code va partir : quitté à cet instant, il ne part pas non plus.
+    func test_theKernelIsLeftJustBeforeTheCodeLeaves_nothingLeaves() async throws {
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3))
+        let tasks = LeavingAsTheCodeLeaves()
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: tasks)
+        tasks.model = model
+
+        let outcome = await model.unlock(code: Self.wrong)
+
+        guard case .error = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertTrue(tasks.hasLeft)
+        let sent = await service.finishes
+        XCTAssertTrue(sent.isEmpty)
+    }
+
     /// Un autre appareil referme ce Kernel pendant la relecture : la session du dossier ne reste ouverte nulle part.
     func test_lockedElsewhereWhileTheStateIsRead_nothingLeaves_andTheSessionIsRevoked() async throws {
         let bench = KernelDepositBench()
@@ -271,6 +286,28 @@ final class KernelLastTryTests: XCTestCase {
         }
     }
 
+    /// L'accord vaut pour ce dernier essai-là : le Kernel ouvert ailleurs, puis les essais de nouveau épuisés, il se redemande.
+    func test_theCountGoesBackToZero_thenToTheLastTry_theAgreementIsAskedAgain() async throws {
+        let (phone, model) = await locked()
+        phone.gateway.countFailures(9)
+        await model.refresh()
+        let line = try XCTUnwrap(KernelUnlockView.remaining(model.lockInfo))
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}).environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+        await waitUntil("l'avertissement") { screen.node(KernelFinalWarningView.identifier) != nil }
+        XCTAssertTrue(screen.activate(labeled: String(localized: "kernel.final.continue")))
+        await waitUntil("le pavé et ses essais restants") { screen.labels.contains { $0.contains(line) } }
+
+        phone.gateway.countFailures(0)
+        await model.refresh()
+        await waitUntil("le compte à zéro") { !screen.labels.contains { $0.contains(line) } }
+        phone.gateway.countFailures(9)
+        await model.refresh()
+
+        await waitUntil("l'avertissement, de nouveau") { screen.node(KernelFinalWarningView.identifier) != nil }
+        XCTAssertEqual(tries(on: phone), 0)
+    }
+
     // MARK: - Fabriques
 
     /// Un Kernel refermé, son pavé à l'écran, l'état lu AVANT que des codes faux ne se comptent ailleurs.
@@ -307,6 +344,24 @@ final class KernelLastTryTests: XCTestCase {
     private final class Felt {
         nonisolated deinit {}
         var intents: [HapticSignature.Intent] = []
+    }
+
+    /// Le Kernel se quitte entre la dernière garde et la première requête de l'essai.
+    @MainActor
+    private final class LeavingAsTheCodeLeaves: BackgroundTaskScheduling {
+        nonisolated deinit {}
+        weak var model: KernelVaultModel?
+        private(set) var hasLeft = false
+
+        func beginTask(name: String, expirationHandler: (@Sendable () -> Void)?) -> UIBackgroundTaskIdentifier {
+            guard name == "kernel.unlock" else { return UIBackgroundTaskIdentifier(rawValue: 1) }
+            Task {
+                model?.leave()
+                hasLeft = true
+            }
+            return UIBackgroundTaskIdentifier(rawValue: 1)
+        }
+        func endTask(_ identifier: UIBackgroundTaskIdentifier) {}
     }
 
     /// Un calcul du code qui ne finit que lorsqu'on le dit.
