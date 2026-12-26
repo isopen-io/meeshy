@@ -968,6 +968,7 @@ const es = {
   ...esComposerLine,
   'composer.viewOnce.active': 'Modo de vista única activo',
   'conversation.composer.fold': 'Contraer la barra de mensajes',
+  'conversation.composer.suggestedReplies': 'Respuestas sugeridas',
   'conversation.composer.unfold': 'Mostrar la barra de mensajes',
   'composer.protection.ephemeral.state': 'Modo efímero activo',
   'composer.protection.blur.state': 'Modo desenfoque activo',

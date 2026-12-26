@@ -972,6 +972,7 @@ const pt = {
   ...ptComposerLine,
   'composer.viewOnce.active': 'Modo de visualização única ativo',
   'conversation.composer.fold': 'Recolher a barra de mensagem',
+  'conversation.composer.suggestedReplies': 'Respostas sugeridas',
   'conversation.composer.unfold': 'Mostrar a barra de mensagem',
   'composer.protection.ephemeral.state': 'Modo efêmero ativo',
   'composer.protection.blur.state': 'Modo desfoque ativo',

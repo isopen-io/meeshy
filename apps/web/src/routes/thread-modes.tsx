@@ -37,6 +37,7 @@ import { isSystemMessage, takesMessageGestures } from '@/lib/view/message-badges
 import { reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
 import { useCapsuleHandoff } from '@/lib/view/use-capsule-handoff';
 import { prismFor, served } from '@/lib/api/prism';
+import { noteShownProtected } from '@/lib/suggested-replies/shown-protected';
 import type { SelectionState } from '@/lib/view/selection';
 import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
 import { usesFlatRow } from '@/lib/reading-mode/decision';
@@ -460,6 +461,7 @@ export function ThreadModes({
   /* La coque Android signale les captures ; le fil déclare ce qu'il montre (#9617). */
   useScreenCaptureReports(summary?.conversation.id ?? '', viewerId);
   const publishRevealPhase = useCallback((messageId: string, phase: RevealPhase) => {
+    noteShownProtected(messageId, phase);
     setRevealPhases((current) => {
       const held = current.get(messageId);
       if (phase.phase === 'hidden') {

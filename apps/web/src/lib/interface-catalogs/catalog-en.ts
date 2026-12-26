@@ -968,6 +968,7 @@ const en = {
   ...enComposerLine,
   'composer.viewOnce.active': 'View-once mode active',
   'conversation.composer.fold': 'Collapse the message bar',
+  'conversation.composer.suggestedReplies': 'Suggested replies',
   'conversation.composer.unfold': 'Show the message bar',
   'composer.protection.ephemeral.state': 'Ephemeral mode active',
   'composer.protection.blur.state': 'Blur mode active',
