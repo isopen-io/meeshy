@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 
 import { AdminSectionDirectory } from '@/components/admin/section-directory';
+import { servedInvitationFiche } from '@/lib/admin/invitation-fixtures';
 import { visibleAdminSections } from '@/lib/admin/sections';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
+import { adminInvitationKey, decodeAdminInvitation } from '@/lib/api/admin-invitations';
+import { appQueryClient } from '@/lib/api/query-client';
 import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt } from '@/test-support/admin-router';
@@ -43,7 +46,15 @@ describe('les routes des demandes de contact', () => {
 
   for (const url of [`/admin/invitations/${INVITATION}`, `/adm/invitations/${INVITATION}`]) {
     test(`${url} monte la fiche, pas l’écran d’attente`, async () => {
-      const host = await mountAdminAt(mounter, url, BIGBOSS, '[data-admin-invitation-loading], [data-admin-invitation-fiche], [data-admin-error], [data-admin-empty]');
+      /* La fiche est servie depuis le cache, comme `admin-language.test.tsx` :
+         sans cela, le témoin attend un état transitoire (le squelette) avant
+         que le transport réel réponde — 403 sans jeton, donc « denied », un
+         état terminal que le sélecteur d'attente ne nommait pas. L'ordre du
+         chargement du chunk décidait alors du verdict, pas le branchement. */
+      const fiche = decodeAdminInvitation(servedInvitationFiche({ id: INVITATION }));
+      if (fiche === null) throw new Error('la fixture de fiche est illisible');
+      appQueryClient.setQueryData(adminInvitationKey(INVITATION), fiche);
+      const host = await mountAdminAt(mounter, url, BIGBOSS, '[data-admin-invitation-fiche]');
 
       expect(host.querySelector('[data-admin-stub]')).toBeNull();
       expect(host.textContent).not.toContain('Cette section arrive');
