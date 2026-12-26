@@ -8,13 +8,13 @@ import type { ConversationOffer, ConversationOfferReader } from '@/lib/translati
  * se charge au premier geste de traduction : le fil que personne ne traduit n'en paie que ce crochet.
  */
 export function useConversationTranslationOffer(reader: ConversationOfferReader): { readonly offer: ConversationOffer | undefined; readonly noteTranslated: (messageId: string) => void } {
-  const { conversationId, viewerId } = reader;
+  const { conversationId, viewerId, conversationDisplay, accountDisplay } = reader;
   const latest = useRef(reader);
   latest.current = reader;
   const [offer, setOffer] = useState<ConversationOffer>();
   useEffect(() => offer?.leave, [offer]);
   useEffect(() => () => setOffer(undefined), [conversationId, viewerId]);
-  useEffect(() => offer?.settingsChanged(reader));
+  useEffect(() => offer?.settingsChanged({ conversationDisplay, accountDisplay }), [offer, conversationDisplay, accountDisplay]);
   const noteTranslated = useCallback((messageId: string): void => {
     if (latest.current.hasAccount)
       void import('@/lib/translation/conversation-offer-live').then(

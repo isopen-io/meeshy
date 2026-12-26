@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { QueryClientProvider, skipToken, useQuery } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
@@ -74,7 +74,7 @@ const MESSAGES = [said('a-1', 'u-ana', 9), said('moi-1', VIEWER, 8), said('b-1',
 const find = (id: string): Message => MESSAGES.find((candidate) => candidate.id === id) as Message;
 
 type Bench = { readonly viewerId?: string; readonly hasAccount?: boolean; readonly device?: DeviceTranslationCapability; readonly folded?: boolean; readonly editing?: boolean };
-type Shown = { translate: (ids: readonly string[], language?: string) => Promise<void> };
+type Shown = { translate: (ids: readonly string[], language?: string) => Promise<void>; showComposer: (isShown: boolean) => void };
 
 async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAccount = true, device = 'unavailable', folded = false, editing = false }: Bench = {}) {
   const shown = {} as Shown;
@@ -86,6 +86,8 @@ async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAc
   function Thread() {
     const { data } = useQuery<Conversation>({ queryKey: conversationQueryKey('c-o'), queryFn: skipToken });
     const languages = useThreadDisplayLanguages(data);
+    const [hasComposer, showComposer] = useState(true);
+    shown.showComposer = showComposer;
     const { host, conversationOffer } = useThreadTranslation({ conversationId: 'c-o', conversation: data, messages: MESSAGES, viewerId, hasAccount, probe });
     shown.translate = (ids, language = 'fr') =>
       act(async () => {
@@ -95,11 +97,13 @@ async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAc
     return (
       <>
         <p data-behind>{languages.includes('fr') ? 'français' : 'original'}</p>
-        <ThreadComposerFold spec={{ conversationId: 'c-o', memory }}>
-          <MessageEditDock edit={edit}>
-            <Composer onSend={onSend} translationOffer={conversationOffer} />
-          </MessageEditDock>
-        </ThreadComposerFold>
+        {hasComposer ? (
+          <ThreadComposerFold spec={{ conversationId: 'c-o', memory }}>
+            <MessageEditDock edit={edit}>
+              <Composer onSend={onSend} translationOffer={conversationOffer} />
+            </MessageEditDock>
+          </ThreadComposerFold>
+        ) : null}
       </>
     );
   }
@@ -117,7 +121,7 @@ async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAc
       field().value = text;
       field().dispatchEvent(new window.Event('input', { bubbles: true }));
     });
-  return { host, band, press, type, field, sent, viewerId, translate: (id: string, language?: string) => shown.translate([id], language), translateAtOnce: (...ids: readonly string[]) => shown.translate(ids), behind: () => host.querySelector('[data-behind]')?.textContent };
+  return { host, band, press, type, field, sent, viewerId, translate: (id: string, language?: string) => shown.translate([id], language), translateAtOnce: (...ids: readonly string[]) => shown.translate(ids), showComposer: (isShown: boolean) => act(async () => shown.showComposer(isShown)), behind: () => host.querySelector('[data-behind]')?.textContent };
 }
 const afterTwoSuites = async (bench: Bench = {}) => {
   const thread = await openThread(bench);
@@ -188,6 +192,28 @@ describe('avant que l’offre soit chargée', () => {
     const { viewerId, band } = await afterTwoSuites({ editing: true });
     expect(band()).toBeNull();
     expect(localStorage.getItem(conversationOfferStorageKey(`u_${viewerId}`))).toBeNull();
+  });
+});
+
+describe('un geste fait pendant que la barre n’est plus là', () => {
+  test('l’offre paraît dès que la barre revient, sans attendre un geste de plus', async () => {
+    const thread = await openThread();
+    await thread.translate('a-1');
+    await thread.showComposer(false);
+    await thread.translate('b-1');
+    expect(localStorage.getItem(conversationOfferStorageKey(`u_${thread.viewerId}`))).toBeNull();
+    await thread.showComposer(true);
+    expect(thread.band()?.textContent).toContain('Toujours traduire cette conversation');
+  });
+
+  test('la conversation réglée entre-temps : la barre revient sans offre', async () => {
+    const thread = await openThread();
+    await thread.translate('a-1');
+    await thread.showComposer(false);
+    await thread.translate('b-1');
+    await act(async () => void appQueryClient.setQueryData(conversationQueryKey('c-o'), conversation({ userPreferences: [{ translationDisplay: 'translated' }] })));
+    await thread.showComposer(true);
+    expect(thread.band()).toBeNull();
   });
 });
 

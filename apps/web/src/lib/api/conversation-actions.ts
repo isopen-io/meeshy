@@ -213,7 +213,7 @@ export async function performPreferenceAction(params: {
   deps.store.getState().clearOverride(conversationId, settled);
   if (outcome === 'success') {
     await replayParked(deps);
-    return 'applied';
   }
-  return settled.length === 0 ? 'superseded' : 'refused';
+  if (settled.length === 0) return 'superseded';
+  return outcome === 'success' ? 'applied' : 'refused';
 }

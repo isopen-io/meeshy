@@ -37,8 +37,8 @@ export type ConversationOfferVisit = {
  */
 export type ConversationOffer = Pick<ConversationOfferVisit, 'settingsChanged' | 'tell' | 'leave'> & {
   readonly state: StoreApi<ConversationTranslationOfferState>;
-  /** Le composeur vient de paraître, de se cacher ou de partir : l'offre a-t-elle où se montrer ? */
-  readonly placeIs: (isOnScreen: () => boolean) => void;
+  /** Le composeur vient de paraître (l'offre a-t-elle où se montrer ?) ou de partir (`null`). */
+  readonly placeIs: (isOnScreen: (() => boolean) | null) => void;
   readonly Band: ComponentType<{ readonly offer: ConversationOffer; readonly language: InterfaceLanguage; readonly returnFocusTo: () => HTMLElement | null }>;
   readonly Place: ComponentType<{
     readonly offer: ConversationOffer;
