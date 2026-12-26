@@ -48,6 +48,8 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { registerCallLivenessEvents } from './call-liveness-events';
+import type { CallEventDeps, CallSocketContext } from './call-event-deps';
 import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
@@ -66,7 +68,6 @@ import {
   resolveActiveCallParticipantId,
   resolvePreJoinDeclineParticipantId,
   resolveEverCallParticipantId,
-  resolveQualityReporter,
 } from './call-participants';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
 import { relayTranscriptionSegment } from './call-transcription-segment';
@@ -96,10 +97,6 @@ import {
   socketLeaveCallSchema,
   socketSignalSchema,
   socketEndCallSchema,
-  socketHeartbeatSchema,
-  socketQualityReportSchema,
-  socketReconnectingSchema,
-  socketReconnectedSchema,
   socketForceLeaveSchema,
   socketTranscriptionSegmentSchema,
   socketTranscriptionActiveSchema,
@@ -119,10 +116,6 @@ import type {
   CallMediaToggleClientEvent,
   CallMediaType,
   CallError,
-  CallHeartbeatEvent,
-  CallQualityReportEvent,
-  CallReconnectingEvent,
-  CallReconnectedEvent,
   CallMissedEvent,
   CallInitiateAck,
   CallJoinAck,
@@ -191,9 +184,6 @@ export class CallEventsHandler {
    * restart from zero (reports stopped flowing — not consecutive anymore).
    */
   private qualityDegradedStreaks = new Map<string, { streak: number; lastAt: number }>();
-  private static readonly QUALITY_ALERT_SUSTAINED_REPORTS = 2;
-  private static readonly QUALITY_STREAK_STALE_MS = 60_000;
-  private static readonly QUALITY_STREAK_MAP_MAX = 5_000;
 
   /**
    * §4.6 — last-offer buffer per call. The signaling relay is otherwise
@@ -272,6 +262,7 @@ export class CallEventsHandler {
    *     runs the normal leave/end path. Pre-answer calls keep the immediate end.
    */
   private isShuttingDown = false;
+  private readonly eventDeps: CallEventDeps;
   private disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly peerReconnection = new PeerReconnectionAnnouncer();
   // Pre-answer disconnects: long enough to absorb a socket churn / transport
@@ -332,6 +323,7 @@ export class CallEventsHandler {
     this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService, onArmed: ({ callId, inviteeUserId }) => this.callService.groupDeclines.forget(callId, inviteeUserId) });
     this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
     this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), regime: (callId) => readCallRegime(prisma, callId), now: () => new Date() });
+    this.eventDeps = this.eventDependencies();
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
     // call ended via a path that skipped clearBufferedOffer (error branches,
     // GC teardown). Complements the inline sweep in bufferOffer which only
@@ -1563,6 +1555,20 @@ export class CallEventsHandler {
     };
   }
 
+  /** Ce que les modules d'événements empruntent à l'instance, construit une fois (`call-event-deps.ts`). */
+  private eventDependencies(): CallEventDeps {
+    return {
+      callService: this.callService,
+      rateLimiter: this.rateLimiter,
+      callHolders: this.callHolders,
+      peerReconnection: this.peerReconnection,
+      qualityDegradedStreaks: this.qualityDegradedStreaks,
+      participantResolverDependencies: () => this.participantResolverDependencies(),
+      resolveActiveCallParticipantId: (userId, callId) => this.resolveActiveCallParticipantId(userId, callId),
+      refreshLateCallSummary: this.refreshLateCallSummary,
+    };
+  }
+
   private transcriptionRelayDependencies(): CallTranscriptionRelayDeps {
     return { prisma: this.prisma, zmqClient: () => this.zmqClient };
   }
@@ -1709,6 +1715,8 @@ export class CallEventsHandler {
       }
       return false;
     };
+
+    const context: CallSocketContext = { io, getUserId, getUserInfo, rememberAuth, recoverUserId, denyAnonymous };
 
     // CALL-FIX 2026-06-06 — track app foreground/background so call:initiate can
     // choose socket delivery (in-app UI) vs VoIP push (CallKit) per callee. A
@@ -3406,215 +3414,7 @@ export class CallEventsHandler {
       }
     });
 
-    /**
-     * call:heartbeat - Fire-and-forget heartbeat to prevent zombie calls
-     */
-    socket.on(CALL_EVENTS.HEARTBEAT, async (data: CallHeartbeatEvent) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.CALL_HEARTBEAT,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        const validation = validateSocketEvent(socketHeartbeatSchema, data);
-        if (!validation.success) return;
-
-        // Authorization — only an ACTIVE PARTICIPANT OF THIS CALL may record a
-        // heartbeat against it (not merely a member of its conversation).
-        // `resolveParticipantIdFromCall` only checked conversation membership,
-        // letting any other conversation member plant a phantom in-memory
-        // heartbeat entry for a call they never joined (or already left) —
-        // polluting `CallService.hasHeartbeatData`/`getStaleHeartbeats`, which
-        // `CallCleanupService` relies on to reap zombie calls.
-        const participantId = await this.resolveActiveCallParticipantId(userId, data.callId);
-        if (participantId) {
-          this.callService.recordHeartbeat(data.callId, participantId);
-          await this.callHolders.beat({ callId: data.callId, userId, socketId: socket.id });
-        }
-      } catch (error) {
-        logger.error('Error recording heartbeat', { error });
-      }
-    });
-
-    /**
-     * call:quality-report - Fire-and-forget quality stats
-     */
-    socket.on(CALL_EVENTS.QUALITY_REPORT, async (data: CallQualityReportEvent) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.CALL_QUALITY_REPORT,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        const validation = validateSocketEvent(socketQualityReportSchema, data);
-        if (!validation.success) return;
-
-        // Authorization — an ACTIVE participant of THIS call, or one who left it
-        // within `QUALITY_REPORT_GRACE_MS` (#20459: last report after call:end),
-        // never a mere member of its conversation. A departed reporter never alerts.
-        const reporter = await resolveQualityReporter(this.participantResolverDependencies(), userId, data.callId);
-        if (!reporter) return;
-        const { participantId, userId: reporterUserId, departed } = reporter;
-
-        // Check quality thresholds and emit alerts if needed
-        const { stats } = data;
-
-        const summaryMayBeStale = await this.callService.persistCallStats(data.callId, {
-          bytesSent: stats.bytesSent, bytesReceived: stats.bytesReceived, level: stats.level
-        });
-        if (departed && summaryMayBeStale) await this.refreshLateCallSummary(data.callId);
-
-        const isDegraded = stats.rtt > 300 || stats.packetLoss > 5;
-        const streakKey = `${data.callId}:${participantId}`;
-        if (departed || !isDegraded) {
-          this.qualityDegradedStreaks.delete(streakKey);
-        } else {
-          const nowMs = Date.now();
-          const prev = this.qualityDegradedStreaks.get(streakKey);
-          const consecutive = prev && nowMs - prev.lastAt <= CallEventsHandler.QUALITY_STREAK_STALE_MS
-            ? prev.streak
-            : 0;
-          const streak = consecutive + 1;
-          this.qualityDegradedStreaks.set(streakKey, { streak, lastAt: nowMs });
-
-          // Leak guard: calls that end on a degraded report leave their entry
-          // behind — sweep stale entries when the map grows unusually large.
-          if (this.qualityDegradedStreaks.size > CallEventsHandler.QUALITY_STREAK_MAP_MAX) {
-            for (const [key, entry] of this.qualityDegradedStreaks) {
-              if (nowMs - entry.lastAt > CallEventsHandler.QUALITY_STREAK_STALE_MS) {
-                this.qualityDegradedStreaks.delete(key);
-              }
-            }
-          }
-
-          if (streak >= CallEventsHandler.QUALITY_ALERT_SUSTAINED_REPORTS) {
-            const metric = stats.rtt > 300 ? 'rtt' : 'packetLoss';
-            const value = metric === 'rtt' ? stats.rtt : stats.packetLoss;
-            const threshold = metric === 'rtt' ? 300 : 5;
-
-            // `socket.to` (NOT `io.to`): the reporter must never receive the
-            // "your contact has a bad connection" alert about ITS OWN link —
-            // its local pill already covers that, and the double banner read
-            // as contradictory. Re-emitted on every sustained report so the
-            // remote's 15 s auto-clear keeps being refreshed while the link
-            // stays bad.
-            socket.to(ROOMS.call(data.callId)).emit(CALL_EVENTS.QUALITY_ALERT, {
-              callId: data.callId,
-              participantId,
-              // Vague 132 — `participantId` alone (CallParticipant.participantId,
-              // a Participant.id) never matches a registered peer's roster
-              // entry, whose `.userId` is a real User.id. See
-              // `resolveActiveCallParticipant`'s doc comment.
-              userId: reporterUserId,
-              metric,
-              value,
-              threshold
-            });
-          }
-        }
-      } catch (error) {
-        logger.error('Error processing quality report', { error });
-      }
-    });
-
-    /**
-     * call:reconnecting - Client notifies server of ICE restart attempt
-     */
-    socket.on(CALL_EVENTS.RECONNECTING, async (data: CallReconnectingEvent) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-        rememberAuth(userId);
-
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket, userId, SOCKET_RATE_LIMITS.CALL_RECONNECTING, this.rateLimiter, CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        const validation = validateSocketEvent(socketReconnectingSchema, data);
-        if (!validation.success) return;
-
-        // Audit P1-21 — Authorization: only an active participant of THIS
-        // call can flip its status (not merely a member of its conversation).
-        // Otherwise any authenticated user could toggle reconnecting/active
-        // on arbitrary callIds.
-        const membership = await this.resolveActiveCallParticipantId(userId, data.callId);
-        if (!membership) return;
-
-        const settled = await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => { logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }); return null; });
-
-        // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
-        // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
-        if (settled?.status === CallStatus.reconnecting) this.peerReconnection.clientReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt, settled);
-
-        logger.info('Call reconnecting', { callId: data.callId, participantId: data.participantId, attempt: data.attempt });
-      } catch (error) {
-        logger.error('Error handling reconnecting', { error });
-      }
-    });
-
-    /**
-     * call:reconnected - Client notifies server of successful reconnection
-     */
-    socket.on(CALL_EVENTS.RECONNECTED, async (data: CallReconnectedEvent) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-        rememberAuth(userId);
-
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket, userId, SOCKET_RATE_LIMITS.CALL_RECONNECTED, this.rateLimiter, CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        const validation = validateSocketEvent(socketReconnectedSchema, data);
-        if (!validation.success) return;
-
-        // Audit P1-21 — Authorization: see RECONNECTING handler above.
-        const membership = await this.resolveActiveCallParticipantId(userId, data.callId);
-        if (!membership) return;
-
-        // FSM guard (2026-07-10) — symmetric with the RECONNECTING handler's
-        // `!call.answeredAt` guard above: `reconnected` only makes sense once
-        // a reconnect was actually recorded as in flight (or the call is
-        // already active — a harmless idempotent re-send). Without this, a
-        // stray/out-of-order/replayed call:reconnected on a still-ringing,
-        // never-answered call would fabricate an `answeredAt` via
-        // updateCallStatus(active), corrupting duration accounting and
-        // bypassing ring-timeout semantics. `resolveActiveCallParticipantId`
-        // only proves the caller is an active participant of THIS call — it
-        // says nothing about whether a reconnect was ever actually underway.
-        const callSession = await this.callService.getCallSession(data.callId).catch(() => null);
-        if (callSession?.status !== CallStatus.reconnecting && callSession?.status !== CallStatus.active) {
-          logger.warn('⚠️ Ignoring reconnected transition — no reconnect was in flight', {
-            callId: data.callId, currentStatus: callSession?.status
-          });
-          return;
-        }
-
-        const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
-
-        if (reopened?.status === CallStatus.active) this.peerReconnection.clientReconnected(socket, { callId: data.callId, participantId: membership, userId }, reopened);
-
-        logger.info('Call reconnected', { callId: data.callId, participantId: data.participantId });
-      } catch (error) {
-        logger.error('Error handling reconnected', { error });
-      }
-    });
+    registerCallLivenessEvents(this.eventDeps, socket, context);
 
     /**
      * call:transcription-active — signal de présence : un participant a
