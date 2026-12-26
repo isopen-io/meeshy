@@ -371,6 +371,42 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         }
     }
 
+    // MARK: Reconnaître
+
+    /// `entry` est-elle ce que `draft` garderait, à la date de garde près ? Qui ajoute sans code ne s'authentifie pas : sous le bon
+    /// identifiant, une ligne peut porter un autre nom d'auteur ou d'autres octets. Son manifeste et tout son contenu se relisent donc. Un
+    /// écart, un doute, un échec ou plus de `KernelObject.comparedUpTo` : non.
+    @concurrent public func isCopy(_ entry: KernelKeptEntry, of draft: KernelKeptDraft) async -> Bool {
+        guard let body = draft.body, let object = draft.object, body.content.size <= KernelObject.comparedUpTo else { return false }
+        do {
+            let row = try await service.keptItem(id: entry.id, session: session)
+            try await stayInside()
+            guard row.id == entry.id, row.clientItemId == entry.clientItemId, let json = manifest(of: row),
+                  KernelKept.open(json, partCount: row.partCount).object?.object == object.object,
+                  KernelKept.isSame(json, as: body.manifestJSON) else { return false }
+            return try await holds(body.content, row)
+        } catch {
+            return false
+        }
+    }
+
+    /// Le contenu de `row`, part après part, est-il `content` à l'octet près ?
+    @concurrent private func holds(_ content: KernelKeptContent, _ row: KernelKeptRow) async throws -> Bool {
+        let dek = try KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey)
+        let partBytes = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        let count = KernelCrypto.partCount(plainSize: content.size)
+        guard row.partCount == count else { return false }
+        for part in 0..<count {
+            try await stayInside()
+            let sealed = try await service.downloadPart(itemId: row.id, index: part, session: session)
+            let start = part * partBytes
+            guard try KernelCrypto.openPart(sealed, part: part, partCount: count, dek: dek)
+                == content.read(offset: start, length: min(partBytes, content.size - start)) else { return false }
+        }
+        try await stayInside()
+        return true
+    }
+
     // MARK: Supprimer
 
     /// Le seul geste qui efface un message gardé. Un élément déjà absent de la passerelle est supprimé.

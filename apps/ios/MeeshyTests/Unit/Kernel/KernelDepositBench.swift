@@ -247,9 +247,13 @@ final class KernelDepositBench {
     }
 
     /// Un message gardé sans code, scellé pour `key`.
-    func keepMessage(_ id: String, for key: KernelDepositKey) async throws {
-        let draft = try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message(id)).draft
+    func keepMessage(_ id: String, _ message: KernelKeptMessage? = nil, files: [Data] = [], for key: KernelDepositKey) async throws {
+        let draft = try KernelKeptVaultTests.parcel(message ?? KernelKeptVaultTests.message(id), files: files).draft
         let body = try XCTUnwrap(draft.body)
+        let content = try body.content.read(offset: 0, length: body.content.size)
+        for (index, part) in try KernelCrypto.sealParts(content, dek: body.itemKey).enumerated() {
+            try await messages.uploadPart(itemId: id, index: index, bytes: part, session: "s")
+        }
         await messages.hold(KernelKeptRow(
             id: id, clientItemId: draft.clientItemId, partCount: KernelCrypto.partCount(plainSize: body.content.size),
             encryptedManifest: try KernelCrypto.sealManifestJSON(body.manifestJSON, dek: body.itemKey), wrappedDek: nil, createdAt: Date(),
