@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -282,7 +283,8 @@ internal val KernelCodeKind.title: Int
 
 @Composable
 private fun PinKindSwitch(shown: KernelCodeKind, recommended: Boolean, enabled: Boolean, onSwitch: () -> Unit) {
-    TextButton(enabled = enabled, onClick = onSwitch) {
+    // `primary` reste sous 4,5 pour 1 sur les plans du thème ; `mention` est la teinte des liens, lisible en clair et en sombre.
+    TextButton(enabled = enabled, onClick = onSwitch, colors = ButtonDefaults.textButtonColors(contentColor = MeeshyTheme.tokens.mention)) {
         Text(
             text = stringResource(
                 when {
