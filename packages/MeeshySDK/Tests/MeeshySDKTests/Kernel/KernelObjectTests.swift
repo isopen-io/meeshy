@@ -154,9 +154,12 @@ struct KernelObjectTests {
         guard case .message(let message, _) = KernelKept.read(Data(sticker.utf8), partCount: 1) else { Issue.record("illisible"); return }
         #expect(message.sticker?.ref == PackStickerRef(pack: "mee", rev: 1, key: "coucou", alt: "👋").map(StickerReference.pack))
 
-        for half in [#","plus":"\ud83d""#, #","plus":["\udc4b"]"#] {
+        func scan(_ text: String) -> Bool { KernelManifestScan.readsAlike(Data(text.utf8), isMedia: false) }
+        for half in [#","plus":"\ud83d""#, #","plus":["\udc4b"]"#, #","plus":"\udc4b\ud83d""#, #","plus":"\ud83dx\udc4b""#, #","plus":"\ud83d\n""#, #","\ud83d":1"#] {
             #expect(KernelObjectReading(of: Data((json.dropLast() + half + "}").utf8), folder: KernelKept.folder, partCount: 1) == nil)
+            #expect(!scan(json.dropLast() + half + "}"), "\(half) : refusé avant tout décodeur")
         }
+        for whole in [#"{"a":"\ud83d\udc4b"}"#, #"{"a":"\uD83D\uDC4B\ud83d\udc4b\n"}"#, #"{"a":"\\ud83d"}"#, #"{"a":"\u00e9\\"}"#] { #expect(scan(whole), "\(whole)") }
         for comma in [json.replacingOccurrences(of: #""pieces":[]"#, with: #""pieces":[],"plus":[1 , ]"#), String(json.dropLast()) + ",}"] {
             #expect(KernelObjectReading(of: Data(comma.utf8), folder: KernelKept.folder, partCount: 1) == nil)
         }

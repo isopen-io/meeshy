@@ -308,7 +308,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     /// Hors du fil de l'appelant : la loi relit chaque manifeste entier.
     @concurrent private func entries(of rows: [KernelKeptRow], _ preferredLanguages: [String]) async -> [KernelKeptEntry] {
         rows.map { row in
-            let (reading, object) = reading(row)
+            let (reading, object) = manifest(of: row).map { KernelKept.open($0, partCount: row.partCount) } ?? (.unreadable, nil)
             return KernelKeptEntry(id: row.id, createdAt: row.createdAt, summary: Self.summary(of: reading, preferredLanguages),
                                    clientItemId: row.clientItemId, isDeposit: row.isDeposit, object: object)
         }
@@ -328,17 +328,15 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         }
     }
 
-    /// Une clé, un manifeste ou un corps refusés : illisible.
-    private func reading(_ row: KernelKeptRow) -> (reading: KernelKeptReading, object: KernelObjectReading?) {
-        guard let dek = try? KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey),
-              let json = try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: dek) else { return (.unreadable, nil) }
-        return KernelKept.open(json, partCount: row.partCount)
+    /// `nil` : une clé ou un manifeste refusés, l'élément est illisible.
+    private func manifest(of row: KernelKeptRow) -> Data? {
+        (try? KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey)).flatMap { try? KernelCrypto.openManifestJSON(row.encryptedManifest, dek: $0) }
     }
 
     /// Relit l'élément entier. Une ligne servie pour un AUTRE élément est illisible.
     public func open(_ entry: KernelKeptEntry) async throws -> KernelKeptOpening {
         let row = try await service.keptItem(id: entry.id, session: session)
-        let reading = reading(row).reading
+        let reading = manifest(of: row).map { KernelKept.read($0, partCount: row.partCount) } ?? .unreadable
         try await stayInside()
         guard row.id == entry.id, row.clientItemId == entry.clientItemId else { return .unreadable }
         switch reading {
