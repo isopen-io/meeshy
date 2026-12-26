@@ -71,6 +71,7 @@ import me.meeshy.core.kernel.screen.KernelThumbnailLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelLibraryState
+import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.kit.MeeshyButton
@@ -428,10 +429,14 @@ internal fun KernelEmptyFolder() {
     )
 }
 
-/** Les ajouts sans code qui ne s'ouvrent pas (#25158) : dits, sans contenu, et retirés d'un seul geste pour tout le dossier. */
+/**
+ * Les ajouts sans code qui ne s'ouvrent pas (#25158) : dits, sans contenu, et retirés d'un seul geste pour tout le dossier.
+ * [failed] : le dernier retrait n'a pas abouti, et cela se lit au même endroit.
+ */
 @Composable
-internal fun KernelUnreadableDeposits(count: Int, enabled: Boolean, onRemove: (() -> Unit)?) {
+internal fun KernelUnreadableDeposits(count: Int, enabled: Boolean, failed: Boolean, onRemove: (() -> Unit)?) {
     val label = stringResource(R.string.kernel_item_unreadableDeposit)
+    val counted = if (count > 1) "$label · ${NumberFormat.getIntegerInstance().format(count)}" else label
     val remove: @Composable () -> Unit = {
         MeeshyButton(
             title = stringResource(R.string.kernel_deposit_unreadable_remove),
@@ -441,7 +446,7 @@ internal fun KernelUnreadableDeposits(count: Int, enabled: Boolean, onRemove: ((
         )
     }
     MeeshyNote(
-        text = if (count > 1) "$label · ${NumberFormat.getIntegerInstance().format(count)}" else label,
+        text = if (failed) "$counted\n${stringResource(problemRes(KernelProblem.GENERIC))}" else counted,
         kind = MeeshyNoteKind.Warn,
         modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
         action = if (onRemove == null) null else remove,

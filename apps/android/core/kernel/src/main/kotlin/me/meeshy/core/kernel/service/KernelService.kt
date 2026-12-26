@@ -291,7 +291,9 @@ public class KernelService(
             code == "KERNEL_VAULT_EXISTS" -> KernelServiceError.AlreadyExists
             code == "KERNEL_VAULT_DESTROYED" || status == 410 -> KernelServiceError.Destroyed
             code == "KERNEL_LOCKED" || status == 423 -> KernelServiceError.Locked(lockedUntil, err?.consecutiveFailures ?: 0)
-            code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress(interrupted = err?.reason == "interrupted")
+            code == "KERNEL_ATTEMPT_IN_PROGRESS" -> KernelServiceError.AttemptInProgress(
+                interrupted = err?.reason == "interrupted", until = KernelServerClock.onDevice(err?.retryAt, leadMs),
+            )
             code == "KERNEL_SESSION_REQUIRED" -> KernelServiceError.SessionRequired
             code == "KERNEL_QUOTA_EXCEEDED" -> KernelServiceError.VaultFull
             code == "KERNEL_DEPOSIT_SETTING_CONFLICT" -> KernelServiceError.DepositSettingConflict(
@@ -358,6 +360,7 @@ public class KernelService(
     private data class ErrorBody(
         val code: String? = null,
         val lockedUntil: String? = null,
+        val retryAt: String? = null,
         val consecutiveFailures: Int? = null,
         val destroyed: Boolean? = null,
         val attemptsBeforeNextConsequence: Int? = null,

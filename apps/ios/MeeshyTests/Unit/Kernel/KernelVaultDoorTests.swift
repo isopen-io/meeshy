@@ -83,17 +83,19 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertEqual(model.door, .closed)
     }
 
-    /// Garder, ou ouvrir un dossier, ne précharge rien : le code accepté, le coffre est prêt.
-    func test_unlock_withNothingToRead_theDoorOpensWhileTheStateIsReadAgain() async throws {
+    /// Garder, ou ouvrir un dossier, ne précharge rien : la porte reste fermée tant que l'état se relit, le code pas encore
+    /// parti ; le code accepté, le coffre est prêt.
+    func test_unlock_withNothingToRead_theDoorWaitsForTheState_thenOpensAtOnce() async throws {
         let (model, service) = try locked()
         await service.hold(.status)
 
         let unlocking = Task { await model.unlock(code: Self.code) }
         await service.untilWaiting(at: .status)
 
-        XCTAssertEqual(model.door, .opening(1))
+        XCTAssertEqual(model.door, .checking)
         await service.release(.status)
         _ = await unlocking.value
+        XCTAssertEqual(model.door, .opening(1))
     }
 
     func test_codePadAppeared_aDoorLeftOpenByThePreviousCode_closes() async throws {
@@ -108,13 +110,12 @@ final class KernelVaultDoorTests: XCTestCase {
 
     // MARK: - Chaque code a sa porte
 
-    /// Garder un média d'un dossier à code propre : le coffre ouvert, le pavé du dossier paraît AVANT la fin de la
-    /// relecture de l'état. Son code n'est pas saisi : la porte y est fermée.
-    func test_folderCode_shownWhileTheVaultFinishesOpening_hasAClosedDoor() async throws {
-        let (model, service) = try locked(ownCode: [.image])
-        await service.hold(.status)
-        let unlocking = Task { await model.unlock(code: Self.code) }
-        await service.untilWaiting(at: .status)
+    /// Garder un média d'un dossier à code propre : le pavé du dossier paraît dès le coffre ouvert. Son code n'est pas saisi :
+    /// la porte y est fermée.
+    func test_folderCode_shownOnceTheVaultIsOpen_hasAClosedDoor() async throws {
+        let (model, _) = try locked(ownCode: [.image])
+        _ = await model.unlock(code: Self.code)
+        XCTAssertEqual(model.door(above: nil), .opening(1), "le coffre, lui, est bien ouvert")
         XCTAssertEqual(KernelKeepStage.resolve(isOpen: model.isOpen, settingUp: model.setupInProgress, pending: [.image], readable: model.isReadable),
                        .categoryCode(.image))
 
@@ -125,9 +126,6 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertTrue(screen.says(KernelVaultDoor.closed.spoken))
         XCTAssertFalse(screen.says(KernelVaultDoor.ajar.spoken))
         XCTAssertEqual(model.door(above: .image), .closed)
-        XCTAssertEqual(model.door(above: nil), .opening(1), "le coffre, lui, est bien ouvert")
-        await service.release(.status)
-        _ = await unlocking.value
     }
 
     func test_folderCode_accepted_opensItsOwnDoor() async throws {

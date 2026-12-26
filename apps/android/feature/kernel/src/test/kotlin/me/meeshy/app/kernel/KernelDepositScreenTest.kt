@@ -121,7 +121,7 @@ class KernelDepositScreenTest {
     }
 
     /** L'accueil ouvert sur Documents, où deux ajouts ne s'ouvrent pas. */
-    private fun documents(discardable: Set<KernelCategory>, discarded: MutableList<KernelCategory> = mutableListOf()) {
+    private fun documents(discardable: Set<KernelCategory>, discarded: MutableList<KernelCategory> = mutableListOf(), succeeds: Boolean = true) {
         val facts = KernelHomeFacts(
             library = KernelLibraryState(
                 entries = KernelCategory.entries.associateWith { emptyList() },
@@ -144,7 +144,7 @@ class KernelDepositScreenTest {
             categoryLeft = {},
             openSettings = {},
             exit = {},
-            discardUnreadable = { discarded += it },
+            discardUnreadable = { discarded += it; succeeds },
         )
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -165,6 +165,17 @@ class KernelDepositScreenTest {
         compose.onNodeWithText("Remove unreadable additions").performClick()
 
         assertThat(discarded).containsExactly(KernelCategory.DOCUMENT)
+    }
+
+    @Test
+    fun `a removal that could not reread the folder says so where the gesture was made`() {
+        documents(discardable = setOf(KernelCategory.DOCUMENT), succeeds = false)
+        compose.onNodeWithText("An error occurred. Try again.", substring = true).assertDoesNotExist()
+
+        compose.onNodeWithText("Remove unreadable additions").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("An error occurred. Try again.", substring = true).assertExists()
     }
 
     @Test

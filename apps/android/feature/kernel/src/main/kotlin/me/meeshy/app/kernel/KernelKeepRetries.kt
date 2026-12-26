@@ -24,7 +24,17 @@ class KernelKeepRetries @Inject constructor(
     private val announcer: KernelKeepAnnouncing,
     @KernelAppScope private val appScope: CoroutineScope,
 ) {
-    private class Lot(val rank: Long, val owner: String?, val items: List<KernelIncoming>, val retry: (List<KernelIncoming>) -> Unit)
+    private data class Lot(
+        val rank: Long,
+        val owner: String?,
+        val items: List<KernelIncoming>,
+        val problem: KernelProblem?,
+        val kept: Int,
+        val total: Int,
+        val retry: (List<KernelIncoming>) -> Unit,
+    ) {
+        fun without(taken: Set<KernelIncoming>): Lot = copy(items = items - taken, total = total - items.count(taken::contains))
+    }
 
     private val lock = Any()
     private var ranks = 0L
@@ -37,15 +47,44 @@ class KernelKeepRetries @Inject constructor(
     /** Une garde de [total] médias s'est arrêtée après [kept] : [rest] attend un nouvel essai, qui se propose. */
     fun offer(rest: List<KernelIncoming>, owner: String?, problem: KernelProblem?, kept: Int, total: Int, retry: (List<KernelIncoming>) -> Unit) {
         val lot = synchronized(lock) {
-            if (account.current() != owner) null else Lot(++ranks, owner, rest, retry).also { waiting = waiting + it }
+            if (account.current() != owner) null else Lot(++ranks, owner, rest, problem, kept, total, retry).also { waiting = waiting + it }
         } ?: return KernelKeepRun.discard(rest)
+        say(lot)
+    }
+
+    private fun say(lot: Lot) {
         val forget = { forget(remove { it.rank <= lot.rank }) }
-        val doubtful = rest.filter { it.mayBeKept }.map { it.name }
+        val doubtful = lot.items.filter { it.mayBeKept }.map { it.name }
         if (doubtful.isEmpty()) {
-            announcer.stopped(problem, kept, total, rest.map { it.name }, forget, ::resume)
+            announcer.stopped(lot.problem, lot.kept, lot.total, lot.items.map { it.name }, forget, ::resume)
         } else {
-            announcer.maybeKept(kept, total, doubtful, forget, ::resume)
+            announcer.maybeKept(lot.kept, lot.total, doubtful, forget, ::resume)
         }
+    }
+
+    /**
+     * Un nouveau geste redemande [items] : ce qui en attendait un nouvel essai ne l'attend plus. Une pièce peut-être déjà
+     * gardée repart elle-même, sous le même élément ; sinon la copie que le geste vient de lire la remplace, la pièce a pu
+     * changer. « Réessayer » ne propose plus que le reste, ou s'en va.
+     */
+    fun takeUp(items: List<KernelIncoming>, owner: String): List<KernelIncoming> {
+        val (before, left) = synchronized(lock) {
+            val before = waiting
+            waiting = before
+                .map { lot -> if (lot.owner == owner) lot.without(lot.items.filter { held -> items.any(held::isSamePieceAs) }.toSet()) else lot }
+                .filter { it.items.isNotEmpty() }
+            before to waiting
+        }
+        val held = before.flatMap { it.items } - left.flatMap { it.items }.toSet()
+        if (held.isEmpty()) return items
+        val taken = items.map { item -> held.firstOrNull { it.mayBeKept && it.isSamePieceAs(item) } ?: item }.distinct()
+        when (val last = left.lastOrNull()) {
+            null -> announcer.retryWithdrawn()
+            before.last() -> Unit
+            else -> say(last)
+        }
+        discard(held + items - taken.toSet(), owner)
+        return taken
     }
 
     /** La feuille s'est fermée sans garder [items] : on y renonce, sauf si l'un est peut-être déjà gardé — le doute se redit. */
