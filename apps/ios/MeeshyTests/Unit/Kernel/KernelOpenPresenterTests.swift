@@ -365,6 +365,31 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertEqual(phone.said.stops, [])
     }
 
+    /// La feuille refermée par la sortie du compte n'a fait renoncer personne : le partage garde sa copie, et le doute ne se redit
+    /// pas à celui qui part. Refermée par un glissé, elle y renonce.
+    func test_theSheetClosedByTheAccountsExit_givesUpNothing() async throws {
+        for (leaves, mayBeKept) in [(true, false), (true, true), (false, false)] {
+            let root = UIViewController()
+            let window = try window(root)
+            defer { window.isHidden = true }
+            var released: [String] = []
+            let (sut, phone) = retrying(on: root, as: AuthManager.shared.activeAccountId, released: { released.append($0.name) })
+            var shared = KernelIncoming.photo("plage.jpg")
+            shared.sharedPiece = KernelSharedPiece(shareId: "partage-1", id: "partage-1/plage.jpg")
+            shared.mayBeKept = mayBeKept
+            XCTAssertTrue(sut.askCode(KernelKeepBatch(items: [shared], isRetry: true, owner: phone.around.account)))
+            try await wait { isShown(on: root) }
+
+            if leaves { sut.close() } else { root.dismiss(animated: true) }
+            try await wait { root.presentedViewController == nil }
+            try await Task.sleep(for: .milliseconds(300))
+
+            XCTAssertNil(root.presentedViewController)
+            XCTAssertEqual(released, leaves ? [] : ["plage.jpg"])
+            XCTAssertEqual(phone.said.stops + phone.said.refusals, [])
+        }
+    }
+
     /// Touché pendant que l'écran arrive encore, « Fermer » n'est pas perdu.
     func test_close_whileTheScreenIsStillComing_closesIt() async throws {
         let root = UIViewController(), interruption = PlaybackInterruption()

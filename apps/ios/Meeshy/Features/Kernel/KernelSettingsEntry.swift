@@ -172,6 +172,8 @@ final class KernelScreenCloser {
     weak var screen: UIViewController?
     private var isAsked = false
     private var hasBeenShown = false
+    /// Fermé par la fin de la session : personne n'a renoncé à ce que l'écran montrait.
+    private(set) var isSessionOver = false
 
     /// Devant, même couvert, et pas en train de partir.
     var isInPlace: Bool {
@@ -180,6 +182,12 @@ final class KernelScreenCloser {
     }
 
     var isStillAsked: Bool { isInPlace && !isAsked }
+
+    /// « Fermer » touché juste avant garde son sens.
+    func closeForSessionEnd() {
+        if !isAsked { isSessionOver = true }
+        close()
+    }
 
     func close() {
         guard !isAsked else { return }

@@ -537,13 +537,14 @@ final class KernelKeepRetryPresenter {
 
     private func sheet(_ batch: KernelKeepBatch, closedBy exit: KernelScreenCloser) -> some View {
         KernelHostedScenePhase { [keeper, model] in
-            KernelKeepSheet(batch: batch, model: model(), keeper: keeper(), onClose: { exit.close() }, isStillAsked: { exit.isStillAsked })
+            KernelKeepSheet(batch: batch, model: model(), keeper: keeper(), onClose: { exit.close() }, isStillAsked: { exit.isStillAsked },
+                            isSessionOver: { exit.isSessionOver })
         }
     }
 
     /// La session finit : la feuille part, et aucun lot en chemin ne paraît ni ne se réannonce après elle.
     func close() {
-        closer?.close()
+        closer?.closeForSessionEnd()
         for (batch, task) in underWay.values {
             task.cancel()
             batch.message?.draft.discard()
