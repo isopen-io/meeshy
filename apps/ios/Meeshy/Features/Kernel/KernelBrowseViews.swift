@@ -65,6 +65,7 @@ struct KernelEntryList: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
         .alert(KernelHomeCopy.deleteQuestion(1),
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {
