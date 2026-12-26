@@ -34,6 +34,7 @@ export function createKernelOffer({ account, canHold, ask, loadMessages, now }: 
   let servesLinks = false;
   let asking: Promise<void> | null = null;
   let messageKeep: MessageKeep | null = null;
+  let hasFailed = false;
   const settle = async (): Promise<void> => {
     const answer = await ask().catch(() => ({ ok: false, status: undefined, keepsLinks: false }));
     if (answer.ok) {
@@ -53,8 +54,8 @@ export function createKernelOffer({ account, canHold, ask, loadMessages, now }: 
   return {
     isOffered,
     keepsLinks,
-    /** Cette passerelle ne garde qu'un média : d'un message, sa seule pièce. */
-    keepsPieceOnly: (): boolean => isOffered() && !servesLinks,
+    /** D'un message, sa seule pièce : cette passerelle ne garde qu'un média, ou les règles d'un message entier n'ont pas pu se charger. */
+    keepsPieceOnly: (): boolean => isOffered() && (!servesLinks || hasFailed),
     prepare,
     /** Les règles d'un message entier ; `null` : la passerelle ne le garde pas, ou elles ne sont pas chargées. */
     messages: (): MessageKeep | null => (keepsLinks() ? messageKeep : null),
@@ -62,6 +63,7 @@ export function createKernelOffer({ account, canHold, ask, loadMessages, now }: 
     async prepareMessages(): Promise<void> {
       await prepare();
       if (keepsLinks()) messageKeep ??= await loadMessages().catch(() => null);
+      hasFailed = keepsLinks() && messageKeep === null;
     },
   };
 }

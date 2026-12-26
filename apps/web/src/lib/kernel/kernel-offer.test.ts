@@ -85,13 +85,13 @@ describe('« Ajouter au Kernel » ne s’offre que devant une passerelle CONNUE 
     expect(kernel.messages()).toBeNull();
   });
 
-  test('ses règles ne se chargent pas : aucun message ne s’offre, et le prochain fil les redemande', async () => {
+  test('ses règles ne se chargent pas : la seule pièce se garde encore, et le prochain fil les redemande', async () => {
     let online = false;
     const { kernel } = offer([{ ok: true, status: 200, keepsLinks: true }], () => online);
     await kernel.prepareMessages();
-    expect(kernel.messages()).toBeNull();
+    expect([kernel.messages(), kernel.keepsPieceOnly()]).toEqual([null, true]);
     online = true;
     await kernel.prepareMessages();
-    expect(kernel.messages() === messageKeep).toBe(true);
+    expect([kernel.messages() === messageKeep, kernel.keepsPieceOnly()]).toEqual([true, false]);
   });
 });
