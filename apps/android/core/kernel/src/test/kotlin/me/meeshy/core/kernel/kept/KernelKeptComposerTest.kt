@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.TrackedLink
 import me.meeshy.sdk.model.poll.PollOptionResult
+import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.sticker.ref.EmojiStickerRef
 import me.meeshy.sdk.model.sticker.ref.UserStickerRef
@@ -43,7 +44,7 @@ class KernelKeptComposerTest {
         languages: List<String> = listOf("fr"),
         onDevice: Set<String> = emptySet(),
     ) = KernelKeptSource(
-        message = message, authorName = "Awa", quoted = quoted, poll = poll, preferredLanguages = languages, conversationTitle = "Famille",
+        message = message, authorName = "Awa", quoted = quoted, poll = poll, readPoll = { PollReading.Offline }, preferredLanguages = languages, conversationTitle = "Famille",
         conversationType = "group", resolve = { if (it.startsWith("/")) "https://media.test$it" else it }, isOnDevice = { it in onDevice }, recheck = { null },
     )
 

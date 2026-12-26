@@ -17,12 +17,16 @@ import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.kept.KernelKeptSource
 import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.sdk.model.poll.PollReading
 
 /** Un message prêt à être gardé, ou ce qui l'en empêche. */
 sealed interface KernelKeptPrepared {
     class Ready(val parcel: KernelKeptParcel) : KernelKeptPrepared
     data class Refused(val refusal: KernelKeptRefusal) : KernelKeptPrepared
     data class Unread(val reason: KernelKeepRefusal) : KernelKeptPrepared
+
+    /** Un sondage dont le serveur n'a pas servi les réponses (#26612). */
+    data object PollRefused : KernelKeptPrepared
     data object TooLarge : KernelKeptPrepared
     data object Invalid : KernelKeptPrepared
 
@@ -33,7 +37,8 @@ sealed interface KernelKeptPrepared {
 
 /**
  * Fige un message entier (#26055, miroir de `KernelKeptPreparer` d'iOS) : tous ses fichiers lus EN MÉMOIRE, ou aucun. Le
- * portillon se relit d'abord, sur l'état local ; rien n'est demandé au serveur qui dirait quel message on garde.
+ * portillon se relit d'abord, sur l'état local. Des réponses d'un sondage que l'écran n'a pas, on demande ce que sa carte
+ * demanderait ; rien d'autre ne dit au serveur quel message on garde.
  */
 internal class KernelKeptPreparer(
     private val fetcher: KernelKeepFetching,
@@ -42,6 +47,15 @@ internal class KernelKeptPreparer(
 ) {
     suspend fun prepare(source: KernelKeptSource, account: String): KernelKeptPrepared {
         source.recheck()?.let { return KernelKeptPrepared.Refused(it) }
+        if (!source.lacksPoll) return frozen(source, account)
+        return when (val read = source.readPoll()) {
+            is PollReading.Served -> frozen(source.copy(poll = read.poll), account)
+            PollReading.Offline -> KernelKeptPrepared.Unread(KernelKeepRefusal.UNREACHABLE)
+            PollReading.Refused -> KernelKeptPrepared.PollRefused
+        }
+    }
+
+    private suspend fun frozen(source: KernelKeptSource, account: String): KernelKeptPrepared {
         val now = clock.now()
         val composed = KernelKeptComposer.compose(source, now)
         val files = composed.files.map { file ->

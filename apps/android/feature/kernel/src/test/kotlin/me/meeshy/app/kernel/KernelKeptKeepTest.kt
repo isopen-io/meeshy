@@ -3,6 +3,7 @@ package me.meeshy.app.kernel
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptLink
+import me.meeshy.core.kernel.kept.KernelKeptPoll
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.kept.KernelKeptShape
 import me.meeshy.core.kernel.kept.KernelKeptSource
@@ -40,13 +42,18 @@ import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelKeptSummary
+import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelStateEvent
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.KernelLinkMark
+import me.meeshy.sdk.model.poll.PollOptionResult
+import me.meeshy.sdk.model.poll.PollReading
+import me.meeshy.sdk.model.poll.PollResults
 import org.junit.After
 import org.junit.Test
 
@@ -318,8 +325,9 @@ class KernelKeptKeepTest {
         attachments = pieces.map { ApiMessageAttachment(id = it, originalName = it, mimeType = "application/pdf", fileUrl = "https://media.test/$it") },
     )
 
-    private fun source(message: ApiMessage = message(), recheck: suspend () -> KernelKeptRefusal? = { null }) =
-        KernelKeptSource(message = message, authorName = "Awa", resolve = { it }, isOnDevice = { false }, recheck = recheck)
+    private fun source(message: ApiMessage = message(), recheck: suspend () -> KernelKeptRefusal? = { null }) = KernelKeptSource(
+        message = message, authorName = "Awa", readPoll = { error("aucun sondage ici") }, resolve = { it }, isOnDevice = { false }, recheck = recheck,
+    )
 
     private fun files(vararg names: String) =
         MapFetcher(names.associate { "https://media.test/$it" to KernelKeepFetch.Read(ByteArray(24) { rank -> rank.toByte() }) })
@@ -476,6 +484,88 @@ class KernelKeptKeepTest {
         assertThat(subject.excerpt).isEqualTo("Un matin")
         assertThat(subject.shape).isEqualTo(KernelKeptShape.File)
         assertThat(gateway.started).isEmpty()
+    }
+
+    private val poll = PollResults(
+        pollId = "p1", messageId = MESSAGE, conversationId = "c1", question = "Quand ?", multipleChoice = false, anonymous = false, totalVoters = 3,
+        options = listOf(PollOptionResult("o1", "Lundi", 2), PollOptionResult("o2", "Mardi", 1)), myOptionIds = listOf("o2"),
+    )
+
+    /** Un sondage que l'écran n'a pas encore : [answers] dit ce que chaque lecture rend. */
+    private class PollAnswers(vararg answers: PollReading) {
+        private val left = answers.toMutableList()
+        val asked = AtomicInteger(0)
+        val read: suspend () -> PollReading = { left.removeAt(0).also { asked.incrementAndGet() } }
+    }
+
+    private fun pollSource(answers: PollAnswers, known: PollResults? = null, recheck: suspend () -> KernelKeptRefusal? = { null }) = KernelKeptSource(
+        message = message().copy(content = "Quand ?", messageType = "poll"), authorName = "Awa", poll = known, readPoll = answers.read,
+        resolve = { it }, isOnDevice = { false }, recheck = recheck,
+    )
+
+    /** Garde [source] par la feuille, puis rend ce que sa copie montre. */
+    private suspend fun keptPoll(source: KernelKeptSource): KernelKeptPoll? {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope).ready()
+        val vault = KernelVault(gateway, HostOpaque(), appScope)
+        vault.refresh()
+        vault.create(KEEP_CODE)
+        parts.coordinator.keep(source)
+        until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
+        vault.kept.keep(checkNotNull(parts.coordinator.take()?.parcel), "me")
+        vault.kept.reload()
+        return (vault.kept.open(vault.kept.state.value.entries.single()) as KernelKeptOpening.Opened).content.message.poll
+    }
+
+    /** #26612 : garder un sondage que l'écran n'a pas encore le lit d'abord, avec ses options et ses votes. */
+    @Test
+    fun `a poll the screen does not hold yet is read, then kept with its options and votes`() = runBlocking<Unit> {
+        val answers = PollAnswers(PollReading.Served(poll))
+
+        val kept = keptPoll(pollSource(answers))
+
+        assertThat(kept).isEqualTo(
+            KernelKeptPoll("Quand ?", listOf(KernelKeptPoll.Option("Lundi", 2, mine = false), KernelKeptPoll.Option("Mardi", 1, mine = true))),
+        )
+        assertThat(answers.asked.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `a poll the screen shows is kept as shown, without asking for it`() = runBlocking<Unit> {
+        val answers = PollAnswers()
+
+        assertThat(keptPoll(pollSource(answers, known = poll))?.options).hasSize(2)
+        assertThat(answers.asked.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `a poll that does not come is said, never kept without its options, and the retry reads it again`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val answers = PollAnswers(PollReading.Offline, PollReading.Refused, PollReading.Served(poll))
+
+        parts.coordinator.keep(pollSource(answers))
+        parts.says("unread:UNREACHABLE")
+        parts.keptAnnouncer.unreads.single().retry()
+        parts.says("unread:UNREACHABLE", "stopped")
+        assertThat(parts.keptAnnouncer.stops.single().problem).isEqualTo(KernelProblem.GENERIC)
+        assertThat(gateway.started).isEmpty()
+
+        parts.keptAnnouncer.stops.single().retry()
+        parts.says("unread:UNREACHABLE", "stopped", "kept")
+        assertThat(answers.asked.get()).isEqualTo(3)
+        assertThat(gateway.committed).hasSize(1)
+    }
+
+    @Test
+    fun `the poll of a message its gate refuses is never asked`() = runBlocking<Unit> {
+        val parts = KeepParts(Gateway(), appScope, pins = pinned()).ready()
+        val answers = PollAnswers()
+
+        parts.coordinator.keep(pollSource(answers) { KernelKeptRefusal.GONE })
+
+        parts.says("refused:GONE")
+        assertThat(answers.asked.get()).isEqualTo(0)
     }
 
     private companion object {

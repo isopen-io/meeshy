@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.declaresBlur
 import me.meeshy.sdk.model.declaresViewOnce
 import me.meeshy.sdk.model.holdsBlur
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.sdk.model.poll.PollReading
 import me.meeshy.sdk.model.poll.PollResults
 import me.meeshy.sdk.model.poll.PollView
 import me.meeshy.sdk.model.quotesProtectedContent
@@ -43,13 +44,16 @@ internal object KernelKeptInstant {
  * n'entre dans la copie. [recheck] relit le portillon sur l'état LOCAL, avant de lire les fichiers puis juste avant la
  * validation ; il ne dépend d'aucun écran.
  */
-public class KernelKeptSource(
+public data class KernelKeptSource(
     public val message: ApiMessage,
     /** L'auteur tel que l'écran le nomme. */
     public val authorName: String,
     /** Le message cité, quand le fil l'a en mémoire. */
     public val quoted: ApiMessage? = null,
+    /** Les réponses du sondage telles que l'écran les montre ; `null` : il ne les a pas, ou ce n'en est pas un ([lacksPoll]). */
     public val poll: PollResults? = null,
+    /** Relit les réponses d'un sondage que l'écran n'a pas encore, comme un fichier du message (#26612). */
+    public val readPoll: suspend () -> PollReading,
     /** Le prisme du lecteur, ordonné. */
     public val preferredLanguages: List<String> = emptyList(),
     public val conversationTitle: String? = null,
@@ -61,7 +65,14 @@ public class KernelKeptSource(
     internal val isOnDevice: (String) -> Boolean,
     public val recheck: suspend () -> KernelKeptRefusal?,
 ) {
+    /** Un sondage sans ses réponses n'en est pas la copie : elles viennent, ou rien ne se garde. */
+    public val lacksPoll: Boolean get() = poll == null && message.messageType.lowercase() == POLL_TYPE
+
     override fun toString(): String = "KernelKeptSource"
+
+    private companion object {
+        const val POLL_TYPE = "poll"
+    }
 }
 
 /** Le corps d'un message gardé et ses fichiers, un par pièce, dans le même ordre. */

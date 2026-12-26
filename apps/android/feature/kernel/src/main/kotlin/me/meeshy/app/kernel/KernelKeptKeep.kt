@@ -115,15 +115,21 @@ class KernelKeptKeep @Inject constructor(
             is KernelKeptPrepared.Ready -> deposit(prepared.parcel, owner, askCode)
             is KernelKeptPrepared.Refused -> announcer.refused(prepared.refusal)
             is KernelKeptPrepared.Unread -> unread(prepared.reason, source, owner, again)
+            KernelKeptPrepared.PollRefused -> announcer.stopped(KernelProblem.GENERIC, waitAgain(source, owner, again), ::resume)
             KernelKeptPrepared.TooLarge -> announcer.tooLarge()
             KernelKeptPrepared.Invalid -> announcer.notKept(KernelKeptThing.MESSAGE)
         }
 
     private fun unread(reason: KernelKeepRefusal, source: KernelKeptSource, owner: String, again: () -> Unit) {
         if (reason != KernelKeepRefusal.UNREACHABLE) return announcer.unread(reason)
+        announcer.unread(reason, waitAgain(source, owner, again), ::resume)
+    }
+
+    /** Un message arrêté avant son brouillon : le nouvel essai refige tout, sondage et fichiers. */
+    private fun waitAgain(source: KernelKeptSource, owner: String, again: () -> Unit): () -> Unit {
         val message = source.message
         val subject = KernelKeptSubject.Message(message.id, source.authorName, excerpt = null, message.messageType, categories = emptyList(), thumbnail = null)
-        announcer.unread(reason, wait(owner, subject, parcel = null, again), ::resume)
+        return wait(owner, subject, parcel = null, again)
     }
 
     /** Ce message est-il déjà entre les mains de la garde ? Un échec sans doute, lui, se refige à neuf : le message a pu changer. */

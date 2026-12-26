@@ -38,8 +38,8 @@ import me.meeshy.sdk.util.resolveMediaUrl
 
 /**
  * GARDER UN MESSAGE ENTIER (#26055, miroir de `KernelKeptThread` et `KernelKeptSource.reading`, iOS) — un message du fil
- * ouvert peut-il entrer au Kernel, et que sait-on de lui au geste ? Lu dans l'état LOCAL seulement : rien n'est demandé au
- * serveur, qui saurait lequel on garde.
+ * ouvert peut-il entrer au Kernel, et que sait-on de lui au geste ? Lu dans l'état LOCAL : le serveur saurait sinon lequel on
+ * garde. Seules les réponses d'un sondage pas encore là se lisent, par la route de sa carte (#26612).
  */
 class ChatKernelKeepController @Inject constructor(
     private val stored: RoomStarredSource,
@@ -88,6 +88,7 @@ class ChatKernelKeepController @Inject constructor(
             authorName = authorOf(message),
             quoted = message.replyTo?.id?.let { quoted -> host.messages.value.firstOrNull { it.message.id == quoted }?.message },
             poll = polls.polls.value[messageId],
+            readPoll = { polls.read(host.conversationId, messageId) },
             preferredLanguages = ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE, host.conversationId),
             conversationTitle = host.uiState.value.conversationTitle,
             conversationType = opening.conversation(host.conversationId)?.type,
