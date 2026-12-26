@@ -299,6 +299,46 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     expect(b.prisma.conversation.create).toHaveBeenCalledTimes(1);
   });
 
+  it('#20699 — dix créations qui lèvent en synchrone après le plan ne ferment pas la onzième entrée de la même cible', async () => {
+    const b = banc();
+    const cible = personne(42);
+    // Jet synchrone : l'argument `prisma.conversation.create(...)` lève avant
+    // que `givenBackOnFailure` ne soit appelé — le débit doit se rendre quand même.
+    b.prisma.conversation.create.mockImplementation(() => {
+      throw new Error('base indisponible');
+    });
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.targetPerDay; i += 1) {
+      expect((await b.creer(acteur(1000 + i), [cible])).status).toBe(500);
+    }
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay);
+    expect(b.prisma.communityMember.createMany).not.toHaveBeenCalled();
+
+    b.prisma.conversation.create.mockImplementation(async () => ({ id: CONV_ID, type: 'group', title: 'Salon', createdAt: new Date(), participants: [] }));
+    const onzieme = await b.creer(acteur(2000), [cible]);
+    expect(onzieme.status).not.toBe(429);
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+    expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('#20699 — dix admissions qui lèvent après la création du salon ne ferment pas la onzième entrée de la même cible', async () => {
+    const b = banc();
+    const cible = personne(43);
+    // Le salon est créé, mais `applyCommunityAdmission` lève : le débit ne
+    // doit être gardé que si l'admission a été écrite, pas si le salon l'a été.
+    b.prisma.communityMember.createMany.mockRejectedValue(new Error('base indisponible'));
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.targetPerDay; i += 1) {
+      expect((await b.creer(acteur(3000 + i), [cible])).status).toBe(500);
+    }
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay);
+    expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay);
+
+    b.prisma.communityMember.createMany.mockResolvedValue({ count: 0 });
+    const onzieme = await b.creer(acteur(4000), [cible]);
+    expect(onzieme.status).not.toBe(429);
+    expect(b.prisma.conversation.create).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+    expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
+  });
+
   it('#20740 — un tête-à-tête vers un compte bloqué est une tentative non ajoutable : elle coûte à l’acteur, jamais à la paire', async () => {
     const b = banc();
     const moi = acteur(9);
