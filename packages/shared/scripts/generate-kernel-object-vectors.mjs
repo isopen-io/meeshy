@@ -65,6 +65,7 @@ const post = (postId, type = 'STORY') => ({ keptAt: KEPT_AT, ref: { postId, type
 const community = (communityId) => ({ keptAt: KEPT_AT, ref: { communityId } });
 const media = (more = {}) => ({ name: 'plage.jpg', mimeType: 'image/jpeg', plainSize: 10, width: 4032, height: 3024, addedAt: 788000000.5, source: 'gallery', ...more });
 const marked = (manifest, object) => ({ ...manifest, object });
+const nestedObjects = (levels) => (levels === 0 ? {} : { a: nestedObjects(levels - 1) });
 const nested = (levels) => JSON.parse('['.repeat(levels) + ']'.repeat(levels));
 // Le même texte pour l'œil et pour le `==` de Swift ; deux textes pour la loi.
 const COMPOSED = 'caf\u00e9';
@@ -97,6 +98,10 @@ read('une empreinte recalculée mal formée : aucun objet, la marque ne la rempl
 read('64 niveaux, manifeste compris : la borne', 'IMAGE', marked(media({ futur: nested(63) }), `media:${D1}`), is(`media:${D1}`, 'held', false));
 read('65 niveaux : aucun objet', 'IMAGE', marked(media({ futur: nested(64) }), `media:${D1}`), null);
 read('65 niveaux dans un gardé : aucun objet', 'KEPT', { ...marked(kept('message', message), `message:${M1}`), futur: nested(64) }, null);
+read('64 niveaux d’objets, manifeste compris : la borne', 'IMAGE', marked(media({ futur: nestedObjects(62) }), `media:${D1}`), is(`media:${D1}`, 'held', false));
+read('65 niveaux d’objets : aucun objet', 'IMAGE', marked(media({ futur: nestedObjects(63) }), `media:${D1}`), null);
+read('des crochets dans un texte ne sont pas des niveaux', 'IMAGE', marked(media({ name: `${'['.repeat(70)}${'{'.repeat(70)}.jpg` }), `media:${D1}`), is(`media:${D1}`, 'held'));
+read('une marque d’ordre des octets (BOM) en tête, qu’Android refuse : aucun objet', 'IMAGE', `\ufeff${ascii(marked(media(), `media:${D1}`))}`, null);
 read('mille listes côte à côte ne sont pas imbriquées', 'IMAGE', marked(media({ futur: Array.from({ length: 1000 }, () => []) }), `media:${D1}`), is(`media:${D1}`, 'held', false));
 
 const FORMS = [
@@ -308,6 +313,7 @@ differs('un autre compte du même nom', { author: { ...rich.author, userId: '64f
 differs('compte absent d’un côté', { author: { displayName: 'Awa', username: 'awa' } });
 differs('invité d’un seul côté', { author: { ...rich.author, isGuest: true } });
 same('isGuest faux et absent', { author: { ...rich.author, isGuest: false } });
+pair('deux auteurs sans compte, sans dire « invité », de noms différents', { ...message, author: { displayName: 'Awa' } }, { ...message, author: { displayName: 'Moussa' } }, false);
 pair('deux invités de noms différents', { ...message, author: { displayName: 'Awa', isGuest: true } }, { ...message, author: { displayName: 'Moussa', isGuest: true } }, false);
 differs('pièce d’un autre type', piece({ mimeType: 'image/png' }));
 pair('dernière pièce d’une autre taille', rich, { ...rich, pieces: [image, { ...voice, size: 21 }] }, false);
@@ -408,6 +414,7 @@ scene('l’_id en majuscules, plus grand, cède', [{ ...line(101, mark), id: id(
 scene('un _id mal formé ne cède ni ne reste', [{ ...line(101, mark), id: '101' }, line(102, mark), { ...line(103, mark), id: `${id(103)}0` }]);
 scene('la même ligne servie deux fois', [line(101, mark), line(101, mark)]);
 scene('la même ligne, _id en majuscules', [{ ...line(101, mark), id: id('0af') }, { ...line(102, mark), id: id('0af').toUpperCase() }]);
+scene('un _id de 24 caractères hors hexadécimal ne cède ni ne reste', [{ ...line(101, mark), id: 'g'.repeat(24) }, { ...line(102, mark), id: 'z'.repeat(24) }]);
 scene('un même _id pour deux éléments : le retirer retirerait celui qui reste', [line(101, mark), { ...line(102, plain, CODE), id: id(101) }]);
 scene('un même _id, en majuscules, pour deux éléments', [{ ...line(101, mark), id: id('0af') }, { ...line(102, plain, CODE), id: id('0af').toUpperCase() }]);
 scene('un même _id, en majuscules du côté de la ligne marquée', [{ ...line(101, mark), id: id('0af').toUpperCase() }, { ...line(102, plain, CODE), id: id('0af') }]);

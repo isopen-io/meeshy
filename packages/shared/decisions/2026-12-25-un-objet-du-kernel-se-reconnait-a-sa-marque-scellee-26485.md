@@ -104,10 +104,19 @@ Dernier audit (18:01) et dernière relecture (18:03) du 2026-12-25, sur `50bceb7
 |---|---|
 | Aucune scène « marque douteuse et origine inconnue » | **Corrigé** : deux scènes. La loi était juste. |
 | Un média aux 512 listes imbriquées dans un champ inconnu : la bonne copie lui cédait | **Corrigé dans la loi** : au-delà de 64 niveaux, aucun objet. Rejoué sous macOS 27 : `JSONDecoder` lit 511 listes dans un champ, et refuse le manifeste à 512. |
-| Un octet UTF-8 invalide, remplacé au décodage, donnait un objet | **Écrit dans le contrat** : l'appelant décode strictement. La loi reçoit un texte, elle ne peut plus voir l'octet. Rejoué : Swift refuse le manifeste. À tenir par #26487 et par chaque miroir. |
+| Un octet UTF-8 invalide, remplacé au décodage, donnait un objet | **Écrit dans le contrat** : l'appelant décode strictement. La loi reçoit un texte, elle ne peut plus voir l'octet. Rejoué : Swift refuse l'octet dans un champ qu'il lit ; dans un champ inconnu, il ouvre le manifeste. La loi reste du côté sûr. À tenir par #26487 et par chaque miroir. |
 | #26485 disait encore deux règles d'avant l'audit | **Amendée** en commentaire : une origine inconnue ne cède jamais ; une marque douteuse avec code fait partir un dépôt marqué. |
 | Deux ajouts sans code peuvent aussi rester en double pour des votes, un nom affiché ou une vignette | **Écrit** dans « Conséquences ». Même raison que pour le nom : le déposant n'est pas authentifié. |
 | Coût quadratique de `supersededBy` sur un Kernel entier | **Écrit dans le contrat** : l'appelant groupe par `reading.object`. |
+
+Audit final du 2026-12-26, sur `104d5c7d157` : non bloquant. 76 mutations jouées, aucune perte de copie sur 314 432 combinaisons de trois lignes et d'appareils.
+
+| Point | Réponse |
+|---|---|
+| `TextDecoder` strict retire un BOM de tête, qu'Android refuse | **Corrigé** : `ignoreBOM: true` au contrat, et un cas dont le manifeste commence par un BOM. |
+| Quatre règles sans cas : niveaux d'objets, crochets dans un texte, auteurs sans compte de noms différents, `_id` hors hexadécimal | **Corrigé** : un cas chacune. |
+| Le web (`kernel-crypto.ts`) et Android (`KernelCrypto.kt`) décodent sans rigueur aujourd'hui | **À faire avec les miroirs** : décodage strict et groupement par objet écrits dans #26486 à #26489. |
+| Android lève une `StackOverflowError` vers 5 000 listes imbriquées | **À faire** : le miroir Kotlin compte les niveaux avant d'analyser (#26488). |
 
 ### Conséquences
 
