@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.deposit.KernelDepositCandidate
 import me.meeshy.core.kernel.deposit.KernelDepositKey
+import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.deposit.KernelDepositVault
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelDepositPair
@@ -15,6 +16,7 @@ import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.FOLDERS
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.OWN
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.POST_KEY
 import me.meeshy.core.kernel.vault.KernelDepositDevice.Companion.founded
+import me.meeshy.sdk.model.security.InMemorySecureStore
 import org.junit.Test
 
 /** À chaque ouverture, chaque dossier ouvert a sa clé de dépôt, prouvée puis épinglée (#25158, § 3 et 4). */
@@ -52,6 +54,20 @@ class KernelDepositProvisioningTest {
         assertThat(device.pinned).isEqualTo(FOLDERS)
         vault.leave().join()
         assertThat(device.pinned).isEqualTo(FOLDERS)
+    }
+
+    /** Ce que l'appareil refuse d'écrire ne vaut pas : le code se demande, aucune paire ne part, et le Kernel s'ouvre quand même. */
+    @Test
+    fun `une epingle que l'appareil refuse d'ecrire demande le code et ne pose aucune cle`() = runTest {
+        val gateway = founded(this)
+        val device = KernelDepositDevice(this, gateway, KernelDepositPins(InMemorySecureStore(failWrites = true)).of("moi"))
+
+        val vault = device.opened()
+
+        assertThat(vault.isOpen).isTrue()
+        assertThat(vault.deposits.requiresCode).isTrue()
+        assertThat(device.pinned).isEmpty()
+        assertThat(gateway.tape).doesNotContain(POST_KEY)
     }
 
     @Test
@@ -209,6 +225,36 @@ class KernelDepositProvisioningTest {
             assertThat(device.pinned).isEmpty()
             assertThat(gateway.tape).doesNotContain(POST_KEY)
         }
+    }
+
+    @Test
+    fun `un accord incoherent retire les cles deja epinglees et garde le reglage, une passerelle ancienne n'y touche pas`() = runTest {
+        val gateway = founded(this)
+        val device = KernelDepositDevice(this, gateway)
+        device.opened().leave().join()
+        val served = gateway.served()
+        gateway.deposits = null
+        device.opened().leave().join()
+        assertThat(device.pinned).isEqualTo(FOLDERS)
+
+        gateway.deposits = served.apply { epoch = 2 }
+        val remembered = device.pins.read().setting
+        device.opened().leave().join()
+        assertThat(device.pinned).isEmpty()
+        assertThat(device.pins.read().setting).isEqualTo(remembered)
+    }
+
+    @Test
+    fun `un etat lu pour l'ancien coffre ne retire pas l'epingle posee pendant sa lecture`() = runTest {
+        val gateway = founded(this)
+        val device = KernelDepositDevice(this, gateway)
+        device.opened().leave().join()
+        val fresh = device.pins.read().copy(vaultId = "a".repeat(24))
+        gateway.beforeAnswer = { if (it.path == "me/kernel") device.pins.update { fresh } }
+
+        device.vault().refresh()
+
+        assertThat(device.pins.read()).isEqualTo(fresh)
     }
 
     @Test

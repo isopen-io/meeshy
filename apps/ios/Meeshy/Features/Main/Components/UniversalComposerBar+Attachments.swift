@@ -81,11 +81,13 @@ extension UniversalComposerBar {
 
     /// **L'envoi quand le clavier n'est pas là** (#22700) : le ↑ de la barre ; le panneau ne porte « Envoyer (n) »
     /// que si la barre n'en montre pas, éteint au-delà de la limite (écran 8), absent sur le Sondage en ligne.
+    /// Des éléments cochés du Kernel portent le leur (#26577) : celui du panneau s'efface en gardant sa place, et la grille ne bouge pas sous le doigt.
     var panelSendVerb: MeeshyAddPanelVerb? {
-        ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode,
-                                         currentPage: drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil),
-                                         barSends: panelDetent != .whole && ComposerTrailingSlot.barSends(items: trailingItems, fieldFocused: isFocused)).map { action in
-            MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend,
+        let page = drawerSelection.inlinePage(offer: drawerOffer, servesInline: drawerPages != nil)
+        return ComposerAddPanelVerbLaw.embedded(pending: plusCount, hasText: hasText, isEditing: isEditMode,
+                                                currentPage: page,
+                                                barSends: panelDetent != .whole && ComposerTrailingSlot.barSends(items: trailingItems, fieldFocused: isFocused)).map { action in
+            MeeshyAddPanelVerb(title: action.title, isEnabled: !characterBudget.blocksSend, isShown: !drawerSelection.sendsItself(page),
                                identifier: MeeshyA11yID.composerSend) { handleSend(); closeAttachMenu() }
         }
     }

@@ -181,6 +181,8 @@ class KernelServiceTest {
         assertThat(refusalOf(423, """{"consecutiveFailures":5}""")).isEqualTo(KernelServiceError.Locked(until = null, failures = 5))
         assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS"}""")).isEqualTo(KernelServiceError.AttemptInProgress(interrupted = false))
         assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS","reason":"interrupted"}""")).isEqualTo(KernelServiceError.AttemptInProgress(interrupted = true))
+        assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS","reason":"interrupted","retryAt":"2026-12-13T11:00:00.000Z"}"""))
+            .isEqualTo(KernelServiceError.AttemptInProgress(interrupted = true, until = "2026-12-13T11:00:00.000Z"))
         assertThat(refusalOf(403, """{"code":"KERNEL_SESSION_REQUIRED"}""")).isEqualTo(KernelServiceError.SessionRequired)
         assertThat(refusalOf(403, """{"code":"INVALID_PASSWORD"}""")).isEqualTo(KernelServiceError.InvalidPassword)
         assertThat(refusalOf(400, """{"code":"PASSWORD_REQUIRED"}""")).isEqualTo(KernelServiceError.InvalidPassword)

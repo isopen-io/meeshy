@@ -387,6 +387,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
             .environment(\.composerPanelClose, onClosePanel)
+            .environment(\.composerPanelPageSends) { wiring.searching?.wrappedValue.page(tab, sendsItself: $0) }
             .environment(\.composerPanelReturn) {
                 selection = ComposerPanelReturn.target(leaving: tab, previous: previousTab, tabs: tabs)
             }

@@ -971,8 +971,9 @@ export class KernelVaultService {
 
   async deleteItem(userId: string, sessionToken: string | null, itemId: string): Promise<void> {
     const item = await this.itemOf(userId, sessionToken, itemId);
+    // La ligne d'abord, comme au balayage : servie sans ses fichiers, elle passerait pour une copie encore bonne.
+    await settledWrite(this.prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id } }));
     await this.effects.removeBlobs(kernelPartKeys(item));
-    await this.prisma.kernelItem.delete({ where: { id: item.id } });
   }
 
   // ── Interne ────────────────────────────────────────────────────────────────

@@ -362,6 +362,19 @@ function envelopeOf(payload: unknown): Record<string, unknown> {
 }
 
 /**
+ * QUI A RÉPONDU ? (#26629) — la passerelle signe tous ses refus en JSON, sa
+ * route inconnue comprise. Un 404 sans objet JSON vient du proxy qui ne la
+ * trouve plus, le temps d'un redémarrage : c'est une absence (503), jamais le
+ * verdict « ceci n'existe pas » qui abandonnerait l'écriture.
+ */
+const GATEWAY_ABSENT_STATUS = 503;
+
+function statusAnswered(status: number, payload: unknown): number {
+  const isSigned = payload !== null && typeof payload === 'object';
+  return status === 404 && !isSigned ? GATEWAY_ABSENT_STATUS : status;
+}
+
+/**
  * Le champ visé par un refus — sous DEUX formes, mesurées en direct sur le
  * staging réel (#5555, recette) :
  *
@@ -580,9 +593,10 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       };
     }
 
-    const error = typeof envelope.error === 'string' ? envelope.error : GENERIC_ERROR(response.status);
+    const status = statusAnswered(response.status, payload);
+    const error = typeof envelope.error === 'string' ? envelope.error : GENERIC_ERROR(status);
     const code = typeof envelope.code === 'string' ? envelope.code : undefined;
-    const guestEnd = !forced && credential?.kind === 'anonymous' && !identityChanged() ? guestAccessEndOf({ status: response.status, error, ...(code !== undefined ? { code } : {}) }) : null;
+    const guestEnd = !forced && credential?.kind === 'anonymous' && !identityChanged() ? guestAccessEndOf({ status, error, ...(code !== undefined ? { code } : {}) }) : null;
     if (guestEnd !== null) options.onGuestAccessEnded?.(guestEnd);
 
     const field = fieldOf(envelope);
@@ -590,7 +604,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     const mediaIds = rootIdsOf(envelope, 'mediaIds');
     return {
       ok: false,
-      status: response.status,
+      status,
       error,
       ...(code !== undefined ? { code } : {}),
       ...(field !== undefined ? { field } : {}),

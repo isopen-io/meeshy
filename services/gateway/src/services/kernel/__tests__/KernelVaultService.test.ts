@@ -36,11 +36,12 @@ function harness() {
   const origins: Array<string | undefined> = [];
   const removed: string[] = [];
   let onEvent: (eventType: string) => Promise<void> = async () => {};
+  let onRemoval: () => Promise<void> = async () => {};
   const effects: KernelSideEffects = {
     async sendAlert(r) { alerts.push(r); },
     async recordSecurityEvent(e) { events.push(e.eventType); devices.push([e.eventType, e.context?.deviceLabel ?? null]); await onEvent(e.eventType); },
     emitState(_u, reason, _epoch, origin) { states.push(reason); origins.push(origin); },
-    async removeBlobs(keys) { removed.push(...keys); },
+    async removeBlobs(keys) { await onRemoval(); removed.push(...keys); },
   };
   const service = new KernelVaultService({ prisma, opaque: serenityKernelOpaqueServer(serverSetup), effects, now: () => clock });
   const advance = (ms: number) => { clock = new Date(clock.getTime() + ms); };
@@ -72,7 +73,7 @@ function harness() {
     return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
   }
 
-  return { prisma, service, alerts, events, devices, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; } };
+  return { prisma, service, alerts, events, devices, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; }, onRemoval: (hook: typeof onRemoval) => { onRemoval = hook; } };
 }
 
 describe("le journal porte l'appareil de l'acte (#21623)", () => {
@@ -469,6 +470,37 @@ describe('KernelVaultService — éléments et destruction', () => {
     expect(retry.id).toBe(created.id);
     expect(retry.state).toBe('COMMITTED');
     expect(retry.wrappedDek).toBe(sealedKey('d1'));
+    expect(h.prisma.kernelItem.rows).toHaveLength(1);
+  });
+
+  async function withAPhoto() {
+    const h = harness();
+    await h.create('483920');
+    const opened = await h.attempt('483920');
+    if (!opened.ok) throw new Error('open');
+    const s = opened.grant.sessionToken;
+    const photo = { clientItemId: 'c-photo', category: 'IMAGE', encryptedManifest: 'm', wrappedDek: sealedKey('d'), cipherSize: 7_500_000, partCount: 2 };
+    const { id } = await h.service.createItem(USER, s, photo);
+    await h.service.commitItem(USER, s, id, async () => true);
+    return { h, s, id };
+  }
+
+  it('un élément supprimé n’est plus servi dès que ses fichiers commencent à partir', async () => {
+    const { h, s, id } = await withAPhoto();
+    const served: number[] = [];
+    h.onRemoval(async () => { served.push(h.prisma.kernelItem.rows.length); });
+    await h.service.deleteItem(USER, s, id);
+    expect(served).toEqual([0]);
+    expect(h.removed).toHaveLength(2);
+    await expect(h.service.deleteItem(USER, s, id)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('une suppression que la base refuse garde l’élément entier, fichiers compris', async () => {
+    const { h, s, id } = await withAPhoto();
+    const refuse = async () => { throw new Error('coupure'); };
+    Object.assign(h.prisma.kernelItem, { delete: refuse, deleteMany: refuse });
+    await expect(h.service.deleteItem(USER, s, id)).rejects.toThrow('coupure');
+    expect(h.removed).toEqual([]);
     expect(h.prisma.kernelItem.rows).toHaveLength(1);
   });
 

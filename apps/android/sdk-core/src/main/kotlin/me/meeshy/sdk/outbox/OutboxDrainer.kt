@@ -3,6 +3,7 @@ package me.meeshy.sdk.outbox
 import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.media.MediaLoss
+import me.meeshy.sdk.media.MediaOnlineOnly
 import me.meeshy.sdk.net.withMutationId
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -296,13 +297,15 @@ public class OutboxDrainer(
     /**
      * Ce que dit un dépendant dont un prérequis a échoué : un média refusé pour son lieu (#13550) se transmet tel quel — la
      * bulle, la publication non envoyée le disent, et ne proposent pas un nouvel essai voué au même refus ; un média perdu sur
-     * l'appareil ([MediaLoss], #13554) de même ; sinon, la liste.
+     * l'appareil ([MediaLoss], #13554) de même ; une pièce du Kernel coupée en route ([MediaOnlineOnly], #26549) le dit aussi,
+     * et se renvoie ; sinon, la liste.
      */
     private suspend fun cascadeReason(failed: List<String>): String {
         val reasons = failed.map { outbox.row(it)?.lastError }
         return when {
             reasons.any(MediaLocationRefusal::isReason) -> MediaLocationRefusal.REASON
             reasons.any(MediaLoss::isReason) -> MediaLoss.REASON
+            reasons.any(MediaOnlineOnly::isReason) -> MediaOnlineOnly.REASON
             reasons.any(OutboxPlaintextAdmission::isModeUnconfirmed) -> OutboxPlaintextAdmission.REASON_MODE_UNCONFIRMED
             else -> "Prerequisite(s) failed: ${failed.joinToString()}"
         }
