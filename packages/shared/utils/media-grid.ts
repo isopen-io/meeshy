@@ -28,11 +28,13 @@
  * au pixel qu'elle peint, jamais avant).
  *
  * Miroirs — toute évolution touche les TROIS plateformes :
- *   - iOS : `MediaGridLayout` (SDK, `Models/`), lu par `FocalMediaGridLayout` et
- *     `BubbleStandardLayout+Media` ;
+ *   - iOS : `MediaGridLayout` (`apps/ios/Meeshy/Features/Focal/Core/MediaGridLayout.swift`),
+ *     lu par `FocalMediaGridLayout` (rangée plate) et `BubbleStandardLayout+Media`
+ *     (bulle) ;
  *   - Android : `MediaGridLayout` (`:core:model`, `reading/focal/`), lu par
- *     `FocalMediaGrid` ;
- *   - web : `mediaGridSlots` (`apps/web/src/lib/view/media-grid-layout.ts`).
+ *     `FocalMediaGrid` (rangée plate) et `BubbleImageGrid` (bulle) ;
+ *   - web : `mediaGridPlan` (`apps/web/src/lib/view/media-grid-layout.ts`), qui
+ *     CONSOMME cette fonction sans la réécrire.
  * Vecteurs communs : `fixtures/reading-modes/media-grid.vectors.json`.
  */
 
