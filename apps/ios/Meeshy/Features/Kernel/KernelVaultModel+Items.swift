@@ -145,9 +145,9 @@ extension KernelVaultModel {
             var pages = 0
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
-                guard epoch == startedAt else { return false }
+                guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let rows = await KernelOpenedPage.opening(page.items, categoryKey: ck, depositKey: depositKey)
-                guard epoch == startedAt else { return false }
+                guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let gone = Set(removed.dropFirst(removedBefore))
                 rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
@@ -164,10 +164,16 @@ extension KernelVaultModel {
             guard !unreadable.isEmpty, let proven = deposits.keys[category.rawValue], proven.keyId != depositKey?.keyId else { return true }
             return await loadEntries(category, pageLimit: pageLimit)
         } catch {
-            guard epoch == startedAt, !Self.isCancellation(error) else { return false }
+            guard epoch == startedAt, !KernelErrorWords.isCancellation(error) else { return false }
             handle(error)
             return false
         }
+    }
+
+    /// Une page demandée avant que le Kernel, ou CE dossier, ne se referme n'écrit plus rien. Rouvert entre-temps, le dossier a
+    /// retrouvé la même clé : la page est la sienne.
+    private func isStillOpen(_ category: KernelCategory, under ck: SymmetricKey, since startedAt: Int) -> Bool {
+        epoch == startedAt && (try? key(for: category)) == ck
     }
 
     // MARK: - Tout déchiffrer dès le code (#23824)
@@ -178,13 +184,12 @@ extension KernelVaultModel {
     /// `progress` : combien de dossiers sont lus, sur combien à lire ; dit à chaque dossier, jamais estimé.
     func decodeEverything(firstPagesOnly: Bool = false, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async {
         let folders = KernelCategory.allCases.filter {
-            isReadable($0) && !listing.contains($0)
-                && KernelFeed.needsListing(listed: listedCount(of: $0), served: servedCount(of: $0))
+            isReadable($0) && !listing.contains($0) && needsListing($0)
         }
         let pageLimit = firstPagesOnly ? 1 : Int.max
         await withTaskGroup(of: Void.self) { group in
             for category in folders {
-                group.addTask { await self.loadEntries(category, pageLimit: pageLimit) }
+                group.addTask { await self.readToTheEnd(category, pageLimit: pageLimit) }
             }
             var done = 0
             for await _ in group {
@@ -194,14 +199,21 @@ extension KernelVaultModel {
         }
     }
 
-    private func listedCount(of category: KernelCategory) -> Int? {
-        entries[category].map { $0.count + (unreadableDeposits[category]?.count ?? 0) }
+    /// Hors d'atteinte de l'annulation : l'accueil en demande une autre dès qu'un compte change, et elle saute ce dossier, déjà
+    /// en lecture (#26552). Le sien changé entre-temps, il se relit.
+    private func readToTheEnd(_ category: KernelCategory, pageLimit: Int) async {
+        await Task {
+            var served: Int?
+            repeat {
+                served = servedCount(of: category)
+                guard await loadEntries(category, pageLimit: pageLimit) else { return }
+            } while isReadable(category) && servedCount(of: category) != served && needsListing(category)
+        }.value
     }
 
-    nonisolated static func isCancellation(_ error: Error) -> Bool {
-        if error is CancellationError { return true }
-        if let urlError = error as? URLError { return urlError.code == .cancelled }
-        return false
+    private func needsListing(_ category: KernelCategory) -> Bool {
+        let listed = entries[category].map { $0.count + (unreadableDeposits[category]?.count ?? 0) }
+        return KernelFeed.needsListing(listed: listed, served: servedCount(of: category))
     }
 
     /// Les noms déjà pris dans une catégorie (N11) : une catégorie lisible pas

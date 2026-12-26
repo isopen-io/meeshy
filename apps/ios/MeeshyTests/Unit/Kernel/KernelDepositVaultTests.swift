@@ -45,15 +45,11 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
     }
 
-    /// Aucun état n'a pu se lire, comme après une création sur un réseau faible : les paires partent quand même, une seule fois.
-    func test_theVaultOpensBeforeItsStatusIsRead_offersItsKeysOnce() async throws {
+    /// L'état se lit avant l'envoi du code, puis de nouveau coffre ouvert : les paires ne partent qu'une fois.
+    func test_theStatusIsReadAgainOnceTheVaultIsOpen_offersItsKeysOnce() async throws {
         let bench = KernelDepositBench()
-        let model = try bench.makeModel()
-        await bench.service.failStatusReads()
-        let outcome = await model.unlock(code: "code-du-kernel-1")
-        XCTAssertEqual(outcome, .opened)
+        let model = try await bench.open()
         await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier")
-        await bench.service.failStatusReads(false)
         await model.refresh()
         await bench.settled()
         let calls = await bench.gateway.calls
@@ -717,10 +713,15 @@ final class KernelDepositVaultTests: XCTestCase {
             let before = model.phase
             await bench.service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: Date().addingTimeInterval(3_600),
                                                                            destroyed: false, attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
-            await bench.service.failStatusReads(readingFails)
-            await bench.service.hold(step)
+            await bench.service.hold(.unlockFinish)
             let attempt = Task { await model.unlock(code: "code-du-kernel-1") }
-            await bench.service.untilWaiting(at: step)
+            await bench.service.untilWaiting(at: .unlockFinish)
+            await bench.service.failStatusReads(readingFails)
+            if step == .status {
+                await bench.service.hold(.status)
+                await bench.service.release(.unlockFinish)
+                await bench.service.untilWaiting(at: .status)
+            }
 
             bench.activeAccount = "compte-b"
             await bench.service.release(step)
