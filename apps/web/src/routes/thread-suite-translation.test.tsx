@@ -145,7 +145,9 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
       };
       const textOf = (id: string) => host.querySelector(`[data-message="${id}"]`)?.textContent ?? '';
       const rings = () => [...host.querySelectorAll('[data-kit-progress-ring]')].map((ring) => ring.getAttribute('data-form'));
-      return { marks, tap, explore, textOf, rings };
+      const said = () => [...host.querySelectorAll('[data-kit-translation-mark] [role="status"]')].map((region) => region.textContent).filter((text) => text !== '');
+      const spokenIn = (selector: string) => host.querySelector(selector)?.closest('[lang]')?.getAttribute('lang');
+      return { marks, tap, explore, textOf, rings, said, spokenIn };
     };
     const receive = (...requests: readonly TranslationRequest[]) => act(() => requests.forEach((request) => translationRequestStore.receive(request)));
     const choose = (...choices: readonly (readonly [string, string])[]) => act(() => choices.forEach(([id, language]) => chooseContentLanguage(id, language)));
@@ -235,6 +237,31 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
       expect(choices()).toEqual({ 'm-1': 'it', 'm-2': 'es' });
       expect(states()).toEqual({});
       expect(marks()).toEqual([['m-2', 'Voir en français']]);
+    });
+
+    test('le geste d’une suite se dit une fois, à l’aller comme au retour (#26430)', async () => {
+      const { tap, said } = await open([row('m-1', 1, inFrench('m-1')), row('m-2', 2, inFrench('m-2'))]);
+      expect(said()).toEqual([]);
+      await tap('m-2');
+      expect(said()).toEqual(['Traduit en français']);
+      await tap('m-2');
+      expect(said()).toEqual(['Original affiché']);
+    });
+
+    test('la demande d’une suite se dit en cours, puis son échec (#26430)', async () => {
+      const { tap, said } = await open([row('m-1', 1)]);
+      await tap('m-1');
+      expect(said()).toEqual(['Traduction en cours…']);
+      receive(failedOf('m-1'));
+      expect(said()).toEqual(['Réessayer']);
+    });
+
+    test('le texte se lit dans sa langue, la marque dans celle de l’interface (#26430)', async () => {
+      const { spokenIn } = await open([row('m-1', 1, inFrench('m-1'))]);
+      expect(spokenIn('[data-row="m-1"]')).toBe('es');
+      expect(spokenIn('[data-message="m-1"] [data-rich-text]')).toBe('es');
+      expect(spokenIn('[data-message="m-1"] [data-kit-translation-mark] button')).toBe('fr');
+      expect(spokenIn('[data-message="m-1"] [data-kit-translation-mark] [role="status"]')).toBe('fr');
     });
 
     test('un message voilé ne suit pas le geste, même déjà traduit', async () => {
