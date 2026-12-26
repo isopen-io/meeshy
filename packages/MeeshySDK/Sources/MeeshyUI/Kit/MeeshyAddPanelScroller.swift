@@ -114,6 +114,8 @@ public struct MeeshyAddPanelScroller: View {
                 .foregroundStyle(Color.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
+                // Une année tient dans la marge ou ne se lit pas ; la bulle, elle, suit le texte.
+                .dynamicTypeSize(...DynamicTypeSize.large)
                 .frame(width: Self.sectionWidth, alignment: .trailing)
                 .offset(x: -(Self.trackInset + MeeshyAddPanelScrollRule.trackWidth + 1), y: section.fraction * max(0, height - lineHeight))
                 .accessibilityHidden(true)
