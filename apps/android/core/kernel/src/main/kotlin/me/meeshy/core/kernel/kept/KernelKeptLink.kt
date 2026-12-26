@@ -15,14 +15,22 @@ public data class KernelKeptLink(
     /** ISO 8601 UTC, à la milliseconde. */
     val keptAt: String,
 ) {
-    public sealed interface Target
+    public sealed interface Target {
+        public val id: String
+
+        /** Désigne la même publication ou la même communauté, quel que soit le genre servi. */
+        public fun isSameAs(other: Target): Boolean = when (this) {
+            is Post -> other is Post && other.id == id
+            is Community -> other is Community && other.id == id
+        }
+    }
 
     /** [type] : le genre servi (`POST`, `REEL`, `STORY`, `STATUS`…), gardé brut. */
-    public data class Post(val id: String, val type: String) : Target {
+    public data class Post(override val id: String, val type: String) : Target {
         override fun toString(): String = "Post"
     }
 
-    public data class Community(val id: String) : Target {
+    public data class Community(override val id: String) : Target {
         override fun toString(): String = "Community"
     }
 

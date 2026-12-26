@@ -44,11 +44,11 @@ class SceneMediaServiceTest {
     }
 
     @Test
-    fun `la copie d'une story d'un autre se dit, et n'est jamais offerte au Kernel`() = runTest {
+    fun `la copie d'une story d'un autre se dit`() = runTest {
         val page = KernelService(FakeTransport { ok(onePage) }).sceneMedia(SceneKind.STORY, cursor = null, query = null)
 
-        assertThat(page.items.first().copiesAnotherOnesWork).isFalse()
-        assertThat(page.items.last().copiesAnotherOnesWork).isTrue()
+        assertThat(page.items.first().origin.copiesEphemeralSource).isNotEqualTo(true)
+        assertThat(page.items.last().origin.copiesEphemeralSource).isTrue()
     }
 
     @Test
@@ -74,12 +74,16 @@ class SceneMediaServiceTest {
         assertThat(page.nextCursor).isNull()
     }
 
+    private suspend fun refusal(status: Int, body: String): Throwable? = runCatching {
+        KernelService(FakeTransport { KernelResponse(status, body.encodeToByteArray()) }).sceneMedia(SceneKind.STORY, null, null)
+    }.exceptionOrNull()
+
     @Test
-    fun `une passerelle sans la route rend la source indisponible`() = runTest {
-        val absent = KernelResponse(404, """{"message":"Route GET:/api/v1/me/media-library not found","error":"Not Found","statusCode":404}""".encodeToByteArray())
+    fun `une passerelle sans la route se distingue d'une panne et d'un élément introuvable`() = runTest {
+        val absent = """{"message":"Route GET:/api/v1/me/media-library not found","error":"Not Found","statusCode":404}"""
 
-        val error = runCatching { KernelService(FakeTransport { absent }).sceneMedia(SceneKind.STORY, null, null) }.exceptionOrNull()
-
-        assertThat(error).isEqualTo(KernelServiceError.Unavailable)
+        assertThat(refusal(404, absent)).isEqualTo(SceneLibraryAbsent)
+        assertThat(refusal(503, "{}")).isEqualTo(KernelServiceError.Unavailable)
+        assertThat(refusal(404, """{"success":false,"code":"NOT_FOUND"}""")).isEqualTo(KernelServiceError.Server(404))
     }
 }

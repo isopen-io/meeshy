@@ -11,4 +11,5 @@
     <string name="kernel_error_interrupted">Se interrumpió una apertura. Vuelve a intentarlo un poco más tarde.</string>
     <string name="kernel_error_in_progress">Ya hay otra apertura en curso. Vuelve a intentarlo un poco más tarde.</string>
     <string name="kernel_error_full">Tu Kernel está lleno. Quita elementos antes de añadir más.</string>
+    <string name="kernel_viewer_too_heavy">Este archivo pesa demasiado para este teléfono. Sigue intacto en tu Kernel.</string>
 </resources>

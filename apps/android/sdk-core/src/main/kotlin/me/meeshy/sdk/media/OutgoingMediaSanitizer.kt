@@ -65,7 +65,7 @@ public class OutgoingMediaSanitizer internal constructor(
         if (location.keepsLocation.value) return@withContext NetworkResult.Success(item)
         sweepScratch()
         try {
-            scrubbed(item)
+            scrubbed(item).map { it.keepingMarkOf(item) }
         } catch (failure: java.io.IOException) {
             NetworkResult.Failure(ApiError(UNREADABLE_MESSAGE, code = UNREADABLE_CODE))
         }
@@ -110,6 +110,9 @@ public class OutgoingMediaSanitizer internal constructor(
     /** Une image se réécrit en mémoire : elle est lue UNE fois, ici. */
     private fun MediaUploadItem.loaded(): MediaUploadItem =
         if (source is MediaUploadSource.InMemory) this else MediaUploadItem(bytes, fileName, mimeType)
+
+    private fun MediaUploadItem.keepingMarkOf(original: MediaUploadItem): MediaUploadItem =
+        if (memoryOnly == original.memoryOnly) this else MediaUploadItem(source, fileName, mimeType, durationMs, original.memoryOnly)
 
     private fun MediaUploadItem.mediaBytes(): MediaBytes =
         (source as? MediaUploadSource.InMemory)?.let { ArrayMediaBytes(it.bytes) } ?: SourceMediaBytes(source)
@@ -171,7 +174,8 @@ public class OutgoingMediaSanitizer internal constructor(
 
     /**
      * Réécrit, puis revérifie la sortie : stable au second passage et sans aucune signature de lieu, sinon `null`. Un original
-     * en mémoire se réécrit en mémoire ; tout autre s'écrit EN FLUX dans [scratch] et s'y revérifie en flux.
+     * en mémoire se réécrit en mémoire ; une pièce du Kernel se réécrit À LA LECTURE ([PlannedSource], #24584), sans aucune
+     * copie ; tout autre s'écrit EN FLUX dans [scratch] et s'y revérifie en flux.
      */
     private fun media(item: MediaUploadItem, media: MediaBytes, container: MediaContainer): MediaUploadItem? {
         val plan = container.plan(media) ?: return null
@@ -180,6 +184,10 @@ public class OutgoingMediaSanitizer internal constructor(
         if (inMemory != null) {
             val clean = plan.render(inMemory.bytes)
             return item.withBytes(clean).takeIf { verified(ArrayMediaBytes(clean), container) }
+        }
+        if (item.memoryOnly) {
+            val clean = PlannedSource(item.source, plan)
+            return MediaUploadItem(clean, item.fileName, item.mimeType).takeIf { verified(SourceMediaBytes(clean), container) }
         }
         check(scratch.isDirectory || scratch.mkdirs()) { "No private scratch directory" }
         val file = File(scratch, UUID.randomUUID().toString())

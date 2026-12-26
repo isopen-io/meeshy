@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,6 +37,7 @@ import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelVaultDoor
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kernel.kernelServesKept
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
@@ -44,6 +46,7 @@ private const val DOOR_MS = 350
 private const val FADE_MS = 200
 private const val DOOR_SWING_DEGREES = -108f
 private const val SLOT_OFFSET = 0.19f
+internal const val KERNEL_VAULT_CONVERSATIONS_TAG = "kernel-vault-conversations"
 
 /**
  * Le coffre au-dessus du pavé (#26436), miroir de `KernelVaultDoorView` d'iOS : fermé tant que le code n'est pas
@@ -98,6 +101,7 @@ internal fun KernelVaultArt(side: Dp, icon: ImageVector = MeeshyIcons.LockFilled
             .border(side * 0.014f, edge, corner),
     ) {
         KernelCategory.entries.forEachIndexed { index, category -> Slot(category, index, side, isFilled = index < filled) }
+        if (filled >= KernelCategory.entries.size && kernelServesKept()) Conversations(side)
     }
     Box(
         contentAlignment = Alignment.Center,
@@ -136,6 +140,21 @@ private fun Slot(category: KernelCategory, index: Int, side: Dp, isFilled: Boole
             .background(if (isFilled) categoryTint(category) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(side * 0.09f)),
     ) {
         if (isFilled) Icon(categoryIcon(category), contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.16f))
+    }
+}
+
+/** Au croisement des quatre dossiers (#26081) : un message y range son texte, ses pièces vont dans les leurs. */
+@Composable
+private fun Conversations(side: Dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .testTag(KERNEL_VAULT_CONVERSATIONS_TAG)
+            .size(side * 0.27f)
+            .background(MeeshyPalette.TileSaffron, CircleShape)
+            .border(side * 0.02f, MeeshyPalette.Indigo950, CircleShape),
+    ) {
+        Icon(MeeshyIcons.ChatBubble, contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.13f))
     }
 }
 

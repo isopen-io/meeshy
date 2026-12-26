@@ -247,7 +247,7 @@ class ChatComposerTrayTest {
         r.composer.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.uploads.enqueueAs("upload-0", any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { r.uploads.enqueueAs("upload-0", match { it.memoryOnly }, any(), any(), any(), any()) }
         assertThat(r.previews.kept).isEmpty()
         assertThat(r.previews.playable).isEmpty()
         assertThat(r.tray.state.value.items).isEmpty()

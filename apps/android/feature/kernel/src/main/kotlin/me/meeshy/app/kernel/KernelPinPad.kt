@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -262,15 +263,22 @@ private fun rememberPadAnnouncer(): AccessibilityAnnouncer {
     return remember(view) { AccessibilityAnnouncer.forView(view) }
 }
 
+/** Le nom d'une forme de code : la bascule du pavé et les réglages disent le même mot (iOS `KernelCodeKind.title`). */
+internal val KernelCodeKind.title: Int
+    @StringRes get() = when (this) {
+        KernelCodeKind.DIGITS -> R.string.kernel_pin_useDigits
+        KernelCodeKind.ALPHANUMERIC -> R.string.kernel_pin_useAlphanumeric
+    }
+
 @Composable
 private fun PinKindSwitch(shown: KernelCodeKind, recommended: Boolean, enabled: Boolean, onSwitch: () -> Unit) {
     TextButton(enabled = enabled, onClick = onSwitch) {
         Text(
             text = stringResource(
                 when {
-                    shown == KernelCodeKind.ALPHANUMERIC -> R.string.kernel_pin_useDigits
+                    shown == KernelCodeKind.ALPHANUMERIC -> KernelCodeKind.DIGITS.title
                     recommended -> R.string.kernel_pin_useAlphanumeric_recommended
-                    else -> R.string.kernel_pin_useAlphanumeric
+                    else -> KernelCodeKind.ALPHANUMERIC.title
                 },
             ),
             style = MaterialTheme.typography.bodySmall,

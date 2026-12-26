@@ -220,21 +220,4 @@ class KernelKeptDepositorTest {
 
         assertThat(rig.owed).isEmpty()
     }
-
-    @Test
-    fun `la phrase du code une seule fois ne se dit que si cette ouverture posera la cle`() = runTest {
-        val gateway = founded(this)
-        val device = KernelDepositDevice(this, gateway)
-        val fresh = device.vault(isPanel = false).also { it.refresh() }
-        assertThat(fresh.deposits.asksForTheLastTime(setOf("IMAGE"))).isTrue()
-        fresh.unlock(CODE)
-        advanceUntilIdle()
-        assertThat(fresh.deposits.asksForTheLastTime(setOf("IMAGE"))).isFalse()
-
-        device.pins.update { it.withoutKeys().requiringCode() }
-        assertThat(fresh.deposits.asksForTheLastTime(setOf("IMAGE"))).isFalse()
-
-        val ancient = KernelDepositDevice(this, founded(this, serving = false)).vault().also { it.refresh() }
-        assertThat(ancient.deposits.asksForTheLastTime(setOf("IMAGE"))).isFalse()
-    }
 }

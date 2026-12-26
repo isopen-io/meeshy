@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
@@ -37,11 +38,13 @@ class KernelKeepViewModel @Inject constructor(
     private val coordinator: KernelKeepCoordinator,
     private val background: KernelBackgroundKeep,
     private val retries: KernelKeepRetries,
+    private val links: KernelKeptKeep,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
     private val position: KernelPositionSource = KernelPositionSource { null },
+    private val password: KernelAccountPassword = KernelAccountPassword { null },
 ) : ViewModel() {
 
     private val batch = coordinator.take()
@@ -53,6 +56,12 @@ class KernelKeepViewModel @Inject constructor(
 
     /** Ce que la feuille montre et gardera, pris UNE fois : une route restaurée sans lot se referme d'elle-même. */
     val items: StateFlow<List<KernelIncoming>> = mutableItems.asStateFlow()
+
+    private val parcel = batch?.parcel
+    private val mutableSubject = MutableStateFlow(parcel?.subject)
+
+    /** Le message (#26055) ou le lien (#26059) que la feuille gardera, à la place de médias. */
+    val subject: StateFlow<KernelKeptSubject?> = mutableSubject.asStateFlow()
 
     /** La feuille se ferme : un code qui finit de se vérifier n'y garde plus rien. */
     private var isLeaving = false
@@ -82,8 +91,10 @@ class KernelKeepViewModel @Inject constructor(
         isLeaving = true
         vault?.leave()
         KernelKeepRun.discard(items.value)
+        parcel?.draft?.discard()
         coordinator.sheetHandedOff()
         mutableItems.value = emptyList()
+        mutableSubject.value = null
     }
 
     private suspend fun start() {
@@ -127,7 +138,9 @@ class KernelKeepViewModel @Inject constructor(
         if (isHandedOff || isLeaving || !isMine) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items.value, from = 0, vault = vault, owner = batch?.owner, retry = coordinator.resumerFor(batch?.owner))
+        val owner = batch?.owner
+        if (parcel != null && owner != null) return true.also { links.keepOpened(parcel, vault, owner, coordinator::present) }
+        background.keep(items.value, from = 0, vault = vault, owner = owner, retry = coordinator.resumerFor(owner))
         return true
     }
 
@@ -140,6 +153,8 @@ class KernelKeepViewModel @Inject constructor(
     }
 
     suspend fun destroy(accountPassword: String): Boolean = mine?.destroy(accountPassword) ?: false
+
+    suspend fun accountHasPassword(): Boolean? = password.isSet()
 
     suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome = mine?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
@@ -167,8 +182,14 @@ class KernelKeepViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) retries.giveBack(items.value, batch?.owner, coordinator.resumerFor(batch?.owner))
+        if (!isHandedOff) giveBack()
         coordinator.sheetClosed()
         super.onCleared()
+    }
+
+    private fun giveBack() {
+        val owner = batch?.owner
+        if (parcel != null && owner != null) return links.giveBack(parcel, owner, coordinator::present)
+        retries.giveBack(items.value, owner, coordinator.resumerFor(owner))
     }
 }
