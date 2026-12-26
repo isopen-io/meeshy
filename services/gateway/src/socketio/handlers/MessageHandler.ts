@@ -60,7 +60,6 @@ import {
 } from '../utils/socket-helpers';
 import { resolveParticipant } from '../utils/participant-resolver.js';
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
-import { resolveUsernamesToIds } from '../../services/MentionService';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { safeBroadcast } from '../serverEmit';
 import { loadEditedQuote, planEditedDelivery, withEditedQuote } from '../editedQuote';
@@ -1501,16 +1500,6 @@ export class MessageHandler {
       about,
       onError: (error) => handlerLogger.warn('unread count update failed', { error }),
     });
-  }
-
-  private async _resolveMentionUserIds(usernames: string[]): Promise<string[]> {
-    if (usernames.length === 0) return [];
-    try {
-      return await resolveUsernamesToIds(this.prisma, usernames);
-    } catch (error) {
-      handlerLogger.warn('mention user lookup failed (mentions skipped)', { usernames, error });
-      return [];
-    }
   }
 
   private _sendError(

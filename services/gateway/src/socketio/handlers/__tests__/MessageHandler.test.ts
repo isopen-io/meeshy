@@ -1185,7 +1185,7 @@ describe('MessageHandler', () => {
     // live `message:new`, no offline enqueue — with no retry, because the
     // sender already saw a success ACK. Silent data loss. Enrichment is
     // best-effort (cf. `_getMessageTranslations().catch(() => [])`,
-    // `_resolveMentionUserIds` swallowing failures) and must never gate delivery.
+    // each fan-out step confined on its own) and must never gate delivery.
     const messageNewEmits = () => {
       const toResult: any = (deps.io.to as jest.Mock).mock.results[0]?.value;
       if (!toResult) return [];
