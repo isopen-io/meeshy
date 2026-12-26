@@ -442,7 +442,7 @@ final class KernelVaultModelTests: XCTestCase {
         await service.untilWaiting(at: .items)
         await model.leave().value
         await service.release(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertTrue(model.entries.isEmpty)
         XCTAssertNil(thumbnails.image(for: "photo"))
@@ -681,7 +681,7 @@ final class KernelVaultModelTests: XCTestCase {
         }
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"], "retiré sans attendre la relecture")
         await service.releaseOne(.items)
-        await listing.value
+        _ = await listing.value
 
         XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
         XCTAssertNil(thumbnails.image(for: "gone"))
@@ -728,7 +728,7 @@ final class KernelVaultModelTests: XCTestCase {
         let after = await service.itemRequests.count
         XCTAssertEqual(after, before, "aucune relecture par élément")
         let shown = try XCTUnwrap(model.entries[.image]?.first)
-        XCTAssertEqual(try KernelVaultModel.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
+        XCTAssertEqual(try KernelOpenedPage.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
                        "la ligne montrée s'ouvre comme celle que servira la passerelle")
     }
 
@@ -1068,12 +1068,12 @@ actor MockKernelService: KernelServiceProviding {
 
     func status() async throws -> KernelStatus {
         await pass(.status)
-        if statusReadsFail { throw URLError(.notConnectedToInternet) }
+        if let statusFailure { throw statusFailure }
         return currentStatus
     }
-    /// La relecture de l'état échoue (réseau) tant que ce drapeau tient.
-    private var statusReadsFail = false
-    func failStatusReads(_ failing: Bool = true) { statusReadsFail = failing }
+    /// La relecture de l'état échoue, faute de réseau si rien d'autre n'est dit, tant que cette erreur tient.
+    private var statusFailure: (any Error)?
+    func failStatusReads(_ failing: Bool = true, with error: any Error = URLError(.notConnectedToInternet)) { statusFailure = failing ? error : nil }
     func serveStatus(_ status: KernelStatus) { currentStatus = status }
     /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
     private var unlockRejection: KernelServiceError?
@@ -1156,7 +1156,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock, codeFinish }
+    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, delete, lock, codeFinish }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -1285,7 +1285,10 @@ actor MockKernelService: KernelServiceProviding {
         await pass(.downloadPart)
         return partsByIndex.indices.contains(index) ? partsByIndex[index] : partBytes
     }
-    func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
+    func deleteItem(itemId: String, session: String) async throws {
+        await pass(.delete)
+        deleted.append(itemId)
+    }
     func attempts(session: String) async throws -> [KernelAttemptRow] { [] }
 
     private(set) var erasePasswords: [String] = []

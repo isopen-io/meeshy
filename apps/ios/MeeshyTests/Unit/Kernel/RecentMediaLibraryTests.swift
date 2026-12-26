@@ -38,6 +38,7 @@ final class RecentMediaLibraryTests: XCTestCase {
         private(set) var plain: [FeedbackToast] = []
         private(set) var offers: [(toast: FeedbackToast, originals: [String])] = []
         private(set) var stops = 0
+        func adding() {}
         func kept(_ toast: FeedbackToast) { plain.append(toast) }
         func kept(_ toast: FeedbackToast, originals: [String]) { offers.append((toast, originals)) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops += 1 }
@@ -75,7 +76,7 @@ final class RecentMediaLibraryTests: XCTestCase {
 
     func test_theGallery_tellsTheKernelWhichOriginalsItReads() async throws {
         let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
-        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))])
+        await coordinator.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))], for: KernelKeptVaultTests.account)
         XCTAssertEqual(coordinator.kernelBatch?.items.map(\.photoAssetId), ["A1"])
     }
 

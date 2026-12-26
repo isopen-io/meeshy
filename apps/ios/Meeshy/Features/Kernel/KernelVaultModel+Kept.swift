@@ -11,9 +11,16 @@ struct KernelKeptShelf: Equatable {
     var hasFailed = false
     /// Le compte servi à la dernière lecture : s'il a changé, la liste se relit.
     var servedAtRead: Int?
+    /// La clé d'ajout sous laquelle la première page a été lue.
+    var depositKeyId: String?
+    /// Supprimés d'ici : une page servie avant leur suppression ne les ramène pas.
+    private(set) var removed: Set<String> = []
 
     /// Vide ne se dit qu'une fois tout lu : une page sans ligne, suivie d'une autre, ne le prouve pas.
     var isKnownEmpty: Bool { entries?.isEmpty == true && cursor == nil && !hasFailed }
+
+    /// La suite que personne ne lit encore. Une lecture qui finit la nomme de nouveau, même quand elle rend le même curseur.
+    var awaitedPage: String? { isReading ? nil : cursor }
 
     /// Les puces que ces pages remplissent (#26081) : les liens des publications, ceux des communautés, tout le reste.
     enum Folder: CaseIterable { case conversations, publications, communities }
@@ -26,13 +33,36 @@ struct KernelKeptShelf: Equatable {
 
     /// La page suivante, à la suite : une ligne déjà là ne se double pas.
     mutating func append(_ page: KernelKeptPage) {
-        let known = Set((entries ?? []).map(\.id))
+        let known = removed.union((entries ?? []).map(\.id))
         entries = (entries ?? []) + page.entries.filter { !known.contains($0.id) }
         cursor = page.nextCursor
+    }
+
+    /// Rend la place qu'elle avait.
+    mutating func remove(_ entry: KernelKeptEntry) -> Int? {
+        let place = entries?.firstIndex { $0.id == entry.id }
+        entries?.removeAll { $0.id == entry.id }
+        removed.insert(entry.id)
+        return place
+    }
+
+    mutating func putBack(_ entry: KernelKeptEntry, at place: Int?) {
+        removed.remove(entry.id)
+        guard let place, let count = entries?.count else { return }
+        entries?.insert(entry, at: min(place, count))
+    }
+
+    /// Une ligne ne s'ouvrait pas, et `held`, la clé d'ajout tenue, n'est plus celle de la lecture.
+    func missesKey(_ held: String?) -> Bool {
+        guard let held, held != depositKeyId else { return false }
+        return entries?.contains(where: \.isUnreadableDeposit) ?? false
     }
 }
 
 extension KernelKeptEntry {
+    /// Gardé sans code, et pas ouvert par la clé d'ajout qu'on tenait en le lisant.
+    var isUnreadableDeposit: Bool { isDeposit && summary == .unreadable }
+
     /// Un lien (#26059) a sa puce ; un message, ou ce qui ne se lit pas, va aux conversations.
     var folder: KernelKeptShelf.Folder {
         guard case .link(let link) = summary else { return .conversations }
@@ -177,35 +207,55 @@ extension KernelVaultModel {
     /// pendant la relecture.
     func openShelf() async {
         let served = status?.keptFolder?.itemCount
-        guard keptShelf.entries == nil || keptKeyIfOpen == nil || keptShelf.servedAtRead != served else { return }
+        guard keptShelf.entries == nil || keptKeyIfOpen == nil || keptShelf.servedAtRead != served
+            || shelfMissesItsKey else { return }
         await readShelf(fromStart: true)
     }
 
+    var shelfMissesItsKey: Bool { keptShelf.missesKey(deposits.keys[KernelKept.folder]?.keyId) }
+
     func readShelf(fromStart: Bool) async {
-        guard !keptShelf.isReading, fromStart || keptShelf.cursor != nil else { return }
+        let startsOver = fromStart || shelfMissesItsKey
+        guard !keptShelf.isReading, startsOver || keptShelf.cursor != nil else { return }
         let startedAt = epoch
         keptShelf.isReading = true
         keptShelf.hasFailed = false
-        defer { if epoch == startedAt { keptShelf.isReading = false } }
+        // Hors d'atteinte de l'annulation : la puce qui demande cette page peut disparaître, les autres l'attendent aussi.
+        await Task {
+            let isRead = await readShelfPage(fromStart: startsOver)
+            guard epoch == startedAt else { return }
+            keptShelf.isReading = false
+            guard isRead, shelfMissesItsKey else { return }
+            await readShelf(fromStart: true)
+        }.value
+    }
+
+    /// `false` : rien n'a été lu.
+    private func readShelfPage(fromStart: Bool) async -> Bool {
+        let startedAt = epoch
         do {
             // Vide ne se dit qu'une fois établi : sans clé en mémoire, la passerelle est relue d'abord.
             guard try await findKeptFolder() else {
                 if epoch == startedAt { keptShelf = KernelKeptShelf(entries: []) }
-                return
+                return true
             }
+            let depositKeyId = deposits.keys[KernelKept.folder]?.keyId
             let folder = try await openKeptFolder()
             if fromStart { await deposits.withdraw(from: folder, account: sessionAccount) }
             let page = try await folder.page(after: fromStart ? nil : keptShelf.cursor, preferredLanguages: Self.readerLanguages)
-            guard epoch == startedAt else { return }
+            guard epoch == startedAt else { return false }
             if fromStart {
                 keptShelf.entries = nil
                 keptShelf.servedAtRead = status?.keptFolder?.itemCount
+                keptShelf.depositKeyId = depositKeyId
             }
             keptShelf.append(page)
+            return true
         } catch {
-            guard epoch == startedAt, !Self.isCancellation(error) else { return }
+            guard epoch == startedAt else { return false }
             keptShelf.hasFailed = true
             if case KernelServiceError.sessionRequired = error { handle(error) }
+            return false
         }
     }
 
@@ -228,20 +278,41 @@ extension KernelVaultModel {
 
     // MARK: - Supprimer
 
-    /// La ligne part tout de suite et revient si la passerelle refuse.
-    func deleteKept(_ entry: KernelKeptEntry) async {
-        let startedAt = epoch
-        let place = keptShelf.entries?.firstIndex(of: entry)
-        keptShelf.entries?.removeAll { $0.id == entry.id }
+    /// Une ligne gardée sans code ne se supprime comme illisible que d'un appareil qui a pu la juger.
+    func canDeleteKept(_ entry: KernelKeptEntry) -> Bool {
+        !entry.isUnreadableDeposit || deposits.canJudge(KernelKept.folder)
+    }
+
+    /// La clé tenue À CET INSTANT ouvre-t-elle cette ligne ?
+    private func opensNow(_ entry: KernelKeptEntry) async throws -> Bool {
         do {
+            if case .unreadable = try await openKept(entry) { return false }
+            return true
+        } catch KernelServiceError.itemNotFound {
+            return false
+        }
+    }
+
+    /// La ligne part tout de suite et revient si la passerelle refuse, ou si elle s'ouvre désormais.
+    func deleteKept(_ entry: KernelKeptEntry) async {
+        guard canDeleteKept(entry) else { return }
+        let startedAt = epoch
+        let place = keptShelf.remove(entry)
+        do {
+            if entry.isUnreadableDeposit, try await opensNow(entry) {
+                guard epoch == startedAt else { return }
+                keptShelf.putBack(entry, at: place)
+                return await readShelf(fromStart: true)
+            }
             try await openKeptFolder().delete(entry)
             guard epoch == startedAt else { return }
             await refresh()
             keptShelf.servedAtRead = status?.keptFolder?.itemCount
         } catch {
             guard epoch == startedAt else { return }
-            if let place { keptShelf.entries?.insert(entry, at: min(place, keptShelf.entries?.count ?? 0)) }
+            keptShelf.putBack(entry, at: place)
             handle(error)
+            if epoch == startedAt, shelfMissesItsKey { await readShelf(fromStart: true) }
         }
     }
 }

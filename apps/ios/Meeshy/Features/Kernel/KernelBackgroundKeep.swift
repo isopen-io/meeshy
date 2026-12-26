@@ -7,6 +7,8 @@ import UIKit
 /// Ce que la garde en arrière-plan dit à sa fin : le toast vert d'un média gardé, ou l'échec et de quoi reprendre.
 @MainActor
 protocol KernelKeepAnnouncing: AnyObject {
+    /// Un ajout sans code vient de partir, ou part déjà.
+    func adding()
     func kept(_ toast: FeedbackToast)
     /// Gardé, et venu de la photothèque : le toast propose d'y supprimer les originaux, sans jamais le faire seul (#22776).
     func kept(_ toast: FeedbackToast, originals: [String])
@@ -33,10 +35,10 @@ final class KernelBackgroundKeep {
     private struct Run {
         let model: KernelVaultModel
         let owner: String?
+        var items: [KernelIncoming] = []
         var task: Task<Void, Never>?
         var silenced = false
         var parcel: KernelKeptParcel?
-        var shares: Set<String> = []
     }
 
     /// Ce qui attend un nouvel essai, message ou médias : tenu par le toast seul, vidé dès que le Kernel ou le compte se ferme.
@@ -59,7 +61,7 @@ final class KernelBackgroundKeep {
         }
     }
 
-    private let announcer: any KernelKeepAnnouncing
+    let announcer: any KernelKeepAnnouncing
     /// Lus par l'ajout sans code (`KernelBackgroundKeep+Deposit`), qui se dit et se reprend comme une garde.
     let depositor: KernelDepositor
     let askCode: @MainActor (KernelKeepBatch) -> Bool
@@ -136,9 +138,14 @@ final class KernelBackgroundKeep {
     /// Une garde tient-elle ce partage, en vol ou prête à être reprise ? Sa fiche ne se sert alors pas une seconde fois.
     func holds(share shareId: String) -> Bool {
         let resumable = [waiting].compactMap { $0 } + Array(doubts.values)
-        return runs.values.contains { $0.shares.contains(shareId) }
+        return runs.values.contains { $0.items.shares.contains(shareId) }
             || depositRuns.values.contains { $0.batch.shares.contains(shareId) }
             || resumable.contains { $0.items.shares.contains(shareId) }
+    }
+
+    /// Les pièces que ce compte garde encore, sous le code qu'il a donné.
+    func piecesUnderCode(for account: String) -> Set<String> {
+        Set(runs.values.filter { $0.owner == account && !$0.silenced }.flatMap { $0.items.compactMap(\.piece) })
     }
 
     /// Garde `items` à partir de `kept` sous `model`, déjà ouvert. Rend la tâche, que les témoins attendent.
@@ -150,7 +157,7 @@ final class KernelBackgroundKeep {
         items.forEach { doubts[$0.id.uuidString] = nil }
         model.narrowKeys(to: Set(items.map(\.category)))
         model.lastError = nil
-        runs[key] = Run(model: model, owner: owner(), shares: items.shares)
+        runs[key] = Run(model: model, owner: owner(), items: items)
         let task = Task { [weak self] in
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
@@ -387,6 +394,10 @@ final class KernelKeepToasts: KernelKeepAnnouncing {
         self.account = account
         self.center = center
         self.show = show
+    }
+
+    func adding() {
+        FeedbackToastManager.shared.show(KernelKeepCopy.adding, type: .info)
     }
 
     func kept(_ toast: FeedbackToast) {
