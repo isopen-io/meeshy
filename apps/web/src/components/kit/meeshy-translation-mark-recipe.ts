@@ -25,6 +25,9 @@ export type MeeshyTranslationMarkWords = {
   readonly original: string;
   readonly showOriginal: string;
   readonly showTranslation: string;
+  /** Ce qui se dit une fois le geste abouti : « Traduit en français », « Original affiché ». */
+  readonly saidTranslation: string;
+  readonly saidOriginal: string;
 };
 
 export const MEESHY_TRANSLATION_MARK_MEASURE = {

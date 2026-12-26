@@ -1047,6 +1047,8 @@ const ar = {
   'translation.action.unavailable': 'غير متاح باللغة {language}',
   'translation.action.translated': 'مترجم',
   'translation.action.source': 'النص الأصلي',
+  'translation.action.said': 'مترجم باللغة {language}',
+  'translation.action.saidOriginal': 'النص الأصلي معروض',
   'message.menu.copy': 'نسخ',
   'message.menu.forward': 'إعادة توجيه',
   'message.menu.reply': 'رد',

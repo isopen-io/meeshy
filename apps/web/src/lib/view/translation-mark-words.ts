@@ -31,6 +31,8 @@ export const translationMarkWords = (language: InterfaceLanguage, action: ShownT
   original: translate(language, 'translation.action.source'),
   showOriginal: translate(language, 'translation.action.original'),
   showTranslation: action.action === 'translate' ? WORDS[action.state](language, action) : '',
+  saidTranslation: action.action === 'translate' ? translate(language, 'translation.action.said', { language: spokenLanguageName(action.language) }) : '',
+  saidOriginal: translate(language, 'translation.action.saidOriginal'),
 });
 
 const STATUSES: Readonly<Record<Translating['state'], MeeshyTranslationMarkStatus | undefined>> = {
@@ -44,6 +46,7 @@ const STATUSES: Readonly<Record<Translating['state'], MeeshyTranslationMarkStatu
 
 /** Ce que la marque du kit reçoit d'une action de la loi : sa version, ses mots, son état et sa mesure. */
 export const translationMarkOf = (language: InterfaceLanguage, action: ShownTranslationAction) => ({
+  lang: language,
   isShowingOriginal: action.action === 'translate',
   words: translationMarkWords(language, action),
   status: action.action === 'translate' ? STATUSES[action.state] : undefined,

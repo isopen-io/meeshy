@@ -1054,6 +1054,8 @@ const pt = {
   'translation.action.unavailable': 'Indisponível em {language}',
   'translation.action.translated': 'Traduzido',
   'translation.action.source': 'Original',
+  'translation.action.said': 'Traduzido para {language}',
+  'translation.action.saidOriginal': 'Original exibido',
   'message.menu.copy': 'Copiar',
   'message.menu.forward': 'Encaminhar',
   'message.menu.reply': 'Responder',

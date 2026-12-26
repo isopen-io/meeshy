@@ -41,6 +41,8 @@ export type MeeshyTranslationMarkProps = {
   readonly glyph?: ReactNode;
   readonly caption?: ReactNode;
   readonly className?: string | undefined;
+  /** La langue de ses mots, quand elle se pose sous un texte d'une autre langue. */
+  readonly lang?: string | undefined;
 };
 
 const drawn = (path: string): ReactNode => (
@@ -56,16 +58,37 @@ const STATUS_GLYPHS: Readonly<Record<Exclude<MeeshyTranslationMarkGlyph, 'transl
 };
 const RING_TINT = { solid: 'currentColor' } as const;
 
-/** Un état qui CHANGE se dit une fois, poliment ; la marque qui paraît dans son état ne dit rien. */
-function useSaidStatus(status: MeeshyTranslationMarkStatus | undefined, verb: string): string {
+type Asked = { readonly promised: string; readonly told: readonly MeeshyTranslationMarkStatus[] };
+
+/**
+ * Le résultat d'un geste du lecteur se dit une fois, poliment (#26430). Sans geste sur CETTE marque, rien : ni une
+ * traduction automatique, ni une demande faite ailleurs. « En cours » ne répond qu'au geste ; ensuite, seul ce qui
+ * arrive se dit.
+ */
+function useSaidOutcome(status: MeeshyTranslationMarkStatus | undefined, isShowingOriginal: boolean, verb: string, words: MeeshyTranslationMarkWords) {
   const [said, setSaid] = useState('');
-  const shown = useRef(status);
+  const asked = useRef<Asked | null>(null);
+  const shown = useRef({ status, isShowingOriginal });
   useEffect(() => {
-    if (shown.current === status) return;
-    shown.current = status;
-    setSaid(status === undefined ? '' : verb);
-  }, [status, verb]);
-  return said;
+    const before = shown.current;
+    if (before.status === status && before.isShowingOriginal === isShowingOriginal) return;
+    shown.current = { status, isShowingOriginal };
+    const ask = asked.current;
+    if (ask === null) return setSaid('');
+    if (status === undefined) {
+      if (isShowingOriginal && before.isShowingOriginal) return setSaid('');
+      asked.current = null;
+      return setSaid(isShowingOriginal ? words.saidOriginal : ask.promised);
+    }
+    if (status === 'pending' ? ask.told.length > 0 : ask.told.includes(status)) return;
+    asked.current = status === 'pending' || status === 'waiting' ? { promised: words.saidTranslation, told: [...ask.told, status] } : null;
+    setSaid(verb);
+  }, [status, isShowingOriginal, verb, words]);
+  const ask = (promised: string): void => {
+    asked.current = { promised, told: [] };
+    setSaid('');
+  };
+  return { said, ask };
 }
 
 /**
@@ -118,12 +141,16 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   glyph,
   caption,
   className,
+  lang,
 }: MeeshyTranslationMarkProps) {
-  const { exploredRef, exploring } = useExploring(onExplore);
   const resolvedMode: MeeshyTranslationMarkMode = mode ?? (isShowingOriginal ? 'original' : 'translated');
   const recipe = meeshyTranslationMarkRecipe({ density, mode: resolvedMode, hasToggle: onToggle !== undefined, status });
   const texts = meeshyTranslationMarkTexts({ mode: resolvedMode, sourceLanguageName, originalLanguageName, words });
-  const said = useSaidStatus(status, texts.toggle);
+  const { said, ask } = useSaidOutcome(status, isShowingOriginal, texts.toggle, words);
+  const { exploredRef, exploring } = useExploring(onExplore && (() => {
+    ask(words.translated);
+    onExplore();
+  }));
   const glyphNode = (
     <span className="kit-translation__glyph" data-kit-translation-glyph="" data-glyph={recipe.glyphKind} data-tone={recipe.glyphTone} aria-hidden="true">
       {recipe.glyphKind === 'ring' ? (
@@ -141,12 +168,14 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
     if (endsAPress) return;
     if (onToggle === undefined || recipe.isInert) return;
     if (haptic !== 'none') impact('light');
+    ask(words.saidTranslation);
     onToggle();
   };
   const toneProps = tone === undefined ? {} : { tone };
   const rootProps = {
     className: className === undefined ? 'kit-translation' : `kit-translation ${className}`,
     style: meeshyTranslationMarkStyle(recipe, tint),
+    lang,
     'data-kit-translation-mark': '',
     'data-density': density,
     'data-mode': resolvedMode,

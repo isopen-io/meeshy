@@ -1050,6 +1050,8 @@ const es = {
   'translation.action.unavailable': 'No disponible en {language}',
   'translation.action.translated': 'Traducido',
   'translation.action.source': 'Original',
+  'translation.action.said': 'Traducido al {language}',
+  'translation.action.saidOriginal': 'Original mostrado',
   'message.menu.copy': 'Copiar',
   'message.menu.forward': 'Reenviar',
   'message.menu.reply': 'Responder',
