@@ -61,15 +61,32 @@ struct TranslationLawVectorTests {
         try Self.replay("translation-display-gate", atLeast: 25) { raw in
             let input = try #require(raw as? JSON)
             let kind = try #require(TranslationDisplay.ContentKind(rawValue: input["kind"] as? String ?? ""))
-            let settings = TranslationDisplayStore.Settings(
-                account: Self.setting(input["accountDisplay"]), conversation: Self.setting(input["conversationDisplay"]),
-                rules: Self.rules(input["defaultRules"])
-            )
             let ranks = ReaderPrism.displayed(
-                readerLanguages: input["readerLanguages"] as? [String] ?? [], kind: kind, settings: settings,
+                readerLanguages: input["readerLanguages"] as? [String] ?? [], kind: kind, settings: Self.settings(input),
                 interfaceLanguage: input["interfaceLanguage"] as? String
             )
             return PrismRank.admissible(ranks, from: input["originalLanguage"] as? String)
+        }
+    }
+
+    @Test func offer() throws {
+        try Self.replay("translation-offer", atLeast: 27) { raw in
+            let input = try #require(raw as? JSON)
+            let content = try #require(input["content"] as? JSON)
+            let settings = try #require(input["settings"] as? JSON)
+            let kind = try #require(TranslationDisplay.ContentKind(rawValue: content["kind"] as? String ?? ""))
+            let original = content["originalLanguage"] as? String
+            let languages = content["languages"] as? [String] ?? []
+            let chosen = input["chosen"] as? String
+            let offer = TranslationOffer(
+                settings: Self.settings(settings), interfaceLanguage: settings["interfaceLanguage"] as? String ?? "",
+                readerLanguages: settings["readerLanguages"] as? [String] ?? [], canRequest: input["canRequest"] as? Bool ?? false,
+                requests: try (input["requests"] as? [JSON] ?? []).map(Self.entry), isOnline: input["isOnline"] as? Bool ?? true
+            )
+            return [
+                "standing": Self.orNull(offer.standingChoice(chosen, originalLanguage: original, languages: languages)),
+                "action": Self.json(offer.action(kind: kind, originalLanguage: original, languages: languages, chosen: chosen)),
+            ] as JSON
         }
     }
 
@@ -199,6 +216,12 @@ struct TranslationLawVectorTests {
         case "none": .none(.init(rawValue: raw["reason"] as? String ?? "") ?? .deleted)
         default: .meeshy
         }
+    }
+
+    private static func settings(_ raw: JSON) -> TranslationDisplayStore.Settings {
+        TranslationDisplayStore.Settings(
+            account: setting(raw["accountDisplay"]), conversation: setting(raw["conversationDisplay"]), rules: rules(raw["defaultRules"])
+        )
     }
 
     private static func rules(_ raw: Any?) -> [TranslationDisplay.DefaultRule] {

@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { TranslationFailureCode, TranslationRequest, TranslationStage } from '@meeshy/shared/types/translation-request';
+import { contentTranslationAction, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 
 import type { Message } from '@/lib/api/types';
 import type { TranslationEntry, TranslationRequests } from '@/lib/translation/request-store';
 
-import { contentTranslationAction, requestsForMessage, type TranslationSettings } from './message-translation';
+import { requestsForMessage } from './message-translation';
 
 const AT = '2026-12-24T09:00:00.000Z';
-const SETTINGS: TranslationSettings = { interfaceLanguage: 'fr', readerLanguages: ['fr'] };
+const SETTINGS: TranslationOfferSettings = { interfaceLanguage: 'fr', readerLanguages: ['fr'] };
 const ENGLISH = { kind: 'message', originalLanguage: 'en', languages: [] } as const;
 
 const entryOf = (over: Partial<TranslationRequest> & { readonly isUnsent?: boolean; readonly place?: TranslationEntry['place'] } = {}): TranslationEntry => {

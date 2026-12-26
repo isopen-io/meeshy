@@ -54,14 +54,33 @@ class TranslationLawVectorParityTest {
         val ranks = ReaderPrism.displayed(
             readerLanguages = input.strings("readerLanguages"),
             kind = checkNotNull(TranslationDisplay.ContentKind.of(input.text("kind"))),
-            settings = TranslationDisplaySettings.Settings(
-                account = setting(input["accountDisplay"]),
-                conversation = setting(input["conversationDisplay"]),
-                rules = rules(input["defaultRules"]),
-            ),
+            settings = settings(input),
             interfaceLanguage = input.text("interfaceLanguage"),
         )
         JsonArray(PrismRank.admissible(ranks, input.text("originalLanguage")).map { JsonPrimitive(it) })
+    }
+
+    @Test
+    fun `l'offre sous un contenu`() = replay("translation-offer", atLeast = 27) { raw ->
+        val input = raw.jsonObject
+        val content = input.getValue("content").jsonObject
+        val reader = input.getValue("settings").jsonObject
+        val offer = TranslationOffer(
+            settings = settings(reader),
+            interfaceLanguage = reader.text("interfaceLanguage").orEmpty(),
+            readerLanguages = reader.strings("readerLanguages"),
+            canRequest = input.flag("canRequest"),
+            requests = input.getValue("requests").jsonArray.map { entry(it.jsonObject) },
+            isOnline = input.flag("isOnline"),
+        )
+        val original = content.text("originalLanguage")
+        val languages = content.strings("languages")
+        val chosen = input.text("chosen")
+        val kind = checkNotNull(TranslationDisplay.ContentKind.of(content.text("kind")))
+        buildJsonObject {
+            put("standing", JsonPrimitive(offer.standingChoice(chosen, original, languages)))
+            put("action", json(offer.action(kind, original, languages, chosen)))
+        }
     }
 
     @Test
@@ -195,6 +214,12 @@ class TranslationLawVectorParityTest {
         "none" -> TranslationEngineDecision.None(TranslationEngineDecision.Refusal.entries.first { it.wire == raw.text("reason") })
         else -> TranslationEngineDecision.Meeshy
     }
+
+    private fun settings(raw: JsonObject) = TranslationDisplaySettings.Settings(
+        account = setting(raw["accountDisplay"]),
+        conversation = setting(raw["conversationDisplay"]),
+        rules = rules(raw["defaultRules"]),
+    )
 
     private fun rules(raw: JsonElement?): List<TranslationDisplay.DefaultRule> =
         (raw as? JsonArray).orEmpty().map { it.jsonObject }.map { rule ->

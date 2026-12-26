@@ -3,6 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
+import { contentTranslationAction, type TranslationOfferSettings } from '@meeshy/shared/utils/translation-offer';
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
@@ -13,11 +14,10 @@ import { noteReading } from '@/lib/translation/quality';
 import { requestsForContent, translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
 
 import { displayPrism } from './display-prism';
-import { contentTranslationAction, type TranslationSettings } from './message-translation';
 import { useTranslationSettings } from './use-display-languages';
 
 export type ContentTranslation = {
-  readonly settings: TranslationSettings;
+  readonly settings: TranslationOfferSettings;
   /** La langue que cette personne lit en ce moment. */
   readonly displayed: string;
   readonly entries: readonly TranslationEntry[];
