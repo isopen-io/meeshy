@@ -179,6 +179,8 @@ const baseStore = (pairLevel: string): Store => ({
   preferences: [],
 });
 
+const everyMessage = () => [...store.messages, ...store.attachments.map((piece) => ({ id: piece.messageId, ...piece.message }))];
+
 const prisma = () =>
   ({
     user: {
@@ -205,8 +207,8 @@ const prisma = () =>
     participant: table(() => store.participants),
     conversation: table(() => store.conversations),
     conversationShareLink: table(() => []),
-    messageAttachment: { ...table(() => store.attachments), aggregateRaw: jest.fn(aggregateRawIn(() => store.attachments)) },
-    message: table(() => [...store.messages, ...store.attachments.map((piece) => ({ id: piece.messageId, ...piece.message }))]),
+    messageAttachment: table(() => store.attachments),
+    message: { ...table(everyMessage), aggregateRaw: jest.fn(aggregateRawIn(everyMessage, { MessageAttachment: () => store.attachments })) },
     userConversationPreferences: table(() => []),
     userMessageDeletion: table(() => store.deletions),
     userPreferences: table(() => store.preferences),
@@ -578,11 +580,9 @@ describe('les médias des conversations partagées', () => {
     store.attachments = [attachment('k1', 'image/jpeg'), attachment('k3', 'image/jpeg')];
     await build();
     expect((await get(T, '?parts=media')).body.data.parts.media.items).toHaveLength(1);
-    const pieces = (app as unknown as AnyRow).prisma.messageAttachment;
+    const { message: messages, messageAttachment: pieces } = (app as unknown as AnyRow).prisma;
     expect(pieces.findMany.mock.calls.flatMap(([args]: AnyRow[]) => Object.keys(args.where))).toEqual(['id', 'id']);
-    expect(pieces.aggregateRaw.mock.calls.map(([args]: AnyRow[]) => args.pipeline[0].$match.messageId)).toEqual(
-      Array.from({ length: 2 }, () => ({ $in: [{ $oid: store.attachments[0]!.messageId }] })),
-    );
+    expect(messages.aggregateRaw.mock.calls.map(([args]: AnyRow[]) => args.pipeline[0].$match.conversationId)).toEqual([{ $in: [{ $oid: 'k1' }] }]);
   });
 
   it('exclut vue unique, éphémère, flouté, chiffré et l’effet posé par son seul bit — ni listés ni comptés', async () => {

@@ -7,7 +7,7 @@
  * et lui annoncer après coup qu'un inconnu l'a appelé rouvrirait la porte qu'il
  * a fermée.
  */
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallService } from '../services/CallService';
 import type { NotificationService } from '../services/notifications/NotificationService';

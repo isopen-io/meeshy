@@ -25,12 +25,13 @@ import { readByIds } from '../../utils/read-by-ids';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, historyFloorClause, loadHistoryFloorsOrFail } from '../historyFloor';
 import { loadPersonalHistoryHidingByConversation, type PersonalHistoryHiding } from '../personalHistoryFilter';
 import { readerFileUrlSignerFromEnv } from '../attachments/readerFileSignature';
+import { newestPieceCursors, type PieceCursor } from '../attachments/newestPieces';
 import { signAttachmentsForReader } from '../attachments/signServedAttachments';
 import {
+  MESSAGE_PROTECTION_MATCH,
   PROTECTION_ATTACHMENT_SELECT,
   PROTECTION_MESSAGE_SELECT,
   isProtectedAttachmentRow,
-  messageProtectionWhereExclusion,
 } from '../attachments/protectedAttachmentFilter';
 
 /** Les types d'une PIÈCE JOINTE ; les liens (`sharedLinks.ts`) se lisent dans le texte des messages. */
@@ -217,6 +218,8 @@ const isReadableConversation = (conversation: {
 export type SharedScope = {
   readonly conversationIds: readonly string[];
   readonly historyFloor: Record<string, unknown>;
+  /** Le même plancher, conversation par conversation ; absent : elle se lit en entier. */
+  readonly floors: ReadonlyMap<string, Date>;
   readonly readerParticipantIds: ReadonlyMap<string, string>;
 };
 
@@ -250,6 +253,7 @@ export async function sharedScope(prisma: PrismaClient, viewerId: string, target
   return {
     conversationIds,
     historyFloor: historyFloorClause(conversationIds, floors),
+    floors,
     readerParticipantIds: new Map(participations.map((p) => [p.conversationId, p.id])),
   };
 }
@@ -309,44 +313,22 @@ const itemOf = (row: SharedMediaRow): SharedMediaItem => ({
   createdAt: row.createdAt,
 });
 
-type PieceCursor = { readonly id: string; readonly createdAt: Date };
-
-/** Les messages de la portée dont le serveur peut servir les pièces. */
-async function carrierIds(prisma: PrismaClient, scope: SharedScope): Promise<readonly string[]> {
-  const carriers = await prisma.message.findMany({
-    where: {
-      conversationId: { in: [...scope.conversationIds] },
-      deletedAt: null,
-      ...scope.historyFloor,
-      ...messageProtectionWhereExclusion(),
-    },
-    select: { id: true },
-  });
-  return carriers.map(({ id }) => id);
-}
-
 /**
- * Les `limit` pièces les plus récentes de ces messages. Demandées par la relation `message`, elles se cherchaient dans
- * toutes les pièces de la plateforme ; et Prisma traduit une longue liste d'identifiants en autant d'égalités, au coût
- * de son carré, d'où la requête en langage Mongo (#26473). `_id` départage deux pièces nées à la même milliseconde :
- * sans lui, une page finissant entre les deux perdait la seconde.
+ * Les `limit` pièces les plus récentes de la portée. La base part des messages et rend les seules pièces : la liste des
+ * messages porteurs, lue puis renvoyée à la base, grandissait avec toutes les conversations partagées (#26558).
  */
 async function pieceIds(
   prisma: PrismaClient,
-  carriers: readonly string[],
-  { kind, cursor, limit }: { readonly kind?: SharedAttachmentKind; readonly cursor?: PieceCursor | null; readonly limit: number },
+  { conversationIds, floors }: SharedScope,
+  { kind, before, limit }: { readonly kind?: SharedAttachmentKind; readonly before?: PieceCursor | null; readonly limit: number },
 ): Promise<readonly string[]> {
-  const at = cursor ? { $date: cursor.createdAt.toISOString() } : null;
-  const older = at && cursor ? { $or: [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: { $oid: cursor.id } } }] } : {};
-  const rows = (await prisma.messageAttachment.aggregateRaw({
-    pipeline: [
-      { $match: { messageId: { $in: carriers.map(($oid) => ({ $oid })) }, isViewOnce: false, isBlurred: false, ...kindFilter(kind), ...older } },
-      { $project: { createdAt: 1 } },
-      { $sort: { createdAt: -1, _id: -1 } },
-      { $limit: limit },
-    ],
-  })) as unknown as ReadonlyArray<{ readonly _id: { readonly $oid: string } }>;
-  return rows.map((row) => row._id.$oid);
+  const pieces = await newestPieceCursors(prisma, {
+    conversations: conversationIds.map((conversationId) => ({ conversationId, since: floors.get(conversationId) ?? null })),
+    carrier: MESSAGE_PROTECTION_MATCH,
+    piece: { isViewOnce: false, isBlurred: false, ...kindFilter(kind) },
+    before,
+  }, limit);
+  return pieces.map(({ id }) => id);
 }
 
 const inOrderOf = <Row extends { readonly id: string }>(ids: readonly string[], rows: readonly Row[]): readonly Row[] => {
@@ -368,16 +350,16 @@ export async function sharedMedia(
   const scope = params.scope === undefined ? await sharedScope(prisma, params.viewerId, params.targetId) : params.scope;
   if (!scope) return emptyPage(params.limit);
 
-  const [carriers, cursor, hiding] = await Promise.all([
-    carrierIds(prisma, scope),
+  const [before, hiding] = await Promise.all([
     params.cursor ? prisma.messageAttachment.findFirst({ where: { id: params.cursor }, select: { id: true, createdAt: true } }) : null,
     loadPersonalHistoryHidingByConversation(prisma, { userId: params.viewerId, conversationIds: [...scope.conversationIds] }),
   ]);
-  if (carriers.length === 0) return emptyPage(params.limit);
 
+  const newest = pieceIds(prisma, scope, { limit: SHARED_MEDIA_COUNT_SCAN });
   const [pageIds, windowIds] = await Promise.all([
-    pieceIds(prisma, carriers, { kind: params.kind, cursor, limit: params.limit }),
-    pieceIds(prisma, carriers, { limit: SHARED_MEDIA_COUNT_SCAN }),
+    // La première page de tous les genres est la tête de la fenêtre.
+    params.kind || before ? pieceIds(prisma, scope, { kind: params.kind, before, limit: params.limit }) : newest.then((ids) => ids.slice(0, params.limit)),
+    newest,
   ]);
   const [page, window] = await Promise.all([
     readByIds(pageIds, (ids) => prisma.messageAttachment.findMany({ where: { id: { in: ids } }, select: SHARED_MEDIA_SELECT }) as unknown as Promise<SharedMediaRow[]>),

@@ -29,14 +29,6 @@ struct RecentMediaGridBand: View {
 
     @FocusState private var searchFocused: Bool
 
-    static var moreImagesLabel: String {
-        String(localized: "composer.gallery.moreImages", defaultValue: "Plus d'images", bundle: .main)
-    }
-
-    static var fewerImagesLabel: String {
-        String(localized: "composer.gallery.fewerImages", defaultValue: "Moins d'images", bundle: .main)
-    }
-
     init(wiring: RecentMediaGridBandWiring, tint: Color, verb: MeeshyAddPanelVerb? = nil) {
         self.wiring = wiring
         self.session = wiring.session
@@ -52,7 +44,9 @@ struct RecentMediaGridBand: View {
     var body: some View {
         if RecentMediaBandLaw.shows(selectionActive: session.selection.isActive, expanded: wiring.expanded || searchFocused) {
             HStack(spacing: MeeshySpacing.sm) {
-                if RecentMediaBandLaw.showsDensity(selectionActive: session.selection.isActive, hasVerb: verb != nil) { density }
+                if RecentMediaBandLaw.showsDensity(selectionActive: session.selection.isActive, hasVerb: verb != nil) {
+                    RecentMediaDensityControl(session: session)
+                }
                 search
                 trailing.layoutPriority(1)
             }
@@ -86,6 +80,7 @@ struct RecentMediaGridBand: View {
         HStack(spacing: MeeshySpacing.xs) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Color.secondary)
+                .modifier(DiscGlyphScale())
                 .accessibilityHidden(true)
             TextField(String(localized: "composer.gallery.search.placeholder", defaultValue: "Date, album, vidéos…", bundle: .main),
                       text: $session.query)
@@ -98,6 +93,7 @@ struct RecentMediaGridBand: View {
                 Button { session.query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Color.secondary)
+                        .modifier(DiscGlyphScale())
                         .frame(width: 32, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -108,54 +104,6 @@ struct RecentMediaGridBand: View {
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(minWidth: 120, maxWidth: .infinity, minHeight: 44)
         .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
-    }
-
-    private var density: some View {
-        HStack(spacing: 0) {
-            densityButton("minus", label: Self.fewerImagesLabel, enabled: RecentMediaDensity.offersFewer(session.columns)) {
-                session.showFewerImages()
-            }
-            standardDensityButton
-            densityButton("plus", label: Self.moreImagesLabel, enabled: RecentMediaDensity.offersMore(session.columns)) {
-                session.showMoreImages()
-            }
-        }
-        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
-        .accessibilityElement(children: .contain)
-        .accessibilityValue(String(localized: "composer.gallery.density.value", defaultValue: "\(session.columns) par rangée", bundle: .main))
-    }
-
-    static var standardImagesLabel: String {
-        String(localized: "composer.gallery.density.standard", defaultValue: "Taille d'origine", bundle: .main)
-    }
-
-    /// « [ ] », entre − et + : la taille d'origine, quatre par rangée. Il reste à sa place quand on y est déjà.
-    private var standardDensityButton: some View {
-        let enabled = RecentMediaDensity.offersStandard(session.columns)
-        return Button { session.showStandardImages() } label: {
-            Text(verbatim: "[ ]")
-                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold, design: .monospaced))
-                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.4))
-                .frame(width: 36, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(Self.standardImagesLabel)
-    }
-
-    /// Au bout de la plage, le bouton reste à sa place et ne fait rien : la densité, elle, existe toujours.
-    private func densityButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.4))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
     }
 
     private func menuEntry(_ option: RecentMediaSelectionOption) -> some View {
@@ -197,6 +145,7 @@ struct RecentMediaGridBand: View {
             } label: {
                 Image(systemName: "chevron.down")
                     .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .bold))
+                    .modifier(DiscGlyphScale())
                     .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
             }
@@ -231,6 +180,70 @@ struct RecentMediaGridBand: View {
         case .kernel: return MessageActionVerb.keepInKernel.symbol
         case .cancel: return "xmark.circle"
         }
+    }
+}
+
+/// `[ (−) [ ] (+) ]` : combien d'images par rangée. Chaque glyphe grandit avec le texte et s'arrête au bord de sa place.
+struct RecentMediaDensityControl: View {
+    @ObservedObject var session: RecentMediaGridSession
+
+    static var moreImagesLabel: String {
+        String(localized: "composer.gallery.moreImages", defaultValue: "Plus d'images", bundle: .main)
+    }
+
+    static var fewerImagesLabel: String {
+        String(localized: "composer.gallery.fewerImages", defaultValue: "Moins d'images", bundle: .main)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            densityButton("minus", label: Self.fewerImagesLabel, enabled: RecentMediaDensity.offersFewer(session.columns)) {
+                session.showFewerImages()
+            }
+            standardDensityButton
+            densityButton("plus", label: Self.moreImagesLabel, enabled: RecentMediaDensity.offersMore(session.columns)) {
+                session.showMoreImages()
+            }
+        }
+        .modifier(DiscGlyphScale())
+        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityValue(String(localized: "composer.gallery.density.value", defaultValue: "\(session.columns) par rangée", bundle: .main))
+    }
+
+    static var standardImagesLabel: String {
+        String(localized: "composer.gallery.density.standard", defaultValue: "Taille d'origine", bundle: .main)
+    }
+
+    /// « [ ] », entre − et + : la taille d'origine, quatre par rangée. Il reste à sa place quand on y est déjà.
+    private var standardDensityButton: some View {
+        let enabled = RecentMediaDensity.offersStandard(session.columns)
+        return Button { session.showStandardImages() } label: {
+            Text(verbatim: "[ ]")
+                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.4))
+                .frame(width: 36, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(Self.standardImagesLabel)
+    }
+
+    /// Au bout de la plage, le bouton reste à sa place et ne fait rien : la densité, elle, existe toujours.
+    private func densityButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.4))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 }
 

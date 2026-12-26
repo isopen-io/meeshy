@@ -190,7 +190,7 @@ Que des champs optionnels. Aucune donnée à migrer pour ces champs ; les index,
 | | `depositSettingSeal String?`, `depositSettingVersion Int?` | le réglage authentifié sous MK et son compteur |
 | `KernelCategoryKey` | `depositPublicKey String?`, `depositSealedPrivateKey String?`, `depositKeyId String?` | la paire du dossier et son empreinte. Sur la ligne existante : l'effacement d'époque la couvre sans site à ajouter |
 | `KernelItem` | `depositSeal String?`, `depositKeyId String?` | DEK scellée HPKE et l'empreinte visée. **`depositKeyId` présent = dépôt non converti** : c'est le discriminant de tous les filtres |
-| | `depositTokenHash String?`, `depositExpiresAt DateTime?`, `depositPartSizes Int[]` | jeton de dépôt (SHA-256), échéance, octets reçus par part (créé à `partCount` zéros) |
+| | `depositTokenHash String?`, `depositExpiresAt DateTime?`, `depositPartSizes Int[]` | jeton de dépôt (SHA-256), échéance, octets reçus par part (créé à `partCount` zéros). Tant qu'une ligne attend sa place, `depositTokenHash` porte cette attente au lieu d'une empreinte, ajout avec code compris (§ 6.6) |
 | | `depositUnreadableAt DateTime?` | un appareil ouvert n'a pas su l'ouvrir (§ 8) |
 
 Un index `[vaultId, depositKeyId]` s'ajoute sur `KernelItem` (comptes de la boîte). Il ne se pose PAS au déploiement : les index du Kernel arrivent par la migration nommée `2026-12-06-kernel-contact-alias-friend-suggestion-indexes` (#22266) [lu], qui le porte depuis le lot 1. Elle est idempotente ; **elle se rejoue sur chaque environnement avant d'y ouvrir l'interrupteur**, base déjà migrée comprise. [non vérifié : ce qui est posé sur staging et production. Le lot 2 relève `getIndexes` sur staging et l'écrit dans son issue.] Deux unicités portent ce document : `[vaultId, clientItemId]` sur `KernelItem` (« un seul élément par identifiant » [lu `insertItem`]) et `[vaultId, category]` sur `KernelCategoryKey` (« une seule ligne de clé par dossier » [lu `schema.prisma`]). **Le lot 2 n'est pas promu sur une base où l'un de ces deux index manque.** Poser le second sur une base qui porte des doublons demande de les retirer d'abord : sur la production, c'est une migration de données, qui attend le feu vert du porteur (#9223).
@@ -209,7 +209,7 @@ Toutes les lectures actuelles filtrent `state: 'COMMITTED'` [lu `kernel-kept-sto
 
 ### 6.2 Fichiers, écritures, interrupteur
 
-`KernelVaultService.ts` fait 988 lignes : on n'y touche que le statut, le grant, les trois méthodes de la table « routes existantes » de § 6.4, dont le corps part dans `kernel-deposit-store.ts`, et les deux littéraux de `beginErasure` et de `startSetup` qui effacent le réglage (§ 6.1). Nouveaux : `services/kernel/KernelDepositService.ts`, `services/kernel/kernel-deposit-store.ts`, `routes/me/kernel-deposits.ts`, `services/kernel/kernel-deposit-notice.ts`, `utils/kernel-deposit-budget.ts`, `services/kernel/kernel-deposit-rollback.ts` et sa commande `services/kernel/kernelDepositRollbackCli.ts` (ci-dessous). Constantes, schémas Zod et constructeurs d'AAD : `packages/shared/types/kernel-deposit.ts`.
+`KernelVaultService.ts` fait 988 lignes : on n'y touche que le statut, le grant, les trois méthodes de la table « routes existantes » de § 6.4, dont le corps part dans `kernel-deposit-store.ts`, et les deux littéraux de `beginErasure` et de `startSetup` qui effacent le réglage (§ 6.1). Nouveaux : `services/kernel/KernelDepositService.ts`, `services/kernel/kernel-deposit-store.ts`, `routes/me/kernel-deposits.ts`, `services/kernel/kernel-deposit-notice.ts`, `utils/kernel-deposit-budget.ts`, `services/kernel/kernel-deposit-rollback.ts` et sa commande `services/kernel/kernelDepositRollbackCli.ts` (ci-dessous). Ajoutés après les audits du lot 2 : `services/kernel/kernel-room.ts` (la place, § 6.6), `services/kernel/kernel-turns.ts` (la file) et `services/kernel/kernel-deposit-gate.ts` (les index), ci-dessous. Constantes, schémas Zod et constructeurs d'AAD : `packages/shared/types/kernel-deposit.ts`.
 
 **Toute écriture conditionnelle de ce document suit UNE règle** (`services/kernel/kernel-writes.ts` [lu]) :
 
@@ -222,11 +222,15 @@ Toutes les lectures actuelles filtrent `state: 'COMMITTED'` [lu `kernel-kept-sto
 
 **Quelle ligne fait foi.** Une fonction unique, `depositKeyRow(vaultId, folder, epoch)`, sert TOUS les sites (statut, grant, routes A, C, E) : elle lit les lignes `KernelCategoryKey` de ce coffre, de ce dossier et de cette époque (`findMany`, `take: 2`). **Exactement une : c'est elle. Zéro ou plusieurs : le dossier n'a pas de dépôt** (`409 KERNEL_DEPOSIT_NOT_READY`, aucune paire servie, on journalise, il reste sur le code). L'unicité exigée en § 6.1 rend « plusieurs » impossible ; la règle reste, parce qu'elle échoue du bon côté si l'index venait à manquer. Une base à doublons n'a donc jamais de dépôt dans ces dossiers, et un changement de code qui n'écrirait qu'une des lignes [lu `finishCodeChange`, `findFirst`] ne peut rendre aucun dépôt inaccessible.
 
+**Une demande de place à la fois par coffre** (`kernel-turns.ts`). Dans une passerelle, les créations d'un même coffre passent l'une après l'autre : une file pour les dépôts (route C), une autre pour les ajouts avec code, qui n'attendent donc jamais derrière des dépôts. Un tour dure cinq secondes au plus ; ensuite la demande suivante commence, et la première finit de son côté. Deux coffres ne s'attendent pas. **Aucun plafond ne dépend de cette file** : elle épargne la base. Entre deux passerelles, c'est le recompte de § 6.6 qui départage.
+
 **Interrupteur : `KERNEL_DEPOSIT_ENABLED`** (sans guillemets dans les composes, plus le gabarit `.env` de staging). **Il coupe la création de dépôts, jamais leur lecture.**
 
-| À `false` | |
+**Ouvert, il ne suffit pas : les deux index uniques de § 6.1 doivent être en place** (`kernel-deposit-gate.ts`). La passerelle les lit au démarrage. S'il en manque un, s'il est partiel, ou si la lecture échoue, les dépôts restent fermés exactement comme à `false`, et le journal du serveur nomme ce qui manque. Elle ne crée aucun index : c'est le travail de la migration nommée (#22266). Tant qu'ils manquent, elle les relit au plus une fois par minute, au fil des demandes : la migration jouée, les dépôts ouvrent sans redémarrage.
+
+| À `false`, ou index absent | |
 |---|---|
-| Routes A, C, D, E | `503 KERNEL_UNAVAILABLE` |
+| Routes A, C, D, E | `503 KERNEL_UNAVAILABLE`, sans `Retry-After` |
 | `status.deposit.available` | `false` : les appareils passent par le code |
 | Grant (`deposit.keys`), listes (lignes `DEPOSITED`), routes B, F, G, H, I | **inchangés** : ce qui est déposé reste lisible, convertible, retirable |
 
@@ -239,6 +243,8 @@ Toutes les lectures actuelles filtrent `state: 'COMMITTED'` [lu `kernel-kept-sto
 3. `kernelItem.count({ OR: [{ state: 'DEPOSITED' }, { NOT: unset('depositKeyId') }] })` vaut 0. Le résultat est écrit dans l'issue.
 
 Compte non nul : il reste des éléments déposés, qui sont des données d'utilisateur ; on ne les efface pas, on corrige en avançant. La commande sort en erreur tant que le compte n'est pas 0. Elle est livrée au lot 2 avec son témoin (§ 12).
+
+Une passerelle d'avant l'attente de place (§ 6.6) peut aussi reprendre et valider un ajout avec code resté en attente, sans effacer cette attente. Au retour de la nouvelle, `state` fait foi : une ligne gardée n'attend rien, compte toujours dans le quota, et se rend telle quelle quand on la redemande.
 
 ### 6.3 Statut, grant, capacité
 
@@ -292,22 +298,23 @@ Réponse 200 : `{ id, state, partCount, depositToken?, depositExpiresAt? }`. **J
 
 | Situation | Réponse |
 |---|---|
-| Fonction coupée | `503 KERNEL_UNAVAILABLE` |
+| Fonction coupée, ou index unique absent (§ 6.2) | `503 KERNEL_UNAVAILABLE`, sans `Retry-After` |
+| La ligne a changé cinq fois de suite pendant la demande, l'attente a trop duré (§ 6.6), ou les conflits d'écriture n'ont pas cessé | `503 KERNEL_UNAVAILABLE` + `Retry-After: 2` : redemander, avec le même sceau |
 | Réglage « code exigé » | `403 KERNEL_DEPOSIT_CODE_REQUIRED` |
 | `epoch` ≠ époque du coffre, ou `keyId` ≠ `depositKeyId` de la ligne qui fait foi | `409 KERNEL_DEPOSIT_KEY_MISMATCH` |
 | Dossier sans paire, ou `KEPT` pas prêt | `409 KERNEL_DEPOSIT_NOT_READY` |
 | Coffre en pause après des échecs | `423 KERNEL_LOCKED` |
 | Pas de coffre / détruit | `404 KERNEL_NO_VAULT` / `410 KERNEL_VAULT_DESTROYED` |
-| Plafonds de § 6.6 | `429 KERNEL_DEPOSIT_BUDGET_EXCEEDED` + `Retry-After`, ou `409 KERNEL_DEPOSIT_INBOX_FULL` |
+| Plafonds de § 6.6 | `429 KERNEL_DEPOSIT_BUDGET_EXCEEDED` + `Retry-After` (budget de jetons, ou vingt dépôts en cours), `409 KERNEL_DEPOSIT_INBOX_FULL` (boîte), ou `409 KERNEL_QUOTA_EXCEEDED` (quota) |
 | `clientItemId` neuf | crée `PENDING`, rend un jeton. La ligne naît avec un `_id` tiré d'avance et son `storageKey` (`kernel/<vaultId>/<id>`) dans la MÊME écriture — jamais en deux temps comme `createItem` aujourd'hui [lu], où une panne entre les deux laisse un `storageKey` vide. Deux créations simultanées : l'unicité tranche, le perdant relit la gagnante et retombe sur une ligne ci-dessous |
-| Existe, dépôt en cours, **même** `depositSeal` (chaîne égale) | même élément, jeton NEUF (écriture conditionnelle sur l'empreinte lue : l'ancien meurt), les parts déjà écrites restent. Un `storageKey` vide y est réparé |
+| Existe, dépôt en cours, **même** `depositSeal` (chaîne égale) | même élément, jeton NEUF (écriture conditionnelle sur l'empreinte lue : l'ancien meurt), les parts déjà écrites restent. Un `storageKey` vide y est réparé. **Jeton expiré** : l'élément reprend une place parmi les dépôts en cours et dans la boîte ; refusé, il redevient tel qu'il était, parts comprises, et reprendra. **Une demande plus récente a pris le jeton pendant que celle-ci attendait** : `409 KERNEL_DEPOSIT_IN_PROGRESS`, un jeton rendu ne meurt pas sous une demande plus ancienne |
 | Existe, dépôt en cours, autre `depositSeal`, jeton encore valide | `409 KERNEL_DEPOSIT_IN_PROGRESS`. L'appareil passe par le code, et `createItem` remplace la ligne (§ 7) |
-| Existe, dépôt en cours, autre `depositSeal`, jeton expiré | **remplacement** (ci-dessous), jeton neuf |
+| Existe, dépôt en cours, autre `depositSeal`, jeton expiré, ou ligne qui attend sa place depuis plus de dix secondes | **remplacement** (ci-dessous), jeton neuf |
 | Existe, ajout avec code en cours (`PENDING`, `depositKeyId` absent) | `409 KERNEL_DEPOSIT_IN_PROGRESS`. **La ligne n'est jamais touchée par un dépôt.** L'appareil reprend par le code (§ 7) |
 | Existe, `DEPOSITED` ou `COMMITTED`, même dossier | `200 { id, state }` sans jeton : déjà gardé |
 | Existe, autre dossier | `400 KERNEL_INVALID_INPUT` |
 
-**Le remplacement d'une ligne de dépôt en cours.** Dans UNE transaction : supprimer la ligne (filtre `{ id, vaultId, state: 'PENDING', depositSeal: <la chaîne lue> }`), puis créer la ligne nouvelle sous le même `clientItemId`. Elle a un `_id` neuf, tiré d'avance, donc un préfixe de stockage neuf, et son `storageKey` est posé dans la même écriture. Suppression au compte nul : la transaction s'arrête là (§ 6.2, règle 5). Après la transaction seulement, les parts de l'ancienne ligne sont retirées (règle 6). Pour la route C, le filtre porte EN PLUS `depositTokenHash` et `depositExpiresAt` lus : une reprise au même sceau, passée entre la lecture et la suppression, garde sa ligne et son jeton. Conséquences voulues : l'ancien écrivain, qui tient l'ancien `id` et l'ancien jeton, ne trouve plus rien ; une écriture en vol ne peut pas se poser sous le nouveau préfixe ; un élément validé ne mêle jamais deux DEK. Compte nul (la ligne a changé entre-temps) : on relit et on répond selon la table.
+**Le remplacement d'une ligne de dépôt en cours.** Dans UNE transaction : supprimer la ligne (filtre `{ id, vaultId, state: 'PENDING', depositSeal: <la chaîne lue> }`), puis créer la ligne nouvelle sous le même `clientItemId`. Elle a un `_id` neuf, tiré d'avance, donc un préfixe de stockage neuf, et son `storageKey` est posé dans la même écriture. Elle attend sa place comme toute création (§ 6.6), et l'ancienne ne compte pas contre elle. Suppression au compte nul : la transaction s'arrête là (§ 6.2, règle 5). Après la transaction seulement, les parts de l'ancienne ligne sont retirées (règle 6). Pour la route C, le filtre porte EN PLUS `depositTokenHash` et `depositExpiresAt` lus : une reprise au même sceau, passée entre la lecture et la suppression, garde sa ligne et son jeton. Conséquences voulues : l'ancien écrivain, qui tient l'ancien `id` et l'ancien jeton, ne trouve plus rien ; une écriture en vol ne peut pas se poser sous le nouveau préfixe ; un élément validé ne mêle jamais deux DEK. Compte nul (la ligne a changé entre-temps) : on relit et on répond selon la table.
 
 Un seul écrivain vivant par élément. Le client garde le `depositSeal` qu'il a calculé à côté de la DEK, en mémoire, pour ses nouveaux essais (HPKE est aléatoire : resceller donne un autre sceau).
 
@@ -324,14 +331,14 @@ Le jeton : 32 octets aléatoires en base64url, rendu une fois, gardé en SHA-256
 **D et E relisent l'état à chaque appel** : coffre `ACTIVE`, époque du coffre égale à celle de la ligne, réglage qui n'exige pas le code, fonction ouverte. Sinon les refus de la route C (`410`, `409 KERNEL_DEPOSIT_KEY_MISMATCH`, `403 KERNEL_DEPOSIT_CODE_REQUIRED`, `503`). Un jeton obtenu avant l'activation du réglage, ou avant une destruction, n'écrit et ne valide plus rien.
 
 - **D.** Mêmes bornes que les parts actuelles (8 Mio, `n < partCount`). En trois temps.
-  1. *Réserver*, avant d'écrire le fichier : `settledWrite`, filtre `{ id, vaultId, state: 'PENDING', depositTokenHash, depositPartSizes: <tableau lu> }` ; pose `depositPartSizes[n]` = octets reçus et repousse `depositExpiresAt`. **La somme des parts reçues ne dépasse jamais `cipherSize`**, le palier gardé par la ligne : dépassement → `400 KERNEL_INVALID_INPUT`. Compte nul : la ligne a bougé, on relit et on recommence ; essais épuisés → `503` rejouable.
+  1. *Réserver*, avant d'écrire le fichier : `settledWrite`, filtre `{ id, vaultId, state: 'PENDING', depositTokenHash, depositPartSizes: <tableau lu> }`, plus un `depositExpiresAt` encore à venir (une part ne ranime pas un jeton expiré) ; pose `depositPartSizes[n]` = octets reçus et repousse `depositExpiresAt`. **La somme des parts reçues ne dépasse jamais `cipherSize`**, le palier gardé par la ligne : dépassement → `400 KERNEL_INVALID_INPUT`. Compte nul : la ligne a bougé, on relit et on recommence ; essais épuisés → `503` rejouable.
   2. *Écrire* le fichier sous `kernel/<vaultId>/<id>/<n>`.
   3. *Une seule question après l'écriture* : existe-t-il encore une ligne `KernelItem` de cet `_id` dans ce coffre ? **Oui → `200 { part }`, et le fichier reste, quels que soient l'état de la ligne et son jeton.** Non → le fichier est retiré, `403 KERNEL_DEPOSIT_TOKEN_INVALID`.
 
   **Il n'y a aucun plafond du nombre d'écritures d'une part.** Renvoyer une part l'écrase : la place prise ne grandit pas, les octets restent bornés par le palier, le débit par le limiteur global de la passerelle (300 requêtes par minute et par adresse, Redis, ouvert quand Redis est muet) [lu `registerGlobalRateLimiter`] — comme la route de parts sous session, qui n'en a pas non plus [lu].
 
   Pourquoi le temps 3 ne regarde ni l'état ni le jeton (C1). La clé de stockage ne dépend que de l'`_id`. Un envoi lent peut finir APRÈS son propre rejeu et après la validation : la ligne est alors `DEPOSITED`, son jeton effacé. Retirer le fichier à ce moment-là détruirait la part d'un élément annoncé « gardé ». Or une écriture en retard sous un `_id` vivant est la même part, sous la même DEK : l'écraser ne coûte rien. Le seul fichier à retirer est celui d'un `_id` qui n'existe plus — élément remplacé, abandonné, balayé ou effacé — et celui-là ne reviendra pas.
-- **E.** Toutes les parts présentes, sinon `400 KERNEL_INVALID_INPUT`. La ligne de clé qui fait foi porte le `depositKeyId` de l'élément, sinon `409 KERNEL_DEPOSIT_KEY_MISMATCH` (une lecture suffit : la paire ne change pas dans une époque, § 4). Puis UNE écriture conditionnelle : passer l'élément à `DEPOSITED`, filtre `{ id, vaultId, epoch, state: 'PENDING', depositTokenHash }`, poser `committedAt`, effacer le jeton. Réponse relue : `{ id, state }`. Aucun événement socket, aucune notification. Si la réponse se perd, le jeton est mort : l'appareil rappelle la route C, qui répond « déjà gardé ».
+- **E.** Toutes les parts présentes, sinon `400 KERNEL_INVALID_INPUT`. La ligne de clé qui fait foi porte le `depositKeyId` de l'élément, sinon `409 KERNEL_DEPOSIT_KEY_MISMATCH` (une lecture suffit : la paire ne change pas dans une époque, § 4). Chercher les parts peut durer : coffre, époque, réglage et jeton se relisent ensuite, juste avant de garder. Puis UNE écriture conditionnelle : passer l'élément à `DEPOSITED`, filtre `{ id, vaultId, epoch, state: 'PENDING', depositTokenHash }`, poser `committedAt`, effacer le jeton. Réponse relue : `{ id, state }`. Aucun événement socket, aucune notification. Si la réponse se perd, le jeton est mort : l'appareil rappelle la route C, qui répond « déjà gardé ».
 - **F.** Dépôt en cours seulement. La ligne d'abord, sous condition (`{ id, vaultId, state: 'PENDING', depositTokenHash }`) ; les parts ensuite, si le compte vaut 1 (§ 6.2, règle 6).
 - Jeton absent, faux, expiré, d'un autre coffre, ou ligne qui n'est plus un dépôt en cours : `403 KERNEL_DEPOSIT_TOKEN_INVALID`.
 
@@ -349,14 +356,14 @@ Corps : `{ ids }`, 100 au plus. Ne retire QUE des lignes `DEPOSITED` non convert
 
 | Appel (sous session) | Ligne trouvée | Ce que fait la passerelle |
 |---|---|---|
-| `POST /me/kernel/items` (`createItem`) | Aucune, ou ajout avec code (`PENDING` ou `COMMITTED`) | Inchangé [lu] |
+| `POST /me/kernel/items` (`createItem`) | Aucune, ou ajout avec code (`PENDING` ou `COMMITTED`) | Inchangé pour l'appareil. Une ligne neuve attend sa place (§ 6.6). Redemandée pendant ce temps, elle rejoint la même décision ; après dix secondes, elle est retirée et une neuve la remplace. Refus : `409 KERNEL_QUOTA_EXCEEDED`, ou `503 KERNEL_UNAVAILABLE` + `Retry-After: 2` |
 | | **Dépôt en cours** | **Remplacement**, comme ci-dessus : la ligne du dépôt est supprimée et une ligne de session est créée dans la même transaction, avec le `wrappedDek`, le manifeste, la taille et le nombre de parts REÇUS, un `_id` tiré d'avance et son `storageKey`. Réponse identique à une création : `{ id (neuf), state: "PENDING", partCount, wrappedDek }`. Compte nul → relire : devenue `DEPOSITED` entre-temps → ligne suivante |
 | | **`DEPOSITED`**, même dossier | Aucune écriture. « Déjà gardé ». Client à jour (en-tête présent) : `{ id, state: "DEPOSITED", partCount, wrappedDek: "" }`. Client sans l'en-tête : `{ id, state: "COMMITTED", partCount, wrappedDek: "" }` — le seul mot que ce client lit comme « rien à envoyer » [lu : `isCommitted = state == "COMMITTED"`, et aucun client n'ouvre `wrappedDek` d'une ligne validée]. La ligne reste `DEPOSITED` en base |
 | | Autre dossier | `400 KERNEL_INVALID_INPUT`, inchangé |
 | `PUT /me/kernel/items/:id/parts/:n` (`itemForWrite`) | Ajout avec code `PENDING` | Inchangé |
 | | Toute ligne à `depositKeyId` présent, ou `DEPOSITED` | `400 KERNEL_INVALID_INPUT`. Une session n'écrit jamais dans le préfixe d'un dépôt |
 | `POST /me/kernel/items/:id/commit` (`commitItem`) | `COMMITTED` | Rendue telle quelle, inchangé |
-| | `PENDING` | **Écriture conditionnelle** : `isSealedKey(wrappedDek)` vrai sur la ligne lue, puis `settledWrite`, filtre `{ id, vaultId, epoch, state: 'PENDING', wrappedDek: <valeur lue> }` + `unset('depositKeyId')`. Réponse relue. Aujourd'hui l'écriture est inconditionnelle et validerait n'importe quelle ligne non validée [lu] |
+| | `PENDING` | **Écriture conditionnelle** : `isSealedKey(wrappedDek)` vrai sur la ligne lue, puis `settledWrite`, filtre `{ id, vaultId, epoch, state: 'PENDING', wrappedDek: <valeur lue> }` + `unset('depositKeyId')`. L'attente de place, s'il en reste une, est effacée dans la même écriture. Réponse relue. Aujourd'hui l'écriture est inconditionnelle et validerait n'importe quelle ligne non validée [lu] |
 | | **`DEPOSITED`**, ou dépôt en cours | `400 KERNEL_INVALID_INPUT`, ligne intacte. **`DEPOSITED` ne devient jamais `COMMITTED`** |
 | `DELETE /me/kernel/items/:id` | Toute ligne du coffre et de l'époque | Inchangé : retire sous session, quel que soit l'état [lu `itemOf`] |
 | `GET /me/kernel/items`, `…/items/:id`, `…/parts/:n` | | Avec l'en-tête `X-Kernel-Deposits: 1` : servent aussi les lignes `DEPOSITED`. Sans : `COMMITTED` seul, comme aujourd'hui |
@@ -379,11 +386,33 @@ Le serveur ne voit que du chiffré. La ligne ne garde que le PALIER de la taille
 
 | Plafond | Valeur | Refus |
 |---|---|---|
-| Jetons de dépôt émis par compte : création, reprise au même sceau, remplacement | 300 par heure, 1 000 par jour | `429` + `Retry-After` |
-| Dépôts en cours en même temps par coffre | 20 | `429` |
-| Boîte : dépôts qu'aucune ouverture n'a encore vus (`depositKeyId` présent, `depositUnreadableAt` absent), **dépôts en cours compris, à leur taille déclarée** : sans eux, vingt déclarations de 4 Gio sans un octet empliraient le quota, qui ferme aussi le parcours du code | 200 éléments et 4 Gio par coffre | `409 KERNEL_DEPOSIT_INBOX_FULL` |
+| Jetons de dépôt émis par compte : création, reprise au même sceau, remplacement | 300 par heure, 1 000 par jour. Une demande paie UN jeton, une fois sa place entrevue, quel que soit le nombre de relectures ; refusée avant d'écrire, elle ne paie rien. Le jour n'est débité que si l'heure accepte | `429 KERNEL_DEPOSIT_BUDGET_EXCEEDED` + `Retry-After` |
+| Dépôts en cours en même temps par coffre, tant que leur jeton vit | 20 | `429 KERNEL_DEPOSIT_BUDGET_EXCEEDED` + `Retry-After` : les secondes avant la première échéance parmi les vingt |
+| Boîte : dépôts qu'aucune ouverture n'a encore vus (`depositKeyId` présent, `depositUnreadableAt` absent), **dépôts en cours compris, à leur taille déclarée, jeton expiré ou non, jusqu'à leur balayage** : sans eux, vingt déclarations de 4 Gio sans un octet empliraient le quota, qui ferme aussi le parcours du code | 200 éléments et 4 Gio par coffre | `409 KERNEL_DEPOSIT_INBOX_FULL` |
 | Octets reçus par élément | le palier de `cipherSize` | `400` |
-| Quota total du coffre | `KERNEL_VAULT_QUOTA` (`services/kernel/kernel-quota.ts`, lot 0) : 10 000 éléments et 20 Gio par coffre et par époque, ajouts en cours et illisibles compris. **#21490 ne donne aucun chiffre : ces deux valeurs sont à confirmer par le porteur.** Il se RECALCULE à chaque création depuis les lignes, jamais dans un compteur : une ligne effacée rend sa place d'elle-même. Un remplacement ne compte que la DIFFÉRENCE (aucun élément de plus, les octets neufs moins les anciens) : dans un coffre plein, le code reprend encore un dépôt coupé | `409 KERNEL_QUOTA_EXCEEDED` |
+| Quota total du coffre | `KERNEL_VAULT_QUOTA` (`services/kernel/kernel-quota.ts`, lot 0) : 10 000 éléments et 20 Gio par coffre et par époque, ajouts en cours et illisibles compris. **Pour un ajout avec code, les dépôts en cours ne comptent pas** : le propriétaire ne les voit nulle part et ne peut pas les retirer. Gardés ensuite, ils peuvent porter le coffre au-delà du quota, au plus de ce qu'admet la boîte. **#21490 ne donne aucun chiffre : ces deux valeurs sont à confirmer par le porteur.** Il se RECALCULE à chaque création depuis les lignes, jamais dans un compteur : une ligne effacée rend sa place d'elle-même. Un remplacement ne compte que la DIFFÉRENCE (aucun élément de plus, les octets neufs moins les anciens) : dans un coffre plein, le code reprend encore un dépôt coupé | `409 KERNEL_QUOTA_EXCEEDED` |
+
+**Ce qui compte, et où.** Tout se lit sur les lignes de l'époque, au moment de créer. Rien n'est tenu à jour à côté.
+
+| Ligne | 20 en cours | Boîte | Quota d'un dépôt | Quota d'un ajout avec code |
+|---|---|---|---|---|
+| Dépôt en cours, jeton vivant | oui | oui | oui | non |
+| Dépôt en cours, jeton expiré | non | oui | oui | non |
+| Déposé, qu'aucune ouverture n'a vu | non | oui | oui | oui |
+| Déposé, converti ou marqué illisible | non | non | oui | oui |
+| Ajout avec code, en cours ou gardé | non | non | oui | oui |
+
+**La place se compte deux fois, et s'attend** (`kernel-room.ts`). Compter puis écrire laisserait deux demandes simultanées se croire chacune la dernière. Vaut pour la route C et pour `createItem` :
+
+1. *Compter.* Ce qui ne tiendrait pas à côté de ce qui est admis est refusé, sans rien écrire. Si seules des lignes en attente prennent la place, on attend leur décision.
+2. *Écrire la ligne EN ATTENTE.* `depositTokenHash` porte `attente:<date en millisecondes>:<empreinte du jeton, ou identifiant de la ligne>`. Ce n'est l'empreinte d'aucun jeton : la ligne n'ouvre rien, et l'appareil n'a encore reçu aucune réponse.
+3. *Recompter, elle comprise*, et relire que le coffre accepte encore cette ligne (état, époque, et pour un dépôt le réglage). Tout tient : elle est admise, l'attente laisse place à l'empreinte du jeton, ou à rien pour un ajout avec code. La dernière admise a donc vu toutes les autres.
+
+**Seul ce qui est admis fait refuser** : une ligne en attente peut se retirer l'instant d'après. Entre lignes en attente, l'ordre des `_id` départage, le même pour toutes les passerelles. Une ligne qui tient dans cet ordre attend la décision des autres ; une ligne devancée se retire et redemande. Une place libre trouve donc preneur. Chacune des deux attentes, avant d'écrire puis après, relit à intervalles croissants, onze fois au plus, soit environ trois secondes ; une place encore disputée se répond ensuite comme une place prise.
+
+**L'attente est datée, parce qu'une demande peut s'arrêter en chemin.** Après dix secondes, sa ligne ne s'admet plus. La redemander ouvre une attente neuve : sur la même ligne pour un dépôt au même sceau, sur une ligne neuve sinon. Après vingt, elle ne compte plus dans aucun plafond ; l'écart laisse finir une admission commencée à temps. Le balayage l'efface ensuite comme tout ajout en cours. Une ligne gardée n'attend jamais, quoi que porte encore son `depositTokenHash`.
+
+**Rien n'écrit la ligne du coffre** : créer un élément n'entre jamais en conflit avec l'ouvrir.
 
 **La boîte se vide à TOUTE ouverture** (§ 8), pas seulement quand une liste est lue. Un dépôt marqué illisible par un appareil ouvert a été vu : il sort de la boîte, reste dans le quota, et se retire d'un geste. C'est ce qui borne ce qu'un voleur de jeton de compte peut poser : au pire 200 éléments illisibles entre deux ouvertures et 1 000 par jour, jusqu'au quota, effacés en une action.
 

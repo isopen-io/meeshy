@@ -27,19 +27,8 @@ import {
   type NowPlayingReaderAccess,
   type NowPlayingRelayDeps,
 } from '../nowPlaying/nowPlayingRelay';
-import { reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
 import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
-import { reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } from '../phoneReachability/phoneReachabilityRelay';
-import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
-import { reconcilePhoneCallOfAccount, type PhoneCallRelayDeps } from '../phoneCall/phoneCallRelay';
-import { reconcileLocalTimeOfAccount, type LocalTimeRelayDeps } from '../localTime/localTimeRelay';
-import { reconcileSleepOfAccount, type SleepRelayDeps } from '../sleep/sleepRelay';
-import { reconcileMotionOfAccount, type MotionRelayDeps } from '../motion/motionRelay';
-import { reconcileBloodDistancesOfAccount, type BloodDistanceDeps } from '../bloodDistance/bloodDistanceRelay';
-import { reconcileUnwellOfAccount, type UnwellRelayDeps } from '../unwell/unwellRelay';
-import { reconcileCallAvailabilityOfAccount, type CallAvailabilityRelayDeps } from '../callAvailability/callAvailabilityRelay';
-import { reconcileActivityOfAccount, type ActivityRelayDeps } from '../activity/activityRelay';
-import { reconcileFallOfAccount, type FallRelayDeps } from '../fallDetection/fallRelay';
+import { deviceStateReconciliations, type DeviceStateRelays } from '../deviceState/deviceStates';
 import { RITUAL_SHARE_FEATURE } from './relationConsent';
 import { ACCOUNT_STATE_SELECT, isUsableTeamAccount } from './usableAccount';
 
@@ -85,10 +74,10 @@ export async function teamMayGrantShares(
  * (`now-playing:cleared`), au lieu d'y rester jusqu'à son expiration (15 min) — revue du 2026-11-13.
  * Avec `battery`, la batterie qu'un ex-collègue voyait — ou que ce compte voyait d'un ex-collègue
  * — s'efface de même (`battery:cleared`), et ses notifications de batterie se retirent (#14147).
- * Avec `phoneReachability`, l'injoignabilité du téléphone suit le même chemin (`phone:reachable`, #18737) ;
- * les deux réconciliations sont isolées : l'échec de l'une ne prive pas l'autre, et l'appel lève ensuite.
+ * Chaque autre état de téléphone dont le relais est remis suit le même chemin (`deviceState/deviceStates.ts`) ;
+ * les réconciliations sont isolées : l'échec de l'une ne prive pas les autres, et l'appel lève ensuite la première.
  * Une lecture qui échoue LÈVE : l'appelant journalise, et la loi continue de refuser.
- * Après une sortie de compte, ces cinq réconciliations repassent DÉLIBÉRÉMENT (#21019, audit) : la sortie a pu
+ * Après une sortie de compte, ces réconciliations repassent DÉLIBÉRÉMENT (#21019, audit) : la sortie a pu
  * se replier sous un verrou d'émetteur resté pris sans lever, ou croiser une reprise qui a lu l'audience avant
  * son verrou ; la seconde passe, plus tard et verrou libéré, efface ce qui s'est rangé entre-temps.
  */
@@ -96,27 +85,13 @@ export type TeamShareRevocationDb = SharesBeyondLinkDb & Pick<PrismaClient, 'use
 
 export async function revokeTeamSharesOf(
   prisma: TeamShareRevocationDb,
-  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly battery?: BatteryRelayDeps; readonly phoneReachability?: PhoneReachabilityRelayDeps; readonly inactivity?: InactivityRelayDeps; readonly phoneCall?: PhoneCallRelayDeps; readonly fall?: FallRelayDeps; readonly localTime?: LocalTimeRelayDeps; readonly sleep?: SleepRelayDeps; readonly motion?: MotionRelayDeps; readonly bloodDistance?: BloodDistanceDeps; readonly unwell?: UnwellRelayDeps; readonly activity?: ActivityRelayDeps; readonly callAvailability?: CallAvailabilityRelayDeps; readonly formerEmitters?: FormerEmitters },
+  params: { readonly userId: string; readonly now: Date; readonly nowPlaying?: NowPlayingRelayDeps; readonly formerEmitters?: FormerEmitters } & Partial<DeviceStateRelays>,
 ): Promise<void> {
   const account = await prisma.user.findUnique({ where: { id: params.userId }, select: { role: true, ...ACCOUNT_STATE_SELECT } });
   if (isUsableTeamAccount(account)) return;
   const cuts = await withdrawSharesTheLinkDoesNotOpen(prisma, { userId: params.userId, at: params.now });
-  // #20973 — une seule énumération des émetteurs possibles, partagée par les cinq réconciliations.
   const shared = { formerEmitters: params.formerEmitters ?? sharedFormerEmitters(prisma, params.userId) };
-  const reconciled = await Promise.allSettled([
-    params.battery ? reconcileBatteryOfAccount(params.battery, params.userId, shared) : Promise.resolve(),
-    params.phoneReachability ? reconcilePhoneReachabilityOfAccount(params.phoneReachability, params.userId, shared) : Promise.resolve(),
-    params.inactivity ? reconcileInactivityOfAccount(params.inactivity, params.userId, shared) : Promise.resolve(),
-    params.phoneCall ? reconcilePhoneCallOfAccount(params.phoneCall, params.userId, shared) : Promise.resolve(),
-    params.fall ? reconcileFallOfAccount(params.fall, params.userId, shared) : Promise.resolve(),
-    params.localTime ? reconcileLocalTimeOfAccount(params.localTime, params.userId) : Promise.resolve(),
-    params.sleep ? reconcileSleepOfAccount(params.sleep, params.userId) : Promise.resolve(),
-    params.motion ? reconcileMotionOfAccount(params.motion, params.userId) : Promise.resolve(),
-    params.bloodDistance ? reconcileBloodDistancesOfAccount(params.bloodDistance, params.userId) : Promise.resolve(),
-    params.unwell ? reconcileUnwellOfAccount(params.unwell, params.userId, shared) : Promise.resolve(),
-    params.activity ? reconcileActivityOfAccount(params.activity, params.userId, shared) : Promise.resolve(),
-    params.callAvailability ? reconcileCallAvailabilityOfAccount(params.callAvailability, params.userId) : Promise.resolve(),
-  ]);
+  const reconciled = await Promise.allSettled(deviceStateReconciliations(params, params.userId, shared).map(({ run }) => run()));
   const failure = reconciled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   const nowPlaying = params.nowPlaying;
   if (nowPlaying) {

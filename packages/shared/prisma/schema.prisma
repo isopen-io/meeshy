@@ -3443,6 +3443,7 @@ model CallSession {
   @@index([status])
   @@index([startedAt])
   @@index([conversationId, status, startedAt]) // Optimisation: active call lookup par conversation
+  @@index([invitedUserIds]) // le journal d'une personne invitée (lecture brute de `callHistoryList.ts`)
 }
 
 /// Call Participant - Represents a user participating in a call
@@ -7933,7 +7934,9 @@ model KernelItem {
   depositSeal         String?
   /// L'empreinte de la paire visée. PRÉSENTE = dépôt non converti : c'est le discriminant de tous les filtres.
   depositKeyId        String?
-  /// SHA-256 du jeton de dépôt vivant ; effacé à la validation.
+  /// SHA-256 du jeton de dépôt vivant ; effacé à la validation. Tant que la ligne
+  /// attend sa place, dépôt ou ajout avec code : `attente:<date en ms>:<empreinte ou _id>`,
+  /// qui n'ouvre rien (`services/kernel/kernel-room.ts`, #25158).
   depositTokenHash    String?
   depositExpiresAt    DateTime?
   /// Octets reçus par part.

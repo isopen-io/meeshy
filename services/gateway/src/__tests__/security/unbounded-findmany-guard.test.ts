@@ -342,13 +342,10 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // `services/participants/accountParticipantIds.ts` (#20129), que ce cliquet ne balaie pas.
   'posts/hashtag.ts': 1,
   // `posts/interactions.ts` a perdu le sien en meme temps que ses routes : il
-  // vit desormais dans `posts/impressions.ts`, inchange. `postConsumptionGate`
-  // en ajoute UN, et c'est un ajout assume : il remplace N `findFirst`
-  // sequentiels par UNE passe. Il n'a ni take ni skip parce que sa borne est
-  // AILLEURS — la clause `id: { in: distinctIds }` sur un lot que le schema de
-  // `/posts/impressions/batch` plafonne a 100. Une borne transitive reste une
-  // borne ; ce cliquet compte les take/skip, il ne sait pas les lire.
-  'posts/postConsumptionGate.ts': 1,
+  // vit desormais dans `posts/impressions.ts`, inchange. Celui de
+  // `postConsumptionGate` — une passe bornee par `id: { in: distinctIds }`, sur
+  // un lot que le schema de `/posts/impressions/batch` plafonne a 100 — a suivi
+  // le module dans `services/posts/` (#26558), que ce cliquet ne balaie pas.
   'posts/nearby.ts': 1,
   'push-tokens.ts': 1,
   'sync/membership.ts': 1,

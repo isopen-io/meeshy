@@ -55,6 +55,7 @@ export function Sheet({
   backEntry = true,
   restoreFocusTo,
   dialogData,
+  describedBy,
   onClose,
   children,
 }: {
@@ -130,6 +131,8 @@ export function Sheet({
   restoreFocusTo?: HTMLElement | null | (() => HTMLElement | null);
   /** Des attributs `data-*` posés sur le `<dialog>` : ce que la feuille montre, pour qui la cherche. */
   dialogData?: Readonly<Record<`data-${string}`, string>>;
+  /** L'élément que le lecteur d'écran dit à l'ouverture, après le titre et avant le premier contrôle. */
+  describedBy?: string;
   /** Les gestes propres à la feuille, au bout de l'en-tête (le composer d'export : « Au hasard », « Format par défaut »). */
   accessory?: ReactNode;
   /**
@@ -205,6 +208,7 @@ export function Sheet({
       ref={ref}
       onClose={onClose}
       aria-labelledby={titleId}
+      aria-describedby={describedBy}
       data-sheet-presentation={presentation}
       {...dialogData}
       {...(onBackdrop === undefined ? {} : { onClick: onBackdrop })}

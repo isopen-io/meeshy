@@ -35,8 +35,8 @@ const DAY_MAP: readonly DndDay[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 's
  * Zero-pad an `H:MM` / `HH:MM` wall-clock string so the lexicographic overnight
  * detection and membership comparisons below stay correct.
  *
- * The write boundaries (`NotificationPreferenceSchemas.update`, the gateway's
- * `notification-schemas`, `isValidDndTime`) all enforce the canonical
+ * The write boundaries (`NotificationPreferenceSchemas.update` and
+ * `NotificationPreferenceSchema`) both enforce the canonical
  * `HH:MM` form, but documents persisted through the historically-lax shared
  * update schema (single-digit hour, e.g. `"9:00"`) may still exist. Without
  * padding, `"9:00" > "17:00"` is `true` (char `'9'` > `'1'`), flipping a plain

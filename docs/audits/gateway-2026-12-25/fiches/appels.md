@@ -568,13 +568,13 @@ CallCleanupService.test.ts : deux lignes vivantes, une silencieuse en mémoire d
 
 ## appels-12 · setupCallEvents fait 2 279 lignes et la fin d'un appel est réécrite dans une dizaine d'endroits, ce qui a produit plusieurs des défauts ci-dessus
 
-**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (b6778b220ca) · **Issue** : #26465
+**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (1aaa46e61d2) · **Issue** : #26465
 
 **Où** : `src/socketio/CallEventsHandler.ts:1668`, `src/socketio/CallEventsHandler.ts:478`, `src/services/CallService.ts:731`, `src/services/CallService.ts:1215`, `src/services/CallService.ts:1275`, `src/services/CallService.ts:1649`, `src/services/CallService.ts:2185`, `src/services/CallCleanupService.ts:406`
 
-**Vérifié dans le code** : services/gateway/src/socketio/CallEventsHandler.ts:1649 à 3911 : setupCallEvents fait encore environ 2 260 lignes ; seuls la reprise d'erreur, le vidage de salle et la fin forcée ont été réunis dans des modules à part.
+**Vérifié dans le code** : setupCallEvents passe de 2 261 à 93 lignes : dix modules reçoivent les gestionnaires entiers, logique et ordre d'enregistrement inchangés. CallEventsHandler.ts passe de 3 958 à 1 770 lignes. Comparaison ligne à ligne avec l'ancien code : rien de perdu.
 
-**Ce qui reste** : Découper setupCallEvents et réunir les écritures de fin d'appel : le résumé est encore attendu dans call:leave (ligne 2463), et deux balayages annoncent la fin sans vérifier leur écriture (CallService.ts:1128 et 1190).
+**Ce qui reste** : Réunir les écritures de fin d'appel en un seul site, puis découper les gestionnaires encore longs. CallEventsHandler.ts reste au-dessus de 1 200 lignes.
 
 ### Preuve
 

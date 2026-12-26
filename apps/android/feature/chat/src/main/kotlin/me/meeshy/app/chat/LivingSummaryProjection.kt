@@ -25,6 +25,12 @@ data class SummaryViewer(val id: String, val username: String?)
  */
 internal object LivingSummaryProjection {
 
+    /**
+     * Que des avis (« X vient d'arriver ») : personne n'a rien écrit, il n'y a rien à résumer (#26569).
+     * Une fenêtre encore vide n'en est pas une : ses messages arrivent.
+     */
+    fun hasNothingToSummarize(bubbles: List<BubbleContent>): Boolean = bubbles.isNotEmpty() && bubbles.all { it.isSystem }
+
     fun assemble(
         bubbles: List<BubbleContent>,
         viewer: SummaryViewer,

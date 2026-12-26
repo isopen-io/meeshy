@@ -99,7 +99,7 @@ final class KernelVideoPosterTests: XCTestCase {
         model.setEntries([entry], for: .video)
         phone.gateway.forgetTape()
 
-        await model.drawMissingPoster(of: entry, from: try await Self.tinyMovie())
+        await model.readMissing(of: entry, from: try await Self.tinyMovie())
 
         let shown = try XCTUnwrap(model.entries[.video]?.first)
         XCTAssertNotNil(shown.manifest.thumbnail, "la tuile a de quoi se dessiner, même évincée du cache")
@@ -119,7 +119,7 @@ final class KernelVideoPosterTests: XCTestCase {
         model.setEntries([entry], for: .video)
         phone.gateway.forgetTape()
 
-        await model.drawMissingPoster(of: entry, from: try await Self.tinyMovie())
+        await model.readMissing(of: entry, from: try await Self.tinyMovie())
 
         let shown = try XCTUnwrap(model.entries[.video]?.first)
         let duration = try XCTUnwrap(shown.manifest.durationMs, "la vignette porte la durée")
@@ -136,13 +136,107 @@ final class KernelVideoPosterTests: XCTestCase {
         model.setEntries([entry], for: .video)
         let movie = try await Self.tinyMovie()
 
-        let drawing = Task { await model.drawMissingPoster(of: entry, from: movie) }
+        let drawing = Task { await model.readMissing(of: entry, from: movie) }
         await Task.yield()
         await model.leave().value
         await drawing.value
 
         XCTAssertNil(model.entries[.video])
         XCTAssertNil(model.thumbnails.image(for: entry.id))
+    }
+
+    /// Ce qu'on a lu survit à une relecture du dossier : une suppression, un passage par les Réglages. Il s'efface avec les clés.
+    @MainActor
+    func test_whatWasRead_survivesRereadingTheFolder_notLeavingTheKernel() async throws {
+        let (phone, model, entry) = try await Self.keptWithoutReading()
+        await model.readMissing(of: entry, from: try await Self.tinyMovie())
+        await model.loadEntries(.video)
+        XCTAssertNotNil(model.entries[.video]?.first?.manifest.durationMs)
+        XCTAssertNotNil(model.entries[.video]?.first?.manifest.thumbnail)
+        await model.leave().value
+        phone.gateway.forgetTape()
+        let reopened = try await phone.openKernel()
+        await reopened.loadEntries(.video)
+        XCTAssertNil(reopened.entries[.video]?.first?.manifest.durationMs, "rien n'est resté sur l'appareil")
+    }
+
+    /// Une vidéo gardée sans sa durée la montre d'elle-même dès qu'on la voit, sans qu'on l'ouvre ; lue une fois.
+    @MainActor
+    func test_anOldVideo_oncePutOnScreen_getsItsDurationByItself_once() async throws {
+        let (phone, model, _) = try await Self.keptWithoutReading()
+        await model.loadEntries(.video)
+        phone.gateway.forgetTape()
+        let shown = try XCTUnwrap(model.entries[.video]?.first)
+        let screen = RenderedScreen(KernelCategoryView(model: model, category: .video, selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in },
+                                                       onBack: {}), size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+        for _ in 0..<200 where model.entries[.video]?.first?.manifest.durationMs == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotNil(model.entries[.video]?.first?.manifest.durationMs)
+        await model.readShown(shown, sparing: false)
+        XCTAssertEqual(phone.gateway.tape, ["GET /me/kernel/items/\(shown.id)/parts/0"])
+    }
+
+    /// Un contenu qui ne se lit pas ne se retélécharge pas à chaque passage.
+    @MainActor
+    func test_anUnreadableVideo_isTriedOnce() async throws {
+        let (phone, model, entry) = try await Self.keptWithoutReading(Data("abîmé".utf8))
+        phone.gateway.forgetTape()
+        for _ in 0..<2 { await model.readShown(entry, sparing: false) }
+        XCTAssertEqual(phone.gateway.tape.count, 1)
+        XCTAssertNil(model.lastError)
+    }
+
+    /// Une longue vidéo n'est jamais lue entière pour sa durée : ses bouts suffisent. Un son, ou une vidéo énorme, attend qu'on l'ouvre.
+    func test_whatIsReadForADuration_isBounded() {
+        let part = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        func parts(_ size: Int, _ mime: String = "video/mp4", sparing: Bool = false, durationMs: Int? = nil) -> [Int]? {
+            KernelShownReading.parts(of: KernelManifest(name: "v", mimeType: mime, plainSize: size, durationMs: durationMs, thumbnail: Data([1])), sparing: sparing)
+        }
+        XCTAssertEqual(parts(10), [0])
+        XCTAssertEqual(parts(2 * part), [0, 1])
+        XCTAssertEqual(parts(10 * part), [0, 9])
+        XCTAssertEqual(parts(9 * part + 10), [0, 8, 9], "l'index d'une vidéo peut déborder d'une dernière part minuscule")
+        XCTAssertEqual(parts(2 * part, "audio/mpeg"), [0, 1])
+        XCTAssertNil(parts(3 * part, "audio/mpeg"), "un son troué donnerait une durée fausse")
+        XCTAssertNil(parts(KernelShownReading.largest + 1))
+        XCTAssertNil(parts(10, "application/pdf"))
+        XCTAssertNil(parts(10, durationMs: 1_000), "rien ne manque")
+        XCTAssertEqual(parts(10, sparing: true), [0])
+        XCTAssertNil(parts(KernelShownReading.sparingLimit + 1, sparing: true), "hors du Wi-Fi, on épargne le forfait")
+    }
+
+    /// Les bouts d'une vidéo de plusieurs parts donnent sa durée et son affiche.
+    @MainActor
+    func test_aLongVideo_isReadFromItsEnds() async throws {
+        let movie = try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000)
+        let (phone, model, entry) = try await Self.keptWithoutReading(movie)
+        XCTAssertGreaterThan(entry.row.partCount, 2)
+        phone.gateway.forgetTape()
+        await model.readShown(entry, sparing: false)
+        let shown = try XCTUnwrap(model.entries[.video]?.first?.manifest)
+        XCTAssertNotNil(shown.durationMs)
+        XCTAssertNotNil(shown.thumbnail)
+        XCTAssertFalse(phone.gateway.tape.contains { $0.hasSuffix("/parts/1") }, "\(phone.gateway.tape)")
+    }
+
+    /// Une vidéo rangée comme avant #23820 : son manifeste scellé ne dit ni son affiche ni sa durée.
+    @MainActor
+    private static func keptWithoutReading(_ data: Data? = nil) async throws -> (KernelPhone, KernelVaultModel, KernelEntry) {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let content: Data
+        if let data { content = data } else { content = try await tinyMovie() }
+        let (token, dek, clientItemId) = (try model.session(), KernelCrypto.randomKey(), UUID().uuidString)
+        let manifest = KernelManifest(name: "plage.mp4", mimeType: "video/mp4", plainSize: content.count)
+        let parts = try KernelCrypto.sealParts(content, dek: dek)
+        let created = try await phone.service.createItem(
+            clientItemId: clientItemId, category: .video, encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
+            wrappedDek: try KernelCrypto.wrapItemKey(dek, categoryKey: try model.key(for: .video), clientItemId: clientItemId),
+            cipherSize: parts.reduce(0) { $0 + $1.count }, partCount: parts.count, session: token)
+        for (index, part) in parts.enumerated() { try await phone.service.uploadPart(itemId: created.id, index: index, bytes: part, session: token) }
+        try await phone.service.commitItem(itemId: created.id, session: token)
+        await model.loadEntries(.video)
+        return (phone, model, try XCTUnwrap(model.entries[.video]?.first))
     }
 
     private static func oldVideo(thumbnail: Data? = nil) -> KernelEntry {

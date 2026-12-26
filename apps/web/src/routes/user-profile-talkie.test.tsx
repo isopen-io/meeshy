@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { TALKIE_CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
+import { TALKIE_CLIENT_EVENTS, TALKIE_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
 
 import type { HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -140,12 +140,23 @@ describe('ProfileTalkieRowView', () => {
 
 function harness(ack: unknown) {
   const emitted: Array<{ readonly event: string; readonly payload: unknown }> = [];
+  const listeners = new Map<string, Array<(payload: unknown) => void>>();
+  const fire = (event: string, payload: unknown): void => {
+    for (const handler of listeners.get(event) ?? []) handler(payload);
+  };
   const socket: SocketClient = {
     connected: true,
     connect: noop,
     disconnect: noop,
-    on: noop,
-    off: noop,
+    on: (event, handler) => {
+      listeners.set(event, [...(listeners.get(event) ?? []), handler as (payload: unknown) => void]);
+    },
+    off: (event, handler) => {
+      listeners.set(
+        event,
+        (listeners.get(event) ?? []).filter((candidate) => candidate !== (handler as (payload: unknown) => void)),
+      );
+    },
     emit: (event, payload) => {
       emitted.push({ event, payload });
     },
@@ -182,7 +193,7 @@ function harness(ack: unknown) {
       }}
     />
   );
-  return { row, emitted, notices, tones, copies };
+  return { row, emitted, notices, tones, copies, fire };
 }
 
 const settle = async () => {
@@ -227,6 +238,41 @@ describe('ProfileTalkieRow', () => {
     await press(node);
     expect(emitted[0]).toEqual({ event: TALKIE_CLIENT_EVENTS.TALKIE_START, payload: { toUserId: PROCHE, codec: 'aac-adts' } });
     expect(node.textContent).toContain('Vous parlez à Ada…');
+  });
+
+  test('la limite servie par la passerelle coupe à quinze secondes : l’avis dit quinze, comme une information', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    // Une passerelle ancienne sert encore 30 000 ms : l’émetteur borne à 15 s,
+    // et l’avis doit donc dire quinze, pas trente.
+    const { row, emitted, notices, tones, fire } = harness({ success: true, data: { talkieId: 'a'.repeat(24), maxDurationMs: 30_000, maxChunkBytes: 16_384 } });
+    const node = await mount(row);
+    await settle();
+    await press(node);
+    expect(node.textContent).toContain('Vous parlez à Ada…');
+    await act(async () => {
+      fire(TALKIE_SERVER_EVENTS.TALKIE_ENDED, { talkieId: 'a'.repeat(24), fromUserId: 'me', toUserId: PROCHE, reason: 'limit', endedAt: '2026-11-07T10:00:15.000Z' });
+    });
+    await settle();
+    await settle();
+    expect(notices).toEqual(['Quinze secondes au plus : votre voix est partie.']);
+    expect(tones).toEqual([false]);
+    expect(node.querySelector('[data-talkie-send]')).not.toBeNull();
+    expect(emitted.filter((entry) => entry.event === TALKIE_CLIENT_EVENTS.TALKIE_END)).toEqual([]);
+  });
+
+  test('une prise de parole coupée reste une erreur sur la fiche, contrairement à la limite', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    const { row, notices, tones, fire } = harness({ success: true, data: { talkieId: 'a'.repeat(24), maxDurationMs: 15_000, maxChunkBytes: 16_384 } });
+    const node = await mount(row);
+    await settle();
+    await press(node);
+    await act(async () => {
+      fire(TALKIE_SERVER_EVENTS.TALKIE_ENDED, { talkieId: 'a'.repeat(24), fromUserId: 'me', toUserId: PROCHE, reason: 'cut', endedAt: '2026-11-07T10:00:05.000Z' });
+    });
+    await settle();
+    await settle();
+    expect(notices).toEqual(['Le talkie n’a pas pu partir.']);
+    expect(tones).toEqual([true]);
   });
 
   test('TALKIE_NOT_ALLOWED retire le bouton, sans rien dire', async () => {

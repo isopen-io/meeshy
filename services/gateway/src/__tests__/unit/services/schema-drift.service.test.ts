@@ -327,4 +327,67 @@ describe('le démarrage de la sonde', () => {
     expect(journal.avertissements.some((m) => m.includes('balayage INCOMPLET'))).toBe(true);
     expect(journal.infos).toHaveLength(0);
   });
+
+  const lues = (executeur: { commandes: Record<string, unknown>[] }) => executeur.commandes.map((commande) => String(commande.aggregate));
+
+  it('une base injoignable n’est pas une vérification faite : elle se refait au regard suivant, pas douze heures après (#26558)', async () => {
+    const reponses: Parameters<typeof executeurAvec>[0] = { User: { echec: 'base injoignable' }, mutation_logs: { echec: 'base injoignable' } };
+    const executeur = executeurAvec(reponses);
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    delete reponses.User;
+    delete reponses.mutation_logs;
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(lues(executeur)).toEqual(expect.arrayContaining(['User', 'mutation_logs']));
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    sonde.arreter();
+    expect(executeur.commandes).toHaveLength(0);
+  });
+
+  it('seules les collections non lues sont reprises, et la période suivante les relit toutes (#26558)', async () => {
+    const reponses: Parameters<typeof executeurAvec>[0] = { User: { echec: 'connexion perdue' } };
+    const executeur = executeurAvec(reponses);
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    delete reponses.User;
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(lues(executeur)).toEqual(['User']);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(12 * HEURE + 5 * MINUTE);
+    sonde.arreter();
+    expect(new Set(lues(executeur))).toEqual(new Set(['User', 'mutation_logs']));
+  });
+
+  it('une collection qui échoue toujours n’empêche pas de relever les autres à la période suivante (#26558)', async () => {
+    const executeur = executeurAvec({ User: { echec: 'document illisible' } });
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    expect(new Set(lues(executeur))).toEqual(new Set(['User']));
+
+    await jest.advanceTimersByTimeAsync(HEURE + 5 * MINUTE);
+    sonde.arreter();
+    expect(lues(executeur).filter((collection) => collection === 'mutation_logs')).toHaveLength(1);
+  });
+
+  it('une collection trop longue à lire ne se relit pas toutes les cinq minutes (#26558)', async () => {
+    const delai = 'Raw query failed. Code: `unknown`. Message: `Kind: Command failed: Error code 50 (MaxTimeMSExpired): operation exceeded time limit, labels: {}, source: None`';
+    const executeur = executeurAvec({ User: { echec: delai } });
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    sonde.arreter();
+    expect(executeur.commandes).toHaveLength(0);
+  });
 });

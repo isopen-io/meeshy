@@ -19,7 +19,7 @@
  * code de fin d'accès (un accroc de la base ne coûte pas sa session à
  * l'invité).
  */
-import { participationEstVivante } from '../routes/conversations/utils/access-control';
+import { participationEstVivante } from '@meeshy/shared/utils/participation-vivante';
 import {
   admissionRead,
   shareLinkHasExpired,

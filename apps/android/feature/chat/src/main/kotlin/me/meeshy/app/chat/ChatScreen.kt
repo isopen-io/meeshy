@@ -135,6 +135,7 @@ fun ChatScreen(
             state = modeState,
             select = { readingModeController?.select(it) },
             resetToAuto = { readingModeController?.resetToAuto() },
+            leaveEmptySummary = { readingModeController?.leaveEmptySummary() },
             summary = summaryBinding,
         )
     }

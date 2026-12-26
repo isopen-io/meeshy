@@ -66,6 +66,16 @@ RETENTION_SOUS_PRESSION="${MEESHY_PRUNE_RETENTION_PRESSURE:-24h}"
 
 RC_REFUS=64
 
+# Une demande qui n'est pas un service (#26557) : la liste des index de la base, en LECTURE SEULE. Sa requête est ÉCRITE ICI et
+# ne vient jamais de l'appelant : une clé de déploiement ne doit pas pouvoir faire exécuter du JavaScript à la base.
+# `scripts/ci/index-du-schema.mjs --self-test` vérifie qu'elle est celle qu'il sait lire.
+DEMANDE_INDEX="releve-index-staging"
+requete_index() {
+  cat <<'JS'
+(function(){ const p = process.env.MONGO_READER_PASSWORD; if (p) db.getSiblingDB('admin').auth('reader', p); const m = db.getName() === 'test' ? db.getSiblingDB('meeshy') : db; const out = {}; m.getCollectionNames().forEach(function(c){ if (c.startsWith('system.')) return; out[c] = m.getCollection(c).getIndexes().map(function(i){ return { key: i.key, unique: i.unique === true }; }); }); print('INDEX_DU_SCHEMA ' + JSON.stringify(out)); })()
+JS
+}
+
 journal() { echo "[$(date -u +%FT%TZ)] $*"; }
 
 # **CE FILTRE EST UNE MESURE DE CONFIDENTIALITÉ, pas du confort de lecture**
@@ -149,6 +159,17 @@ deployer() {
   docker compose ps $services 2>&1 | sans_fuite
 }
 
+# Seule la ligne du relevé sort : ni l'accès à la base, ni un message d'erreur de mongosh qui le citerait.
+relever_les_index() {
+  local U releve
+  U="$(docker exec meeshy-gateway-staging printenv DATABASE_URL 2>/dev/null)" || true
+  [ -n "$U" ] || { journal "ERREUR: la passerelle de staging ne donne aucun accès à la base" >&2; return 1; }
+  export U
+  releve="$(requete_index | docker exec -i -e U meeshy-database-staging sh -c 'mongosh "$U" --quiet' 2>/dev/null | grep -ao 'INDEX_DU_SCHEMA {.*}')"
+  [ -n "$releve" ] || { journal "ERREUR: la base de staging n'a rendu aucun index" >&2; return 1; }
+  echo "$releve"
+}
+
 self_test() {
   local echecs=0 sortie rc
 
@@ -165,6 +186,12 @@ self_test() {
       echecs=$((echecs + 1))
     fi
   done
+
+  # Le relevé des index est une demande à part, jamais un service, et sa requête ne fait que lire.
+  if services_valides "$DEMANDE_INDEX" >/dev/null 2>&1 || requete_index | grep -qiE 'create|drop|insert|update|delete'; then
+    echo "AVEUGLE: le relevé des index passe pour un service, ou n'est plus en lecture seule." >&2
+    echecs=$((echecs + 1))
+  fi
 
   # La purge doit rester non interactive : une commande sans `-f` attendrait
   # un `y` que personne ne tape.
@@ -186,7 +213,7 @@ self_test() {
     echecs=$((echecs + 1))
   fi
 
-  [ "$echecs" -eq 0 ] && echo "self-test: 8/8 vérifications passées." && return 0
+  [ "$echecs" -eq 0 ] && echo "self-test: 9/9 vérifications passées." && return 0
   echo "self-test: $echecs échec(s)." >&2
   return 1
 }
@@ -195,6 +222,8 @@ main() {
   [ "${1:-}" = "--self-test" ] && { self_test; return $?; }
 
   local demande="${SSH_ORIGINAL_COMMAND:-$*}"
+  [ "$demande" = "$DEMANDE_INDEX" ] && { relever_les_index; return $?; }
+
   local services
   services="$(services_valides "$demande")" || return $?
 

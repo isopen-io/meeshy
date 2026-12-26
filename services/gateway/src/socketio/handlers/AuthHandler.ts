@@ -8,7 +8,7 @@ import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
 import { CallService, CallAlreadyEndedError } from '../../services/CallService';
-import type { DisconnectParticipation } from '../CallEventsHandler';
+import type { DisconnectParticipation } from '../call-event-deps';
 import { hashSessionToken } from '../../utils/session-token';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
 import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
@@ -631,6 +631,7 @@ export class AuthHandler {
     if (guestJoinFailed.length > 0) socketUser.unreachableConversations = new Set(guestJoinFailed);
     const isFirstSocket = this._registerUser(participant.id, socketUser, socket);
     this.guestLinkWatch.schedule(socket, participant, linkExpiresAt);
+    this.statusService.markConnected(participant.id, true);
 
     // Même garde 0→1 que la porte inscrite — voir `_authenticateJWTUser`.
     if (isFirstSocket) {
