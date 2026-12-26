@@ -245,6 +245,54 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED", "DEPOSITED"], "chaque pièce une seule fois")
     }
 
+    /// Reprise dans un lot dont une AUTRE pièce est coupée la première, la pièce douteuse reste tenue : elle repart sous le même
+    /// élément, et son doute ne s'oublie pas sans un mot.
+    func test_aPieceThatMayBeKept_laterInACutBatch_isStillHeld() async throws {
+        for isAskedAgain in [true, false] {
+            let phone = try await readyPhone()
+            phone.gateway.cut(Self.commit, afterActing: true)
+            await phone.add([.photo("deux.jpg", piece: "2")])
+            phone.gateway.cut(Self.part)
+            await phone.add([.photo("un.jpg", piece: "1"), .photo("deux.jpg", piece: "2")])
+            XCTAssertEqual(phone.said.stops.count, 2)
+            XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED", "PENDING"])
+
+            if isAskedAgain {
+                await phone.add([.photo("deux.jpg", piece: "2")])
+                XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED", "PENDING"], "un seul exemplaire de « 2 »")
+                try await phone.retry()
+                XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED", "DEPOSITED"], "« Réessayer » ne reprend que « 1 »")
+            }
+            phone.keeper.leaveAll()
+
+            XCTAssertEqual(phone.said.refusals, isAskedAgain ? [] : [KernelKeepCopy.unconfirmed])
+        }
+    }
+
+    /// Le lot que la feuille cache, rend ou oublie : le doute y compte à n'importe quel rang, et « Réessayer » le lève.
+    func test_aDoubtAtAnyRank_isHeldBack_givenBack_andSaid() async throws {
+        var doubtful = KernelIncoming.photo("deux.jpg", piece: "2")
+        doubtful.mayBeKept = true
+        let items: [KernelIncoming] = [.photo("un.jpg", piece: "1"), doubtful]
+        let ways: [(String, @MainActor (KernelBackgroundKeep) -> Void)] = [
+            ("cachée", { $0.hold(nil, items) }), ("rendue", { $0.giveBack(items, to: KernelKeptVaultTests.account) }), ("oubliée", { $0.gaveUp(items) }),
+        ]
+        for (way, happens) in ways {
+            let phone = KernelPhone(KernelGatewayDouble())
+            happens(phone.keeper)
+            phone.keeper.leaveAll()
+            XCTAssertEqual(phone.said.refusals, [KernelKeepCopy.unconfirmed], way)
+        }
+
+        let phone = KernelPhone(KernelGatewayDouble())
+        phone.keeper.giveBack(items, to: phone.around.account)
+        _ = phone.keeper.takeUp([items[0]])
+        phone.said.retry?()
+        XCTAssertTrue(phone.hasRetried)
+        phone.keeper.leaveAll()
+        XCTAssertEqual(phone.said.refusals, [], "« Réessayer » tient maintenant la pièce")
+    }
+
     // MARK: - Aucun refus sans sortie
 
     func test_everyRefusal_opensTheCodePad_onWhatIsNotKept() async throws {

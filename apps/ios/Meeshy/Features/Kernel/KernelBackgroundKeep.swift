@@ -83,8 +83,8 @@ final class KernelBackgroundKeep {
     let revocations: KernelRevocations
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
-    /// Les messages dont la validation est partie sans réponse. Le toast disparu, ils restent tenus jusqu'à la sortie :
-    /// l'issue ne s'oublie pas en silence, et le même message ne se garde pas deux fois.
+    /// Les messages, et les lots où une pièce au moins, dont la validation est partie sans réponse. Le toast disparu, ils
+    /// restent tenus jusqu'à la sortie : l'issue ne s'oublie pas en silence, et rien ne se garde deux fois.
     private var doubts: [String: Waiting] = [:]
     private var observers: [NSObjectProtocol] = []
     private var accountWatch: AnyCancellable?
@@ -281,14 +281,11 @@ final class KernelBackgroundKeep {
         let taken = resuming(items)
         let ids = Set(items.map(\.id)), pieces = Set(items.compactMap(\.piece))
         let isTaken: (KernelIncoming) -> Bool = { ids.contains($0.id) || ($0.piece.map(pieces.contains) ?? false) }
-        for (id, held) in doubts where held.parcel == nil {
-            held.items.removeAll(where: isTaken)
-            if held.items.first?.mayBeKept != true { doubts[id] = nil }
-        }
-        guard let held = waiting, held.parcel == nil else { return taken }
-        let before = held.items.count
-        held.items.removeAll(where: isTaken)
-        if held.items.isEmpty, before > 0 {
+        // Ce que « Réessayer » propose se lit avant : le même lot peut être tenu aussi par un doute.
+        let offered = waiting.flatMap { $0.items.isEmpty ? nil : $0 }
+        for held in Array(doubts.values) + [offered].compactMap({ $0 }) { held.items.removeAll(where: isTaken) }
+        doubts = doubts.filter { $0.value.parcel != nil || $0.value.items.areInDoubt }
+        if let offered, offered.items.isEmpty {
             waiting = nil
             announcer.retryWithdrawn()
         }
@@ -322,7 +319,7 @@ final class KernelBackgroundKeep {
     }
 
     func giveBack(_ items: [KernelIncoming], to account: String?) {
-        guard items.first?.mayBeKept == true, let account, owner() == account else { return }
+        guard items.areInDoubt, let account, owner() == account else { return }
         offerAgain(items, saying: KernelKeepCopy.maybeKept)
     }
 
@@ -335,8 +332,8 @@ final class KernelBackgroundKeep {
         }
         if let parcel = batch.message {
             offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept(parcel.subject) : KernelErrorWords.generic)
-        } else if let cut = batch.items.first {
-            offerAgain(batch.items, saying: cut.mayBeKept ? KernelKeepCopy.maybeKept : KernelErrorWords.generic)
+        } else if !batch.items.isEmpty {
+            offerAgain(batch.items, saying: batch.items.areInDoubt ? KernelKeepCopy.maybeKept : KernelErrorWords.generic)
         }
     }
 
@@ -344,8 +341,8 @@ final class KernelBackgroundKeep {
     func hold(_ parcel: KernelKeptParcel?, _ items: [KernelIncoming]) {
         if let parcel, parcel.draft.mayBeKept {
             doubts[parcel.messageId] = Waiting(parcel)
-        } else if let cut = items.first, cut.mayBeKept {
-            doubts[cut.id.uuidString] = Waiting(items: items)
+        } else if let first = items.first, items.areInDoubt {
+            doubts[first.id.uuidString] = Waiting(items: items)
         }
     }
 
@@ -355,7 +352,7 @@ final class KernelBackgroundKeep {
     }
 
     func gaveUp(_ items: [KernelIncoming]) {
-        if items.first?.mayBeKept == true { announcer.refused(KernelKeepCopy.unconfirmed) }
+        if items.areInDoubt { announcer.refused(KernelKeepCopy.unconfirmed) }
     }
 
     /// L'issue d'un brouillon jeté : seul le doute se dit.
@@ -419,13 +416,13 @@ final class KernelBackgroundKeep {
         let retry = retry, owner = owner, keeper = owner()
         let held = Waiting(items: rest)
         waiting = held
-        if let cut = rest.first, cut.mayBeKept { doubts[cut.id.uuidString] = held }
+        if let first = rest.first, rest.areInDoubt { doubts[first.id.uuidString] = held }
         announcer.stopped(message, retry: { [weak self] in
             // Ces médias sont à un compte : un autre ne les reçoit pas. Deux touchers n'en font qu'un essai.
             guard owner() == keeper else { return }
             let rest = held.takeItems()
-            guard let cut = rest.first else { return }
-            self?.doubts[cut.id.uuidString] = nil
+            guard !rest.isEmpty else { return }
+            if let self { doubts = doubts.filter { $0.value !== held } }
             retry(rest)
         })
     }

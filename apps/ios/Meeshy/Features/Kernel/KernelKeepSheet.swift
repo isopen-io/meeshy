@@ -319,7 +319,7 @@ struct KernelKeepSheet: View {
         guard let message else {
             model.leave()
             // Présentée par la garde elle-même : la fermer renonce à ce partage. Sinon, c'est l'hôte qui le solde.
-            if onClose != nil, items.first?.mayBeKept != true, keeper.owner() == owner { items.forEach(keeper.released) }
+            if onClose != nil, !items.areInDoubt, keeper.owner() == owner { items.forEach(keeper.released) }
             return keeper.giveBack(items, to: owner)
         }
         guard message.draft.mayBeKept else { return _ = model.leave(abandoning: message) }
