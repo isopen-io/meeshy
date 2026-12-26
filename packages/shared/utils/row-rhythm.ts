@@ -17,6 +17,14 @@
  * `paddingVertical` — la cible tactile de la ligne de drapeaux déborde dans les
  * marges verticales de la rangée, jamais au-delà.
  *
+ * OÙ `flagLineTuck` S'APPLIQUE n'est pas encore dit par la loi (#26618) : seul le
+ * web le LIT — il ajoute la cote à l'air AU-DESSUS de la ligne de drapeaux
+ * (`paddingVertical + flagLineTuck` : 4 px en Script, ce que valait son ancien
+ * `pt-1`, et 6 px en Focal). iOS et Android le portent sans le lire : leur écart
+ * au-dessus de la ligne vaut `paddingVertical`, et leur marge basse reste entière
+ * quelle que soit la ligne qui ferme la rangée. Aucune plateforme ne rend la cote
+ * à la marge basse : Script y perdrait 2 dp que le fil d'avant #25144 avait.
+ *
  * Miroirs — toute évolution touche les TROIS plateformes :
  *   - iOS : `FocalMetrics.Rhythm` (`apps/ios/Meeshy/Features/Focal/Core/FocalMetrics.swift`),
  *     lu par `FocalRow` (`input.density`) et `FocalScrollPerspective` ;
