@@ -146,7 +146,7 @@ struct KernelJournalRow: View {
                 Text(line.title ?? when)
             }
             Text([line.title == nil ? "" : when, line.place].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(line.outcome ?? "")

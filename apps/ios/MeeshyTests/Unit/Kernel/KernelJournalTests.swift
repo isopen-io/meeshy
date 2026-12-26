@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 @testable import MeeshySDK
@@ -78,6 +79,17 @@ final class KernelJournalTests: XCTestCase {
             XCTAssertEqual(KernelJournalDevice.label(for: served), served)
             XCTAssertEqual(KernelJournalLine(try row("KERNEL_UNLOCKED", device: served)).place, "Douala · \(served)")
         }
+    }
+
+    /// Au plus grand texte, un appareil au nom long se lit en entier : la ligne grandit avec lui au lieu de le couper.
+    func test_aLongDevice_isNeverCut_atTheLargestText() throws {
+        let long = "Samsung Galaxy Tab S10 Ultra 5G Enterprise Edition · Android 16 · Meeshy 3.4.12"
+        func height(_ device: String) throws -> CGFloat {
+            let attempt = try row("KERNEL_UNLOCKED", device: device)
+            let line = KernelJournalRow(line: KernelJournalLine(attempt), at: attempt.at).dynamicTypeSize(.accessibility5)
+            return UIHostingController(rootView: line).sizeThatFits(in: CGSize(width: 320, height: 5_000)).height
+        }
+        XCTAssertGreaterThan(try height("\(long) · \(long)"), try height(long))
     }
 
     /// VoiceOver lit la ligne d'un bloc, l'appareil compris.
