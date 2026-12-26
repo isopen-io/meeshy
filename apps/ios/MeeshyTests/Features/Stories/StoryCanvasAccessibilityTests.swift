@@ -50,6 +50,19 @@ final class StoryCanvasAccessibilityTests: XCTestCase {
         XCTAssertFalse(label.hasSuffix(". "), "une description vide ne laisse pas de séparateur orphelin")
     }
 
+    /// #26430 — chaque texte se lit dans SA langue ; la position, l'auteur et les stickers dans celle de l'interface.
+    func test_spokenLabel_readsEachTextInItsLanguage() {
+        let label = StoryCanvasAccessibility.spokenLabel(
+            index: 0, total: 1, authorName: "Lucía",
+            textObjects: [makeText("Hola", translations: ["fr": "Salut"], sourceLanguage: "es"), makeText("Adiós", id: "t2", sourceLanguage: "es")],
+            preferredLanguages: ["fr"],
+            voiceTranscript: "Ciao a tutti", voiceLanguage: "it",
+            stickerDescriptions: ["Cadran"]
+        )
+        let spoken = label.runs.compactMap { run in run.languageIdentifier.map { [$0, String(label[run.range].characters)] } }
+        XCTAssertEqual(spoken, [["fr", "Salut"], ["es", "Adiós"], ["it", "Ciao a tutti"]])
+    }
+
     func test_label_carriesTheStoryText() {
         let label = StoryCanvasAccessibility.label(
             index: 1, total: 5,

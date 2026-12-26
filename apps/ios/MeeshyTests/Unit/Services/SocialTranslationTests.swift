@@ -1,5 +1,6 @@
 import Combine
 import MeeshySDK
+import MeeshyUI
 import XCTest
 @testable import Meeshy
 
@@ -25,6 +26,13 @@ final class SocialTranslationTests: XCTestCase {
         let network: FakeNetworkMonitor
         let displays: TranslationDisplayStore
         let accounts: AccountWrites
+        let voice: SpokenLines
+    }
+
+    @MainActor
+    private final class SpokenLines {
+        nonisolated deinit {}
+        var lines: [String] = []
     }
 
     @MainActor
@@ -43,11 +51,13 @@ final class SocialTranslationTests: XCTestCase {
         let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         let displays = TranslationDisplayStore(suiteName: "meeshy.tests.social-translation.\(UUID().uuidString)")
         let accounts = AccountWrites()
+        let voice = SpokenLines()
         let sut = SocialTranslation(
             center: center, store: displays, socket: socket, reader: { signedIn ? reader : nil }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }, network: network,
-            settingWriter: TranslationSettingWriter(updateAccount: { $0(&accounts.preferences) }, sayRefused: {})
+            settingWriter: TranslationSettingWriter(updateAccount: { $0(&accounts.preferences) }, sayRefused: {}),
+            speech: TranslationSpeech(locale: { Locale(identifier: "fr") }, say: { voice.lines.append($0) })
         )
-        return Setup(sut: sut, service: service, socket: socket, center: center, network: network, displays: displays, accounts: accounts)
+        return Setup(sut: sut, service: service, socket: socket, center: center, network: network, displays: displays, accounts: accounts, voice: voice)
     }
 
     func test_byDefault_theOriginalIsShown_evenWhenATranslationIsThere() {
@@ -117,6 +127,40 @@ final class SocialTranslationTests: XCTestCase {
         try await waitUntil { setup.sut.text(of: content) == "Bonjour" }
 
         XCTAssertEqual(setup.sut.action(for: content), .showOriginal)
+    }
+
+    /// #26430 — VoiceOver apprend ce que le geste a donné, une fois, puis le retour.
+    func test_theResultOfTheGesture_isSaidOnce() async throws {
+        let setup = Self.makeSUT()
+        let content = Self.post()
+        setup.sut.appear(content)
+        setup.sut.show("fr", of: content)
+        try await waitUntil { !setup.voice.lines.isEmpty }
+        XCTAssertEqual(setup.voice.lines, [MeeshyTranslationMarkWords.pending(locale: Locale(identifier: "fr"))])
+
+        let arrival: SocketPostTranslationUpdatedData = JSONStub.decode(#"{"postId":"p1","language":"fr","translation":{"text":"Bonjour"}}"#)
+        setup.socket.postTranslationUpdated.send(arrival)
+        try await waitUntil { setup.voice.lines.count == 2 }
+        XCTAssertEqual(setup.voice.lines.last, TranslationOutcome.shown(in: "fr", locale: Locale(identifier: "fr")))
+    }
+
+    func test_aVersionThatArrivesUnasked_isNotSaid() async throws {
+        let setup = Self.makeSUT()
+        let content = Self.post()
+        setup.sut.appear(content)
+        let arrival: SocketPostTranslationUpdatedData = JSONStub.decode(#"{"postId":"p1","language":"fr","translation":{"text":"Bonjour"}}"#)
+        setup.socket.postTranslationUpdated.send(arrival)
+        try await waitUntil { setup.sut.arrived["fr"] != nil }
+        XCTAssertEqual(setup.voice.lines, [])
+    }
+
+    /// La voix de lecture suit la version affichée (#26430).
+    func test_theReadingLanguage_isTheOneDisplayed() {
+        let setup = Self.makeSUT()
+        let content = Self.post(translations: ["fr": "Bonjour"])
+        XCTAssertEqual(setup.sut.version(of: content), SpokenVersion(language: "en", originalLanguage: "en"))
+        setup.sut.show("fr", of: content)
+        XCTAssertEqual(setup.sut.version(of: content), SpokenVersion(language: "fr", originalLanguage: "en"))
     }
 
     func test_showOriginal_winsOverEverything() {

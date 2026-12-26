@@ -2,6 +2,7 @@ import XCTest
 import GRDB
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
 /// Ce que « Voir en français » fait d'un message, et d'un groupe (#26314).
 @MainActor
@@ -95,6 +96,54 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
 
         XCTAssertNil(sut.preferredTranslation(for: "m1"))
         XCTAssertEqual(asked(sut), [])
+    }
+
+    // MARK: - Ce que VoiceOver entend du geste (#26430)
+
+    @MainActor
+    private final class SpokenLines {
+        nonisolated deinit {}
+        var lines: [String] = []
+    }
+
+    private func listen(to sut: ConversationViewModel) -> SpokenLines {
+        let voice = SpokenLines()
+        sut.translationSpeech = TranslationSpeech(locale: { Locale(identifier: "fr") }, say: { voice.lines.append($0) })
+        sut.isMessageOnScreen = { _ in true }
+        return voice
+    }
+
+    func test_aSuite_saysItsResultOnce_whateverTheNumberOfMessages() throws {
+        let sut = try makeSUT([message("m1"), message("m2"), message("m3")])
+        sut.messageTranslations = ["m1": [french("m1")], "m2": [french("m2")], "m3": [french("m3")]]
+        let voice = listen(to: sut)
+
+        sut.showLanguage("fr", inGroup: ["m3", "m2", "m1"])
+        XCTAssertEqual(voice.lines, [TranslationOutcome.shown(in: "fr", locale: Locale(identifier: "fr"))])
+
+        sut.showLanguage(nil, inGroup: ["m3", "m2", "m1"])
+        XCTAssertEqual(voice.lines.count, 2)
+        XCTAssertEqual(voice.lines.last, MeeshyTranslationMarkWords.toggleValue(mode: .original, locale: Locale(identifier: "fr")))
+    }
+
+    func test_aRequest_isSaidWhenItRuns_andWhenItFails() throws {
+        let sut = try makeSUT([message("m1")])
+        let voice = listen(to: sut)
+        sut.showLanguage("fr", for: "m1")
+        XCTAssertEqual(voice.lines, [])
+
+        sut.adoptTranslations(underWay: ["m1": TranslationUnderWay(requests: [entry("m1", to: "fr", .running)])])
+        sut.adoptTranslations(underWay: ["m1": TranslationUnderWay(requests: [entry("m1", to: "fr", .failed, failure: .timeout)])])
+
+        XCTAssertEqual(voice.lines, [MeeshyTranslationMarkWords.pending(locale: Locale(identifier: "fr")),
+                                     MeeshyTranslationMarkWords.retry(locale: Locale(identifier: "fr"))])
+    }
+
+    func test_anotherMessage_isNotSaid() throws {
+        let sut = try makeSUT([message("m1"), message("m2")])
+        let voice = listen(to: sut)
+        sut.adoptTranslations(underWay: ["m2": TranslationUnderWay(requests: [entry("m2", to: "fr", .running)])])
+        XCTAssertEqual(voice.lines, [])
     }
 
     func test_showLanguage_protectedMessage_asksNothing() throws {
