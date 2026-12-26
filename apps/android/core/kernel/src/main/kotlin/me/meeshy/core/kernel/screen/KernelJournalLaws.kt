@@ -51,11 +51,20 @@ public object KernelJournalLaw {
     public fun place(row: KernelAttemptRow): String =
         listOfNotNull(row.location, row.ip, row.device?.let(::device)).filter { it.isNotBlank() }.joinToString(" · ")
 
-    /** Un appareil lisible, tiré du texte brut noté par la passerelle : l'app et le système, jamais plus. Illisible, il se montre tel quel. */
-    public fun device(agent: String): String {
+    /**
+     * L'appareil d'une ligne (#24492, miroir de `KernelJournalDevice` d'iOS). La passerelle sert un libellé prêt à lire
+     * (« iPhone 14 Pro · iOS 18.2 · Meeshy 3.4 ») : il se montre tel quel. Une ligne d'avant ne garde que l'agent brut, qui ne
+     * porte pas le modèle : on en dit l'app et le système, jamais plus.
+     */
+    public fun device(served: String): String = if (RAW_AGENT.containsMatchIn(served)) reading(served) else served
+
+    private fun reading(agent: String): String {
         val label = listOfNotNull(APPS.nameIn(agent), SYSTEMS.nameIn(agent)).joinToString(" · ")
         return label.ifEmpty { agent }
     }
+
+    /** Un agent brut commence toujours par « produit/version ». */
+    private val RAW_AGENT = Regex("""^[^\s/]+/\d""")
 
     private fun List<Pair<String, String>>.nameIn(agent: String): String? = firstOrNull { (mark, _) -> mark in agent }?.second
 

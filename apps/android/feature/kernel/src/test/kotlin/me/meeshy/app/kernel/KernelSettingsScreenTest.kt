@@ -1,9 +1,14 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasStateDescription
@@ -14,6 +19,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelSettingsPage
@@ -140,6 +148,36 @@ class KernelSettingsScreenTest {
             compose.onAllNodesWithText("Lyon · 81.2.x.x · Pixel 9").fetchSemanticsNodes().isNotEmpty()
         }
         assertThat(compose.onAllNodesWithText("Pixel 9").fetchSemanticsNodes()).hasSize(1)
+    }
+
+    /** #24492 — le modèle, le système et la version que sert la passerelle, lus par TalkBack avec le reste de la ligne. */
+    @Test
+    fun `the served device is shown whole, in the line the screen reader says`() {
+        val device = "iPhone 14 Pro · iOS 18.2 · Meeshy 3.4"
+        val rows = listOf(KernelAttemptRow(kind = "KERNEL_UNLOCK_FAILED", success = false, at = "2026-12-18T10:00:00Z", device = device))
+        show(KernelSettingsPage.Journal, actions(rows = rows))
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Wrong code") and hasText(device) and hasStateDescription("Failed")).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** #24492 — la ligne grandit avec un appareil au nom long, même en très grand texte sur un petit écran. */
+    @Test
+    fun `a long device is never cut, even in very large text`() {
+        val device = "Samsung Galaxy Tab S10 Ultra 5G Enterprise Edition · Android 16 · Meeshy 3.4.12"
+        val rows = listOf(KernelAttemptRow(kind = "KERNEL_UNLOCKED", success = true, at = "2026-12-18T10:00:00Z", device = device, location = "Lyon", ip = "81.2.x.x"))
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true, LocalDensity provides Density(1f, 2f)) {
+                MeeshyTheme { Box(modifier = Modifier.width(320.dp)) { KernelSettings(KernelSettingsPage.Journal, facts(), actions(rows = rows), onPage = {}) } }
+            }
+        }
+
+        val place = "Lyon · 81.2.x.x · $device"
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText(place, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val drawn = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(place, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(drawn)
+        assertThat(drawn.single().hasVisualOverflow).isFalse()
     }
 
     @Test

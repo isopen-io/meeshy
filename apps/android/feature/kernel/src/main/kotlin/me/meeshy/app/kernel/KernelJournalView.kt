@@ -28,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import java.text.DateFormat
 import java.util.Date
 import me.meeshy.core.kernel.screen.KernelJournalEvent
@@ -154,8 +153,6 @@ private fun JournalDetail(text: String) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MeeshyTheme.tokens.textSecondary,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
     )
 }
 
