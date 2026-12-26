@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { defaultMagicLinkDeps, type MagicLinkPanelDeps } from '@/components/magic-link-panel';
 import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
+import { secondClock } from '@/lib/view/interval-clock';
 import type { ApiResult } from '@/lib/api/http';
 import { sessionStore } from '@/lib/api/session';
 import { LoginForm, loginPropsFromSearch } from '@/routes/login';
@@ -92,6 +93,21 @@ async function submit(el: HTMLElement) {
 }
 
 const forgotPassword = (el: HTMLElement) => [...el.querySelectorAll('a')].find((a) => (a.getAttribute('href') ?? '').startsWith('/forgot-password'));
+
+describe('/login — l’attente ne dépend pas d’un tick réel (#6969)', () => {
+  test('gateway() injecte une horloge figée : `now` ne suit pas l’horloge réelle, `clock` n’est pas l’horloge partagée', () => {
+    mount();
+    const { magicLinkDeps } = gateway();
+    expect(magicLinkDeps.clock).not.toBe(secondClock);
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 60_000;
+      expect(magicLinkDeps.now()).toBeLessThan(realNow());
+    } finally {
+      Date.now = realNow;
+    }
+  });
+});
 
 describe('/login — un seul formulaire', () => {
   test('un identifiant, un mot de passe, « Me connecter » — et aucune porte à choisir', () => {

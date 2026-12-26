@@ -167,11 +167,75 @@ test('VIEW_ONCE_WITNESS_ID est le DERNIER de son groupe — sans quoi le témoin
   expect(placed.find((p) => p.message.id === VIEW_ONCE_WITNESS_ID)?.tail).toBe(true);
 });
 
-test('EPHEMERAL_WITNESS_ID : expiresAt dans le futur', () => {
+test('EPHEMERAL_WITNESS_ID : expiresAt dans le futur, contre l’horloge réelle de la lecture (#6969)', () => {
   const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === EPHEMERAL_WITNESS_ID);
   expect(witness?.expiresAt).toBeDefined();
-  const fixtureNow = new Date(witness!.createdAt).getTime() + 14 * 60_000;
-  expect(new Date(witness!.expiresAt!).getTime()).toBeGreaterThan(fixtureNow);
+  expect(new Date(witness!.expiresAt!).getTime()).toBeGreaterThan(Date.now());
+});
+
+/**
+ * #6969 — SIMULER UN CHARGEMENT VIEUX DE `shiftMs` SANS ATTENDRE : remplace
+ * `Date` par une sous-classe dont `now()` ET `new Date()` sont décalés de la
+ * même quantité, pour que la lecture de la fixture et l'assertion voient le
+ * MÊME instant. Une fixture figée au chargement accuse alors un `expiresAt`
+ * passé dès que le décalage dépasse sa marge de 2 minutes, quelle que soit la
+ * vitesse de la suite ; une fixture calculée à la lecture reste à +2 minutes.
+ * Rendu dans `finally`.
+ */
+function withShiftedDate<T>(shiftMs: number, run: () => T): T {
+  const RealDate = globalThis.Date;
+  const shifted = RealDate.now() + shiftMs;
+  class ShiftedDate extends RealDate {
+    constructor();
+    constructor(value: number | string | Date);
+    constructor(year: number, month: number, ...rest: number[]);
+    constructor(...args: [] | [number | string | Date] | [number, number, ...number[]]) {
+      super(...(args.length === 0 ? [shifted] : args));
+    }
+    static now(): number {
+      return shifted;
+    }
+  }
+  const global = globalThis as { Date: typeof Date };
+  global.Date = ShiftedDate as typeof Date;
+  try {
+    return run();
+  } finally {
+    global.Date = RealDate;
+  }
+}
+
+test('EPHEMERAL_WITNESS_ID : vivant à la lecture, même chargé depuis longtemps (#6969)', () => {
+  withShiftedDate(10 * 60_000, () => {
+    const readAt = Date.now();
+    const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === EPHEMERAL_WITNESS_ID);
+    expect(witness?.expiresAt).toBeDefined();
+    expect(new Date(witness!.expiresAt!).getTime()).toBe(readAt + 2 * 60_000);
+    expect(new Date(witness!.createdAt).getTime()).toBe(readAt - 14 * 60_000);
+    expect(new Date(witness!.expiresAt!).getTime() - new Date(witness!.createdAt).getTime()).toBe(16 * 60_000);
+  });
+});
+
+test('deux lectures successives de la Salle sécurisée donnent deux expiresAt futurs (#6969)', () => {
+  withShiftedDate(10 * 60_000, () => {
+    for (const room of [messagesOf(PROTECTION_CONVERSATION_ID), messagesOf(PROTECTION_CONVERSATION_ID)]) {
+      const witness = room.find((m) => m.id === EPHEMERAL_WITNESS_ID);
+      expect(witness?.expiresAt).toBeDefined();
+      expect(new Date(witness!.expiresAt!).getTime()).toBeGreaterThan(Date.now());
+    }
+  });
+});
+
+test('la Salle sécurisée : ordre et écarts calculés à la lecture, pas au chargement (#6969)', () => {
+  withShiftedDate(10 * 60_000, () => {
+    const readAt = Date.now();
+    const room = messagesOf(PROTECTION_CONVERSATION_ID);
+    expect(room.map((m) => m.id)).toEqual(['prot-1', 'prot-1b', 'prot-2', 'prot-3', 'prot-4', 'prot-5', 'prot-6', 'prot-7', 'prot-8']);
+    const offsetsMinutes = [30, 28, 26, 22, 18, 14, 10, 6, 1];
+    room.forEach((m, index) => {
+      expect(new Date(m.createdAt).getTime()).toBe(readAt - (offsetsMinutes[index] as number) * 60_000);
+    });
+  });
 });
 
 test('DELETED_WITNESS_ID : deletedAt posé ET contenu NON VIDE (la fuite doit pouvoir rougir)', () => {
