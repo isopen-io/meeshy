@@ -91,6 +91,7 @@ struct ConversationReaderModeBranch: View {
     @Binding var scrollState: ConversationScrollState
     @Binding var overlayState: ConversationOverlayState
     let showScript: () -> Void
+    let leaveEmptySummary: () -> Void
     let reply: (Message) -> Void
     let menuAuthority: () -> ConversationMenuAuthority
     let presentMenu: (Message, RiverPressedCell) -> Void
@@ -115,7 +116,12 @@ struct ConversationReaderModeBranch: View {
             .zIndex(80)
             .transition(.opacity)
         }
-        if mode == .summary {
+        if mode == .summary, LivingSummaryAssembly.hasNothingToSummarize(viewModel.messages) {
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onAppear(perform: leaveEmptySummary)
+        } else if mode == .summary {
             ConversationSummaryLayer(
                 viewModel: viewModel,
                 isDark: isDark,
