@@ -236,6 +236,16 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(await w.items()).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
   });
 
+  it('un Gio sous le quota, douze ajouts d’un Gio par quatre passerelles : un seul passe, les autres lisent « plein »', async () => {
+    const w = await world();
+    await settled(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { category: 'VIDEO', cipherSize: GIB });
+    const gateways = [w, ...(await together(() => w.otherGateway(), 3))];
+    const replies = await together((n) => gateways[n % 4]!.withCode('POST', '/kernel/items', itemBody(`e${n}`, HEAVY)), 12);
+    expect(accepted(replies)).toHaveLength(1);
+    for (const { status, code } of replies.filter((reply) => reply.status !== 200)) expect({ status, code }).toEqual({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+    expect(await w.items()).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
+  });
+
   it('des éléments gardés qui portent encore une attente remplissent le quota, et se rendent quand on les redemande', async () => {
     const w = await world();
     const full = KERNEL_VAULT_QUOTA.bytes / GIB;
