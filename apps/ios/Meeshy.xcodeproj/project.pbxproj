@@ -5984,6 +5984,7 @@
 		41A8D8D8714834B39B670FA3 /* BlurRevealWitness.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */; };
 		B57D8E512B498E55F6C4E3E5 /* ConversationSuggestionSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */; };
 		C63919DAD476936B2F5CBDEF /* ConversationSuggestionFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD40B0F825F215425DA434A7 /* ConversationSuggestionFeedTests.swift */; };
+		E307BCC9FBA9AD6175988430 /* ConversationSuggestedRepliesMountingSourceGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 920B9D65DDBC1892D4F35435 /* ConversationSuggestedRepliesMountingSourceGuardTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -11966,6 +11967,7 @@
 		ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurRevealWitness.swift; sourceTree = "<group>"; };
 		F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionSource.swift; sourceTree = "<group>"; };
 		CD40B0F825F215425DA434A7 /* ConversationSuggestionFeedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionFeedTests.swift; sourceTree = "<group>"; };
+		920B9D65DDBC1892D4F35435 /* ConversationSuggestedRepliesMountingSourceGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestedRepliesMountingSourceGuardTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -19750,6 +19752,7 @@
 				4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */,
 				8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */,
 				CD40B0F825F215425DA434A7 /* ConversationSuggestionFeedTests.swift */,
+				920B9D65DDBC1892D4F35435 /* ConversationSuggestedRepliesMountingSourceGuardTests.swift */,
 			);
 			path = SuggestedReplies;
 			sourceTree = "<group>";
@@ -24580,6 +24583,7 @@
 				02613D4836EC5D504E277B3D /* SuggestedRepliesCoordinatorTests.swift in Sources */,
 				793A454636FA9CC405C8B52A /* ConversationSuggestionSourceTests.swift in Sources */,
 				C63919DAD476936B2F5CBDEF /* ConversationSuggestionFeedTests.swift in Sources */,
+				E307BCC9FBA9AD6175988430 /* ConversationSuggestedRepliesMountingSourceGuardTests.swift in Sources */,
 				4481DFCB7C9EFDD3A23C80FC /* DiffuseVeilGuardTests.swift in Sources */,
 				F15D44680416547BE89BD669 /* DigestBuilderTests.swift in Sources */,
 				5A2620278C922A9455B29852 /* DirectionsLauncherTests.swift in Sources */,
