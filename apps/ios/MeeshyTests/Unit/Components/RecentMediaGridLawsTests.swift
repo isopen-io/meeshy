@@ -116,6 +116,32 @@ final class RecentMediaGridLawsTests: XCTestCase {
         }
     }
 
+    /// #26555 : les glyphes à place fixe suivent le texte, puis s'arrêtent avant de déborder sur leur voisin.
+    @MainActor
+    func test_fixedPlaces_stopGrowingBeforeTheirEdge() throws {
+        let controls: [(String, AnyView)] = [
+            ("densité", AnyView(RecentMediaDensityControl(session: RecentMediaGridSession()))),
+            ("rang", AnyView(ComposerSelectionBadge(number: 12, tint: .indigo))),
+        ]
+        for (name, control) in controls {
+            let photos = try [DynamicTypeSize.xSmall, .xxxLarge, .accessibility5].map { type in
+                let scene = VStack { Text(verbatim: name).dynamicTypeSize(.large); control.dynamicTypeSize(type) }
+                let screen = RenderedScreen(scene, size: CGSize(width: 200, height: 160), hostSafeArea: false)
+                defer { screen.dismount() }
+                return try XCTUnwrap(screen.snapshotPNG())
+            }
+            XCTAssertNotEqual(photos[0], photos[1], "\(name) : le glyphe suit le texte")
+            XCTAssertEqual(photos[1], photos[2], "\(name) : au-delà, il déborderait")
+        }
+    }
+
+    func test_galleryGlyphs_areHeldInTheirPlace() throws {
+        for (file, count) in [("RecentMediaGridBand", 4), ("RecentMediaCell", 2), ("RecentMediaStrip", 1)] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/\(file).swift"))
+            XCTAssertEqual(source.components(separatedBy: ".modifier(DiscGlyphScale())").count - 1, count, file)
+        }
+    }
+
     @MainActor
     private func bandHeight(selected: Int, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
         let session = RecentMediaGridSession()
