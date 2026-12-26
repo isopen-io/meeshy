@@ -618,6 +618,7 @@ final class KernelDepositVaultTests: XCTestCase {
 
         XCTAssertEqual(accounts.map(bench.pins.pin(for:)), before)
         XCTAssertFalse(model.asksCodeOnAdd, "le réglage d'un compte ne vaut pas pour l'autre")
+        if case .failed = model.phase {} else { XCTFail("l'écran offre « Réessayer », il ne charge pas sans fin : \(model.phase)") }
     }
 
     func test_aServerWithoutDeposits_offersNoSetting_andReceivesNothingNew() async throws {

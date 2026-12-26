@@ -219,7 +219,10 @@ final class KernelVaultModel: ObservableObject {
         let owner = account()
         do {
             let status = try await service.status()
-            guard account() == owner else { return false }
+            guard account() == owner else {
+                if case .loading = phase { phase = .failed(Self.message(for: CancellationError())) }
+                return false
+            }
             deposits.read(status, account: owner)
             self.status = status
             phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
