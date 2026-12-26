@@ -112,6 +112,20 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(calls, [])
     }
 
+    /// Ce que le trousseau refuse d'écrire ne vaut pas : le code se demande, et aucune autre paire ne part.
+    func test_aPinTheKeychainRefuses_asksForTheCode_andOffersNoKey() async throws {
+        let bench = KernelDepositBench()
+        bench.pins.keychain.refusesWrites = true
+
+        let model = try await bench.open(keys: [try bench.pair(.image).pair])
+        await bench.settled()
+
+        XCTAssertEqual(bench.pin?.keys, [:])
+        XCTAssertTrue(model.asksCodeOnAdd)
+        let calls = await bench.gateway.calls
+        XCTAssertEqual(calls, [])
+    }
+
     func test_theVaultRememberedUnderAnotherName_pinsNothing_andWritesNothing() async throws {
         let bench = KernelDepositBench()
         var pin = KernelDepositPin()

@@ -5,13 +5,48 @@ import XCTest
 import MeeshyE2EE
 @testable import MeeshySDK
 
-/// L'épingle en mémoire : le trousseau du simulateur n'entre dans aucun témoin.
-final class InMemoryDepositPins: KernelDepositPinStoring, @unchecked Sendable {
+/// Un trousseau en mémoire. `refusesWrites` : il rend encore ce qu'il tient, et n'écrit plus.
+final class InMemoryPinKeychain: KeychainStoring, @unchecked Sendable {
+    struct Refused: Error {}
+
     private let lock = NSLock()
-    private var pins: [String: KernelDepositPin] = [:]
-    func pin(for account: String) -> KernelDepositPin? { lock.withLock { pins[account] } }
-    func save(_ pin: KernelDepositPin, for account: String) throws { lock.withLock { pins[account] = pin } }
-    func erase(for account: String) { lock.withLock { pins[account] = nil } }
+    private var values: [String: String] = [:]
+    private var isRefusing = false
+
+    var refusesWrites: Bool {
+        get { lock.withLock { isRefusing } }
+        set { lock.withLock { isRefusing = newValue } }
+    }
+
+    private func name(_ key: String, _ account: String?) -> String { "\(account ?? "")|\(key)" }
+
+    func save(_ value: String, forKey key: String, account: String?) throws {
+        try lock.withLock {
+            guard !isRefusing else { throw Refused() }
+            values[name(key, account)] = value
+        }
+    }
+
+    func load(forKey key: String, account: String?) -> String? { lock.withLock { values[name(key, account)] } }
+    func delete(forKey key: String, account: String?) { lock.withLock { values[name(key, account)] = nil } }
+    func saveAsync(_ value: String, forKey key: String, account: String?) async throws { try save(value, forKey: key, account: account) }
+    func loadAsync(forKey key: String, account: String?) async -> String? { load(forKey: key, account: account) }
+}
+
+/// L'épingle telle que l'app la garde, sur un trousseau en mémoire : celui du simulateur n'entre dans aucun témoin.
+final class InMemoryDepositPins: KernelDepositPinStoring {
+    let keychain: InMemoryPinKeychain
+    private let pins: KernelDepositPinKeychain
+
+    init() {
+        let keychain = InMemoryPinKeychain()
+        self.keychain = keychain
+        pins = KernelDepositPinKeychain(keychain: keychain, unwritten: KernelDepositPinBacklog())
+    }
+
+    func pin(for account: String) -> KernelDepositPin? { pins.pin(for: account) }
+    func save(_ pin: KernelDepositPin, for account: String) throws { try pins.save(pin, for: account) }
+    func erase(for account: String) { pins.erase(for: account) }
 }
 
 /// Les routes de l'ajout sans code, tenues comme la passerelle les tient : la première paire d'un dossier reste.
