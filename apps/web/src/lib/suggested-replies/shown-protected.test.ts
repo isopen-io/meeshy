@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { forgetShownProtected, noteShownProtected, shownProtectedAt, subscribeShownProtected } from './shown-protected';
 
 const NOW = 1_000_000;
 
+/* La mémoire est celle du processus : le vrai fil d'un autre fichier de témoins l'a peut-être
+   remplie avant ce fichier-ci. Chaque témoin part d'une mémoire vide, et la rend vide. */
+beforeEach(() => forgetShownProtected());
 afterEach(() => forgetShownProtected());
 
 describe('ce que le lecteur a sous les yeux, des contenus protégés', () => {
