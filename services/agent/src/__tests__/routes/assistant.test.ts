@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import { AGENT_SETTINGS_DEFAULTS } from '@meeshy/shared/types/agent-assistant';
-import { assistantRoutes, type AssistantLlm } from '../../routes/assistant';
+import type { AssistantLlm } from '../../assistant/destination';
+import { assistantRoutes } from '../../routes/assistant';
 import { LlmBudgetExceededError } from '../../llm/budgeted-llm';
 import { LlmRefusalError, type LlmChatParams } from '../../llm/types';
 

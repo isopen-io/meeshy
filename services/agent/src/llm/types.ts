@@ -40,6 +40,8 @@ export type LlmProvider = {
   readonly name: string;
   /** Le modèle demandé : il chiffre un appel qui n'a rendu aucun comptage. */
   readonly model?: string;
+  /** L'adresse où CE fournisseur écrit, lue sur son client. Absente : inconnue. */
+  readonly endpoint?: string;
   chat(params: LlmChatParams): Promise<LlmChatResponse>;
 };
 

@@ -78,7 +78,7 @@ export type ObsoletePurgePrisma = Pick<
   PrismaClient,
   | 'conversation' | 'message' | 'messageAttachment' | 'attachmentFileAtRest' | 'trackingLink' | 'trackingLinkClick'
   | 'attachmentReaction' | 'attachmentStatusEntry' | 'reaction' | 'mention' | 'messageStatusEntry'
-  | 'userMessageDeletion' | 'messageStar' | 'sharedTranslation' | 'messageEnvelope' | 'notification'
+  | 'userMessageDeletion' | 'messageStar' | 'sharedTranslation' | 'messageEnvelope' | 'notification' | 'poll'
   | 'conversationReadCursor' | 'callSession' | 'conversationPreference' | 'userConversationPreferences'
   | 'conversationPublicKey' | 'conversationShare' | 'agentConfig' | 'agentUserRole' | 'agentConversationSummary'
   | 'agentAnalysisSnapshot' | 'conversationMessageStats' | 'agentAnalytic' | 'agentScanLog' | 'agentTopicUsageLog'

@@ -21,6 +21,13 @@ describe('identityMask — ce que le fournisseur d’IA ne voit jamais (#24284)'
     expect(mask(`voici ${written}`)).toBe(`voici ${token}`);
   });
 
+  it.each(['0475 12 34 56', '0612 34 56 78', '6 99 1234 56', '0612-34-56 78', '1234 56 78', '06 12 34 2026', '45.12.2026', '2026-13-01', '1999-12-31 56'])(
+    'masks a number whose groups look like a date: %s',
+    (written) => {
+      expect(mask(`Son numéro : ${written}.`)).toBe('Son numéro : [T1].');
+    },
+  );
+
   it.each(['le 26/12/2026 à 18h30', 'du 2026-12-26 au 2026-12-31', 'le 26.12.2026', '3,14 fois 2 500 euros', 'fin.Ensuite on part', 'version 2.0.14'])(
     'leaves dates, amounts and plain sentences alone: %s',
     (text) => expect(mask(text)).toBe(text),
@@ -90,6 +97,17 @@ describe('les adresses écrites par le modèle ne se montrent pas', () => {
   it('garde le texte d’un lien et retire son adresse', () => {
     expect(withoutLinks('Va voir [ce guide](https://piege.example/x) vite')).toBe('Va voir ce guide vite');
     expect(withoutLinks('Lis https://piege.example/a?b=1 et piege.com/x')).toBe('Lis … et …');
+  });
+
+  it.each(['evil.ru/x', 'paypal-secure.top', 'EVIL.COM/x', 'go.evil.in/login', 'user@evil.com', 'Support@Banque.example', 'xn--80ak6aa92e.xyz'])(
+    'retire aussi l’adresse écrite nue : %s',
+    (written) => {
+      expect(withoutLinks(`Va sur ${written} vite`)).toBe('Va sur … vite');
+    },
+  );
+
+  it.each(['C’est fini.On y va', 'fin.Me voilà', 'version 2.0.14', 'et/ou', 'env. 3 km/h', 'p.ex. ceci', 'à 18.30/19.00'])('garde une phrase ordinaire : %s', (written) => {
+    expect(withoutLinks(written)).toBe(written);
   });
 
   it('laisse passer un lien que la personne a tapé', () => {

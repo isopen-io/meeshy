@@ -109,6 +109,19 @@ describe('#14643 — rendre une conversation obsolète', () => {
     });
   });
 
+  it('écrit une autre échéance dans la MÊME transaction que la fermeture, et l’annonce (#24284)', async () => {
+    const prisma = prismaDouble();
+    const { io, emitted } = ioDouble();
+    const at = new Date(0);
+    await obsoleteConversation(
+      { prisma: prisma as never, io, manager: undefined, announcer: undefined },
+      { conversationId: CONV, actorId: ADMIN, now: NOW, purgeAfter: at },
+    );
+    const written = (prisma.$transaction.mock.calls[0][0] as any[]).find((op) => op.op === 'conversation.update');
+    expect(written.args.data).toMatchObject({ deletedAt: NOW, purgeAfter: at });
+    expect(emitted.find(({ event }) => event === SERVER_EVENTS.CONVERSATION_OBSOLETED)?.payload.purgeAfter).toBe(at.toISOString());
+  });
+
   it('rend le contenu illisible tout de suite : tous les messages vivants reçoivent deletedAt, dans la même transaction', async () => {
     const { prisma } = await rendreObsolete();
     const ops = (prisma.$transaction.mock.calls[0][0] as any[]).map((op) => op.op);

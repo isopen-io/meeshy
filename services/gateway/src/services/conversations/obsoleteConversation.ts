@@ -147,7 +147,13 @@ async function retractConversationNotifications(
 
 export async function obsoleteConversation(
   deps: ObsoleteConversationDeps,
-  params: { readonly conversationId: string; readonly actorId: string; readonly now?: Date },
+  params: {
+    readonly conversationId: string;
+    readonly actorId: string;
+    readonly now?: Date;
+    /** Une autre échéance que les 48 h, écrite AVEC la fermeture : une panne ensuite ne la perd pas. */
+    readonly purgeAfter?: Date;
+  },
 ): Promise<ObsoleteConversationOutcome> {
   const { prisma, io, manager, announcer } = deps;
   const { conversationId, actorId } = params;
@@ -163,7 +169,7 @@ export async function obsoleteConversation(
     return { kind: 'already-obsolete', conversationId, obsoletedAt: existing.deletedAt, purgeAfter: existing.purgeAfter };
   }
 
-  const purgeAfter = new Date(now.getTime() + OBSOLETE_PURGE_DELAY_MS);
+  const purgeAfter = params.purgeAfter ?? new Date(now.getTime() + OBSOLETE_PURGE_DELAY_MS);
   const eraseLiveMessages = () =>
     prisma.message.updateMany({
       where: { conversationId, ...unsetOrNull('deletedAt') },

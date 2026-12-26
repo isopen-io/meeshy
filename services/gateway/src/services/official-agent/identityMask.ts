@@ -24,6 +24,7 @@ export type IdentityMask = {
 const TOKEN = /\[([PTEL])(\d{1,4})\]/g;
 const EMAIL = /[^\s@<>()[\],;:"]{1,64}@(?:[^\s@<>()[\],;:".]{1,63}\.){1,8}[^\s@<>()[\],;:".]{0,62}[\p{L}\p{N}]/gu;
 const SCHEME_LINK = /(?:(?<![\p{L}\p{N}])[a-z][a-z0-9+.-]{1,20}:\/\/|(?<![\p{L}\p{N}.])www\.)[^\s<>"]+/giu;
+const DOMAIN_LABELS = String.raw`(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.){1,5}`;
 const BARE_LINK =
   /(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.){1,5}(?:com|net|org|info|fr|me|io|app|co|cm|ci|ga|cd|sn|ma|be|ch|ca|uk|de|es|it|pt|eu|us|br|cn|jp|dev|ai|tv|gg|ly|link|site|shop|online|xyz)(?![\p{L}\p{N}-])(?:\/[^\s<>"]*)?/gu;
 const PHONE = /(?<![\p{L}\p{N}])\(?\+?\(?\p{Nd}[\p{Nd}\s()./\u00B7\u2010-\u2015\u2212-]{5,28}\p{Nd}(?![\p{L}\p{N}])/gu;
@@ -31,7 +32,10 @@ const HANDLE = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_][\p{L}\p{N}_.-]{1,40}/gu;
 const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const BETWEEN_WORDS = /^[\s_'’.-]{1,3}$/u;
 const TRAILING_PUNCTUATION = /[.,;:!?…)\]}»"'’]+$/u;
-const ONE_DATE = String.raw`(?:\d{4}[.\-\s/]\d{1,2}[.\-\s/]\d{1,2}|\d{1,2}[.\-\s/]\d{1,2}[.\-\s/]\d{4})(?:\s\d{1,2})?`;
+/** Une date RÉELLE, d'un seul séparateur, jamais l'espace : « 0475 12 34 56 » est un numéro. L'heure peut suivre. */
+const [YEAR, MONTH, DAY, HOUR] = [String.raw`(?:19|20)\d{2}`, '(?:0?[1-9]|1[0-2])', '(?:0?[1-9]|[12]\\d|3[01])', '(?:[01]?\\d|2[0-3])'];
+const WRITTEN_DATE = ['\\.', '-', '/'].flatMap((by) => [`${YEAR}${by}${MONTH}${by}${DAY}`, `${DAY}${by}${MONTH}${by}${YEAR}`, `${MONTH}${by}${DAY}${by}${YEAR}`]).join('|');
+const ONE_DATE = `(?:${WRITTEN_DATE})(?:\\s${HOUR})?`;
 const DATES = new RegExp(`^${ONE_DATE}(?:\\s?[-–/]\\s?${ONE_DATE})?$`);
 const YEARS = /^(?:19|20)\d{2}\s?[-–/]\s?(?:19|20)\d{2}$/;
 /** Invisibles : elles coupent un nom sans que personne le voie. Celle qui assemble un émoji reste. */
@@ -181,7 +185,18 @@ const patternSpans = (pattern: RegExp, trimEnd: RegExp | null = null, keeps: (wr
       return written.length > 0 && keeps(written) ? [{ start: match.index, end: match.index + written.length }] : [];
     });
 
+/** Nus, ces domaines ne se confondent avec aucun mot ; un autre se reconnaît au chemin qui le suit. */
+const WRITTEN_DOMAIN = new RegExp(
+  String.raw`${DOMAIN_LABELS}(?:\p{L}[\p{L}\p{N}-]{1,23}\/[^\s<>"]+|(?:ru|su|top|tk|ml|gq|cf|cc|ws|biz|click|live|store|tech|vip|icu|online|site|website|space|club|win|bid|loan|work|zip|mov|nl|pl|ng|gh|ke|za|tr|ae|sa|dz|tn|kr|hk|sg|vn|nz|mx|ar|xn--[a-z0-9-]{1,40})(?![\p{L}\p{N}-]))`,
+  'giu',
+);
 const MARKDOWN_LINK = /\[([^[\]]{0,300})\]\([^()\s]{1,2000}\)/g;
+const ANY_CASE_BARE_LINK = new RegExp(BARE_LINK.source, 'giu');
+/** « fin.Me voilà » est une phrase sans espace ; « PIEGE.COM » et « piege.com » sont des adresses. */
+const isWrittenInOneCase = (link: string): boolean => {
+  const suffix = link.split('/')[0]!.split('.').at(-1)!;
+  return suffix === suffix.toLowerCase() || suffix === suffix.toUpperCase();
+};
 const TOKEN_NAME = /^[PTEL]\d{1,4}$/;
 
 /**
@@ -192,7 +207,9 @@ export const withoutLinks = (text: string): string =>
   text
     .replace(MARKDOWN_LINK, (_link, label: string) => (TOKEN_NAME.test(label) ? `[${label}]` : label))
     .replace(SCHEME_LINK, '…')
-    .replace(BARE_LINK, '…');
+    .replace(EMAIL, '…')
+    .replace(ANY_CASE_BARE_LINK, (link: string) => (isWrittenInOneCase(link) ? '…' : link))
+    .replace(WRITTEN_DOMAIN, '…');
 
 const isPhone = (written: string): boolean => {
   const digits = written.match(/\p{Nd}/gu)?.length ?? 0;

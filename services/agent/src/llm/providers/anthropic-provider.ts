@@ -67,12 +67,13 @@ function extractCitations(blocks: readonly ContentBlock[]): LlmCitation[] {
 }
 
 export function createAnthropicProvider(config: LlmProviderConfig): LlmProvider {
+  const client = new Anthropic({ apiKey: config.apiKey, maxRetries: 0 });
   return {
     name: 'anthropic',
     model: config.model,
+    endpoint: client.baseURL,
 
     async chat(params: LlmChatParams): Promise<LlmChatResponse> {
-      const client = new Anthropic({ apiKey: config.apiKey, maxRetries: 0 });
       const startTime = Date.now();
 
       const messages = params.messages

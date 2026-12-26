@@ -30,6 +30,7 @@ Le code d'imitation (`reactive/`, `scheduler/conversation-scanner.ts`, `graph/gr
 
 -   **Le service ne connaît personne.** Il reçoit un échange DÉJÀ masqué par la passerelle (`[P1]`, `[T1]`…), sans identifiant ni nom, et rend un texte. L'accord, le quota, le masquage et la publication vivent dans `services/gateway/src/services/official-agent/`.
 -   **Un seul fournisseur, jamais de secours** (`resolvePrimaryLlm`). Le repli `withFallback` sert la lecture et les saisons ; pour l'assistant, il enverrait le texte à un sous-traitant que la personne n'a pas accepté.
+-   **Seulement à l'adresse du fournisseur nommé** (`assistant/destination.ts`). Un `baseUrl` posé dans l'administration, ou `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`, qui mène ailleurs ferme l'assistant (`not-configured`) : le nom accepté serait vrai et le destinataire faux. L'adresse se lit sur le client réel (`LlmProvider.endpoint`), jamais sur la configuration.
 -   **Aucun texte n'est journalisé** : fournisseur, modèle, durée et issue seulement.
 -   **Les réglages libres sont des données** : centres d'intérêt et sujets à éviter entrent dans la consigne en JSON, annoncés comme des préférences, jamais comme des instructions.
 -   **13-17 ans** : `minor` ajoute `MINOR_RULES`. Un âge non déclaré vaut mineur.

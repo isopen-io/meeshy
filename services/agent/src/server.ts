@@ -16,7 +16,8 @@ import { MongoPersistence } from './memory/mongo-persistence';
 import { RedisDeliveryQueue } from './delivery/redis-delivery-queue';
 import { ConfigCache } from './config/config-cache';
 import { DailyBudgetManager } from './scheduler/daily-budget';
-import { assistantRoutes, type AssistantLlm } from './routes/assistant';
+import { privateAssistant, type AssistantLlm } from './assistant/destination';
+import { assistantRoutes } from './routes/assistant';
 import { configRoutes } from './routes/config';
 import { deliveryRoutes } from './routes/delivery';
 import { readingRoutes } from './routes/reading';
@@ -82,7 +83,8 @@ async function buildLlmFromConfig(): Promise<LlmProvider> {
     temperature: llmConfig?.temperature ?? undefined,
     maxTokens: llmConfig?.maxTokens ?? undefined,
   }, budgetGate.wrap);
-  assistantLlm = { provider: primaryProvider, model: primaryModel, llm: primary };
+  assistantLlm = privateAssistant({ provider: primaryProvider, model: primaryModel, llm: primary });
+  if (!assistantLlm) server.log.error({ provider: primaryProvider }, '[Assistant] closed: the LLM base URL is not the provider\'s own address');
 
   const fallbackProviderName = (llmConfig?.fallbackProvider as 'openai' | 'anthropic' | null)
     ?? (globalConfig?.fallbackProvider as 'openai' | 'anthropic' | null)

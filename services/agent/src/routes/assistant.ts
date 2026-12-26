@@ -1,9 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AgentSettingsSchema } from '@meeshy/shared/types/agent-assistant';
+import type { AssistantLlm } from '../assistant/destination';
 import { answerPrivately, type AssistantFailure } from '../assistant/reply';
-import type { LlmProviderName } from '../llm/primary-llm';
-import type { LlmProvider } from '../llm/types';
 import { slidingWindowLimiter } from './internal-auth';
 
 /**
@@ -20,12 +19,6 @@ import { slidingWindowLimiter } from './internal-auth';
 export const ASSISTANT_RATE_LIMIT = { max: 300, windowMs: 60_000 } as const;
 export const ASSISTANT_TURNS_MAX = 30;
 export const ASSISTANT_TURN_MAX_LENGTH = 4000;
-
-export type AssistantLlm = {
-  readonly provider: LlmProviderName;
-  readonly model: string;
-  readonly llm: LlmProvider;
-};
 
 const bodySchema = z.strictObject({
   turns: z

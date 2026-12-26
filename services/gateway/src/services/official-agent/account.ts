@@ -30,6 +30,20 @@ export async function officialAgentId(prisma: AgentAccountPrisma, now: () => num
   return id;
 }
 
+/**
+ * Le compte de l'agent, DÉSACTIVÉ compris : effacer ce qu'il a écrit ne dépend pas de son droit à parler. L'identifiant
+ * ne change jamais, celui déjà trouvé suffit.
+ */
+export async function officialAgentIdEvenDisabled(prisma: AgentAccountPrisma): Promise<string | null> {
+  const known = knownByClient.get(prisma)?.id;
+  if (known) return known;
+  const account = await prisma.user.findFirst({
+    where: { username: OFFICIAL_AGENT_USERNAME, role: OFFICIAL_AGENT_ROLE },
+    select: { id: true },
+  });
+  return account?.id ?? null;
+}
+
 export const forgetOfficialAgentId = (prisma: AgentAccountPrisma): void => {
   knownByClient.delete(prisma);
 };

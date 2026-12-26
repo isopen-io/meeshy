@@ -52,6 +52,7 @@ export function createOpenAiProvider(config: LlmProviderConfig): LlmProvider {
   return {
     name: 'openai',
     model: config.model,
+    endpoint: client.baseURL,
 
     async chat(params: LlmChatParams): Promise<LlmChatResponse> {
       const startTime = Date.now();

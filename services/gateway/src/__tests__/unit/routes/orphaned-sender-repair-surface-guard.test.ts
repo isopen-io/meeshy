@@ -463,7 +463,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/reproduceEditedMessageNotifications.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #24284 — l'échange avec l'agent charge `sender` pour dire qui parle ; « Oublier » ne lit que des identifiants.
   'official-agent/assistantExchange.ts': { kind: 'applies', reads: 1, applications: 1 },
-  'official-agent/forgetExchange.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'official-agent/forgetExchange.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'notifications/NotificationService.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'notifications/reactionNotify.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'ReactionService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

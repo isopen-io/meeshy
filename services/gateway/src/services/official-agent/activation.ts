@@ -4,7 +4,7 @@ import {
 } from '@meeshy/shared/types/agent-assistant';
 import { agentConsentVersion, isAgentConsentCurrent } from '@meeshy/shared/utils/agent-consent';
 import type { DirectPair } from '../conversations/directPair';
-import { officialAgentId } from './account';
+import { officialAgentId, officialAgentIdEvenDisabled } from './account';
 import { findAgentConversation } from './agentConversation';
 import type { OfficialAgentHost } from './host';
 
@@ -45,7 +45,7 @@ export async function agentState(deps: ActivationDeps, userId: string): Promise<
   const [row, availability, agentId] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: STATE_SELECT }),
     host?.availability() ?? null,
-    officialAgentId(prisma),
+    officialAgentIdEvenDisabled(prisma),
   ]);
   if (!row) throw new AgentAccountMissing();
   const terms = { policyVersion: deps.policyVersion, provider: availability?.provider ?? null };

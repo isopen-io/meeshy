@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 const purged: string[] = [];
-let failing: string | null = null;
+let failing: (id: string) => boolean = () => false;
 
 jest.mock('../../../jobs/obsolete-conversation-purge', () => ({
   ...(jest.requireActual('../../../jobs/obsolete-conversation-purge') as object),
   purgeConversation: async (_prisma: unknown, _remover: unknown, conversationId: string) => {
-    if (conversationId === failing) throw new Error('disk down');
+    if (failing(conversationId)) throw new Error('disk down');
     purged.push(conversationId);
     return true;
   },
@@ -29,12 +29,12 @@ const world = (conversations: MongoDocument[], people: MongoDocument[] = [AGENT]
   const prisma = {
     user: { findFirst: findFirstIn(people) },
     conversation: { findMany: findManyIn(conversations).findMany },
-    message: { findMany: async () => [] },
+    message: { findMany: async () => [], findFirst: async () => null },
   };
   return { prisma, reported, resume: () => resumeForgottenExchanges({ prisma: prisma as never, attachments: {} as never, report: (message) => { reported.push(message); } }) };
 };
 
-beforeEach(() => { purged.length = 0; failing = null; });
+beforeEach(() => { purged.length = 0; failing = () => false; });
 
 describe('« Oublier » interrompu : la reprise (#24284)', () => {
   it('finit ce que la personne a demandé d’oublier, et rien d’autre', async () => {
@@ -54,11 +54,22 @@ describe('« Oublier » interrompu : la reprise (#24284)', () => {
   });
 
   it('un échec se dit et n’arrête pas les suivants', async () => {
-    failing = 'first';
+    failing = (id) => id === 'first';
     const w = world([conversation('first'), conversation('second')]);
     await expect(w.resume()).resolves.toEqual({ found: 2, erased: 1 });
     expect(purged).toEqual(['second']);
     expect(w.reported).toHaveLength(1);
+  });
+
+  it('finit aussi quand le compte de l’agent a été désactivé entre-temps', async () => {
+    await expect(world([conversation('forgotten')], [{ ...AGENT, isActive: false }]).resume()).resolves.toEqual({ found: 1, erased: 1 });
+  });
+
+  it('cent échecs tenaces ne bloquent pas les suivants', async () => {
+    failing = (id) => id.startsWith('stuck');
+    const stuck = Array.from({ length: 100 }, (_, i) => conversation(`stuck-${String(i).padStart(3, '0')}`));
+    await expect(world([...stuck, conversation('zoe')]).resume()).resolves.toEqual({ found: 101, erased: 1 });
+    expect(purged).toEqual(['zoe']);
   });
 
   it('sans compte d’agent, ne touche à rien', async () => {

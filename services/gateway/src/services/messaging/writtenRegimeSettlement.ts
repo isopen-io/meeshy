@@ -28,6 +28,7 @@
 import type { Message, Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { rearmPurgeForLateMessage, type LateMessagePrisma } from '../conversations/immediatePurge';
 import { deleteMessageScopedRows, type MessageScopedPrisma } from './messageScopedRows';
 import { E2eePlaintextRefusedError, isEndToEndMode, messageRowSealedFromServer } from './e2eePlaintextAdmission';
 import { eraseSharedTranslations, type SharedTranslationErasureClient } from './sharedTranslationErasure';
@@ -56,7 +57,7 @@ export const isWrittenRegimeUnreadable = (error: unknown): boolean => error inst
 
 type RegimePrisma = { readonly conversation: Pick<PrismaClient['conversation'], 'findUnique'> };
 
-export type SettlementPrisma = MessageScopedPrisma & SharedTranslationErasureClient & RegimePrisma & {
+export type SettlementPrisma = MessageScopedPrisma & SharedTranslationErasureClient & RegimePrisma & LateMessagePrisma & {
   readonly message: Pick<PrismaClient['message'], 'delete' | 'updateMany'>;
   readonly trackingLink: Pick<PrismaClient['trackingLink'], 'deleteMany'>;
   readonly messageAttachment: Pick<PrismaClient['messageAttachment'], 'findMany'>;
@@ -208,6 +209,7 @@ export async function settleWrittenMessage(prisma: SettlementPrisma, message: Se
     where: { id: message.messageId, ...unsetOrNull('deletedAt') },
     data: { deletedAt: state.deletedAt },
   }));
+  await quietly('late-purge', message.messageId, () => rearmPurgeForLateMessage(prisma, message.conversationId));
   return 'obsoleted';
 }
 

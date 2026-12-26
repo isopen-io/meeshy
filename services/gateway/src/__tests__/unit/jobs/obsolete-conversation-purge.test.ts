@@ -21,7 +21,7 @@ const H48 = 48 * 60 * 60 * 1000;
 
 const MESSAGE_SCOPED = [
   'attachmentReaction', 'attachmentStatusEntry', 'reaction', 'mention', 'messageStatusEntry',
-  'userMessageDeletion', 'messageStar', 'sharedTranslation', 'messageEnvelope', 'notification',
+  'userMessageDeletion', 'messageStar', 'sharedTranslation', 'messageEnvelope', 'notification', 'poll',
 ] as const;
 const CONVERSATION_SCOPED = [
   'messageStatusEntry', 'attachmentStatusEntry', 'conversationReadCursor', 'messageEnvelope', 'sharedTranslation',

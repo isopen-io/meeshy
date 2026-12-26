@@ -34,7 +34,7 @@ describe("le point d'entrée ne câble plus l'imitation", () => {
 
   it('l’assistant privé reçoit le fournisseur principal seul, jamais la chaîne de secours', () => {
     expect(source).toContain('assistantRoutes(instance, () => assistantLlm)');
-    expect(source).toMatch(/assistantLlm = \{[^}]*\bllm: primary \}/);
+    expect(source).toMatch(/assistantLlm = privateAssistant\(\{[^}]*\bllm: primary \}\)/);
   });
 
   it('une clé absente n’arrête pas le service : il démarre et le dit', () => {
