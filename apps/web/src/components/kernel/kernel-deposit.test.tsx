@@ -5,13 +5,15 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
-import type { KernelResponse } from '@/lib/kernel/kernel-transport';
+import { createKernelTransport, type KernelResponse, type KernelTransport } from '@/lib/kernel/kernel-transport';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelFolder, KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { idleFetch } from '@/lib/media/idle-fetch';
+import { idleUpload } from '@/lib/media/idle-upload';
 import { createActMounter } from '@/test-support/act-mount';
+import { FakeXhr } from '@/test-support/fake-xhr';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, secretFile, settle, until } from '@/test-support/kernel-bench';
 import { kernelDepositBench, LEA, settled } from '@/test-support/kernel-deposit-bench';
@@ -35,10 +37,13 @@ afterAll(() => releaseHappyDomIfRegistered());
 const photo = (name = 'plage.jpg'): KernelIncoming => secretFile({ name, mimeType: 'image/jpeg', text: 'sable' });
 const itemOf = (read: KernelKeepItem['read'], id = 'm1'): KernelKeepItem => ({ id, name: 'plage.jpg', category: 'IMAGE', read });
 
+/** Le vrai transport, devant un réseau qui ne prend plus un octet. */
+const stuck: KernelTransport = createKernelTransport({ base: '', credential: () => null, identity: () => LEA, upload: (url, init) => idleUpload(20, url, init, () => new FakeXhr()) });
+
 /** Un navigateur qui a déjà ouvert son coffre une fois, refermé ; et ce que la porte répond. */
-async function door({ deposits = true, opened = true }: { readonly deposits?: boolean; readonly opened?: boolean } = {}) {
+async function door({ deposits = true, opened = true, through }: { readonly deposits?: boolean; readonly opened?: boolean; readonly through?: (gateway: KernelTransport) => KernelTransport } = {}) {
   const bench = await kernelDepositBench({ deposits });
-  const browser = bench.browser();
+  const browser = bench.browser(undefined, through);
   const vault = browser.open();
   if (opened) {
     await vault.create(CODE, 'alphanumeric');
@@ -409,6 +414,20 @@ describe('garder sans code (#25160)', () => {
     await d.keep(d.leftover.store.getState());
     await until('gardé', () => d.seen.ends.length === 2);
     expect(d.bench.gateway.items.size).toBe(1);
+  });
+
+  test('l’envoi se fige : le lot va au reliquat, « Réessayer » le reprend, et rien n’est gardé deux fois (#26492)', async () => {
+    const sending = { frozen: true };
+    const d = await door({ through: (gateway) => (request) => (request.bytes !== undefined && sending.frozen ? stuck(request) : gateway(request)) });
+    const lot = [itemOf(async () => photo()), itemOf(async () => photo('soir.jpg'), 'm2')];
+    await d.keep(lot);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.leftover.store.getState().map(({ id }) => id), d.leftover.underWay.getState().size]).toEqual(['offline', ['m1', 'm2'], 0]);
+    expect(said(d.seen.ends[0])?.action?.label).toBe('Réessayer');
+    sending.frozen = false;
+    await d.keep(d.leftover.store.getState());
+    await until('gardés', () => d.seen.ends.length === 2);
+    expect([[...d.bench.gateway.items.values()].map(({ state }) => state), d.leftover.store.getState()]).toEqual([['DEPOSITED', 'DEPOSITED'], []]);
   });
 
   test('ce qui vient d’être gardé se relit dans le Kernel ouvert', async () => {

@@ -1,5 +1,7 @@
 import { anySignal, timeoutSignal } from '../api/abort';
 import { credentialHeaders, type Credential, type HttpRenewal } from '../api/http';
+import type { XhrFetchInit } from '../api/xhr-fetch';
+import { idleUpload } from '../media/idle-upload';
 
 import type { Bytes } from './bytes';
 import { KernelRefused } from './kernel-refusal';
@@ -37,10 +39,14 @@ export type KernelTransportOptions = {
   readonly owner?: string | null;
   readonly renewal?: HttpRenewal;
   readonly fetchImpl?: typeof fetch;
+  /** La voie d'une part : `fetch` ne dit rien des octets qui montent. */
+  readonly upload?: (url: string, init: XhrFetchInit) => Promise<Response>;
   readonly timeoutMs?: number;
 };
 
 const JSON_TIMEOUT_MS = 20_000;
+/** Une part n'a pas de durée limite : elle s'arrête quand plus aucun octet ne part (#26492). */
+const PART_STALLED_MS = 60_000;
 
 /**
  * Le transport du Kernel. Il n'emprunte pas `httpTransport` : une part est faite d'octets, et les refus portent des
@@ -49,6 +55,7 @@ const JSON_TIMEOUT_MS = 20_000;
  */
 export function createKernelTransport(options: KernelTransportOptions): KernelTransport {
   const fetchImpl = options.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const upload = options.upload ?? ((url: string, init: XhrFetchInit) => idleUpload(PART_STALLED_MS, url, init));
   const timeoutMs = options.timeoutMs ?? JSON_TIMEOUT_MS;
 
   const signalOf = ({ method, bytes, signal, path }: KernelRequest): AbortSignal | undefined => {
@@ -61,24 +68,25 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
   const attempt = async (request: KernelRequest, credential: Credential | null): Promise<KernelResponse> => {
     const { method, path, json, bytes, session, depositToken, keepalive } = request;
     const signal = signalOf(request);
-    const body = json === undefined ? bytes : JSON.stringify(json);
+    const url = `${options.base}${path}`;
+    const init = {
+      method,
+      headers: {
+        ...credentialHeaders(credential),
+        ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(bytes === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
+        ...(session === undefined || session === null ? {} : { 'X-Kernel-Session': session }),
+        // Ce client sait lire un élément ajouté sans code : sans ce mot, la passerelle n'en sert aucun.
+        'X-Kernel-Deposits': '1',
+        ...(depositToken === undefined ? {} : { 'X-Kernel-Deposit': depositToken }),
+      },
+      ...(signal === undefined ? {} : { signal }),
+    };
     try {
-      const response = await fetchImpl(`${options.base}${path}`, {
-        method,
-        cache: 'no-store',
-        headers: {
-          ...credentialHeaders(credential),
-          ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(bytes === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
-          ...(session === undefined || session === null ? {} : { 'X-Kernel-Session': session }),
-          // Ce client sait lire un élément ajouté sans code : sans ce mot, la passerelle n'en sert aucun.
-          'X-Kernel-Deposits': '1',
-          ...(depositToken === undefined ? {} : { 'X-Kernel-Deposit': depositToken }),
-        },
-        ...(body === undefined ? {} : { body }),
-        ...(signal === undefined ? {} : { signal }),
-        ...(keepalive === true ? { keepalive: true } : {}),
-      });
+      const response =
+        bytes === undefined
+          ? await fetchImpl(url, { ...init, cache: 'no-store', ...(json === undefined ? {} : { body: JSON.stringify(json) }), ...(keepalive === true ? { keepalive: true } : {}) })
+          : await upload(url, { ...init, body: bytes });
       return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
     } catch {
       throw new KernelRefused({ kind: 'unreachable' });

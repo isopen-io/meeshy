@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
+import { idleUpload } from '@/lib/media/idle-upload';
+import { FakeXhr } from '@/test-support/fake-xhr';
 import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, until } from '@/test-support/kernel-bench';
 
 import { phaseOf } from './kernel-laws';
 import { shownType } from './kernel-library';
-import type { KernelVault } from './kernel-vault';
+import { createKernelService } from './kernel-service';
+import { createKernelTransport } from './kernel-transport';
+import { createKernelVault, type KernelVault } from './kernel-vault';
 import { decodeStatus } from './kernel-wire';
 import { opaqueEngine } from './opaque-engine';
 
@@ -276,6 +280,20 @@ describe('les codes', () => {
 });
 
 describe('ranger, retirer, détruire', () => {
+  test('une part figée arrête l’ajout, qui le dit ; sa reprise garde le même élément, une fois (#26492)', async () => {
+    const { gateway, vault: maker, now } = await opened();
+    await maker.leave();
+    const stuck = createKernelTransport({ base: '', credential: () => null, identity: () => null, upload: (url, init) => idleUpload(20, url, init, () => new FakeXhr()) });
+    let isFrozen = true;
+    const vault = createKernelVault({ service: createKernelService({ transport: (request) => (request.bytes !== undefined && isFrozen ? stuck(request) : gateway.transport(request)) }), opaque: opaqueEngine, now });
+    await vault.unlock(CODE);
+    const incoming = secretFile();
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'offline' });
+    isFrozen = false;
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect([...gateway.items.values()].map(({ state }) => state)).toEqual(['COMMITTED']);
+  });
+
   test('un échec se dit, garde l’élément, et sa reprise ne crée pas de doublon', async () => {
     const { vault, gateway } = await opened();
     const incoming = secretFile();
