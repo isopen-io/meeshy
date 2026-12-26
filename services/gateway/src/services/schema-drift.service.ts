@@ -460,7 +460,8 @@ const collectionsAReprendre = ({ collectionsNonSondees }: RapportDeTypage): Read
  * collections : la rejouer à chaque déploiement relisait la base entière au
  * moment où tous les clients se reconnectent. La période ne court que depuis une
  * passe allée au bout : ce qu'une panne a empêché de lire, et cela seul, est
- * repris au regard suivant (#26558).
+ * repris au regard suivant (#26558). Une collection qui échoue toujours ne prive
+ * pas les autres de leur relevé : le tour complet revient toutes les 12 h.
  *
  * Elle n'est PAS derrière une garde de premier boot. Le dépôt a déjà payé ce
  * piège avec `ensurePostGeoIndex`, restée sous `shouldInitialize()` et donc
@@ -477,7 +478,7 @@ export function demarrerSondeDeTypage(
 ): SondeDeTypage {
   const journal = options.journal ?? journalParDefaut;
   const tous = options.modeles ?? datamodelDuClient();
-  const aLire = { modeles: tous };
+  const aLire = { modeles: tous, tourDepuis: 0 };
   const passe = async (): Promise<void> => {
     try {
       const sondee = await runOncePerPeriod({
@@ -485,6 +486,8 @@ export function demarrerSondeDeTypage(
         key: MARQUE,
         periodSeconds: PERIODE_SECONDES,
         run: async () => {
+          if (Date.now() - aLire.tourDepuis >= PERIODE_SECONDES * 1_000) aLire.modeles = tous;
+          if (aLire.modeles === tous) aLire.tourDepuis = Date.now();
           const rapport = await sonderLeTypage(prisma, { ...options, modeles: aLire.modeles });
           const aReprendre = collectionsAReprendre(rapport);
           aLire.modeles = aReprendre.size === 0 ? tous : tous.filter((modele) => aReprendre.has(modele.dbName ?? modele.name));

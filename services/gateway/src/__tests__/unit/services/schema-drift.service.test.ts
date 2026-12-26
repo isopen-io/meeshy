@@ -365,6 +365,20 @@ describe('le démarrage de la sonde', () => {
     expect(new Set(lues(executeur))).toEqual(new Set(['User', 'mutation_logs']));
   });
 
+  it('une collection qui échoue toujours n’empêche pas de relever les autres à la période suivante (#26558)', async () => {
+    const executeur = executeurAvec({ User: { echec: 'document illisible' } });
+    const sonde = demarrer(memoryMarks(), executeur);
+    await jest.advanceTimersByTimeAsync(5 * MINUTE);
+
+    executeur.commandes.length = 0;
+    await jest.advanceTimersByTimeAsync(11 * HEURE);
+    expect(new Set(lues(executeur))).toEqual(new Set(['User']));
+
+    await jest.advanceTimersByTimeAsync(HEURE + 5 * MINUTE);
+    sonde.arreter();
+    expect(lues(executeur).filter((collection) => collection === 'mutation_logs')).toHaveLength(1);
+  });
+
   it('une collection trop longue à lire ne se relit pas toutes les cinq minutes (#26558)', async () => {
     const delai = 'Raw query failed. Code: `unknown`. Message: `Kind: Command failed: Error code 50 (MaxTimeMSExpired): operation exceeded time limit, labels: {}, source: None`';
     const executeur = executeurAvec({ User: { echec: delai } });
