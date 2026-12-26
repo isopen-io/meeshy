@@ -53,3 +53,16 @@ struct ComposerFieldLineBox: ViewModifier {
             .frame(minHeight: ComposerBarMetrics.fieldHeight(focused: focused))
     }
 }
+
+/// L'aide du champ vide : une ligne, qui aux tailles d'accessibilité rétrécit au lieu de se couper (#26572).
+struct ComposerFieldHint: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text(text)
+            .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
+            .lineLimit(1)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.4 : 1)
+    }
+}

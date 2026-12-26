@@ -150,7 +150,7 @@ public struct KernelObjectReading: Equatable, Sendable, KernelKeptPrivate {
             && measures.allSatisfy { $0 <= Int(Int32.max) } && isBase64(thumbnail)
     }
 
-    private static func isBase64(_ text: String) -> Bool {
+    fileprivate static func isBase64(_ text: String) -> Bool {
         let body = text.utf8.reversed().drop { $0 == UInt8(ascii: "=") }
         return text.utf8.count.isMultiple(of: 4) && text.utf8.count - body.count <= 2
             && body.allSatisfy { $0 == UInt8(ascii: "+") || $0 == UInt8(ascii: "/") || (KernelCrypto.isBase64URL($0) && $0 != UInt8(ascii: "-") && $0 != UInt8(ascii: "_")) }
@@ -170,7 +170,7 @@ public struct KernelObjectReading: Equatable, Sendable, KernelKeptPrivate {
         case .newer, .unreadable:
             body = nil
         }
-        guard let (object, written, version) = body else { return nil }
+        guard let (object, written, version) = body, kept.present("body")?.hasStrictImages == true else { return nil }
         // Le lecteur jette ce qu'il ne connaît pas : un corps qui en ressort différent en portait.
         let whole = manifest.hasOnly(Self.keptManifestFields) && kept.hasOnly(Self.keptFields)
             && (kept.present("body")?.withoutImages.isSame(as: written.withoutImages) ?? false)
@@ -357,6 +357,14 @@ extension StickerJSONValue {
         body["author"] = body["author"]?.without("avatar")
         if case .array(let pieces)? = body["pieces"] { body["pieces"] = .array(pieces.map { $0.without("preview") }) }
         return .object(body)
+    }
+
+    /// `Data(base64Encoded:)` accepte un remplissage de trop, que les autres lecteurs refusent : la ligne qu'eux ne lisent pas n'a pas d'objet.
+    fileprivate var hasStrictImages: Bool {
+        let pieces: [StickerJSONValue] = if case .array(let items)? = self["pieces"] { items } else { [] }
+        return ([self["author"]?["avatar"]] + pieces.map { $0["preview"] }).allSatisfy { image in
+            if case .string(let text)? = image { KernelObjectReading.isBase64(text) } else { true }
+        }
     }
 
     private func without(_ key: String) -> StickerJSONValue {

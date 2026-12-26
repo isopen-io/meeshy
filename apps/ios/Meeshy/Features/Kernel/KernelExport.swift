@@ -22,7 +22,7 @@ struct KernelExport: Identifiable {
     /// Un Kernel quitté entre-temps ne livre plus rien : la lecture échoue, l'app qui demandait le sait.
     nonisolated static func provider(for manifest: KernelManifest, read: @escaping @Sendable () async throws -> Data) -> NSItemProvider {
         let provider = NSItemProvider()
-        provider.suggestedName = (manifest.name as NSString).lastPathComponent
+        provider.suggestedName = (manifest.shownName as NSString).lastPathComponent
         let type = UTType(mimeType: manifest.mimeType) ?? .data
         provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { completion in
             Task {

@@ -84,6 +84,12 @@ struct ComposerPanelMotion {
         }
     }
 
+    /// Une pièce a rejoint la barre, que le plein écran cache : le panneau reprend sa forme d'avant.
+    func revealBar() {
+        guard stage.detent == .whole else { return }
+        take(.attachment)
+    }
+
     /// Une hauteur posée sans doigt (VoiceOver) : la détente, dans le ressort du kit.
     func step(up: Bool) {
         let next = ComposerPanelFormLaw.step(from: stage.detent, origin: drag.origin, up: up, in: stage.detents)
