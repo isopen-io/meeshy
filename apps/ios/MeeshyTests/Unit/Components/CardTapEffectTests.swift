@@ -29,6 +29,36 @@ final class CardTapEffectTests: XCTestCase {
         XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(1.2)), "la pression tenue est consommée")
     }
 
+    /// iOS n'envoie aucun toucher au lever d'une pression tenue : le toucher SUIVANT ouvre, celui du lever non.
+    func test_gate_holdThenLift_theNextTapOpens_theReleaseItselfDoesNot() {
+        for (delay, opens) in [(0.0, false), (0.02, false), (0.3, true), (1.0, true)] {
+            var gate = CardTapGate()
+            gate.held(at: Self.now)
+            let lift = Self.now.addingTimeInterval(4)
+            gate.lifted(at: lift)
+            XCTAssertEqual(gate.tapOpens(at: lift.addingTimeInterval(delay)), opens, "\(delay)")
+            XCTAssertTrue(gate.tapOpens(at: lift), "la pression est consommée")
+        }
+    }
+
+    func test_gate_aNewHold_forgetsTheLiftOfTheLast() {
+        var gate = CardTapGate()
+        gate.held(at: Self.now)
+        gate.lifted(at: Self.now.addingTimeInterval(1))
+        gate.held(at: Self.now.addingTimeInterval(3))
+        XCTAssertFalse(gate.tapOpens(at: Self.now.addingTimeInterval(4)))
+    }
+
+    /// Le lever s'OBSERVE ; `onChanged` et `updating` sur l'appui long retirent le toucher franc à la carte (mesuré sur iOS 27).
+    func test_theFrancTap_watchesTheLift_andNeverTheChangesOfItsLongPress() throws {
+        let effect = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
+        let tap = try XCTUnwrap(effect.components(separatedBy: "struct CardFrankTap").last?.components(separatedBy: "struct OpensCard").first)
+        XCTAssertTrue(tap.contains("ElasticPressObservation(isEnabled: isEnabled)"))
+        XCTAssertTrue(tap.contains("gate.lifted(at: Date())"))
+        XCTAssertFalse(tap.contains(".onChanged"))
+        XCTAssertFalse(tap.contains(".updating"))
+    }
+
     func test_gate_holdsNoLongerThanTheShortestLongPressOfTheThread() {
         XCTAssertEqual(CardTapGate.holdDuration, MessagePressClaim.pieceMinimumDuration)
         XCTAssertLessThan(CardTapGate.holdDuration, MessagePressClaim.rowMinimumDuration)
@@ -277,7 +307,7 @@ final class ThumbnailBounceTests: XCTestCase {
              ["CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)",
               ".modifier(ElasticPress())"]),
             ("Meeshy/Features/Stories/Views/MyStoryCard.swift", ["OpensCard(onOpen: onOpen)"]),
-            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", ["OpensCard { onTouch(entry) }"]),
+            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", ["OpensCard(onHold: { onHold(entry) }) { onTouch(entry) }"]),
             ("Meeshy/Features/Kernel/SourcesScenes.swift",
              ["CardBounceButton(action: { Task { await touch(media, key: key) } })", ".modifier(ElasticPress("]),
             ("Meeshy/Features/Kernel/SourcesConversations.swift",

@@ -54,6 +54,8 @@ sealed interface ShareIntakeUiState {
         /** Les pièces qu'un invité restreint ne peut joindre (#13531), nommées, et les familles que son lien ouvre. */
         val guestRefusals: List<GuestAttachmentScreening.Refusal> = emptyList(),
         val guestKinds: List<GuestAttachmentKind> = emptyList(),
+        /** Ce qui identifie une pièce de l'appareil, pour que le Kernel ne la garde pas deux fois (#25158). */
+        val pieces: Map<MediaUploadItem, String> = emptyMap(),
     ) : ShareIntakeUiState
 
     /** Rien d'envoyable, rien à dire : l'activité se ferme. */
@@ -162,6 +164,7 @@ class ShareIntakeViewModel @Inject constructor(
             tooLarge = tooLarge.filterIsInstance<ShareStagingError.TooLarge>().map { it.fileName },
             guestRefusals = screened.refusals,
             guestKinds = allowance?.kinds.orEmpty(),
+            pieces = SharedMediaPiece.of(files.map { it.second }, results, batch.admitted),
         )
     }
 

@@ -66,7 +66,7 @@ nonisolated extension KernelIncoming {
         let resolved = declared ?? KernelMimeSniffer.mimeType(of: data, kind: kind) ?? KernelMimeSniffer.fallback(for: kind)
         let mime = resolved ?? "application/octet-stream"
         let ext = fileExtension.isEmpty ? (UTType(mimeType: mime)?.preferredFilenameExtension ?? "") : fileExtension
-        let name = suggestedName
+        let name = suggestedName.flatMap { KernelIncomingName.chosen($0, mimeType: mime) }
             ?? KernelIncomingName.libraryItem(mimeType: mime, fileExtension: ext, at: date, taken: [])
         let category = resolved.map(KernelCategory.inferred(fromMimeType:)) ?? KernelCategory.inferred(fromKind: kind)
         return KernelIncoming(data: data, name: name, mimeType: mime, category: category,
@@ -584,6 +584,20 @@ enum KernelKeepCopy {
 
     static func keptToast(count: Int) -> FeedbackToast {
         FeedbackToast(message: kept(count: count), type: .success, actionLabel: open, placement: .aboveBar)
+    }
+
+    /// La fin d'un lot : ce qu'il a rangé, et combien étaient déjà là (#26486).
+    static func keptToast(_ kept: [KernelCategory], already: Int) -> FeedbackToast {
+        guard let first = kept.first else {
+            return FeedbackToast(message: KernelKeptCopy.alreadyKept, type: .success, actionLabel: open, placement: .aboveBar)
+        }
+        let toast = kept.count == 1 ? keptToast(in: first) : keptToast(count: kept.count)
+        guard already > 0 else { return toast }
+        return FeedbackToast(message: "\(toast.message)\n\(alreadyKept(count: already))", type: .success, actionLabel: open, placement: .aboveBar)
+    }
+
+    static func alreadyKept(count: Int) -> String {
+        String(localized: "kernel.keep.already.count", defaultValue: "Déjà dans ton Kernel : \(count)")
     }
 
     static func filedIn(_ category: KernelCategory) -> String {

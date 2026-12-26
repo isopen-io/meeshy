@@ -2,6 +2,7 @@ package me.meeshy.core.kernel.service
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import me.meeshy.core.kernel.KernelAttemptPolicy
 import me.meeshy.core.kernel.screen.KernelCodeKind
 
 /** Les modèles du fil `/me/kernel`, miroirs de `KernelService.swift`. Les dates restent les chaînes ISO servies. */
@@ -65,6 +66,21 @@ public data class KernelStatus(
 
     @Serializable
     public data class Category(val category: KernelCategory, val mode: KernelCategoryMode, val itemCount: Int)
+
+    /** Le même état une fois un code juste accepté : la passerelle vient de remettre les essais à zéro et de lever les pauses. */
+    public fun afterRightCode(): KernelStatus {
+        val limit = destroyAt ?: KernelAttemptPolicy.DESTROY_AT
+        val next = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures = 0, destroyAt = limit)
+        return copy(
+            consecutiveFailures = 0,
+            lockedUntil = null,
+            unlockRetryAt = null,
+            attemptsBeforeNextConsequence = next.attempts,
+            nextConsequence = next.consequence.wire,
+            nextPauseMs = next.lockForMs.toDouble(),
+            nextFailureDestroys = KernelAttemptPolicy.nextFailureDestroys(failures = 0, destroyAt = limit),
+        )
+    }
 }
 
 @Serializable
@@ -167,8 +183,8 @@ public sealed class KernelServiceError : Exception() {
     public data object AlreadyExists : KernelServiceError()
     public data object Destroyed : KernelServiceError()
     public data class Locked(val until: String?, val failures: Int) : KernelServiceError()
-    /** [interrupted] : une pause après des ouvertures interrompues ; sinon, une autre ouverture est en cours. */
-    public data class AttemptInProgress(val interrupted: Boolean) : KernelServiceError()
+    /** [interrupted] : une pause après des ouvertures interrompues, jusqu'à [until] ; sinon, une autre ouverture est en cours. */
+    public data class AttemptInProgress(val interrupted: Boolean, val until: String? = null) : KernelServiceError()
     public data class WrongCode(val failure: KernelUnlockFailure) : KernelServiceError()
     public data object SessionRequired : KernelServiceError()
     public data object InvalidPassword : KernelServiceError()

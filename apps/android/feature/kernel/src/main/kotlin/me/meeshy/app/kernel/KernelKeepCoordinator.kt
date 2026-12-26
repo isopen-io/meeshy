@@ -382,16 +382,19 @@ class KernelKeepCoordinator @Inject constructor(
     /** Où passe un lot (#25158, § 9.1) : gardé sans code, sans feuille, ou présenté à la feuille du code. */
     private suspend fun route(batch: KernelKeepBatch) {
         val owner = batch.owner
+        if (owner == null || owner != account.current()) return KernelKeepRun.discard(batch.items)
+        val items = deposits.startable(batch.items.filterNot { it.isReleased }, owner)
+        if (items.isEmpty()) return
         val decision = try {
-            owner?.takeIf { it == account.current() }?.let { router.decide(it, KernelDepositLot.of(batch.items)) }
+            router.decide(owner, KernelDepositLot.of(items))
         } catch (cancelled: CancellationException) {
-            KernelKeepRun.discard(batch.items)
+            KernelKeepRun.discard(items)
             throw cancelled
         }
         when {
-            owner == null || decision == null || account.current() != owner -> KernelKeepRun.discard(batch.items)
-            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumerFor(owner), askCode = { present(KernelKeepBatch(it, owner)) })
-            else -> present(batch)
+            account.current() != owner -> KernelKeepRun.discard(items)
+            decision is KernelDepositDecision.Deposit -> deposits.deposit(items, owner, decision.pin, retry = resumerFor(owner), askCode = { present(KernelKeepBatch(it, owner)) })
+            else -> present(KernelKeepBatch(items, owner))
         }
     }
 

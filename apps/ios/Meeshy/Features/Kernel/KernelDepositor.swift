@@ -46,6 +46,8 @@ final class KernelDepositor {
         var error: (any Error)?
         /// L'élément coupé est peut-être déjà gardé : sa validation est partie, la réponse s'est perdue.
         var isUnsure = false
+        /// Comptés avec les gardés, sans être partis : ce lot tenait déjà le même contenu.
+        var twins: Set<UUID> = []
     }
 
     private let status: @Sendable @concurrent () async throws -> KernelStatus
@@ -115,20 +117,30 @@ final class KernelDepositor {
 
     // MARK: - Envoyer
 
-    /// Les éléments l'un après l'autre, jusqu'au premier qui résiste.
+    /// Les éléments l'un après l'autre, jusqu'au premier qui résiste. Le même contenu deux fois dans ce lot ne part qu'une fois (#26486) ;
+    /// ce que le Kernel tient déjà ne se dit pas à qui n'a pas donné le code.
     func deposit(_ items: [KernelIncoming], under pin: KernelDepositPin, for account: String,
                  kept: @MainActor (KernelIncoming) -> Void = { _ in }) async -> Ending {
         var ending = Ending()
+        var sent: [KernelCategory: Set<KernelObject>] = [:]
         for item in items {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
             do {
                 try await stays(account)()
+                let item = try await item.identified(goOn: stays(account))
+                if !item.mayBeKept, let object = item.object, sent[item.category]?.contains(object) == true {
+                    ending.kept += 1
+                    ending.twins.insert(item.id)
+                    kept(item)
+                    continue
+                }
                 let job = try await Self.job(item, under: pin, box: box)
                 _ = try await sender.send(job, KernelDepositSender.Steps(
                     goOn: stays(account),
                     started: { _ in isCommitSent.withLock { $0 = false } },
                     mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
                 ending.kept += 1
+                if let object = item.object { sent[item.category, default: []].insert(object) }
                 kept(item)
             } catch {
                 ending.error = error

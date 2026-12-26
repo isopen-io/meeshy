@@ -138,7 +138,9 @@ final class KernelLingering {
 extension KernelVaultModel {
     /// Le Kernel d'un écran qui s'ouvre : celui qu'on vient de quitter pour les Chats s'il tient encore, sinon un neuf.
     static func forNewScreen(_ lingering: KernelLingering = .shared) -> KernelVaultModel {
-        lingering.resume() ?? KernelVaultModel()
+        let model = lingering.resume() ?? KernelVaultModel()
+        if model.reunion == nil { model.reunion = KernelReuniting() }
+        return model
     }
 }
 

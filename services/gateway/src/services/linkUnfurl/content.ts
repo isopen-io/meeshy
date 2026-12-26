@@ -34,7 +34,7 @@ import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { contentWebUrl } from '@meeshy/shared/utils/content-link';
 import { formatClock } from '@meeshy/shared/utils/duration-format';
-import { isServableToAnonymous } from '../../routes/posts/anonymousPostGate';
+import { isServableToAnonymous } from '../posts/anonymousPostGate';
 import { NOT_DELETED } from '../posts/softDelete';
 import { publicMediaUrlFromEnv } from '../attachments/publicMediaUrl';
 import { UNFURL_COPY, unfurlLanguageOf, type UnfurlContentKind, type UnfurlCopy, type UnfurlLanguage, type UnfurlMediaNature } from './catalog';

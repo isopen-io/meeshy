@@ -32,7 +32,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.screen.KernelSettingsPage
-import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelFeed
 import me.meeshy.core.kernel.vault.KernelLibraryState
@@ -129,7 +128,7 @@ internal fun KernelVaultContent(
     val flow = remember(viewModel) {
         KernelFlowActions(
             create = viewModel::create,
-            unlock = { code -> viewModel.unlock(code, null, KernelUnlockLaw.warmsRecents(null)) },
+            unlock = { attempt -> viewModel.unlock(attempt, category = null) },
             destroy = viewModel::destroy,
             createPassword = createPassword,
             pauseElapsed = viewModel::pauseElapsed,
@@ -144,9 +143,9 @@ internal fun KernelVaultContent(
             KernelHomeActions(
                 decodeEverything = viewModel::decodeEverything,
                 read = { entry, progress -> viewModel.content(entry, progress) },
-                unlockCategory = { code, category -> viewModel.unlock(code, category, KernelUnlockLaw.warmsRecents(category)) },
+                unlockCategory = viewModel::unlock,
                 delete = { viewModel.delete(it) },
-                discardUnreadable = { viewModel.discardUnreadable(it) },
+                discardUnreadable = viewModel::discardUnreadable,
                 categoryEntered = viewModel::categoryEntered,
                 categoryLeft = viewModel::categoryLeft,
                 codePadShown = vault::codePadShown,

@@ -35,7 +35,7 @@ data class AttachmentTilePresentation(
 
         private fun faceOf(item: PendingAttachment): TileFace {
             if (item.type == PendingAttachmentType.AUDIO) return TileFace.Waveform
-            if (item.held?.thumbnail != null) return TileFace.Held
+            if (item.held?.hasThumbnail == true) return TileFace.Held
             val thumb = item.thumbnailPath ?: item.localPath.takeIf { item.type == PendingAttachmentType.IMAGE }
             return thumb?.let(TileFace::Thumbnail) ?: TileFace.TypeGlyph(item.type)
         }

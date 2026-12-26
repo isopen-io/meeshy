@@ -97,7 +97,7 @@ const WIRE_ENCRYPTION_MODES = ['e2ee', 'server', 'hybrid'] as const;
  * pour tous mes appareils. Un mode inconnu n'est pas recopié : le message reste
  * chiffré sans mode, donc scellé (`endToEndSealed`).
  */
-function encryptionModeOf(mode: string | undefined): { readonly encryptionMode?: NonNullable<Message['encryptionMode']> } {
+function encryptionModeOf(mode: string | null | undefined): { readonly encryptionMode?: NonNullable<Message['encryptionMode']> } {
   const normalized = (mode ?? '').trim().toLowerCase();
   const known = WIRE_ENCRYPTION_MODES.find((candidate) => candidate === normalized);
   return known === undefined ? {} : { encryptionMode: known };

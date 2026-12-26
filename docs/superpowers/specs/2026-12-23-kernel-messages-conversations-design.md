@@ -644,3 +644,22 @@ Deux rédactions de D6 refusées, la troisième acceptée pour la conception. To
 | Coffre recréé à l'époque 1 devant de vieux marqueurs | plus haute époque des marqueurs + 1 |
 | « En attente de reprise » désignait la personne | même réponse pour tous |
 | Lien du courriel suivi par un filtre | page, puis geste |
+
+## 11. Relecture cryptographique, 2026-12-25
+
+Conception relue contre le code (`dev` à `5a21e465f5`). Lots 1 et 3 acceptés. Lots 4 et 6 acceptés aux conditions du tableau, à tenir avant leur code. Lot 5 refusé tel qu'il est écrit : il lui faut sa propre conception, puis un audit tiers. Le tableau ne reprend que ce qui touche la conception ; cette relecture n'est pas un audit tiers.
+
+| Constat | Suite |
+|---|---|
+| Conversation E2EE déplacée (lot 5) : le clair rangé sur l'appareil est la seule copie de l'historique (`E2EERecordVault.swift:19-22`), D5 le purgerait | il reste sur l'appareil, scellé sous une clé du Kernel, et ne part jamais d'office au serveur ; D4, D5 et D6 à réécrire pour ce cas ; `KERNEL_E2EE_NOT_YET` tient jusque-là |
+| Garder un message E2EE remplace la protection de la conversation par celle du code du Kernel, et rien ne le dit | l'app le dit avant de garder ; accepter avec un accord explicite (défaut) ou refuser : question au porteur |
+| Fichiers joints d'une conversation déplacée (lot 4) : le § 5 ne cite que la recherche de pièces | toutes les routes de fichiers entrent au § 5 ; le cliquet du § 4 couvre aussi `Message` et `MessageAttachment` |
+| Appel d'une conversation déplacée (lot 4c) : « sans nom » n'était prévu qu'à l'écran | neutralisé dans la passerelle, avant l'envoi : ni nom, ni auteur, ni avatar, ni conversation, ni titre ; un ancien client doit encore sonner |
+| Copie automatique (lot 6) : son identifiant se calcule sous MK, absente quand le Kernel est fermé | identifiant aléatoire, source dans le manifeste scellé, doublons retirés à l'ouverture ; les suppressions vivent dans une liste scellée sous MK, l'état `REMOVED` disparaît (D5) |
+| Dossier à code propre et copie automatique : rien n'était dit | le code du dossier prime ; sans clé de dépôt épinglée, pas de copie et l'app le dit ; jamais un repli vers un autre dossier (D5) |
+| Une dérivation nouvelle sans sel ni version (`kernel-dedup`) | le format v1 ne change pas ; toute dérivation nouvelle porte son sel, son usage et sa version, avec des vecteurs communs (§ 3) |
+| Le serveur peut oublier un marqueur sans que l'app le voie (lot 4) | la liste des conversations déplacées se scelle sous MK et se compare à l'ouverture (D3) |
+| Un message déposé sans code n'est pas une preuve de qui l'a écrit (HPKE en mode base) | « ajouté sans code » se lit en liste comme en fiche, sur iPhone et Android |
+| Le § 1 est en retard sur le code | le balayage tourne chaque heure (`jobs/kernel-sweep.ts`), le quota est de 20 Gio et 10 000 éléments (`kernel-quota.ts`), le web a un client Kernel (`apps/web/src/lib/kernel/`) |
+
+**Ce qui tient** : une clé aléatoire par élément ; rôles, rangs et fins de segments liés par AAD ; clé de dépôt épinglée après preuve ; signet indiscernable du plus petit message ; loi de reprise de D6 pour une conversation non E2EE.

@@ -4,6 +4,7 @@ import { lazy, Suspense, useState, type ComponentType } from 'react';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
 import { canEnterAdmin } from '@/lib/admin/sections';
+import { preferenceActionDeps } from '@/lib/api/app-preference-deps';
 import { performPreferenceEdit } from '@/lib/api/app-preferences-actions';
 import type { ThemeMode } from '@/lib/api/app-preferences';
 import { accountSwitcher, accountVault, signOutOfThisDevice } from '@/lib/api/device-accounts';
@@ -29,7 +30,7 @@ import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
 import { AutoTranslationRow } from '@/routes/settings-auto-translation';
-import { preferenceActionDeps, useSettingsPreferences } from '@/routes/settings-preferences';
+import { useSettingsPreferences } from '@/routes/settings-preferences';
 import { SettingsStrata } from '@/routes/settings-strata';
 import { VoiceEntrySection } from '@/routes/settings-voice';
 import {

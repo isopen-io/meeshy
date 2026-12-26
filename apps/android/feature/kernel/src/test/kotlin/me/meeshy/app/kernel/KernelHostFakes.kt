@@ -2,6 +2,7 @@ package me.meeshy.app.kernel
 
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -63,6 +64,8 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var codeKind: KernelCodeKind? = null
     /** Posée, la création échoue avant d'arriver au serveur. */
     @Volatile var setupFailure: Exception? = null
+    /** Les codes partis, justes ou non. */
+    val tries = AtomicInteger(0)
     /** Les sessions que l'écran a révoquées en sortant. */
     val revoked = CopyOnWriteArrayList<String>()
     @Volatile private var held: CompletableDeferred<Unit>? = null
@@ -123,8 +126,10 @@ internal class HostGateway : KernelServiceProviding {
         categories = wrapped.map { (category, key) -> KernelSessionGrant.CategoryKey(category, KernelCategoryMode.INHERITED, key) },
     )
 
-    override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?) =
-        KernelUnlockStarted(loginId = "login", loginResponse = record.orEmpty(), expiresAt = "2999-01-01T00:00:00Z")
+    override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted {
+        tries.incrementAndGet()
+        return KernelUnlockStarted(loginId = "login", loginResponse = record.orEmpty(), expiresAt = "2999-01-01T00:00:00Z")
+    }
 
     override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) = grant()
 

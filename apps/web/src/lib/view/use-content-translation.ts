@@ -24,6 +24,8 @@ export type ContentTranslation = {
   readonly action: TranslationAction;
   /** Meeshy sait traduire ce contenu, et la personne a un compte pour le lui demander. */
   readonly canRequest: boolean;
+  /** Un compte tient les réglages ; un invité n'en a pas. */
+  readonly hasAccount: boolean;
   /** Montre la version voulue ; demande ce qui manque. */
   readonly show: (language: string) => void;
 };
@@ -61,5 +63,5 @@ export function useContentTranslation(content: TranslatableContent): ContentTran
     },
     [content, displayed, hasAccount],
   );
-  return { settings, displayed, entries, action, canRequest, show };
+  return { settings, displayed, entries, action, canRequest, hasAccount, show };
 }

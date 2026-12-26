@@ -98,6 +98,7 @@
     <string name="kernel_journal_other">Otro evento</string>
     <string name="kernel_journal_paused">Kernel en pausa</string>
     <string name="kernel_keep_action">Añadir al Kernel</string>
+    <string name="kernel_keep_adding">Añadiendo al Kernel…</string>
     <string name="kernel_keep_done">Guardado en %1$s</string>
     <string name="kernel_keep_done_many">%1$d medios guardados en el Kernel</string>
     <string name="kernel_keep_filedIn">Se guarda en %1$s.</string>

@@ -87,8 +87,10 @@ class KernelVaultPauseTest {
         assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
 
         val until = clock.now + 3_600_000
-        gateway.onStatus = { throw IOException("hors ligne") }
-        gateway.onUnlockFinish = { throw KernelServiceError.Locked(Instant.ofEpochMilli(until).toString(), failures = 3) }
+        gateway.onUnlockFinish = {
+            gateway.onStatus = { throw IOException("hors ligne") }
+            throw KernelServiceError.Locked(Instant.ofEpochMilli(until).toString(), failures = 3)
+        }
 
         assertThat(vault.unlock("1234")).isEqualTo(KernelUnlockOutcome.Paused(until))
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.PausedUntil(until, failures = 3))

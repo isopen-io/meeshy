@@ -58,16 +58,16 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let vaultId: String?
     public let epoch: Int?
     public let ready: Bool?
-    public let consecutiveFailures: Int?
+    public private(set) var consecutiveFailures: Int?
     /// En heure de l'appareil (`KernelServerClock`).
     public private(set) var lockedUntil: Date?
     /// La fin d'une pause due à des ouvertures interrompues (#26124), en heure de l'appareil. Elle ne dit rien d'un code faux.
     public private(set) var unlockRetryAt: Date?
     public let attemptInProgress: Bool?
-    public let attemptsBeforeNextConsequence: Int?
-    public let nextConsequence: String?
-    public let nextPauseMs: Double?
-    public let nextFailureDestroys: Bool?
+    public private(set) var attemptsBeforeNextConsequence: Int?
+    public private(set) var nextConsequence: String?
+    public private(set) var nextPauseMs: Double?
+    public private(set) var nextFailureDestroys: Bool?
     public let destroyAt: Int?
     public let categories: [Category]?
     public let destroyedAt: Date?
@@ -104,6 +104,21 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
         shifted.lockedUntil = lockedUntil?.addingTimeInterval(lead)
         shifted.unlockRetryAt = unlockRetryAt?.addingTimeInterval(lead)
         return shifted
+    }
+
+    /// Le même état une fois un code juste accepté : la passerelle vient de remettre les essais à zéro et de lever les pauses.
+    public func afterRightCode() -> KernelStatus {
+        let limit = destroyAt ?? KernelAttemptPolicy.destroyAt
+        let next = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: 0, destroyAt: limit)
+        var opened = self
+        opened.consecutiveFailures = 0
+        opened.lockedUntil = nil
+        opened.unlockRetryAt = nil
+        opened.attemptsBeforeNextConsequence = next.attempts
+        opened.nextConsequence = next.consequence.rawValue
+        opened.nextPauseMs = next.lockFor * 1_000
+        opened.nextFailureDestroys = KernelAttemptPolicy.nextFailureDestroys(failures: 0, destroyAt: limit)
+        return opened
     }
 }
 
@@ -145,14 +160,14 @@ public struct KernelUnlockFailure: Decodable, Sendable, Equatable {
     public let nextFailureDestroys: Bool
 }
 
-public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable, Equatable {
+public struct KernelItemRow: KernelFolderRow, Decodable, Sendable, Identifiable, Equatable {
     public let id: String
     /// L'identifiant tiré par l'appareil : la DEK est scellée sous lui.
     public let clientItemId: String
     public let category: KernelCategory
     public let cipherSize: Int
     public let partCount: Int
-    public let encryptedManifest: String
+    public private(set) var encryptedManifest: String
     public let wrappedDek: String?
     public let createdAt: Date
     public let origin: String?
@@ -176,6 +191,13 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
         depositSeal = nil
         depositKeyId = nil
         unreadable = nil
+    }
+
+    /// Ce qui suffit à relire le contenu : un dossier entier tient ainsi en mémoire, vignettes en moins.
+    public var withoutManifest: KernelItemRow {
+        var row = self
+        row.encryptedManifest = ""
+        return row
     }
 }
 

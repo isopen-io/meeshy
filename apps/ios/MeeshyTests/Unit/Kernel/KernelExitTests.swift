@@ -1,3 +1,4 @@
+import MeeshySDK
 import XCTest
 import UIKit
 @testable import Meeshy
@@ -103,6 +104,61 @@ final class KernelExitTests: XCTestCase {
 
         XCTAssertTrue(state.pendingFileImports.isEmpty)
         XCTAssertTrue(state.preparingAttachments.isEmpty)
+    }
+
+    // MARK: - L'ordre des coches (#22931)
+
+    private static func announced(_ ids: String...) -> ConversationComposerState {
+        var state = ConversationComposerState()
+        ids.forEach { state.receive(.started(KernelPickStart(id: $0, name: $0, mimeType: "application/pdf", thumbnail: nil))) }
+        return state
+    }
+
+    private static func delivered(_ id: String) -> KernelPickEvent {
+        .delivered(id: id, KernelPickedItem(data: Data(id.utf8), name: id, mimeType: "application/pdf"))
+    }
+
+    private static func entered(_ state: ConversationComposerState) -> [String] { state.pendingFileImports.flatMap(\.kernelArrivalIds) }
+
+    /// Deux pièces se lisent à la fois : la plus légère finit la première, et ne passe pas devant.
+    func test_receive_deliveredOutOfOrder_entersInTheOrderOfTheTicks() {
+        var state = Self.announced("k1", "k2", "k3")
+
+        state.receive(Self.delivered("k2"))
+        XCTAssertEqual(Self.entered(state), [], "la première cochée n'est pas encore lue")
+        XCTAssertEqual(state.preparingAttachments.map(\.progress), [0, 1, 0])
+        state.receive(Self.delivered("k1"))
+        XCTAssertEqual(Self.entered(state), ["k1", "k2"])
+        state.receive(Self.delivered("k3"))
+
+        XCTAssertEqual(Self.entered(state), ["k1", "k2", "k3"])
+        XCTAssertEqual(state.preparingAttachments.map(\.id), ["k1", "k2", "k3"], "les tuiles restent jusqu'à leurs copies")
+    }
+
+    /// Illisible, quittée ou retirée (✕) : la pièce attendue ne retient pas les suivantes.
+    func test_receive_theAwaitedPieceNeverComes_theNextOnesEnter() {
+        for end in [KernelPickEvent.failed(id: "k1"), .left(id: "k1")] {
+            var state = Self.announced("k1", "k2")
+            state.receive(Self.delivered("k2"))
+            state.receive(end)
+            XCTAssertEqual(Self.entered(state), ["k2"])
+        }
+        var state = Self.announced("k1", "k2")
+        state.receive(Self.delivered("k2"))
+        _ = state.detach(["k1"])
+        state.receive(.progressed(id: "k1", fraction: 0.5))
+        XCTAssertEqual(Self.entered(state), ["k2"], "la lecture d'une pièce retirée n'est plus attendue")
+        state.receive(Self.delivered("k1"))
+        XCTAssertEqual(Self.entered(state), ["k2"])
+    }
+
+    /// Retirée (✕) alors qu'elle attend son tour : elle n'entre pas.
+    func test_receive_aPieceWithdrawnWhileWaitingItsTurn_neverEnters() {
+        var state = Self.announced("k1", "k2")
+        state.receive(Self.delivered("k2"))
+        _ = state.detach(["k2"])
+        state.receive(Self.delivered("k1"))
+        XCTAssertEqual(Self.entered(state), ["k1"])
     }
 
     /// La copie admise dans la zone garde l'image du Kernel : la tuile ne retombe pas sur une icône.
@@ -259,5 +315,114 @@ final class KernelIncomingNameTests: XCTestCase {
         XCTAssertEqual(KernelIncomingName.free("contrat.pdf", taken: ["contrat.pdf"]), "contrat (2).pdf")
         XCTAssertEqual(KernelIncomingName.free("Document 2026-12-07 16.33.12", taken: ["Document 2026-12-07 16.33.12"]),
                        "Document 2026-12-07 16.33.12 (2)")
+    }
+
+    // MARK: - Un nom fabriqué par une app ne se montre pas
+
+    private let technical = "compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.mp4"
+
+    func test_chosen_dropsTheNamesAnAppMadeUp_andKeepsTheOnesAPersonChose() {
+        let uuid = "3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0"
+        for (name, mime) in [(technical, "video/mp4"), ("\(uuid).jpg", "image/jpeg"), ("video-\(uuid.lowercased()).mov", "video/quicktime"),
+                             ("\(uuid).pdf", "application/pdf"), ("6b2d833944d0c1e157d13f2c.mp4", "video/mp4"), ("", "image/png")] {
+            XCTAssertNil(KernelIncomingName.chosen(name, mimeType: mime), name)
+        }
+        for (name, mime) in [("Vacances.mp4", "video/mp4"), ("IMG_0111.jpeg", "image/jpeg"), ("contrat-\(uuid).pdf", "application/pdf"),
+                             ("20261225.jpg", "image/jpeg")] {
+            XCTAssertEqual(KernelIncomingName.chosen(name, mimeType: mime), name)
+        }
+        XCTAssertEqual(KernelIncomingName.chosen("file_\(uuid)_plage.jpg", mimeType: "image/jpeg"), "plage.jpg", "le nom choisi que porte une copie")
+    }
+
+    func test_shownName_ofAnElementAlreadyKept_saysItsKindAndItsInstant() {
+        let kept = KernelManifest(name: technical, mimeType: "video/mp4", plainSize: 1, addedAt: instant)
+        XCTAssertEqual(kept.shownName, KernelIncomingName.libraryItem(mimeType: "video/mp4", fileExtension: "mp4", at: instant, taken: []))
+        XCTAssertEqual(KernelManifest(name: "Vacances.mp4", mimeType: "video/mp4", plainSize: 1, addedAt: instant).shownName, "Vacances.mp4")
+    }
+
+    /// La vidéo d'une conversation, ou celle qui attend dans la zone de saisie : elle entre déjà sous un nom lisible.
+    func test_keeping_neverSealsATechnicalName() {
+        let readable = KernelIncomingName.libraryItem(mimeType: "video/mp4", fileExtension: "mp4", at: instant, taken: [])
+        let fromMessage = KernelIncoming.fromConversation(Data([1]), kind: .video, declaredMimeType: "video/mp4", suggestedName: technical,
+                                                          fileExtension: "mp4", source: .conversation, at: instant)
+        let pending = KernelIncoming.fromLocalFile(
+            Data([1]), file: KernelLocalFile(url: URL(fileURLWithPath: "/tmp/\(technical)"), name: technical, mimeType: "video/mp4"), at: instant)
+        XCTAssertEqual(fromMessage.name, readable)
+        XCTAssertEqual(pending.name, readable)
+    }
+}
+
+/// **Choisir dans le Kernel et le voir partir** (#22931) : la sélection s'envoie d'un geste, et l'hôte montre sa zone.
+@MainActor
+final class KernelSendFromPanelTests: XCTestCase {
+
+    @MainActor
+    private final class Host {
+        var events: [KernelPickEvent] = []
+        var reveals = 0
+        var sending: [Bool] = []
+        var zone = ConversationComposerState()
+        nonisolated deinit {}
+    }
+
+    private func opened() async throws -> KernelVaultModel {
+        let model = try await KernelPhone(KernelGatewayDouble()).openKernel()
+        for name in ["plage.jpg", "compressed_3A3871B0-3DB8-4C5D-A42A-24E6E49FC1D0.jpg", "chat.jpg"] {
+            _ = await model.add(KernelIncoming(data: Data(name.utf8), name: name, mimeType: "image/jpeg", category: .image, source: nil))
+        }
+        return model
+    }
+
+    func test_sendingASelection_announcesEveryPiece_underAReadableName_andRevealsTheBarOnce() async throws {
+        let model = try await opened()
+        let host = Host()
+        let names = try XCTUnwrap(model.entries[.image]).map(\.manifest.shownName)
+        let screen = RenderedScreen(
+            KernelHomeView(model: model, mode: .pick { host.events.append($0); host.zone.receive($0) }, onExit: {})
+                .environment(\.composerPanelRevealBar) { host.reveals += 1 }
+                .environment(\.composerPanelPageSends) { host.sending.append($0) },
+            size: CGSize(width: 402, height: 874))
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.perform(action: KernelHomeCopy.select, on: names[0]), "\(screen.labels)")
+        for name in names.dropFirst() { XCTAssertTrue(screen.activate(labeled: name)) }
+        XCTAssertEqual(host.reveals, 0, "cocher ne bouge pas le panneau")
+        XCTAssertEqual(host.sending, [true], "le Kernel porte l'envoi : le panneau retire le sien")
+        XCTAssertTrue(screen.activate(labeled: ComposerAddPanelVerbLaw.Action.send(count: 3).title))
+
+        XCTAssertEqual(host.reveals, 1)
+        XCTAssertEqual(host.sending, [true, false])
+        let started = host.events.compactMap { event -> String? in
+            guard case .started(let start) = event else { return nil }
+            return start.name
+        }
+        XCTAssertEqual(started, names)
+        for _ in 0..<100 where delivered(host).count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(entered(host), names, "l'ordre des coches")
+        XCTAssertFalse(names.contains { $0.contains("compressed_") })
+    }
+
+    /// Les deux dernières sont déjà lues quand la première part se lire : elles l'attendent.
+    func test_send_piecesReadyBeforeTheFirst_enterTheZoneInTheOrderOfTheTicks() async throws {
+        let model = try await opened()
+        let host = Host()
+        let picked = try XCTUnwrap(model.entries[.image])
+        let names = picked.map(\.manifest.shownName)
+        let ready = Dictionary(uniqueKeysWithValues: picked.dropFirst().map { ($0.id, Data([1])) })
+
+        await model.send(picked, decoded: ready) { host.events.append($0); host.zone.receive($0) }.value
+
+        XCTAssertNotEqual(delivered(host), names, "la première est la dernière lue")
+        XCTAssertEqual(Set(delivered(host)), Set(names))
+        XCTAssertEqual(entered(host), names)
+    }
+
+    private func entered(_ host: Host) -> [String] { host.zone.pendingFileImports.flatMap(\.kernelExits).map(\.name) }
+
+    private func delivered(_ host: Host) -> [String] {
+        host.events.compactMap { event in
+            guard case .delivered(_, let item) = event else { return nil }
+            return item.name
+        }
     }
 }

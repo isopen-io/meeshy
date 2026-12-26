@@ -45,15 +45,11 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(calls, Self.folders.map(FakeDepositGateway.Call.key))
     }
 
-    /// Aucun état n'a pu se lire, comme après une création sur un réseau faible : les paires partent quand même, une seule fois.
-    func test_theVaultOpensBeforeItsStatusIsRead_offersItsKeysOnce() async throws {
+    /// L'état se lit avant l'envoi du code, puis de nouveau coffre ouvert : les paires ne partent qu'une fois.
+    func test_theStatusIsReadAgainOnceTheVaultIsOpen_offersItsKeysOnce() async throws {
         let bench = KernelDepositBench()
-        let model = try bench.makeModel()
-        await bench.service.failStatusReads()
-        let outcome = await model.unlock(code: "code-du-kernel-1")
-        XCTAssertEqual(outcome, .opened)
+        let model = try await bench.open()
         await bench.until({ bench.pin?.keys.count == Self.folders.count }, "une clé par dossier")
-        await bench.service.failStatusReads(false)
         await model.refresh()
         await bench.settled()
         let calls = await bench.gateway.calls
@@ -618,6 +614,98 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(Self.texts(model), ["m1"])
     }
 
+    // MARK: - Un message, une fois (#26486)
+
+    /// Gardé avec le code : le même message, même modifié depuis, ne se garde pas deux fois, où qu'il soit dans la liste.
+    func test_keep_aMessageAlreadyInTheKernel_isRecognised_evenEdited() async throws {
+        let gateway = FakeKeptGateway(pageSize: 1), exported = Data((0..<64).map { UInt8($0) }), master = KernelCrypto.randomKey()
+        let vault = KernelKeptVaultTests()
+        func keep(_ message: KernelKeptMessage) async throws -> KernelKeptOutcome? {
+            try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel(message))
+        }
+        var other = KernelKeptVaultTests.message()
+        other.ref = KernelKeptOrigin(conversationId: "c1", messageId: "m2", wasE2EE: false)
+        guard case .kept = try await keep(KernelKeptVaultTests.message()), case .kept = try await keep(other) else { return XCTFail("ils n'y étaient pas") }
+
+        let again = try await keep(KernelKeptVaultTests.message()), edited = try await keep(KernelKeptVaultTests.message("Bonsoir"))
+
+        XCTAssertEqual(again, .alreadyKept(id: "k0"))
+        XCTAssertEqual(edited, .alreadyKept(id: "k0"))
+        let rows = await gateway.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
+    /// Une ligne encore servie dont les fichiers sont partis ne tient lieu de rien.
+    func test_keep_aMessageWhoseFilesAreGone_isKeptAgain() async throws {
+        let gateway = FakeKeptGateway(), exported = Data((0..<64).map { UInt8($0) }), master = KernelCrypto.randomKey()
+        let vault = KernelKeptVaultTests()
+        guard case .kept = try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel()) else {
+            return XCTFail("il n'y était pas")
+        }
+        await gateway.dropParts()
+
+        let again = try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel())
+
+        guard case .kept = again else { return XCTFail("gardé de nouveau") }
+        let rows = await gateway.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
+    /// Une liste qui ne se lit pas n'empêche jamais de garder.
+    func test_keep_whileTheListRefuses_keepsTheMessage() async throws {
+        let gateway = FakeKeptGateway(), exported = Data((0..<64).map { UInt8($0) }), master = KernelCrypto.randomKey()
+        let vault = KernelKeptVaultTests()
+        guard case .kept = try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel()) else {
+            return XCTFail("il n'y était pas")
+        }
+        await gateway.failLists()
+
+        let again = try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel())
+
+        guard case .kept = again else { return XCTFail("gardé quand même") }
+        let rows = await gateway.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
+    /// Ajouté sans code, donc par n'importe qui : la même version suffit si tout s'y relit, une autre ne prend pas la place du message.
+    func test_keep_aMessageAddedWithoutTheCode_isRecognised_onlyInTheSameVersion() async throws {
+        let bench = KernelDepositBench()
+        let model = try await shelfReadBeforeItsKey(bench, messages: ["Bonjour"])
+        await bench.gateway.releaseKeys()
+        await bench.until({ Self.texts(model) == ["Bonjour"] }, "la clé d'ajout, prouvée")
+        func parcel(_ content: String) throws -> KernelKeptParcel {
+            try KernelKeptVaultTests.parcel(KernelKeptVaultTests.message(content), account: KernelDepositBench.account)
+        }
+
+        let same = await model.keep(try parcel("Bonjour"))
+        XCTAssertEqual(same, .alreadyKept(id: "Bonjour"))
+
+        guard case .kept = await model.keep(try parcel("Bonsoir")) else { return XCTFail("une autre version se range à côté") }
+        let rows = await bench.messages.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
+    /// Une fausse photo de même type et de même taille, ajoutée sans code sous l'identifiant du message : la vraie se garde quand même.
+    func test_keep_aForgedPhotoAddedWithoutTheCode_neverTakesThePlaceOfTheTrueOne() async throws {
+        let bench = KernelDepositBench()
+        let elsewhere = try await bench.foundMessagesElsewhere()
+        let message = KernelKeptVaultTests.message(pieces: [KernelKeptPiece(mimeType: "image/jpeg", name: "photo.jpg")])
+        let photo = Data(repeating: 1, count: 3_000)
+        try await bench.keepMessage("faux", message, files: [Data(repeating: 2, count: 3_000)], for: elsewhere)
+        let model = try await bench.open()
+        await model.openShelf()
+        await bench.gateway.releaseKeys()
+        await bench.until({ model.keptShelf.entries?.first?.object != nil }, "la clé d'ajout, prouvée")
+        func parcel() throws -> KernelKeptParcel { try KernelKeptVaultTests.parcel(message, files: [photo], account: KernelDepositBench.account) }
+
+        guard case .kept(let id) = await model.keep(try parcel()) else { return XCTFail("la vraie photo se garde") }
+
+        let again = await model.keep(try parcel())
+        XCTAssertEqual(again, .alreadyKept(id: id), "gardée avec le code, elle suffit ensuite")
+        let rows = await bench.messages.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
     // MARK: - Régler
 
     func test_codeRequired_offersNoKey_untilItIsTurnedOff() async throws {
@@ -717,10 +805,15 @@ final class KernelDepositVaultTests: XCTestCase {
             let before = model.phase
             await bench.service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: Date().addingTimeInterval(3_600),
                                                                            destroyed: false, attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
-            await bench.service.failStatusReads(readingFails)
-            await bench.service.hold(step)
+            await bench.service.hold(.unlockFinish)
             let attempt = Task { await model.unlock(code: "code-du-kernel-1") }
-            await bench.service.untilWaiting(at: step)
+            await bench.service.untilWaiting(at: .unlockFinish)
+            await bench.service.failStatusReads(readingFails)
+            if step == .status {
+                await bench.service.hold(.status)
+                await bench.service.release(.unlockFinish)
+                await bench.service.untilWaiting(at: .status)
+            }
 
             bench.activeAccount = "compte-b"
             await bench.service.release(step)

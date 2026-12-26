@@ -89,6 +89,7 @@ import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-af
 import { useViewOnceQueue } from '@/lib/view/use-view-once-queue';
 import { useEngagementRevalidation } from '@/lib/view/use-conversation-engagement';
 import { selfSenderOf, viewerParticipationOf } from '@/lib/view/self-sender';
+import { hasNothingToSummarize } from '@/lib/summary/window';
 import { resumeThreadTarget, useUnreadBoundary } from '@/lib/view/unread-boundary';
 import { useThreadOpenScroll } from '@/lib/view/use-thread-open-scroll';
 import { threadAnchorOf } from '@/lib/view/thread-anchor';
@@ -350,6 +351,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     scope,
     conversation,
     isAnonymous: viewer.isAnonymous,
+    nothingToSummarize: useMemo(() => hasNothingToSummarize(messages), [messages]),
   });
 
   /**
@@ -924,10 +926,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
           LE COMPOSEUR ENGAGÉ (#5774, travail 3/3) — équivalent structurel
           des exceptions iOS `isEmojiPanelOpen`/`hasMentionSuggestions`
           (`ConversationView.swift:2124-2141`, « on ne retire pas l'outil en
-          main ») : web-v2 n'a ni panneau emoji ni suggestions de mention
-          dans `composer.tsx` (tenu par #5890, on n'y touche pas) — le focus
-          sur l'ENVELOPPE, lu par bulle native (`onFocus`/`onBlur`), en est
-          le signal. `relatedTarget` : un focus qui reste À L'INTÉRIEUR de
+          main ») : le focus sur l'ENVELOPPE, lu par bulle native
+          (`onFocus`/`onBlur`), en est le signal. `relatedTarget` : un focus qui reste À L'INTÉRIEUR de
           l'enveloppe (bascule micro → champ, ouverture du tiroir de pièces
           jointes) ne désengage rien.
         */
@@ -944,6 +944,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
             /* `replyToId` COMPOSÉ PAR `useThreadCompose` (#6175, #7429) — `Composer` ne connaît que la citation PRÉ-ADRESSÉE. */
             onDraftChange={compose.reportComposerDraft}
             draftPieces={compose.draftPieces}
+            translationOffer={translation.conversationOffer}
             {...composerAccess}
             {...(compose.replyTo
               ? { replyTo: compose.replyTo, onCancelReply: compose.onCancelReply, imposedProtection: compose.imposedProtection }

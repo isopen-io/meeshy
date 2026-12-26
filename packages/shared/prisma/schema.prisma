@@ -2788,6 +2788,8 @@ model Community {
   Conversation        Conversation[]
   userPreferences     UserCommunityPreferences[]
   posts               Post[]                     @relation("CommunityPosts")
+
+  @@index([createdBy]) // Les communautés d'une personne : lues par chaque fil de publications (#26570)
 }
 
 /// Appartenance aux communautés
@@ -3443,6 +3445,8 @@ model CallSession {
   @@index([status])
   @@index([startedAt])
   @@index([conversationId, status, startedAt]) // Optimisation: active call lookup par conversation
+  @@index([invitedUserIds]) // le journal d'une personne invitée (lecture brute de `callHistoryList.ts`)
+  @@index([initiatorId]) // les appels lancés par une personne, pour ses succès (#26570)
 }
 
 /// Call Participant - Represents a user participating in a call
@@ -7812,7 +7816,7 @@ model BloodLocationPoint {
   recordedAt DateTime
   expiresAt  DateTime
 
-  @@index([ownerId, recordedAt])
+  @@index([ownerId, recordedAt(sort: Desc)])
 }
 
 /// Le JOURNAL DES CONSULTATIONS de l'historique (#13937) : qui a lu l'historique de `observedId`
@@ -7824,7 +7828,7 @@ model BloodLocationConsultation {
   consultedAt DateTime
   expiresAt   DateTime
 
-  @@index([observedId, consultedAt])
+  @@index([observedId, consultedAt(sort: Desc)])
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

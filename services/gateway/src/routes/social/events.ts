@@ -21,6 +21,7 @@ import {
   ANONYMOUS_READER_BUDGET,
 } from './anonymousReader';
 import { writePostCounters } from '../../services/posts/postCounters';
+import { readerViewsInTurn } from '../../services/posts/readerView';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
 import { partySharesTrace, subjectTraceReaches } from '../../services/traces/traceSharing';
@@ -506,11 +507,20 @@ export async function ingestSocialEvents(
   actor: SocialEventsActor,
   options: SocialEventsIngestOptions = {},
 ): Promise<SocialEventsOutcome> {
+  if (events.length === 0) return { recorded: 0, rejected: 0, legacy: { mediaRecorded: 0, anonymousCounted: false } };
+
+  const ingest = () => actor.kind === 'anonymous' ? ingestAnonymous(deps, events, actor, options) : ingestAccount(deps, events, actor, options);
+  if (!events.some((event) => event.type === 'view')) return ingest();
+  return readerViewsInTurn(actor.kind === 'anonymous' ? actor.readerKey : actor.userId, ingest);
+}
+
+async function ingestAccount(
+  deps: SocialEventsDeps,
+  events: readonly SocialEvent[],
+  actor: Extract<SocialEventsActor, { kind: 'user' }>,
+  options: SocialEventsIngestOptions,
+): Promise<SocialEventsOutcome> {
   const vide: SocialEventsOutcome['legacy'] = { mediaRecorded: 0, anonymousCounted: false };
-  if (events.length === 0) return { recorded: 0, rejected: 0, legacy: vide };
-
-  if (actor.kind === 'anonymous') return ingestAnonymous(deps, events, actor, options);
-
   const authors = await consumablePostAuthors(deps.prisma, events.map((e) => e.postId), actor.userId);
   const allowed = new Set(authors.keys());
   const ownPostIds = new Set([...authors].filter(([, authorId]) => authorId === actor.userId).map(([id]) => id));

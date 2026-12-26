@@ -53,7 +53,6 @@ const relay = registeredStateRelay<MotionDb, MotionCache, StoredMotion, MotionSt
   updated: (state) => [SERVER_EVENTS.MOTION_UPDATED, { userId: state.userId, state }],
   cleared: (emitterId) => [SERVER_EVENTS.MOTION_CLEARED, { userId: emitterId }],
   unservable: 'drop',
-  snapshotRereadsOpen: true,
 });
 
 const sameServed = (a: MotionState | null, b: MotionState | null): boolean =>

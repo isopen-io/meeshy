@@ -9,7 +9,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -17,8 +19,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import me.meeshy.core.kernel.KernelBase64Url
+import me.meeshy.core.kernel.deposit.KernelAccountChanged
+import me.meeshy.core.kernel.deposit.KernelCodeReason
 import me.meeshy.core.kernel.deposit.KernelDepositBox
 import me.meeshy.core.kernel.deposit.KernelDepositDecision
 import me.meeshy.core.kernel.deposit.KernelDepositKeyScope
@@ -34,9 +39,12 @@ import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelDepositor
+import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelStateEvent
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.model.security.SecureStore
 import org.junit.After
 import org.junit.Test
 
@@ -61,6 +69,8 @@ class KernelDepositFlowTest {
         @Volatile var statusGate: CompletableDeferred<Unit>? = null
         @Volatile var statusError: Exception? = null
         @Volatile var hold: CompletableDeferred<Unit>? = null
+        /** Une requête partie ne se rappelle pas : l'annuler n'y change rien. */
+        @Volatile var isDeaf = false
         /** Le refus du n-ième ajout sans code, compté depuis 1. */
         @Volatile var refusal: Pair<Int, Exception>? = null
         private val started = AtomicInteger(0)
@@ -81,7 +91,7 @@ class KernelDepositFlowTest {
         override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted {
             val rank = started.incrementAndGet()
             calls += "C"
-            hold?.await()
+            if (isDeaf) withContext(NonCancellable) { hold?.await() } else hold?.await()
             refusal?.takeIf { it.first == rank }?.let { throw it.second }
             return KernelDepositStarted(deposit.clientItemId, "jeton")
         }
@@ -344,6 +354,207 @@ class KernelDepositFlowTest {
         assertThat(items.single().isReleased).isTrue()
     }
 
+    // La même pièce, demandée deux fois
+
+    /** Un ajout de « a.jpg » en route, retenu par la passerelle. */
+    private suspend fun KeepParts.adding(gateway: Gateway): KernelIncoming = keptMedia("a.jpg").also { item ->
+        coordinator.resumer(listOf(item))
+        until { gateway.calls.isNotEmpty() }
+    }
+
+    private fun Gateway.starts() = calls.count { it == "C" }
+
+    @Test
+    fun `la meme piece touchee deux fois pendant l'envoi ne part qu'une fois, et le geste se redit`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val first = parts.adding(gateway)
+        assertThat(parts.announcer.adds.get()).isEqualTo(1)
+        val again = keptMedia("a.jpg")
+
+        parts.coordinator.resumer(listOf(again))
+
+        until { parts.announcer.adds.get() == 2 }
+        assertWithMessage("la copie oublie ses clés").that(again.isReleased).isTrue()
+        assertWithMessage("celle qui part garde les siennes").that(first.isReleased).isFalse()
+        gateway.hold?.complete(Unit)
+        until { parts.announcer.kept.isNotEmpty() }
+        delay(50)
+        assertThat(gateway.starts()).isEqualTo(1)
+        assertThat(parts.announcer.kept).hasSize(1)
+    }
+
+    @Test
+    fun `un lot dont une piece part deja n'ajoute que les autres`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.adding(gateway)
+        val batch = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
+
+        parts.coordinator.resumer(batch)
+
+        until { gateway.starts() == 2 }
+        gateway.hold?.complete(Unit)
+        until { parts.announcer.kept.size == 2 }
+        assertThat(parts.announcer.kept.flatten().map { it.name }).containsExactly("a.jpg", "b.jpg")
+        assertThat(gateway.starts()).isEqualTo(2)
+    }
+
+    @Test
+    fun `la meme photo partagee deux fois pendant l'envoi ne part qu'une fois`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val shared = { KernelSharedFile("plage.jpg", "image/jpeg", 8, piece = "content://media/external/images/media/7") { ByteArray(8).inputStream() } }
+        assertThat(parts.coordinator.keepShared(listOf(shared()), null)).isTrue()
+        until { gateway.starts() == 1 && !parts.coordinator.isPreparing.value }
+
+        assertThat(parts.coordinator.keepShared(listOf(shared()), null)).isTrue()
+
+        until { parts.announcer.adds.get() == 2 && !parts.coordinator.isPreparing.value }
+        assertThat(gateway.starts()).isEqualTo(1)
+    }
+
+    @Test
+    fun `la meme piece redemandee pendant que Reessayer attend ne se garde qu'une fois`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 1 to IOException() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val stopped = keptMedia("a.jpg")
+        parts.coordinator.resumer(listOf(stopped))
+        until { parts.announcer.stops.size == 1 }
+
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { parts.announcer.kept.size == 1 }
+        assertWithMessage("Réessayer ne se propose plus").that(parts.announcer.withdrawals.get()).isEqualTo(1)
+        assertWithMessage("la copie remplacée oublie ses clés").that(stopped.isReleased).isTrue()
+        parts.announcer.stops.single().retry()
+        delay(100)
+        assertThat(gateway.calls.count { it == "E" }).isEqualTo(1)
+    }
+
+    @Test
+    fun `d'un lot qui attend, seule la piece redemandee part, Reessayer nomme et reprend les autres`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 2 to IOException() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg"), keptMedia("b.jpg"), keptMedia("c.jpg")))
+        until { parts.announcer.stops.size == 1 }
+
+        parts.coordinator.resumer(listOf(keptMedia("b.jpg")))
+
+        until { parts.announcer.kept.size == 1 }
+        val left = parts.announcer.stops[1]
+        assertThat(left.failed).containsExactly("c.jpg")
+        assertThat(left.kept to left.total).isEqualTo(1 to 2)
+        left.retry()
+        until { parts.announcer.kept.size == 2 }
+        assertThat(parts.announcer.kept.flatten().map { it.name }).containsExactly("b.jpg", "c.jpg").inOrder()
+    }
+
+    @Test
+    fun `deux medias sans identite partent tous les deux`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { folders = listOf("DOCUMENT"); hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned("DOCUMENT")).ready()
+
+        repeat(2) { rank ->
+            assertThat(parts.coordinator.keepShared(emptyList(), "une note")).isTrue()
+            until { gateway.starts() == rank + 1 && !parts.coordinator.isPreparing.value }
+        }
+    }
+
+    @Test
+    fun `une fois gardee, la meme piece s'ajoute de nouveau`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+
+        repeat(2) { rank ->
+            parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+            until { parts.announcer.kept.size == rank + 1 }
+        }
+
+        assertThat(gateway.calls.count { it == "E" }).isEqualTo(2)
+    }
+
+    @Test
+    fun `la piece qu'un autre compte ajoutait n'arrete pas celle du suivant`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        parts.pins.of("elle").update { parts.pins.of("me").read() }
+        parts.adding(gateway)
+
+        parts.account.state.value = "elle"
+        parts.coordinator.resumerFor("elle")(listOf(keptMedia("a.jpg")))
+
+        until { gateway.starts() == 2 }
+    }
+
+    /** « me » s'en va et revient avant que son envoi coupé n'ait fini : il ne compte plus, la même pièce repart. */
+    @Test
+    fun `la piece d'un ajout coupe par un aller-retour de compte repart`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred(); isDeaf = true }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val cut = keptMedia("a.jpg")
+        parts.coordinator.resumer(listOf(cut))
+        until { gateway.starts() == 1 }
+
+        parts.account.state.value = "elle"
+        until { cut.isReleased }
+        parts.account.state.value = "me"
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { gateway.starts() == 2 }
+        gateway.hold?.complete(Unit)
+        until { parts.announcer.kept.size == 1 }
+    }
+
+    @Test
+    fun `la piece d'une garde sous le code coupee par un aller-retour de compte repart`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
+        assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+        gateway.inner.hold = CompletableDeferred()
+        gateway.inner.isDeaf = true
+        val keeping = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault, owner = "me", retry = parts.coordinator.resumer)
+        until { gateway.inner.asked.get() == 1 }
+
+        parts.account.state.value = "elle"
+        until { !vault.isOpen }
+        parts.account.state.value = "me"
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { gateway.starts() == 1 }
+        gateway.inner.hold?.complete(Unit)
+        keeping.join()
+    }
+
+    @Test
+    fun `la piece que le code garde encore ne repart pas sans code`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
+        assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+        gateway.inner.hold = CompletableDeferred()
+        val keeping = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault, owner = "me", retry = parts.coordinator.resumer)
+
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { parts.announcer.adds.get() == 1 }
+        gateway.inner.hold?.complete(Unit)
+        keeping.join()
+        assertThat(gateway.calls).isEmpty()
+        assertThat(gateway.inner.created).hasSize(1)
+    }
+
+    @Test
+    fun `sous le pave du code, rien ne s'annonce`() = runBlocking<Unit> {
+        val parts = KeepParts(Gateway(), appScope).ready()
+
+        parts.coordinator.resumer(listOf(keptMedia("a.jpg")))
+
+        until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
+        assertThat(parts.announcer.adds.get()).isEqualTo(0)
+    }
+
     // La fraîcheur de l'état
 
     private val lot = KernelDepositLot(setOf("IMAGE"))
@@ -352,7 +563,7 @@ class KernelDepositFlowTest {
     fun `un etat de moins de trente secondes sert, un plus vieux se relit`() = runBlocking<Unit> {
         val gateway = Gateway()
         val now = AtomicLong(1_000_000)
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { now.get() }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { now.get() }, appScope)
 
         repeat(2) { assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Deposit::class.java) }
         now.addAndGet(29_999)
@@ -368,7 +579,7 @@ class KernelDepositFlowTest {
     fun `un kernel-state dement l'etat en memoire`() = runBlocking<Unit> {
         val gateway = Gateway()
         val events = Events()
-        val router = KernelDepositRouter(gateway, pinned(), events, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), events, { 1_000 }, appScope)
         until { events.flow.subscriptionCount.value > 0 }
         router.decide("me", lot)
 
@@ -379,7 +590,7 @@ class KernelDepositFlowTest {
     @Test
     fun `un etat en memoire qui demanderait le code se relit d'abord - la cle vient d'etre posee`() = runBlocking<Unit> {
         val gateway = Gateway().apply { folders = emptyList() }
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
         router.read("me")
         gateway.folders = listOf("IMAGE")
 
@@ -390,7 +601,7 @@ class KernelDepositFlowTest {
     fun `illisible, l'etat en memoire sert s'il existe, sinon le code`() = runBlocking<Unit> {
         val gateway = Gateway()
         val now = AtomicLong(1_000)
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { now.get() }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { now.get() }, appScope)
         gateway.statusError = IOException("hors ligne")
         assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Code::class.java)
 
@@ -404,7 +615,7 @@ class KernelDepositFlowTest {
     @Test
     fun `un etat qui ne vient pas en trois secondes mene au code`() = runBlocking<Unit> {
         val gateway = Gateway().apply { statusGate = CompletableDeferred() }
-        val router = KernelDepositRouter(gateway, pinned(), SilentStateEvents, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pinned(), FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
 
         assertThat(withTimeout(10_000) { router.decide("me", lot) }).isInstanceOf(KernelDepositDecision.Code::class.java)
     }
@@ -413,7 +624,7 @@ class KernelDepositFlowTest {
     fun `un autre coffre efface les cles, sauf si l'epingle a change pendant la lecture`() = runBlocking<Unit> {
         val gateway = Gateway().apply { vaultId = "f".repeat(24) }
         val pins = pinned()
-        val router = KernelDepositRouter(gateway, pins, SilentStateEvents, { 1_000 }, appScope)
+        val router = KernelDepositRouter(gateway, pins, FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
         assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Code::class.java)
         assertThat(pins.of("me").read().keys).isEmpty()
 
@@ -426,14 +637,55 @@ class KernelDepositFlowTest {
         assertThat(pins.of("me").read().keys).hasSize(1)
     }
 
+    /** L'appareil refuse d'écrire : l'ancienne épingle ne sert plus, même sous un état récent, et rien ne se relit pour le savoir. */
+    @Test
+    fun `une epingle que l'appareil refuse d'ecrire mene au code`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        var refuses = false
+        val memory = InMemorySecureStore()
+        val pins = KernelDepositPins(object : SecureStore by memory {
+            override fun put(key: String, value: String, account: String?) = !refuses && memory.put(key, value, account)
+        })
+        pins.of("me").update { KernelDepositPin(VAULT, 1, mapOf("IMAGE" to KernelBase64Url.encode(image))) }
+        val router = KernelDepositRouter(gateway, pins, FakeKeepAccount(), SilentStateEvents, { 1_000 }, appScope)
+        assertThat(router.decide("me", lot)).isInstanceOf(KernelDepositDecision.Deposit::class.java)
+
+        refuses = true
+        pins.of("me").update { it.copy(setting = it.setting.copy(version = 2)) }
+
+        assertThat(router.decide("me", lot)).isEqualTo(KernelDepositDecision.Code(KernelCodeReason.CODE_REQUIRED))
+        assertThat(gateway.statuses.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `l'etat rendu apres un changement de compte ne touche pas l'epingle du premier`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { statusGate = CompletableDeferred() }
+        val pins = pinned()
+        val account = FakeKeepAccount()
+        val before = pins.of("me").read()
+        val router = KernelDepositRouter(gateway, pins, account, SilentStateEvents, { 1_000 }, appScope)
+        val reading = appScope.async { runCatching { router.read("me") } }
+        until { gateway.statuses.get() == 1 }
+
+        account.state.value = "elle"
+        gateway.vaultId = "f".repeat(24)
+        gateway.requiresCode = true
+        gateway.statusGate?.complete(Unit)
+
+        assertThat(reading.await().exceptionOrNull()).isInstanceOf(KernelAccountChanged::class.java)
+        assertThat(pins.of("me").read()).isEqualTo(before)
+    }
+
     @Test
     fun `l'etat d'un compte ne juge pas l'autre`() = runBlocking<Unit> {
         val gateway = Gateway()
         val pins = pinned()
         pins.of("elle").update { pins.of("me").read() }
-        val router = KernelDepositRouter(gateway, pins, SilentStateEvents, { 1_000 }, appScope)
+        val account = FakeKeepAccount()
+        val router = KernelDepositRouter(gateway, pins, account, SilentStateEvents, { 1_000 }, appScope)
         router.decide("me", lot)
 
+        account.state.value = "elle"
         router.decide("elle", lot)
 
         assertThat(gateway.statuses.get()).isEqualTo(2)

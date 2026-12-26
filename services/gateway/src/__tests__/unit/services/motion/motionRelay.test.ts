@@ -9,7 +9,7 @@
  */
 import { readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { BLOOD_BUNDLE_VERSION } from '@meeshy/shared/utils/blood-bundle';
 import { relationPairKey } from '@meeshy/shared/types/relation';
@@ -189,6 +189,24 @@ describe('le rattrapage', () => {
     await m.rapporter('transit');
     expect((await motionSnapshotFor(m.deps, SANG)).items.map((i) => i.mode)).toEqual(['transit']);
     for (const id of [SANG_SANS_ACCORD, SANG_PACTE_SEUL, PROCHE, ADMIN, BLOQUEUR]) expect((await motionSnapshotFor(m.deps, id)).items).toEqual([]);
+  });
+
+  it('la coupure se relit une fois sous le verrou, par la loi : aucune lecture de plus ne la repose', async () => {
+    const m = monde();
+    await m.rapporter('walking');
+    const compte = jest.spyOn(m.prisma.user, 'findUnique');
+    expect((await motionSnapshotFor(m.deps, SANG)).items).toHaveLength(1);
+    expect(compte.mock.calls.filter(([args]) => args.select && 'motionSharingDisabledAt' in args.select)).toEqual([]);
+  });
+
+  it('une coupure posée pendant la reconnexion ferme aussi au Sang qui a accepté le pacte : aucun verrou ne la lève', async () => {
+    const m = monde();
+    await m.rapporter('walking');
+    const verrou = async (key: string, value: string, ttl?: number) => {
+      Object.assign(m.user(PERSONNE), { motionSharingDisabledAt: new Date(T0) });
+      return m.deps.cache.setnx(key, value, ttl);
+    };
+    expect(await motionSnapshotFor({ ...m.deps, cache: { ...m.deps.cache, setnx: verrou } }, SANG)).toEqual({ items: [] });
   });
 
   it('un mode en mouvement sans rappel au-delà de 30 min n\'est plus servi ; immobile, il tient 6 h', async () => {

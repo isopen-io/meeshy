@@ -51,7 +51,7 @@ final class KernelBackgroundKeepTests: XCTestCase {
         let (model, _) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()
 
-        await keeper.keep([photo("a.jpg"), photo("b.jpg")], from: 0, with: model).value
+        await keeper.keep([photo("a.jpg"), photo("b.jpg", filledWith: 4)], from: 0, with: model).value
 
         XCTAssertEqual(announcer.keptToasts.map(\.message), [KernelKeepCopy.kept(count: 2)])
     }
@@ -451,8 +451,8 @@ final class KernelBackgroundKeepTests: XCTestCase {
         return (keeper, announcer, retried)
     }
 
-    private func photo(_ name: String) -> KernelIncoming {
-        KernelIncoming(data: Data(repeating: 3, count: 32), name: name, mimeType: "image/jpeg", category: .image, source: "conversation")
+    private func photo(_ name: String, filledWith byte: UInt8 = 3) -> KernelIncoming {
+        KernelIncoming(data: Data(repeating: byte, count: 32), name: name, mimeType: "image/jpeg", category: .image, source: "conversation")
     }
 
     private func unopenedModel() throws -> (KernelVaultModel, MockKernelService, SymmetricKey) {

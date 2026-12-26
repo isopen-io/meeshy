@@ -115,7 +115,7 @@ struct ElasticPress: ViewModifier {
         content
             .environment(\.cardBounce, isEnabled ? CardBounceAction(run: bounceThenOpen) : nil)
             .modifier(ElasticPressResponse(isPressed: isPressed || isBouncing, scale: scale))
-            .modifier(ElasticPressObservation(isEnabled: isEnabled, isPressed: $isPressed))
+            .modifier(ElasticPressObservation(isEnabled: isEnabled) { isPressed = $0 })
     }
 
     /// La carte reste enfoncée un instant, se relâche en dépassant, et n'ouvre qu'au sommet du rebond.
@@ -150,13 +150,13 @@ struct ElasticPressButtonStyle: ButtonStyle {
 // MARK: - L'observation de l'appui (#25345)
 
 /// Le reconnaisseur posé sur la carte, là où le système le permet.
-private struct ElasticPressObservation: ViewModifier {
+struct ElasticPressObservation: ViewModifier {
     let isEnabled: Bool
-    @Binding var isPressed: Bool
+    let onPressChange: (Bool) -> Void
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content.gesture(ElasticPressObserver(isEnabled: isEnabled) { isPressed = $0 })
+            content.gesture(ElasticPressObserver(isEnabled: isEnabled, onPressChange: onPressChange))
         } else {
             content
         }

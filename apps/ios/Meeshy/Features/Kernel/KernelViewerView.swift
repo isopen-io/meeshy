@@ -30,7 +30,7 @@ struct KernelViewerView: View {
                 else { transfer }
             }
             .modifier(KernelDepositMention(isDeposit: entry.row.isDeposit))
-            .navigationTitle(entry.manifest.name)
+            .navigationTitle(entry.manifest.shownName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -96,8 +96,7 @@ struct KernelViewerView: View {
         do {
             let content = try await model.content(of: entry) { progress = $0 }
             data = content
-            await model.drawMissingPoster(of: entry, from: content)
-            await model.readMissingDuration(of: entry, from: content)
+            await model.readMissing(of: entry, from: content)
         } catch {
             guard !Task.isCancelled else { return }
             failed = true
