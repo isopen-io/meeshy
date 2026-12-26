@@ -15,4 +15,4 @@ Un essai d'ouverture tient une place, deux minutes au plus. Quand le code est ju
 
 **Limite acceptée.** La base inscrit la réponse sans avoir le temps de le confirmer, puis ne rend pas la place. L'appareil lit l'échéance de l'essai ; or l'interruption se comptera, et si deux autres l'ont précédée, une pause s'ajoute. L'ouverture suivante dit alors la durée exacte. Annoncer d'avance cette pause serait pire : le plus souvent rien n'a été écrit, et l'iPhone comme Android fermeraient la saisie du code, parfois une journée entière, pour rien.
 
-**Preuve.** `kernel-attempt-release.test.ts` et `kernel-interrupted-opening.test.ts`, panne simulée, une par écriture et par lecture.
+**Preuve.** `kernel-attempt-release.test.ts` et `kernel-interrupted-opening.test.ts`, panne simulée, une par écriture et par lecture. Puis, hors des tests gardés, 120 ouvertures au code juste sur un vrai MongoDB dont la connexion se coupait au hasard (346 coupures) : aucune erreur serveur une fois la place prise, aucun essai compté à tort, et quand la place restait prise, le délai était donné.
