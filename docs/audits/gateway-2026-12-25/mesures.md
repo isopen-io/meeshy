@@ -118,6 +118,7 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Remise d'un message à 300 lecteurs connectés | commandes MongoDB | 1 787 à 1 813 | 16 | #26466 |
 | | durée | 2 222 à 2 658 ms | 87 à 144 ms | |
 | Pastilles de 300 destinataires (120 conversations chacun) | commandes MongoDB | 41 986 | 5 686 | #26453 |
+| Pastille d'une personne, 120 conversations | requêtes | 7 | 6 | #26466 |
 | | durée | 33,7 s | 7,9 à 8,4 s | |
 | Contrôle de blocage (5 000 membres) | durée | 49,2 ms | 2,2 ms | #26466 |
 | Savoir à qui l'on a déjà écrit en tête-à-tête | durée | 1 440,9 ms | 16,4 ms | #26473 |
@@ -145,6 +146,15 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Fil de publications (20 000 communautés) : gain dû à l'index `Community.createdBy`, pas à la règle | documents lus | 20 011 | 11 | #26570 |
 | | durée | 50,5 ms | 38,8 ms | |
 | Retirer les bannières de 5 000 personnes | durée du calcul | 879 ms | 1,2 ms | #26570 |
+| Attente avant l'annonce d'un message, WebSocket, 300 personnes | durée | 26,6 ms | 0,3 ms | #26576 |
+| Même attente, 5 000 personnes | durée | 2 790,9 ms | 0,3 ms | #26576 |
+| Lire 5 000 membres et leurs comptes | durée | 2 123 ms | 240 ms | #26586 |
+| Annonce complète d'un message, 5 000 personnes | durée | 2 172 ms | 290 ms | #26586 |
+| Annonce complète d'un message, 50 personnes | durée | 8,7 ms | 7,8 ms | #26586 |
+| Salons d'une communauté, page de 20 (100 membres chacun) | durée | 447 ms | 201 ms | #26586 |
+| Même page, 100 salons | durée | 10 551 ms | 1 171 ms | #26586 |
+| Renommer un groupe de 5 000 membres | durée | 2 520 ms | 530 ms | #26586 |
+| « Vu par » d'un message, 5 000 personnes | durée | 5 309 ms | 513 ms | #26586 |
 
 **Quatre reculs, chacun assumé**
 - Les médias partagés d'une conversation de 300 messages coûtent 1 à 4 ms de plus ; à 30 000 messages, ils en coûtent 213 de moins.
@@ -193,20 +203,21 @@ Avant : `baf8d7802`, le code relu. Après : la branche du 26 décembre. Le même
 |---|---|---|
 | Fichiers pris dans une boucle d'imports | 41 | 0 |
 | Emplois de `any` (compilateur) | 581 | 521 |
-| Lignes à `any` (garde `check-any-debt.sh`) | 478 | 438 |
-| Erreurs sous les options strictes (`828aaf000a8`, puis la branche) | 949 | 814 |
+| Lignes à `any` (garde `check-any-debt.sh`) | 478 | 437 |
+| Erreurs sous les options strictes (`828aaf000a8`, puis la branche) | 949 | 797 |
 | Imports à l'envers, services et socketio vers routes (`828aaf000a8`, puis la branche) | 73 | 14 |
 | `catch` vides | 85 | 69 |
 | La plus longue fonction | 2 279 lignes | 915 lignes |
 | Fonctions de 80 lignes et plus | 739 | 730 |
 | Fonctions de 400 lignes et plus | 73 | 72 |
 | `CallEventsHandler.ts` | 3 991 lignes | 1 770 lignes |
-| `MeeshySocketIOManager.ts` | 3 522 lignes | 2 998 lignes |
+| `MeeshySocketIOManager.ts` | 3 522 lignes | 2 759 lignes |
+| `MessageHandler.ts` | 2 119 lignes | 1 635 lignes |
 | `MessageTranslationService.ts` | 2 942 lignes | 2 633 lignes |
 | `MessageReadStatusService.ts` | 2 293 lignes | 2 163 lignes |
 | `RedisDeliveryQueue.ts` | 848 lignes | 688 lignes |
 | `StatusService.ts` | 588 lignes | 414 lignes |
-| `jobs/index.ts` | 423 lignes | 325 lignes |
+| `jobs/index.ts` | 423 lignes | 338 lignes |
 | Paquets déclarés par la passerelle que rien n'importe | 13 | 0 |
 | Scripts et documents périmés à la racine | 30 | 0 |
 
@@ -214,7 +225,7 @@ Avant : `baf8d7802`, le code relu. Après : la branche du 26 décembre. Le même
 
 **Ce qui a peu bougé** : le nombre de très longues fonctions (73 puis 72). Neuf fichiers dépassent encore 1 200 lignes, comme avant.
 
-**Le code de production a grossi** de 1 652 lignes net (0,35 %) : les correctifs ajoutent des lectures bornées et leurs replis, et chaque module extrait porte ses imports. Les tests en gagnent 15 114.
+**Le code de production a grossi** de 1 286 lignes net (0,28 %), après les 366 que #26576 et #26586 retirent : les correctifs ajoutent des lectures bornées et leurs replis, et chaque module extrait porte ses imports. Les tests en gagnent 15 671.
 
 Six gardes empêchent le retour en arrière : boucles d'imports, sens des imports, erreurs strictes par fichier, dépendances sans import, filtre JSON refusé par MongoDB, taille des fichiers.
 

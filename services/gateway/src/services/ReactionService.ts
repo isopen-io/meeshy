@@ -22,6 +22,7 @@ import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { isConversationClosed } from './messaging/conversationWriteAdmission.js';
 import { assertValidObjectId } from '../utils/object-id.js';
+import { readByIds } from '../utils/read-by-ids.js';
 import { notePairInteraction } from './relations/pairInteractionRecorder.js';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
@@ -435,18 +436,10 @@ export class ReactionService {
 
     const allParticipantIds = new Set(reactions.map(({ participantId }) => participantId));
 
-    const participants = allParticipantIds.size > 0
-      ? await this.prisma.participant.findMany({
-          where: { id: { in: Array.from(allParticipantIds) } },
-          select: {
-            id: true,
-            displayName: true,
-            avatar: true,
-            userId: true,
-            user: { select: { displayName: true, avatar: true } }
-          }
-        })
-      : [];
+    const participants = await readByIds([...allParticipantIds], (ids) => this.prisma.participant.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, displayName: true, avatar: true, userId: true, user: { select: { displayName: true, avatar: true } } }
+    }));
 
     const participantMap = new Map(participants.map(p => [p.id, p]));
 

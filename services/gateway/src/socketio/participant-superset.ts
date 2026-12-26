@@ -32,14 +32,8 @@ export type ParticipantSuperset = Array<PreviewPrismParticipant & { joinedAt: Da
  * message pour tous les absents — pendant que le journal n'annoncerait que
  * deux pertes cosmétiques.
  *
- * **Un seul site depuis le 2026-09-05.** Les deux transports en portaient une
- * copie chacun — `MessageHandler.broadcastNewMessage` (socket) et
- * `MeeshySocketIOManager._broadcastNewMessage` (REST/ZMQ) —, avec deux
- * doc-comments qui se CITAIENT l'un l'autre (« parité avec le chemin
- * REST/ZMQ … qui charge le même superset pour la même raison ») sans jamais
- * partager la ligne. Une jumelle documentée reste une jumelle : la prochaine
- * évolution du `select` n'aurait fait rougir aucun témoin en n'en touchant
- * qu'une.
+ * **Un seul appelant depuis #26576** : le diffuseur commun aux deux chemins
+ * d'envoi, `newMessage/broadcastNewMessage.ts`.
  *
  * **Et la lecture est BORNÉE depuis #20051**, par le site unique de la borne
  * (`scanLiveParticipants`). Ce qui compte ici n'est pas la borne mais ce
