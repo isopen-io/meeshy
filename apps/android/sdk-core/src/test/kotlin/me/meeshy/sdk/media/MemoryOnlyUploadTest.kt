@@ -1,17 +1,22 @@
 package me.meeshy.sdk.media
 
+import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.crypto.primitives.StreamingSeal
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.composer.AttachmentThumbnail
 import me.meeshy.sdk.composer.AttachmentThumbnailing
+import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MediaAttachmentWire
 import me.meeshy.sdk.model.MediaUploadResponse
@@ -42,6 +47,7 @@ import org.robolectric.RobolectricTestRunner
 class MemoryOnlyUploadTest {
     @get:Rule val folder = TemporaryFolder()
 
+    private val context = ApplicationProvider.getApplicationContext<Context>()
     private lateinit var db: MeeshyDatabase
     private lateinit var blobs: MediaBlobStore
     private lateinit var queue: MediaUploadQueue
@@ -57,7 +63,7 @@ class MemoryOnlyUploadTest {
 
     @Before
     fun setUp() {
-        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MeeshyDatabase::class.java)
+        db = Room.inMemoryDatabaseBuilder(context, MeeshyDatabase::class.java)
             .allowMainThreadQueries().build()
         blobs = MediaBlobStore(db.mediaBlobDao(), MediaBlobFiles(folder.newFolder("media-outbox")) { seal })
         outbox = OutboxRepository(db, db.outboxDao())
@@ -70,20 +76,39 @@ class MemoryOnlyUploadTest {
     private fun fixture(name: String): ByteArray =
         requireNotNull(javaClass.classLoader?.getResourceAsStream("media-location/$name")) { name }.use { it.readBytes() }
 
+    /** Une photo dont l'EXIF porte un GPS et le XMP « SECRETGPS » ; son image est assez longue pour se reconnaître dans un fichier. */
+    private fun photoWithLocation(): ByteArray {
+        fun segment(marker: Int, payload: ByteArray) =
+            byteArrayOf(0xFF.toByte(), marker.toByte(), ((payload.size + 2) shr 8).toByte(), (payload.size + 2).toByte()) + payload
+        val tiff = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
+        tiff.put("II".toByteArray()).putShort(0x2A).putInt(8).putShort(1)
+        tiff.putShort(0x8825.toShort()).putShort(4).putInt(1).putInt(0x30).putInt(0)
+        tiff.position(0x30)
+        tiff.putShort(1).putShort(1).putShort(2).putInt(2).putInt('N'.code).putInt(0)
+        return byteArrayOf(0xFF.toByte(), 0xD8.toByte()) +
+            segment(0xE1, "Exif\u0000\u0000".toByteArray(Charsets.ISO_8859_1) + tiff.array()) +
+            segment(0xE1, "http://ns.adobe.com/xap/1.0/\u0000SECRETGPS".toByteArray(Charsets.ISO_8859_1)) +
+            segment(0xDA, byteArrayOf(1, 1, 0, 0, 63, 0)) + ByteArray(2_000) { (it * 7 % 251).toByte() } + byteArrayOf(0xFF.toByte(), 0xD9.toByte())
+    }
+
     private fun String.occursIn(bytes: ByteArray) = String(bytes, Charsets.ISO_8859_1).contains(this)
 
-    /** Tout fichier de l'appareil qui porte un morceau du média tel quel. */
+    private fun sampleOf(content: ByteArray): ByteArray = content.copyOfRange(content.size / 2, content.size / 2 + SAMPLE)
+
+    /** Tout fichier de l'appareil, caches et dossiers de l'app compris, qui porte un morceau du média tel quel. */
     private fun filesInClear(piece: ByteArray): List<String> =
-        folder.root.walkTopDown().filter { it.isFile }.filter { String(piece, Charsets.ISO_8859_1).occursIn(it.readBytes()) }.map { it.name }.toList()
+        sequenceOf(folder.root, context.dataDir).flatMap { it.walkTopDown() }.filter { it.isFile }.filter { String(piece, Charsets.ISO_8859_1).occursIn(it.readBytes()) }.map { it.name }.toList()
 
     private suspend fun send(content: ByteArray, name: String, mime: String, memoryOnly: Boolean): SendResult {
-        val sample = content.copyOfRange(content.size / 2, content.size / 2 + SAMPLE)
+        val sample = sampleOf(content)
         coEvery { api.upload(any()) } coAnswers {
-            val multipart = Buffer().also { sink -> firstArg<List<MultipartBody.Part>>().forEach { it.body.writeTo(sink) } }.readByteArray()
+            val parts = firstArg<List<MultipartBody.Part>>()
+            val multipart = Buffer().also { sink -> parts.forEach { it.body.writeTo(sink) } }.readByteArray()
+            val stored = parts.maxOf { it.body.contentLength() }
             sent += Sent(multipart, filesInClear(sample))
             ApiResponse(
                 success = true,
-                data = MediaUploadResponse(listOf(MediaAttachmentWire(id = "a1", fileUrl = "2026/12/$name", mimeType = mime, fileSize = content.size.toLong()))),
+                data = MediaUploadResponse(listOf(MediaAttachmentWire(id = "a1", fileUrl = "2026/12/$name", mimeType = mime, fileSize = stored))),
             )
         }
         val item = if (memoryOnly) {
@@ -116,14 +141,33 @@ class MemoryOnlyUploadTest {
     }
 
     @Test
+    fun `a Kernel photo leaves without its location, and no file of the phone ever holds it`() = runTest {
+        val photo = photoWithLocation()
+
+        assertThat(send(photo, "plage.jpg", "image/jpeg", memoryOnly = true)).isEqualTo(SendResult.SuccessWithId("a1"))
+        listOf("SECRETGPS", "Exif").forEach { trace ->
+            assertThat(trace.occursIn(photo)).isTrue()
+            assertThat(trace.occursIn(sent.single().multipart)).isFalse()
+        }
+        assertThat(String(sampleOf(photo), Charsets.ISO_8859_1).occursIn(sent.single().multipart)).isTrue()
+        assertThat(sent.single().filesInClear).isEmpty()
+        assertThat(filesInClear(sampleOf(photo))).isEmpty()
+
+        File(context.cacheDir.apply { mkdirs() }, "copie.jpg").writeBytes(photo)
+        assertThat(filesInClear(sampleOf(photo))).containsExactly("copie.jpg")
+    }
+
+    @Test
     fun `a Kernel piece that has just left enters no reading cache`() = runTest {
         listOf("video_location.mp4" to "video/mp4", "voice_location.m4a" to "audio/mp4").forEach { (name, mime) ->
             send(fixture(name), name, mime, memoryOnly = true)
         }
+        send(photoWithLocation(), "plage.jpg", "image/jpeg", memoryOnly = true)
         assertThat(adopted.adoptions).isEmpty()
 
         send(fixture("video_location.mp4"), "clip.mp4", "video/mp4", memoryOnly = false)
-        assertThat(adopted.adoptions).hasSize(1)
+        send(photoWithLocation(), "plage.jpg", "image/jpeg", memoryOnly = false)
+        assertThat(adopted.adoptions).hasSize(2)
     }
 
     @Test
@@ -156,12 +200,21 @@ class MemoryOnlyUploadTest {
         val voice = MediaUploadItem(byteArrayOf(1, 2, 3), "a.m4a", "audio/mp4", memoryOnly = true)
 
         previews.keepSharp("k1", photo, MessageEffects())
-        previews.restoreSharp("k1", photo, MessageEffects())
         assertThat(previews.keepPlayable("k2", voice, MessageEffects())).isNull()
         assertThat(directory.listFiles().orEmpty()).isEmpty()
 
-        previews.restoreSharp("p1", MediaUploadItem(byteArrayOf(1, 2, 3), "a.jpg", "image/jpeg"), MessageEffects())
+        // Au redémarrage, la pièce est celle que le magasin scellé rend, sa marque relue avec ses octets.
+        blobs.put("k1", photo)
+        blobs.put("p1", MediaUploadItem(byteArrayOf(1, 2, 3), "a.jpg", "image/jpeg"))
+        val waiting = ApiMessage(
+            id = "m1", conversationId = "c1",
+            attachments = listOf("k1", "p1").map { ApiMessageAttachment(id = it, mimeType = "image/jpeg", effectFlags = 0L) },
+        )
+        PendingSharpRevival({ listOf(waiting) }, { blobs.get(it) }, previews).revive()
+
+        assertThat(previews.sharpUrlFor("k1")).isNull()
         assertThat(previews.sharpUrlFor("p1")).isNotNull()
+        assertThat(directory.listFiles().orEmpty().toList()).hasSize(1)
     }
 
     @Test
