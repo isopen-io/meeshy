@@ -1,4 +1,5 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import type { TypingReach } from '../typingBloodAudience';
 
 /**
  * Ceux à qui les débuts d'une rafale de frappe ont été montrés : `keys`, tous les occupants servis ;
@@ -16,6 +17,26 @@ export const alsoShown = (before: ShownAudience | undefined, now: ShownAudience)
   keys: new Set([...(before?.keys ?? []), ...now.keys]),
   judged: new Set([...(before?.judged ?? []), ...now.judged]),
 });
+
+/** `shown` : l'audience des débuts émis de cette rafale ; absente, la fin se juge sur toute la room. */
+export type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string; reach: TypingReach; shown?: ShownAudience };
+type ActiveTypers = Map<string, ActiveTyper[]>;
+
+/**
+ * La pastille est PAR COMPTE (#26558) : la dernière fin l'éteint chez tous ceux qui l'ont vue s'allumer, par
+ * l'un ou l'autre appareil. Chaque appareil qui frappe porte donc la même mémoire, celle des débuts de tous.
+ */
+export const shownByAnotherDevice = (typers: ActiveTypers, deviceIds: ReadonlySet<string> | undefined, conversationId: string): ShownAudience | undefined =>
+  [...(deviceIds ?? [])].flatMap((id) => typers.get(id) ?? []).find((typer) => typer.conversationId === conversationId)?.shown;
+
+/** Un début vers les seuls Sangs, ou d'un invité, efface la mémoire : elle ne décrirait pas tous ceux qui l'ont vu. */
+export function rememberShown(typers: ActiveTypers, deviceIds: readonly string[], conversationId: string, shown: ShownAudience | undefined): void {
+  new Set(deviceIds).forEach((id) => {
+    const tracked = typers.get(id);
+    if (!tracked) return;
+    typers.set(id, tracked.map((typer) => (typer.conversationId === conversationId ? { ...typer, shown: shown && alsoShown(typer.shown, shown) } : typer)));
+  });
+}
 
 /**
  * Les rooms que la fin d'une frappe n'atteint pas (#26459). Elle ne montre rien de neuf, elle retire une

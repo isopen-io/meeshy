@@ -46,7 +46,7 @@ import { createEndToEndRegimeReader } from '../../services/e2ee/e2ee-signal-chan
 import { TypingAnnounceThrottle } from './typingAnnounceThrottle';
 import { TypingVerbQueue } from './typingVerbQueue';
 import { TypingIdentityCache } from './typingIdentityCache';
-import { alsoShown, roomsLeftOutOfRetraction, shownBy, type ShownAudience } from './typingRetraction';
+import { rememberShown, roomsLeftOutOfRetraction, shownBy, shownByAnotherDevice, type ActiveTyper, type ShownAudience } from './typingRetraction';
 import { expireConversationRooms } from '../conversationRooms';
 import { socketStillAlive } from '../utils/socketStillAlive';
 import { bloodTypingRooms, reachOfTyping, widerTypingReach, type TypingReach, type TypingTargets } from '../typingBloodAudience';
@@ -186,8 +186,6 @@ export interface StatusHandlerDependencies {
   identityCache?: TypingIdentityCache;
 }
 
-/** `shown` : l'audience des débuts émis de cette rafale ; absente, la fin se juge sur toute la room. */
-type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string; reach: TypingReach; shown?: ShownAudience };
 type BroadcastVerdict = Extract<TypingAudienceVerdict, { kind: 'broadcast' }>;
 type TypingVerb = typeof SERVER_EVENTS.TYPING_START | typeof SERVER_EVENTS.TYPING_STOP;
 
@@ -396,20 +394,12 @@ export class StatusHandler {
     const existing = this.activeTypers.get(socket.id) ?? [];
     const previous = existing.find(t => t.conversationId === typer.conversationId);
     const filtered = existing.filter(t => t.conversationId !== typer.conversationId);
-    this.activeTypers.set(socket.id, [...filtered, { ...typer, reach: widerTypingReach(previous?.reach, typer.reach), shown: previous?.shown }]);
+    this.activeTypers.set(socket.id, [...filtered, { ...typer, reach: widerTypingReach(previous?.reach, typer.reach), shown: previous ? previous.shown : shownByAnotherDevice(this.activeTypers, this.userSockets.get(typer.userId), typer.conversationId) }]);
     // #23598 — le MÊME site écrit les deux exemplaires, et c'est ce qui rend
     // leur divergence structurellement impossible. La carte est l'index de CE
     // processus (elle porte aussi l'identité et la charge de la rétraction) ;
     // le sac de la socket est ce que les AUTRES nœuds peuvent lire.
     noteTypingIn(socket, typer.conversationId);
-  }
-
-  /** Un début vers les seuls Sangs, ou d'un invité, efface la mémoire : elle ne décrirait pas tous ceux qui l'ont vu. */
-  private _rememberShown(socketId: string, conversationId: string, shown: ShownAudience | undefined): void {
-    const typers = this.activeTypers.get(socketId);
-    if (!typers) return;
-    this.activeTypers.set(socketId, typers.map((t) =>
-      t.conversationId === conversationId ? { ...t, shown: shown && alsoShown(t.shown, shown) } : t));
   }
 
   private async _retractionVerdict({ userId, conversationId, reach, shown }: ActiveTyper): Promise<TypingAudienceVerdict> {
@@ -841,7 +831,7 @@ export class StatusHandler {
         return;
       }
       await this._emitTyping(socket, SERVER_EVENTS.TYPING_START, typingEvent, reach, verdict);
-      this._rememberShown(socket.id, normalizedId, reach === 'room' ? verdict.shown : undefined);
+      rememberShown(this.activeTypers, [socket.id, ...(this.userSockets.get(userId) ?? [])], normalizedId, reach === 'room' ? verdict.shown : undefined);
     } catch (error) {
       logger.error('typing:start failed', { error });
     }
