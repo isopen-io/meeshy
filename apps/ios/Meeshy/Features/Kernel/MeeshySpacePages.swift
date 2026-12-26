@@ -50,6 +50,10 @@ private struct ComposerPanelRevealBarKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+private struct ComposerPanelPageSendsKey: EnvironmentKey {
+    static let defaultValue: ((Bool) -> Void)? = nil
+}
+
 private struct ComposerPanelDoorKey: EnvironmentKey {
     static let defaultValue: ((ComposerDrawerTab) -> Void)? = nil
 }
@@ -67,7 +71,7 @@ extension EnvironmentValues {
     }
 
     /// Un champ DANS le panneau prend ou rend le clavier : le panneau rapetisse pour que la barre, la zone et les
-    /// onglets restent à l'écran (`ComposerPanelDetents.height(_:besideKeyboard:safeAreaBottom:)`).
+    /// onglets restent à l'écran (`ComposerPanelDetents.height(_:besideKeyboard:)`).
     var composerPanelFieldFocus: ((Bool) -> Void)? {
         get { self[ComposerPanelFieldFocusKey.self] }
         set { self[ComposerPanelFieldFocusKey.self] = newValue }
@@ -97,6 +101,13 @@ extension EnvironmentValues {
     var composerPanelRevealBar: (() -> Void)? {
         get { self[ComposerPanelRevealBarKey.self] }
         set { self[ComposerPanelRevealBarKey.self] = newValue }
+    }
+
+    /// La page montre, ou ne montre plus, son propre « Envoyer (n) » (éléments cochés du Kernel, #26577) : le panneau
+    /// efface le sien, qui enverrait le message. `nil` hors du panneau.
+    var composerPanelPageSends: ((Bool) -> Void)? {
+        get { self[ComposerPanelPageSendsKey.self] }
+        set { self[ComposerPanelPageSendsKey.self] = newValue }
     }
 
     /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le
