@@ -5983,6 +5983,7 @@
 		AE783E7B51E9DDAC73EB93F2 /* BlurRevealWitnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */; };
 		41A8D8D8714834B39B670FA3 /* BlurRevealWitness.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */; };
 		B57D8E512B498E55F6C4E3E5 /* ConversationSuggestionSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */; };
+		C63919DAD476936B2F5CBDEF /* ConversationSuggestionFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD40B0F825F215425DA434A7 /* ConversationSuggestionFeedTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -11964,6 +11965,7 @@
 		856E0F4A411B3D4C7759264A /* BlurRevealWitnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurRevealWitnessTests.swift; sourceTree = "<group>"; };
 		ED647D74DA766BBF127327F0 /* BlurRevealWitness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurRevealWitness.swift; sourceTree = "<group>"; };
 		F3F8292B0CBFF3A7800B30E0 /* ConversationSuggestionSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionSource.swift; sourceTree = "<group>"; };
+		CD40B0F825F215425DA434A7 /* ConversationSuggestionFeedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationSuggestionFeedTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -19747,6 +19749,7 @@
 			children = (
 				4D3A4C38C9CFC7E67995B1B9 /* SuggestedRepliesCoordinatorTests.swift */,
 				8D33739C6747A32AB9E2F1E4 /* ConversationSuggestionSourceTests.swift */,
+				CD40B0F825F215425DA434A7 /* ConversationSuggestionFeedTests.swift */,
 			);
 			path = SuggestedReplies;
 			sourceTree = "<group>";
@@ -24576,6 +24579,7 @@
 				01EEB21A952C1DCD6501F7BB /* DeviceTranslationCoordinatorTests.swift in Sources */,
 				02613D4836EC5D504E277B3D /* SuggestedRepliesCoordinatorTests.swift in Sources */,
 				793A454636FA9CC405C8B52A /* ConversationSuggestionSourceTests.swift in Sources */,
+				C63919DAD476936B2F5CBDEF /* ConversationSuggestionFeedTests.swift in Sources */,
 				4481DFCB7C9EFDD3A23C80FC /* DiffuseVeilGuardTests.swift in Sources */,
 				F15D44680416547BE89BD669 /* DigestBuilderTests.swift in Sources */,
 				5A2620278C922A9455B29852 /* DirectionsLauncherTests.swift in Sources */,
