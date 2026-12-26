@@ -4,6 +4,7 @@ import { NOT_DELETED } from './postIncludes';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { errorIdentity } from '../../utils/error-identity';
 import { isExitOfCountedOpen, noteCountedOpen, sharedViewOpenLedger, type ViewOpenLedger } from './viewOpenLedger';
+import { readerViewId } from './readerView';
 import { viewBreakdowns, viewProvenanceRow, type ViewContext } from './viewProvenance';
 
 const log = enhancedLogger.child({ module: 'postViewCredit' });
@@ -54,7 +55,7 @@ export async function creditPostView(
 
   try {
     await prisma.postView.create({
-      data: { postId, userId, duration: durationMs, ...(surface ? { surface } : {}), ...viewProvenanceRow(context) },
+      data: { id: readerViewId('PostView', postId, userId), postId, userId, duration: durationMs, ...(surface ? { surface } : {}), ...viewProvenanceRow(context) },
     });
   } catch (error) {
     if (!isUniqueRace(error)) throw error;

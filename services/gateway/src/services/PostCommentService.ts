@@ -1,8 +1,8 @@
 import { notePairInteraction } from './relations/pairInteractionRecorder.js';
 import { isVeiled } from './posts/translationArrival';
 import type { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
-import { decodeCursor, encodeCursor } from '../routes/posts/types';
-import type { MobileTranscription } from '../routes/posts/types';
+import { decodeCursor, encodeCursor } from '../utils/keyset-cursor';
+import type { MobileTranscription } from './posts/mobile-transcription';
 import { commentMediaInclude, NOT_DELETED, postAuthorSelect } from './posts/postIncludes';
 import { TrackingLinkService } from './TrackingLinkService';
 import { syncCommentTrackingLinks } from './posts/publicationTrackingLinks';

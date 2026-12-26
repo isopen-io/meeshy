@@ -1,6 +1,6 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
+import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../services/conversations/last-message-preview';
 import { emitConversationPreviewUpdate } from '../emitConversationPreviewUpdate';
 import { declaredConversationUpdatedFields } from './conversation-updated-declared-fields';
 

@@ -30,7 +30,9 @@
  * Un fichier peut porter des lectures qui ne sélectionnent JAMAIS `sender`
  * à côté de lectures qui la sélectionnent : `reads` compte TOUTES les
  * lectures de `Message` du fichier (comme le garde frère), `applications`
- * compte les occurrences textuelles de `withOrphanedSenderRepair(` — un seul
+ * compte les occurrences textuelles de `withOrphanedSenderRepair(` (ou de
+ * `replayAfterOrphanRepair(`, sa règle, que le service des compteurs appelle
+ * avec son propre recalcul, #26558) — un seul
  * appel peut envelopper plusieurs lectures partageant une même portée
  * (`Promise.all`), d'où `applications` parfois inférieur au nombre de
  * lectures qui en avaient réellement besoin. Chaque entrée `applies` dit,
@@ -49,7 +51,7 @@ const SOCKETIO_DIR = join(__dirname, '../../../socketio');
 const SERVICES_DIR = join(__dirname, '../../../services');
 
 const MESSAGE_READ = /\.message\.(findMany|findFirst|findUnique)\s*\(/g;
-const APPLY_REPAIR = /\bwithOrphanedSenderRepair\s*\(/g;
+const APPLY_REPAIR = /\b(?:withOrphanedSenderRepair|replayAfterOrphanRepair)\s*\(/g;
 
 type Classification =
   | { readonly kind: 'applies'; readonly reads: number; readonly applications: number }
@@ -452,7 +454,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #16557 — la troisième lecture est celle de `loadMessageReadableByReader` (la forme « demande »), même projection sans contenu.
   'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/conversationLastMessageAt.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules
   // colonnes du verdict (identifiant, conversation, type, dates, protection),
   // jamais `sender`.
@@ -509,7 +511,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // découverte de portée — `{ select: { conversationId: true } }`, jamais
   // `sender`. C'est la garantie qu'il offre à ses appelants, pas un lecteur
   // de plus à couvrir.
-  'messaging/withOrphanedSenderRepair.ts': {
+  'messaging/orphanedSenderReplay.ts': {
     kind: 'exempt',
     reads: 1,
     why:
