@@ -267,3 +267,76 @@ describe('uploadPostMedia — jamais plus dégradé qu’avant', () => {
 function checkpointFor(overrides: Partial<TusCheckpoint>): TusCheckpoint {
   return { location: `${BASE}/api/v1/uploads/up-1`, offset: 4, fileSize: 6, fingerprint: fingerprintOfPicture(), savedAt: Date.now(), ...overrides };
 }
+
+/** Le proxy, à la place de la passerelle : du texte, jamais d'objet JSON. */
+const proxyAnswer = (status: number): Response => new Response(status === 404 ? '404 page not found\n' : 'Bad Gateway', { status });
+
+/** Une passerelle dont le proxy coupe les premières tranches après `kept` octets reçus. */
+function cutServer(options: { readonly cuts: number; readonly kept: number; readonly cut: () => Response }) {
+  const server = tusServer();
+  let cuts = 0;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method !== 'PATCH' || cuts >= options.cuts) return server.fetchImpl(input, init);
+    cuts += 1;
+    if (options.kept > 0) await server.fetchImpl(input, { ...init, body: (init.body as Blob).slice(0, options.kept) });
+    return options.cut();
+  }) as typeof fetch;
+  return { ...server, fetchImpl };
+}
+
+describe('uploadPostMedia — une tranche coupée en route (#26630)', () => {
+  const refuseNetwork = (): Response => {
+    throw new TypeError('network down');
+  };
+
+  for (const [label, cut] of [['un 502 du proxy', () => proxyAnswer(502)], ['une connexion perdue', refuseNetwork]] as const) {
+    test(`${label} : l’envoi repart du dernier octet reçu, sans échouer`, async () => {
+      const server = cutServer({ cuts: 2, kept: 1, cut });
+
+      const result = await uploadPostMedia(paramsOf(fakeIndexedDb(), { fetchImpl: server.fetchImpl, chunkSize: 6 }));
+
+      expect(result.ok).toBe(true);
+      const parts = server.calls.filter((call) => call.method === 'PATCH');
+      expect(parts.map((call) => call.offsetHeader)).toEqual(['0', '1', '2']);
+      expect(parts.flatMap((call) => call.bytes)).toEqual(BYTES);
+    });
+  }
+
+  test('sans un seul octet reçu, l’échec se rend et le repère reste', async () => {
+    const idb = fakeIndexedDb();
+    const server = cutServer({ cuts: 9, kept: 0, cut: () => proxyAnswer(502) });
+
+    const result = await uploadPostMedia(paramsOf(idb, { fetchImpl: server.fetchImpl }));
+
+    expect(result).toMatchObject({ ok: false, status: 502 });
+    expect(server.methods()).toEqual(['POST', 'HEAD']);
+    expect(savedRow(idb)).toMatchObject({ offset: 0 });
+  });
+});
+
+describe('uploadPostMedia — la passerelle redémarre (#26629)', () => {
+  const absent = (async () => proxyAnswer(404)) as unknown as typeof fetch;
+
+  test('ouvrir un envoi pendant son absence n’est pas un refus', async () => {
+    const result = await uploadPostMedia(paramsOf(fakeIndexedDb(), { fetchImpl: absent }));
+
+    expect(result).toMatchObject({ ok: false, status: 503 });
+  });
+
+  test('un refus signé par la passerelle garde son statut', async () => {
+    const refused = (async () => new Response('{"message":"Not Found","statusCode":404}', { status: 404 })) as unknown as typeof fetch;
+
+    expect(await uploadPostMedia(paramsOf(fakeIndexedDb(), { fetchImpl: refused }))).toMatchObject({ ok: false, status: 404 });
+  });
+
+  test('un envoi entamé garde sa place, et reprend quand elle est revenue', async () => {
+    const idb = fakeIndexedDb();
+    const interrupted = tusServer({ dropAfterPatches: 2 });
+    await uploadPostMedia(paramsOf(idb, { fetchImpl: interrupted.fetchImpl }));
+
+    const during = await uploadPostMedia(paramsOf(idb, { fetchImpl: absent }));
+
+    expect(during).toMatchObject({ ok: false, status: 503 });
+    expect(savedRow(idb)).toMatchObject({ location: `${BASE}/api/v1/uploads/up-1`, offset: 4 });
+  });
+});
