@@ -86,7 +86,7 @@ export function chromeSuggestedReplyEngine(
   return {
     id: 'chrome-prompt-api',
     generate: (context, replyLanguage, signal) => {
-      const run = tail.then(() => infer(context, replyLanguage, signal));
+      const run = tail.then(() => infer(context, replyLanguage, signal)).catch((): readonly SuggestedReplyCandidate[] => []);
       tail = run;
       return run;
     },

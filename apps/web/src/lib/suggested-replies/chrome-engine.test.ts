@@ -119,6 +119,21 @@ describe('le moteur Chrome — un modèle déjà sur l’appareil, ou rien', () 
     expect(await engineWith(null).generate(context, 'fr', signal())).toEqual([]);
   });
 
+  test('une lecture du navigateur qui lève ne rejette pas, et ne bloque pas la file', async () => {
+    const { api } = fakeModel();
+    let throws = true;
+    const engine = chromeSuggestedReplyEngine({
+      api: () => api,
+      brands: () => {
+        if (throws) throw new Error('userAgentData illisible');
+        return ['Google Chrome'];
+      },
+    });
+    expect(await engine.generate(context, 'fr', signal())).toEqual([]);
+    throws = false;
+    expect((await engine.generate(context, 'fr', signal())).length).toBeGreaterThan(0);
+  });
+
   test('une génération annulée avant de partir ne crée aucune session', async () => {
     const { api, calls } = fakeModel();
     const controller = new AbortController();
