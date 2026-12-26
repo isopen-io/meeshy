@@ -143,7 +143,7 @@ const de = {
   'talkie.send.offline': 'Offline: Das Walkie-Talkie konnte nicht gesendet werden.',
   'talkie.send.failed': 'Das Walkie-Talkie konnte nicht gesendet werden.',
   'talkie.send.micDenied': 'Erlaube das Mikrofon, um das Walkie-Talkie zu nutzen.',
-  'talkie.send.limit': 'Höchstens dreißig Sekunden: Die Durchsage wurde beendet.',
+  'talkie.send.limit': 'Höchstens fünfzehn Sekunden: Deine Stimme ist rausgegangen.',
   'talkie.header.badge.live': 'Live',
   'talkie.header.badge.relayed': 'Offline',
   'talkie.header.badge.recorded': 'Aufnahme',
