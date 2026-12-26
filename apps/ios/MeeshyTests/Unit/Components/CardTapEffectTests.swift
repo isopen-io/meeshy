@@ -128,7 +128,7 @@ final class CardTapEffectTests: XCTestCase {
             try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
         let opensCard = try XCTUnwrap(effect.range(of: "struct OpensCard"))
         let card = String(effect[opensCard.upperBound...])
-        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled)"))
+        let tap = try XCTUnwrap(card.range(of: "CardFrankTap(onOpen: onOpen, isEnabled: isEnabled, onHold: onHold)"))
         let press = try XCTUnwrap(card.range(of: "ElasticPress(isEnabled: isEnabled)"))
         XCTAssertLessThan(tap.lowerBound, press.lowerBound, "le toucher est posé avant la pression qui l'enveloppe")
 
@@ -137,6 +137,23 @@ final class CardTapEffectTests: XCTestCase {
         let face = try XCTUnwrap(location.range(of: "LocationCardFaceTarget(onOpen: onOpen)"))
         let locationPress = try XCTUnwrap(location.range(of: "ElasticPress()"))
         XCTAssertLessThan(face.lowerBound, locationPress.lowerBound, "la face de la carte de lieu vit dans sa pression")
+    }
+
+    /// La porte du toucher franc prend l'appui tenu : un `onLongPressGesture` posé derrière elle n'arrive jamais. Le
+    /// Kernel y a perdu sa sélection multiple (#23821) ; une carte qui fait quelque chose de l'appui passe par `onHold`.
+    func test_noLongPressIsLaidBehindACard() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 500)
+        let behind = try NSRegularExpression(pattern: #"\.modifier\((OpensCard|CardFrankTap)\b[^\n]*\n\s*\.onLongPressGesture"#)
+        let lost = try files.filter { file in
+            let code = AppSourceGuard.stripComments(try String(contentsOf: file, encoding: .utf8))
+            return behind.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil
+        }
+        XCTAssertEqual(lost.map(\.lastPathComponent), [])
     }
 
     /// Le toucher franc confie son ouverture au rebond de la carte qui l'enveloppe.

@@ -36,7 +36,7 @@ export type NoticeKey = Extract<
 type Fetched = { readonly status: 'ready'; readonly blob: Blob; readonly fileName: string } | { readonly status: 'failed'; readonly notice: NoticeKey };
 
 /** Ce qu'il faut d'un média pour l'enregistrer : une pièce de message, ou le média d'une publication ou d'une story (#21307). */
-export type SavableMedia = Pick<Attachment, 'id' | 'fileUrl' | 'mimeType' | 'originalName'> & { readonly fileSize?: number };
+export type SavableMedia = Pick<Attachment, 'id' | 'fileUrl' | 'mimeType' | 'originalName'> & { readonly fileSize?: number; readonly thumbnailUrl?: string | null };
 
 export type FetchPieceOptions = {
   /** La progression que la tuile lit (#25141) — le store de l'application par défaut. */

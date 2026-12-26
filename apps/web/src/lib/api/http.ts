@@ -234,6 +234,8 @@ export type HttpRequest = {
    * doit pas disputer le réseau aux requêtes que l'utilisateur attend
    * (#21151). Un navigateur qui ne la connaît pas l'ignore. */
   readonly priority?: RequestPriority;
+  /** Transmis à `fetch` : `'no-store'` pour une lecture qui ne laisse aucune copie, ni au navigateur ni au service worker (#26059). */
+  readonly cache?: RequestCache;
   /**
    * LES OCTETS PARTIS d'un corps `FormData` (#25141) — `fetch` ne rend aucune
    * progression d'envoi : un appel qui la demande part par `XMLHttpRequest`
@@ -517,6 +519,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
               ...(signal !== undefined ? { signal } : {}),
               ...(req.keepalive === true ? { keepalive: true } : {}),
               ...(req.priority !== undefined ? { priority: req.priority } : {}),
+              ...(req.cache !== undefined ? { cache: req.cache } : {}),
               ...(req.body !== undefined ? { body: formBody ?? JSON.stringify(req.body) } : {}),
             });
     } catch (error) {

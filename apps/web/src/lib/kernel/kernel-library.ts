@@ -1,39 +1,44 @@
+import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, readKernelKept, type KernelKeptReading } from '@meeshy/shared/types/kernel-kept';
+
 import { withKey } from './kernel-code-door';
 import type { KernelDepositRing } from './kernel-deposit-ring';
-import { cipherSize, MAX_PLAIN_SIZE, openManifest, openPart, partCount, sealManifest, sealPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
+import { cipherSize, MAX_PLAIN_SIZE, openManifest, openManifestText, openPart, partCount, sealManifest, sealPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
 import { manifestOf, type KernelIncoming } from './kernel-incoming';
+import { isSameLink, linkOf, type KernelLinkTarget } from './kernel-kept';
 import { KernelLeftDuringOperation, KernelTooLarge, type KernelProblem } from './kernel-laws';
-import type { KernelManifest } from './kernel-manifest';
+import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
-import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelItemRow } from './kernel-wire';
+import type { KernelFolder, KernelItemRow } from './kernel-wire';
 
 /** Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu. */
-export type KernelEntry = { readonly id: string; readonly category: KernelCategory; readonly createdAt: number; readonly row: KernelItemRow; readonly manifest: KernelManifest };
+export type KernelEntry = { readonly id: string; readonly category: KernelFolder; readonly createdAt: number; readonly row: KernelItemRow; readonly manifest: KernelManifest; /** Un élément gardé (#26055), lu par le contrat commun. */ readonly kept?: KernelKeptReading };
 
-export type KernelEntries = Readonly<Partial<Record<KernelCategory, readonly KernelEntry[]>>>;
+export type KernelEntries = Readonly<Partial<Record<KernelFolder, readonly KernelEntry[]>>>;
 export type KernelLibraryState = {
   readonly entries: KernelEntries;
-  readonly listing: readonly KernelCategory[];
+  readonly listing: readonly KernelFolder[];
   /** Les ajouts sans code qui ne s'ouvrent pas : dits, jamais jetés en silence (#25160). */
-  readonly unreadable: Readonly<Partial<Record<KernelCategory, readonly KernelItemRow[]>>>;
+  readonly unreadable: Readonly<Partial<Record<KernelFolder, readonly KernelItemRow[]>>>;
   /** Les dossiers dont la dernière lecture a échoué : ni vides, ni en route. */
-  readonly failed: Readonly<Partial<Record<KernelCategory, KernelProblem>>>;
+  readonly failed: Readonly<Partial<Record<KernelFolder, KernelProblem>>>;
 };
 
 export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], failed: {}, unreadable: {} };
 
 export type KernelContent = { readonly blob: Blob } | { readonly problem: KernelProblem };
-export type KernelAddOutcome = { readonly kept: true } | { readonly kept: false; readonly problem: KernelProblem };
+export type KernelAddOutcome = { readonly kept: true; /** Ce lien y était déjà : rien n'a été envoyé. */ readonly already?: true } | { readonly kept: false; readonly problem: KernelProblem };
 
 /** Ce que la bibliothèque demande au coffre : ses clés, sa session, et la loi de l'époque. */
 export type KernelLibraryHost = {
   epoch(): number;
   now(): number;
   session(): string;
-  categoryKey(category: KernelCategory): Bytes;
-  isReadable(category: KernelCategory): boolean;
-  servedCount(category: KernelCategory): number | null;
+  categoryKey(category: KernelFolder): Bytes;
+  isReadable(category: KernelFolder): boolean;
+  /** Le dossier des éléments gardés naît au premier qu'on garde. */
+  ensureKept(): Promise<void>;
+  servedCount(category: KernelFolder): number | null;
   state(): KernelLibraryState;
   publish(change: (state: KernelLibraryState) => KernelLibraryState): void;
   refresh(): Promise<void>;
@@ -71,14 +76,14 @@ async function pooled(count: number, width: number, task: (index: number) => Pro
 }
 
 /** Les photos et vidéos des dossiers lisibles qui héritent du code du Kernel, du plus récent au plus ancien. */
-export const recentsOf = (entries: KernelEntries, inherits: (category: KernelCategory) => boolean): readonly KernelEntry[] =>
+export const recentsOf = (entries: KernelEntries, inherits: (category: KernelFolder) => boolean): readonly KernelEntry[] =>
   (['IMAGE', 'VIDEO'] as const)
     .filter(inherits)
     .flatMap((category) => entries[category] ?? [])
     .toSorted((a, b) => b.createdAt - a.createdAt);
 
 /** Ce qui empêche de tout montrer dans ce qu'on regarde : Récents réunit deux dossiers, l'un peut manquer sans l'autre. */
-export const listingProblem = ({ failed }: KernelLibraryState, shown: readonly KernelCategory[]): KernelProblem | null =>
+export const listingProblem = ({ failed }: KernelLibraryState, shown: readonly KernelFolder[]): KernelProblem | null =>
   shown.map((category) => failed[category]).find((problem) => problem !== undefined) ?? null;
 
 /**
@@ -91,31 +96,35 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const stillInside = (startedAt: number): void => {
     if (host.epoch() !== startedAt) throw new KernelLeftDuringOperation();
   };
-  const inside = (startedAt: number, category: KernelCategory): boolean => host.epoch() === startedAt && host.isReadable(category);
+  const inside = (startedAt: number, category: KernelFolder): boolean => host.epoch() === startedAt && host.isReadable(category);
 
-  const setListing = (category: KernelCategory, on: boolean): void =>
+  const setListing = (category: KernelFolder, on: boolean): void =>
     host.publish((state) => ({ ...state, listing: [...state.listing.filter((listed) => listed !== category), ...(on ? [category] : [])] }));
-  const setEntries = (category: KernelCategory, list: readonly KernelEntry[], gone: readonly string[]): void =>
+  const setEntries = (category: KernelFolder, list: readonly KernelEntry[], gone: readonly string[]): void =>
     host.publish((state) => ({ ...state, entries: { ...state.entries, [category]: list.filter(({ id }) => !gone.includes(id)) } }));
 
-  const setUnreadable = (category: KernelCategory, rows: readonly KernelItemRow[], gone: readonly string[]): void =>
+  const setUnreadable = (category: KernelFolder, rows: readonly KernelItemRow[], gone: readonly string[]): void =>
     host.publish((state) => ({ ...state, unreadable: { ...state.unreadable, [category]: rows.filter(({ id }) => !gone.includes(id)) } }));
 
   const itemKeyOf = (row: KernelItemRow, categoryKey: Bytes): Promise<Bytes> => (host.deposits === null ? unwrapItemKey(row.wrappedDek, categoryKey, row.clientItemId) : host.deposits.itemKey(row, categoryKey));
 
-  const setFailed = (category: KernelCategory, problem: KernelProblem | null): void =>
+  const setFailed = (category: KernelFolder, problem: KernelProblem | null): void =>
     host.publish(({ failed: { [category]: _before, ...failed }, ...state }) => ({ ...state, failed: problem === null ? failed : { ...failed, [category]: problem } }));
 
   const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<KernelEntry | null> => {
     try {
-      const manifest = await withKey(await itemKeyOf(row, categoryKey), (dek) => openManifest(row.encryptedManifest, dek));
-      return { id: row.id, category: row.category, createdAt: row.createdAt, row, manifest };
+      const entry = { id: row.id, category: row.category, createdAt: row.createdAt, row };
+      const dek = await itemKeyOf(row, categoryKey);
+      if (row.category !== KERNEL_KEPT_FOLDER) return { ...entry, manifest: await withKey(dek, (key) => openManifest(row.encryptedManifest, key)) };
+      const json = await withKey(dek, (key) => openManifestText(row.encryptedManifest, key));
+      // Déchiffré mais mal formé, il se montre quand même : on doit pouvoir le retirer.
+      return { ...entry, manifest: decodeManifest(json) ?? { name: '', mimeType: KERNEL_KEPT_MIME_TYPE, plainSize: 0, addedAtMs: row.createdAt }, kept: readKernelKept(json, row.partCount) };
     } catch {
       return null;
     }
   };
 
-  const readPages = async (category: KernelCategory, startedAt: number): Promise<void> => {
+  const readPages = async (category: KernelFolder, startedAt: number): Promise<void> => {
     const session = host.session();
     const removedBefore = removed.length;
     const gone = (): readonly string[] => removed.slice(removedBefore);
@@ -138,7 +147,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     if (unreadable.length > 0 || host.state().unreadable[category] !== undefined) setUnreadable(category, unreadable, gone());
   };
 
-  const loadEntries = async (category: KernelCategory): Promise<void> => {
+  const loadEntries = async (category: KernelFolder): Promise<void> => {
     const startedAt = host.epoch();
     setListing(category, true);
     setFailed(category, null);
@@ -166,9 +175,21 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     await service.commitItem(itemId, session);
   };
 
-  const store = async (incoming: KernelIncoming, dek: Bytes, check: () => void, progress: KernelProgress): Promise<void> => {
-    const { source, category, clientItemId, provenance } = incoming;
+  /** Une liste qui ne se lit pas n'empêche jamais de garder. */
+  const holds = async (link: KernelLinkTarget): Promise<boolean> => {
+    await loadEntries(KERNEL_KEPT_FOLDER);
+    return (host.state().entries[KERNEL_KEPT_FOLDER] ?? []).some(({ kept }) => kept !== undefined && isSameLink(link, linkOf(kept)));
+  };
+
+  const store = async (incoming: KernelIncoming, dek: Bytes, check: () => void, progress: KernelProgress): Promise<KernelAddOutcome> => {
+    const { source, category, clientItemId, provenance, link } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
+    if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
+    check();
+    // Commencé, il est peut-être déjà là : la passerelle le reconnaît à son identifiant, le chercher le trouverait lui-même.
+    const isHere = link !== undefined && provenance.current().kind === 'none' && (await holds(link));
+    check();
+    if (isHere) return { kept: true, already: true };
     const session = host.session();
     const encryptedManifest = await sealManifest(manifestOf(incoming, host.now()), dek);
     check();
@@ -178,6 +199,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     provenance.startsWithCode();
     const created = await service.createItem({ clientItemId, category, encryptedManifest, wrappedDek, cipherSize: cipherSize(source.size), partCount: partCount(source.size) }, session);
     if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
+    return { kept: true };
   };
 
   const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal): Promise<Blob> => {
@@ -203,7 +225,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
-  const removableDeposits = (category: KernelCategory): readonly KernelItemRow[] =>
+  const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
     (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
 
   return {
@@ -212,7 +234,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
       const { entries, listing, failed, unreadable } = host.state();
-      const stale = KERNEL_FOLDER_ORDER.filter((category) => {
+      const stale = KERNEL_FOLDERS.filter((category) => {
         if (!host.isReadable(category) || listing.includes(category)) return false;
         const read = entries[category]?.length;
         const listed = read === undefined ? undefined : read + (unreadable[category]?.length ?? 0);
@@ -235,14 +257,13 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         };
         const dek = incoming.itemKey();
         if (dek === null) return { kept: false, problem: 'generic' };
-        try {
-          await withKey(dek, (key) => store(incoming, key, check, progress));
-        } catch (error) {
-          return { kept: false, problem: host.epoch() === startedAt ? host.handle(error) : 'locked' };
-        }
+        const outcome = await withKey(dek, (key) => store(incoming, key, check, progress)).catch(
+          (error: unknown): KernelAddOutcome => ({ kept: false, problem: host.epoch() === startedAt ? host.handle(error) : 'locked' }),
+        );
+        if (!outcome.kept) return outcome;
         incoming.release();
-        if (host.epoch() === startedAt) await Promise.all([loadEntries(incoming.category), host.refresh()]);
-        return { kept: true };
+        if (host.epoch() === startedAt && outcome.already !== true) await Promise.all([loadEntries(incoming.category), host.refresh()]);
+        return outcome;
       }),
 
     /** Le contenu en clair, EN MÉMOIRE. Quitter le Kernel pendant la lecture la rend vaine et l'efface. */
@@ -276,7 +297,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     removableDeposits,
 
     /** Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme. */
-    removeUnreadable: (category: KernelCategory): Promise<KernelProblem | null> =>
+    removeUnreadable: (category: KernelFolder): Promise<KernelProblem | null> =>
       host.working(async () => {
         const startedAt = host.epoch();
         const { deposits } = host;

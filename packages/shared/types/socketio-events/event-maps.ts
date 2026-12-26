@@ -805,7 +805,8 @@ export interface ClientToServerEvents {
   // promettaient une chose qu'aucune des deux moitiés du fil ne tient :
   //
   //   - la passerelle déclare les QUATRE `ack?` et les appelle toutes en
-  //     `ack?.(…)` (`CallEventsHandler.ts` 2453 / 2776 / 3487 / 3851) : elle est
+  //     `ack?.(…)` (`call-initiate-event.ts`, `call-join-event.ts`, `call-signal-event.ts`,
+  //     `call-end-event.ts`) : elle est
   //     écrite pour fonctionner quand il n'y en a pas ;
   //   - et des émetteurs réels n'en envoient pas — les trois `call:end` du web,
   //     `call:join` et `call:signal` d'iOS (`MessageSocketManager.swift` 2898 /

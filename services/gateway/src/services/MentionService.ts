@@ -18,7 +18,7 @@ import { conversationMentionScope, SALON_COMMUNITY_SELECT } from './mentions/men
 // qui casse au CHARGEMENT toute suite dont le double de `@meeshy/shared/prisma/client`
 // est partiel. Le site unique de la règle est ici ; le barrel n'en est qu'un relais.
 import { MESSAGE_PROTECTION_SELECT } from '../routes/conversations/messageProtectionProjection';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { USABLE_ACCOUNT_WHERE } from './relations/usableAccount';
 import { getBlockedUserIdsAmong } from '../utils/blocking';
 import { readByIds } from '../utils/read-by-ids';

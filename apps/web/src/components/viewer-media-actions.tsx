@@ -7,7 +7,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { fetchPiece, savePiece, type NoticeKey } from '@/lib/media/save-piece';
 import { servedMediaFile } from '@/lib/media/served-media';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
-import { kernelOffer, keepMediaInKernel } from '@/lib/kernel/kernel-offer';
+import { keepInKernel, kernelOffer } from '@/lib/kernel/kernel-offer';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
@@ -92,12 +92,12 @@ function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void)
   };
 }
 
-/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi — absent devant une passerelle qui ne le sert pas. */
+/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi — absent devant une passerelle qui ne le sert pas, et hors d'un message : une publication se garde par son lien (#26059). */
 function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announce: (key: NoticeKey) => void): { readonly label: string; readonly run: (() => void) | undefined } {
   const isReady = (): boolean => kernelOffer.isOffered() && isMessagePiecesCatalogLoaded(language);
   const [offered, setOffered] = useState(isReady);
   const mounted = useMounted();
-  const saves = page.offers.save;
+  const saves = page.offers.save && page.messageId !== '';
   useEffect(() => {
     if (!saves) return;
     void Promise.all([kernelOffer.prepare(), loadMessagePiecesCatalog(language)]).then(
@@ -108,7 +108,7 @@ function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announ
   if (!offered || !saves) return { label: '', run: undefined };
   return {
     label: translateMessagePieces(language, 'message.menu.keep'),
-    run: () => void keepMediaInKernel({ medias: [page.attachment] }, page.messageId === '' ? 'publication' : 'conversation').catch(() => announce('media.viewer.offline')),
+    run: () => void keepInKernel({ media: page.attachment }).catch(() => announce('media.viewer.offline')),
   };
 }
 

@@ -570,8 +570,6 @@ const PENDING_CLIENT_ENTRIES = {
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
   // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
   'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
-  // My Kernel (#21482) : la position d'une alerte se règle sur iOS et Android ; le web ne la propose pas encore (#21489).
-  'me.kernelAlertPosition': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS et Android' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
@@ -681,8 +679,6 @@ const PENDING_CLIENT_ENTRIES = {
   'auth.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client web/iOS/Android' },
   // Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe (preuve de détention du numéro).
   'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
-  // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, aucun client ne l'appelle encore.
-  'me.kernelFolders': { issue: 26055, reason: 'POST /me/kernel/folders — ouvrir le dossier des messages gardés, lot client' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
@@ -700,7 +696,8 @@ const PENDING_CLIENT_ENTRIES = {
 // (run 51088554298, job « Gardes du dépôt », « AMÉLIORATION NON ENREGISTRÉE »), confirmé en local sur l'arbre fusionné.
 // 264 -> 265 (#26318) : `attachments.byAttachmentIdTranslate` perd son appelant web : la voix se demande par
 // `/translation-requests`. La route reste servie aux versions déjà ouvertes et aux applications installées.
-const BASELINE_DEAD_ENTRIES = 265;
+// 265 -> 264 (#23089) : `attachments.search` a son appelant web, l'onglet « Meeshy » du (+) d'une conversation.
+const BASELINE_DEAD_ENTRIES = 264;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

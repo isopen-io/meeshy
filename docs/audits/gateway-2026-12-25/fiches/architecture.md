@@ -68,13 +68,13 @@ Faible. Une erreur dans initializeOnce est déjà attrapée fournisseur par four
 
 ## architecture-3 · Ajouter un état de téléphone (batterie, sommeil, malaise...) oblige à modifier à la main quatre listes de douze relais ; un oubli compile, et chaque geste sur un lien rejoue 52 requêtes MongoDB même quand personne ne partage rien.
 
-**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (c0dc8c46aea) · **Issue** : #26482
+**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (7b29c6886d7) · **Issue** : #26482
 
 **Où** : `src/services/battery/batteryDeps.ts:214`, `src/services/battery/batteryDeps.ts:244`, `src/services/relations/teamShareGrant.ts:99`, `src/services/relations/teamShareGrant.ts:107`, `src/services/relations/accountExitLive.ts:42`, `src/services/relations/accountExitLive.ts:98`, `src/services/relations/accountExitLive.ts:146`, `src/routes/directory/friend-request-answer.ts:287`, `src/services/phoneReachability/phoneReachabilityRelay.ts:358`, `src/services/inactivityCheck/inactivityRelay.ts:373`, `src/services/localTime/localTimeRelay.ts:182`
 
-**Vérifié dans le code** : Les douze blocs try/catch sont devenus une liste et une seule boucle (src/services/deviceState/deviceStateRelays.ts:66 et 98), et la boucle d'imports de batteryDeps est défaite ; mais les listes écrites à la main restent dans src/services/relations/teamShareGrant.ts:106-119 et accountExitLive.ts:98-117.
+**Vérifié dans le code** : Une table unique (src/services/deviceState/deviceStates.ts) dit, pour chacun des douze états, comment composer son relais, le rejouer entre deux personnes et le solder quand un compte perd ses accès. Les trois lieux qui énuméraient ces états à la main la lisent. Un état oublié ne compile plus.
 
-**Ce qui reste** : Un état oublié compile toujours (REFRESHES est un simple tableau, les champs restent optionnels), et l'acceptation d'une demande d'ami attend encore les douze relais sans lecture partagée (src/routes/directory/friend-request-answer.ts:287).
+**Ce qui reste** : L'acceptation d'une demande d'ami relit encore les faits de la paire pour chaque relais : les lire une seule fois change les requêtes, donc demande un lot à part, mesuré.
 
 ### Preuve
 
@@ -138,13 +138,13 @@ src/services/device-state/__tests__/registry.test.ts : (1) les clés de `deviceS
 
 ## architecture-4 · La loi d'accès à une conversation vit dans routes/ alors que services/ et socketio/ en dépendent : un seul fichier porte la moitié des imports à l'envers, et cinq cycles s'exécutent réellement.
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (c0dc8c46aea) · **Issue** : #26482
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (f09f8db90b3) · **Issue** : #26482
 
 **Où** : `src/routes/conversations/utils/access-control.ts:63`, `src/routes/conversations/utils/access-control.ts:177`, `src/routes/conversations/utils/access-control.ts:279`, `src/routes/conversations/utils/access-control.ts:323`, `src/services/battery/batteryDeps.ts:214`
 
-**Vérifié dans le code** : Trois boucles d'imports sur cinq sont défaites et un cliquet refuse les nouvelles (src/__tests__/import-cycles-ratchet.test.ts:16) ; mais src/routes/conversations/utils/access-control.ts (343 lignes) est toujours dans routes/, importé par 18 fichiers de services/ et 18 de socketio/.
+**Vérifié dans le code** : La règle d'accès à une conversation vit dans src/services/access/conversationAccess.ts ; routes/ ne garde que la traduction HTTP. Imports à l'envers : services vers routes 46 puis 27, socketio vers routes 27 puis 9. Un cliquet tient ces comptes exacts (src/__tests__/layer-direction-ratchet.test.ts).
 
-**Ce qui reste** : Déplacer la règle d'accès hors de routes/, poser le cliquet de direction des imports, et défaire les deux boucles restantes (ConversationMessageStatsService et profile-bio).
+**Ce qui reste** : Les 27 et 9 imports à l'envers restants, et deux boucles d'imports (ConversationMessageStatsService et profile-bio).
 
 ### Preuve
 
@@ -232,11 +232,13 @@ Lot 2 : les tests qui espionnent `console.error` à travers utils/logger devront
 
 ## architecture-7 · 88,7 % des fichiers passent déjà les options strictes de TypeScript, mais rien ne les empêche de reculer, et une seule ligne produit 118 des 951 erreurs restantes.
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26482
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : corrigé (e139bdcc5c2) · **Issue** : #26482
 
 **Où** : `src/routes/index.ts:216`, `tsconfig.json`
 
-**Vérifié dans le code** : src/routes/index.ts:217 garde RoutePlugin = Parameters<FastifyInstance['register']>[0], tsconfig.json laisse strictBindCallApply à false, et aucun cliquet strict n'existe dans scripts/ci.
+**Vérifié dans le code** : RoutePlugin dit le vrai type d'un greffon, strictBindCallApply est activé, et un cliquet par fichier (services/gateway/scripts/strict-types-ratchet.mjs) refuse toute erreur stricte neuve ; type-check le joue, donc la CI aussi. 949 erreurs strictes avant, 815 après ; src/routes/index.ts passe de 118 à 0.
+
+**Ce qui reste** : Les 815 erreurs restantes, fichier par fichier : la référence ne peut que baisser.
 
 ### Preuve
 
@@ -388,13 +390,13 @@ Des tests doublent le module avec `EngagementService: jest.fn()` : leur ajouter 
 
 ## architecture-10 · Du code sans aucun appelant reste compilé et testé : environ 570 lignes que rien n'importe, 4 fabriques de limiteurs, et un protocole de chiffrement maison de 3 230 lignes que seuls ses tests font vivre.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (0f3b286a3d7) · **Issue** : #26462
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (cb8e233ff80) · **Issue** : #26462
 
 **Où** : `src/adapters/node-signal-stores.ts:1`, `src/adapters/node-crypto-adapter.ts:1`, `src/dma-interoperability/signal-protocol/SignalProtocolEngine.ts:1`, `src/utils/rate-limiter.ts:514`, `src/utils/rate-limiter.ts:534`, `src/utils/rate-limiter.ts:553`, `src/utils/rate-limiter.ts:573`, `src/services/preferences/index.ts:1`, `src/services/message-translation/index.ts:1`, `src/services/messaging/index.ts:1`, `src/socketio/handlers/index.ts:1`, `src/validation/notification-schemas.ts:1`
 
-**Vérifié dans le code** : socketio/handlers/index.ts (0f3b286a3d7), services/posts/postReplySnapshot.ts (373bc13bc55) et les scripts de la racine (46530f483a0) sont partis ; mais src/adapters/node-signal-stores.ts et les quatre fabriques de src/utils/rate-limiter.ts:514, 534, 553 et 573 sont toujours là, sans appelant en production.
+**Vérifié dans le code** : Sont partis : node-signal-stores, node-crypto-adapter, notification-schemas, trois barils index.ts sans appelant et quatre fabriques de limiteurs (e765d956662).
 
-**Ce qui reste** : Supprimer node-signal-stores, node-crypto-adapter, notification-schemas, les barils preferences, message-translation et messaging, les quatre fabriques, et décider du sort de dma-interoperability/signal-protocol avec #17007.
+**Ce qui reste** : Le protocole Signal maison (src/dma-interoperability/signal-protocol, 3 226 lignes) attend la décision du chantier #17007.
 
 ### Preuve
 
@@ -437,11 +439,11 @@ Nul pour les PR 1 et 2. La PR 3 touche de la cryptographie : `auditeur-adversari
 
 ## architecture-11 · Douze dépendances déclarées ne sont importées nulle part, dont grpc-tools qui casse `bun install` derrière un proxy.
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26462
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (0c775bb23a1) · **Issue** : #26462
 
 **Où** : `package.json:38`, `package.json:41`, `package.json:42`, `package.json:43`, `package.json:56`, `package.json:68`, `package.json:71`, `package.json:73`, `package.json:104`, `package.json:107`, `package.json:110`, `package.json:111`, `tsconfig.json`
 
-**Vérifié dans le code** : Les douze dépendances sont toujours déclarées (services/gateway/package.json:38, 41, 42, 43, 56, 68, 71, 73, 104, 107, 110 et 111) sans aucun import dans src, et tsconfig.json:42-43 garde les options de décorateurs.
+**Vérifié dans le code** : Treize paquets que rien n'importe ont quitté services/gateway/package.json et les deux fichiers de verrouillage, sans aucune version neuve : 30 paquets installés en moins avec bun, 31 avec pnpm. Un témoin refuse toute dépendance de production que ni src ni scripts n'importe. Les deux options de décorateurs ont quitté tsconfig.json.
 
 ### Preuve
 

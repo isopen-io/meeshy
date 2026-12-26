@@ -6,29 +6,12 @@
  * ne peut que rétrécir : un groupe défait s'en retire, un nouveau groupe rougit.
  */
 import { describe, it, expect } from '@jest/globals';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import path from 'node:path';
-
-const SRC = path.resolve(__dirname, '..');
+import { runtimeImportGraph } from './helpers/runtime-imports';
 
 /** Un représentant par boucle encore ouverte, et ce qui la ferme. */
 const OPEN_LOOPS: Readonly<Record<string, string>> = {
   'services/ConversationMessageStatsService.ts': 'relire les compteurs répare un expéditeur disparu, et la réparation relit les compteurs',
   'routes/users/profile-bio.ts': 'servir une bio demande sa traduction, dont l’arrivée sert de nouveau la bio',
-};
-
-const productionFiles = (directory: string): readonly string[] =>
-  readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const file = path.join(directory, entry.name);
-    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : productionFiles(file);
-    return /\.ts$/.test(entry.name) && !/\.(test|d)\.ts$/.test(entry.name) ? [file] : [];
-  });
-
-const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+)'/gm;
-
-const resolved = (from: string, specifier: string): string | undefined => {
-  const bare = path.resolve(path.dirname(from), specifier.replace(/\.js$/, ''));
-  return [`${bare}.ts`, path.join(bare, 'index.ts')].find(existsSync);
 };
 
 export const loopsOf = (graph: ReadonlyMap<string, readonly string[]>): readonly (readonly string[])[] => {
@@ -53,19 +36,10 @@ export const loopsOf = (graph: ReadonlyMap<string, readonly string[]>): readonly
 };
 
 describe('les imports de la passerelle ne forment pas de boucle', () => {
-  const files = productionFiles(SRC);
-  const graph = new Map(
-    files.map((file) => [
-      path.relative(SRC, file),
-      [...readFileSync(file, 'utf8').matchAll(RUNTIME_IMPORT)].flatMap(([, specifier]) => {
-        const target = resolved(file, specifier!);
-        return target === undefined ? [] : [path.relative(SRC, target)];
-      }),
-    ]),
-  );
+  const graph = runtimeImportGraph();
 
   it('le relevé voit la passerelle entière, et une boucle posée à la main', () => {
-    expect(files.length).toBeGreaterThan(2_000);
+    expect(graph.size).toBeGreaterThan(2_000);
     expect([...graph.values()].flat().length).toBeGreaterThan(8_000);
     expect(loopsOf(new Map([['a', ['b']], ['b', ['c']], ['c', ['a']], ['d', ['a']]]))).toEqual([['a', 'b', 'c']]);
   });

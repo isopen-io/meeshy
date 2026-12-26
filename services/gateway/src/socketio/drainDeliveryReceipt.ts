@@ -1,4 +1,4 @@
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 
 import { announcesMessageArrival } from './queuedMessageArrival.js';

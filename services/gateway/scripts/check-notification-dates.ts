@@ -3,7 +3,7 @@
  *
  * Usage:
  *   cd services/gateway
- *   npx ts-node scripts/check-notification-dates.ts
+ *   npx tsx scripts/check-notification-dates.ts
  */
 
 import { config } from 'dotenv';

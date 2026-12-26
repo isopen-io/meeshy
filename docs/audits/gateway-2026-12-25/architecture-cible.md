@@ -66,7 +66,9 @@ Les deux grands gestionnaires (874 lignes pour la liste, 798 pour les messages) 
 
 ### 3.3 Les appels : un seul écrivain de fin, un seul diffuseur
 
-`setupCallEvents` fait 2 261 lignes et dix endroits savent terminer un appel. C'est cette dispersion, plus que la complexité du sujet, qui a produit les défauts de fin d'appel.
+> **Mis à jour le 26 décembre** : le découpage est fait, avec un module par événement (`call-*-event(s).ts`) ; `setupCallEvents` passe de 2 261 à 93 lignes, à comportement constant. Restent les changements de comportement : armer le minuteur de sonnerie avant l'éventail (étape 2), extraire le tampon des offres (étape 3), un seul écrivain de fin (étapes 4 et 5).
+
+`setupCallEvents` faisait 2 261 lignes et dix endroits savent terminer un appel. C'est cette dispersion, plus que la complexité du sujet, qui a produit les défauts de fin d'appel.
 
 | Étape | Contenu | Taille |
 |---|---|---|

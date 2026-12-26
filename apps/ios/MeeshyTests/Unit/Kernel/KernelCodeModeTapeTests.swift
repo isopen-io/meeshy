@@ -42,7 +42,7 @@ final class KernelCodeModeTapeTests: XCTestCase {
             await stage.keep([photo])
 
             let item = Self.newItem(in: "IMAGE")
-            let expected = [Self.vaultOpening, Array(item.prefix(2)), Self.end, Self.vaultOpening, item, Self.end].flatMap { $0 }
+            let expected = [Self.vaultOpening, Array(item.prefix(2)), Self.end, Self.vaultReopening, item, Self.end].flatMap { $0 }
             XCTAssertEqual(gateway.tape, expected, server)
         }
     }
@@ -61,10 +61,13 @@ final class KernelCodeModeTapeTests: XCTestCase {
 
     // MARK: - Ce qui part
 
-    /// La feuille lit l'état en paraissant ; chaque code le relit avant de partir, et plus après (#26547).
+    /// La feuille lit l'état en paraissant ; chaque code le relit avant de partir, et plus après (#26547). La première ouverture
+    /// depuis le lancement le dit (#22782) ; les suivantes, et celle d'un dossier, se taisent.
     private static let vaultOpening = ["GET /me/kernel", "GET /me/kernel", "POST /me/kernel/unlock/start {startLoginRequest,target}",
-                                       "POST /me/kernel/unlock/finish {finishLoginRequest,loginId}"]
-    private static let folderOpening = Array(vaultOpening.dropFirst())
+                                       "POST /me/kernel/unlock/finish {finishLoginRequest,firstSinceLaunch,loginId}"]
+    private static let folderOpening = ["GET /me/kernel", "POST /me/kernel/unlock/start {startLoginRequest,target}",
+                                        "POST /me/kernel/unlock/finish {finishLoginRequest,loginId}"]
+    private static let vaultReopening = ["GET /me/kernel"] + folderOpening
     private static let end = ["POST /me/kernel/lock {}"]
 
     private static func newItem(in folder: String) -> [String] {

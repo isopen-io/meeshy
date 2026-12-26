@@ -1,4 +1,4 @@
-import { PARTICIPATION_VIVANTE } from "../routes/conversations/utils/access-control";
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { RECEIPTS_MAX_WRITE_MESSAGE_IDS } from "../routes/conversations/receipts-contracts";
 import {
   READ_FLOOR_SELECT,

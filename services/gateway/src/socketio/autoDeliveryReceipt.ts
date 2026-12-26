@@ -31,7 +31,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import { settleWithConcurrency } from '@meeshy/shared/utils/concurrency';
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { SocketUser } from './utils/socket-helpers';
 import type { MeeshyIOServer } from './typed-socket';
 import type { MessageReadStatusService } from '../services/MessageReadStatusService';

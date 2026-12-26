@@ -22,9 +22,10 @@ import { canonicalTimeZone } from '@meeshy/shared/utils/local-time';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import type { BatteryCache } from '../battery/batteryStore';
-import { ReachabilityBusyError, withCacheLock } from '../phoneReachability/phoneReachabilityStore';
+import { withCacheLock } from '../phoneReachability/phoneReachabilityStore';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 import { sharedReads } from '../relations/sharedReads';
+import { safely, servedUnlessBusy } from '../deviceState/relayKit';
 import { localTimeAllowedAmong, localTimeCandidatesOf, localTimeFormerPeersOf, type LocalTimeDb } from './localTimeAccess';
 
 export type LocalTimeCache = Pick<BatteryCache, 'addMember' | 'removeMember' | 'members' | 'get' | 'del' | 'setnx'>;
@@ -48,14 +49,6 @@ const ANNOUNCE_WINDOW_SECONDS = 3600;
  * retrait de la même paire ne s'entrelacent jamais (audit #18739 : l'effacement partait avant l'état).
  */
 const underLock = <T>(deps: LocalTimeRelayDeps, emitterId: string, run: () => Promise<T>): Promise<T> => withCacheLock(deps.cache, lockKey(emitterId), run);
-
-const safely = (send: () => void): void => {
-  try {
-    send();
-  } catch {
-    /* rien : l'état est déjà rangé */
-  }
-};
 
 const emitUpdated = (deps: LocalTimeRelayDeps, readerId: string, state: LocalTimeState, announcement?: LocalTimeAnnouncement): void =>
   safely(() => deps.io?.to(ROOMS.user(readerId)).emit(SERVER_EVENTS.LOCAL_TIME_UPDATED, { userId: state.userId, state, ...(announcement ? { announcement } : {}) }));
@@ -160,24 +153,17 @@ export async function localTimeSnapshotFor(deps: LocalTimeRelayDeps, readerId: s
     select: { id: true, deviceTimeZone: true, localTimeSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT },
   })) as unknown as ReadonlyArray<EmitterRow & { readonly id: string }>;
   const withZone = rows.filter((row) => servedZone(row) !== null).map((row) => row.id);
-  const items = await Promise.all(withZone.map(async (emitterId): Promise<LocalTimeState | null> => {
-    try {
-      return await underLock(deps, emitterId, async () => {
-        const [row, still] = await Promise.all([
-          emitterRow(deps, emitterId),
-          localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: [readerId], subjectIs: 'target', now: nowDate(deps) }),
-        ]);
-        const zone = servedZone(row);
-        if (zone === null || !still.has(readerId)) return null;
-        await deps.cache.addMember(servedKey(emitterId), readerId);
-        return { userId: emitterId, timeZone: zone };
-      });
-    } catch (error) {
-      if (error instanceof ReachabilityBusyError) return null;
-      throw error;
-    }
+  const items = await servedUnlessBusy(withZone, (emitterId) => underLock(deps, emitterId, async (): Promise<LocalTimeState | null> => {
+    const [row, still] = await Promise.all([
+      emitterRow(deps, emitterId),
+      localTimeAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: [readerId], subjectIs: 'target', now: nowDate(deps) }),
+    ]);
+    const zone = servedZone(row);
+    if (zone === null || !still.has(readerId)) return null;
+    await deps.cache.addMember(servedKey(emitterId), readerId);
+    return { userId: emitterId, timeZone: zone };
   }));
-  return { items: items.filter((item): item is LocalTimeState => item !== null) };
+  return { items };
 }
 
 /** Rejoue une paire dans les DEUX sens après un changement de lien ou de blocage. */

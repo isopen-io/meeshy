@@ -69,9 +69,21 @@ public struct FeedbackToast: Equatable {
 
 public struct FeedbackToastView: View {
     let toast: FeedbackToast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(toast: FeedbackToast) {
         self.toast = toast
+    }
+
+    /// Aux tailles d'accessibilité, le verbe passe SOUS le message : côte à côte, chacun coupait ses mots (#26542).
+    private var stacksAction: Bool { toast.actionLabel != nil && dynamicTypeSize.isAccessibilitySize }
+
+    /// Un toast qui porte un geste se lit en entier ; un message seul garde ses deux lignes, sauf au très grand texte.
+    private var messageLines: Int? { toast.actionLabel != nil || dynamicTypeSize.isAccessibilitySize ? nil : 2 }
+
+    private var wording: AnyLayout {
+        stacksAction ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.xs))
+            : AnyLayout(HStackLayout(spacing: MeeshySpacing.sm))
     }
 
     public var body: some View {
@@ -80,17 +92,21 @@ public struct FeedbackToastView: View {
                 .meeshyScaledFont(MeeshyFont.headlineSize, weight: .semibold)
                 .foregroundStyle(Color.white)
 
-            Text(toast.message)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundStyle(Color.white)
-                .lineLimit(2)
-
-            if let action = toast.actionLabel {
-                Spacer()
-                Text(action)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+            wording {
+                Text(toast.message)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                     .foregroundStyle(Color.white)
-            } else if toast.isTappable {
+                    .lineLimit(messageLines)
+
+                if let action = toast.actionLabel {
+                    if !stacksAction { Spacer() }
+                    Text(action)
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
+                        .foregroundStyle(Color.white)
+                }
+            }
+
+            if toast.actionLabel == nil, toast.isTappable {
                 Spacer()
                 Image(systemName: "chevron.forward")
                     .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
@@ -100,8 +116,9 @@ public struct FeedbackToastView: View {
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
         .background(
-            Capsule()
-                .fill(toast.type.color.opacity(MeeshyOpacity.intense))
+            // Opaque : posée sur une barre de recherche ou un fil, la pilule en laissait lire les mots sous les siens (#26542).
+            RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .circular)
+                .fill(toast.type.color)
                 .shadow(
                     color: toast.type.color.opacity(MeeshyOpacity.medium),
                     radius: MeeshyShadow.medium.radius,

@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
@@ -34,10 +34,11 @@ function literalRegistrations(source: string): string[] {
 }
 
 describe('CallEventsHandler event contract symmetry', () => {
-  const source = readFileSync(
-    join(__dirname, '../../../socketio/CallEventsHandler.ts'),
-    'utf-8'
-  );
+  // Le gestionnaire et ses modules d'événements (appels-12, #26465) : une écoute déplacée reste jugée.
+  const socketio = join(__dirname, '../../../socketio');
+  const source = ['CallEventsHandler.ts', ...readdirSync(socketio).filter((name) => /^call-.*\.ts$/.test(name))]
+    .map((name) => readFileSync(join(socketio, name), 'utf-8'))
+    .join('\n');
 
   it('registers every literal socket.on event name from the shared contract', () => {
     const literals = literalRegistrations(source);
