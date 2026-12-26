@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
+import { useForgetWhenHidden } from '@/components/kernel/use-forget-when-hidden';
 import { PasswordInput } from '@/components/password-input';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
@@ -85,6 +86,7 @@ type DestroyState =
 function KernelDestroyConfirmation({ token, language, deps }: { readonly token: string; readonly language: InterfaceLanguage; readonly deps: KernelDestroyDeps }) {
   const [state, setState] = useState<DestroyState>({ phase: 'asking', refused: false });
   const [password, setPassword] = useState('');
+  useForgetWhenHidden(() => setPassword(''));
   const fieldId = useId();
   const alertId = useId();
   const refused = state.phase === 'asking' && state.refused;

@@ -97,6 +97,16 @@ describe('/kernel/destroy — avec le mot de passe, sous session', () => {
     expect(host.querySelector('h1')?.textContent).toBe('My Kernel est détruit');
   });
 
+  test('quitter la page des yeux vide le mot de passe : au retour, il se retape', async () => {
+    const script = scripted();
+    const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
+    await typePassword(host, 'mon mot de passe');
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect(passwordField(host)?.value).toBe('');
+    await submit(host);
+    expect(script.confirmed).toEqual([]);
+  });
+
   test('trop d’essais : la page le dit, sans accuser le lien', async () => {
     const script = scripted(refused(429, 'RATE_LIMIT_EXCEEDED'));
     const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
