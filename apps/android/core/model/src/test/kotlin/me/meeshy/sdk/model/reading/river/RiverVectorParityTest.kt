@@ -20,7 +20,7 @@ class RiverVectorParityTest {
 
     @Test
     fun `les trois fichiers chargent des cas et leurs comptes sont ceux attendus`() {
-        assertWithMessage("river-lanes").that(lanesCases.size).isEqualTo(24)
+        assertWithMessage("river-lanes").that(lanesCases.size).isEqualTo(26)
         assertWithMessage("river-step").that(stepCases.size).isEqualTo(22)
         assertWithMessage("river-headers").that(headerCases.size).isEqualTo(15)
     }

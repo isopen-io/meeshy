@@ -10,12 +10,28 @@ import kotlin.math.floor
  */
 object FocalMetrics {
 
+    /**
+     * Les cotes DENSES de la rangée plate : celles de Script, le fil resserré du 2026-12-19 (#24725, #24827), que
+     * #25144 laisse inchangées. Focal lit [AiredRow] ; `FocalRowRhythm` choisit entre les deux.
+     */
     object Row {
         const val PADDING_VERTICAL: Double = 2.0
         const val PADDING_HORIZONTAL: Double = 16.0
         /** `4` et non plus `8`, comme iOS (#24725, « trop d'espace vertical ») : l'en-tête du groupe suffit à la frontière. */
         const val GROUP_TOP_PADDING: Double = 4.0
         const val CONTENT_INDENT: Double = Text.INDENT
+        /** Ce que la ligne de drapeaux rend à la rangée en Script (#25144) : son dessin est plus petit que sa cible. */
+        const val FLAG_LINE_TUCK: Double = 2.0
+    }
+
+    /**
+     * Les cotes AÉRÉES de la rangée plate : celles de Focal (#25144, décision porteur 2026-12-20) — l'air d'avant le
+     * resserrement, tête de suite plus marquée. L'horizontale ne change pas : elle reste celle de [Row].
+     */
+    object AiredRow {
+        const val PADDING_VERTICAL: Double = 3.0
+        const val GROUP_TOP_PADDING: Double = 8.0
+        const val FLAG_LINE_TUCK: Double = 3.0
     }
 
     object Avatar {
@@ -89,8 +105,9 @@ object FocalMetrics {
         const val IDENTITY_NAME_SIZE: Double = 13.5
         const val STRIP_GAP: Double = Row.PADDING_VERTICAL
 
-        fun contentLift(isFirstInGroup: Boolean): Double =
-            if (isFirstInGroup) 0.0 else IDENTITY_CHIP_HEIGHT + Row.PADDING_VERTICAL
+        /** De combien le contenu d'une suite élue descend sous sa pastille d'identité : la marge verticale de [rhythm] (Script par défaut). */
+        fun contentLift(isFirstInGroup: Boolean, rhythm: FocalRowRhythm = FocalRowRhythm.script): Double =
+            if (isFirstInGroup) 0.0 else IDENTITY_CHIP_HEIGHT + rhythm.paddingVertical
     }
 
     object HiddenChrome {

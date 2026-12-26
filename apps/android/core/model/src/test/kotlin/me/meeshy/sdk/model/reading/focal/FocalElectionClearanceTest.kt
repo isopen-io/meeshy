@@ -7,7 +7,7 @@ import org.junit.Test
 /** Aucun détail du message magnifié ne recouvre de texte, ni le sien ni celui de ses voisines. */
 class FocalElectionClearanceTest {
 
-    private val pad = FocalMetrics.Row.PADDING_VERTICAL
+    private val pad = FocalRowRhythm.focal.paddingVertical
     private val margin = FocalScrollPerspective.ELECTED_CARD_MARGIN
     private val heights = listOf(44.0, 60.0, 140.0, 420.0)
     private val scales = listOf(
@@ -30,7 +30,7 @@ class FocalElectionClearanceTest {
         val above = FocalScrollPerspective.electionShift(-1_000.0, 0.0, clearance)
         val below = FocalScrollPerspective.electionShift(1_000.0, 0.0, clearance)
         val g = FocalScrollPerspective.electedGeometry(head, height, scale)
-        val nextTop = pad + if (nextHead) FocalMetrics.Row.GROUP_TOP_PADDING else 0.0
+        val nextTop = pad + if (nextHead) FocalRowRhythm.focal.groupTopPadding else 0.0
         return Layout(g.card, g.identityChip, g.content, g.strip, -pad + above, height + nextTop + below)
     }
 

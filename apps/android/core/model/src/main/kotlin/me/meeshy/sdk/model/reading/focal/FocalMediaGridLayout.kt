@@ -8,13 +8,13 @@ import kotlin.math.roundToInt
 data class FocalMediaSlot(val width: Float, val height: Float, val overflowCount: Int = 0)
 
 /**
- * Géométrie pure de la grille visuelle d'une rangée plate — miroir de
- * `FocalMediaGridLayout` (iOS). 1 média 300x240; 2 médias 2x(150x180); 3 médias 60/40
- * sur 240; 4+ quadrillage 2x2 de 240 avec le compteur +N sur la dernière cellule.
+ * Géométrie pure de la grille visuelle d'une rangée plate — miroir de `FocalMediaGridLayout` (iOS). Un média seul garde
+ * ses lois ([soloVideoSlot], [soloImageSlot]) ; de deux à quatre, la grille suit les RAPPORTS de ses pièces
+ * ([MediaGridLayout], #25144 : plus de hauteur fixe de 180 ou 240) avec le compteur « +N » sur la dernière case.
  */
 object FocalMediaGridLayout {
     const val GRID_MAX_WIDTH: Float = 300f
-    const val GRID_SPACING: Float = 2f
+    const val GRID_SPACING: Float = MediaGridLayout.SPACING.toFloat()
     const val SOLO_VIDEO_MAX_HEIGHT_RATIO: Float = 1.6f
     const val COMPACT_CELL_MAX_HEIGHT: Float = 120f
     const val SOLO_IMAGE_MIN_SIDE: Float = 80f
@@ -55,24 +55,24 @@ object FocalMediaGridLayout {
         return min(GRID_MAX_WIDTH, floor(max(0f, column)))
     }
 
-    fun slots(count: Int, maxWidth: Float = GRID_MAX_WIDTH): List<FocalMediaSlot> {
-        if (count <= 0) return emptyList()
-        val half = (maxWidth - GRID_SPACING) / 2
-        return when (count) {
-            1 -> listOf(FocalMediaSlot(maxWidth, 240f))
-            2 -> List(2) { FocalMediaSlot(half, 180f) }
-            3 -> {
-                val left = (maxWidth - GRID_SPACING) * 0.6f
-                val right = (maxWidth - GRID_SPACING) * 0.4f
-                listOf(FocalMediaSlot(left, 240f), FocalMediaSlot(right, 240f), FocalMediaSlot(right, 240f))
-            }
-            else -> List(4) { index ->
-                FocalMediaSlot(half, 240f, overflowCount = if (index == 3) count - 4 else 0)
-            }
+    /**
+     * Les cases d'une grille de [ratios].size pièces dans [maxWidth] : la loi [MediaGridLayout], aux rapports (largeur ÷
+     * hauteur, `null` quand le média ne le dit pas) de chaque pièce dans l'ordre. Vide pour une pièce seule ou aucune —
+     * le solo a ses lois. Au-delà de quatre pièces, les quatre premières se dessinent et la dernière case porte le reste.
+     */
+    fun slots(ratios: List<Double?>, maxWidth: Float = GRID_MAX_WIDTH): List<FocalMediaSlot> {
+        val frame = MediaGridLayout.of(maxWidth.toDouble(), ratios, GRID_SPACING.toDouble()) ?: return emptyList()
+        val hidden = ratios.size - frame.cells.size
+        return frame.cells.mapIndexed { index, cell ->
+            FocalMediaSlot(
+                width = cell.width.toFloat(),
+                height = cell.height.toFloat(),
+                overflowCount = if (index == frame.cells.lastIndex) hidden else 0,
+            )
         }
     }
 
-    /** Une case de demi-hauteur (3 médias et plus) porte le petit disque lecture : il laisse voir l'affiche. */
+    /** Une case basse (120 au plus : les deux cases empilées d'un héros, une rangée de paysages) porte le petit disque lecture : il laisse voir l'affiche. */
     fun usesCompactPlayDisc(slot: FocalMediaSlot): Boolean = slot.height <= COMPACT_CELL_MAX_HEIGHT
 
     /** La case « +N » est sous son voile : ni disque lecture, ni durée, ni réactions ne s'y superposent. */

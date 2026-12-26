@@ -5,53 +5,80 @@ import org.junit.Test
 
 class FocalMediaGridLayoutTest {
 
+    private val landscape = 4.0 / 3.0
+
     @Test
-    fun `aucun média ne donne aucun slot`() {
-        assertThat(FocalMediaGridLayout.slots(0)).isEmpty()
+    fun `aucune piece ne donne aucun slot`() {
+        assertThat(FocalMediaGridLayout.slots(emptyList())).isEmpty()
     }
 
     @Test
-    fun `un média est 300 sur 240`() {
-        assertThat(FocalMediaGridLayout.slots(1)).containsExactly(FocalMediaSlot(300f, 240f))
+    fun `une piece seule n est pas une grille, le solo a ses lois`() {
+        assertThat(FocalMediaGridLayout.slots(listOf(landscape))).isEmpty()
     }
 
     @Test
-    fun `deux médias sont deux fois 149 sur 180`() {
-        assertThat(FocalMediaGridLayout.slots(2)).containsExactly(
-            FocalMediaSlot(149f, 180f),
-            FocalMediaSlot(149f, 180f),
-        )
+    fun `deux paysages se posent cote a cote a la hauteur de leur rapport, sans rognage`() {
+        val slots = FocalMediaGridLayout.slots(listOf(landscape, landscape))
+        assertThat(slots.map { it.width }).containsExactly(149f, 149f)
+        assertThat(slots.map { it.height }).containsExactly(111.75f, 111.75f)
     }
 
     @Test
-    fun `trois médias se partagent 60 40 sur 240`() {
-        val slots = FocalMediaGridLayout.slots(3)
-        assertThat(slots.map { it.height }).containsExactly(240f, 240f, 240f)
+    fun `deux portraits montent a la hauteur de leur rapport, au lieu des 180 fixes d avant`() {
+        val slots = FocalMediaGridLayout.slots(listOf(0.75, 0.75))
+        assertThat(slots[0].height).isWithin(0.001f).of(198.666667f)
+        assertThat(slots.map { it.height }.distinct()).hasSize(1)
+    }
+
+    @Test
+    fun `une paire de panoramas touche le plancher de 0,3 fois la largeur`() {
+        val slots = FocalMediaGridLayout.slots(listOf(1.8, 1.8))
+        assertThat(slots.map { it.height }).containsExactly(90f, 90f)
+    }
+
+    @Test
+    fun `trois pieces dressent un heros a 60 pour cent dont la hauteur suit son rapport`() {
+        val slots = FocalMediaGridLayout.slots(listOf(0.75, landscape, landscape))
         assertThat(slots[0].width).isWithin(0.001f).of(178.8f)
         assertThat(slots[1].width).isWithin(0.001f).of(119.2f)
         assertThat(slots[2].width).isEqualTo(slots[1].width)
+        assertThat(slots[0].height).isWithin(0.001f).of(238.4f)
+        assertThat(slots[1].height).isWithin(0.001f).of(118.2f)
+        assertThat(slots[2].height).isEqualTo(slots[1].height)
     }
 
     @Test
-    fun `quatre médias font un quadrillage sans compteur`() {
-        val slots = FocalMediaGridLayout.slots(4)
+    fun `quatre pieces font deux rangees a la hauteur de leurs rapports, sans compteur`() {
+        val slots = FocalMediaGridLayout.slots(List(4) { landscape })
         assertThat(slots).hasSize(4)
-        assertThat(slots.all { it.width == 149f && it.height == 240f }).isTrue()
+        assertThat(slots.map { it.width }).containsExactly(149f, 149f, 149f, 149f)
+        assertThat(slots.map { it.height }).containsExactly(111.75f, 111.75f, 111.75f, 111.75f)
         assertThat(slots.map { it.overflowCount }).containsExactly(0, 0, 0, 0)
     }
 
     @Test
     fun `au-delà de quatre la dernière cellule porte le plus N`() {
-        val slots = FocalMediaGridLayout.slots(9)
+        val slots = FocalMediaGridLayout.slots(List(9) { landscape })
         assertThat(slots).hasSize(4)
         assertThat(slots.last().overflowCount).isEqualTo(5)
         assertThat(slots.dropLast(1).all { it.overflowCount == 0 }).isTrue()
     }
 
     @Test
+    fun `un rapport inconnu vaut 4 sur 3, aucune case n est carree ni a hauteur fixe`() {
+        val slots = FocalMediaGridLayout.slots(listOf(null, null, null, null))
+        assertThat(slots).isEqualTo(FocalMediaGridLayout.slots(List(4) { landscape }))
+        assertThat(slots.none { it.width == it.height }).isTrue()
+        assertThat(slots.map { it.height }).containsNoneOf(180f, 240f)
+    }
+
+    @Test
     fun `la largeur maximale s'applique et l'espacement est 2`() {
         assertThat(FocalMediaGridLayout.GRID_SPACING).isEqualTo(2f)
-        assertThat(FocalMediaGridLayout.slots(1, maxWidth = 250f).single().width).isEqualTo(250f)
+        assertThat(FocalMediaGridLayout.GRID_SPACING.toDouble()).isEqualTo(MediaGridLayout.SPACING)
+        val slots = FocalMediaGridLayout.slots(listOf(landscape, landscape), maxWidth = 250f)
+        assertThat(slots.sumOf { it.width.toDouble() } + FocalMediaGridLayout.GRID_SPACING).isWithin(0.001).of(250.0)
     }
 
     @Test
