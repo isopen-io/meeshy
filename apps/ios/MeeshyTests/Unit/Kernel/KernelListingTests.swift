@@ -41,6 +41,74 @@ final class KernelListingTests: XCTestCase {
         XCTAssertNil(model.lastError)
     }
 
+    /// Ce qu'un dossier refermé a oublié ne revient pas par une page demandée avant ; le reste du Kernel se lit quand même.
+    func test_anOwnCodeFolderClosesWhileItIsRead_nothingOfItComesBack() async throws {
+        let left = ContinuousClock.now
+        let closings: [(String, @MainActor (KernelVaultModel) -> Void)] = [
+            ("sa minute est passée", { model in
+                model.categoryLeft(.video, now: left)
+                model.expireCategoryGrace(now: left + .seconds(61))
+            }),
+            ("une garde ne tient plus que les photos", { model in model.narrowKeys(to: [.image]) }),
+        ]
+        for (why, close) in closings {
+            let (model, service) = try await Self.kernelWithItsVideosOpen()
+            let reading = await heldReading(of: model, from: service)
+
+            close(model)
+            XCTAssertFalse(model.isReadable(.video), why)
+            await service.release(.items)
+            await reading.value
+
+            XCTAssertNil(model.entries[.video], why)
+            XCTAssertNil(model.thumbnails.image(for: "film"), why)
+            XCTAssertEqual(model.entries[.image]?.count, 0, why)
+            XCTAssertTrue(model.listing.isEmpty, why)
+            XCTAssertNil(model.lastError, why)
+        }
+    }
+
+    /// Rouvert avant que sa page n'arrive, le dossier a retrouvé la même clé : la page est la sienne, et rien ne reste en attente.
+    func test_anOwnCodeFolderReopensBeforeItsPageArrives_thePageIsShown() async throws {
+        let (model, service) = try await Self.kernelWithItsVideosOpen()
+        let reading = await heldReading(of: model, from: service)
+        model.closeCategories([.video])
+        XCTAssertFalse(model.isReadable(.video))
+
+        let reopened = await model.unlock(code: "code-du-dossier-1", category: .video)
+        XCTAssertEqual(reopened, .opened)
+        await service.release(.items)
+        await reading.value
+
+        XCTAssertEqual(model.entries[.video]?.map(\.id), ["film"])
+        XCTAssertNotNil(model.thumbnails.image(for: "film"))
+        XCTAssertTrue(model.listing.isEmpty)
+    }
+
+    /// Un Kernel ouvert, et son dossier vidéo ouvert par son propre code : un film dedans, rien ailleurs, rien de lu.
+    private static func kernelWithItsVideosOpen() async throws -> (model: KernelVaultModel, service: MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) }), masterKey = KernelCrypto.randomKey(), folderKey = KernelCrypto.randomKey()
+        let service = MockKernelService(status: try KernelPanelLockTests.status(ownCode: [.video]), grant: try KernelPanelLockTests.grant(
+            exportKey: exportKey, masterKey: masterKey, ownCode: [.video], target: "VAULT"))
+        await service.serveCategoryGrant(try KernelPanelLockTests.grant(
+            exportKey: exportKey, masterKey: masterKey, ownCode: [.video], target: "VIDEO", folderKey: folderKey))
+        await service.serve(rows: [try KernelVaultModelTests.sealedRow(id: "film", categoryKey: folderKey, category: .video)])
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks())
+        _ = await model.unlock(code: "code-du-kernel-1")
+        _ = await model.unlock(code: "code-du-dossier-1", category: .video)
+        XCTAssertTrue(model.isReadable(.video))
+        return (model, service)
+    }
+
+    /// La lecture de tout ce qui est ouvert, chaque dossier attendant encore sa page.
+    private func heldReading(of model: KernelVaultModel, from service: MockKernelService) async -> Task<Void, Never> {
+        await service.hold(.items)
+        let reading = Task { await model.decodeEverything() }
+        await until("chaque dossier se lit") { await service.waiting(at: .items) == KernelCategory.allCases.count }
+        return reading
+    }
+
     private static func status(images: Int) throws -> KernelStatus {
         let folders = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"INHERITED","itemCount":\#($0 == .image ? images : 0)}"#

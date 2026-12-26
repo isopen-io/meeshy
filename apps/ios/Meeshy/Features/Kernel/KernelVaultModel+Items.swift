@@ -145,9 +145,9 @@ extension KernelVaultModel {
             var pages = 0
             repeat {
                 let page = try await service.items(category: category, cursor: cursor, session: token)
-                guard epoch == startedAt else { return false }
+                guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let rows = await KernelOpenedPage.opening(page.items, categoryKey: ck, depositKey: depositKey)
-                guard epoch == startedAt else { return false }
+                guard isStillOpen(category, under: ck, since: startedAt) else { return false }
                 let gone = Set(removed.dropFirst(removedBefore))
                 rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
@@ -168,6 +168,12 @@ extension KernelVaultModel {
             handle(error)
             return false
         }
+    }
+
+    /// Une page demandée avant que le Kernel, ou CE dossier, ne se referme n'écrit plus rien. Rouvert entre-temps, le dossier a
+    /// retrouvé la même clé : la page est la sienne.
+    private func isStillOpen(_ category: KernelCategory, under ck: SymmetricKey, since startedAt: Int) -> Bool {
+        epoch == startedAt && (try? key(for: category)) == ck
     }
 
     // MARK: - Tout déchiffrer dès le code (#23824)
