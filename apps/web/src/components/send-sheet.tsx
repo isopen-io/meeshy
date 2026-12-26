@@ -30,7 +30,6 @@ import {
   previewOf,
   recipientRows,
   statusViewOf,
-  titleKeyOf,
   withdrawnLineOf,
   withheldLineOf,
   type MessageRef,
@@ -375,8 +374,8 @@ export function SendSheet({
     }
     if (saveMedia !== undefined && plan.actions.includes('save')) list.push({ id: 'save', label: say('sendSheet.action.save'), glyph: 'save', onPress: saveMedia });
     if (composeSeed !== null) list.push({ id: 'studio', label: say('sendSheet.compose'), glyph: 'studio', onPress: compose });
-    if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
     if (plan.actions.includes('copy-link') && url !== undefined && host.copy !== undefined) list.push({ id: 'copy-link', label: say('sendSheet.copyLink'), glyph: 'copy', onPress: () => copy(url, 'sendSheet.linkCopied', 'copy_link') });
+    if (plan.actions.includes('copy-text') && text !== '' && host.copy !== undefined) list.push({ id: 'copy-text', label: say('sendSheet.action.copyText'), glyph: 'copy', onPress: () => copy(text, 'sendSheet.textCopied', null) });
     return list;
   })();
 
@@ -409,11 +408,9 @@ export function SendSheet({
     if (enter === 'submit') send();
   };
 
-  const forward = plan.title === 'forward';
   const primaryLabel = ((): string => {
     if (plan.limits.trimCount > 0) return say('sendSheet.limit.removeToSend', { count: String(plan.limits.trimCount) });
-    if (count === 0) return say(forward ? 'sendSheet.title.forward' : 'sendSheet.send');
-    return say(forward ? 'sendSheet.forwardCount' : 'sendSheet.sendCount', { count: String(count) });
+    return count === 0 ? say('sendSheet.send') : say('sendSheet.sendCount', { count: String(count) });
   })();
 
   const statusEntries = useMemo((): readonly StatusEntry[] => {
@@ -513,7 +510,7 @@ export function SendSheet({
 
   if (blocked !== null && !started) {
     return (
-      <SendSheetFrame handleRef={frame} title={say(titleKeyOf(plan))} cancelLabel={say('sendSheet.cancel')} onClose={onClose}
+      <SendSheetFrame handleRef={frame} title={say('sendSheet.title.send')} cancelLabel={say('sendSheet.cancel')} onClose={onClose}
         footer={<button type="button" onClick={() => frame.current?.dismiss()} className={`${BUTTON.primary} w-full`}>{say('sendSheet.blocked.ok')}</button>}>
         <div data-send-blocked="" className="px-6 py-8 text-center">
           <p className="text-title font-semibold" style={{ color: 'var(--color-ios-ink)' }}>{say('sendSheet.blocked.title')}</p>
@@ -529,7 +526,7 @@ export function SendSheet({
   return (
     <SendSheetFrame
       handleRef={frame}
-      title={say(titleKeyOf(plan))}
+      title={say('sendSheet.title.send')}
       cancelLabel={say('sendSheet.cancel')}
       onClose={onClose}
       initialFocus={searchRef}

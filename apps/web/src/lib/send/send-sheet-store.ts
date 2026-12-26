@@ -15,8 +15,9 @@ import type { SendPayload } from './send-sheet-plan';
  *
  * Sans dépendance à la vue (motif `conversation-store.ts`, `zustand/vanilla`) :
  * mémoire seule, rien de persisté. `intent` ne change PAS ce qui part (le plan
- * dépend du contenu et des cibles) mais le VOCABULAIRE de la feuille —
- * « Transférer » pour un message, « Envoyer » pour le reste (#21307).
+ * dépend du contenu et des cibles) mais le mot du BOUTON qui l'ouvre —
+ * « Transférer » depuis une conversation, « Envoyer » ailleurs. La feuille, elle,
+ * dit toujours « Envoyer », comme sur iPhone (#25346).
  */
 export type SendSheetIntent = 'forward' | 'share';
 
