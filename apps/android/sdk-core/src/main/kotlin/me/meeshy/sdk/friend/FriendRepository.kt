@@ -26,6 +26,8 @@ import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.encodeToString
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -154,24 +156,28 @@ class FriendRepository @Inject constructor(
      * The whole friend graph of [currentUserId], shaped for [FriendshipCache.hydrate]: the
      * accepted relations of [acceptedFriendRequests] split by who sent them, plus every
      * pending request received and sent. The friend list and the friendship cache read
-     * this ONE graph, so an accepted relation the user received is a friend in both. Any
-     * read that fails fails the graph — a partial graph would erase relations on hydrate.
+     * this ONE graph, so an accepted relation the user received is a friend in both. The
+     * three independent readings travel together (#26648). Any read that fails fails the
+     * graph — a partial graph would erase relations on hydrate.
      */
-    suspend fun friendshipGraph(currentUserId: String): NetworkResult<FriendshipPages> {
-        val accepted = when (val read = acceptedFriendRequests()) {
-            is NetworkResult.Success -> read.data
-            is NetworkResult.Failure -> return read
+    suspend fun friendshipGraph(currentUserId: String): NetworkResult<FriendshipPages> = coroutineScope {
+        val readings = listOf(
+            async { acceptedFriendRequests() },
+            async { allPending(FriendRequestDirection.Received) },
+            async { allPending(FriendRequestDirection.Sent) },
+        )
+        val pages = readings.map { reading ->
+            when (val read = reading.await()) {
+                is NetworkResult.Success -> read.data
+                is NetworkResult.Failure -> {
+                    readings.forEach { it.cancel() }
+                    return@coroutineScope read
+                }
+            }
         }
-        val received = when (val read = allPending(FriendRequestDirection.Received)) {
-            is NetworkResult.Success -> read.data
-            is NetworkResult.Failure -> return read
-        }
-        val sent = when (val read = allPending(FriendRequestDirection.Sent)) {
-            is NetworkResult.Success -> read.data
-            is NetworkResult.Failure -> return read
-        }
+        val (accepted, received, sent) = pages
         val (acceptedSent, acceptedReceived) = accepted.partition { it.senderId == currentUserId }
-        return NetworkResult.Success(FriendshipPages(sent = acceptedSent + sent, received = acceptedReceived + received))
+        NetworkResult.Success(FriendshipPages(sent = acceptedSent + sent, received = acceptedReceived + received))
     }
 
     private suspend fun allPending(direction: FriendRequestDirection): NetworkResult<List<FriendRequest>> =

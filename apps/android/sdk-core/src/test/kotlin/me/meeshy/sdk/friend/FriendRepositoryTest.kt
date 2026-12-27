@@ -6,6 +6,10 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.JsonObject
@@ -39,6 +43,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class FriendRepositoryTest {
 
@@ -436,6 +441,25 @@ class FriendRepositoryTest {
         assertThat(cache.currentFriendIds).containsExactly("alice", "bob")
         assertThat(cache.status("carol")).isEqualTo(FriendshipStatus.PendingReceived("p-in"))
         assertThat(cache.status("dave")).isEqualTo(FriendshipStatus.PendingSent("p-out"))
+    }
+
+    @Test
+    fun `the three readings of the friendship graph travel together`() = runTest {
+        val accepted = CompletableDeferred<Unit>()
+        val asked = mutableListOf<String>()
+        coEvery { api.friendRequests(any(), any(), any(), any(), any()) } coAnswers {
+            val status = secondArg<String?>()
+            asked += "${firstArg<String?>()}/$status"
+            if (status == "accepted") accepted.await()
+            page(emptyList(), hasMore = false, nextCursor = null)
+        }
+
+        val graph = async { repo().friendshipGraph(currentUserId = "me") }
+        runCurrent()
+
+        assertThat(asked).containsExactly("any/accepted", "received/pending", "sent/pending")
+        accepted.complete(Unit)
+        assertThat(graph.await()).isInstanceOf(NetworkResult.Success::class.java)
     }
 
     @Test
