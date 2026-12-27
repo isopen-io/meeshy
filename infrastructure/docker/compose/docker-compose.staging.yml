@@ -500,6 +500,10 @@ services:
       # depots (503, les appareils passent par le code), jamais leur lecture. Ne
       # l'ouvrir que lorsque plus aucune passerelle d'avant les depots ne sert.
       - KERNEL_DEPOSIT_ENABLED=${KERNEL_DEPOSIT_ENABLED:-false}
+      # #26615 — les fichiers du Kernel que plus aucune ligne ne nomme : comptes au
+      # journal, une fois par heure. Seul `true` les efface, apres sept jours. A
+      # n'allumer en production qu'avec l'accord du porteur, le compte releve.
+      - KERNEL_ORPHAN_ERASE_ENABLED=${KERNEL_ORPHAN_ERASE_ENABLED:-false}
       # #10499 — clé des EMPREINTES de recherche (searchId scellé AES-256-GCM, clés
       # dérivées par HKDF). PROPRE à cet environnement. Absente : la passerelle
       # démarre, la recherche répond, mais aucune empreinte n'est calculée — d'où
