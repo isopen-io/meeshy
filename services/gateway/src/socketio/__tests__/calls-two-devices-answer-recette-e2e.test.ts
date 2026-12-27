@@ -164,6 +164,8 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     handler = new CallEventsHandler(prismaStub, callServiceStub);
     io.on('connection', (socket) => {
       const userId = socket.handshake.auth.userId as string;
+      // Une seule horloge, comme en production : la naissance de la socket suit le même `Date.now` que la tenue.
+      socket.handshake.issued = Date.now();
       userBySocket.set(socket.id, userId);
       void socket.join(ROOMS.user(userId));
       handler.setupCallEvents(socket, io, (socketId) => userBySocket.get(socketId));
@@ -183,8 +185,13 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     jest.restoreAllMocks();
   });
 
-  const device = async (userId: string): Promise<Device> => {
-    const socket = ioClient(`http://localhost:${port}`, { transports: ['websocket'], auth: { userId }, reconnection: false });
+  const device = async (userId: string, userAgent?: string): Promise<Device> => {
+    const socket = ioClient(`http://localhost:${port}`, {
+      transports: ['websocket'],
+      auth: { userId },
+      reconnection: false,
+      ...(userAgent ? { extraHeaders: { 'user-agent': userAgent } } : {}),
+    });
     clients.push(socket);
     const received: Received[] = [];
     socket.onAny((event: string, payload: Received['payload']) => received.push({ event, payload }));
@@ -614,5 +621,114 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(toldAnsweredElsewhere(web)).toBe(false);
     expect(toldAnsweredElsewhere(memberDevice)).toBe(false);
     expect(toldAnsweredElsewhere(android)).toBe(true);
+  }, 20_000);
+
+  const LAPTOP = 'Mozilla/5.0 (X11; Linux x86_64) meeshy-web';
+  const PHONE = 'Meeshy/2.0 CFNetwork Darwin';
+  const toldTakenOver = (device: Device) => takenOverMarks(device) > 0;
+
+  /** A décroche sur l'ordinateur, le réseau coupe, le téléphone reprend par un geste. */
+  const takenAway = async (options: { readonly cutSeen: boolean; readonly wait?: number; readonly byCaller?: boolean }) => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    const owner = options.byCaller ? caller : callee;
+    const peer = options.byCaller ? callee : caller;
+    const laptop = await device(owner, LAPTOP);
+    const holder = options.byCaller ? callerDevice : web;
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+    // L'appareil qui tient l'appel est l'ordinateur : il l'a repris avant la coupure.
+    await resume(laptop, callId);
+    await settle();
+    holder.socket.disconnect();
+    if (options.cutSeen) laptop.socket.disconnect();
+    await settle();
+    skewMs += options.wait ?? 5_000;
+    const phone = await device(owner, PHONE);
+    await resume(phone, callId);
+    await settle();
+    const other = options.byCaller ? web : callerDevice;
+    return { callId, owner, peer, laptop, phone, other };
+  };
+
+  it.each([
+    ['la coupure vue, retour au média gardé (Android)', { cutSeen: true }, { mediaConnectionKept: true }],
+    ['la coupure vue, retour sans marque (web, iOS)', { cutSeen: true }, {}],
+    ['la coupure vue plus de 30 s après, retour sans marque', { cutSeen: true, wait: LOSING_DEVICE_WINDOW_MS + 1_000 }, {}],
+    ['l’ancienne socket encore tenue, retour au média gardé', { cutSeen: false, wait: LOSING_DEVICE_WINDOW_MS + 1_000 }, { mediaConnectionKept: true }],
+    ['côté appelant, retour au média gardé', { cutSeen: true, byCaller: true }, { mediaConnectionKept: true }],
+    ['côté appelant, retour sans marque', { cutSeen: true, byCaller: true }, {}],
+  ])(
+    '#26712 — coupure, reprise sur un autre appareil, retour (%s) : l’appareil choisi garde l’appel',
+    async (_label, cut, marks) => {
+      const { callId, owner, peer, phone, other } = await takenAway(cut);
+      skewMs += 2_000;
+      const back = await device(owner, LAPTOP);
+      const before = arrivalsOf(other);
+
+      const joined = await ack(back.socket, CALL_EVENTS.JOIN, { callId, ...marks });
+      await settle();
+
+      expect(joined.success).toBe(true);
+      expect(takenOverMarks(back)).toBe(1);
+      expect(toldTakenOver(phone)).toBe(false);
+      expect(arrivalsOf(other)).toBe(before);
+
+      skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+      const heard = signalsOf(other).length;
+      await send(back, callId, signal(owner, peer, 'offer'));
+      await send(back, callId, candidate(owner, peer, 7));
+      await settle();
+      expect(signalsOf(other)).toHaveLength(heard);
+
+      await send(phone, callId, candidate(owner, peer, 1));
+      await send(other, callId, candidate(peer, owner, 2));
+      await settle();
+      expect(signalsOf(other)).toContain(candidateLine(1));
+      expect(signalsOf(phone)).toContain(candidateLine(2));
+      expect(signalsOf(back)).not.toContain(candidateLine(2));
+    },
+    20_000,
+  );
+
+  it('#26712 — l’appareil choisi qui perd à son tour le réseau revient : il garde l’appel, même l’ancienne socket encore tenue', async () => {
+    const { callId, owner, phone } = await takenAway({ cutSeen: true });
+    skewMs += 5_000;
+    const back = await device(owner, PHONE);
+
+    await join(back, callId);
+    await settle();
+
+    expect(toldAnsweredElsewhere(back)).toBe(false);
+    expect(toldAnsweredElsewhere(phone)).toBe(false);
+  }, 20_000);
+
+  it('#26712 — l’appareil choisi parti de l’appel : le retour de l’autre est inchangé', async () => {
+    const { callId, owner, phone } = await takenAway({ cutSeen: true });
+    phone.socket.disconnect();
+    await settle();
+    skewMs += 5_000;
+    const back = await device(owner, LAPTOP);
+
+    await ack(back.socket, CALL_EVENTS.JOIN, { callId, mediaConnectionKept: true });
+    await settle();
+
+    expect(toldAnsweredElsewhere(back)).toBe(false);
+  }, 20_000);
+
+  it('#26712 — un geste d’un client d’avant, sur une socket ouverte avant la reprise, garde son comportement', async () => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+    const tablet = await device(callee, LAPTOP);
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    const phone = await device(callee, PHONE);
+    await resume(phone, callId);
+    await settle();
+
+    await join(tablet, callId);
+    await settle();
+
+    expect(toldAnsweredElsewhere(tablet)).toBe(false);
+    expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.ENDED)).toBe(false);
   }, 20_000);
 });
