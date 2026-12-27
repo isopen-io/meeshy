@@ -48,5 +48,11 @@ export function pauseLength(ms: number, language: string): string {
   return new Intl.NumberFormat(language, { style: 'unit', unit: inHours ? 'hour' : 'minute', unitDisplay: 'long' }).format(value);
 }
 
+/** L'attente avant de pouvoir recommencer. Arrondie vers le haut, comme sur l'iPhone : jamais annoncée trop courte. */
+export function waitLength(ms: number, language: string): string {
+  const unit = ms > 3_600_000 ? 3_600_000 : 60_000;
+  return pauseLength(Math.ceil(ms / unit) * unit, language);
+}
+
 /** Effacer se tape en toutes lettres, avec le mot de passe du compte. */
 export const mayDestroy = (typed: string, word: string, password: string): boolean => typed === word && password !== '';

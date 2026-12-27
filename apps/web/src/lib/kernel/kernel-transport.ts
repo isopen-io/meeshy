@@ -27,7 +27,7 @@ export type KernelRequest = {
   readonly concludes?: boolean;
 };
 
-export type KernelResponse = { readonly status: number; readonly body: Uint8Array };
+export type KernelResponse = { readonly status: number; readonly body: Uint8Array; /** L'en-tête `Retry-After`, s'il est là. */ readonly retryAfter?: string };
 export type KernelTransport = (request: KernelRequest) => Promise<KernelResponse>;
 
 export type KernelTransportOptions = {
@@ -87,7 +87,8 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
         bytes === undefined
           ? await fetchImpl(url, { ...init, cache: 'no-store', ...(json === undefined ? {} : { body: JSON.stringify(json) }), ...(keepalive === true ? { keepalive: true } : {}) })
           : await upload(url, { ...init, body: bytes });
-      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+      const retryAfter = response.headers.get('Retry-After');
+      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()), ...(retryAfter === null ? {} : { retryAfter }) };
     } catch {
       throw new KernelRefused({ kind: 'unreachable' });
     }
