@@ -21,8 +21,8 @@ data class CallEndedSignal(
     val event: CallEvent,
     /**
      * `call:already-answered`: another device of the account took [callId]. Not a teardown — the call lives on
-     * there — so the consumer yields only a call it rings or connects ([CallResumePolicy.yieldsToAnotherDevice]),
-     * and emits nothing on the wire.
+     * there — so the consumer yields by [CallResumePolicy.yieldsToAlreadyAnswered] (a held call only when [event] is
+     * [CallEvent.ContinuedElsewhere]) and emits nothing on the wire.
      */
     val answeredElsewhere: Boolean = false,
     /**

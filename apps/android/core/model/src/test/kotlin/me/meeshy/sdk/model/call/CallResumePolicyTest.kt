@@ -129,4 +129,43 @@ class CallResumePolicyTest {
         assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteReject, CallState.Connected)).isFalse()
         assertThat(CallResumePolicy.isDeclineFromMyAccount(CallEvent.RemoteHangUp, CallState.Ringing(isOutgoing = false))).isFalse()
     }
+
+    private val established = listOf(CallState.Connected, CallState.Reconnecting(attempt = 1))
+
+    @Test
+    fun `an established call gives way only to a declared takeover`() {
+        established.forEach { state ->
+            assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.ContinuedElsewhere, state)).isTrue()
+            assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.RemoteHangUp, state)).isFalse()
+        }
+    }
+
+    @Test
+    fun `a takeover gives way from every live phase and never from a settled one`() {
+        listOf(CallState.Ringing(isOutgoing = true), CallState.Ringing(isOutgoing = false), CallState.Offering, CallState.Connecting)
+            .forEach { assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.ContinuedElsewhere, it)).isTrue() }
+        listOf(CallState.Idle, CallState.Ended(CallEndReason.Local))
+            .forEach { assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.ContinuedElsewhere, it)).isFalse() }
+    }
+
+    @Test
+    fun `an unmarked already-answered keeps the ring and connecting rule`() {
+        assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.RemoteHangUp, CallState.Ringing(isOutgoing = false))).isTrue()
+        assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.RemoteHangUp, CallState.Connecting)).isTrue()
+        assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.RemoteHangUp, CallState.Ringing(isOutgoing = true))).isFalse()
+        assertThat(CallResumePolicy.yieldsToAlreadyAnswered(CallEvent.RemoteHangUp, CallState.Offering)).isFalse()
+    }
+
+    @Test
+    fun `an end that continues elsewhere is said as such and offers nothing`() {
+        val reason = CallEndReason.ContinuedElsewhere
+        assertThat(CallStatusLabelLaw.motive(reason)).isEqualTo(CallEndMotive.ContinuedElsewhere)
+        assertThat(CallRetryPolicy.isRetryable(reason)).isFalse()
+        assertThat(CallSoundPolicy.cueFor(CallState.Connected, CallState.Ended(reason))).isNull()
+        assertThat(CallFeedbackPolicy.shouldAsk(600L, reason, troubled = true, random = 0.0)).isFalse()
+        assertThat(CallStateMachine.reduce(CallState.Connected, CallEvent.ContinuedElsewhere))
+            .isEqualTo(CallState.Ended(reason))
+        assertThat(CallStateMachine.reduce(CallState.Reconnecting(attempt = 2), CallEvent.ContinuedElsewhere))
+            .isEqualTo(CallState.Ended(reason))
+    }
 }

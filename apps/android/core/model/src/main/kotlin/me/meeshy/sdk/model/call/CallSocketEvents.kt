@@ -162,6 +162,8 @@ data class CallErrorPayload(
 @Serializable
 data class CallAlreadyAnsweredPayload(
     val callId: String,
+    /** #26247 — a call this device held was taken back by another one; absent from a plain answer race. */
+    val takenOver: Boolean = false,
 )
 
 /**

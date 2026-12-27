@@ -43,7 +43,8 @@ data class CallSoundPlan(val loop: CallSound, val cue: CallCue?)
  *    iOS, which routes both through `transitionToConnected`.
  *  - **The ended cue fires only when a live call ends** (`previous.isActive`),
  *    mirroring iOS's `if wasActive { playEnded() }`: a phantom `Idle → Ended` or an
- *    idempotent `Ended → Ended` stays silent.
+ *    idempotent `Ended → Ended` stays silent. A call that continues on another
+ *    device ([CallEndReason.ContinuedElsewhere]) did not end: no cue, as on the web.
  */
 object CallSoundPolicy {
 
@@ -62,7 +63,7 @@ object CallSoundPolicy {
     /** The one-shot cue (if any) for the [previous] → [next] edge. */
     fun cueFor(previous: CallState, next: CallState): CallCue? = when {
         next is CallState.Connected && previous !is CallState.Connected -> CallCue.Connected
-        next is CallState.Ended && previous.isActive -> CallCue.Ended
+        next is CallState.Ended && previous.isActive && next.reason != CallEndReason.ContinuedElsewhere -> CallCue.Ended
         else -> null
     }
 

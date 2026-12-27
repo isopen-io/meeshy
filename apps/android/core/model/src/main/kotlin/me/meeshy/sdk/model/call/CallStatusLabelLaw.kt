@@ -9,8 +9,8 @@ enum class OutgoingRingingLabel { Placing, WaitingForPeer, PeerRinging }
 /** La ligne d'état de l'appelé qui a décroché : « Connexion… », puis l'attente d'une offre qui tarde (iOS : 6 s). */
 enum class ConnectingLabel { Connecting, WaitingForPeer }
 
-/** Les six motifs de fin que le panneau de fin sait dire (iOS `CallView+Copy.endReasonText`). */
-enum class CallEndMotive { Local, Remote, Rejected, Missed, ConnectionLost, Failed }
+/** Les sept motifs de fin que le panneau de fin sait dire (iOS `CallView+Copy.endReasonText`). */
+enum class CallEndMotive { Local, Remote, Rejected, Missed, ConnectionLost, ContinuedElsewhere, Failed }
 
 /**
  * Les lois de texte de l'écran d'appel, pures : « Appel en cours… » puis, passé
@@ -43,6 +43,7 @@ object CallStatusLabelLaw {
         CallEndReason.Rejected -> CallEndMotive.Rejected
         CallEndReason.Missed -> CallEndMotive.Missed
         CallEndReason.ConnectionLost -> CallEndMotive.ConnectionLost
+        CallEndReason.ContinuedElsewhere -> CallEndMotive.ContinuedElsewhere
         is CallEndReason.Failed -> CallEndMotive.Failed
     }
 

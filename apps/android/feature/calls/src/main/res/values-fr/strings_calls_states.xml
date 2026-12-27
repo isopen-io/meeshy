@@ -8,4 +8,5 @@
     <string name="call_ended_remote">Votre correspondant a raccroché</string>
     <string name="call_a11y_reconnecting">Reconnexion en cours</string>
     <string name="call_avatar_you">Vous</string>
+    <string name="call_ended_continues_elsewhere">L’appel continue sur un autre appareil</string>
 </resources>
