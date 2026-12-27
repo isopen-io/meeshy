@@ -42,6 +42,8 @@ data class SummaryLine(
     val effect: PreviewEffect? = null,
     /** The last message id, which keys the one-shot entrance. */
     val messageId: String? = null,
+    /** The line shows the translation of a message, never of a protected one (#26432, `isTranslatedPreview`). */
+    val isTranslated: Boolean = false,
 )
 
 /**
