@@ -186,6 +186,24 @@ final class MessageListViewControllerCellRegistrationTests: XCTestCase {
         XCTAssertTrue(MessageRowGrouping.isFirstInGroup(candidate(records[1]), at: nil, in: records))
     }
 
+    /// Un silence de trois minutes rompt la suite d'un même auteur (#25144) :
+    /// la rangée plate et la bulle lisent la MÊME loi, par ce relais. Midi du
+    /// calendrier du poste : aucun écart ne frôle minuit, quel que soit le fuseau.
+    func test_messageRowGrouping_unSilenceDeTroisMinutesRompt_laSuiteDUnMemeAuteur() throws {
+        let noon = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 5, day: 19, hour: 12)))
+        let records = [
+            record(localId: "a", senderId: "u1", createdAt: noon),
+            record(localId: "b", senderId: "u1", createdAt: noon.addingTimeInterval(179)),
+            record(localId: "c", senderId: "u1", createdAt: noon.addingTimeInterval(179 + 180)),
+        ]
+        let candidate: (MessageRecord) -> MessageDayGrouping.GroupCandidate = { MessageRowGrouping.candidate(of: $0) }
+
+        XCTAssertFalse(MessageRowGrouping.isFirstInGroup(candidate(records[1]), at: 1, in: records), "179 s : la suite tient")
+        XCTAssertFalse(MessageRowGrouping.isLastInGroup(candidate(records[0]), at: 0, in: records), "179 s : la suite tient")
+        XCTAssertTrue(MessageRowGrouping.isFirstInGroup(candidate(records[2]), at: 2, in: records), "180 s : le silence rompt")
+        XCTAssertTrue(MessageRowGrouping.isLastInGroup(candidate(records[1]), at: 1, in: records), "180 s : le silence rompt")
+    }
+
     func test_recipientCount() {
         XCTAssertEqual(MessageCellInputs.recipientCount(isDirect: true, serverRecipients: 4, memberCount: 9), 1)
         XCTAssertEqual(MessageCellInputs.recipientCount(isDirect: false, serverRecipients: 4, memberCount: 9), 4)

@@ -60,7 +60,7 @@ final class FocalElectedLoupeTests: XCTestCase {
     // MARK: - 2. Le cadre est aéré en haut ET en bas
 
     func test_electedGeometry_leavesBreathingAboveAndBelowTheMagnifiedContent() {
-        let pad = FocalMetrics.Row.paddingVertical
+        let pad = FocalMetrics.Rhythm.focal.paddingVertical
         let breathing = FocalScrollPerspective.electedContentBreathing
         XCTAssertGreaterThan(breathing, 0, "une respiration visible, en plus de l'espacement de rangée")
         for head in [true, false] {

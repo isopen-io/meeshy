@@ -61,6 +61,10 @@ dependencies {
 tasks.test {
     useJUnit()
     workingDir = module
+    // #26620 : au tas par défaut, trois suites de :core:model échouent par manque de mémoire ou de temps
+    // (ImagerDoorSourceGuardTest, SyntaxLineClampTest, RiverVolumeTest : 8 échecs, identiques sur dev nu) ;
+    // à 3 Go la suite entière passe sans réglage manuel. Le maxHeapSize de la racine ne vaut pas pour ce build autonome.
+    maxHeapSize = "3g"
     systemProperty("jna.library.path", kernelOpaqueHost.absolutePath)
     testLogging {
         events("failed")
