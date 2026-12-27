@@ -11,13 +11,14 @@ final class SharedPlaceLiveTests: XCTestCase {
         return try decoder.decode(APIMessage.self, from: Data(json.utf8))
     }
 
-    private func message(location: String?, metadata: String?) -> String {
+    private func message(location: String?, metadata: String?, kind: String? = nil) -> String {
         var fields = [
             "\"id\":\"m1\"", "\"conversationId\":\"c1\"", "\"senderId\":\"u1\"", "\"content\":\"\"",
             "\"createdAt\":\"2026-12-19T10:00:00Z\""
         ]
         if let location { fields.append("\"location\":\(location)") }
         if let metadata { fields.append("\"metadata\":\(metadata)") }
+        if let kind { fields.append("\"locationKind\":\(kind)") }
         return "{\(fields.joined(separator: ","))}"
     }
 
@@ -53,6 +54,62 @@ final class SharedPlaceLiveTests: XCTestCase {
 
     func test_decode_fixedPlace_hasNoLiveWindow() throws {
         XCTAssertNil(try decodeMessage(message(location: place, metadata: nil)).location?.live)
+    }
+
+    // MARK: - Fixe ou en direct, quand la charge n'a pas la fiche du message (#26614)
+
+    func test_decode_placeWithoutItsSheet_isNotProvenFixed() throws {
+        let decoded = try XCTUnwrap(try decodeMessage(message(location: place, metadata: nil)).location)
+
+        XCTAssertEqual(decoded.hint, .unread)
+        XCTAssertFalse(decoded.isFixed)
+    }
+
+    func test_decode_servedKind_settlesAPlaceWithoutItsSheet() throws {
+        let fixed = try XCTUnwrap(try decodeMessage(message(location: place, metadata: nil, kind: "\"fixed\"")).location)
+        let live = try XCTUnwrap(try decodeMessage(message(location: place, metadata: nil, kind: "\"live\"")).location)
+
+        XCTAssertTrue(fixed.isFixed)
+        XCTAssertEqual(live.hint, .live)
+        XCTAssertFalse(live.isFixed)
+    }
+
+    func test_decode_aKindThisVersionDoesNotKnow_provesNothing() throws {
+        for kind in ["\"route\"", "null", "3"] {
+            let decoded = try XCTUnwrap(try decodeMessage(message(location: place, metadata: nil, kind: kind)).location)
+            XCTAssertEqual(decoded.hint, .unread, kind)
+        }
+    }
+
+    func test_decode_theSheetSettlesThePlace() throws {
+        let fixed = try XCTUnwrap(try decodeMessage(message(location: place, metadata: "{\"location\":\(place)}")).location)
+        let live = try XCTUnwrap(try decodeMessage(message(location: place, metadata: """
+        {"liveLocation":{"durationMinutes":60}}
+        """, kind: "\"live\"")).location)
+        let unreadable = try XCTUnwrap(try decodeMessage(message(location: place, metadata: """
+        {"liveLocation":{"durationMinutes":"une heure"}}
+        """)).location)
+
+        XCTAssertTrue(fixed.isFixed)
+        XCTAssertEqual(live.live?.durationMinutes, 60)
+        XCTAssertNil(live.hint, "la fenêtre lue dit déjà tout")
+        XCTAssertFalse(unreadable.isFixed, "une fenêtre illisible reste celle d'un partage en direct")
+    }
+
+    func test_aPlaceChosenHere_isFixed() {
+        XCTAssertTrue(SharedPlace(latitude: 1, longitude: 2).isFixed)
+        XCTAssertFalse(SharedPlace(latitude: 1, longitude: 2, live: SharedPlaceLive(durationMinutes: 15)).isFixed)
+    }
+
+    /// Un lieu rangé par une version d'avant n'a pas la clé : il se relit comme hier.
+    func test_cacheRoundTrip_keepsTheHint_andReadsARowWrittenBefore() throws {
+        let unread = SharedPlace(latitude: 1, longitude: 2, hint: .unread)
+
+        let restored = try JSONDecoder().decode(SharedPlace.self, from: JSONEncoder().encode(unread))
+        let before = try JSONDecoder().decode(SharedPlace.self, from: Data(place.utf8))
+
+        XCTAssertEqual(restored, unread)
+        XCTAssertTrue(before.isFixed)
     }
 
     func test_cacheRoundTrip_keepsTheLiveWindow() throws {

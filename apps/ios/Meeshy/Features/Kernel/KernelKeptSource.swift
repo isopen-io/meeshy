@@ -12,7 +12,7 @@ nonisolated extension KernelKeptFacts {
             hasExpired: message.expiresAt.map { $0 <= now } ?? false, hasAccess: hasAccess,
             isEphemeral: !isViewOnce && message.contentExitLaw.nature != .ordinary, isViewOnce: isViewOnce, isBlurred: message.holdsBlur,
             hasProtectedPiece: message.attachments.contains { $0.declaresViewOnce || $0.declaresBlur },
-            hasLivePlace: message.location?.live != nil,
+            hasLivePlace: message.location.map { !$0.isFixed } ?? false,
             isSent: record.map { $0.serverId != nil && ![.draft, .queued, .sending, .failed].contains($0.state) } ?? false,
             // Le fichier d'une pièce chiffrée n'est pas en clair sur l'appareil : garder ses octets garderait du bruit.
             isDecrypted: !EndToEndThreadPlaintexts.awaitsPlaintext(message) && !message.attachments.contains(where: \.isEncrypted))

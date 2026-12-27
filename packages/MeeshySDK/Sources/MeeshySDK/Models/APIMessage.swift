@@ -151,7 +151,7 @@ extension APIMessage: Decodable {
         case id, clientMessageId, conversationId, senderId, content, originalLanguage
         case messageType, messageSource, isEdited, editedAt, editedById, deletedAt
         case replyToId, storyReplyToId, postReplyTo, storyReplyTo, forwardedFromId, forwardedFromConversationId
-        case pinnedAt, pinnedBy, isViewOnce, isBlurred, expiresAt, ephemeralDuration, location, sticker, consumedByMe
+        case pinnedAt, pinnedBy, isViewOnce, isBlurred, expiresAt, ephemeralDuration, location, locationKind, sticker, consumedByMe
         case isEncrypted, encryptionMode, createdAt, updatedAt
         case sender, attachments, replyTo, forwardedFrom, forwardedFromConversation
         case reactionSummary, reactionCount, currentUserReactions
@@ -187,12 +187,16 @@ extension APIMessage: Decodable {
     }
 
     /// Le lieu hissé à la racine, et la fenêtre en direct que la passerelle a rangée à côté, dans `metadata`
-    /// (#24830). Sans lieu, aucune fenêtre : elle n'est admise qu'avec un lieu.
+    /// (#24830). Sans lieu, aucune fenêtre : elle n'est admise qu'avec un lieu. Sans `metadata` (`message:new`), seul
+    /// `locationKind` peut dire le lieu fixe ; s'il manque, le lieu reste à lire (#26614).
     private static func servedPlace(in c: KeyedDecodingContainer<CodingKeys>) -> SharedPlace? {
         guard let place = try? c.decodeIfPresent(SharedPlace.self, forKey: .location) else { return nil }
         guard place.live == nil else { return place }
-        let live = (try? c.decodeIfPresent(MessageLiveLocationEnvelope.self, forKey: .metadata))?.liveLocation
-        return live.map { place.withLive($0) } ?? place
+        let sheet = try? c.decodeIfPresent(MessageLiveLocationEnvelope.self, forKey: .metadata)
+        if let live = sheet?.liveLocation { return place.withLive(live) }
+        let kind = try? c.decodeIfPresent(String.self, forKey: .locationKind)
+        if kind == "live" { return place.withHint(.live) }
+        return sheet != nil || kind == "fixed" ? place.withHint(nil) : place.withHint(.unread)
     }
 
     /// #11375 — « absent » (la charge ne dit rien de l'auteur) et « null »
