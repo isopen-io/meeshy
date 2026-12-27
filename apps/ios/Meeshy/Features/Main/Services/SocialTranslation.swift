@@ -25,6 +25,7 @@ final class SocialTranslation: ObservableObject {
     private let socket: any SocialSocketProviding
     private let network: any NetworkMonitorProviding
     private let settingWriter: TranslationSettingWriter
+    private let speech: TranslationSpeech
     private let reader: @MainActor () -> MeeshyUser?
     private let readInterfaceLanguage: () -> String
     private var interfaceLanguage: String
@@ -39,13 +40,15 @@ final class SocialTranslation: ObservableObject {
         interfaceLanguage: @escaping () -> String = { AppGroupInterfaceLanguageStore().publishedCode ?? "fr" },
         reread: @escaping @Sendable @concurrent (TranslatableContent, String) async -> String? = SocialTranslationReread.version,
         network: any NetworkMonitorProviding = NetworkMonitor.shared,
-        settingWriter: TranslationSettingWriter = TranslationSettingWriter()
+        settingWriter: TranslationSettingWriter = TranslationSettingWriter(),
+        speech: TranslationSpeech? = nil
     ) {
         self.center = center
         self.store = store
         self.socket = socket
         self.network = network
         self.settingWriter = settingWriter
+        self.speech = speech ?? TranslationSpeech()
         self.reader = reader
         self.readInterfaceLanguage = interfaceLanguage
         self.interfaceLanguage = interfaceLanguage()
@@ -58,6 +61,11 @@ final class SocialTranslation: ObservableObject {
     /// La version servie, ou `nil` pour l'original.
     func displayedLanguage(of content: TranslatableContent) -> String? {
         content.adding(arrived).displayedLanguage(chosen: chosen, offer: offer(for: content), automatic: automaticLanguages(as: content.kind))
+    }
+
+    /// La langue dans laquelle ce contenu se lit à voix haute : celle de la version affichée (#26430).
+    func version(of content: TranslatableContent) -> SpokenVersion {
+        SpokenVersion(language: displayedLanguage(of: content), originalLanguage: content.originalLanguage)
     }
 
     private func isChosen(for content: TranslatableContent) -> Bool {
@@ -155,8 +163,23 @@ final class SocialTranslation: ObservableObject {
     func show(_ language: String?, of content: TranslatableContent) {
         noteReading(of: content, to: language)
         choose(language ?? content.originalLanguage)
-        guard let language, mayRequest(content), content.adding(arrived).isMissing(language) else { return }
-        center.ask(content.target, language: language, place: content.place)
+        if let language, mayRequest(content), content.adding(arrived).isMissing(language) {
+            center.ask(content.target, language: language, place: content.place)
+        }
+        speech.ask(language.flatMap { MeeshyUser.isSameLanguage($0, content.originalLanguage ?? "") ? nil : $0 }, of: [content.target.id])
+        tellOutcome(of: content)
+    }
+
+    /// Ce que le dernier geste a donné, dit une fois tant que ce contenu est suivi (#26430).
+    private func tellOutcome(of content: TranslatableContent) {
+        speech.follow(isOnScreen: { _ in true }, state: { _ in
+            TranslationSpeech.State(action: action(for: content), displayed: displayedLanguage(of: content))
+        })
+    }
+
+    private func tellOutcome() {
+        guard let content else { return }
+        tellOutcome(of: content)
     }
 
     private func noteReading(of content: TranslatableContent, to language: String?) {
@@ -197,6 +220,7 @@ final class SocialTranslation: ObservableObject {
 
     func leave() {
         center.detach(self)
+        speech.forget()
     }
 
     /// Un texte modifié rend ses versions périmées : le choix et ce qui était arrivé tombent avec elles.
@@ -210,6 +234,7 @@ final class SocialTranslation: ObservableObject {
     }
 
     private func forget() {
+        speech.forget()
         choose(nil)
         if !arrived.isEmpty { arrived = [:] }
     }
@@ -232,7 +257,7 @@ final class SocialTranslation: ObservableObject {
             .store(in: &cancellables)
         versions(of: target)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] language, text in self?.arrived[language] = text }
+            .sink { [weak self] language, text in self?.adopt(text, in: language) }
             .store(in: &cancellables)
         adoptSettings()
     }
@@ -252,7 +277,14 @@ final class SocialTranslation: ObservableObject {
 
     private func adopt(requests: [TranslationRequestLedger.Entry], isOnline: Bool) {
         let current = TranslationUnderWay(requests: requests, isOnline: isOnline)
-        if underWay != current { underWay = current }
+        guard underWay != current else { return }
+        underWay = current
+        tellOutcome()
+    }
+
+    private func adopt(_ text: String, in language: String) {
+        arrived[language] = text
+        tellOutcome()
     }
 
     private func adoptSettings() {
@@ -288,7 +320,7 @@ extension SocialTranslation: TranslationContentHost {
         guard let current = self.content, current.target == content.target, current.adding(arrived).isMissing(language),
               let text = await reread(content, language),
               self.content?.target == content.target, self.content?.text == content.text else { return }
-        arrived[language] = text
+        adopt(text, in: language)
     }
 }
 

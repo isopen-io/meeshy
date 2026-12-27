@@ -145,6 +145,10 @@ struct CommentRowView: View, Equatable {
         translatable.map { translation.text(of: $0) } ?? comment.displayContent
     }
 
+    private var readingVersion: SpokenVersion {
+        translatable.map { translation.version(of: $0) } ?? SpokenVersion(comment: comment)
+    }
+
     /// La version affichée quand ce n'est pas l'original — ce qu'« Imager » emporte.
     private var servedTranslation: String? {
         guard let translatable, translation.displayedLanguage(of: translatable) != nil else { return nil }
@@ -308,7 +312,9 @@ extension CommentRowView {
         .tint(Color(hex: accentColor))
         .fixedSize(horizontal: false, vertical: true)
         .meeshyMotion(.morph, value: translation.chosen)
-        .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
+        .accessibilityLabel(Text(readingVersion.phrase(
+            String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent),
+            quoting: effectiveCommentContent)))
     }
 
     /// « Voir en français » ou « Voir l'original », au pied du texte et avant

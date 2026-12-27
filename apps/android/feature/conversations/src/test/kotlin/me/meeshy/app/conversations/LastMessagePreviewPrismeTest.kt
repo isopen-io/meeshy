@@ -149,4 +149,33 @@ class LastMessagePreviewPrismeTest {
         assertThat(summary.kind).isEqualTo(MessageSummaryKind.VIEW_ONCE)
         assertThat(summary.text).isEqualTo("Vue unique")
     }
+
+    private fun isMarked(message: ApiConversationLastMessage, resolved: String? = "Bonjour à tous", isTranslated: Boolean = true) =
+        messageSummaryLine(
+            message = message, currentUserId = "me", showSender = true, labels = labels, nowMillis = 0L,
+            resolvedContent = resolved, isTranslated = isTranslated,
+        ).isTranslated
+
+    @Test
+    fun `#26432 the line is marked when it shows a translation, caption included, and never for the original`() {
+        assertThat(isMarked(message())).isTrue()
+        assertThat(isMarked(message(messageType = "image"))).isTrue()
+        assertThat(isMarked(message(), resolved = "Hello everyone", isTranslated = false)).isFalse()
+    }
+
+    @Test
+    fun `#26432 a protected message is never marked`() {
+        assertThat(isMarked(message(isBlurred = true))).isFalse()
+        assertThat(isMarked(message(isViewOnce = true))).isFalse()
+        assertThat(isMarked(message().copy(expiresAt = "2100-01-01T00:00:00.000Z"))).isFalse()
+    }
+
+    @Test
+    fun `#26432 typing and drafts take the line without the mark of the message they hide`() {
+        val summary = SummaryLine("Bonjour", MessageSummaryKind.STANDARD, isTranslated = true)
+
+        assertThat(conversationRowPreview(typingLine = null, draft = null, summary = summary).isTranslated).isTrue()
+        assertThat(conversationRowPreview(typingLine = "Alice écrit…", draft = null, summary = summary).isTranslated).isFalse()
+        assertThat(conversationRowPreview(typingLine = null, draft = DraftPreview("Brouillon", null), summary = summary).isTranslated).isFalse()
+    }
 }

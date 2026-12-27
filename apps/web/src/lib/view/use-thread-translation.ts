@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
@@ -22,7 +22,7 @@ import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { displayPrism } from './display-prism';
 import { browserIdle } from './screen-preload';
-import { deviceTranslationWanted, loadDeviceTranslationSupport } from './device-translation-request';
+import { deviceTranslationWanted, hasDeviceTranslationSupport, loadDeviceTranslationSupport } from './device-translation-request';
 import { messageCarriesVoice, messageTranslationAction, readMessage, rememberedActions, translatedKindOf, useRequestedStates, type MessageTranslationHost } from './message-translation';
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
@@ -53,6 +53,8 @@ export function useThreadTranslation(params: {
   const { conversationId, conversation, messages, viewerId, hasAccount, probe } = params;
   const settings = useTranslationSettings(useConversationTranslationDisplay(conversation));
   const capability = useDeviceTranslationCapability(probe);
+  const [isSupportLoaded, setSupportLoaded] = useState(hasDeviceTranslationSupport);
+  const canUseDevice = capability === 'available' && isSupportLoaded;
   const isOnline = useOnline();
   const chosen = useStore(translationChoiceStore, (state) => state.byContent);
   const requested = useRequestedStates();
@@ -67,8 +69,8 @@ export function useThreadTranslation(params: {
      plus bas) n'a pas chargé le prédicat Opus-MT, `deviceTranslationWanted`
      vaut `false` — donc `canRequest` ne propose pas encore la voie appareil
      pour un message que seul l'appareil lirait. Ce n'est pas une erreur : la
-     voie serveur ne dépend pas du prédicat, et une fois chargé, le verdict
-     redevient la loi d'avant. Le geste, lui, attend le prédicat
+     voie serveur ne dépend pas du prédicat, et une fois chargé, chaque marque
+     se relit (`canUseDevice`). Le geste, lui, attend le prédicat
      (`requestMessageTranslation` charge avant de trancher). */
   const canRequest = useCallback(
     (message: Message): boolean => {
@@ -77,11 +79,11 @@ export function useThreadTranslation(params: {
       if (serverReads(message)) return hasAccount && isServerTranslatableLanguage(message.originalLanguage) && (hasText || messageCarriesVoice(message));
       return (
         hasText &&
-        capability === 'available' &&
+        canUseDevice &&
         deviceTranslationWanted(message, { viewerId, languages: [settings.interfaceLanguage], conversationEncryptionMode: encryptionMode })
       );
     },
-    [conversation, serverReads, hasAccount, capability, settings.interfaceLanguage, viewerId, encryptionMode],
+    [conversation, serverReads, hasAccount, canUseDevice, settings.interfaceLanguage, viewerId, encryptionMode],
   );
   const { offer: conversationOffer, noteTranslated } = useConversationTranslationOffer({
     conversationId,
@@ -102,7 +104,7 @@ export function useThreadTranslation(params: {
     () =>
       browserIdle(() => {
         void loadRequest();
-        void loadDeviceTranslationSupport();
+        void loadDeviceTranslationSupport().then(() => setSupportLoaded(hasDeviceTranslationSupport()));
       }),
     [],
   );

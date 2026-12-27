@@ -365,7 +365,7 @@ struct AudioMediaView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            zoomingPlayer
+            zoomingPlayer.modifier(VoiceOriginCaption(attachmentId: attachment.id, tracks: translatedAudios, isDark: isDark))
 
             // Legacy caption rendering OUTSIDE the playerBackground (faded,
             // visually disconnected from the audio widget). Conservée pour le

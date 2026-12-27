@@ -144,6 +144,9 @@ public struct MeeshyTranslationMark: View {
         }
     }
 
+    /// Aux tailles d'accessibilité, le verbe passe à la ligne au lieu de se couper ; ailleurs, la rangée garde sa hauteur.
+    static func actionLineLimit(at typeSize: DynamicTypeSize) -> Int { typeSize.isAccessibilitySize ? 2 : 1 }
+
     /// Une seule cible, glyphe compris. Elle fait 44 pt sans pousser sa rangée : le surplus déborde.
     private func action(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
         Button {
@@ -152,7 +155,9 @@ public struct MeeshyTranslationMark: View {
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 sign(recipe: recipe)
-                Text(verbatim: words(mode)).lineLimit(1).foregroundStyle(color(recipe.toggleInk))
+                Text(verbatim: words(mode))
+                    .lineLimit(Self.actionLineLimit(at: dynamicTypeSize)).multilineTextAlignment(.leading)
+                    .foregroundStyle(color(recipe.toggleInk))
             }
             .meeshyScaledFont(recipe.textSize, weight: .semibold)
             .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)

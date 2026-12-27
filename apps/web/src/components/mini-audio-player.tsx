@@ -141,7 +141,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
   );
   const totalSeconds = duration > 0 ? duration : (attachment.duration ?? 0) / 1000;
   useEffect(() => {
-    const live: CarriedPlayback = { attachmentId: attachment.id, status, progress, position, duration: totalSeconds, rate, element, ...remote };
+    const live: CarriedPlayback = { attachmentId: attachment.id, trackLanguage: carried.trackLanguage, status, progress, position, duration: totalSeconds, rate, element, ...remote };
     publishCarriedPlayback(live);
   }, [attachment.id, status, progress, position, totalSeconds, rate, element, remote]);
   useEffect(() => () => withdrawCarriedPlayback(remote.toggle), [remote]);
