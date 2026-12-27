@@ -22,6 +22,7 @@ import path from 'path';
 
 import { CORS_METHODS, CORS_EXPOSED_HEADERS, CORS_MAX_AGE_SECONDS } from '../../config/cors-methods';
 import { fastifyCorsOrigin } from '../../config/cors-origins';
+import { FEED_REQUEST_ID_HEADER } from '../../services/social/listingContext';
 
 const USER_ID = '507f1f77bcf86cd799439000';
 const FOREIGN_ORIGIN = 'https://meeshy.me';
@@ -89,6 +90,11 @@ describe('CORS — issue #5015 : ETag exposé aux clients d’une autre origine'
     const exposed = String(res.headers['access-control-expose-headers'] ?? '').toLowerCase();
     expect(exposed).toContain('etag');
     await app.close();
+  });
+
+  it('le web a le droit de lire l’identifiant de page d’un fil relu en 304 (#26655)', () => {
+    const exposed = CORS_EXPOSED_HEADERS.toLowerCase().split(',').map((name) => name.trim());
+    expect(exposed).toContain(FEED_REQUEST_ID_HEADER.toLowerCase());
   });
 
   it('`server.ts` déclare `exposedHeaders` avec la MÊME constante — un seul endroit', () => {

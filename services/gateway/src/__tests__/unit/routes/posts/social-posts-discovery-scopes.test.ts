@@ -742,4 +742,23 @@ describe('contexte de listing des scopes hashtag/sound/nearby et de leurs routes
 
     await app.close();
   });
+
+  it.each([
+    ['le scope hashtag', '/social/posts?scope=hashtag&tag=music'],
+    ['la route des hashtags', '/posts/hashtag/music'],
+    ['le scope sound', `/social/posts?scope=sound&soundId=${SON_ID}`],
+    ['la route d’un son', `/sounds/${SON_ID}/posts`],
+    ['le scope nearby', '/social/posts?scope=nearby&lat=48.85&lng=2.35&radiusKm=5'],
+    ['la route des lieux', '/posts/nearby?lat=48.85&lng=2.35&radiusKm=5'],
+  ])('%s se relit en 304 tant que la page est la même, l’identifiant neuf en en-tête (#26655)', async (_nom, url) => {
+    const { app } = await buildApp(etatDeDecouverte());
+    const first = await app.inject({ method: 'GET', url });
+    const again = await app.inject({ method: 'GET', url, headers: { 'if-none-match': String(first.headers.etag) } });
+    await app.close();
+
+    expect(first.headers['x-feed-request-id']).toBe(first.json().meta.feedRequestId);
+    expect([again.statusCode, again.body]).toEqual([304, '']);
+    expect(again.headers['x-feed-request-id']).toMatch(/^fr_[A-Za-z0-9_-]+$/);
+    expect(again.headers['x-feed-request-id']).not.toBe(first.headers['x-feed-request-id']);
+  });
 });

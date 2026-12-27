@@ -11,8 +11,9 @@ export const CORS_METHODS = 'GET,HEAD,PUT,PATCH,POST,DELETE';
  * jamais de 304 (#5015). iOS (`URLSession`, hors CORS) n'est pas concerné.
  * `Retry-After` et les deux compteurs de débit portent la consigne d'attente
  * d'un 503 ou d'un 429 : non exposés, le web rejoue à l'aveugle (#26642).
+ * `X-Feed-Request-Id` désigne la page d'un fil relu en 304, que le navigateur rend avec son corps d'avant (#26655).
  */
-export const CORS_EXPOSED_HEADERS = 'ETag, Retry-After, X-RateLimit-Remaining, X-RateLimit-Reset';
+export const CORS_EXPOSED_HEADERS = 'ETag, Retry-After, X-RateLimit-Remaining, X-RateLimit-Reset, X-Feed-Request-Id';
 
 /**
  * Durée de garde d'un pré-vol (#26642). Sans elle, le navigateur oublie son autorisation après 5 s et redouble chaque
