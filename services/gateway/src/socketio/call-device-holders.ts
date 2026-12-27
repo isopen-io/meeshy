@@ -71,6 +71,13 @@ export type CallDeviceHolders = {
    * il entre sans le lui prendre (#24484).
    */
   readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
+  /**
+   * #26717 — une jointure admise sans preuve ne s'annonce pas au pair quand un autre
+   * appareil du compte tient l'appel, prouvé présent dans la salle : l'annonce ferait
+   * renégocier un média qui marche. Passé `LOSING_DEVICE_WINDOW_MS`, la jointure est
+   * tenue pour un geste et s'annonce, aucun client ne posant encore `takeOver` (#26715).
+   */
+  readonly joinsBesideHolder: (seat: CallDeviceSeat) => Promise<boolean>;
   /** Vrai quand ce `call:end` / `call:leave` vient d'un appareil perdant (#26202) : il ne coupe rien. */
   readonly refusesHangup: (seat: CallDeviceSeat) => Promise<boolean>;
   /**
@@ -441,6 +448,14 @@ export function createCallDeviceHolders(
       if (hold && !claim.takesOver && (await heldElsewhere(claim, hold, room))) return refuses(claim, hold, room);
       if (stored === undefined) return refusesInMemory(claim, room, false);
       return !!stored && !(await admits(claim, stored, room));
+    },
+    joinsBesideHolder: async (seat) => {
+      const stored = await read(seat);
+      const hold = stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold;
+      if (!hold || hold.holder === seat.socketId || now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS) return false;
+      // Présence PROUVÉE : salle illisible, l'arrivée s'annonce.
+      const present = await socketsIn(seat, ROOMS.call(seat.callId));
+      return present?.some((s) => s.id === hold.holder) === true;
     },
     beat: async (beat) => {
       if (!beat.callId) return;
