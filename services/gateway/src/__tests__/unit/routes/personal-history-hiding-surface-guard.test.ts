@@ -260,10 +260,9 @@ const SURFACES: Record<string, Classification> = {
  * lecture vit dans `utils/list-rows.ts` : un dénombrement des lectures ne dit
  * rien de cela, d'où leur déclaration séparée.
  */
-// conversations/core.ts → conversations/core-list.ts (#4284 : GET
-// /conversations, seule route de ce fichier à porter l'aperçu).
+// #26660 — `GET /conversations` et `GET /sync?conversationRow=list` passent par un seul compositeur.
 const PREVIEW_SURFACES: Readonly<Record<string, string>> = {
-  'conversations/core-list.ts': 'conversations/core-list.ts',
+  'conversations/utils/list-row-composer.ts': 'conversations/utils/list-row-facts.ts',
   'conversations/search.ts': 'conversations/search.ts',
   'users/dashboardReads.ts': 'users/dashboardRecentPreview.ts',
 };

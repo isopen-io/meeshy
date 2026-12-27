@@ -3,7 +3,7 @@ import { Prisma } from '@meeshy/shared/prisma/client';
 import type { CursorKey, SyncCursor } from './cursor';
 import { encodeSyncCursor } from './cursor';
 import type { SyncIdentity } from './identity';
-import { resolveSyncMembership } from './membership';
+import { resolveSyncMembership, type SyncMembership } from './membership';
 import { trimToByteBudget, SYNC_MAX_PAGE_BYTES, MAX_ITEMS_PER_COLLECTION } from './budget';
 import { makeSyncCollectionSchema, type SyncCollectionResult } from './schema-shared';
 import { selectForFields, restrictFields, type ColumnPlan, type FieldSet } from '../../utils/sparse-fieldset';
@@ -13,7 +13,8 @@ import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas'
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
 import { emptyDirectVisibility } from '../conversations/utils/list-viewer-scope';
 import { memberCountsServedTo } from './conversation-member-counts';
-import { byUpdate, changedSince, loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
+import { byUpdate, changedSince, loadOwnClocks, readPageWithOwnClocks, type OwnClocks } from '../../services/conversations/ownClock';
+import { LIST_ROW, listedRoles, readListRowPage, syncConversationRowSchema, type ChangedConversations, type ListRowRequest } from './conversation-list-rows';
 
 /**
  * Collection `conversations` de `/sync` (issue #4171, critère 1) — même forme
@@ -182,7 +183,11 @@ const syncConversationSchema = {
   },
 } as const;
 
-export const syncConversationCollectionSchema = makeSyncCollectionSchema(syncConversationSchema);
+const leanCollectionSchema = makeSyncCollectionSchema(syncConversationSchema);
+export const syncConversationCollectionSchema = {
+  ...leanCollectionSchema,
+  properties: { ...leanCollectionSchema.properties, row: syncConversationRowSchema },
+} as const;
 
 /**
  * Le stream `deleted` de `conversations` — et il ne signifie PAS « la ligne
@@ -209,6 +214,8 @@ async function syncConversationDepartures(opts: {
   scope?: string;
   cap: number;
   cursor?: CursorKey;
+  /** Le lecteur siège-t-il ici par une AUTRE participation que celle-ci ? */
+  seatedElsewhere: (conversationId: string, participantId: string) => boolean;
 }): Promise<{ tombstones: Array<{ id: string; conversationId: string; deletedAt: Date }>; truncated: boolean; nextKey: CursorKey | undefined }> {
   const { prisma, identity, sinceDate, scope, cap, cursor } = opts;
   const floor = cursor ? new Date(cursor.u) : sinceDate;
@@ -262,11 +269,98 @@ async function syncConversationDepartures(opts: {
   const last = page[page.length - 1];
 
   return {
-    tombstones: page.map(({ id, conversationId, deletedAt }) => ({ id, conversationId, deletedAt })),
+    // #26643 — une participation close à côté d'une vivante n'est pas une sortie. Le curseur, lui, avance sur la page lue.
+    tombstones: page
+      .filter(({ conversationId, cursorId }) => !opts.seatedElsewhere(conversationId, cursorId))
+      .map(({ id, conversationId, deletedAt }) => ({ id, conversationId, deletedAt })),
     truncated,
     nextKey: last ? { u: last.deletedAt.toISOString(), i: last.cursorId } : cursor,
   };
 }
+
+type ChangedWindow = {
+  readonly identity: SyncIdentity;
+  readonly membership: SyncMembership;
+  readonly clocks: OwnClocks;
+  readonly where: Prisma.ConversationWhereInput;
+  readonly cap: number;
+};
+
+/** Ce que « a changé » veut dire pour ce lecteur, quelle que soit la ligne servie. */
+const changedWhere = (window: {
+  readonly identity: SyncIdentity;
+  readonly clocks: OwnClocks;
+  readonly conversationIds: readonly string[];
+  readonly sinceDate: Date;
+  readonly cursor?: CursorKey;
+  readonly servesExternal?: boolean;
+}): Prisma.ConversationWhereInput => ({
+  id: { in: [...window.conversationIds] },
+  ...(window.servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
+  // #26042 — une conversation silencieuse n'existe que chez qui l'a créée, comme dans la liste.
+  ...(window.identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(window.identity.userId, [...window.clocks.keys()]) }] } : {}),
+  ...changedSince(window.clocks, window.cursor ? { at: new Date(window.cursor.u), id: window.cursor.i } : { at: window.sinceDate }),
+});
+
+const withProfileDecor = (participants: SyncConversation['participants']): SyncConversation['participants'] =>
+  participants.map((p) => {
+    const profileDecor = participantProfileDecor(startupPackIndex(), p.user);
+    return profileDecor === undefined ? p : { ...p, profileDecor };
+  });
+
+/**
+ * La ligne MAIGRE. `participants` est lu pour CHAQUE ligne (Prisma ne conditionne pas un `select` par une colonne sœur)
+ * et vidé AVANT le budget d'octets pour tout type autre que `direct`. Il est `undefined` quand `?fields=` l'a exclu.
+ * #10205 — un invité (sans compte) ne reçoit ni effectif ni membres.
+ */
+async function readLeanPage(
+  prisma: FastifyInstance['prisma'],
+  { identity, membership, clocks, where, cap }: ChangedWindow,
+  fields: FieldSet,
+): Promise<ChangedConversations> {
+  const read = await readPageWithOwnClocks({
+    clocks,
+    where,
+    read: (clause, { take }) => prisma.conversation.findMany({
+      where: clause,
+      select: selectForFields(syncConversationPlan, fields),
+      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+      take,
+    }),
+    compare: byUpdate,
+    take: cap + 1,
+  });
+  const viewerIsGuest = identity.kind === 'anonymous';
+  const keptRows = read.slice(0, cap);
+  const countServed = identity.kind === 'user' && keptRows.some((row) => row.memberCount !== undefined)
+    ? await memberCountsServedTo(
+        prisma,
+        { userId: identity.userId, conversationRoles: new Map(membership.memberships.map((m) => [m.conversationId, m.role ?? null])) },
+        keptRows.map((row) => row.id),
+      )
+    : null;
+  const budgeted = trimToByteBudget(keptRows.map((row) => {
+    const scoped = row.participants === undefined
+      ? row
+      : row.type === 'direct' && !viewerIsGuest
+        ? { ...row, participants: withProfileDecor(row.participants) }
+        : { ...row, participants: [] as typeof row.participants };
+    if (!viewerIsGuest) return countServed ? { ...scoped, ...countServed(row.id) } : scoped;
+    const { memberCount: _memberCount, ...withoutCount } = scoped;
+    return withoutCount as typeof scoped;
+  }), SYNC_MAX_PAGE_BYTES);
+  return {
+    rows: budgeted.page.map((row) => ({
+      createdAt: row.createdAt,
+      served: restrictFields(row as unknown as Record<string, unknown>, fields, SYNC_CONVERSATION_SERVED_PINNED),
+    })),
+    closed: [],
+    last: budgeted.page[budgeted.page.length - 1],
+    truncated: read.length > cap || budgeted.truncated,
+  };
+}
+
+const NOTHING_CHANGED: ChangedConversations = { rows: [], closed: [], last: undefined, truncated: false };
 
 export async function syncConversations(opts: {
   prisma: FastifyInstance['prisma'];
@@ -283,9 +377,10 @@ export async function syncConversations(opts: {
    * publié la rendrait en tête-à-tête sans interlocuteur.
    */
   servesExternal?: boolean;
+  /** #26660 — présent quand la page doit porter la ligne de `GET /conversations`. */
+  listRow?: ListRowRequest;
 }): Promise<SyncCollectionResult<Record<string, unknown>>> {
-  const { prisma, identity, sinceDate, cap, scope, cursor } = opts;
-  const fields = opts.fields ?? null;
+  const { prisma, identity, sinceDate, cap, scope, cursor, listRow } = opts;
 
   const membership = await resolveSyncMembership({ prisma, identity, scope });
 
@@ -294,99 +389,40 @@ export async function syncConversations(opts: {
   // doit encore recevoir les tombstones qui vident sa liste locale.
   const departures = await syncConversationDepartures({
     prisma, identity, sinceDate, scope, cap, cursor: cursor?.d,
+    seatedElsewhere: (conversationId, participantId) =>
+      membership.memberships.some((m) => m.conversationId === conversationId && m.id !== participantId),
   });
 
-  if (membership.conversationIds.length === 0) {
-    // Aucune conversation active — soit l'appelant n'en a AUCUNE, soit toutes
-    // ont dû être retirées faute de plancher lisible (`droppedCount > 0`,
-    // même posture que `syncMessages`). Le flux `deleted`, lui, reste
-    // interrogé : un compte qui vient de tout quitter doit encore recevoir
-    // les tombstones qui vident sa liste locale.
-    const truncated = membership.droppedCount > 0 || departures.truncated;
-    const nextKey: Record<string, CursorKey> = {};
-    if (cursor?.c) nextKey.c = cursor.c; // rien de neuf sur `changed` : la position entrante est conservée
-    if (departures.nextKey) nextKey.d = departures.nextKey;
-    return {
-      added: [],
-      modified: [],
-      deleted: departures.tombstones,
-      truncated,
-      nextCursor: truncated ? encodeSyncCursor(nextKey) : null,
-    };
-  }
-  const { conversationIds } = membership;
+  const readChanged = async (): Promise<ChangedConversations> => {
+    const clocks = await loadOwnClocks(prisma, identity.kind === 'user' ? identity.userId : null);
+    const window = { identity, clocks, sinceDate, cursor: cursor?.c, servesExternal: opts.servesExternal };
+    if (!listRow) {
+      const where = changedWhere({ ...window, conversationIds: membership.conversationIds });
+      return readLeanPage(prisma, { identity, membership, clocks, where, cap }, opts.fields ?? null);
+    }
+    const roleIn = await listedRoles(prisma, listRow.viewerId);
+    const where = changedWhere({ ...window, conversationIds: membership.conversationIds.filter((id) => roleIn.has(id)) });
+    return readListRowPage(prisma, listRow, { clocks, where, cap, roleIn });
+  };
+  // Aucune conversation active : soit l'appelant n'en a AUCUNE, soit toutes ont
+  // dû être retirées faute de plancher lisible (`droppedCount > 0`).
+  const changed = membership.conversationIds.length === 0 ? NOTHING_CHANGED : await readChanged();
 
-  const clocks = await loadOwnClocks(prisma, identity.kind === 'user' ? identity.userId : null);
-  const changedRowsRaw = await readPageWithOwnClocks({
-    clocks,
-    where: {
-      id: { in: [...conversationIds] },
-      ...(opts.servesExternal ? {} : { type: { not: EXTERNAL_CONVERSATION_TYPE } }),
-      // #26042 — une conversation silencieuse n'existe que chez qui l'a créée, comme dans la liste.
-      ...(identity.kind === 'user' ? { AND: [{ OR: emptyDirectVisibility(identity.userId, [...clocks.keys()]) }] } : {}),
-      ...changedSince(clocks, cursor?.c ? { at: new Date(cursor.c.u), id: cursor.c.i } : { at: sinceDate }),
-    },
-    read: (where, { take }) => prisma.conversation.findMany({
-      where,
-      select: selectForFields(syncConversationPlan, fields),
-      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-      take,
-    }),
-    compare: byUpdate,
-    take: cap + 1,
-  });
-  // `participants` ci-dessus tourne pour CHAQUE ligne (Prisma ne conditionne
-  // pas un `select` par une colonne sœur) — vidé ici, AVANT le budget
-  // d'octets, pour tout type autre que `direct` : ni la troncature ni la page
-  // ne doivent compter des octets qu'aucun client ne recevra jamais. `row.participants`
-  // est `undefined` quand `?fields=` l'a exclu de la requête (voir
-  // `selectForFields`) — un type déclaré ne garantit pas la présence RUNTIME.
-  // #10205 — un invité (sans compte) ne reçoit ni effectif ni membres.
-  const viewerIsGuest = identity.kind === 'anonymous';
-  const decorated = (participants: SyncConversation['participants']): SyncConversation['participants'] =>
-    participants.map((p) => {
-      const profileDecor = participantProfileDecor(startupPackIndex(), p.user);
-      return profileDecor === undefined ? p : { ...p, profileDecor };
-    });
-  const capTruncated = changedRowsRaw.length > cap;
-  const keptRows = capTruncated ? changedRowsRaw.slice(0, cap) : changedRowsRaw;
-  const countServed = identity.kind === 'user' && keptRows.some((row) => row.memberCount !== undefined)
-    ? await memberCountsServedTo(
-        prisma,
-        { userId: identity.userId, conversationRoles: new Map(membership.memberships.map((m) => [m.conversationId, m.role ?? null])) },
-        keptRows.map((row) => row.id),
-      )
-    : null;
-  const cappedRows = keptRows.map((row) => {
-    const scoped = row.participants === undefined
-      ? row
-      : row.type === 'direct' && !viewerIsGuest
-        ? { ...row, participants: decorated(row.participants) }
-        : { ...row, participants: [] as typeof row.participants };
-    if (!viewerIsGuest) return countServed ? { ...scoped, ...countServed(row.id) } : scoped;
-    const { memberCount: _memberCount, ...withoutCount } = scoped;
-    return withoutCount as typeof scoped;
-  });
-  const budgeted = trimToByteBudget(cappedRows, SYNC_MAX_PAGE_BYTES);
-  const changedPage = budgeted.page;
-  const changedTruncated = capTruncated || budgeted.truncated;
-
-  const servir = (c: SyncConversation): Record<string, unknown> =>
-    restrictFields(c as unknown as Record<string, unknown>, fields, SYNC_CONVERSATION_SERVED_PINNED);
-  const added = changedPage.filter((c) => c.createdAt > sinceDate).map(servir);
-  const modified = changedPage.filter((c) => c.createdAt <= sinceDate).map(servir);
-
-  const lastChanged = changedPage[changedPage.length - 1] as SyncConversation | undefined;
-  const cKey: CursorKey | undefined = lastChanged
-    ? { u: lastChanged.updatedAt.toISOString(), i: lastChanged.id }
+  const truncated = changed.truncated || membership.droppedCount > 0 || departures.truncated;
+  // Rien de neuf sur `changed` ⇒ la position entrante est conservée.
+  const cKey: CursorKey | undefined = changed.last
+    ? { u: changed.last.updatedAt.toISOString(), i: changed.last.id }
     : cursor?.c;
-
-  const truncated = changedTruncated || membership.droppedCount > 0 || departures.truncated;
-
-  const nextKey: Record<string, CursorKey> = {};
-  if (cKey) nextKey.c = cKey;
-  if (departures.nextKey) nextKey.d = departures.nextKey;
-  const nextCursor = truncated ? encodeSyncCursor(nextKey) : null;
-
-  return { added, modified, deleted: departures.tombstones, truncated, nextCursor };
+  const nextKey: Record<string, CursorKey> = {
+    ...(cKey ? { c: cKey } : {}),
+    ...(departures.nextKey ? { d: departures.nextKey } : {}),
+  };
+  return {
+    ...(listRow ? { row: LIST_ROW } : {}),
+    added: changed.rows.filter((row) => row.createdAt > sinceDate).map((row) => row.served),
+    modified: changed.rows.filter((row) => row.createdAt <= sinceDate).map((row) => row.served),
+    deleted: [...departures.tombstones, ...changed.closed],
+    truncated,
+    nextCursor: truncated ? encodeSyncCursor(nextKey) : null,
+  };
 }
