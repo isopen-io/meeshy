@@ -7,7 +7,7 @@ import { CallTileNameplate } from '@/components/call-tile-nameplate';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
-import type { ActiveCall } from '@/lib/calls/call-store';
+import { incomingChoiceOf, type ActiveCall } from '@/lib/calls/call-store';
 import type { AcceptOptions } from '@/lib/calls/engine';
 import { browserSelfPreview, callerFirstName, hasLiveVideo, incomingAcceptOptions, incomingConsentKey, startSelfPreview, type IncomingChoice, type SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
@@ -120,7 +120,7 @@ function ConsentBar({ name, choice, filming, language, onMic, onCamera }: { read
 
 export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDeclineMessage, selfPreview = browserSelfPreview }: Props) {
   const video = call.media === 'video';
-  const [choice, setChoice] = useState<IncomingChoice>({ micOn: !call.micMuted, cameraOn: video });
+  const [choice, setChoice] = useState<IncomingChoice>(() => incomingChoiceOf(call) ?? { micOn: !call.micMuted, cameraOn: video });
   const [answered, setAnswered] = useState(false);
   const preview = useSelfPreview(video && choice.cameraOn && !answered && call.localStream === null, selfPreview);
   const mine = call.localStream ?? preview.stream;

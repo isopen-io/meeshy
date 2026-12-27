@@ -52,6 +52,7 @@ const de = {
   'callControls.banner.stow': 'Anruf ablegen',
   'callControls.banner.handleHint': 'Nach unten ziehen, um im Vollbild anzunehmen, nach oben, um den Anruf abzulegen',
   'callControls.banner.filter': 'Filter',
+  'callControls.banner.fullScreen': 'Vollbild',
   'callControls.error.invite': '{name} konnte nicht eingeladen werden',
   'callControls.error.mute': '{name} konnte nicht stummgeschaltet werden',
   'callControls.error.remove': '{name} konnte nicht entfernt werden',

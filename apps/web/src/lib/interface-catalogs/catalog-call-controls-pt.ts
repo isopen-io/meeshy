@@ -52,6 +52,7 @@ const pt = {
   'callControls.banner.stow': 'Guardar a chamada',
   'callControls.banner.handleHint': 'Arraste para baixo para atender em tela cheia, para cima para guardar a chamada',
   'callControls.banner.filter': 'Filtro',
+  'callControls.banner.fullScreen': 'Tela cheia',
   'callControls.error.invite': 'Não foi possível convidar {name}',
   'callControls.error.mute': 'Não foi possível silenciar {name}',
   'callControls.error.remove': 'Não foi possível remover {name}',

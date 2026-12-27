@@ -52,6 +52,7 @@ const it = {
   'callControls.banner.stow': 'Metti da parte la chiamata',
   'callControls.banner.handleHint': 'Trascina in basso per rispondere a schermo intero, in alto per mettere da parte la chiamata',
   'callControls.banner.filter': 'Filtro',
+  'callControls.banner.fullScreen': 'Schermo intero',
   'callControls.error.invite': 'Impossibile invitare {name}',
   'callControls.error.mute': 'Impossibile disattivare il microfono di {name}',
   'callControls.error.remove': 'Impossibile rimuovere {name}',
