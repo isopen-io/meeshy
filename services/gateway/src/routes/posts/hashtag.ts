@@ -14,8 +14,7 @@ import { wireReaderFromRequest, type WireReader } from '../../services/posts/sto
 import { hoistLocationDeep } from '../../services/location/sharedPlace';
 import { getCommunityCoMemberIds, getReadableCommunityIds } from '../../services/posts/communityVisibility';
 import { depreciee } from '../../utils/deprecation';
-import { rankedListingPage } from '../../services/social/listingContext';
-import { sendSurfaceSuccess } from '../identity-ref-surfaces';
+import { sendListingPage } from './listing-response';
 
 /**
  * GET /posts/hashtag/:tag + GET /hashtags/trending — recherche et tendances
@@ -220,8 +219,7 @@ export function registerHashtagRoutes(
       wireReaderFromRequest(request as UnifiedAuthRequest),
     );
 
-    const page = rankedListingPage(resultat, 'hashtag');
-    return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+    return await sendListingPage({ fastify, request, reply, scope: 'hashtag', items: resultat.data, pagination: resultat.pagination });
   });
 
   fastify.get('/hashtags/trending', {

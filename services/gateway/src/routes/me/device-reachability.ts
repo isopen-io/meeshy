@@ -13,10 +13,19 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, relationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const sessionIdOfRequest = (request: FastifyRequest): string | null => (request as UnifiedAuthRequest).authContext?.sessionId ?? null;
 const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { type: 'boolean' } } } as const;
+
+/** Ce que `GET /me/device/reachability/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const reachabilitySettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: emitterSettingsSchema,
+  limiter: relationLimiter(fastify, 'me:reach:s', 30),
+  read: ({ prisma, userId }) => readPhoneReachabilityEmitterSettings(prisma, userId),
+}));
 
 /**
  * Le téléphone injoignable côté ÉMETTEUR (#18737) : le SIGNE DE VIE que le téléphone renvoie quand
@@ -26,7 +35,8 @@ const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { 
  */
 export default async function deviceReachabilityMeRoutes(fastify: FastifyInstance): Promise<void> {
   const alive = relationLimiter(fastify, 'me:reach:a', 12);
-  const settingsLimiter = relationLimiter(fastify, 'me:reach:s', 30);
+  const served = reachabilitySettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => phoneReachabilityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/device/alive', {
@@ -61,7 +71,7 @@ export default async function deviceReachabilityMeRoutes(fastify: FastifyInstanc
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readPhoneReachabilityEmitterSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Phone reachability settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

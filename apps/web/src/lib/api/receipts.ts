@@ -7,13 +7,14 @@ import { createOfflineQueue } from '@/lib/offline-queue';
 import { sessionStore, type SessionState } from './session';
 import type { Transport } from '../net/transport';
 import type { ConversationsDeps } from './conversations';
-import { patchConversation, patchConversationDetail } from './conversations';
+import { conversationQueryKey, findCachedConversation, patchConversation, patchConversationDetail } from './conversations';
 import { toDate } from './decode';
 import { conversationById } from './fixtures';
 import { findCachedThreadMessage } from './messages';
 import type { ApiResult } from './http';
 import { outcomeOf } from './outcome';
 import type { Conversation } from './types';
+import { hasUnsettledNotification, settleNotifications } from './unsettled-notifications';
 
 /**
  * LA FRONTIÈRE DE LECTURE, ÉCRITE SANS GESTE (#7201, W1) — miroir de
@@ -81,6 +82,11 @@ export async function markCaughtUp(params: {
   const { conversationId, caughtUpToMessageId, deps } = params;
   const { store, source } = deps;
 
+  if (source === 'gateway' && alreadyCaughtUp({ conversationId, caughtUpToMessageId, deps })) {
+    await readReceiptOfflineQueue.flush(attemptReadReceipt);
+    return;
+  }
+
   store.getState().markRead(conversationId);
 
   if (source !== 'gateway') return;
@@ -106,6 +112,24 @@ export async function markCaughtUp(params: {
   // sortie de la file — peut ne jamais venir. Les jobs des AUTRES
   // conversations partent donc ici, dans leur ordre FIFO.
   await readReceiptOfflineQueue.flush(attemptReadReceipt);
+}
+
+/**
+ * RIEN À ÉCRIRE (#26650) — la passerelle a déjà confirmé cette frontière, et
+ * chaque accusé redondant lui coûte une écriture et une diffusion à tous les
+ * participants. Seul le CONFIRMÉ en décide : aucune copie en cache ne compte de
+ * non-lu, l'une d'elles porte exactement ce curseur, et aucun geste local
+ * (« marquer non lu », accusé en file) n'attend sa réponse. Une notification
+ * arrivée sans message neuf suffit à écrire : l'accusé est ce qui la solde.
+ */
+function alreadyCaughtUp({ conversationId, caughtUpToMessageId, deps }: PendingReadReceipt): boolean {
+  const { store, queryClient } = deps;
+  if (store.getState().overrides[conversationId]?.unreadCount !== undefined) return false;
+  if (hasUnsettledNotification(queryClient, conversationId)) return false;
+  const held = [findCachedConversation(queryClient, conversationId), queryClient.getQueryData<Conversation>(conversationQueryKey(conversationId))].filter(
+    (copy) => copy !== undefined,
+  );
+  return held.every((copy) => copy.unreadCount === 0) && held.some((copy) => copy.lastReadMessageId === caughtUpToMessageId);
 }
 
 type PendingReadReceipt = {
@@ -149,6 +173,7 @@ async function attemptReadReceipt(job: PendingReadReceipt): Promise<boolean> {
     });
   patchConversation(queryClient, conversationId, advance);
   patchConversationDetail(queryClient, conversationId, advance);
+  settleNotifications(queryClient, conversationId);
   store.getState().clearOverride(conversationId, ['unreadCount']);
   return true;
 }

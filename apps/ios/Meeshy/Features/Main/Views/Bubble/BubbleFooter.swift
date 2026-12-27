@@ -173,6 +173,7 @@ struct BubbleFooter: View, Equatable {
         if let onToggle = actions.onToggleTranslation {
             TranslationActionMark(
                 action: model.translation, tint: model.isMe ? skin.ink(MeeshyOpacity.intense) : readColor,
+                statusInk: model.isMe ? skin.sentInk.color : nil,
                 onToggle: onToggle, onExplore: actions.onExploreTranslation
             )
         }

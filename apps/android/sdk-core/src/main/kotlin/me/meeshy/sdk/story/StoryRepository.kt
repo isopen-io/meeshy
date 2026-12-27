@@ -319,7 +319,8 @@ class StoryRepository @Inject constructor(
         return apiCall { storyApi.markViewed(storyId) }
     }
 
-    private suspend fun markViewedLocally(storyId: String) {
+    /** La vue dans le cache de la barre seulement ; la requête est l'affaire de [StoryViewReporter]. */
+    internal suspend fun markViewedLocally(storyId: String) {
         val ticket = cacheSource.ticket()
         val cached = cacheSource.findLocal(storyId) ?: return
         if (cached.isViewedByMe == true) return

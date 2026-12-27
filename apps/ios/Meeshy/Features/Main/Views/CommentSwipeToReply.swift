@@ -62,6 +62,11 @@ enum CommentVeilRules {
     static func isVeiled(effects: MessageEffects, isRevealed: Bool) -> Bool {
         effects.flags.contains(.blurred) && !isRevealed
     }
+
+    /// Ce qu'un bandeau de réponse cite : un commentaire flouté s'y nomme par son voile.
+    static func quoted(_ comment: FeedComment) -> String {
+        isVeiled(effects: comment.effects, isRevealed: false) ? ProtectedVeilAffordance.hiddenLabel : comment.displayContent
+    }
 }
 
 extension View {

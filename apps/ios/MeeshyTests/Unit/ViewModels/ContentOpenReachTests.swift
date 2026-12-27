@@ -18,7 +18,8 @@ final class ContentOpenReachTests: XCTestCase {
             languageProvider: MockLanguageProvider(preferredLanguages: []),
             offlineQueue: OfflineQueue.shared,
             socialSocket: MockSocialSocket(),
-            openSources: openSources
+            openSources: openSources,
+            audience: postService
         )
     }
 
@@ -27,7 +28,8 @@ final class ContentOpenReachTests: XCTestCase {
             service: service,
             cache: MockReelFeedCache(),
             postDeletedEvents: Empty().eraseToAnyPublisher(),
-            openSources: entries
+            openSources: entries,
+            audience: service
         )
     }
 

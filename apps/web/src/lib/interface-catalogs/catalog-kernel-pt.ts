@@ -96,6 +96,7 @@ const ptKernel = {
   'kernel.bookmark.unreachable': 'Não foi possível carregar',
   'kernel.bookmark.signedOut': 'Entre novamente para vê-la',
   'kernel.kept.already': 'Já está no seu Kernel',
+  'kernel.keep.already.count': 'Já no seu Kernel: {0}',
   'kernel.kept.newer': 'Atualize o Meeshy para ler',
   'kernel.kept.unreadable': 'Mensagem ilegível',
   'kernel.kept.delete.question': 'Excluir definitivamente esta mensagem do Kernel? Não será possível recuperá-la.',

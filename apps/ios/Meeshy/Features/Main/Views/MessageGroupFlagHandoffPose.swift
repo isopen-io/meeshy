@@ -9,8 +9,8 @@ struct MessageGroupFlagHandoffPose {
 
     let list: MessageListViewController
 
-    /// Tous les modes : en Bulles, chaque message porte ses drapeaux, mais le (+) d'ajout de réaction passe
-    /// du dernier message reçu au suivant, et sa place sous la bulle avec lui (#25457).
+    /// Tous les modes : en Bulles, la marque de la suite vit au pied du porteur et le quitte sans ce passage (#26424),
+    /// mais le (+) d'ajout de réaction passe du dernier message reçu au suivant, et sa place sous la bulle avec lui (#25457).
     private var applies: Bool { list.dataSource != nil }
 
     /// Toutes les cellules visibles, la plus récente d'abord : un séparateur décalé glisse avec les rangées.

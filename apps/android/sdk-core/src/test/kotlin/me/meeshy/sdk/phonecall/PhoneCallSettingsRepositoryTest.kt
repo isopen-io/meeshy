@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.phonecall.PhoneCallReportBody
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** Les réglages et le rapport d'« en appel » (#18753) : interrupteur global optimiste, partage par personne, rapport au changement. */
@@ -27,9 +28,8 @@ class PhoneCallSettingsRepositoryTest {
         PhoneCallSettingsCalls(
             emitter = { NetworkResult.Success(PhoneCallEmitterSettingsWire(sharingEnabled = true)) },
             setEmitter = setEmitter,
-            person = { NetworkResult.Success(PhoneCallPersonSettingsWire("u2", shared = true)) },
+            person = { LeveledSettings(RelationLevel.of(level), PhoneCallPersonSettingsWire("u2", shared = true)) },
             setPerson = setPerson,
-            level = { level },
         ),
     )
 

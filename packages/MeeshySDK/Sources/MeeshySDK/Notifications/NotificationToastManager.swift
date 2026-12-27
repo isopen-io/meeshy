@@ -259,7 +259,9 @@ public final class NotificationToastManager: ObservableObject {
     // simultanément au démarrage → ~11 `GET /notifications/unread-count` en rafale.
     // On partage la Task en vol et on limite à 1 refresh par `unreadRefreshMinInterval`.
     private var unreadRefreshTask: Task<Void, Never>?
-    private var lastUnreadRefreshAt: Date?
+    var lastUnreadRefreshAt: Date?
+    /// La requête du compteur. Remplaçable en test : combien partent est ce que #26645 mesure.
+    var readUnreadCount: @Sendable @concurrent () async throws -> Int = { try await NotificationService.shared.unreadCount() }
     private static let unreadRefreshMinInterval: TimeInterval = 1.5
 
     // Coalescing du mark-read par conversation : même protection que pour le
@@ -310,10 +312,12 @@ public final class NotificationToastManager: ObservableObject {
             return
         }
 
+        let read = readUnreadCount
+        let reading = NotificationCoordinator.shared.counterReading
         let task = Task { [weak self] in
             do {
-                let count = try await NotificationService.shared.unreadCount()
-                NotificationCoordinator.shared.setInAppNotificationUnread(count)
+                let count = try await read()
+                NotificationCoordinator.shared.applyServedUnreadCount(count, read: reading)
             } catch {
                 logger.error("Failed to refresh unread count: \(error.localizedDescription)")
             }

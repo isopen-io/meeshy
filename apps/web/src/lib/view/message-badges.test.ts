@@ -35,6 +35,22 @@ const message = (partial: Partial<Message> = {}): Message =>
   }) as Message;
 
 describe('badgesOf — l’ordre iOS et rien d’autre', () => {
+  test('écrit par une intelligence artificielle : la marque, après le transfert (#24282)', () => {
+    expect(badgesOf(message({ messageSource: 'agent' }))).toEqual([{ kind: 'agentGenerated' }]);
+    expect(badgesOf(message({ messageSource: 'agent', pinnedAt: new Date(), forwardedFromId: 'm-far', isEdited: true })).map((badge) => badge.kind)).toEqual([
+      'pinned',
+      'forwarded',
+      'agentGenerated',
+      'edited',
+    ]);
+  });
+
+  test('un message supprimé ne la porte pas ; ceux des autres origines non plus', () => {
+    expect(badgesOf(message({ messageSource: 'agent', deletedAt: new Date() }))).toEqual([]);
+    expect(badgesOf({ ...message({ messageSource: 'agent' }), deletedAt: null } as unknown as Message)).toEqual([{ kind: 'agentGenerated' }]);
+    for (const messageSource of ['user', 'system', 'ads', 'app', 'authority'] as const) expect(badgesOf(message({ messageSource }))).toEqual([]);
+  });
+
   test('épinglé + transféré (groupe public) + modifié, dans cet ordre', () => {
     const badges = badgesOf(
       message({

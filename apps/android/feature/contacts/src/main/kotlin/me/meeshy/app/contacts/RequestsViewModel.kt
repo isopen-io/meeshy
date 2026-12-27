@@ -19,6 +19,7 @@ import me.meeshy.sdk.friend.FriendRequestListRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.FriendRequestDirection
+import me.meeshy.sdk.model.FriendRequestPage
 import me.meeshy.sdk.model.UserUpdatedEvent
 import me.meeshy.sdk.model.friend.ConnectionFeedback
 import me.meeshy.sdk.model.friend.FriendshipStatus
@@ -27,6 +28,8 @@ import me.meeshy.sdk.model.friend.PendingRequestRoster
 import me.meeshy.sdk.model.friend.RequestRemoval
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.notification.NotificationRepository
+import me.meeshy.sdk.session.AccountTicket
+import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import javax.inject.Inject
 
@@ -79,6 +82,7 @@ class RequestsViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val blockCache: BlockCache = BlockCache(),
     private val messageSocket: MessageSocketManager? = null,
+    private val sessionRepository: SessionRepository? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RequestsUiState())
@@ -111,7 +115,7 @@ class RequestsViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             paintFromCache()
-            RequestsDirection.entries.forEach { revalidate(it) }
+            if (!revalidateBothWays()) RequestsDirection.entries.forEach { revalidate(it) }
         }
     }
 
@@ -201,30 +205,50 @@ class RequestsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Les deux onglets en une lecture (#26653). `false` : la page commune aux deux sens ne suffit pas, chaque sens se lit
+     * alors avec son propre curseur ([revalidate]).
+     */
+    private suspend fun revalidateBothWays(): Boolean {
+        val me = sessionRepository?.currentUserId ?: return false
+        val ticket = requestListRepository.ticket()
+        when (val result = safely { friendRepository.pendingBothWays() }) {
+            is NetworkResult.Failure ->
+                RequestsDirection.entries.forEach { direction -> updateList(direction) { it.copy(loadError = result.error.message) } }
+            is NetworkResult.Success -> {
+                if (result.data.hasMore) return false
+                val (sent, received) = result.data.requests.partition { it.senderId == me }
+                removalsByUser.clear()
+                show(RequestsDirection.Received, FriendRequestPage(received, nextCursor = null, hasMore = false), ticket)
+                show(RequestsDirection.Sent, FriendRequestPage(sent, nextCursor = null, hasMore = false), ticket)
+                absorbGraph()
+            }
+        }
+        return true
+    }
+
     private suspend fun revalidate(direction: RequestsDirection) {
         val ticket = requestListRepository.ticket()
         val result = safely { friendRepository.pendingRequests(direction.wire(), null, PAGE_SIZE) }
         when (result) {
             is NetworkResult.Success -> {
                 removalsByUser.clear()
-                val rows = kept(result.data.requests)
-                updateList(direction) {
-                    it.copy(
-                        rows = rows,
-                        synced = true,
-                        nextCursor = result.data.nextCursor,
-                        hasMore = result.data.hasMore,
-                        loadError = null,
-                    )
-                }
-                if (direction == RequestsDirection.Received) {
-                    requestListRepository.persistReceived(rows, ticket)
-                } else {
-                    requestListRepository.persistSent(rows, ticket)
-                }
+                show(direction, result.data, ticket)
                 absorbGraph()
             }
             is NetworkResult.Failure -> updateList(direction) { it.copy(loadError = result.error.message) }
+        }
+    }
+
+    private suspend fun show(direction: RequestsDirection, page: FriendRequestPage, ticket: AccountTicket?) {
+        val rows = kept(page.requests)
+        updateList(direction) {
+            it.copy(rows = rows, synced = true, nextCursor = page.nextCursor, hasMore = page.hasMore, loadError = null)
+        }
+        if (direction == RequestsDirection.Received) {
+            requestListRepository.persistReceived(rows, ticket)
+        } else {
+            requestListRepository.persistSent(rows, ticket)
         }
     }
 

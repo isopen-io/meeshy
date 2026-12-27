@@ -11,6 +11,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.sleep.SleepConsent
 import me.meeshy.sdk.model.sleep.SleepConsentGrantBody
@@ -21,9 +23,11 @@ import me.meeshy.sdk.model.sleep.SleepPersonSettingsWire
 import me.meeshy.sdk.model.sleep.SleepRefusal
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.api.SleepApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne, avec le niveau qui décide si on peut le régler. */
@@ -52,9 +56,8 @@ internal class SleepSettingsCalls(
     val read: suspend () -> NetworkResult<SleepConsentWire>,
     val grant: suspend (SleepConsentGrantBody) -> NetworkResult<SleepConsentWire>,
     val withdraw: suspend (SleepConsentWithdrawBody) -> NetworkResult<SleepConsentWire>,
-    val person: suspend (String) -> NetworkResult<SleepPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<SleepPersonSettingsWire>?,
     val setPerson: suspend (String, SleepPersonSettingsBody) -> NetworkResult<SleepPersonSettingsWire>,
-    val level: suspend (String) -> String?,
     val now: () -> String,
 )
 
@@ -69,16 +72,15 @@ class SleepSettingsRepository internal constructor(
 ) : SleepSettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: SleepApi, relations: RelationsApi) : this(
+    constructor(api: SleepApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         SleepSettingsCalls(
-            read = { apiCall { api.consent() } },
+            read = { own.read(OwnSettingsDomain.SLEEP, SleepConsentWire.serializer()) { api.consent() } },
             grant = { body -> apiCall { api.grantConsent(body) } },
             withdraw = { body -> apiCall { api.withdrawConsent(body) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.SLEEP, SleepPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
             now = { Instant.now().toString() },
         ),
     )
@@ -105,8 +107,8 @@ class SleepSettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): SleepPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        return SleepPersonSettings(RelationLevel.of(calls.level(userId)), wire.shared)
+        val (level, wire) = calls.person(userId) ?: return null
+        return SleepPersonSettings(level, wire.shared)
     }
 
     override suspend fun setShared(userId: String, shared: Boolean): Boolean =

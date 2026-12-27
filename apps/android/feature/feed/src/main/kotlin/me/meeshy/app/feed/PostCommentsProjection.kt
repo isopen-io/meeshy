@@ -1,6 +1,7 @@
 package me.meeshy.app.feed
 
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.CommentThreadLayout
 import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.MentionCandidate
 
@@ -35,11 +36,17 @@ internal fun projectComments(
         )
     }
     val replyThreads = topLevel
-        .filter { replyState.isExpanded(it.id) || replyState.isLoaded(it.id) }
+        .filter { replyState.isExpanded(it.id) || replyState.isLoaded(it.id) || replyState.isPreviewed(it.id) }
         .associate { comment ->
             val expanded = replyState.isExpanded(comment.id)
             val all = replyState.repliesFor(comment.id)
             val shown = if (expanded) all else all.take(PREVIEW_REPLY_LIMIT)
+            val unread = CommentThreadLayout.remainingReplies(total = comment.replyCount ?: 0, shown = all.size)
+            val beyondHeld = when {
+                replyState.hasMoreReplies(comment.id) -> unread.coerceAtLeast(1)
+                replyState.isPreviewed(comment.id) -> unread
+                else -> 0
+            }
             comment.id to ReplyThreadUiState(
                 isExpanded = expanded,
                 isLoading = replyState.isLoading(comment.id),
@@ -56,7 +63,8 @@ internal fun projectComments(
                     )
                 },
                 isPreview = !expanded && shown.isNotEmpty(),
-                hiddenReplyCount = (all.size - shown.size).coerceAtLeast(0),
+                hiddenReplyCount = (all.size - shown.size).coerceAtLeast(0) + beyondHeld,
+                canLoadMore = expanded && replyState.hasMoreReplies(comment.id),
             )
         }
     val allComments = thread.comments + replyState.repliesByParent.values.flatten()

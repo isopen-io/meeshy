@@ -124,7 +124,7 @@ class NotificationRepositoryWriterRaceTest {
                 release.await()
                 ApiResponse(success = true, data = listOf(row("n5"), row("n6")), pagination = Pagination(hasMore = true, nextCursor = "after-n6"))
             }
-            coEvery { list(0, any(), null, null) } returns
+            coEvery { list(null, any(), null, null) } returns
                 ApiResponse(success = true, data = listOf(row("n1"), row("n2")), pagination = Pagination(hasMore = true, nextCursor = "after-n2"))
             coEvery { unreadCount() } returns UnreadCountResponse(success = true, count = 0)
         }
@@ -152,7 +152,7 @@ class NotificationRepositoryWriterRaceTest {
                 release.await()
                 ApiResponse(success = true, data = listOf(row("n5"), row("n6")), pagination = Pagination(hasMore = true))
             }
-            coEvery { list(0, any(), null, null) } returns
+            coEvery { list(null, any(), null, null) } returns
                 ApiResponse(success = true, data = listOf(row("n1"), row("n2")), pagination = Pagination(hasMore = true))
             coEvery { unreadCount() } returns UnreadCountResponse(success = true, count = 0)
         }

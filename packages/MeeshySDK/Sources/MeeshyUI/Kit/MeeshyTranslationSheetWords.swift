@@ -91,6 +91,17 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         String(localized: "kit.translation_sheet.configure_voice", defaultValue: "Configurer ma voix", bundle: bundle, locale: locale)
     }
 
+    /// Ce que règle l'interrupteur en tête de la feuille : la conversation, ou le compte et sa langue.
+    public func setting(_ setting: TranslationSheetLaw.Setting) -> String {
+        switch setting {
+        case .conversation:
+            return String(localized: "kit.translation_sheet.setting_conversation", defaultValue: "Toujours traduire cette conversation", bundle: bundle, locale: locale)
+        case .account(_, let language, _):
+            let name = locale.localizedString(forLanguageCode: language) ?? language
+            return String(format: String(localized: "kit.translation_sheet.setting_account", defaultValue: "Traduire automatiquement en %@", bundle: bundle, locale: locale), name)
+        }
+    }
+
     public func retry(in language: String) -> String {
         String(format: String(localized: "kit.translation_sheet.retry_in", defaultValue: "Réessayer en %@", bundle: bundle, locale: locale), language)
     }

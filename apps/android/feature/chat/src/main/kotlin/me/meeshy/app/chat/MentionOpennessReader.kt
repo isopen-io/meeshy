@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 
 /**
  * L'ouverture de la communauté d'un salon, pour la portée « @ » (#24605, miroir d'iOS `servedOpenness`) :
- * seul `GET /conversations/:id` la sert, et la ligne de liste que l'écran observe la tait. [readOnce] la lit
+ * seul `GET /conversations/:id` la sert (ce champ seul est demandé, #26658), et la ligne de liste que l'écran observe la tait. [readOnce] la lit
  * une fois, au premier « @ » ; [remember] garde celle qu'une ligne servie porte, pour qu'un balayage de liste
  * qui la tait ne l'efface pas. Un échec de lecture ne rend rien : la portée reste celle des membres, et le
  * prochain « @ » redemande.

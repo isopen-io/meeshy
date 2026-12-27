@@ -1,10 +1,9 @@
 /**
  * #17086 — l'émission par LANGUE, site unique, et son enrobage PAR GROUPE.
  *
- * Elle vivait deux fois : `MessageHandler._emitMessageNewByLanguage` (transport
- * socket) et `MeeshySocketIOManager._emitMessageNewByLanguage` (REST/ZMQ), les
- * deux portant la même doctrine multi-nœud, écrite deux fois et déjà divergente
- * — la seconde ignorait `excludeSocketId` et prenait `Record<string, any>`.
+ * Elle vivait deux fois, une par transport, avec la même doctrine multi-nœud
+ * écrite deux fois et déjà divergente. Son seul appelant est aujourd'hui le
+ * diffuseur commun, `newMessage/broadcastNewMessage.ts` (#26576).
  *
  * Les DEUX portaient aussi le même défaut de granularité : la diffusion
  * inter-nœuds et les émissions par groupe de langue sont indépendantes, et une
@@ -126,5 +125,41 @@ describe('#17086 — émission par langue : chaque groupe survit à la perte des
     emitMessageNewByLanguage({ ...base, io });
 
     expect(served).toEqual([{ rooms: [ROOM], except: [], payload: PAYLOAD }]);
+  });
+
+  it('un invité « pt-BR » garde sa traduction « pt », rangée sous deux lettres', () => {
+    const { io, served } = ioWith(['s1']);
+    const payload = { id: 'm1', originalLanguage: 'fr', translations: [
+      { targetLanguage: 'pt', translatedContent: 'olá' },
+      { targetLanguage: 'en', translatedContent: 'hello' },
+    ] } as never;
+
+    emitMessageNewByLanguage({ ...base, io, payload, resolveLanguages: () => [], userLanguage: () => 'pt-BR' });
+
+    expect(served.slice(1).map(langsOf)).toEqual([['pt']]);
+  });
+
+  it('un lecteur sans liste résolue est servi dans la langue de sa connexion', () => {
+    const { io, served } = ioWith(['s2']);
+
+    emitMessageNewByLanguage({ ...base, io, resolveLanguages: () => [] });
+
+    expect(served.slice(1).map(langsOf)).toEqual([['es']]);
+  });
+
+  it('une socket que personne ne nomme reçoit quand même le message, dans sa langue d’origine', () => {
+    const { io, served } = ioWith(['s-inconnue']);
+
+    emitMessageNewByLanguage({ ...base, io });
+
+    expect(served.slice(1).map((s) => [s.rooms, langsOf(s)])).toEqual([[['s-inconnue'], []]]);
+  });
+
+  it('deux lecteurs de mêmes langues partagent UNE émission', () => {
+    const { io, served } = ioWith(['s1', 's2']);
+
+    emitMessageNewByLanguage({ ...base, io, resolveLanguages: () => ['en'] });
+
+    expect(served.slice(1).map((s) => s.rooms)).toEqual([['s1', 's2']]);
   });
 });

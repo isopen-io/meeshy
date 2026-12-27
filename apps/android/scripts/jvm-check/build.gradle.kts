@@ -38,6 +38,7 @@ sourceSets {
     }
     test {
         kotlin.srcDirs(listOf(module.resolve("src/test/kotlin")) + cryptoSources.map { it.resolve("src/test/kotlin") })
+        kotlin.srcDir(rootDir.resolve("../../test-support/translation/kotlin"))
         kotlin.exclude(androidBoundCryptoTest)
         if (!modelOnly) resources.srcDir(crypto.resolve("src/test/resources"))
         resources.srcDir(module.resolve("src/test/resources"))

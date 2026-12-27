@@ -117,10 +117,12 @@ final class KernelEraseTests: XCTestCase {
         defer { screen.dismount() }
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertTrue(screen.activate(labeled: create))
-        try await Task.sleep(for: .milliseconds(900))
+        let host = try XCTUnwrap(screen.root.window?.rootViewController)
+        let presented = await screen.waitUntil { host.presentedViewController.map { !$0.isBeingPresented } ?? false }
+        XCTAssertTrue(presented, "la création du mot de passe s'ouvre")
 
-        screen.root.window?.rootViewController?.dismiss(animated: false)
-        try await Task.sleep(for: .milliseconds(900))
+        host.dismiss(animated: false)
+        _ = await screen.waitUntil { screen.says(confirm) && Self.fields(in: screen.root.window ?? screen.root).count == 2 }
 
         XCTAssertTrue(screen.says(confirm))
         XCTAssertEqual(Self.fields(in: screen.root.window ?? screen.root).count, 2, "le mot et le mot de passe")

@@ -156,7 +156,7 @@ struct KernelChatsDoor {
         await CacheCoordinator.shared.conversations.load(for: "list").snapshot()?.contains { $0.id == id && $0.isActive } ?? false
     }
     /// Supprimée pour tous, une conversation est encore servie, `isActive` à faux.
-    var ask: @MainActor (String) async throws -> Bool? = { try await ConversationService.shared.getByIdTypedRefusals($0).isActive }
+    var ask: @MainActor (String) async throws -> Bool? = { try await ConversationService.shared.facts(.isActive, of: $0).isActive }
     /// Le serveur sert-il encore ce message ? `nil` : hors ligne ou trop lent, on n'en affirme rien. Un message retiré manque à
     /// la page qui l'entoure.
     var holds: @MainActor (KernelKeptOrigin) async -> Bool? = { origin in

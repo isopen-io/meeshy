@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.chat.ExplicitUnreadMarks
-import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.ListRefreshCoordinator
 import me.meeshy.sdk.conversation.ListRefreshInvalidation
@@ -20,6 +19,7 @@ import me.meeshy.sdk.conversation.ListRefreshNeighbour
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.conversationlist.ConversationListLoadState
 import me.meeshy.sdk.notification.ActiveConversationStore
+import me.meeshy.sdk.sync.ConversationSyncCompletions
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -28,7 +28,7 @@ class ConversationListLoaderTest {
     private class Harness(
         val scope: TestScope,
         val repository: ConversationRepository = mockk(relaxed = true),
-        val foreground: AppForegroundSignal = AppForegroundSignal(),
+        val completions: ConversationSyncCompletions = ConversationSyncCompletions(),
         val marks: ExplicitUnreadMarks = ExplicitUnreadMarks(),
         val active: ActiveConversationStore = ActiveConversationStore(),
         val invalidated: MutableList<ListRefreshNeighbour> = mutableListOf(),
@@ -47,7 +47,7 @@ class ConversationListLoaderTest {
         val loader = ConversationListLoader(
             scope = scope.backgroundScope,
             repository = repository,
-            deps = ConversationListLoadingDeps(ListRefreshCoordinator(setOf(invalidation)), foreground, marks, active),
+            deps = ConversationListLoadingDeps(ListRefreshCoordinator(setOf(invalidation)), completions, marks, active),
             hasData = { hasData },
         ).also { it.start(network, socket) }
     }
@@ -160,18 +160,20 @@ class ConversationListLoaderTest {
     }
 
     @Test
-    fun `the return to the foreground syncs silently`() = runTest {
+    fun `a pass the app ran on its return settles the list and reconciles unreads without a second pass`() = runTest {
         val h = Harness(this, hasData = true)
         runCurrent()
-        coEvery { h.repository.syncSilently() } returns true
+        h.active.setActive("open")
         h.loader.onStreamResult(CacheResult.Stale(rows, ageMillis = 60_000))
         runCurrent()
 
-        h.foreground.notifyEntered()
+        h.completions.passed()
         runCurrent()
 
-        coVerify(exactly = 1) { h.repository.syncSilently() }
         assertThat(h.loader.loadState.value).isEqualTo(ConversationListLoadState.Loaded)
+        coVerify(exactly = 1) { h.repository.reconcileUnreads("open", emptySet()) }
+        coVerify(exactly = 0) { h.repository.syncSilently() }
+        coVerify(exactly = 0) { h.repository.refresh() }
     }
 
     @Test

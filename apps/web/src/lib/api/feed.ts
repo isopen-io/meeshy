@@ -6,6 +6,7 @@ import { holdViewerPoints } from '@/lib/feed/viewer-points';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
+import { FEED_QUERY_KEY } from './card-list-keys';
 import {
   CANVAS_CAPS_HEADERS,
   flattenFeedPages,
@@ -14,6 +15,7 @@ import {
   type FeedPageParam,
   type FeedPost,
 } from './feed-pages';
+import { rereadsPostsHead } from './head-reread';
 import type { ApiResult, HttpTransport } from './http';
 
 /**
@@ -28,7 +30,7 @@ import type { ApiResult, HttpTransport } from './http';
  * TEL QUEL au tour suivant (même discipline que `before` sur les
  * conversations, `ConversationService.swift:140-143`).
  */
-export const FEED_QUERY_KEY = ['feed'] as const;
+export { FEED_QUERY_KEY };
 
 /** Le défaut demandé au serveur — `LimiteSchema` (`feed.ts:171`) autorise
  * jusqu'à 50, mais 20 est la valeur que ce client a mesurée et retenue
@@ -83,11 +85,13 @@ export async function loadFeedPage(
 }
 
 /** Spreadable dans `useInfiniteQuery` OU `QueryClient.fetchInfiniteQuery`,
- * SANS `select` — même motif que `conversationsInfiniteOptions`. */
-export function feedInfiniteOptions(deps: FeedDeps) {
+ * SANS `select` — même motif que `conversationsInfiniteOptions`. Au retour,
+ * seule la TÊTE se relit (`head-reread.ts`, #26655). */
+export function feedInfiniteOptions(deps: FeedDeps, now?: () => number) {
   return {
     queryKey: FEED_QUERY_KEY,
     structuralSharing: holdViewerPoints,
+    persister: rereadsPostsHead((signal) => loadFeedPage({ ...deps, ...(signal === undefined ? {} : { signal }) }), now),
     queryFn: async ({ pageParam, signal }: { readonly pageParam?: FeedPageParam; readonly signal?: AbortSignal }) =>
       unwrap(
         await loadFeedPage({

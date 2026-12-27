@@ -216,7 +216,10 @@ class TranslationRequestCenter(
         scope.launch { sync() }
     }
 
-    /** Ce qui n'est pas parti repart, et le serveur dit où en est le reste. */
+    /**
+     * Ce qui n'est pas parti repart, et le serveur dit où en est le reste. Sans demande en cours, rien à lui demander
+     * (#26647) : la fin d'une demande arrive par le socket, et celles d'un autre appareil entrent muettes.
+     */
     private suspend fun sync() {
         if (!bindAccount()) return
         val now = nowMillis()
@@ -225,9 +228,11 @@ class TranslationRequestCenter(
         val owner = account
         relaySilentDevices()
         ledger.value.unsent.forEach { send(it.request.target, it.request.targetLanguage) }
-        val served = service.mine()
-        if (account != owner) return
-        served?.forEach { adopt(it) }
+        if (ledger.value.isAwaitingServer) {
+            val served = service.mine()
+            if (account != owner) return
+            served?.forEach { adopt(it) }
+        }
         mutableLedger.update { it.expire(nowMillis()) }
         save()
         ledger.value.toAnnounce.forEach { conclude(it.key) }

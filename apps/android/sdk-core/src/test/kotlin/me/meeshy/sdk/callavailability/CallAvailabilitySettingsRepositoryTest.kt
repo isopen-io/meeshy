@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.callavailability.OwnCallAvailabilitySnapshot
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** La pose, l'extinction, la relecture de mon statut et l'exclusion par personne de « dispo pour un appel » (#18743). */
@@ -59,9 +60,8 @@ class CallAvailabilitySettingsRepositoryTest {
             set = { body -> sent.sets += body; set() },
             clear = { sent.clears++; clear() },
             mine = { mine() },
-            person = { NetworkResult.Success(CallAvailabilityPersonSettingsWire("u2", shared)) },
+            person = { LeveledSettings(RelationLevel.of(level), CallAvailabilityPersonSettingsWire("u2", shared)) },
             setPerson = { id, body -> sent.shares += id to body; setPerson(id, body) },
-            level = { level },
             viewerId = { "me" },
             cache = cache,
             nowMillis = { now },

@@ -6804,3 +6804,42 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** Tout ce que D-283 excepte, et : le mode base n'authentifie pas qui dépose (le détail dit « Ajouté sans code ») ; X25519 n'est pas post-quantique, d'où la remise sous la clé du dossier à chaque ouverture ; la mémoire du module WASM ne s'efface pas de façon garantie. Une revue cryptographique externe reste nécessaire.
 
 **Gardes.** `lib/kernel/kernel-deposit*.test.ts`, `components/kernel/kernel-deposit*.test.tsx`, `packages/shared/fixtures/kernel-deposit.vectors.json`.
+
+## D-285 — Ce que la connexion temps réel tient ne se relit pas : une vague au retour, un filet de cinq minutes (2026-12-27, #26643, #26645, #26647, #26648, #26649, #26650, #26651, #26657)
+
+**Pourquoi.** L'audit des appels réseau a mesuré des lectures dont la réponse était déjà là : trois par famille au retour, dix sondages d'appel en cinq minutes de repos, sept relectures du compteur de la cloche. Chacune venait d'un filet posé sans regarder si la connexion tenait.
+
+**Ce qui est décidé.**
+- **Une seule autorité dit si le temps réel tient** (`return-rereads.ts`, alimentée par `live-coverage.ts`). Connecté, les relectures automatiques des familles de `CATCH_UP_FAMILIES` s'effacent, au focus comme au retour du réseau. La reconnexion les relit une fois. Coupé, tout part comme avant.
+- **Un filet reste toujours.** Une expiration ou une purge ne s'annonce pas : passé cinq minutes (`LIVE_NET_MS`), la lecture suivante repart. Une famille ne perd sa relecture que si elle garde un événement, une reprise de connexion et ce filet.
+- **Un onglet qui revient fait prouver la connexion, il ne la recycle plus.** `presence:app-state` attend son accusé deux secondes. Sans accusé, ou refusé, la connexion se refait.
+- **WebSocket d'abord, le long-polling en repli**, sur erreur ou après cinq secondes : un proxy qui laisse pendre la montée ne lève aucune erreur.
+- **Attendre un évènement ne se paie jamais d'un vide.** La relecture du compteur attend 2,5 s celui que la passerelle pousse ; la première lecture, sans nombre à l'écran, part tout de suite.
+- **L'entrée ne lit que des booléens** (`lib/view/pill-armed.ts`) : la file d'envoi et le magasin de frappe arrivent après la première peinture et arment eux-mêmes la pastille. C'est ce qui a payé la loi de reprise, qui doit, elle, vivre dans le socle.
+- **Une clé absente n'est pas un « non ».** `activeCall`, `viewerEngagement` ou le compteur poussé manquent chez une passerelle d'avant : l'ancienne lecture part alors.
+- **Seul le confirmé dispense d'écrire.** L'accusé de lecture se tait quand la passerelle a déjà confirmé cette frontière, jamais sur l'état optimiste.
+- **Une passerelle absente (429, 502, 503, 504) se rappelle à 5, 10 puis 20 s, avec gigue** (`query-retry.ts`), jamais avant son `Retry-After`. Une première lecture attend donc jusqu'à cinquante secondes avant de dire l'erreur ; une relecture de fond, dont l'écran montre déjà le cache, laisse la reconnexion la relancer.
+
+**Ce qui est refusé.**
+- **`?languages=` sur les fenêtres de messages.** La feuille de traduction liste les langues DÉJÀ traduites, et un invité ou un contenu protégé ne peut lire que celles-là. Une fenêtre réduite aux langues du lecteur les ferait disparaître. Il faudrait que la passerelle serve la liste des langues sans leurs textes.
+- **La capacité `live-receipts`.** Elle interdit le cache HTTP du navigateur, donc la seule copie hors ligne d'un fil chiffré (seau du service worker), et oblige à tenir l'ETag à la main avec une lecture entière après chaque reprise. Elle n'économise aucune requête : des octets, sur le seul fil rouvert dont rien d'autre n'a bougé.
+
+**Gardes.** `live-coverage.test.ts`, `active-call-probes.test.tsx`, `notifications-counts-freshness.test.ts`, `receipts-already-read.test.ts`, `query-retry.test.ts`, `socket-io-transport.test.ts`, `conversations-reread.test.ts`.
+
+## D-286 — Une donnée se relit quand elle peut avoir changé : réponses groupées, tête de liste, delta (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26659)
+
+**Pourquoi.** L'audit des appels réseau a compté, pour un compte sans aucun proche, quatorze lectures d'états de proches à chaque connexion ; dix réglages en dix requêtes ; trois pages du fil relues l'une après l'autre au retour ; cinquante stories complètes à chaque ouverture du lecteur.
+
+**Ce qui est décidé.**
+- **Une réponse groupée remplace le TRANSPORT, pas les lecteurs** (`aggregated-reads.ts`). Chaque panneau garde sa route, son décodeur et sa clé ; un bloc absent relit sa route unitaire, une passerelle d'avant les relit toutes.
+- **Aucun lien au plancher, aucun état demandé** (`relation-states.ts`). L'équipe en est exemptée d'après son rôle, et `relation:level-raised` relance. Une lecture de liens en échec ou tronquée laisse tout partir : un SOS ne se manque pas.
+- **Une liste chronologique ne relit que sa tête** (`head-reread.ts`). Une ligne NOMMÉE à corriger (« aimer » refusé, traduction demandée) relit la liste entière, parce qu'elle peut vivre à n'importe quelle page (`rereadWhole`).
+- **Les stories se relisent par delta** (`stories-delta.ts`), ce qui précise D-14 : `story:*` périme toujours le plateau, c'est la LECTURE qui ne demande que ce qui a changé. Une vue ne date pas la story, une audience retirée ne s'annonce pas : lecture entière au lancement, toutes les cinq minutes, toutes les minutes quand une de MES stories est en ligne, et au tirer-pour-rafraîchir.
+- **Les mesures d'audience partent en un lot par fenêtre courte**, vidé quand l'onglet se cache, borné à deux cents événements et au quota de `keepalive`.
+
+**Ce qui est refusé.**
+- **Ne plus relire une publication ouverte depuis le fil.** La carte ne porte pas ses mentions silencieuses, les compteurs d'un auteur qu'on ne suit pas n'ont aucun événement, et cette lecture est la seule à dire qu'elle a été retirée.
+- **La tête seule pour les enregistrées et les hashtags.** Leurs curseurs suivent la date d'enregistrement et un rang : la tête n'y dit rien de la suite.
+- **Les aperçus de réponses avec les commentaires.** Le web ne lit une réponse qu'au dépli : les demander alourdirait une page sans épargner de requête.
+
+**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.

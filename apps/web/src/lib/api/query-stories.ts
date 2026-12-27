@@ -6,10 +6,12 @@ import { apiDeps } from './deps';
 import { performPostGesture, type PostGestureResult } from './feed-gestures';
 import { deletePost, editPost, pinPost, type EditPostOutcome, type PostActionOutcome } from './publication-actions';
 import { appQueryClient } from './query-client';
-import { STORY_TRAY_QUERY_KEY, markStoryViewed, statusMoodsQueryOptions, storyFeedQueryOptions, storyPostQueryOptions, storyTrayQueryOptions } from './stories';
+import { STORY_TRAY_QUERY_KEY, statusMoodsQueryOptions, storyFeedQueryOptions, storyPostQueryOptions, storyTrayQueryOptions } from './stories';
 import { storyFromCard } from './story-card-sync';
 import { performStoryReaction, type StoryReactionResult } from './story-reactions';
 import { storyViewedStore } from './story-viewed-store';
+
+import { readingTelemetry } from '@/lib/view/reading-telemetry';
 
 /**
  * **LES REQUÊTES ET LES GESTES DU LECTEUR DE STORIES, SANS LE RESTE DE `query.ts`** (#25632) — `query.ts` assemble
@@ -47,7 +49,7 @@ export function useStatusMoods(options: { readonly enabled?: boolean } = {}) {
  * plateau) : le lecteur doit voir une vue tout juste marquée par une AUTRE
  * fenêtre/onglet dès sa prochaine ouverture — cache-first (le rendu part du
  * cache existant sans jamais poser de spinner dessus), mais sans figer une
- * minute de fraîcheur sur un corpus qui change à chaque `markStoryViewed`.
+ * minute de fraîcheur sur un corpus qui change à chaque story regardée.
  */
 export function useStoryFeed(options: { readonly enabled?: boolean } = {}) {
   return useQuery({ ...storyFeedQueryOptions(apiDeps), staleTime: 0, enabled: options.enabled ?? true });
@@ -87,11 +89,12 @@ export function useStoryPost(postId: string, options: { readonly enabled: boolea
  *    la tuile s'éteint à l'instant où la story s'affiche, pas au retour du
  *    réseau (§ Optimistic Updates). C'est le SEUL retour visible du geste
  *    « j'ai regardé » : sans lui, l'anneau s'éteint « tout seul », plus tard.
- * 2. l'appel réel (`POST /posts/:postId/view`), dont l'échec est AVALÉ — un
- *    accusé de lecture perdu n'a jamais mérité de toast, iOS le journalise
- *    sans le montrer (`StoryViewModel+Viewing.swift:120-166`).
- * 3. l'invalidation du **PLATEAU SEUL** (`STORY_TRAY_QUERY_KEY`), jamais du
- *    préfixe entier.
+ * 2. **aucun appel à elle seule** (#26654) : la vue est un événement de la
+ *    séance de lecture (`useReadingSession`), qui voyage dans le lot commun —
+ *    dans la seconde, avec son identifiant, et reprise si la page se ferme.
+ * 3. une fois la vue ÉCRITE, l'invalidation du **PLATEAU SEUL**
+ *    (`STORY_TRAY_QUERY_KEY`), jamais du préfixe entier : relu avant, il
+ *    reviendrait avec la story encore à voir.
  *
  * **Pourquoi pas le préfixe** (revue-correction) : `STORIES_QUERY_PREFIX`
  * couvre AUSSI `STORY_FEED_QUERY_KEY`, le corpus que le lecteur est en train
@@ -103,12 +106,12 @@ export function useStoryPost(postId: string, options: { readonly enabled: boolea
  * l'auteur d'après. Le plateau, lui, n'a aucun observateur pendant la lecture
  * — l'invalidation le marque périmé et il repart frais au retour.
  */
-export function markStoryViewedAction(postId: string): Promise<void> {
+export function markStoryViewedAction(postId: string): void {
   storyViewedStore.getState().markViewed(postId);
-  return markStoryViewed({ ...apiDeps, postId })
-    .catch(() => undefined)
-    .then(() => appQueryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY }))
-    .then(() => undefined);
+  readingTelemetry.afterSent(
+    (event) => event.type === 'view' && event.postId === postId,
+    () => void appQueryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY }),
+  );
 }
 
 /**

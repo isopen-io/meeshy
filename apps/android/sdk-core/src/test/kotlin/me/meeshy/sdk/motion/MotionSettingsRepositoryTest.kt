@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.motion.MotionPersonSettingsWire
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** Les réglages du mode (#18742) : coupure globale optimiste avec retour arrière ; l'accord par personne n'a aucun défaut. */
@@ -20,16 +21,15 @@ class MotionSettingsRepositoryTest {
         shares: MutableList<Pair<String, MotionPersonSettingsBody>> = mutableListOf(),
         served: Boolean? = true,
         setEmitter: (MotionEmitterSettingsBody) -> NetworkResult<MotionEmitterSettingsWire> = { NetworkResult.Success(MotionEmitterSettingsWire(it.sharingEnabled)) },
-        person: (String) -> NetworkResult<MotionPersonSettingsWire> = { NetworkResult.Success(MotionPersonSettingsWire(it)) },
+        person: (String) -> MotionPersonSettingsWire? = { MotionPersonSettingsWire(it) },
         setPerson: (String, MotionPersonSettingsBody) -> NetworkResult<MotionPersonSettingsWire> = { id, body -> NetworkResult.Success(MotionPersonSettingsWire(id, body.shared)) },
         level: String? = "BLOOD",
     ) = MotionSettingsRepository(
         MotionSettingsCalls(
             emitter = { NetworkResult.Success(MotionEmitterSettingsWire(served)) },
             setEmitter = { body -> emitters += body; setEmitter(body) },
-            person = person,
+            person = { id -> person(id)?.let { LeveledSettings(RelationLevel.of(level), it) } },
             setPerson = { id, body -> shares += id to body; setPerson(id, body) },
-            level = { level },
         ),
     )
 
@@ -59,7 +59,7 @@ class MotionSettingsRepositoryTest {
 
     @Test
     fun `sous le Sang la passerelle refuse et rien ne se propose`() = runTest {
-        assertThat(repository(person = { failure }, level = "CLOSE").personSettings("awa")).isNull()
+        assertThat(repository(person = { null }, level = "CLOSE").personSettings("awa")).isNull()
     }
 
     @Test

@@ -137,6 +137,33 @@ struct ListingContextTests {
         #expect(ledger.listing(on: .feed, postId: "p1", position: nil) == nil)
     }
 
+    // MARK: - #26655 — une page inchangée (304) garde son corps, pas son identifiant
+
+    @Test func feedRequestIdHeader_winsOverTheReplayedBody() throws {
+        let replayed = try page([post("p1")], meta: #"{ "feedRequestId": "fr_avant", "searchId": "s1" }"#)
+
+        let served = APIClient.completed(replayed) { $0 == "X-Feed-Request-Id" ? "fr_neuf" : nil }
+
+        #expect(served.meta?.feedRequestId == "fr_neuf")
+        #expect(served.meta?.searchId == "s1")
+        #expect(served.data.map(\.id) == ["p1"])
+    }
+
+    @Test func pageWithoutMeta_isSituatedByItsHeader() throws {
+        let served = APIClient.completed(try page([post("p1")])) { _ in "fr_neuf" }
+
+        #expect(served.meta?.feedRequestId == "fr_neuf")
+    }
+
+    @Test func withoutTheHeader_theBodySpeaks_andOtherResponsesAreUntouched() throws {
+        let served = APIClient.completed(try page([post("p1")], meta: #"{ "feedRequestId": "fr_corps" }"#)) { _ in nil }
+
+        let text = APIClient.completed("texte") { _ in "fr_neuf" }
+
+        #expect(served.meta?.feedRequestId == "fr_corps")
+        #expect(text == "texte")
+    }
+
     // MARK: - Le fil : l'impression
 
     @Test func impression_carriesItsListingAndItsVisibility() throws {

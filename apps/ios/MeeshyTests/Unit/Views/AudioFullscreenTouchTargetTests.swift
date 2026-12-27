@@ -108,7 +108,7 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
             "No screen-specific translate control comes back next to the mark."
         )
         let recipe = MeeshyTranslationMarkRecipe.resolve(
-            density: .action, mode: .original, hasToggle: true, isPressed: false, isPending: false, width: 390, reduceMotion: false
+            density: .action, mode: .original, hasToggle: true, isPressed: false, status: .ready, width: 390, reduceMotion: false
         )
         XCTAssertGreaterThanOrEqual(recipe.tapTarget, 44, "The mark exposes a 44 pt hit region.")
     }

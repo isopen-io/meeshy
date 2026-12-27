@@ -371,25 +371,9 @@ extension AuthManager {
 
         // Background revalidation (stale-while-revalidate for the profile).
         // Auth failures surface a re-auth state; the saved account is kept.
-        let generation = sessionGeneration
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let user = try await self.authService.me()
-                guard self.activeUserId == userId, self.sessionGeneration == generation,
-                      !self.isLeavingActiveSession else { return }
-                self.updateUserAfterRevalidation(user, userId: userId, generation: generation)
-            } catch let error as MeeshyError {
-                switch error {
-                case .auth:
-                    self.requireReauthentication(userId: userId, generation: generation)
-                case .network, .server, .message, .media, .forbidden, .rejected, .unknown:
-                    break
-                }
-            } catch {
-                // Cancellation / unknown — preserve session.
-            }
-        }
+        // Le délai d'une minute repart : la dernière lecture était celle d'un autre compte (#26652).
+        lastProfileRefreshAt = nil
+        Task { [weak self] in await self?.refreshCurrentUserProfile() }
         return true
     }
 

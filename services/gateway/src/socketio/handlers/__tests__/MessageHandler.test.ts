@@ -224,10 +224,6 @@ function makePrivacyService() {
   };
 }
 
-function makeAgentClient() {
-  return { sendEvent: jest.fn(() => Promise.resolve()) } as any;
-}
-
 function makeDeps(overrides: Record<string, unknown> = {}): MessageHandlerDependencies {
   const io = makeIO();
   const prisma = makePrisma();
@@ -247,7 +243,6 @@ function makeDeps(overrides: Record<string, unknown> = {}): MessageHandlerDepend
     connectedUsers: new Map<string, any>(),
     socketToUser: new Map<string, string>(),
     stats: { messages_processed: 0, errors: 0 },
-    agentClient: null,
     attachmentService: attachmentService as any,
     readStatusService: readStatusService as any,
     privacyPreferencesService: privacyPreferencesService as any,
@@ -323,14 +318,7 @@ describe('MessageHandler', () => {
 
   describe('constructor', () => {
     it('stores all injected dependencies', () => {
-      const agentClient = makeAgentClient();
-      const h = new MessageHandler({ ...makeDeps(), agentClient });
-      expect(h).toBeInstanceOf(MessageHandler);
-    });
-
-    it('stores null when agentClient is omitted', () => {
-      const h = new MessageHandler(makeDeps());
-      expect(h).toBeInstanceOf(MessageHandler);
+      expect(new MessageHandler(makeDeps())).toBeInstanceOf(MessageHandler);
     });
   });
 
@@ -683,25 +671,6 @@ describe('MessageHandler', () => {
       }));
     });
 
-    it('notifies agent when agentClient available and message has content', async () => {
-      const agentClient = makeAgentClient();
-      const agentDeps = makeDeps({ agentClient });
-      agentDeps.socketToUser.set('socket-1', USER_ID);
-      agentDeps.connectedUsers.set(USER_ID, makeSocketUser());
-      (agentDeps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
-        success: true,
-        data: { id: 'msg-1', conversationId: VALID_CONV_ID, createdAt: new Date(), senderId: PARTICIPANT_ID, content: 'hello', clientMessageId: VALID_CID },
-      });
-      (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
-      mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
-      const agentHandler = new MessageHandler(agentDeps);
-
-      await agentHandler.handleMessageSend(socket, makeValidSendData(), callback);
-
-      expect(agentClient.sendEvent).toHaveBeenCalled();
-    });
   });
 
   // ── handleMessageSendWithAttachments ──────────────────────────────────────
@@ -1216,7 +1185,7 @@ describe('MessageHandler', () => {
     // live `message:new`, no offline enqueue — with no retry, because the
     // sender already saw a success ACK. Silent data loss. Enrichment is
     // best-effort (cf. `_getMessageTranslations().catch(() => [])`,
-    // `_resolveMentionUserIds` swallowing failures) and must never gate delivery.
+    // each fan-out step confined on its own) and must never gate delivery.
     const messageNewEmits = () => {
       const toResult: any = (deps.io.to as jest.Mock).mock.results[0]?.value;
       if (!toResult) return [];
@@ -1943,69 +1912,6 @@ describe('MessageHandler', () => {
     });
   });
 
-  // ── _resolveMentionUserIds (via _notifyAgent) ─────────────────────────────
-
-  describe('_resolveMentionUserIds (via agentClient + validatedMentions)', () => {
-    it('looks up user ids for non-empty mention list', async () => {
-      const agentClient = makeAgentClient();
-      const agentDeps = makeDeps({ agentClient });
-      agentDeps.socketToUser.set('socket-1', USER_ID);
-      agentDeps.connectedUsers.set(USER_ID, makeSocketUser());
-      (agentDeps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
-        success: true,
-        data: {
-          id: 'msg-mention', conversationId: VALID_CONV_ID, createdAt: new Date(),
-          senderId: PARTICIPANT_ID, content: '@alice hello', clientMessageId: VALID_CID,
-          validatedMentions: ['alice'],
-        },
-      });
-      (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
-      // Delegates to the canonical resolveUsernamesToIds (SSOT). Case-insensitive
-      // resolution against case-preserved usernames is asserted in that helper's
-      // own unmocked unit test (MentionService.test.ts); here we assert the
-      // handler delegates and forwards the resolved ids to the agent.
-      mockResolveUsernamesToIds.mockResolvedValue(['alice-id']);
-      mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
-      const agentHandler = new MessageHandler(agentDeps);
-
-      await agentHandler.handleMessageSend(socket, makeValidSendData(), callback);
-
-      expect(mockResolveUsernamesToIds).toHaveBeenCalledWith(expect.anything(), ['alice']);
-      expect(agentClient.sendEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ mentionedUserIds: ['alice-id'] })
-      );
-    });
-
-    it('returns empty array on DB error in _resolveMentionUserIds', async () => {
-      const agentClient = makeAgentClient();
-      const agentDeps = makeDeps({ agentClient });
-      agentDeps.socketToUser.set('socket-1', USER_ID);
-      agentDeps.connectedUsers.set(USER_ID, makeSocketUser());
-      (agentDeps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
-        success: true,
-        data: {
-          id: 'msg-mention2', conversationId: VALID_CONV_ID, createdAt: new Date(),
-          senderId: PARTICIPANT_ID, content: '@bob hey', clientMessageId: VALID_CID,
-          validatedMentions: ['bob'],
-        },
-      });
-      (agentDeps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (agentDeps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (agentDeps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
-      mockResolveUsernamesToIds.mockRejectedValue(new Error('DB error'));
-      mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
-      const agentHandler = new MessageHandler(agentDeps);
-
-      // Should not throw — returns empty array on error
-      await expect(agentHandler.handleMessageSend(socket, makeValidSendData(), callback)).resolves.toBeUndefined();
-      expect(agentClient.sendEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ mentionedUserIds: [] })
-      );
-    });
-  });
-
   // ── Uncovered callback bodies ──────────────────────────────────────────────
 
   describe('covered callback bodies (via mock implementations)', () => {
@@ -2254,48 +2160,6 @@ describe('MessageHandler', () => {
     });
   });
 
-  // ── Branch-gap-filling: _notifyAgent sender field branches ────────────────
-
-  describe('_notifyAgent — sender absent or displayName null (lines 258-262)', () => {
-    function buildAgentDeps(msgData: Record<string, unknown>) {
-      const agentClient = makeAgentClient();
-      const d = makeDeps({ agentClient });
-      d.socketToUser.set('socket-1', USER_ID);
-      d.connectedUsers.set(USER_ID, makeSocketUser());
-      (d.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
-        success: true,
-        data: { id: 'msg-ag', conversationId: VALID_CONV_ID, createdAt: new Date(), senderId: PARTICIPANT_ID, clientMessageId: VALID_CID, content: 'hi', ...msgData },
-      });
-      (d.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (d.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
-      mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
-      return { agentClient, handler: new MessageHandler(d) };
-    }
-
-    it('passes undefined senderDisplayName/senderUsername when sender field absent (false branch)', async () => {
-      const { agentClient, handler: h } = buildAgentDeps({ sender: undefined });
-
-      await h.handleMessageSend(socket, makeValidSendData(), callback);
-
-      expect(agentClient.sendEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ senderDisplayName: undefined, senderUsername: undefined })
-      );
-    });
-
-    it('uses username as displayName fallback when displayName is null (?? branch, line 260)', async () => {
-      const { agentClient, handler: h } = buildAgentDeps({
-        sender: { id: PARTICIPANT_ID, userId: USER_ID, displayName: null, username: 'alice_u', user: { username: 'alice_u' } }
-      });
-
-      await h.handleMessageSend(socket, makeValidSendData(), callback);
-
-      expect(agentClient.sendEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ senderDisplayName: 'alice_u' })
-      );
-    });
-  });
-
   // ── Branch-gap-filling: anonymous attachment ownership (line 373) ──────────
 
   describe('attachment ownership check — anonymous user (line 373 || right side)', () => {
@@ -2371,8 +2235,7 @@ describe('MessageHandler', () => {
       mockValidateSocketEvent.mockReturnValue({ success: true, data });
       mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
       (deps.attachmentService.getAttachment as jest.Mock<any>).mockResolvedValue({ id: 'a1b2c3d4e5f6a1b2c3d4e5f0', uploadedBy: USER_ID });
-      const agentClient = makeAgentClient();
-      const agentDeps = makeDeps({ agentClient });
+      const agentDeps = makeDeps();
       agentDeps.socketToUser.set('socket-1', USER_ID);
       agentDeps.connectedUsers.set(USER_ID, makeSocketUser());
       (agentDeps.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
@@ -2394,9 +2257,6 @@ describe('MessageHandler', () => {
       await h.handleMessageSendWithAttachments(makeSocket() as any, data as any, cb);
 
       expect(cb).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
-      expect(agentClient.sendEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ senderDisplayName: undefined, senderUsername: undefined })
-      );
     });
   });
 
@@ -2816,36 +2676,6 @@ describe('MessageHandler', () => {
       await h.broadcastNewMessage(makeMsg() as any, VALID_CONV_ID, socket);
 
       expect(enqueue).not.toHaveBeenCalled();
-    });
-  });
-
-  // ── Branch-gap-filling: _notifyAgent replyToId null (?? undefined) ─────────
-
-  describe('_notifyAgent — replyToId null ?? undefined (line 1054)', () => {
-    it('converts replyToId: null to undefined in agent event', async () => {
-      const agentClient = makeAgentClient();
-      const d = makeDeps({ agentClient });
-      d.socketToUser.set('socket-1', USER_ID);
-      d.connectedUsers.set(USER_ID, makeSocketUser());
-      (d.messagingService.handleMessage as jest.Mock<any>).mockResolvedValue({
-        success: true,
-        data: {
-          id: 'msg-noreply', conversationId: VALID_CONV_ID, createdAt: new Date(),
-          senderId: PARTICIPANT_ID, content: 'hi', clientMessageId: VALID_CID,
-          replyToId: null,
-        },
-      });
-      (d.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (d.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (d.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
-      mockResolveParticipant.mockResolvedValue({ participantId: PARTICIPANT_ID });
-      const h = new MessageHandler(d);
-
-      await h.handleMessageSend(socket, makeValidSendData(), callback);
-
-      expect(agentClient.sendEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ replyToId: undefined })
-      );
     });
   });
 

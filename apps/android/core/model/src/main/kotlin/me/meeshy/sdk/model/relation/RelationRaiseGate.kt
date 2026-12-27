@@ -15,6 +15,8 @@ public data class RelationRaiseGate(
      * (Sang sans lien). `null` = non servi ; aucun rôle n'est lu ni déduit ici.
      */
     val accessLevel: RelationLevel? = null,
+    /** Le lien entier lu par la même requête (#26653) ; `null` d'une passerelle qui n'en sert que le niveau. */
+    val link: RelationLink? = null,
 ) {
     public fun blocks(nowMillis: Long): Boolean {
         if (canRaise == false) return true

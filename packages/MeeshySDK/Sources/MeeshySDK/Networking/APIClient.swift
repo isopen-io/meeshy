@@ -52,6 +52,8 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
     public let urlSession: URLSession
 
     private var session: URLSession { urlSession }
+    /// L'attente avant un rejeu ; les témoins la rendent immédiate.
+    let replayPause: @Sendable @concurrent (TimeInterval) async throws -> Void
     let decoder: JSONDecoder
     let logger = MeeshyLog.logger(.network, subsystem: .legacySDK)
 
@@ -260,8 +262,12 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
 
     /// Un client sur une session FOURNIE : les témoins y posent leur
     /// `URLProtocol` et observent ce qui part sur le fil (#10463).
-    init(urlSession: URLSession) {
+    init(
+        urlSession: URLSession,
+        replayPause: @escaping @Sendable @concurrent (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    ) {
         self.urlSession = urlSession
+        self.replayPause = replayPause
         self.decoder = MeeshyCoders.decoder(.api)
     }
 

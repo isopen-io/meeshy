@@ -362,6 +362,29 @@ describe('PATCH unban — the reason membership is withheld is served (#23621)',
   });
 });
 
+describe('PATCH unban — the returned row is seen again by the next delta (#26643)', () => {
+  const unban = async (prisma: any) => {
+    prisma.conversation.updateMany = jest.fn<any>().mockResolvedValue({ count: 1 });
+    const app = await buildApp({ prisma });
+    await app.inject({ method: 'PATCH', url: `/conversations/${CONV_ID}/participants/${TARGET_ID}/unban`, payload: {} });
+    await app.close();
+    return prisma.conversation.updateMany;
+  };
+
+  it('moves the conversation watermark once membership is given back', async () => {
+    const updateMany = await unban(makeUnbanPrisma());
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: 'conv-resolved-id' }, data: { updatedAt: expect.any(Date) } });
+  });
+
+  it('leaves it alone when only the ban is lifted', async () => {
+    const prisma = makeUnbanPrisma();
+    prisma.participant.findFirst = jest.fn<any>()
+      .mockResolvedValueOnce({ id: 'part-curr', role: 'admin' })
+      .mockResolvedValueOnce({ id: 'part-tgt', userId: TARGET_ID, bannedAt: new Date('2026-08-01T00:00:00.000Z'), leftAt: new Date('2026-07-01T00:00:00.000Z') });
+    expect(await unban(prisma)).not.toHaveBeenCalled();
+  });
+});
+
 describe('PATCH unban — restores live room membership', () => {
   it('re-joins the unbanned user connected sockets to the conversation room', async () => {
     const socket = makeSocketRecorder();

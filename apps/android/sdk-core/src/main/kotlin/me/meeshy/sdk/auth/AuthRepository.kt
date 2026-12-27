@@ -484,9 +484,9 @@ class AuthRepository @Inject constructor(
 
     private fun ApiError.refusesTheSession(): Boolean = SessionRefresher.refuses(httpStatus, code)
 
-    /** Re-hydrates the session on app start when a token is already present. */
+    /** Re-hydrates the session on app start when a token is already present — once a minute when the activity alone restarts. */
     suspend fun restoreSession() {
-        sessionRepository.refresh()
+        sessionRepository.revalidateIfStale()
     }
 
     /**

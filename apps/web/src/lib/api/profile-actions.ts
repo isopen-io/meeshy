@@ -4,7 +4,7 @@ import { uploadProfileImage } from '@/lib/profile/image-upload';
 import type { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
 
 import type { AccountVault } from './accounts';
-import { CONVERSATIONS_QUERY_KEY } from './conversations';
+import { relistConversations } from './conversations';
 import { boundToIdentity, IDENTITY_CHANGED } from './identity-bound';
 import { repaintMyPortrait, repaintProfile } from './my-portrait';
 import {
@@ -205,7 +205,7 @@ async function editProfile(deps: ProfileActionDeps, patch: ProfilePatch): Promis
 
   await confirm(deps, result.data);
   repaintMyName(deps.queryClient, patch, result.data);
-  if (touchesPrism(patch)) void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+  if (touchesPrism(patch)) relistConversations(deps.queryClient);
   return { status: 'saved' };
 }
 

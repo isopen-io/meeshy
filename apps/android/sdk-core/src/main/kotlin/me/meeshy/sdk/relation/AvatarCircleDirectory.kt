@@ -13,8 +13,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,13 +47,21 @@ internal class AvatarCircleSources(
     val cached: suspend () -> List<RelationLink>?,
     val fresh: suspend () -> List<RelationLink>?,
     val raised: Flow<RelationLevelRaisedEvent>,
+    /** La lecture partagée des liens est périmée : un lien vient de changer. */
+    val linksChanged: () -> Unit = {},
 )
+
+/** Le lien avec une personne vient de monter : d'où, et jusqu'où. */
+data class CircleRaise(val userId: String, val from: RelationLevel, val to: RelationLevel)
 
 /**
  * LES CERCLES DE MES LIENS, REMIS À TOUS LES AVATARS (#20178) — miroir d'`AvatarCircleDirectory` (iOS). Une fois par compte
  * connecté : le cache que « Mes cercles » garde d'abord, puis une revalidation (`GET /relations`), puis chaque élévation
  * reçue en direct (`relation:level-raised`). Aucune cellule de liste n'appelle le réseau : elles lisent cette table. Un
  * autre compte repart de zéro ; la déconnexion vide tout ([clear]).
+ *
+ * C'est aussi lui qui dit QUELS liens je tiens à qui décide de lire les états de mes proches (#26644) : [revalidate] relit
+ * la liste, [raises] annonce une élévation une fois la table à jour.
  */
 @Singleton
 class AvatarCircleDirectory internal constructor(
@@ -74,6 +85,7 @@ class AvatarCircleDirectory internal constructor(
             cached = { gateway.get().cachedLinks() },
             fresh = { (gateway.get().refreshLinks() as? NetworkResult.Success)?.data },
             raised = sockets.levelRaised,
+            linksChanged = { gateway.get().linksChanged() },
         ),
         dispatcher,
     )
@@ -81,6 +93,8 @@ class AvatarCircleDirectory internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val _levels = MutableStateFlow(AvatarCircleLevels.NONE)
     override val levels: StateFlow<AvatarCircleLevels> = _levels.asStateFlow()
+    private val _raises = MutableSharedFlow<CircleRaise>(extraBufferCapacity = RAISE_BUFFER)
+    internal val raises: SharedFlow<CircleRaise> = _raises.asSharedFlow()
 
     @Volatile
     private var viewerId: String? = null
@@ -90,9 +104,21 @@ class AvatarCircleDirectory internal constructor(
         scope.launch {
             sources.raised.collect { event ->
                 val viewer = viewerId ?: return@collect
+                if (event.userId == viewer) return@collect
+                val from = _levels.value.level(event.userId) ?: RelationLevel.PUBLIC
+                sources.linksChanged()
                 reduce { it.raised(event, viewer) }
+                _raises.tryEmit(CircleRaise(event.userId, from, event.raisedTo))
             }
         }
+    }
+
+    /** Relit mes liens et rend les niveaux tenus ; `null` quand ils sont illisibles : l'appelant ne conclut alors rien. */
+    internal suspend fun revalidate(): Collection<RelationLevel>? {
+        val viewer = viewerId ?: return null
+        val links = quietly { sources.fresh() } ?: return null
+        publish(links, viewer)
+        return if (viewerId == viewer) _levels.value.byUser.values else null
     }
 
     override suspend fun clear() {
@@ -122,6 +148,10 @@ class AvatarCircleDirectory internal constructor(
         throw cancelled
     } catch (_: Exception) {
         null
+    }
+
+    private companion object {
+        const val RAISE_BUFFER = 16
     }
 }
 

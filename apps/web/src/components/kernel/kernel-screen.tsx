@@ -5,16 +5,18 @@ import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelText } from '@/lib/i18n-kernel';
 import { deviceFile } from '@/lib/kernel/device-file';
+import type { KernelAddingEnd } from '@/lib/kernel/kernel-adding';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { canGoBack } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
+import { showFeedbackPill } from '@/lib/view/feedback-pill';
 
 import { KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { KernelHome, type KernelLanding } from './kernel-home';
-import { HeaderButton, INK, KernelTextProvider } from './kernel-parts';
+import { HeaderButton, INK, KernelTextProvider, keptPhrase } from './kernel-parts';
 import { KernelSettings, type SettingsPage } from './kernel-settings';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 
@@ -79,13 +81,43 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
 
   const add = async (files: readonly File[]): Promise<void> => {
     const owner = session.account();
-    for (const file of files) {
-      const incoming = await readFile(file);
-      const { category } = incoming;
-      if (!isHere.current) return incoming.release();
+    const given = new Map<File, KernelIncoming>();
+    const give = (file: File, incoming: KernelIncoming): void => {
       session.adding.add([incoming], owner);
-      setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
+      given.set(file, incoming);
+    };
+    // Un élément neuf paraît dans son dossier ; un fichier déjà là n'y change rien, il faut donc le dire.
+    const ended = (end: KernelAddingEnd) => [...given].filter(([, incoming]) => session.adding.endOf(incoming) === end);
+    let givingBack: Promise<void> = Promise.resolve();
+    /** Quitté depuis, le Kernel a pu perdre ce qu'on y a trouvé : on ne le dit plus, et il retourne dans la file, écran quitté ou non. */
+    const giveBack = (): void => {
+      if (vault.store.getState().phase.kind === 'open') return;
+      ended('already').forEach(([file]) => {
+        given.delete(file);
+        givingBack = givingBack.then(async () => give(file, await readFile(file)));
+      });
+    };
+    const stopWatching = vault.store.subscribe(giveBack);
+    try {
+      for (const file of files) {
+        const incoming = await readFile(file);
+        const { category } = incoming;
+        if (!isHere.current) return incoming.release();
+        give(file, incoming);
+        setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
+      }
+      for (let settled: Promise<void> | null = null; settled !== givingBack; giveBack()) {
+        settled = givingBack;
+        await settled;
+        await session.adding.over([...given.values()]);
+      }
+    } finally {
+      stopWatching();
     }
+    const already = ended('already').length;
+    if (already === 0 || !isHere.current) return;
+    const kept = ended('kept').map(([, { category }]) => category);
+    showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
   };
 
   const back = (): void => {

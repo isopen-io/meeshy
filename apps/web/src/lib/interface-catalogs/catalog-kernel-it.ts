@@ -96,6 +96,7 @@ const itKernel = {
   'kernel.bookmark.unreachable': 'Impossibile caricare',
   'kernel.bookmark.signedOut': 'Accedi di nuovo per vederlo',
   'kernel.kept.already': 'Già nel tuo Kernel',
+  'kernel.keep.already.count': 'Già nel tuo Kernel: {0}',
   'kernel.kept.newer': 'Aggiorna Meeshy per leggerlo',
   'kernel.kept.unreadable': 'Messaggio illeggibile',
   'kernel.kept.delete.question': 'Eliminare definitivamente questo messaggio dal Kernel? Non si potrà recuperare.',

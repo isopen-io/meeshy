@@ -15,6 +15,31 @@ protocol TranslationContentHost: AnyObject {
     func display(language: String, contentId: String)
 }
 
+/// Ce que l'appareil sait des demandes d'UN contenu, et le réseau pour les lire (#26426). La marque en tire ce qu'elle
+/// dit : en cours, en attente du réseau, à retenter, indisponible.
+nonisolated struct TranslationUnderWay: Equatable, Sendable {
+    let requests: [TranslationRequestLedger.Entry]
+    /// Vrai aussi hors ligne quand aucune demande n'attend de partir : une bascule du réseau ne redessine alors rien.
+    let isOnline: Bool
+
+    init(requests: [TranslationRequestLedger.Entry] = [], isOnline: Bool = true) {
+        self.requests = requests
+        self.isOnline = isOnline || !requests.contains(where: \.isToSend)
+    }
+}
+
+extension NetworkMonitorProviding {
+    /// Le réseau, maintenant puis à chaque bascule, livré sur le fil principal.
+    var onlineUpdates: AnyPublisher<Bool, Never> {
+        isOfflinePublisher
+            .receive(on: DispatchQueue.main)
+            .map { !$0 }
+            .prepend(isOnline)
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+}
+
 /// **Les demandes de traduction de ce compte (#26314).** Elles survivent à la feuille, à l'écran et à l'app : le
 /// registre est gardé par compte, repart au retour du réseau et s'efface à la déconnexion. Miroir de
 /// `apps/web/src/lib/translation/{requests,live}.ts`. Aucun texte ne passe ici.
@@ -27,6 +52,8 @@ final class TranslationRequestCenter: ObservableObject {
     /// Un appareil qui ne répond plus après ce délai rend la main à Meeshy.
     static let deviceSilence: TimeInterval = 45
     static let syncInterval: TimeInterval = 15
+    /// La passerelle compte ces demandes à la minute.
+    static let throttleWindow: Duration = .seconds(60)
     static let storageKey = "meeshy.translation-requests"
 
     @Published private(set) var ledger = TranslationRequestLedger()
@@ -51,9 +78,12 @@ final class TranslationRequestCenter: ObservableObject {
     private let currentAccount: @MainActor () -> String?
     private let now: () -> Date
     private let announcer: any TranslationAnnouncing
+    private let isAppActive: @MainActor () -> Bool
     private var account: String?
     private var hosts: [WeakHost] = []
     private var lastSync: Date?
+    private let sleep: @Sendable @concurrent (Duration) async -> Bool
+    private var throttled: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -62,14 +92,18 @@ final class TranslationRequestCenter: ObservableObject {
         currentAccount: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
         now: @escaping () -> Date = Date.init,
         announcer: any TranslationAnnouncing = TranslationAnnouncer(),
-        quality: TranslationQualityReporter? = nil
+        quality: TranslationQualityReporter? = nil,
+        isAppActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
+        sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { await cancellableSleep(for: $0) }
     ) {
+        self.sleep = sleep
         self.quality = quality ?? TranslationQualityReporter()
         self.service = service
         self.storage = storage
         self.currentAccount = currentAccount
         self.now = now
         self.announcer = announcer
+        self.isAppActive = isAppActive
         MessageSocketManager.shared.translationRequestUpdated
             .receive(on: DispatchQueue.main)
             .sink { [weak self] served in self?.receive(served) }
@@ -88,14 +122,12 @@ final class TranslationRequestCenter: ObservableObject {
         Task { await sync() }
     }
 
-    /// Les langues en route pour chaque message d'une conversation : seules les rangées touchées se redessinent.
-    func underWay(inConversation conversationId: String) -> AnyPublisher<[String: [String]], Never> {
-        $ledger
-            .map { ledger in
-                Dictionary(ledger.entries.values.compactMap { entry -> (String, [String])? in
-                    guard case .message(conversationId, let messageId) = entry.place, !entry.request.state.isSettled else { return nil }
-                    return (messageId, [entry.request.targetLanguage])
-                }, uniquingKeysWith: { Array(Set($0 + $1)).sorted() })
+    /// Les demandes de chaque message d'une conversation, et le réseau : seules les rangées touchées se redessinent.
+    func underWay(inConversation conversationId: String, online: AnyPublisher<Bool, Never>) -> AnyPublisher<[String: TranslationUnderWay], Never> {
+        let requests = $ledger.map { $0.entriesByMessage(inConversation: conversationId) }
+        return Publishers.CombineLatest(requests, online)
+            .map { byMessage, isOnline in
+                byMessage.mapValues { TranslationUnderWay(requests: $0, isOnline: isOnline) }
             }
             .removeDuplicates()
             .eraseToAnyPublisher()
@@ -165,8 +197,22 @@ final class TranslationRequestCenter: ObservableObject {
             receive(served)
         } catch {
             // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
-            guard account == owner, let failure = TranslationRequest.Failure.reading(error) else { return }
+            guard account == owner else { return }
+            if TranslationRequest.Failure.isThrottled(error) { resendAfterThrottle() }
+            guard let failure = TranslationRequest.Failure.reading(error) else { return }
             settle(TranslationRequestLedger.key(target, language: language), failure: failure)
+        }
+    }
+
+    /// Un frein n'a pas d'autre déclencheur que le temps : ni le réseau ni l'app ne sont partis. Une seule attente à la
+    /// fois ; une demande restée sans réponse trop longtemps finit par se dire échouée (`sync`).
+    private func resendAfterThrottle() {
+        guard throttled == nil else { return }
+        throttled = Task { [weak self, sleep] in
+            guard await sleep(TranslationRequestCenter.throttleWindow), !Task.isCancelled, let self else { return }
+            throttled = nil
+            lastSync = nil
+            await sync()
         }
     }
 
@@ -193,10 +239,9 @@ final class TranslationRequestCenter: ObservableObject {
         if entry.request.state != .failed {
             for host in hosts { Task { await host.translationArrived(entry) } }
         }
-        let isActive = UIApplication.shared.applicationState == .active
         announcer.announce(
             entry,
-            isVisible: isActive && hosts.contains { $0.shows(contentId: entry.contentId) },
+            isVisible: isAppActive() && hosts.contains { $0.shows(contentId: entry.contentId) },
             isProtected: entry.request.failure == .contentGone || hosts.contains { $0.isClosedToReader(contentId: entry.contentId) },
             see: { [weak self] in self?.open(entry) },
             retry: { [weak self] in self?.openSheet(entry) }
@@ -205,7 +250,8 @@ final class TranslationRequestCenter: ObservableObject {
 
     // MARK: - Revenir
 
-    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste.
+    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste. Sans
+    /// demande en cours sur cet appareil, il n'a rien à dire (#26647) : une demande d'ailleurs arrive par le socket.
     func sync() async {
         guard bindAccount() else { return }
         if let lastSync, now().timeIntervalSince(lastSync) < Self.syncInterval { return }
@@ -213,7 +259,7 @@ final class TranslationRequestCenter: ObservableObject {
         let owner = account
         relaySilentDevices()
         for entry in ledger.unsent { await send(entry.request.target, language: entry.request.targetLanguage) }
-        if let served = try? await service.mine(), account == owner { served.forEach(receive) }
+        if ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
         guard account == owner else { return }
         ledger.expire(now: now())
         save()
@@ -276,6 +322,8 @@ final class TranslationRequestCenter: ObservableObject {
     }
 
     func resetForLogout() {
+        throttled?.cancel()
+        throttled = nil
         storage.removeObject(forKey: Self.storageKey)
         ledger = TranslationRequestLedger()
         account = nil

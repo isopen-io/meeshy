@@ -71,6 +71,16 @@ final class ConversationMediaHubRulesTests: XCTestCase {
         XCTAssertEqual(links.first?.payload, .link(url: "https://example.com/a", host: "example.com", conversation: nil))
     }
 
+    /// L'adresse d'un message que l'appareil est seul à lire ne part pas chez Meeshy pour un aperçu (#26656).
+    func test_items_links_ofAMessageReadOnlyHere_areNotReadByMeeshy() {
+        var sealed = message("m1", content: "…")
+        sealed.adoptDecryptedContent("https://example.com/secret")
+        let clear = message("m2", content: "https://example.com/a")
+
+        XCTAssertEqual(items([sealed], .link).map(\.linkReading), [.onDevice])
+        XCTAssertEqual(items([clear], .link).map(\.linkReading), [.throughMeeshy])
+    }
+
     func test_items_conversation_keepsOnlyMeeshyConversationAddresses() {
         let carrier = message("m1", content: "https://example.com https://meeshy.me/join/lnk42 meeshy://c/abc123")
 

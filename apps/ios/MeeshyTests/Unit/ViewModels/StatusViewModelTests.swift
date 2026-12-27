@@ -204,6 +204,21 @@ final class StatusViewModelTests: XCTestCase {
         XCTAssertLessThanOrEqual(mockStatusService.listCallCount, 2)
     }
 
+    /// #26655 — deux écrans qui se montent ensemble partagent la même lecture.
+    func test_loadStatuses_twoScreensAtOnce_shareOneRead() async {
+        mockStatusService.listResult = .success(Self.makeStatusesResponse(posts: [Self.makeStatusAPIPost(id: "s1")]))
+        mockStatusService.whileListInFlight = { try? await Task.sleep(nanoseconds: 100_000_000) }
+
+        let moods: StatusViewModel = sut
+        async let one: Void = moods.loadStatuses()
+        async let two: Void = moods.loadStatuses()
+        _ = await (one, two)
+
+        XCTAssertEqual(mockStatusService.listCallCount, 1)
+        XCTAssertEqual(sut.statuses.map(\.id), ["s1"])
+        XCTAssertFalse(sut.isLoading)
+    }
+
     func test_loadStatuses_passesCorrectMode() async {
         let response: PaginatedAPIResponse<[APIPost]> = JSONStub.decode("""
         {"success":true,"data":[],"pagination":null,"error":null}

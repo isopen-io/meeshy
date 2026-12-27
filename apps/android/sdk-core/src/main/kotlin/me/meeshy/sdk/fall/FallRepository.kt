@@ -35,15 +35,14 @@ import me.meeshy.sdk.model.fall.FallClearedReason
 import me.meeshy.sdk.model.fall.FallEvent
 import me.meeshy.sdk.model.fall.FallRoster
 import me.meeshy.sdk.model.fall.FallRosterSnapshot
+import me.meeshy.sdk.model.fall.FallSnapshotWire
 import me.meeshy.sdk.model.fall.FallState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.FallApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.FallSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Une annonce à faire défiler : « Une chute a été détectée sur la montre d'Awa », ou « Awa va bien ». */
 data class FallNotice(val userId: String, val kind: Kind, val atMillis: Long) {
@@ -136,15 +135,15 @@ class FallRepository internal constructor(
         @ApplicationContext context: Context,
         api: FallApi,
         sockets: FallSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         FallSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.FALLS),
+            snapshot = { states.read(RelativeStateKind.FALLS, FallSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileFallRosterCache(context, json),
             now = System::currentTimeMillis,

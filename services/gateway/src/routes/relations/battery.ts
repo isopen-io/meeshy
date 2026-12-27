@@ -14,6 +14,7 @@ import { readBatteryPersonSettings, writeBatteryPersonSettings } from '../../ser
 import { emitRelationSettingsChanged, relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties, refusedAsBloodLocked } from './blood-lock';
 
@@ -69,10 +70,13 @@ export const sendBatteryAck = <T>(
  * 5 min), et mes réglages pour une personne (ce que je lui partage, ce que je reçois d'elle).
  * Le direct passe par `battery:changed` / `battery:cleared`.
  */
-export function registerRelationBattery(fastify: FastifyInstance): void {
+export function registerRelationBattery(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:battery:r', 120);
   const writes = relationLimiter(fastify, 'rel:battery:w', 30);
   const relayOf = () => batteryRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => batterySnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readBatteryPersonSettings(prisma, { ownerId, otherId, now })), ...(await bloodLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/battery', {
     onRequest: [fastify.authenticate],
@@ -81,12 +85,12 @@ export function registerRelationBattery(fastify: FastifyInstance): void {
       description: 'The battery episodes in progress of the Close and Blood links who share it with me.',
       tags: ['relations'],
       summary: 'Battery of my links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: batteryStateSchema } } }), ...batteryErrors },
+      response: { 200: envelope(itemsOf(batteryStateSchema)), ...batteryErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await batterySnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Battery snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -153,7 +157,7 @@ export function registerRelationBattery(fastify: FastifyInstance): void {
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readBatteryPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await bloodLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Battery settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -196,4 +200,9 @@ export function registerRelationBattery(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(batteryStateSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

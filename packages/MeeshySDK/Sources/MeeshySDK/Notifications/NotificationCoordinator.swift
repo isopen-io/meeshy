@@ -133,6 +133,7 @@ public final class NotificationCoordinator: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
     private var debounceTask: Task<Void, Never>?
+    var counter = NotificationCounterFreshness()
 
     /// Vrai dès qu'une donnée de compteur d'origine serveur a été appliquée
     /// (snapshot `registerConversations` / `reconcileConversationUnreads`, ou
@@ -211,6 +212,7 @@ public final class NotificationCoordinator: ObservableObject {
         ledger.reset()
         conversationUnreadTotal = 0
         inAppNotificationUnread = 0
+        counter.forget()
         let writer = badgeWriter
         Task { await writer.setBadgeCount(0) }
         // appgroup-01 — wipe App Group complet (clés widget + dossiers de
@@ -356,8 +358,23 @@ public final class NotificationCoordinator: ObservableObject {
 
     /// Apply the `notification:counts` event from the gateway — mirrors the API bell count.
     public func applyInAppNotificationCounts(total: Int, unread: Int) {
+        counter.pushed(at: Date())
         inAppNotificationUnread = max(unread, 0)
     }
+
+    /// À prendre AVANT une requête dont la réponse porte le compteur de la cloche (#26645).
+    public var counterReading: NotificationCounterReading { counter.reading }
+
+    /// Le compteur lu par une requête. Un `notification:counts` arrivé pendant l'aller-retour est plus frais, et gagne.
+    public func applyServedUnreadCount(_ count: Int, read reading: NotificationCounterReading) {
+        guard counter.admits(reading, at: Date()) else { return }
+        inAppNotificationUnread = max(count, 0)
+    }
+
+    /// Le socket tient le compteur : le redemander ne dirait rien de plus.
+    var holdsLiveCount: Bool { counter.isLive(at: Date()) }
+
+    func wasCountServed(since instant: Date) -> Bool { counter.wasServed(since: instant) }
 
     /// Set the in-app notification unread count directly (e.g. after a REST refresh).
     public func setInAppNotificationUnread(_ count: Int) {
@@ -395,6 +412,12 @@ public final class NotificationCoordinator: ObservableObject {
             .sink { [weak self] event in
                 self?.applyInAppNotificationCounts(total: event.total, unread: event.unread)
             }
+            .store(in: &cancellables)
+
+        socket.$isConnected
+            .receive(on: DispatchQueue.main)
+            .filter { !$0 }
+            .sink { [weak self] _ in self?.counter.connectionLost() }
             .store(in: &cancellables)
 
         socket.readStatusUpdated

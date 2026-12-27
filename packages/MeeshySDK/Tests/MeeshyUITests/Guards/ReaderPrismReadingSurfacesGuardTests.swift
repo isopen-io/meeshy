@@ -58,9 +58,8 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// Les lignes de commentaire nomment la langue SERVIE (#11875) — l'aperçu
     /// du fil directement, les lignes de post et de story par la bascule
     /// partagée (#13133), dont `FeedCommentTranslationDisplayTests` prouve la règle.
-    /// Les deux lignes montent la ligne méta commune `CommentMetaLine`, qui porte la bascule (#24936).
+    /// Les deux lignes montent la marque commune au pied de leur texte, avant « Répondre » (#26425).
     private static let sharedToggleRows = ["Stories/Views/StoryCommentRowView.swift", "Main/Views/CommentRowView.swift"]
-    private static let sharedCommentHeader = "Main/Views/CommentRowParts.swift"
 
     private static var repoRoot: URL {
         URL(fileURLWithPath: #filePath)
@@ -145,11 +144,9 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
 
     func test_commentRows_carryTheOneTranslationMark() throws {
         for path in Self.sharedToggleRows {
-            XCTAssertTrue(try source(path).contains("CommentMetaLine("),
-                          "\(path) : la ligne monte la ligne méta commune qui porte la marque")
+            XCTAssertTrue(try source(path).contains("SocialTranslationMark("),
+                          "\(path) : la marque de traduction est la seule (#26315), au pied du texte (#26425)")
         }
-        XCTAssertTrue(try source(Self.sharedCommentHeader).contains("SocialTranslationMark("),
-                      "\(Self.sharedCommentHeader) : la marque de traduction est la seule (#26315)")
     }
 
     /// Aucun site de l'app, hors composition déclarée, ne lit les défauts de

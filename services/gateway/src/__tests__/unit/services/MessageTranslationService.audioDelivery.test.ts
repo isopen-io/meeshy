@@ -93,10 +93,13 @@ describe('les pistes traduites d un vocal', () => {
     one('audioTranslationsProgressive', 'en');
     one('audioTranslationsCompleted', 'es');
     await settle();
+    // Deux langues s'écrivent en même temps : la première finie s'annonce la première.
+    expect([...announced].sort()).toEqual(['audioTranslationsCompleted es', 'audioTranslationsProgressive en']);
+
     all(['en', 'es']);
     await settle();
 
-    expect(announced).toEqual(['audioTranslationsProgressive en', 'audioTranslationsCompleted es', 'audioTranslationReady en', 'audioTranslationReady es']);
+    expect(announced.slice(2)).toEqual(['audioTranslationReady en', 'audioTranslationReady es']);
   });
 
   it('s annoncent une seule fois quand le vocal n a qu une langue', async () => {

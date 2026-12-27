@@ -150,6 +150,9 @@ export const sleep = '/api/v1/relations/sleep';
 /** GET /api/v1/relations/sos */
 export const sos = '/api/v1/relations/sos';
 
+/** GET /api/v1/relations/states */
+export const states = '/api/v1/relations/states';
+
 /** GET /api/v1/relations/summary */
 export const summary = '/api/v1/relations/summary';
 

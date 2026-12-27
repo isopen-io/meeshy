@@ -4,10 +4,13 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.model.socket.ForegroundCatchUps
+import me.meeshy.sdk.model.socket.SocketLinkState
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -35,7 +38,8 @@ class ConversationSyncCoordinatorTest {
         val gaps: MutableSharedFlow<Unit> = MutableSharedFlow(),
         scope: kotlinx.coroutines.CoroutineScope,
     ) {
-        val coordinator = ConversationSyncCoordinator(runner, clock, foreground, reconnect, gaps, scope)
+        val completions = ConversationSyncCompletions()
+        val coordinator = ConversationSyncCoordinator(runner, clock, foreground, reconnect, gaps, scope, completions)
     }
 
     @Test
@@ -98,5 +102,43 @@ class ConversationSyncCoordinatorTest {
         testScheduler.runCurrent()
         assertThat(h.runner.calls).isEqualTo(3)
         h.coordinator.detach()
+    }
+
+    @Test
+    fun `chaque passe aboutie se dit une fois, un echec ne se dit pas`() = runTest {
+        val h = Harness(runner = Runner(mutableListOf(false, true)), scope = backgroundScope)
+        var passed = 0
+        backgroundScope.launch { h.completions.passes.collect { passed++ } }
+        testScheduler.runCurrent()
+
+        h.coordinator.sync()
+        testScheduler.runCurrent()
+        assertThat(passed).isEqualTo(0)
+        h.coordinator.sync()
+        testScheduler.runCurrent()
+
+        assertThat(h.runner.calls).isEqualTo(2)
+        assertThat(passed).isEqualTo(1)
+    }
+
+    @Test
+    fun `un retour au premier plan rattrape par la reconnexion ne fait qu'une passe`() = runTest {
+        val entered = MutableSharedFlow<Unit>()
+        val link = MutableStateFlow(SocketLinkState().opened().connected().state.suspended())
+        val h = Harness(foreground = MutableSharedFlow(), scope = backgroundScope)
+        val coordinator = ConversationSyncCoordinator(
+            h.runner, h.clock, ForegroundCatchUps(entered, link).uncovered, h.reconnect, h.gaps, backgroundScope,
+        )
+        coordinator.attach()
+        testScheduler.runCurrent()
+
+        entered.emit(Unit)
+        testScheduler.advanceTimeBy(500)
+        link.value = link.value.opened().connected().state
+        h.reconnect.emit(Unit)
+        testScheduler.advanceTimeBy(60_000)
+
+        assertThat(h.runner.calls).isEqualTo(1)
+        coordinator.detach()
     }
 }

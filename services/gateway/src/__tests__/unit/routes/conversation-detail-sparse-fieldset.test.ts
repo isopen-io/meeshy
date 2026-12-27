@@ -433,3 +433,59 @@ describe('#4173 / #10736 — les préférences du lecteur ne sont chargées que 
     await app.close();
   });
 });
+
+describe('#26649 — l’appel en cours est servi par la fiche, comme par la ligne de liste', () => {
+  const CALL_ID = '507f1f77bcf86cd799439c01';
+  const call = (over: Record<string, unknown> = {}) => ({
+    id: CALL_ID,
+    status: 'active',
+    startedAt: new Date('2026-12-27T10:00:00Z'),
+    answeredAt: new Date('2026-12-27T10:00:05Z'),
+    metadata: { type: 'video' },
+    participants: [{ id: 'l-1', role: 'initiator', answeredAt: null }, { id: 'l-2', role: 'participant', answeredAt: new Date() }],
+    ...over,
+  });
+  const read = async (query: string, activeCallId: string | null, findUnique: any) => {
+    const prisma = { ...makePrisma(), callSession: { findUnique } };
+    prisma.conversation.findFirst.mockResolvedValue({ ...ROW(), activeCallId });
+    const app = await buildApp(prisma);
+    const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}${query}` });
+    await app.close();
+    return { data: res.json().data, prisma, status: res.statusCode };
+  };
+
+  it('sert la même forme que la liste', async () => {
+    const { data } = await read('', CALL_ID, jest.fn<any>().mockResolvedValue(call()));
+    expect(data.activeCall).toEqual({ id: CALL_ID, kind: 'video', participantCount: 2, startedAt: '2026-12-27T10:00:00.000Z' });
+    expect(data).not.toHaveProperty('activeCallId');
+  });
+
+  it('dit `null` sans appel, sans lire la table des appels', async () => {
+    const findUnique = jest.fn<any>();
+    const { data } = await read('', null, findUnique);
+    expect(data.activeCall).toBeNull();
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it('dit `null` pour une session close dont la réservation traîne', async () => {
+    const { data } = await read('', CALL_ID, jest.fn<any>().mockResolvedValue(call({ status: 'ended' })));
+    expect(data.activeCall).toBeNull();
+  });
+
+  it('se TAIT quand la lecture échoue : absent n’est pas « aucun appel », le client garde sa sonde', async () => {
+    const { data, status } = await read('', CALL_ID, jest.fn<any>().mockRejectedValue(new Error('db down')));
+    expect(status).toBe(200);
+    expect(data).not.toHaveProperty('activeCall');
+  });
+
+  it('`?fields=activeCall` ne lit que ce qu’il faut, et une projection qui l’omet ne lit aucun appel', async () => {
+    const only = await read('?fields=activeCall', CALL_ID, jest.fn<any>().mockResolvedValue(call()));
+    expect(Object.keys(selectOf(only.prisma)).sort()).toEqual(['activeCallId', 'id']);
+    expect(only.data.activeCall.id).toBe(CALL_ID);
+    expect(only.data).not.toHaveProperty('title');
+
+    const without = jest.fn<any>();
+    await read('?fields=id,type', CALL_ID, without);
+    expect(without).not.toHaveBeenCalled();
+  });
+});

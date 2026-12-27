@@ -1,5 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import { pillTypingArmed } from '@/lib/view/pill-armed';
+
 /**
  * LE MAGASIN DE FRAPPE — CÔTÉ RÉCEPTION (#5793). Miroir
  * `ConversationListViewModel.swift:966-990`/`:1490-1514` : un frappeur
@@ -87,6 +89,9 @@ export function createTypingStore(): TypingStoreApi {
 /** L'INSTANCE UNIQUE — motif `outboxStore`/`conversationStore` (un magasin
  * par application, partagé par la connexion et par tout écran monté). */
 export const typingStore: TypingStoreApi = createTypingStore();
+
+/* Tient le portillon de la pastille, qui vit dans l'entrée et n'importe pas ce magasin. */
+typingStore.subscribe((state) => pillTypingArmed.setState(Object.keys(state.byConversation).length > 0, true));
 
 const EMPTY: readonly TypingEntry[] = [];
 
