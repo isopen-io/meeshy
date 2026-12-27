@@ -34,6 +34,7 @@ final class DailyActivityCenter {
     /// Avance à chaque changement de compte : une lecture ou une réponse partie sous un compte ne s'applique jamais à un
     /// autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private var cancellables = Set<AnyCancellable>()
 
     nonisolated deinit {}
@@ -111,6 +112,7 @@ final class DailyActivityCenter {
     func refreshConsent() async {
         let generation = accountGeneration
         guard viewerId() != nil, let served = try? await service.consentSettings(), generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         apply(consent: served)
     }
 
@@ -156,7 +158,7 @@ final class DailyActivityCenter {
 
     private func reconnected() async {
         await catchUp()
-        await refreshConsent()
+        if consentFreshness.isStale(at: now()) { await refreshConsent() }
         await remind()
     }
 
@@ -170,6 +172,7 @@ final class DailyActivityCenter {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         consent = nil
         reporter.reset()
         if userId == nil || previous != nil || cacheOwner.owner != userId {

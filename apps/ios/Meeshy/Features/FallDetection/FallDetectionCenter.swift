@@ -42,6 +42,7 @@ final class FallDetectionCenter: ObservableObject {
     /// Avance à chaque changement de compte : un rattrapage, une annonce ou une livraison partis sous un compte ne
     /// s'appliquent jamais à un autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private var cancellables = Set<AnyCancellable>()
 
     nonisolated deinit {}
@@ -136,14 +137,15 @@ final class FallDetectionCenter: ObservableObject {
     /// pour toujours.
     private func reconnected() async {
         await catchUp()
-        guard viewerId() != nil else { return }
+        guard viewerId() != nil, isDetectionBlocked || consentFreshness.isStale(at: now()) else { return }
         await resumeIfConsented()
     }
 
     // MARK: - L'émetteur
 
-    /// Observe les chutes SEULEMENT si l'accord porte sur le texte en vigueur. Appelé à l'ouverture de la session et à
-    /// chaque reconnexion. Un refus EXPLICITE (accord absent, 403) coupe ; une panne réseau laisse l'état tel quel.
+    /// Observe les chutes SEULEMENT si l'accord porte sur le texte en vigueur. Appelé à l'ouverture de la session, et à
+    /// une reconnexion quand la dernière lecture a vieilli ou que la détection est inactive. Un refus EXPLICITE (accord
+    /// absent, 403) coupe ; une panne réseau laisse l'état tel quel.
     func resumeIfConsented() async {
         let generation = accountGeneration
         let settings: FallConsentSettings
@@ -156,6 +158,7 @@ final class FallDetectionCenter: ObservableObject {
             return
         }
         guard generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         guard settings.isConsented else { return stopObserving() }
         let ready = await source.authorizationReady()
         guard generation == accountGeneration else { return }
@@ -222,6 +225,7 @@ final class FallDetectionCenter: ObservableObject {
             case .retryLater:
                 return false
             case .stopObserving:
+                consentFreshness.forget()
                 stopObserving()
                 return false
             }
@@ -259,6 +263,7 @@ final class FallDetectionCenter: ObservableObject {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
         }

@@ -31,6 +31,7 @@ final class MotionCenter {
     private var account: String?
     /// Avance à chaque changement de compte : une lecture partie sous un compte ne s'applique jamais à un autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private let cacheOwner: MotionCacheOwnerStoring
     private var cancellables = Set<AnyCancellable>()
 
@@ -115,6 +116,7 @@ final class MotionCenter {
     func refreshSharing() async {
         let generation = accountGeneration
         guard viewerId() != nil, let served = try? await service.emitterSettings(), generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         sharing.setSharing(served.sharingEnabled)
     }
 
@@ -134,7 +136,7 @@ final class MotionCenter {
 
     private func reconnected() async {
         await catchUp()
-        await refreshSharing()
+        if consentFreshness.isStale(at: now()) { await refreshSharing() }
         await remind()
     }
 
@@ -160,6 +162,7 @@ final class MotionCenter {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         let forgets = userId == nil || previous != nil || cacheOwner.owner != userId
         sharing.reset(forgetPeers: forgets)
         reporter.reset()

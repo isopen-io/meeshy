@@ -31,6 +31,7 @@ final class SleepCenter {
     private var account: String?
     /// Avance à chaque changement de compte : une lecture partie sous un compte ne s'applique jamais à un autre.
     private var accountGeneration = 0
+    private var consentFreshness = OwnConsentFreshness()
     private let cacheOwner: SleepCacheOwnerStoring
     private var cancellables = Set<AnyCancellable>()
 
@@ -125,10 +126,11 @@ final class SleepCenter {
 
     // MARK: - L'émetteur
 
-    /// L'accord global relu : à l'ouverture d'une session et à chaque socket accrochée.
+    /// L'accord global relu : à l'ouverture d'une session, et à une socket accrochée quand la dernière lecture a vieilli.
     func refreshConsent() async {
         let generation = accountGeneration
         guard viewerId() != nil, let served = try? await service.consentSettings(), generation == accountGeneration else { return }
+        consentFreshness.noteRead(at: now())
         consent.set(served)
     }
 
@@ -168,7 +170,7 @@ final class SleepCenter {
 
     private func reconnected() async {
         await catchUp()
-        await refreshConsent()
+        if consentFreshness.isStale(at: now()) { await refreshConsent() }
         await flushIfCollecting()
     }
 
@@ -184,6 +186,7 @@ final class SleepCenter {
 
     /// 403 `SLEEP_CONSENT_REQUIRED` : l'accord n'est plus là ; on le relira, rien ne part d'ici là.
     private func consentRefusedByServer() {
+        consentFreshness.forget()
         consent.set(consent.settings?.withdrawn)
     }
 
@@ -203,6 +206,7 @@ final class SleepCenter {
         account = userId
         guard previous != userId else { return }
         accountGeneration += 1
+        consentFreshness.forget()
         consent.set(nil)
         if userId == nil || previous != nil || cacheOwner.owner != userId {
             store.reset()
