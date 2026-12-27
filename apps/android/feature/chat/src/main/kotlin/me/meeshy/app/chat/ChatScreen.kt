@@ -22,6 +22,7 @@ import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
+import me.meeshy.ui.component.kit.TranslationNewsAnnouncer
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleEdge
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleHost
@@ -243,6 +244,7 @@ fun ChatScreen(
         LocalChatKernelKeep provides remember(viewModel) { viewModel.controllers.find<ChatKernelKeepController>() },
         LocalBubbleSkin provides remember(appearance.personalAccentHex) { BubbleSkin.of(appearance.personalAccentHex) },
     ) {
+    TranslationNewsAnnouncer(viewModel.translation.news)
     ChatBackgroundHost(appearance, state, host.chrome.backdropDrift) {
         // L'en-tête est une bande FLOTTANTE posée au-dessus du fil (iOS : ZStack, zIndex 100) :
         // sa hauteur mesurée décale le haut du fil (`bandHeight`), et les bulles passent dessous.

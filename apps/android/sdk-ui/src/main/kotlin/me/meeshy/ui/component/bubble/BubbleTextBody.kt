@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.text.RainbowLetters
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.focal.FocalLongMessage
 import me.meeshy.ui.theme.MeeshyPalette
 
@@ -69,20 +70,22 @@ internal fun ColumnScope.BubbleTextBody(
                 },
             )
         } else {
-            FocalLongMessage(messageId = content.messageId, text = content.text, accentColor = onColor, inkColor = onColor) { shown ->
-                RichMessageText(
-                    text = shown,
-                    color = onColor,
-                    style = MaterialTheme.typography.bodyMedium,
-                    highlightColor = MeeshyPalette.Warning.copy(alpha = 0.45f),
-                    mentionDisplayNames = decor.mentionDisplayNames,
-                    highlightTerm = decor.highlightTerm,
-                    trackedLinks = decor.trackedLinks,
-                    rainbowSeed = RainbowLetters.seed(
-                        rainbow = content.effects.has(MessageEffectFlags.RAINBOW),
-                        messageId = content.messageId,
-                    ),
-                )
+            ProvideSpokenLanguage(content.textLanguage) {
+                FocalLongMessage(messageId = content.messageId, text = content.text, accentColor = onColor, inkColor = onColor) { shown ->
+                    RichMessageText(
+                        text = shown,
+                        color = onColor,
+                        style = MaterialTheme.typography.bodyMedium,
+                        highlightColor = MeeshyPalette.Warning.copy(alpha = 0.45f),
+                        mentionDisplayNames = decor.mentionDisplayNames,
+                        highlightTerm = decor.highlightTerm,
+                        trackedLinks = decor.trackedLinks,
+                        rainbowSeed = RainbowLetters.seed(
+                            rainbow = content.effects.has(MessageEffectFlags.RAINBOW),
+                            messageId = content.messageId,
+                        ),
+                    )
+                }
             }
         }
     }

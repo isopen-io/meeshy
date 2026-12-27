@@ -50,6 +50,8 @@ public data class BubbleContent(
     val originalLanguage: String? = null,
     /** La langue de la version affichée quand ce n'est pas l'original. */
     val displayedLanguage: String? = null,
+    /** La langue du TEXTE affiché, celle dans laquelle il se lit à voix haute (#26430). */
+    val textLanguage: String? = null,
     val senderName: String?,
     /**
      * Vrai sur la bulle qui porte l'IDENTITÉ de l'auteur dans son pied (avatar, nom, @pseudo) :

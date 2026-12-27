@@ -68,6 +68,8 @@ internal data class RiverBubbleContent(
     val colorSeed: String,
     val timeString: String,
     val text: String,
+    /** La langue de [text], celle dans laquelle il se lit à voix haute (#26430). */
+    val textLanguage: String? = null,
     val layout: RiverLayout,
     val replyPreview: RiverReplyPreview?,
     val groupPosition: RiverGroupPosition,
@@ -169,6 +171,7 @@ internal object RiverRenderingBuilder {
             colorSeed = name,
             timeString = bubbleClockLabel(source.createdAtIso).orEmpty(),
             text = source.text,
+            textLanguage = source.textLanguage,
             layout = layout,
             replyPreview = replyPreview(source),
             groupPosition = positions[bubble.messageId] ?: RiverGroupPosition.SOLO,

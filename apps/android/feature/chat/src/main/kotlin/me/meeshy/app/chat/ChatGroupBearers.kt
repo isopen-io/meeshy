@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationSpeech
 import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.offersTranslation
@@ -27,6 +28,13 @@ internal object ChatGroupBearers {
 
     /** Les messages de la suite qui contient [messageId], dans l'ordre ; vide hors fenêtre. */
     fun suiteOf(bubbles: List<BubbleContent>, messageId: String): List<String> = runOf(bubbles, messageId).map { it.messageId }
+
+    /** Ce que dit la marque de ces messages, et la langue de la traduction affichée (#26430) ; `null` hors du fil. */
+    fun speechStateOf(bubbles: List<BubbleContent>, messageIds: Set<String>): TranslationSpeech.State? {
+        val asked = bubbles.filter { it.messageId in messageIds }.ifEmpty { return null }
+        val mark = TranslationSuite.mark(asked.map(::memberOf)) ?: return TranslationSpeech.State(TranslationAction.None, null)
+        return TranslationSpeech.State(mark.action, asked.firstOrNull { it.messageId == mark.about }?.displayedLanguage)
+    }
 
     private fun runOf(bubbles: List<BubbleContent>, messageId: String): List<BubbleContent> =
         runs(bubbles).firstOrNull { run -> run.any { it.messageId == messageId } }.orEmpty()

@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import me.meeshy.ui.component.bubble.FlatRowMetrics
 import me.meeshy.ui.component.bubble.ReactionEntry
 import me.meeshy.ui.component.bubble.reactionComet
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
@@ -147,6 +149,24 @@ internal fun FocalChipsBand(
     val dark = MeeshyTheme.isDark
     val metaTint = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
     val haptics = rememberMeeshyHaptics()
+    val onShowLanguage = actions.onShowLanguage
+    val mark: @Composable () -> Unit = {
+        if (state.translation != TranslationAction.None && onShowLanguage != null) {
+            TranslationActionMark(
+                action = state.translation,
+                onToggle = { language -> haptics.light(); onShowLanguage(language) },
+                tint = accent,
+                onExplore = actions.onTranslationDetail?.let { go -> { haptics.medium(); go() } },
+            )
+        }
+    }
+    if (state.translation != TranslationAction.None && onShowLanguage != null && translationTakesOwnLine()) {
+        Column(modifier) {
+            Box(Modifier.padding(start = ElectedMetrics.chipInset)) { mark() }
+            FocalChipsBand(state.copy(translation = TranslationAction.None), accent, actions, status = status)
+        }
+        return
+    }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -161,17 +181,7 @@ internal fun FocalChipsBand(
             ) {
                 Icon(MeeshyIcons.AddReaction, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
             }
-            val onShowLanguage = actions.onShowLanguage
-            if (state.translation != TranslationAction.None && onShowLanguage != null) {
-                FocusChip(accent = accent) {
-                    TranslationActionMark(
-                        action = state.translation,
-                        onToggle = { language -> haptics.light(); onShowLanguage(language) },
-                        tint = accent,
-                        onExplore = actions.onTranslationDetail?.let { go -> { haptics.medium(); go() } },
-                    )
-                }
-            }
+            if (state.translation != TranslationAction.None && onShowLanguage != null) FocusChip(accent = accent) { mark() }
             state.reactions.forEach { reaction -> key(reaction.emoji) {
                 FocusChip(
                     accent = accent,

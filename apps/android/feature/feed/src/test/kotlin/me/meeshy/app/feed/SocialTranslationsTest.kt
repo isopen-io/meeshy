@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -20,6 +21,7 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationAskOutcome
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationQualityReporter
 import me.meeshy.sdk.translation.TranslationRequest
@@ -120,6 +122,25 @@ class SocialTranslationsTest {
 
         online.value = true
         assertThat(sut.view(content).action).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.PENDING))
+    }
+
+    @Test
+    fun `#26430 un geste repond, puis dit la langue affichee ou l original, une fois`() = runTest {
+        val sut = sut()
+        val content = post()
+        val heard = mutableListOf<TranslationNews>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { sut.news.collect { heard += it } }
+        sut.appear(content)
+
+        sut.show(content, "fr")
+        arrivals.emit(SocialTranslationArrival(content.target, "fr", "Bonjour"))
+        assertThat(heard).containsExactly(
+            TranslationNews.Status(TranslationAction.Translate("fr", TranslationAction.State.PENDING)), TranslationNews.Shown("fr"),
+        ).inOrder()
+
+        sut.show(content, null)
+        assertThat(heard.last()).isEqualTo(TranslationNews.OriginalShown)
+        assertThat(heard).hasSize(3)
     }
 
     @Test
