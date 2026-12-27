@@ -96,6 +96,8 @@ public protocol ConversationServiceProviding: Sendable {
     /// passerelle (`TypedRefusals`) : un 404 SERVI se distingue de celui d'un
     /// intermédiaire (#14693). Les autres appelants gardent `getById`.
     func getByIdTypedRefusals(_ conversationId: String) async throws -> APIConversation
+    /// Un seul champ de la fiche, aux refus typés, sans charger les participants (#26658).
+    func facts(_ field: ConversationFacts.Field, of conversationId: String) async throws -> ConversationFacts
     func create(type: String, title: String?, participantIds: [String]) async throws -> CreateConversationResponse
     func delete(conversationId: String) async throws
     /// `DELETE /conversations/:id/obsolete` (#14643) — rend la conversation
@@ -220,6 +222,18 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
             TypedRefusals(ConversationsEndpoint.byId(id: conversationId))
         )
         return response.data
+    }
+
+    /// Une passerelle qui ne connaît pas ce champ le refuse en 400, une autre l'omettrait : la fiche complète répond alors.
+    public func facts(_ field: ConversationFacts.Field, of conversationId: String) async throws -> ConversationFacts {
+        do {
+            let response: APIResponse<ConversationFacts> = try await api.request(
+                TypedRefusals(ConversationsEndpoint.byId(id: conversationId)),
+                queryItems: [URLQueryItem(name: "fields", value: field.rawValue)]
+            )
+            if response.data.served.contains(field) { return response.data }
+        } catch MeeshyError.rejected(let refusal) where refusal.statusCode == 400 {}
+        return ConversationFacts(try await getByIdTypedRefusals(conversationId))
     }
 
     /// `GET /conversations/:id/engagement` — « N (M) 🔥 » du lecteur dans
@@ -575,6 +589,11 @@ public extension ConversationServiceProviding {
     /// appelant prudent lit comme transitoire.
     func getByIdTypedRefusals(_ conversationId: String) async throws -> APIConversation {
         try await getById(conversationId)
+    }
+
+    /// Un service qui ne sait lire que la fiche en tire le champ.
+    func facts(_ field: ConversationFacts.Field, of conversationId: String) async throws -> ConversationFacts {
+        ConversationFacts(try await getByIdTypedRefusals(conversationId))
     }
 }
 

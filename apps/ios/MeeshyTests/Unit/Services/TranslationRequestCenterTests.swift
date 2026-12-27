@@ -105,6 +105,41 @@ final class TranslationRequestCenterTests: XCTestCase {
         XCTAssertEqual(announcer.said.map(\.state), [.failed])
     }
 
+    /// #26658 : un 429 ne dit rien de la demande, et rien d'autre que le temps ne la fera repartir.
+    func test_ask_throttled_staysUnderWay_thenLeavesAgainOnItsOwn() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(MeeshyError.server(statusCode: 429, message: ""))
+        let announcer = RecordingTranslationAnnouncer()
+        let sut = TranslationRequestCenter.isolated(service: service, announcer: announcer, sleep: { delay in
+            service.answer = .success(.pending)
+            return delay == .seconds(60)
+        })
+
+        sut.ask(target, language: "fr", place: place)
+        try await eventually("la demande repart après la minute") { sut.ledger.unsent.isEmpty }
+
+        XCTAssertEqual(service.asked.count, 2)
+        XCTAssertEqual(sut.ledger.entries[key]?.request.state, .pending)
+        XCTAssertEqual(announcer.said, [], "aucun échec n'est annoncé")
+    }
+
+    func test_ask_throttled_severalAtOnce_waitTogether() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(MeeshyError.server(statusCode: 429, message: ""))
+        let waits = Locked(0)
+        let sut = TranslationRequestCenter.isolated(service: service, sleep: { _ in
+            waits.mutate { $0 += 1 }
+            return false
+        })
+
+        for language in ["fr", "en", "es"] { sut.ask(target, language: language, place: place) }
+        try await eventually("les trois demandes sont freinées") { service.asked.count == 3 }
+        try await eventually("l'attente commence") { waits.read { $0 } > 0 }
+
+        XCTAssertEqual(waits.read { $0 }, 1)
+        XCTAssertEqual(sut.ledger.unsent.count, 3)
+    }
+
     func test_receive_ready_isAnnouncedOnce() {
         let announcer = RecordingTranslationAnnouncer()
         let sut = TranslationRequestCenter.isolated(announcer: announcer)

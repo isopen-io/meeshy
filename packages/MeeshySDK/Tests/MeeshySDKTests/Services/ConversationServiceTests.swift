@@ -101,6 +101,67 @@ final class ConversationServiceTests: XCTestCase {
                        "seule la relecture typée change la forme des refus ; les autres appelants gardent la leur")
     }
 
+    // MARK: - facts (#26658)
+
+    private let address = "/conversations/abc456"
+
+    private func asked() -> [String?] { mock.requests.map { $0.queryItems?.first { $0.name == "fields" }?.value } }
+
+    func test_facts_readsOneFieldWithoutTheWholeRecord() async throws {
+        mock.stubWire(address, json: #"{"success":true,"data":{"id":"abc456","isActive":false}}"#)
+
+        let facts = try await service.facts(.isActive, of: "abc456")
+
+        XCTAssertEqual(facts.isActive, false)
+        XCTAssertEqual(asked(), ["isActive"], "un seul champ, en une seule lecture")
+        XCTAssertEqual(mock.requests.map(\.rejectionPolicy), [.structured], "un 404 servi reste distinct de celui d'un intermédiaire")
+    }
+
+    func test_facts_nullRegime_isAnAnswer() async throws {
+        mock.stubWire(address, json: #"{"success":true,"data":{"id":"abc456","encryptionMode":null}}"#)
+
+        let facts = try await service.facts(.encryptionMode, of: "abc456")
+
+        XCTAssertNil(facts.encryptionMode)
+        XCTAssertEqual(asked(), ["encryptionMode"])
+    }
+
+    func test_facts_fieldUnknownToTheGateway_readsTheWholeRecord() async throws {
+        mock.errorForRequest = { request in
+            request.queryItems == nil ? nil : MeeshyError.rejected(APIRejection(statusCode: 400, code: "UNKNOWN_FIELD", message: ""))
+        }
+        mock.stub(address, result: APIResponse(success: true, data: makeConversation(id: "abc456"), error: nil))
+
+        let facts = try await service.facts(.isActive, of: "abc456")
+
+        XCTAssertEqual(facts.isActive, true)
+        XCTAssertEqual(asked(), ["isActive", nil])
+    }
+
+    /// Un régime que la réponse ne porte pas ne vaut pas « en clair ».
+    func test_facts_fieldMissingFromTheAnswer_readsTheWholeRecord() async throws {
+        let whole = #"{"id":"abc456","type":"direct","createdAt":"2026-12-27T00:00:00.000Z","encryptionMode":"e2ee"}"#
+        mock.stubWireSequence(address, jsons: [#"{"success":true,"data":{"id":"abc456"}}"#, #"{"success":true,"data":\#(whole)}"#])
+
+        let facts = try await service.facts(.encryptionMode, of: "abc456")
+
+        XCTAssertEqual(facts.encryptionMode, "e2ee")
+        XCTAssertEqual(asked(), ["encryptionMode", nil])
+    }
+
+    func test_facts_goneConversation_saysItWithoutASecondRead() async {
+        mock.stubError(address, error: MeeshyError.rejected(APIRejection(statusCode: 404, code: "CONVERSATION_NOT_FOUND", message: "")))
+
+        do {
+            _ = try await service.facts(.isActive, of: "abc456")
+            XCTFail("un refus définitif se dit")
+        } catch {
+            guard case MeeshyError.rejected(let refusal) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(refusal.statusCode, 404)
+        }
+        XCTAssertEqual(asked(), ["isActive"])
+    }
+
     // MARK: - create
 
     func testCreateReturnsNewConversation() async throws {
