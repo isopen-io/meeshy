@@ -157,7 +157,7 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
 
       // #26712 — une jointure sans geste d'un appareil revenu d'une coupure ne reprend pas l'appel à celui que l'utilisateur a choisi.
       const seat = { io, callId: data.callId, userId, socketId: socket.id, handshake: socket.handshake };
-      if (data.takeOver !== true && data.onRing !== true && await deps.callHolders.refusesReturn(seat)) {
+      if (data.takeOver !== true && data.onRing !== true && await deps.callHolders.refusesReturn({ ...seat, mediaConnectionKept: data.mediaConnectionKept })) {
         dismissLosingDevice(socket, data.callId, { takenOver: true });
         ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
         return;
@@ -175,13 +175,13 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       await socket.join(ROOMS.call(data.callId));
 
       deps.peerReconnection.rejoined(socket, { callId: data.callId, participantId: joinParticipantId, userId });
+      // #26712 — le geste se retient AVANT l'éviction : elle passe la tenue, et la coupure de l'ancien détenteur avec elle.
+      if (data.takeOver === true && (answeredHere || callSession.initiatorId === userId)) await deps.callHolders.choose(seat);
       // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
       // #24484 — une jointure sans preuve, le compte ayant décroché, n'écarte personne : l'appareil qui tient l'appel le garde.
       const roomAfterEviction = calleeStillRinging || (answeredHere && !takesOver)
         ? null
         : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: answeredHere ? deps.callHolders.takeOver : undefined });
-
-      if (data.takeOver === true && (answeredHere || callSession.initiatorId === userId)) await deps.callHolders.choose(seat);
 
       // Get the participant that just joined
       const participant = callSession.participants.find(

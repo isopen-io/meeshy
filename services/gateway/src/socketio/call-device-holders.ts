@@ -32,8 +32,13 @@ type CallHold = {
   readonly claimedAt: number;
   /** #26247 — les sockets à qui l'appel a été repris : elles ne le raccrochent ni ne le signalent plus. */
   readonly dispossessed?: ReadonlyArray<string>;
-  /** #26712 — l'appareil qui a pris l'appel par un geste (`takeOver`), et quand. */
-  readonly chosen?: { readonly device: string; readonly at: number };
+  /**
+   * #26712 — l'appareil qui a pris l'appel par un geste (`takeOver`), quand, et celui à qui il l'a pris pendant sa
+   * coupure (`over`) : seul ce dernier est tenu pour un revenant quand il rejoint sans rien déclarer.
+   */
+  readonly chosen?: { readonly device: string; readonly at: number; readonly over?: string };
+  /** #26712 — la socket qui tenait l'appel a coupé : sa signature d'appareil, jusqu'au geste qui la consomme (`chosen.over`). */
+  readonly cut?: { readonly socket: string; readonly device: string };
 };
 
 type Stored = { readonly raw: string; readonly hold: CallHold };
@@ -69,11 +74,15 @@ export type CallDeviceReturn = CallDeviceSeat & { readonly handshake?: DeviceHan
 export type CallDeviceHolders = {
   /** #26712 — un geste (`takeOver`) a pris l'appel : cet appareil est celui que l'utilisateur a choisi. */
   readonly choose: (seat: CallDeviceReturn) => Promise<void>;
+  /** #26712 — la socket qui tenait l'appel a coupé : le geste qui le prendra ailleurs saura à quel appareil. */
+  readonly noteCut: (seat: CallDeviceReturn) => Promise<void>;
   /**
    * #26712 — vrai quand cette jointure sans geste est le RETOUR d'un autre appareil du compte (socket née après
-   * la reprise) alors que l'appareil choisi est dans la salle : il ne reprend rien et ne signale plus rien.
+   * la reprise) alors que l'appareil choisi est dans la salle : il ne reprend rien et ne signale plus rien. Le retour
+   * se DÉCLARE (`mediaConnectionKept`) ou se reconnaît (l'appareil à qui le geste a pris l'appel pendant sa coupure) ;
+   * toute autre jointure sans marque peut être le geste d'un client qui ne marque pas les siens (#9223).
    */
-  readonly refusesReturn: (seat: CallDeviceReturn) => Promise<boolean>;
+  readonly refusesReturn: (seat: CallDeviceReturn & { readonly mediaConnectionKept?: boolean }) => Promise<boolean>;
   /** Vrai quand cette réponse SDP vient d'un appareil perdant : elle ne se relaie pas. */
   readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
   /** Vrai quand un autre signal (ICE, offre) vient d'un appareil perdant : il n'atteint pas le pair. Ne déplace jamais la désignation. */
@@ -132,6 +141,7 @@ const parseHold = (raw: string): CallHold | null => {
           losers: Array.isArray(value.losers) ? value.losers : null,
           ...(Array.isArray(value.dispossessed) ? { dispossessed: value.dispossessed } : {}),
           ...(typeof value.chosen?.device === 'string' && typeof value.chosen.at === 'number' ? { chosen: value.chosen } : {}),
+          ...(typeof value.cut?.socket === 'string' && typeof value.cut.device === 'string' ? { cut: value.cut } : {}),
         }
       : null;
   } catch {
@@ -298,6 +308,7 @@ export function createCallDeviceHolders(
     losers: hold ? hold.losers : [],
     dispossessed: [...new Set([...(hold?.dispossessed ?? []), ...from])].filter((id) => id !== socketId).slice(-MAX_DISPOSSESSED),
     ...(hold?.chosen ? { chosen: hold.chosen } : {}),
+    ...(hold?.cut ? { cut: hold.cut } : {}),
   });
 
   /** Un autre appareil tient l'appel dans `room`. Salle illisible : on le croit présent, rien ne se reprend sur un doute. */
@@ -321,15 +332,19 @@ export function createCallDeviceHolders(
     return !!hold && (await dispossessedBy(claim, hold));
   };
 
-  /** Récrit la tenue depuis sa dernière valeur ; une écriture concurrente fait relire, le magasin muet se replie sur ce nœud. */
+  /**
+   * Récrit la tenue depuis sa dernière valeur (`null` : rien à écrire) ; une écriture concurrente fait relire, le
+   * magasin muet se replie sur ce nœud.
+   */
   const rewrite = async (
     seat: Pick<CallDeviceClaim, 'callId' | 'userId' | 'socketId'>,
-    change: (current: CallHold | undefined) => CallHold,
+    change: (current: CallHold | undefined) => CallHold | null,
     attempt = 1
   ): Promise<void> => {
     const key = keyOf(seat);
     const stored = await read(seat);
     const hold = change(stored === undefined ? known.get(key)?.hold : stored?.hold);
+    if (!hold) return;
     if (stored === undefined) return keepUnwritten(key, hold);
     try {
       if (stored) {
@@ -354,17 +369,35 @@ export function createCallDeviceHolders(
     await rewrite(seat, (current) => handedTo(current, seat.socketId, from));
   };
 
-  const choose = (seat: CallDeviceReturn): Promise<void> =>
-    rewrite(seat, (current) => ({
-      ...handedTo(current, seat.socketId, []),
-      chosen: { device: deviceSignatureOf(seat.handshake), at: now() },
-    }));
+  const noteCut = (seat: CallDeviceReturn): Promise<void> =>
+    rewrite(seat, (current) =>
+      current?.holder === seat.socketId ? { ...current, cut: { socket: seat.socketId, device: deviceSignatureOf(seat.handshake) } } : null);
 
-  const refusesReturn = async (seat: CallDeviceReturn): Promise<boolean> => {
+  /**
+   * Le geste retient l'appareil qui a coupé en tenant l'appel (ou que le choix d'avant écartait) s'il est ENCORE
+   * absent : revenu avant le geste, il en a été écarté connecté, et sa prochaine jointure sans marque peut être un
+   * geste (#9223). Compte illisible : personne n'est retenu.
+   */
+  const choose = async (seat: CallDeviceReturn): Promise<void> => {
+    const device = deviceSignatureOf(seat.handshake);
+    const account = await socketsIn(seat, ROOMS.user(seat.userId));
+    const away = (candidate: string | undefined): candidate is string =>
+      candidate !== undefined && candidate !== device && account !== null
+      && !account.some((s) => s.id !== seat.socketId && deviceSignatureOf(s.handshake) === candidate);
+    await rewrite(seat, (current) => {
+      const revenant = current?.cut?.device ?? current?.chosen?.over;
+      const { cut: _consumed, ...hold } = handedTo(current, seat.socketId, []);
+      return { ...hold, chosen: { device, at: now(), ...(away(revenant) ? { over: revenant } : {}) } };
+    });
+  };
+
+  const refusesReturn = async (seat: CallDeviceReturn & { readonly mediaConnectionKept?: boolean }): Promise<boolean> => {
     const stored = await read(seat);
     const chosen = (stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold)?.chosen;
     const born = seat.handshake?.issued;
-    if (!chosen || born === undefined || born <= chosen.at || deviceSignatureOf(seat.handshake) === chosen.device) return false;
+    const device = deviceSignatureOf(seat.handshake);
+    if (!chosen || born === undefined || born <= chosen.at || device === chosen.device) return false;
+    if (seat.mediaConnectionKept !== true && device !== chosen.over) return false;
     // Présence PROUVÉE de l'appareil choisi, parmi les sockets de CE compte : salle illisible, rien n'est refusé.
     const account = await socketsIn(seat, ROOMS.user(seat.userId));
     const inCall = await socketsIn(seat, ROOMS.call(seat.callId));
@@ -481,6 +514,7 @@ export function createCallDeviceHolders(
     },
     takeOver,
     choose,
+    noteCut,
     refusesReturn,
     wasTakenFrom,
     refusesHangup: async (seat) => {

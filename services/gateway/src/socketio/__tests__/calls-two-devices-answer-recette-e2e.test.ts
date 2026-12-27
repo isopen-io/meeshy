@@ -635,13 +635,14 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
     const owner = options.byCaller ? caller : callee;
     const peer = options.byCaller ? callee : caller;
-    const laptop = await device(owner, LAPTOP);
     const holder = options.byCaller ? callerDevice : web;
     await send(web, callId, signal(callee, caller, 'answer'));
     await settle();
-    // L'appareil qui tient l'appel est l'ordinateur : il l'a repris avant la coupure.
+    // L'appareil qui tient l'appel est l'ordinateur : ouvert APRÈS le décroché (connecté avant, il en serait un perdant), il l'a repris avant la coupure.
+    const laptop = await device(owner, LAPTOP);
     await resume(laptop, callId);
     await settle();
+    expect(toldTakenOver(holder)).toBe(true);
     holder.socket.disconnect();
     if (options.cutSeen) laptop.socket.disconnect();
     await settle();
@@ -717,6 +718,27 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await settle();
 
     expect(toldAnsweredElsewhere(back)).toBe(false);
+  }, 20_000);
+
+  it('#26712 — #9223 : l’appareil à qui un geste a pris l’appel CONNECTÉ, revenu sur une socket neuve, rejoint sans marque comme avant (un geste iOS ne marque rien)', async () => {
+    const { callId, caller, callee, phones: [web] } = await ringing({ callees: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+    const laptop = await device(callee, LAPTOP);
+    await resume(laptop, callId);
+    await settle();
+    expect(toldTakenOver(web)).toBe(true);
+    web.socket.disconnect();
+    await settle();
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+    const back = await device(callee);
+
+    const joined = await join(back, callId);
+    await settle();
+
+    expect(joined.success).toBe(true);
+    expect(toldAnsweredElsewhere(back)).toBe(false);
+    expect(toldTakenOver(laptop)).toBe(false);
   }, 20_000);
 
   it('#26712 — un geste d’un client d’avant, sur une socket ouverte avant la reprise, garde son comportement', async () => {
