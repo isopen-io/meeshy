@@ -140,25 +140,24 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
 });
 
 describe('le prédicat Opus-MT du fil se charge au repos (#24667)', () => {
-  type IdleHost = { requestIdleCallback?: ((run: () => void, options?: unknown) => number) | undefined; cancelIdleCallback?: ((handle: number) => void) | undefined };
-  const idleHost = globalThis as unknown as IdleHost;
-  let saved: IdleHost = {};
   let scheduled: Array<() => void> = [];
+  let rendreRepos: RendreGlobal[] = [];
 
   beforeEach(async () => {
     await resetSupport();
-    saved = { requestIdleCallback: idleHost.requestIdleCallback, cancelIdleCallback: idleHost.cancelIdleCallback };
     scheduled = [];
-    idleHost.requestIdleCallback = (run: () => void): number => {
-      scheduled.push(run);
-      return scheduled.length;
-    };
-    idleHost.cancelIdleCallback = () => undefined;
+    rendreRepos = [
+      stubGlobal(globalThis, 'requestIdleCallback', (run: () => void): number => {
+        scheduled.push(run);
+        return scheduled.length;
+      }),
+      stubGlobal(globalThis, 'cancelIdleCallback', () => undefined),
+    ];
   });
 
   afterEach(() => {
-    idleHost.requestIdleCallback = saved.requestIdleCallback;
-    idleHost.cancelIdleCallback = saved.cancelIdleCallback;
+    rendreRepos.reverse().forEach((rendre) => rendre());
+    rendreRepos = [];
   });
 
   test('avant le repos, l’appareil ne se dit pas capable de traduire ; après, la loi Opus-MT', async () => {
