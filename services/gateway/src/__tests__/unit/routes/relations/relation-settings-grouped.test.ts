@@ -128,6 +128,21 @@ describe('GET /relations/:userId/settings?include=', () => {
     expect(Object.keys(data.domains)).toEqual(['battery']);
   });
 
+  it('`accessLevel` prend un jeton au compteur de GET /relations/:userId, et manque quand il est épuisé', async () => {
+    const app = await buildSharedStatesApp(SANG);
+    const link = () => app.call('GET', `${RELATIONS}/${AUTRE}`, undefined, MOI);
+    const first = await read(app, 'battery');
+    const beforeTheLast = await Promise.all(Array.from({ length: 119 }, link));
+    const after = await read(app, 'battery');
+    const refused = await link();
+    await app.close();
+    expect(first.accessLevel).toBe('BLOOD');
+    expect(beforeTheLast.every(({ status }) => status === 200)).toBe(true);
+    expect(refused.status).toBe(429);
+    expect(after).not.toHaveProperty('accessLevel');
+    expect(Object.keys(after.domains)).toEqual(['battery']);
+  });
+
   it('interdit de garder la réponse dès qu’elle porte le réglage de position, et seulement là', async () => {
     openBloodLocation();
     let server: FastifyInstance | undefined;

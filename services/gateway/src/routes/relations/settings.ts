@@ -181,12 +181,12 @@ export function registerRelationSettings(fastify: FastifyInstance, blocks: Perso
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, reads.middleware()],
     schema: {
-      description: 'What I set for this person: bringBlocked, talkieBlocked, togetherBlocked, bloodLocationMuted (all open by default) and the shares I consented to at the Blood ritual. `?include=battery,sleep,…` adds `domains` (per domain, exactly the `data` of GET /relations/:userId/<domain>/settings, and of GET /me/location/blood-settings for blood-location) and `accessLevel`; an unknown name is ignored, and a domain that is refused, rate-limited or failing is absent.',
+      description: 'What I set for this person: bringBlocked, talkieBlocked, togetherBlocked, bloodLocationMuted (all open by default) and the shares I consented to at the Blood ritual. `?include=battery,sleep,…` adds `domains` (per domain, exactly the `data` of GET /relations/:userId/<domain>/settings, and of GET /me/location/blood-settings for blood-location) and `accessLevel` (that of GET /relations/:userId); an unknown name is ignored, and anything refused, rate-limited or failing is absent.',
       tags: ['relations'],
       summary: 'Per-person settings',
       params: userIdParams,
       querystring: { type: 'object', properties: { include: { type: 'string', maxLength: 512 } } },
-      response: { 200: settingsSchemaWith(inclusionProperties(blocks)), ...errorResponses },
+      response: { 200: settingsSchemaWith(inclusionProperties(fastify, blocks)), ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
   }, async (request: FastifyRequest<{ Params: { userId: string }; Querystring: { include?: string } }>, reply: FastifyReply) => {
