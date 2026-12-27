@@ -80,7 +80,7 @@ final class FeedMediaPrefetcher {
             let allowVideo = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .video, condition: condition, prefs: prefs)
             let allowAudio = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .audio, condition: condition, prefs: prefs)
 
-            let imageStore = await CacheCoordinator.shared.images
+            let imageStore = CacheCoordinator.shared.images
             let thumbStore = await CacheCoordinator.shared.thumbnails
 
             // Parallel prefetch: images/thumbnails in TaskGroup, video preroll separate
