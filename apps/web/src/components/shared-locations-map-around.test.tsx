@@ -614,7 +614,7 @@ describe('ma fiche suit #21420 (#22653)', () => {
     expect(status?.querySelector('.sr-only')?.textContent).toMatch(/^Visible par 1 personne · À un quartier près · jusqu’à/);
     expect(card?.querySelector('[data-map-self-shown]')?.textContent).toContain('À un quartier près');
     expect(card?.querySelector('[data-map-self-manage]')?.textContent).toContain('Gérer le partage');
-    await click(card?.querySelector('[data-map-self-stop-all]') ?? null);
+    await click(card?.querySelector('[data-map-self-stop-all] button') ?? null);
     expect(stopped).toEqual([ADA]);
   });
 
@@ -623,7 +623,7 @@ describe('ma fiche suit #21420 (#22653)', () => {
     const node = await mount(map({ engine, people: [located('u-awa')] }));
     await settle();
     await click(node.querySelector('[data-unified-map-rail-entry][data-kind="me"]'));
-    const enable = node.querySelector('[data-map-self-card] [data-map-self-enable]');
+    const enable = node.querySelector('[data-map-self-card] [data-map-self-enable] button');
     expect(enable).not.toBeNull();
     await click(enable);
     await settle();

@@ -1,4 +1,5 @@
 import { describe, it, expect, jest } from '@jest/globals';
+import { officialAgentId } from '../../services/official-agent/account';
 import { enqueueForOfflineParticipants } from '../offlineParticipantQueue';
 
 type Enqueued = { userId: string; entry: any };
@@ -49,6 +50,16 @@ describe('enqueueForOfflineParticipants — the audience', () => {
     // 'participant-C' is anonymous (no User row): its queue key is the
     // participant id, the same key `connectedUsers` and `ROOMS.user` use.
     expect(sink.map(e => e.userId).sort()).toEqual(['participant-C', 'user-B']);
+  });
+
+  it('ne range rien pour l’agent Meeshy, qui ne se connecte jamais (#24284)', async () => {
+    const { sink, deps } = makeDeps(THREE);
+    deps.prisma.user = { findFirst: async () => ({ id: 'user-B' }) };
+    await officialAgentId(deps.prisma);
+
+    await enqueueForOfflineParticipants(deps, { ...base, actorParticipantId: 'participant-A' });
+
+    expect(sink.map(e => e.userId)).toEqual(['participant-C']);
   });
 
   it('skips participants who are connected — they already got the live emit', async () => {

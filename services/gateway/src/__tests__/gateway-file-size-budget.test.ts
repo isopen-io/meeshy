@@ -222,13 +222,15 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // `presenceSnapshotEntries.ts`), et leurs lignes sont rendues au dépôt.
   // #26466, #26467 — 3083 → 2998 : `message:new` se compose à un seul endroit (`newMessage/buildNewMessagePayload.ts`).
   // #26576 — 2998 → 2759 : `message:new` se diffuse d'un seul endroit (`newMessage/broadcastNewMessage.ts`) ; MessageHandler 1957 → 1650.
-  'socketio/MeeshySocketIOManager.ts': 2759,
+  // #24282 — 2759 → 2664 : la réaction de l'agent vit dans `agent-reaction-bridge.ts`.
+  'socketio/MeeshySocketIOManager.ts': 2664,
   // #26467 — ranger une traduction vit dans `MessageTranslationStore.ts`, retenir les pistes déjà livrées dans `DeliveredTracks.ts`.
   'services/message-translation/MessageTranslationService.ts': 2633,
   'services/MessageReadStatusService.ts': 2151,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,
-  'socketio/handlers/MessageHandler.ts': 1635,
+  // #24282 — 1635 → 1590 : plus aucun message ne part vers l'agent.
+  'socketio/handlers/MessageHandler.ts': 1590,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,

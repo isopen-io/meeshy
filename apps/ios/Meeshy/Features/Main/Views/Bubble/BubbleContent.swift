@@ -477,6 +477,8 @@ nonisolated struct BubbleContent: Equatable {
     var isExternal: Bool = false
     /// Le message vient d'un Bring (#26042) : la cloche et le mot au-dessus de la bulle.
     var isBring: Bool = false
+    /// « Généré par IA » (`AgentGeneratedLabel`, #24282).
+    var isAgentGenerated: Bool = false
     let isEditSaving: Bool
     let hasEditHistory: Bool
     let reactions: [MeeshyReactionSummary]
@@ -601,7 +603,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.editedAt == rhs.editedAt
             && lhs.editedByModerator == rhs.editedByModerator
             && lhs.isExternal == rhs.isExternal
-            && lhs.isBring == rhs.isBring
+            && lhs.isBring == rhs.isBring && lhs.isAgentGenerated == rhs.isAgentGenerated
             && lhs.isEditSaving == rhs.isEditSaving
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.reactions.map(\.emoji) == rhs.reactions.map(\.emoji)

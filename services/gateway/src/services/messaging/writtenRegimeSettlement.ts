@@ -28,6 +28,7 @@
 import type { Message, Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { rearmPurgeForLateMessage, type LateMessagePrisma } from '../conversations/immediatePurge';
 import { deleteMessageScopedRows, type MessageScopedPrisma } from './messageScopedRows';
 import { E2eePlaintextRefusedError, isEndToEndMode, messageRowSealedFromServer } from './e2eePlaintextAdmission';
 import { eraseSharedTranslations, type SharedTranslationErasureClient } from './sharedTranslationErasure';
@@ -56,7 +57,7 @@ export const isWrittenRegimeUnreadable = (error: unknown): boolean => error inst
 
 type RegimePrisma = { readonly conversation: Pick<PrismaClient['conversation'], 'findUnique'> };
 
-export type SettlementPrisma = MessageScopedPrisma & SharedTranslationErasureClient & RegimePrisma & {
+export type SettlementPrisma = MessageScopedPrisma & SharedTranslationErasureClient & RegimePrisma & LateMessagePrisma & {
   readonly message: Pick<PrismaClient['message'], 'delete' | 'updateMany'>;
   readonly trackingLink: Pick<PrismaClient['trackingLink'], 'deleteMany'>;
   readonly messageAttachment: Pick<PrismaClient['messageAttachment'], 'findMany'>;
@@ -208,6 +209,7 @@ export async function settleWrittenMessage(prisma: SettlementPrisma, message: Se
     where: { id: message.messageId, ...unsetOrNull('deletedAt') },
     data: { deletedAt: state.deletedAt },
   }));
+  await quietly('late-purge', message.messageId, () => rearmPurgeForLateMessage(prisma, message.conversationId));
   return 'obsoleted';
 }
 
@@ -237,13 +239,30 @@ export async function settleSavedMessage<Row extends Message & { readonly sender
 }
 
 /**
- * Pour une écriture DANS une ligne ou à côté d'elle (édition, sondage) : le
- * refus à lever une fois l'écriture défaite, ou `null` si elle tient.
+ * Pour une écriture DANS une ligne (édition) : le refus à lever une fois
+ * l'écriture défaite, ou `null` si elle tient.
  */
 export async function refusalAfterWrite(prisma: RegimePrisma, conversationId: string): Promise<Error | null> {
-  const state = await readWrittenState(prisma, conversationId);
+  return refusalOf(await readWrittenState(prisma, conversationId));
+}
+
+const refusalOf = (state: WrittenState | 'unreadable'): Error | null => {
   if (state === 'unreadable') return new WrittenRegimeUnreadableError();
   return isEndToEndMode(state?.encryptionMode) ? new E2eePlaintextRefusedError() : null;
+};
+
+/** La conversation s'est effacée pendant l'écriture : ce qui vient de s'écrire part avec elle. */
+export class ConversationErasedWhileWritingError extends Error {
+  constructor() {
+    super('conversation erased while writing');
+    this.name = 'ConversationErasedWhileWritingError';
+  }
+}
+
+/** Pour ce qui s'écrit À CÔTÉ d'un message (un sondage) : la purge a pu passer avant, et ne repassera pas pour lui. */
+export async function refusalAfterSideWrite(prisma: RegimePrisma, conversationId: string): Promise<Error | null> {
+  const state = await readWrittenState(prisma, conversationId);
+  return refusalOf(state) ?? (state !== 'unreadable' && state?.deletedAt ? new ConversationErasedWhileWritingError() : null);
 }
 
 /** Au-delà, l'écrivain d'une ligne l'a réglée ou s'est arrêté : elle appartient à l'histoire d'avant l'activation. */

@@ -15,6 +15,7 @@ import { retentionPurgeArmed, sweepRetention } from './retention-sweep';
 import { OBSOLETE_PURGE_EVERY_MS, obsoletePurgeArmed, purgeObsoleteConversations } from './obsolete-conversation-purge';
 import { PUSH_TOKEN_PURGE_EVERY_MS, purgeInactivePushTokens, pushTokenPurgeArmed } from './push-token-purge';
 import { AttachmentService } from '../services/attachments/AttachmentService';
+import { resumeForgottenExchanges } from '../services/official-agent/forgetExchange';
 import { GameLeagueJob } from './game-league';
 import { GameNightlyJob } from './game-nightly';
 import { GameMissionWindowJob } from './game-mission-window';
@@ -306,6 +307,21 @@ export class BackgroundJobsManager {
             .then((report) => logger.info(apply ? 'Retention sweep applied' : 'Retention sweep (dry run — RETENTION_PURGE_ENABLED is not true): would purge', report))
             .catch((err) => logger.error('Retention sweep failed', err));
         },
+      },
+      {
+        // #24284 — « Oublier notre échange » interrompu par une panne : la personne a demandé
+        // l'effacement tout de suite, il se finit donc sans attendre l'interrupteur ci-dessous.
+        // Ne touche que les têtes-à-têtes avec l'agent qui portent la marque de ce geste.
+        name: 'forgotten-agent-exchange-resume',
+        everyMs: 10 * MINUTE_MS,
+        atStart: true,
+        run: () => resumeForgottenExchanges({
+          prisma,
+          attachments: new AttachmentService(prisma),
+          report: (message, error) => logger.error(message, errorName(error)),
+        })
+          .then(({ found, erased }) => { if (found > 0) logger.info(`${erased}/${found} forgotten agent exchange(s) erased`); })
+          .catch((err) => logger.error('Forgotten agent exchange resume failed', errorName(err))),
       },
       {
         // #14643 — les conversations obsolètes, 48 h après leur obsolescence. ARMÉE

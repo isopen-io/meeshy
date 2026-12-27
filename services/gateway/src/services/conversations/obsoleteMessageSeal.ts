@@ -9,11 +9,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { rearmPurgeForLateMessage } from './immediatePurge';
 
 const logger = enhancedLogger.child({ module: 'ObsoleteMessageSeal' });
 
 export type ObsoleteMessageSealPrisma = {
-  readonly conversation: Pick<PrismaClient['conversation'], 'findUnique'>;
+  readonly conversation: Pick<PrismaClient['conversation'], 'findUnique' | 'updateMany'>;
   readonly message: Pick<PrismaClient['message'], 'updateMany'>;
 };
 
@@ -51,6 +52,9 @@ async function seal(
   await prisma.message.updateMany({
     where: { id: params.messageId, ...unsetOrNull('deletedAt') },
     data: { deletedAt: conversation.deletedAt },
+  });
+  await rearmPurgeForLateMessage(prisma, params.conversationId).catch((error: unknown) => {
+    logger.error('purge not rearmed for a late message', { ...params, error });
   });
   return true;
 }

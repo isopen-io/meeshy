@@ -93,6 +93,7 @@ const strictFindFirst = (row: MembershipRow) => jest.fn<any>(findFirstIn([row as
 
 const makePrisma = (findFirst: jest.Mock<any>) =>
   ({
+    user: { findFirst: jest.fn<any>().mockResolvedValue({ id: AGENT_USER_ID }) },
     participant: { findFirst, findMany: jest.fn<any>().mockResolvedValue([]) },
     message: { findUnique: jest.fn<any>().mockResolvedValue({ senderId: 'author-1' }) },
     conversation: { findUnique: jest.fn<any>().mockResolvedValue({ id: CONV_ID }) },
