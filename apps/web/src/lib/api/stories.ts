@@ -4,7 +4,8 @@ import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS } from './feed-pages';
-import type { ApiResult, HttpTransport } from './http';
+import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { rereadsStoriesByDelta, type DeltaStory } from './stories-delta';
 
 /**
  * **LE PORT DU RAIL DE STORIES** (#6080) — motif EXISTANT `loadConversations`
@@ -112,6 +113,9 @@ export type StoriesDeps = {
   readonly transport: HttpTransport;
 };
 
+const TRAY_REQUEST: HttpRequest = { method: 'GET', path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`, headers: CANVAS_CAPS_HEADERS };
+const FEED_REQUEST: HttpRequest = { ...TRAY_REQUEST, path: `${socialEndpoints.posts}?scope=stories&limit=50` };
+
 export async function loadStoryTray(
   params: StoriesDeps & { readonly signal?: AbortSignal },
 ): Promise<ApiResult<readonly StoryTrayPost[]>> {
@@ -132,18 +136,21 @@ export async function loadStoryTray(
     return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
   }
   return params.transport.request<readonly StoryTrayPost[]>({
-    method: 'GET',
-    path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`,
-    headers: CANVAS_CAPS_HEADERS,
+    ...TRAY_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
 }
 
-export function storyTrayQueryOptions(deps: StoriesDeps) {
+/** Un corpus déjà tenu ne redemande que ce qui a changé (`stories-delta.ts`) ; les fixtures se relisent entières. */
+const byDelta = <T extends DeltaStory>(deps: StoriesDeps, request: HttpRequest, now?: () => number) =>
+  deps.source === 'fixtures' ? {} : { persister: rereadsStoriesByDelta<T>(deps.transport, request, now) };
+
+export function storyTrayQueryOptions(deps: StoriesDeps, now?: () => number) {
   return {
     queryKey: STORY_TRAY_QUERY_KEY,
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       loadStoryTray({ ...deps, signal }).then(unwrap),
+    ...byDelta<StoryTrayPost>(deps, TRAY_REQUEST, now),
   };
 }
 
@@ -293,17 +300,16 @@ export async function loadStoryFeed(
     return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
   }
   return params.transport.request<readonly StoryFeedPost[]>({
-    method: 'GET',
-    path: `${socialEndpoints.posts}?scope=stories&limit=50`,
-    headers: CANVAS_CAPS_HEADERS,
+    ...FEED_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
 }
 
-export function storyFeedQueryOptions(deps: StoriesDeps) {
+export function storyFeedQueryOptions(deps: StoriesDeps, now?: () => number) {
   return {
     queryKey: STORY_FEED_QUERY_KEY,
     queryFn: ({ signal }: { signal: AbortSignal }) => loadStoryFeed({ ...deps, signal }).then(unwrap),
+    ...byDelta<StoryFeedPost>(deps, FEED_REQUEST, now),
   };
 }
 
