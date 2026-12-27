@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { RAIL_TILE_GAP, RAIL_WIDTH } from '@/lib/calls/call-rails-clearance';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
@@ -819,6 +820,21 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     await settle(() => import('./call-effects-mode'));
     expect(view.find('[data-call-mode="effects"]')).not.toBeNull();
     expect(view.find('[data-call-rail]')).toBeNull();
+    view.done();
+  });
+
+  test('mon image en plein écran, rail ouvert : la capsule du zoom se décale de tout le rail légendé, et de l’écart (#24247)', async () => {
+    const camera = { kind: 'video', readyState: 'live', getCapabilities: () => ({ zoom: { min: 1, max: 5, step: 0.1 } }), getSettings: () => ({ zoom: 1 }), applyConstraints: async () => undefined };
+    const localStream = Object.assign(Object.create(MediaStream.prototype) as MediaStream, { getVideoTracks: () => [camera], getAudioTracks: () => [], getTracks: () => [camera] });
+    const view = mount({ media: 'video', cameraOn: true, localStream, remoteStreams: { 'u-peer': localStream }, members: { 'u-peer': member({ cameraOn: true }) } });
+    view.press('[data-call-corner]');
+    await settle(() => import('./call-self-camera'));
+    view.press('[data-call-more]');
+    await frame();
+    await act(async () => {});
+    const shifted = view.find('[data-call-self-column] > div')?.className ?? '';
+    /* La capsule part à 12 du bord comme le rail : son décalage couvre le rail et l’écart de 8. */
+    expect(Number(/(?:^| )translate-x-\[([\d.]+)rem\]/.exec(shifted)?.[1]) * 16).toBeGreaterThanOrEqual(RAIL_WIDTH + RAIL_TILE_GAP);
     view.done();
   });
 

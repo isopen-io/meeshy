@@ -650,7 +650,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     column: (capsule) =>
       capsule === null ? null : (
         <div className="absolute left-3 top-1/2 z-10 -translate-y-1/2" data-call-stow="" aria-hidden={hidden ? true : undefined} data-call-self-column="">
-          <div className={`transition-[translate] duration-300 motion-reduce:transition-none ${railsShown ? 'translate-x-[4.5rem] rtl:-translate-x-[4.5rem]' : ''}`}>{capsule}</div>
+          <div className={`transition-[translate] duration-300 motion-reduce:transition-none ${railsShown ? 'translate-x-[5.75rem] rtl:-translate-x-[5.75rem]' : ''}`}>{capsule}</div>
         </div>
       ),
     local,
