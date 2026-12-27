@@ -57,7 +57,7 @@ import { redactReaderFileUrl } from './utils/redact-reader-file-url';
 import { createDeviceLocaleMiddleware } from './middleware/deviceLocale';
 import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
 import { requestIdPlugin } from './middleware/request-id';
-import { CORS_METHODS, CORS_EXPOSED_HEADERS } from './config/cors-methods';
+import { CORS_METHODS, CORS_EXPOSED_HEADERS, CORS_MAX_AGE_SECONDS } from './config/cors-methods';
 import { writeCrashLog } from './utils/crash-log';
 import { flushNotificationsAtShutdown } from './services/notifications/flushAtShutdown';
 import { runShutdownSteps } from './utils/run-shutdown-steps';
@@ -631,7 +631,8 @@ class MeeshyServer {
       }),
       credentials: true,
       methods: CORS_METHODS,
-      exposedHeaders: CORS_EXPOSED_HEADERS
+      exposedHeaders: CORS_EXPOSED_HEADERS,
+      maxAge: CORS_MAX_AGE_SECONDS
     });
 
     // #19280 — vidange de l'arrêt : 503 + CORS de la passerelle, santé unhealthy.
