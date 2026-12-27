@@ -426,11 +426,7 @@ struct UnifiedMapSelfCard: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
+            UnifiedMapMoreFace()
         }
         .accessibilityLabel(UnifiedMapPeopleCopy.more)
         .accessibilityIdentifier("unifiedMap.self.more")
@@ -438,38 +434,45 @@ struct UnifiedMapSelfCard: View {
 
     // MARK: - Les boutons sous le pouce
 
+    /// La rangée du kit (K32, grille dense de 36 pt, #26589) : toutes les actions sur une ligne tant qu'elles tiennent.
     private var actions: some View {
-        HStack(alignment: .top, spacing: MeeshySpacing.sm) {
+        MeeshyActionGrid(columns: .row, size: UnifiedMapSizing.action) {
             if access.offersToEnable {
-                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.enableShort, systemImage: "location.fill", tint: tint,
-                                        label: UnifiedMapSelfCopy.enableLocation, action: handlers.onEnableLocation)
+                MeeshyLabeledAction(title: UnifiedMapSelfCopy.enableShort, systemImage: "location.fill", tint: tint,
+                                    label: UnifiedMapSelfCopy.enableLocation, action: handlers.onEnableLocation)
                     .accessibilityIdentifier("unifiedMap.self.enableLocation")
             }
-            UnifiedMapCompactAction(
+            MeeshyLabeledAction(
                 title: model.isShared ? UnifiedMapSelfCopy.manageShort : ProfileActionsCopy.positionShare,
                 systemImage: MeeshySymbol.pin, tint: tint,
                 label: model.isShared ? UnifiedMapSelfCopy.manage : LocationMapCopy.shareMyPosition,
                 action: handlers.onManage)
                 .accessibilityIdentifier("unifiedMap.self.manage")
-            UnifiedMapCompactAction(
-                title: UnifiedMapSelfCopy.ghost, systemImage: model.isGhost ? "theatermasks.fill" : "theatermasks",
-                tint: model.isGhost ? MeeshyColors.warning : tint, label: BloodLocationCopy.ghostTitle,
-                value: ToggleStateLabel.text(isActive: model.isGhost), hint: ProfileActionsCopy.ghostSubtitle,
-                action: { toggleGhost() })
-                .disabled(isGhostBusy)
-                .modifier(AnchoredOutcomeNoteModifier(note: $ghostNote))
-                .accessibilityIdentifier("unifiedMap.self.ghost")
+            ghostAction
             if let onNewConversation = handlers.onNewConversation {
-                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.conversation, systemImage: "square.and.pencil",
-                                        tint: tint, label: UnifiedMapSelfCopy.newConversation, action: onNewConversation)
+                MeeshyLabeledAction(title: UnifiedMapSelfCopy.conversation, systemImage: "square.and.pencil",
+                                    tint: tint, label: UnifiedMapSelfCopy.newConversation, action: onNewConversation)
                     .accessibilityIdentifier("unifiedMap.self.newConversation")
             }
             if let onNewStory = handlers.onNewStory {
-                UnifiedMapCompactAction(title: UnifiedMapSelfCopy.story, systemImage: "plus.circle", tint: tint,
-                                        label: UnifiedMapSelfCopy.newStory, action: onNewStory)
+                MeeshyLabeledAction(title: UnifiedMapSelfCopy.story, systemImage: "plus.circle", tint: tint,
+                                    label: UnifiedMapSelfCopy.newStory, action: onNewStory)
                     .accessibilityIdentifier("unifiedMap.self.newStory")
             }
         }
+    }
+
+    /// Le fantôme : le disque ACTIF du kit et sa couleur d'alerte disent qu'il est posé ; VoiceOver le dit
+    /// « sélectionné ». En vol, le disque attend.
+    private var ghostAction: some View {
+        MeeshyLabeledAction(
+            title: UnifiedMapSelfCopy.ghost, systemImage: model.isGhost ? "theatermasks.fill" : "theatermasks",
+            kind: model.isGhost ? .active : .normal, isPending: isGhostBusy,
+            tint: model.isGhost ? MeeshyColors.warning : tint, hint: ProfileActionsCopy.ghostSubtitle,
+            label: BloodLocationCopy.ghostTitle, action: { toggleGhost() })
+            .accessibilityAddTraits(model.isGhost ? .isSelected : [])
+            .modifier(AnchoredOutcomeNoteModifier(note: $ghostNote))
+            .accessibilityIdentifier("unifiedMap.self.ghost")
     }
 }
 
