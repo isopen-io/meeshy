@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { FeedbackPill } from '../view/feedback-pill';
 
 import { createTranslationAnnouncer, type TranslationAnnouncerPorts } from './announcer';
-import type { TranslationEntry } from './request-store';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 const entry = (over: { readonly id?: string; readonly state?: 'ready' | 'partial' | 'failed'; readonly failure?: 'timeout' | 'content-gone' } = {}): TranslationEntry => ({
   request: {

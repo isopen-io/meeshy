@@ -217,6 +217,7 @@ nonisolated enum RiverConversationMapping {
         messages: [MeeshyMessage],
         viewerId: String,
         text: (MeeshyMessage) -> String,
+        version: (MeeshyMessage) -> SpokenVersion = { _ in SpokenVersion() },
         time: (Date) -> String,
         presence: (MeeshyMessage) -> PresenceState? = { _ in nil },
         here: (MeeshyMessage) -> ConversationHere = { _ in .absent },
@@ -238,6 +239,7 @@ nonisolated enum RiverConversationMapping {
                 colorSeed: displayName(of: message),
                 timeString: resolvedTime,
                 text: displayedText(of: message, text: text),
+                version: spokenVersion(of: message, text: text, version: version),
                 layout: geometry.layout,
                 // #8283 — la face du média cité est élue par la règle PARTAGÉE
                 // des autres modes, qui refuse d'abord tout média protégé.
@@ -291,17 +293,24 @@ nonisolated enum RiverConversationMapping {
                 contactCards: RiverContactCards(items: contactCards(of: message), scope: ContactCardResolutionScope.of(message: message)),
                 capturesBlocked: message.exitOffer.capture.shieldsCapture(),
                 emojiFontSize: emojiFontSize(of: message, text: text), textScale: MessageTextScale.factor(message.effects.flags.textScaleStep),
-                identity: bubble.isSystem ? nil : RiverBubbleIdentity(
-                    avatarURL: message.senderAvatarURL,
-                    presence: presence(message),
-                    storyRing: storyRing(message),
-                    profileUser: ProfileSheetUser.from(message: message),
-                    userId: message.senderIsAnonymous ? nil : (message.senderUserId ?? message.senderId),
-                    isHere: here(message),
-                    ring: message.senderRing
-                )
+                identity: bubble.isSystem ? nil : identity(of: message, presence: presence(message), here: here(message), storyRing: storyRing(message))
             )
         }
+    }
+
+    @MainActor
+    private static func identity(
+        of message: MeeshyMessage, presence: PresenceState?, here: ConversationHere, storyRing: StoryRingState
+    ) -> RiverBubbleIdentity {
+        RiverBubbleIdentity(
+            avatarURL: message.senderAvatarURL,
+            presence: presence,
+            storyRing: storyRing,
+            profileUser: ProfileSheetUser.from(message: message),
+            userId: message.senderIsAnonymous ? nil : (message.senderUserId ?? message.senderId),
+            isHere: here,
+            ring: message.senderRing
+        )
     }
 
     /// La citation d'une réponse — #8283 : la face du média cité est élue par la règle PARTAGÉE des autres modes,
@@ -516,6 +525,14 @@ nonisolated enum RiverConversationMapping {
     @MainActor static func emojiFontSize(of message: MeeshyMessage, text: (MeeshyMessage) -> String) -> CGFloat? {
         guard !displayedText(of: message, text: text).isEmpty else { return nil }
         return BubbleContent.emojiOnlyResult(of: message).fontSize
+    }
+
+    /// Un avis, un émoji et un contenu voilé ne disent pas de langue.
+    @MainActor static func spokenVersion(
+        of message: MeeshyMessage, text: (MeeshyMessage) -> String, version: (MeeshyMessage) -> SpokenVersion
+    ) -> SpokenVersion {
+        let isSilent = message.messageSource == .system || message.protection().requiresVeil || emojiFontSize(of: message, text: text) != nil
+        return isSilent ? SpokenVersion() : version(message)
     }
 
     static func displayedText(of message: MeeshyMessage, text: (MeeshyMessage) -> String) -> String {

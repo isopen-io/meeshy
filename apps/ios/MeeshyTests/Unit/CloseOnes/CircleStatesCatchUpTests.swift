@@ -272,7 +272,8 @@ final class CircleStatesCatchUpTests: XCTestCase {
 
         rig.raises.send(RelationLevelRaisedEvent(userId: "peer", level: .close, at: nil))
 
-        XCTAssertEqual(opened, [.localTimes, .sleep])
+        XCTAssertEqual(opened.count, 2)
+        XCTAssertEqual(Set(opened), [.localTimes, .sleep], "aucun ordre n'est promis entre abonnés")
         subscriptions.forEach { $0.cancel() }
     }
 

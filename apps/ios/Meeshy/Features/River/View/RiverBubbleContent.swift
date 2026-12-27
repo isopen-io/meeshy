@@ -18,6 +18,8 @@ struct RiverBubbleContent: Equatable {
     let colorSeed: String
     let timeString: String
     let text: String
+    /// La langue de lecture de ce texte (#26430).
+    let version: SpokenVersion
     /// §7ter A.6 — verdict de forme de la géométrie source
     /// (`RiverGeometry.layout`), porté PAR BULLE plutôt qu'en lisant la
     /// géométrie complète depuis cette vue (même discipline que `bubble`,
@@ -120,6 +122,7 @@ struct RiverBubbleContent: Equatable {
         colorSeed: String,
         timeString: String,
         text: String,
+        version: SpokenVersion = SpokenVersion(),
         layout: RiverLaneResolver.RiverLayout,
         replyPreview: RiverReplyPreview? = nil,
         systemNotice: RiverSystemNotice? = nil,
@@ -154,6 +157,7 @@ struct RiverBubbleContent: Equatable {
         self.colorSeed = colorSeed
         self.timeString = timeString
         self.text = text
+        self.version = version
         self.layout = layout
         self.replyPreview = replyPreview
         self.systemNotice = systemNotice
@@ -189,9 +193,15 @@ struct RiverContactCards: Equatable {
 }
 
 extension RiverBubbleContent {
+    /// Le texte est voilé, retenu ou échu : ni lui ni sa langue ne se disent.
+    var withholdsText: Bool { viewOnceChip != nil || protection.requiresVeil || protection.isExpired }
+
     /// CE QUE LE LECTEUR D'ÉCRAN DIT DU MESSAGE — jamais plus que ce que la bulle montre : un message voilé se nomme par sa
     /// protection et ne se dit pas, comme dans le Fil et le Focal.
     var spokenBody: String {
+        if protection.isExpired {
+            return String(localized: "quote.ephemeral.expired", defaultValue: "Message éphémère expiré", bundle: .main)
+        }
         if let viewOnceChip { return ViewOnceChip.accessibilityLabel(for: viewOnceChip) }
         if protection.requiresVeil {
             return MessageProtectionChrome.accessibilityLabels(for: protection).joined(separator: ", ")

@@ -196,7 +196,7 @@ export function Bubble({
    * (`lib/view/message.ts`, site unique partagé avec `FocalRow`). */
   const checkStatus = checkStatusOf(message, localDelivery);
 
-  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard' });
+  const ownTranslation = useMessageTranslation({ message, chosen: displayLanguage, languages, isProtected: kind !== 'standard', about: place.flagAbout });
 
   if (kind === 'expired') return null;
 

@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import * as translationRequestsEndpoints from '@meeshy/shared/api/endpoints/translation-requests';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import type { TranslationFailureCode, TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
+import { translationEntryKey, type TranslationPlace } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { apiDeps } from '@/lib/api/deps';
 import type { FeedPost } from '@/lib/api/feed-pages';
@@ -13,7 +14,7 @@ import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
 import { chooseContentLanguage, clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { GROUPING_MS } from '@/lib/translation/announcer';
-import { translationEntryKey, translationRequestStore, type TranslationPlace } from '@/lib/translation/request-store';
+import { translationRequestStore } from '@/lib/translation/request-store';
 import { clearFeedbackPill, feedbackPillStore } from '@/lib/view/feedback-pill';
 import { openTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';

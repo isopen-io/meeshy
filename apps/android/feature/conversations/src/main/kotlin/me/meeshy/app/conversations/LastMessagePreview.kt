@@ -137,6 +137,9 @@ private fun stickerBody(message: ApiConversationLastMessage, labels: LastMessage
  *   * [MessageSummaryKind.EPHEMERAL_ACTIVE] / [MessageSummaryKind.STANDARD]: reuse
  *     [lastMessagePreview] verbatim — same media-type body + sender-prefix rule.
  *
+ * [isTranslated]: [resolvedContent] is a translation. The line says so ([SummaryLine.isTranslated]) only when it shows
+ * that text, never for an ephemeral message.
+ *
  * A blank kind-specific label (partial locale) transparently falls through to the
  * standard body path — a partial translation must not leave the row visually empty.
  */
@@ -147,10 +150,13 @@ fun messageSummaryLine(
     labels: LastMessagePreviewLabels,
     nowMillis: Long,
     resolvedContent: String? = null,
+    isTranslated: Boolean = false,
 ): SummaryLine {
     val kind = MessageSummaryKind.of(message, nowMillis)
+    val showsText = message != null && kind == MessageSummaryKind.STANDARD &&
+        stickerBody(message, labels) == null && !resolvedContent.isNullOrBlank()
     return summaryLineOf(message, currentUserId, showSender, labels, kind, resolvedContent)
-        .copy(effect = previewEffectOf(message, nowMillis), messageId = message?.id)
+        .copy(effect = previewEffectOf(message, nowMillis), messageId = message?.id, isTranslated = isTranslated && showsText)
 }
 
 private fun summaryLineOf(

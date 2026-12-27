@@ -840,6 +840,18 @@ function systemLine(message: ConversationPreviewMessage, input: ConversationPrev
 }
 
 /**
+ * LA LIGNE PORTE-T-ELLE LA MARQUE DE TRADUCTION (#26432, loi 9 de
+ * `docs/product/traduction-vue-finale.md`) ? Oui quand le texte montré est la
+ * traduction d'un message. Jamais pour un éphémère : un message protégé ne
+ * porte pas la marque, et les autres protections ne montrent aucun texte.
+ */
+export function isTranslatedPreview(value: ConversationPreview): boolean {
+  return value.kind === 'message'
+    && value.icon !== 'ephemeral'
+    && value.segments.some((segment) => segment.kind === 'text' && segment.language !== null);
+}
+
+/**
  * Glyphes de la mise à plat. Les clients dessinent l'icône avec leur propre
  * iconographie ; ce tableau ne fait foi que pour le texte d'accessibilité et le
  * fichier de cas commun.

@@ -1,3 +1,5 @@
+import { spokenLanguageName } from '@/lib/view/language-name';
+import type { ServedTrack } from '@/lib/api/prism';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { AudioHeading } from '@/lib/view/audio-kind-presentation';
@@ -108,5 +110,27 @@ export function VoiceTranscribeZone({
         {translate(language, busy ? 'media.audio.transcribing' : retranscribe ? 'media.audio.retranscribe' : 'media.audio.transcribe')}
       </button>
     </div>
+  );
+}
+
+/** La voix qu'on entend, quand ce n'est pas celle de l'auteur : clonée ou de synthèse, et sa langue. `null` : l'original. */
+export function voiceOriginOf(language: InterfaceLanguage, track: Pick<ServedTrack, 'translated' | 'cloned' | 'language'>, author: string | undefined): string | null {
+  if (!track.translated) return null;
+  const spoken = { language: spokenLanguageName(track.language) };
+  if (track.cloned !== true) return translate(language, 'translation.voice.synthetic', spoken);
+  const name = (author ?? '').trim().split(/\s+/u)[0] ?? '';
+  return name === '' ? translate(language, 'translation.voice.cloned', spoken) : translate(language, 'translation.voice.clonedOf', { ...spoken, name });
+}
+
+/**
+ * LA VOIX SE NOMME LÀ OÙ ON L'ÉCOUTE (#26429, loi 7) — « Voix clonée de Lucía, en français » ou « Voix de synthèse, en
+ * français », tant que la piste traduite joue. L'original ne dit rien.
+ */
+export function VoiceOriginLine({ track, author, isPlaying, language, className }: { readonly track: ServedTrack; readonly author: string | undefined; readonly isPlaying: boolean; readonly language: InterfaceLanguage; readonly className?: string }) {
+  const origin = isPlaying ? voiceOriginOf(language, track, author) : null;
+  return origin === null ? null : (
+    <p data-voice-origin={track.cloned === true ? 'cloned' : 'synthetic'} className={`text-mini${className === undefined ? '' : ` ${className}`}`}>
+      {origin}
+    </p>
   );
 }

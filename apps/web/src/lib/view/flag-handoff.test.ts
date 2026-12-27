@@ -37,7 +37,7 @@ const translated = (id: string, overrides: Partial<Message> = {}): Message =>
     ...overrides,
   });
 
-const carriers = (messages: readonly Message[]) => flagCarriersOf(place(messages, { locale: 'fr', now: NOW, offersTranslation: (message) => (message.translations ?? []).length > 0 }));
+const carriers = (messages: readonly Message[]) => flagCarriersOf(place(messages, { locale: 'fr', now: NOW, translationOf: (message) => ((message.translations ?? []).length > 0 ? { action: 'show-original' } : { action: 'none' }) }));
 const handoffs = (before: readonly Message[], after: readonly Message[]) => flagHandoffsOf({ previous: carriers(before), next: carriers(after) });
 
 describe('le porteur des drapeaux d’une suite change (#25180)', () => {

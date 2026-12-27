@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #7548 — la ligne d'aperçu partagée par les deux rangées de la liste.
@@ -34,6 +35,43 @@ final class ConversationPreviewLineTests: XCTestCase {
         let entries = Array(CountdownSchedule(until: start).entries(from: start.addingTimeInterval(10), mode: .normal))
 
         XCTAssertEqual(entries.count, 1, "une ligne déjà expirée recompose une fois, puis plus jamais")
+    }
+
+    // MARK: - Un aperçu traduit le dit (#26432)
+
+    private func spanishConversation(ephemeral: Int? = nil) -> Conversation {
+        var conversation = Conversation(
+            id: "c-es", identifier: "c-es", lastMessagePreview: "¿Quedamos a las 7?",
+            lastMessageId: "m-es", lastMessageSenderName: "Lucía", lastMessageSenderUserId: "u-lucia"
+        )
+        conversation.lastMessageNature = LastMessageNature(messageType: "text", ephemeralDuration: ephemeral)
+        conversation.lastMessageTranslations = ["fr": "On se retrouve à 19 h ?"]
+        conversation.lastMessageOriginalLanguage = "es"
+        return conversation
+    }
+
+    @MainActor
+    private func spoken(_ conversation: Conversation, in languages: [String]) throws -> String {
+        try XCTUnwrap(ConversationPreviewLine.spokenPreview(for: conversation, preferredLanguages: languages, now: start))
+    }
+
+    @MainActor
+    func test_spokenPreview_saysTranslated_onlyWhenTheTextShownIsATranslation() throws {
+        let mention = "\(ConversationPreviewLine.translatedMention), "
+
+        let translated = try spoken(spanishConversation(), in: ["fr"])
+        XCTAssertTrue(translated.hasPrefix(mention), translated)
+        XCTAssertTrue(translated.contains("On se retrouve à 19 h ?"), translated)
+
+        let original = try spoken(spanishConversation(), in: [])
+        XCTAssertFalse(original.contains(mention), original)
+        XCTAssertTrue(original.contains("¿Quedamos a las 7?"), original)
+    }
+
+    @MainActor
+    func test_spokenPreview_ofAnEphemeralMessage_neverSaysTranslated() throws {
+        let said = try spoken(spanishConversation(ephemeral: 300), in: ["fr"])
+        XCTAssertFalse(said.contains("\(ConversationPreviewLine.translatedMention), "), said)
     }
 
     // MARK: - Un dernier message en clair dans une conversation chiffrée (#11380)
