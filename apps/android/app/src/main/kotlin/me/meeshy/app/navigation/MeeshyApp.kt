@@ -67,6 +67,7 @@ import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.rootnav.RootRoute
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.call.LocalReturnToActiveCall
+import me.meeshy.ui.component.surface.LocalPresentedSurfaces
 import me.meeshy.ui.theme.MeeshyTheme
 
 @Composable
@@ -149,19 +150,7 @@ fun MeeshyApp(
 
     val startDestination = remember(authState.isAuthenticated) { if (authState.isAuthenticated) Routes.CONVERSATIONS else Routes.LOGIN }
 
-    // Deep-link from a notification tap / full-screen call intent: navigate once
-    // the graph is live and the user is authenticated, then mark it consumed so a
-    // recomposition never re-navigates. An unauthenticated launch defers until
-    // sign-in resolves (the route survives in Activity state across the login gate).
-    LaunchedEffect(launchRoute, authState.isAuthenticated) {
-        // Les liens d'e-mail a jeton (connexion, adresse prouvee, nouveau mot de passe) sont les SEULES
-        // destinations de lancement legitimes hors session : ce sont eux qui en ouvrent une ou qui
-        // choisissent le mot de passe. Tout le reste (chat, appel) attend l'authentification.
-        if (launchRoute != null && (authState.isAuthenticated || LaunchRouter.opensWithoutSession(launchRoute))) {
-            navigator.follow(launchRoute)
-            onLaunchRouteConsumed()
-        }
-    }
+    LaunchRouteEffect(launchRoute, authState.isAuthenticated, navigator, onLaunchRouteConsumed)
 
     // Un lien `meeshy://` / App Link / raccourci d'icône reçu alors que l'app est DÉJÀ ouverte
     // (MainActivity.onNewIntent) : les navDeepLink du graphe ne sont lus qu'au démarrage, c'est
@@ -207,6 +196,8 @@ fun MeeshyApp(
     }
     CompositionLocalProvider(
         LocalAppNavigator provides navigator,
+        // Les fiches posées par-dessus la navigation se déclarent comme les écrans du graphe (#26637).
+        LocalPresentedSurfaces provides navigator.surfaces,
         floatingRestingHeadProvision(),
         LocalActiveCallIdentity provides activeCallIdentity,
         LocalReturnToActiveCall provides returnToActiveCall,

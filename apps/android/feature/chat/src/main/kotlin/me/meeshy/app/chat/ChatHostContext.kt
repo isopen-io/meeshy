@@ -92,6 +92,20 @@ internal class ChatSheetVisibility {
     var exportCardRequest by mutableStateOf<String?>(null)
 
     val openExportCard: (messageId: String) -> Unit = { exportCardRequest = it }
+
+    val isAnyOpen: Boolean
+        get() = settings || members || stats || info || media || appearance || encryption || securityVerification
+
+    fun closeAll() {
+        settings = false
+        members = false
+        stats = false
+        info = false
+        media = false
+        appearance = false
+        encryption = false
+        securityVerification = false
+    }
 }
 
 /**

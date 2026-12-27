@@ -3,6 +3,7 @@ package me.meeshy.app.navigation
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -45,7 +46,7 @@ class AppNavigatorViewModel @Inject constructor(
 class AppNavigator internal constructor(
     private val controller: NavHostController,
     private val tracker: RouteTracker,
-    private val surfaces: PresentedSurfaceRegistry,
+    val surfaces: PresentedSurfaceRegistry,
     val requests: NavigationRequests,
     private val chats: ChatRouterBus,
     private val rule: NavigationHubRule = HUB_RULE,
@@ -164,6 +165,21 @@ fun rememberAppNavigator(
     }
     return remember(navController, tracker, viewModel) {
         AppNavigator(navController, tracker, viewModel.surfaces, viewModel.requests, viewModel.chats)
+    }
+}
+
+/**
+ * L'adresse reçue par la racine (notification touchée, appel, partage) : suivie UNE fois ([onConsumed]), dès qu'une
+ * session est ouverte ; sans elle, l'adresse attend. Les liens d'e-mail à jeton n'attendent pas : ce sont eux qui
+ * ouvrent une session ou choisissent un mot de passe ([LaunchRouter.opensWithoutSession]).
+ */
+@Composable
+internal fun LaunchRouteEffect(launchRoute: String?, isAuthenticated: Boolean, navigator: AppNavigator, onConsumed: () -> Unit) {
+    LaunchedEffect(launchRoute, isAuthenticated) {
+        if (launchRoute != null && (isAuthenticated || LaunchRouter.opensWithoutSession(launchRoute))) {
+            navigator.follow(launchRoute)
+            onConsumed()
+        }
     }
 }
 

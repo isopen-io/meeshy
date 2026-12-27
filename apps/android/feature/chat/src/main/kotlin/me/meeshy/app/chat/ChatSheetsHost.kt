@@ -241,6 +241,13 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
     }
 
     var fileViewer by remember { mutableStateOf<FileViewerRequest?>(null) }
+    val localSheetOpen = exportMessageId != null || discussionEndingAt != null || fileViewer != null || localRoute.current != null
+    DeclareThreadSheets(host, polls, localSheetOpen) {
+        exportMessageId = null
+        discussionEndingAt = null
+        fileViewer = null
+        localRoute.current?.let(localRoute.close)
+    }
     var hubContactSeeds by remember { mutableStateOf(emptyMap<String, ContactCardResolutionScope>()) }
     var hubDocuments by remember { mutableStateOf(emptyMap<String, HubDocument>()) }
     val openHubFile: (ApiMessage, ApiMessageAttachment) -> Unit = { carrier, attachment ->

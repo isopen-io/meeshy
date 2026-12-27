@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.composer.capture.CameraResult
 import me.meeshy.sdk.model.media.CaptureLimits
+import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
 import me.meeshy.ui.component.capture.CaptureViewfinder
 
 /**
@@ -31,6 +32,7 @@ internal fun ComposerViewfinderHost(
     onCaptured: suspend (uri: Uri, isVideo: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    CoversThread(isOpen = true, kind = PresentedSurfaceKind.CONVERSATION_COVER, onClose = onDismiss)
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),

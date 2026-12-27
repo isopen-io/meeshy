@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.call.montage.CallMontageCaption
 import me.meeshy.sdk.model.composer.look.ComposerLookPerson
+import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
 import me.meeshy.ui.component.retouch.ComposerLookAuthor
 import me.meeshy.ui.component.retouch.ComposerRetouchResult
 import me.meeshy.ui.component.retouch.ComposerRetouchScreen
@@ -66,6 +67,7 @@ internal fun ChatCaptureRetouchHost(
     onDismiss: () -> Unit,
 ) {
     val author = rememberRetouchAuthor(person ?: ComposerLookPerson.author(null, null, null))
+    CoversThread(isOpen = true, kind = PresentedSurfaceKind.CONVERSATION_COVER, onClose = onDismiss)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
@@ -160,6 +162,7 @@ internal fun ChatVideoRetouchHost(
     onDismiss: () -> Unit,
 ) {
     val author = rememberRetouchAuthor(person ?: ComposerLookPerson.author(null, null, null))
+    CoversThread(isOpen = true, kind = PresentedSurfaceKind.CONVERSATION_COVER, onClose = onDismiss)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false),
