@@ -236,9 +236,8 @@ extension BubbleContent {
         self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
         // --- Traduction ---
         let action = Self.translationAction(of: message, offer: withholdsContent ? nil : translationOffer, languages: languages, chosen: chosen)
-        self.translation = isEmojiOnly || (languages.isEmpty && action == .none) ? nil : Translation(
-            activeLangCode: activeLang, originalLangCode: message.originalLanguage, action: action, suiteMark: suiteMark
-        )
+        self.translation = isEmojiOnly || (languages.isEmpty && action == .none) ? nil
+            : Self.translation(of: message, action: action, served: activeLang, suiteMark: suiteMark, voices: translatedAudios)
 
         // --- Reply ---
         if let replyRef = message.replyTo {
@@ -646,6 +645,27 @@ extension BubbleContent {
     static func translationKind(of message: Message) -> TranslationDisplay.ContentKind {
         message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && message.attachments.contains { $0.type == .audio }
             ? .voice : .message
+    }
+
+    private static func translation(
+        of message: Message, action: TranslationAction, served: String, suiteMark: TranslationSuite.Mark?, voices: [MessageTranslatedAudio]
+    ) -> Translation {
+        Translation(activeLangCode: served, originalLangCode: message.originalLanguage, action: action, suiteMark: suiteMark,
+                    listens: listens(to: action, of: message, served: served, voices: voices))
+    }
+
+    /// « Écouter » plutôt que « Voir » (#26429, loi 7) : un vocal dont la voix traduite existe, ou qu'on la demande. Une
+    /// traduction qui n'a que sa transcription se lit. Miroir de `listensToVersion` (`apps/web/src/lib/view/voice-version.ts`).
+    static func listens(to action: TranslationAction, of message: Message, served: String, voices: [MessageTranslatedAudio]) -> Bool {
+        guard translationKind(of: message) == .voice else { return false }
+        func isVoiced(_ language: String) -> Bool {
+            voices.contains { !$0.url.isEmpty && MeeshyUser.isSameLanguage($0.targetLanguage, language) }
+        }
+        switch action {
+        case .none: return false
+        case .showOriginal: return isVoiced(served)
+        case .translate(let language, let state, _, _): return state == .request || isVoiced(language)
+        }
     }
 
     /// « Voir en français », « Voir l'original », ou rien : un émoji n'a pas de langue, un contenu voilé ou échu ne dit pas la sienne.

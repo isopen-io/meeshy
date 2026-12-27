@@ -437023,6 +437023,150 @@
         }
       }
     },
+    "audio.voice.cloned": {
+      "comment": "Pendant la lecture d'une piste traduite qui imite l'auteur, quand son nom manque. %@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صوت مستنسخ، باللغة %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geklonte Stimme, auf %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloned voice, in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz clonada, en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voix clonée, en %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voce clonata, in %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz clonada, em %@"
+          }
+        }
+      }
+    },
+    "audio.voice.cloned_of": {
+      "comment": "Pendant la lecture d'une piste traduite qui imite l'auteur. %1$@ : son prénom, %2$@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صوت مستنسخ لـ %1$@، باللغة %2$@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geklonte Stimme von %1$@, auf %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloned voice of %1$@, in %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz clonada de %1$@, en %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voix clonée de %1$@, en %2$@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voce clonata di %1$@, in %2$@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz clonada de %1$@, em %2$@"
+          }
+        }
+      }
+    },
+    "audio.voice.synthetic": {
+      "comment": "Pendant la lecture d'une piste traduite dite par une voix de synthèse. %@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "صوت اصطناعي، باللغة %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synthetische Stimme, auf %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synthetic voice, in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz sintética, en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voix de synthèse, en %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voce sintetica, in %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voz sintética, em %@"
+          }
+        }
+      }
+    },
     "battery.consent.confirm.share": {
       "extractionState": "manual",
       "localizations": {

@@ -13,7 +13,7 @@ extension BubbleStandardLayout {
     var translationAccessibilityActions: TranslationAccessibilityActions {
         let action: TranslationAction = content.translation?.markAction ?? .none
         return TranslationAccessibilityActions(
-            action: action,
+            action: action, listens: content.translation?.listens ?? false,
             onToggle: action == .none ? nil : { showLanguage($0) },
             onExplore: onShowTranslationDetail.map { open in { open(content.translation?.aboutId ?? content.messageId) } }
         )
@@ -45,7 +45,7 @@ extension BubbleStandardLayout {
             isMe: content.isMe,
             isOnline: networkIsOnline,
             sender: sender,
-            translation: translation.action,
+            translation: translation.action, listensToTranslation: translation.listens,
             sendStartedAt: message.createdAt, retryBandShown: retryBandShown,
             edit: BubbleEditMark.resolve(editedAt: content.editedAt, isSaving: content.isEditSaving, byModerator: content.editedByModerator), integrity: content.deviceLayerIntegrity, isExternal: content.isExternal
         )

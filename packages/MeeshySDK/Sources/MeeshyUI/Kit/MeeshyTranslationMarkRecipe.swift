@@ -184,6 +184,17 @@ public enum MeeshyTranslationMarkWords {
         return String(localized: "kit.translation_mark.see_in", defaultValue: "Voir en \(name)", bundle: bundle ?? .module, locale: locale)
     }
 
+    /// « Écouter en français » : le verbe sous un vocal, quand la voix traduite existe ou se demande (#26429).
+    public static func listen(in code: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let name = locale.localizedString(forLanguageCode: code) ?? code
+        return String(localized: "kit.translation_mark.listen_in", defaultValue: "Écouter en \(name)", bundle: bundle ?? .module, locale: locale)
+    }
+
+    /// « Écouter l'original » : la bascule quand la voix traduite est servie (#26429).
+    public static func listenOriginal(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(localized: "kit.translation_mark.listen_original", defaultValue: "Écouter l'original", bundle: bundle ?? .module, locale: locale)
+    }
+
     public static func pending(bundle: Bundle? = nil, locale: Locale = .current) -> String {
         String(localized: "kit.translation_mark.pending", defaultValue: "Traduction en cours…", bundle: bundle ?? .module, locale: locale)
     }

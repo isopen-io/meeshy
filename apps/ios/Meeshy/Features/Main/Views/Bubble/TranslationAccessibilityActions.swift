@@ -19,13 +19,15 @@ struct TranslationAccessibilityActions: View {
     }
 
     let action: TranslationAction
+    let listens: Bool
     let onToggle: ((String?) -> Void)?
     let onExplore: (() -> Void)?
 
     @Environment(\.locale) private var locale
 
-    init(action: TranslationAction, onToggle: ((String?) -> Void)?, onExplore: (() -> Void)?) {
+    init(action: TranslationAction, listens: Bool = false, onToggle: ((String?) -> Void)?, onExplore: (() -> Void)?) {
         self.action = action
+        self.listens = listens
         self.onToggle = onToggle
         self.onExplore = onExplore
     }
@@ -39,7 +41,7 @@ struct TranslationAccessibilityActions: View {
     }
 
     func offers(locale: Locale) -> [Offer] {
-        guard let reading = TranslationMarkReading(action, locale: locale) else { return [] }
+        guard let reading = TranslationMarkReading(action, listens: listens, locale: locale) else { return [] }
         let explore: [Offer] = onExplore == nil ? [] : [.explore(name: MeeshyTranslationMarkWords.explore(locale: locale))]
         guard case .show(let language) = reading.tap, onToggle != nil else { return explore }
         return [.show(name: reading.spokenVerb(locale: locale), language: language)] + explore

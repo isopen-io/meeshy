@@ -82,7 +82,7 @@ struct AudioStackView: View {
                 : AnyLayout(HStackLayout(spacing: MeeshySpacing.sm))
             foot {
                 if let onToggle = footerActions.onToggleTranslation {
-                    TranslationActionMark(action: footerModel.translation, tint: Color(hex: accentColor),
+                    TranslationActionMark(action: footerModel.translation, listens: footerModel.listensToTranslation, tint: Color(hex: accentColor),
                                           onToggle: onToggle, onExplore: footerActions.onExploreTranslation)
                         // Dite par les actions nommées de la bulle (`TranslationAccessibilityActions`).
                         .accessibilityHidden(true)
