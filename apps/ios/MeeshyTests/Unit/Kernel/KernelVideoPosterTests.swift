@@ -234,6 +234,49 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertEqual(Double(try XCTUnwrap(model.entries[.video]?.first?.manifest.durationMs)), 10_000, accuracy: 200)
     }
 
+    /// La fenêtre du chargeur se fermait au milieu des fragments : AVFoundation y voyait parfois la fin du fichier et
+    /// annonçait de 1 à 8 s pour dix. Plusieurs lectures ensemble le provoquaient presque à chaque fois (#26640).
+    func test_aFragmentedVideo_saysItsWholeDuration_howeverManyAreReadTogether() async throws {
+        let movie = try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000, fragmented: true)
+        let durations = await withTaskGroup(of: Int?.self) { group in
+            for _ in 0..<32 {
+                group.addTask { await KernelVideoPoster.read(from: movie, mimeType: "video/mp4", withPoster: false)?.durationMs }
+            }
+            var all: [Int?] = []
+            for await duration in group { all.append(duration) }
+            return all
+        }
+        XCTAssertEqual(durations.count, 32)
+        XCTAssertTrue(durations.allSatisfy { abs(($0 ?? 0) - 10_000) <= 200 }, "\(durations)")
+    }
+
+    /// Le lecteur du Kernel passe par le même chargeur : une vidéo plus lourde qu'une fenêtre se lit jusqu'à sa fin.
+    @MainActor
+    func test_aFragmentedVideo_playsToItsEnd() async throws {
+        let movie = try await KernelNoiseMovie.make(side: 256, frames: 90, bitRate: 24_000_000, fragmented: true)
+        XCTAssertGreaterThan(movie.count, KernelMemoryResourceLoader.window)
+        let loader = KernelMemoryResourceLoader(data: movie, mimeType: "video/mp4")
+        let item = AVPlayerItem(asset: try XCTUnwrap(loader.asset(scheme: "kernel-memory")))
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        let ended = expectation(forNotification: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        player.play()
+        await fulfillment(of: [ended], timeout: 30)
+        XCTAssertEqual(player.currentTime().seconds, 3, accuracy: 0.2)
+        withExtendedLifetime(loader) { player.pause() }
+    }
+
+    func test_onlyAFragmentedVideo_isServedWithoutWindow() async throws {
+        let fragmented = try await KernelNoiseMovie.make(side: 64, frames: 60, bitRate: 1_000_000, fragmented: true)
+        XCTAssertTrue(KernelMemoryResourceLoader.isFragmented(fragmented))
+        XCTAssertTrue(KernelMemoryResourceLoader.isFragmented((Data([9, 9, 9]) + fragmented).dropFirst(3)), "une tranche de Data ne commence pas à zéro")
+        let ordinary = try await KernelNoiseMovie.make(side: 64, frames: 60, bitRate: 1_000_000)
+        XCTAssertFalse(KernelMemoryResourceLoader.isFragmented(ordinary))
+        for unreadable in [Data(), Data([1, 2, 3]), Data(count: 64), Data(repeating: 0xFF, count: 64)] {
+            XCTAssertFalse(KernelMemoryResourceLoader.isFragmented(unreadable))
+        }
+    }
+
     func test_contentReadByItsEnds_tellsItsDuration_onlyWithItsWholeIndexAndNoFragment() {
         let part = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
         func movie(_ boxes: (String, Int)...) -> Data {
