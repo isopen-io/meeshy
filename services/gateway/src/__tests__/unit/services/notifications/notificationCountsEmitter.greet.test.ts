@@ -21,7 +21,7 @@ const USER = 'aaaaaaaaaaaaaaaaaaaaaaa1';
 
 function harness(count: jest.Mock<any> = jest.fn<any>().mockImplementation(async ({ where }: any) => ('isRead' in where ? 3 : 12))) {
   const roomEmit = jest.fn();
-  const to = jest.fn(() => ({ emit: roomEmit }));
+  const to = jest.fn((_room: string) => ({ emit: roomEmit }));
   const emitter = new NotificationCountsEmitter(() => ({ prisma: { notification: { count } } as any, io: { to } as any }));
   return { emitter, count, to, roomEmit, socket: { emit: jest.fn() } };
 }
