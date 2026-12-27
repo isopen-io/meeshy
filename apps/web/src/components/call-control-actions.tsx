@@ -332,7 +332,7 @@ export function CallActionRail({ call, row, language, panels, kit }: { readonly 
       className="glass-call pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-[28px]"
       data-call-rail={row.family}
     >
-      <div className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:w-16 [&>*]:shrink-0" style={RAIL_FADE} data-call-rail-scroll="">
+      <div className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:w-16 [&>*]:shrink-0 [&_[data-call-caption]]:max-w-full" style={RAIL_FADE} data-call-rail-scroll="">
         <Family actions={row.actions} context={context} variant="rail" />
       </div>
     </div>
