@@ -223,7 +223,7 @@ final class CirclesViewModel: ObservableObject {
         await revalidationTask?.value
         await resolveMissingPeople()
         publishClosePeople(links, people)
-        apply(await pending, since: edits)
+        placeRaises(await pending, since: edits)
     }
 
     private func resolveMissingPeople() async {
@@ -239,7 +239,7 @@ final class CirclesViewModel: ObservableObject {
 
     /// Rangées APRÈS l'arrivée des liens : c'est la personne liée qui dit le sens de la demande. Une réponse ou un retrait
     /// donnés pendant la lecture en savent plus qu'elle ; une lecture échouée garde l'affiché.
-    private func apply(_ pending: [FriendRequest]?, since edits: Int) {
+    private func placeRaises(_ pending: [FriendRequest]?, since edits: Int) {
         guard let pending, edits == raiseEdits else { return }
         let linked = Set(visibleLinks.map(\.userId))
         let waiting = pending.filter { $0.status == "pending" }

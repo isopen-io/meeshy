@@ -27,10 +27,10 @@ final class NotificationUnreadCountSourcingTests: XCTestCase {
         return gateway
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         startsAfresh()
         manager.readUnreadCount = { try await NotificationService.shared.unreadCount() }
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - Après une écriture, ou en quittant un écran
@@ -98,8 +98,9 @@ final class NotificationUnreadCountSourcingTests: XCTestCase {
     func test_atLaunch_anOlderGatewayThatPushesNothing_isAskedOnce() async {
         let gateway = serving(9)
 
-        async let root: Void = manager.awaitUnreadCount(patience: .milliseconds(20))
-        async let session: Void = manager.awaitUnreadCount(patience: .milliseconds(20))
+        let toasts: NotificationToastManager = manager
+        async let root: Void = toasts.awaitUnreadCount(patience: .milliseconds(20))
+        async let session: Void = toasts.awaitUnreadCount(patience: .milliseconds(20))
         _ = await (root, session)
 
         let reads = await gateway.reads
