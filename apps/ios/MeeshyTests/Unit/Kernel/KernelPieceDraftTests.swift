@@ -176,6 +176,31 @@ final class KernelPieceDraftTests: XCTestCase {
         XCTAssertFalse(KernelExitFile.holds(state.retouchFolder(for: ordinary).appendingPathComponent("a.jpg")))
     }
 
+    /// Le cache d'images vit sur l'appareil au-delà de l'envoi : la photo du Kernel n'y entre pas, sa bulle lit sa copie.
+    func test_bubbleOfAKernelPhoto_leavesNothingInTheImageCache() async throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        let jpeg = try XCTUnwrap(image.jpegData(compressionQuality: 0.8))
+        let kernel = try kernelCopy("plage.jpg", mimeType: "image/jpeg"), ordinary = try looseCopy()
+        for copy in [kernel, ordinary] { try jpeg.write(to: copy.tempURL) }
+        var state = ConversationComposerState()
+        let ids = [state.appendFilePiece(kernel), state.appendFilePiece(ordinary)]
+        let plan = [MultiAttachmentSendPlanner.PlannedMessage(kind: .visual, attachments: state.pendingAttachments, text: nil, carriesReply: false)]
+
+        let sends = OutgoingMediaGroup.sendable(plan: plan, mediaFiles: state.pendingMediaFiles, thumbnails: Dictionary(uniqueKeysWithValues: ids.map { ($0, image) }),
+                                                currentUserId: "me", senderColor: "#000000", kernelPieceIds: state.kernelPieceIds)
+
+        let addresses = [kernel, ordinary].map(\.tempURL.absoluteString)
+        XCTAssertEqual(sends.first?.locals.map { $0.thumbnailUrl ?? "" }, addresses, "chaque bulle montre son fichier")
+        XCTAssertNil(DiskCacheStore.cachedImage(for: addresses[0]))
+        XCTAssertNotNil(DiskCacheStore.cachedImage(for: addresses[1]))
+        let cache = CacheCoordinator.shared.images
+        for _ in 0..<200 where await !cache.isCached(addresses[1]) { try await Task.sleep(for: .milliseconds(20)) }
+        let kept = await cache.isCached(addresses[1]), leaked = await cache.isCached(addresses[0])
+        await cache.remove(for: addresses[1])
+        XCTAssertTrue(kept)
+        XCTAssertFalse(leaked)
+    }
+
     func test_posterOfAKernelVideo_joinsItsCopies() throws {
         var state = ConversationComposerState()
         let kernel = state.appendFilePiece(try kernelCopy("clip.mp4", mimeType: "video/mp4"))
