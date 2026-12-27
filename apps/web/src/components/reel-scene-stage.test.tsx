@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes, type RendrePrototype } from '@/test-support/prototype-patch';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { parseCanvasDocument } from '@/lib/canvas/document';
 import type { FeedCardScene } from '@/lib/feed/card-model';
@@ -21,17 +22,25 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 let playCalls = 0;
 let pauseCalls = 0;
 let playImpl: () => Promise<void> = () => Promise.resolve();
+let rendreMedia: RendrePrototype = () => undefined;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  window.HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
-    playCalls += 1;
-    return playImpl();
-  };
-  window.HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
-    pauseCalls += 1;
-  };
+  const proto = window.HTMLMediaElement.prototype;
+  rendreMedia = patchPrototypes([
+    [proto, 'play', {
+      value: function play(this: HTMLMediaElement) {
+        playCalls += 1;
+        return playImpl();
+      },
+    }],
+    [proto, 'pause', {
+      value: function pause(this: HTMLMediaElement) {
+        pauseCalls += 1;
+      },
+    }],
+  ]);
   // Le moteur et la piste sont chargés À LA DEMANDE (`lazy`) — le PREMIER
   // `import()` coûte une compilation qu'une brève attente ne couvre pas
   // toujours (motif `feed-scene-surface.test.tsx:17-26`).
@@ -40,6 +49,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  rendreMedia();
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
