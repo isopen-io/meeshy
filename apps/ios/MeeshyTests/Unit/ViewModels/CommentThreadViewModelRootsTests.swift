@@ -391,6 +391,25 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         XCTAssertEqual(Set(sut.replies.keys), ["c1", "c2"])
     }
 
+    /// An empty preview says "no reply you may read" (blocked authors): only a thread served WITHOUT one is read.
+    func test_preloadReplyPreviews_servedEmpty_asksNothing_onlyTheMissingPreviewIsRead() async {
+        for entity in [CommentThreadEntity.post("p1"), .story("s1")] {
+            let (sut, mock, _) = makeSUT(entity)
+            mock.getCommentsResult = Self.servedPage([
+                Self.servedComment("c1", replyCount: 2, preview: Self.preview([])),
+                Self.servedComment("c2", replyCount: 1),
+            ])
+            mock.getCommentRepliesResult = Self.page(["r2"])
+
+            await sut.loadRoots()
+            await sut.preloadReplyPreviews()
+
+            XCTAssertEqual(mock.getCommentRepliesCallCount, 1)
+            XCTAssertEqual(sut.repliesFor("c1").map(\.id), [])
+            XCTAssertEqual(sut.repliesFor("c2").map(\.id), ["r2"])
+        }
+    }
+
     /// A cached copy is never final: the served preview replaces its beginning, the rest stays readable offline.
     func test_loadRoots_servedPreview_overACachedThread_replacesItsBeginning() async {
         let (sut, mock, store) = makeSUT(.post("p1"))

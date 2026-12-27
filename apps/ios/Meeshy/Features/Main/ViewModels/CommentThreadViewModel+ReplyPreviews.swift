@@ -80,12 +80,14 @@ extension CommentThreadViewModel {
         }
     }
 
-    /// The previews a page of roots carries; none from an older gateway.
+    /// The previews a page of roots carries; none from an older gateway. An
+    /// EMPTY preview is an answer — no reply this reader may read —, so its
+    /// thread is not asked again; a missing one says nothing, and is read.
     func servedReplyPreviews(in roots: [APIPostComment]) async -> [ServedReplyPreview] {
         let langs = preferredLanguages()
         return await Task.detached(priority: .userInitiated) {
             roots.compactMap { root -> ServedReplyPreview? in
-                guard let preview = root.repliesPreview, !preview.items.isEmpty else { return nil }
+                guard let preview = root.repliesPreview else { return nil }
                 return ServedReplyPreview(
                     commentId: root.id,
                     rows: preview.items.map { FeedComment(api: $0, preferredLanguages: langs, parentId: root.id) },
