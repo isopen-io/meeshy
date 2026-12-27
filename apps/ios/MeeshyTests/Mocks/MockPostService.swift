@@ -995,3 +995,15 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         recordSocialEventsV2Result = .success(SocialEventsV2Receipt(recorded: 0, rejected: 0))
     }
 }
+
+/// Une surface qui dépose dans la file d'audience, vue du service : un dépôt,
+/// un lot. Le regroupement lui-même est prouvé par `AudienceEventsQueueTests`.
+extension MockPostService: AudienceEventsRecording {
+    @MainActor func record(_ events: [SocialEvent]) {
+        let now = Date()
+        recordSocialEventsCallCount += 1
+        recordedSocialEventBatches.append(events)
+        recordedStampedSocialEventBatches.append(events.map { StampedSocialEvent.stamping($0, at: now) })
+        recordedSocialEventsCredentials.append(.account)
+    }
+}

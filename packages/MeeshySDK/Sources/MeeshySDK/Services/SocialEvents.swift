@@ -71,6 +71,13 @@ public enum SocialEvent: Codable, Sendable, Equatable {
         return false
     }
 
+    /// Le premier contact d'une session — dans le lot commun seulement quand la
+    /// passerelle a annoncé qu'elle le connaît (`acceptsFirstContact`).
+    public var isFirstContact: Bool {
+        if case .dwellStart = self { return true }
+        return false
+    }
+
     private enum CodingKeys: String, CodingKey {
         case type, postId, durationMs, source, surface, provenance, origin, listing, visibility
     }
@@ -167,10 +174,19 @@ public enum SocialEventsCredential: Sendable, Equatable {
 public struct SocialEventsReceipt: Codable, Sendable, Equatable {
     public let recorded: Int
     public let rejected: Int
+    /// Les types que la passerelle dit connaître ; absent d'une plus ancienne.
+    public let accepts: [String]?
 
-    public init(recorded: Int, rejected: Int) {
+    public init(recorded: Int, rejected: Int, accepts: [String]? = nil) {
         self.recorded = recorded
         self.rejected = rejected
+        self.accepts = accepts
+    }
+
+    /// Vrai seulement si la passerelle l'a DIT : sans annonce, un premier
+    /// contact mêlé à un lot le ferait refuser en entier.
+    public var acceptsFirstContact: Bool {
+        accepts?.contains("dwell-start") ?? false
     }
 }
 

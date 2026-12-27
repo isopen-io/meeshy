@@ -64,6 +64,7 @@ class PostDetailViewModel: ObservableObject {
     private let languageProvider: LanguageProviding
     let offlineQueue: OfflineQueueing
     private let openSources: DetailOpenSourceProviding
+    private let audience: any AudienceEventsRecording
     /// Les posts dont l'ouverture est déjà comptée par CETTE instance (#10483) :
     /// le `.task` du détail se relance au retour d'un écran poussé.
     private var countedOpenPostIds: Set<String> = []
@@ -79,9 +80,11 @@ class PostDetailViewModel: ObservableObject {
         languageProvider: LanguageProviding = AuthManagerLanguageProvider(),
         offlineQueue: OfflineQueueing = OfflineQueue.shared,
         socialSocket: any SocialSocketProviding = SocialSocketManager.shared,
-        openSources: DetailOpenSourceProviding = DetailOpenSources.shared
+        openSources: DetailOpenSourceProviding = DetailOpenSources.shared,
+        audience: any AudienceEventsRecording = AudienceEventsQueue.shared
     ) {
         self.openSources = openSources
+        self.audience = audience
         self.postService = postService
         self.languageProvider = languageProvider
         self.offlineQueue = offlineQueue
@@ -202,13 +205,10 @@ class PostDetailViewModel: ObservableObject {
         // de la vue, inconnues de lui, sont retirées sans refus. `viewCount` est
         // le TOTAL des vues : chaque ouverture en compte une, sous la même garde
         // que l'impression, et porte par où elle est venue.
-        _ = try? await postService.recordSocialEvents(
-            [
-                .impression(postId: postId, source: entry.detailImpressionSource, surface: .detail),
-                .view(postId: postId, durationMs: nil, surface: .detail, entry: entry),
-            ],
-            credential: .account
-        )
+        audience.record([
+            .impression(postId: postId, source: entry.detailImpressionSource, surface: .detail),
+            .view(postId: postId, durationMs: nil, surface: .detail, entry: entry),
+        ])
     }
 
     private static func traceLabel(_ result: CacheResult<[FeedPost]>) -> String {
