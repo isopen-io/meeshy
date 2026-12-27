@@ -2,9 +2,8 @@ package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
-import io.mockk.every
 import io.mockk.coVerify
-import me.meeshy.sdk.call.RingIceServers
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
@@ -16,8 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallCue
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallInitiateAck
@@ -67,7 +66,6 @@ class CallViewModelTakeOverTest {
         override fun playCue(cue: CallCue) = Unit
         override fun release() = Unit
     }
-    private val ringRelay = listOf(SocketIceServer(urls = listOf("turn:ring"), username = "u", credential = "p"))
     private val ackRelay = listOf(SocketIceServer(urls = listOf("turn:ack"), username = "u2", credential = "p2"))
     private val incoming = CallConfig(
         peerId = "ada", peerName = "Ada", isVideo = true, isOutgoing = false, conversationId = "conv-1", callId = "in-1",
@@ -200,5 +198,15 @@ class CallViewModelTakeOverTest {
 
         coVerify(exactly = 1) { signalManager.emitJoinAwaitingAck("in-1", takeOver = false) }
         assertThat(takeOvers.consume("other")).isFalse()
+    }
+
+    @Test
+    fun `a gesture the call screen does not take is forgotten`() {
+        val vm = vm().also { it.start(incoming) }
+        takeOvers.declare("in-2")
+
+        vm.start(incoming.copy(peerId = "bob", callId = "in-2"))
+
+        assertThat(takeOvers.consume("in-2")).isFalse()
     }
 }

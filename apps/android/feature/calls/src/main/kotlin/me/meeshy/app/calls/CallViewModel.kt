@@ -532,6 +532,8 @@ class CallViewModel @Inject constructor(
      * [CallConfig.callId] (blank for an outgoing call, which mints its own).
      */
     fun start(config: CallConfig) {
+        // Un geste « Rejoindre » que cet écran ne prend pas (un autre appel le tient) ne survit pas à son refus.
+        val gesture = takeOvers.consume(config.callId)
         when (CallStartAdmission.decide(callState, identity(), config.identity())) {
             CallStartAdmission.Inert -> return
             CallStartAdmission.Busy -> return preflightAnnouncer.busy()
@@ -543,7 +545,7 @@ class CallViewModel @Inject constructor(
         lastOutgoing = config.takeIf { it.isOutgoing }
         ringGuard.reset()
         ringWarmup.reset()
-        takesOver = takeOvers.consume(config.callId)
+        takesOver = gesture
         this.config = config
         // iOS parity (`isSpeaker = isVideo`): video defaults to the loudspeaker.
         this.media = CallMedia(isCameraOn = config.isVideo, isSpeakerOn = config.isVideo)
