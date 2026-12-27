@@ -6823,3 +6823,21 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **La capacité `live-receipts`.** Elle interdit le cache HTTP du navigateur, donc la seule copie hors ligne d'un fil chiffré (seau du service worker), et oblige à tenir l'ETag à la main avec une lecture entière après chaque reprise. Elle n'économise aucune requête : des octets, sur le seul fil rouvert dont rien d'autre n'a bougé.
 
 **Gardes.** `live-coverage.test.ts`, `active-call-probes.test.tsx`, `notifications-counts-freshness.test.ts`, `receipts-already-read.test.ts`, `query-retry.test.ts`, `socket-io-transport.test.ts`, `conversations-reread.test.ts`.
+
+## D-286 — Une donnée se relit quand elle peut avoir changé : réponses groupées, tête de liste, delta (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26659)
+
+**Pourquoi.** L'audit des appels réseau a compté, pour un compte sans aucun proche, quatorze lectures d'états de proches à chaque connexion ; dix réglages en dix requêtes ; trois pages du fil relues l'une après l'autre au retour ; cinquante stories complètes à chaque ouverture du lecteur.
+
+**Ce qui est décidé.**
+- **Une réponse groupée remplace le TRANSPORT, pas les lecteurs** (`aggregated-reads.ts`). Chaque panneau garde sa route, son décodeur et sa clé ; un bloc absent relit sa route unitaire, une passerelle d'avant les relit toutes.
+- **Aucun lien au plancher, aucun état demandé** (`relation-states.ts`). L'équipe en est exemptée d'après son rôle, et `relation:level-raised` relance. Une lecture de liens en échec ou tronquée laisse tout partir : un SOS ne se manque pas.
+- **Une liste chronologique ne relit que sa tête** (`head-reread.ts`). Une ligne NOMMÉE à corriger (« aimer » refusé, traduction demandée) relit la liste entière, parce qu'elle peut vivre à n'importe quelle page (`rereadWhole`).
+- **Les stories se relisent par delta** (`stories-delta.ts`), ce qui précise D-14 : `story:*` périme toujours le plateau, c'est la LECTURE qui ne demande que ce qui a changé. Une vue ne date pas la story, une audience retirée ne s'annonce pas : lecture entière au lancement, toutes les cinq minutes, toutes les minutes quand une de MES stories est en ligne, et au tirer-pour-rafraîchir.
+- **Les mesures d'audience partent en un lot par fenêtre courte**, vidé quand l'onglet se cache, borné à deux cents événements et au quota de `keepalive`.
+
+**Ce qui est refusé.**
+- **Ne plus relire une publication ouverte depuis le fil.** La carte ne porte pas ses mentions silencieuses, les compteurs d'un auteur qu'on ne suit pas n'ont aucun événement, et cette lecture est la seule à dire qu'elle a été retirée.
+- **La tête seule pour les enregistrées et les hashtags.** Leurs curseurs suivent la date d'enregistrement et un rang : la tête n'y dit rien de la suite.
+- **Les aperçus de réponses avec les commentaires.** Le web ne lit une réponse qu'au dépli : les demander alourdirait une page sans épargner de requête.
+
+**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.
