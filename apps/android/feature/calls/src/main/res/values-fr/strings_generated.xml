@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">Votre message</string>
     <string name="call_decline_custom_placeholder">Écrire un message…</string>
     <string name="call_decline_custom_send">Envoyer et refuser</string>
+    <string name="call_decline_e2ee_unkept">Message chiffré non gardé : ouvrez la conversation pour le réécrire.</string>
     <string name="call_decline_open">Message</string>
     <string name="call_decline_open_hint">Propose des réponses rapides qui refusent l\'appel</string>
     <string name="call_decline_open_label">Refuser avec un message</string>

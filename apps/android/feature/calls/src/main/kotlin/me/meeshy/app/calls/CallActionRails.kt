@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -82,23 +83,33 @@ internal fun CallActionRails(
 ) {
     val safeHorizontal = rememberCallSafeHorizontalDp()
     TellsSelfTileTheRails(railsShown = rows.isNotEmpty())
-    Box(
-        modifier
-            .fillMaxSize()
-            .padding(top = RAIL_TOP, bottom = bottomClearance)
-            .padding(horizontal = CallRailsLayout.EDGE_INSET_DP.dp),
-    ) {
-        listOf(CallActionFamily.MyImage, CallActionFamily.TheCall).forEach { family ->
-            key(family) {
-                CallActionRailSlot(
-                    family = family,
-                    row = rows.firstOrNull { it.family == family },
-                    items = items,
-                    dimmed = dimmed,
-                    onAction = onAction,
-                    safeHorizontalDp = safeHorizontal,
-                    onRevive = onRevive,
-                )
+    val tile = LocalCallSelfTileNeighbours.current?.tileRest
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val bounds = CallRailsLayout.bounds(
+            containerHeightDp = maxHeight.value,
+            topDp = RAIL_TOP.value,
+            bottomDp = bottomClearance.value,
+            isLandscape = maxWidth > maxHeight,
+            tile = tile,
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = bounds.topDp.dp, bottom = bounds.bottomDp.dp)
+                .padding(horizontal = CallRailsLayout.EDGE_INSET_DP.dp),
+        ) {
+            listOf(CallActionFamily.MyImage, CallActionFamily.TheCall).forEach { family ->
+                key(family) {
+                    CallActionRailSlot(
+                        family = family,
+                        row = rows.firstOrNull { it.family == family },
+                        items = items,
+                        dimmed = dimmed,
+                        onAction = onAction,
+                        safeHorizontalDp = safeHorizontal,
+                        onRevive = onRevive,
+                    )
+                }
             }
         }
     }
@@ -140,7 +151,8 @@ private fun BoxScope.CallActionRailSlot(
     val reduceMotion = rememberCallReduceMotion()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val side = family.railSide
-    val travelPx = with(LocalDensity.current) { CallRailsLayout.slideOffset(side, rtl, safeHorizontalDp).dp.roundToPx() }
+    val fontScale = LocalDensity.current.fontScale
+    val travelPx = with(LocalDensity.current) { CallRailsLayout.slideOffset(side, rtl, safeHorizontalDp, fontScale).dp.roundToPx() }
     val fade = CallChromeStow.fadeMillis(reduceMotion)
     AnimatedVisibility(
         visible = row != null,
@@ -156,7 +168,7 @@ private fun BoxScope.CallActionRailSlot(
     }
 }
 
-/** Une capsule de verre verticale : ses boutons de 48 dp se posent dans un même bloc ; trop haute (paysage, écran court), elle défile. */
+/** Une capsule de verre verticale : ses boutons légendés de 48 dp (#24248) se posent dans un même bloc ; trop haute (paysage, écran court), elle défile. */
 @Composable
 private fun CallActionRail(
     row: CallActionFamilyRow,
@@ -165,10 +177,11 @@ private fun CallActionRail(
     onAction: (CallAction) -> Unit,
 ) {
     val title = callFamilyTitle(row.family)
+    val fontScale = LocalDensity.current.fontScale
     val scroll = rememberScrollState()
     CallControlsGlass(
         modifier = Modifier
-            .width(CallRailsLayout.RAIL_WIDTH_DP.dp)
+            .width(CallRailsLayout.railWidthDp(fontScale).dp)
             .semantics(mergeDescendants = false) {
                 title?.let { contentDescription = it }
                 isTraversalGroup = true
@@ -179,7 +192,7 @@ private fun CallActionRail(
             modifier = Modifier
                 .callScrollEdgeFade(horizontal = false)
                 .verticalScroll(scroll)
-                .padding(CallRailsLayout.PADDING_DP.dp),
+                .padding(horizontal = CallRailsLayout.PADDING_DP.dp, vertical = CallRailsLayout.VERTICAL_PADDING_DP.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(CallRailsLayout.BUTTON_SPACING_DP.dp),
         ) {
@@ -189,11 +202,13 @@ private fun CallActionRail(
                         icon = item.icon,
                         kind = item.kind,
                         label = stringResource(item.labelRes),
+                        caption = stringResource(item.captionRes ?: item.labelRes),
                         hint = item.hintRes?.let { stringResource(it) },
                         toggleState = if (item.isToggle) item.kind != CallPillKind.Normal else null,
                         diameter = CallRailsLayout.BUTTON_SIDE_DP.dp,
                         onClick = { onAction(item.action) },
-                        modifier = Modifier.alpha(if (item.action in dimmed) HOLD_DIMMED_ALPHA else 1f),
+                        modifier = Modifier.width(CallRailsLayout.cellWidthDp(fontScale).dp)
+                            .alpha(if (item.action in dimmed) HOLD_DIMMED_ALPHA else 1f),
                     )
                 }
             }

@@ -160,7 +160,7 @@ internal fun CallControlsPill(
         ) {
             BaseRow(
                 state = state,
-                captioned = expanded && layer.captionsBaseRow,
+                captioned = disposition.captionsBaseRow(layer),
                 menuOpen = layer.isExpanded,
                 output = CallOutputFace(outputIcon, outputKind, outputState),
                 follow = CallGlassFollow(anchor, reduceMotion),
@@ -314,7 +314,7 @@ private class HeldLayer {
 }
 
 /**
- * The same four buttons everywhere, captioned when the captioned rows unfold above them. Each cell follows the glass:
+ * The same four buttons everywhere, captioned while the (…) is open, rows in the pill or rails on the edges (#24248). Each cell follows the glass:
  * when the layout moves it (a caption, the 440 → 560 dp bound), it glides back from where it was seen (loi 17.2).
  */
 @Composable
