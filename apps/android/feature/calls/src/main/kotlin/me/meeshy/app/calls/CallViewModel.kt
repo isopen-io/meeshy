@@ -102,6 +102,7 @@ class CallViewModel @Inject constructor(
     private val ringWarmup: CallRingWarming = CallRingWarming.Inert,
     private val resumeLedger: CallResumeLedger = CallResumeLedger(),
     internal val voicemailSeal: CallVoicemailSeal = CallVoicemailSeal(),
+    private val takeOvers: CallTakeOverLedger = CallTakeOverLedger(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -118,6 +119,9 @@ class CallViewModel @Inject constructor(
 
     /** Le micro coupé choisi avant de décrocher (P17.8) : posé après la réponse, remis à zéro à chaque appel. */
     private var answerMuted: Boolean = false
+
+    /** Cet appel est né d'un geste « Rejoindre » ([CallTakeOverLedger]) : son join le reprend, et rien ne sonne pour lui. */
+    private var takesOver: Boolean = false
 
     /** Set on accept; the callee starts its media once fresh ICE servers land. */
     private var awaitingIncomingIce: Boolean = false
@@ -529,6 +533,8 @@ class CallViewModel @Inject constructor(
      * [CallConfig.callId] (blank for an outgoing call, which mints its own).
      */
     fun start(config: CallConfig) {
+        // Un geste « Rejoindre » que cet écran ne prend pas (un autre appel le tient) ne survit pas à son refus.
+        val gesture = takeOvers.consume(config.callId)
         when (CallStartAdmission.decide(callState, identity(), config.identity())) {
             CallStartAdmission.Inert -> return
             CallStartAdmission.Busy -> return preflightAnnouncer.busy()
@@ -540,6 +546,7 @@ class CallViewModel @Inject constructor(
         lastOutgoing = config.takeIf { it.isOutgoing }
         ringGuard.reset()
         ringWarmup.reset()
+        takesOver = gesture
         this.config = config
         // iOS parity (`isSpeaker = isVideo`): video defaults to the loudspeaker.
         this.media = CallMedia(isCameraOn = config.isVideo, isSpeakerOn = config.isVideo)
@@ -569,7 +576,8 @@ class CallViewModel @Inject constructor(
         resolvePeerVisual(config)
         if (config.isOutgoing) return startOutgoing(config)
         dispatch(CallEvent.ReceiveIncoming)
-        ringWarmup.onIncomingRing(config, selfId)
+        // Une reprise n'est pas une sonnerie : son join `onRing` serait refusé, « décroché ailleurs », avant le join du geste.
+        if (!takesOver) ringWarmup.onIncomingRing(config, selfId)
     }
 
     private fun identity() = CallIdentity(config.conversationId, config.peerId, config.isOutgoing, callId)
@@ -671,7 +679,7 @@ class CallViewModel @Inject constructor(
         val flight = CallJoinFlight(callId, startGeneration)
         joinFlights = joinFlights + flight
         viewModelScope.launch {
-            val result = signalManager.emitJoinAwaitingAck(flight.callId)
+            val result = signalManager.emitJoinAwaitingAck(flight.callId, takeOver = takesOver)
             joinFlights = joinFlights - flight
             if (flight.owedEnd != null || flight.generation != startGeneration || !callState.isActive) {
                 return@launch settleLateJoin(flight, result)
