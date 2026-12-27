@@ -21,7 +21,7 @@ import { withSenderAccount } from './sender-account';
 
 /**
  * LE PORT DU FIL (#5650, F2 ; PAGINÉ #6972) —
- * `GET conversations.byIdMessages?limit=50[&before=<id>]`
+ * `GET conversations.byIdMessages?limit=50(&total=false|&before=<id>)`
  * (`services/gateway/src/routes/conversations/messages-list.ts:91-201`,
  * `optionalAuth`).
  *
@@ -91,7 +91,10 @@ export async function loadMessages(
   }
   const served = await requestMessageRows({
     ...params,
-    query: { limit: String(MESSAGES_LIMIT), ...(params.before !== undefined ? { before: params.before } : {}) },
+    /* LE TOTAL N'EST LU PAR PERSONNE (#26651) : sans lui, la passerelle ne
+       compte plus tout le fil à chaque ouverture. Une passerelle d'avant ignore
+       le paramètre ; une page d'historique n'a jamais compté. */
+    query: { limit: String(MESSAGES_LIMIT), ...(params.before !== undefined ? { before: params.before } : { total: 'false' }) },
   });
   if (!served.ok) return served;
   return {
