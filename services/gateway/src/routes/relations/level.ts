@@ -54,7 +54,7 @@ export const relationLevelJsonSchema = {
 
 /** `accessLevel` seul, tel que `GET /relations/:userId/settings?include=` l'ajoute (#26646) : la même loi, le même compteur. */
 export const relationAccessLevelBlock = oncePerServer((fastify): PersonSettingsBlock => ({
-  schema: { type: 'string', enum: [...RELATION_LEVELS] },
+  schema: relationLevelJsonSchema.properties.data.properties.accessLevel,
   limiter: createCustomRateLimiter(
     {
       max: 120,
