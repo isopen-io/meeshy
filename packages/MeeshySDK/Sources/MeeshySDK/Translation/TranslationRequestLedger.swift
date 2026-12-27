@@ -40,6 +40,8 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
 
         public var key: String { TranslationRequestLedger.key(request.target, language: request.targetLanguage) }
         public var contentId: String { place?.contentId ?? request.target.id }
+        /// Gardée sur l'appareil et à servir par Meeshy : elle seule attend le réseau.
+        public var isToSend: Bool { isUnsent && request.engine == .meeshy }
     }
 
     public static let maximumEntries = 200
@@ -62,14 +64,31 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
 
     /// Les demandes d'UN texte : une légende et le texte de sa publication se lisent au même endroit sans se mélanger.
     public func requests(for target: TranslationRequest.Target) -> [TranslationRequest] {
-        entries.values.filter { $0.request.target == target }.map(\.request).sorted { $0.requestedAt < $1.requestedAt }
+        entries(for: target).map(\.request)
     }
 
-    public func runningLanguages(forContent contentId: String) -> [String] {
-        requests(forContent: contentId).filter { !$0.state.isSettled }.map(\.targetLanguage)
+    /// Les mêmes, avec ce que l'appareil en sait : partie ou non, annoncée ou non (#26426).
+    public func entries(for target: TranslationRequest.Target) -> [Entry] {
+        Self.oldestFirst(entries.values.filter { $0.request.target == target })
     }
 
-    public var unsent: [Entry] { entries.values.filter { $0.isUnsent && $0.request.engine == .meeshy } }
+    /// Les entrées qu'une conversation donne à lire, par message : son texte, ses vocaux, et ce qu'un autre appareil a
+    /// demandé sur ce message, dont le lieu n'est pas connu ici.
+    public func entriesByMessage(inConversation conversationId: String) -> [String: [Entry]] {
+        let read = entries.values.filter { entry in
+            guard let place = entry.place else { return entry.request.target.kind == .message }
+            guard case .message(let conversation, _) = place else { return false }
+            return conversation == conversationId
+        }
+        return Dictionary(grouping: read, by: { $0.contentId }).mapValues(Self.oldestFirst)
+    }
+
+    /// Un ordre stable : deux lectures du même registre rendent la même valeur.
+    private static func oldestFirst(_ entries: [Entry]) -> [Entry] {
+        entries.sorted { ($0.request.requestedAt, $0.key) < ($1.request.requestedAt, $1.key) }
+    }
+
+    public var unsent: [Entry] { entries.values.filter(\.isToSend) }
 
     public mutating func begin(
         _ target: TranslationRequest.Target, language: String, place: Place?, engine: TranslationEngine, mayReachServer: Bool, now: Date

@@ -13,7 +13,14 @@ enum ThreadVisitState {
         message.isViewOnceRevealed = viewModel?.revealedViewOnceIds[message.id] == true
         message.isBurning = viewModel?.burningEphemeralIds[message.id] == true
         guard let viewModel else { return }
-        viewModel.startupDependencies.endToEndClear.apply(to: &message, conversationId: viewModel.conversationId)
+        applyDeviceClear(to: &message, from: viewModel)
         viewModel.startupDependencies.endToEndClear.hybrid.apply(to: &message)
+    }
+
+    /// Le clair de CET appareil, seul (#12916) : ce que juge le porteur de la marque d'une suite (#26424). La ligne
+    /// d'un message chiffré de bout en bout ne porte ni son texte ni sa langue. L'ouverture d'une vue unique n'y
+    /// entre pas : un message protégé ne porte pas la marque.
+    static func applyDeviceClear(to message: inout MeeshyMessage, from viewModel: ConversationViewModel) {
+        viewModel.startupDependencies.endToEndClear.apply(to: &message, conversationId: viewModel.conversationId)
     }
 }

@@ -274,17 +274,24 @@ public actor ConversationStateOutbox {
         }
     }
 
-    public func markCompleted(_ id: UUID) {
-        guard let task = pending.removeValue(forKey: id) else { return }
+    /// Cette écriture est encore en file, telle quelle : ni envoyée par un `flush`, ni remplacée par un geste plus récent.
+    func holds(_ task: OutboxTask) -> Bool {
+        pending[task.id]?.mutation == task.mutation
+    }
+
+    /// - Parameter sent: ce qui vient de partir. Une ligne remplacée entre-temps porte un geste plus récent, et reste.
+    public func markCompleted(_ id: UUID, sent: UserStateMutation? = nil) {
+        guard let task = pending[id], sent == nil || task.mutation == sent else { return }
+        pending.removeValue(forKey: id)
         indexByCoalescingKey.removeValue(forKey: CoalescingKey(convId: task.convId, key: task.coalescingKey))
         deleteRow(id: id)
     }
 
-    public func markFailedPermanent(_ id: UUID, reason: String) {
+    public func markFailedPermanent(_ id: UUID, reason: String, sent: UserStateMutation? = nil) {
         // Permanent failure: same as completed from a queue-state
         // perspective. The upstream Store handles the user-visible
         // rollback before calling this.
-        markCompleted(id)
+        markCompleted(id, sent: sent)
     }
 
     public func markFailedTransient(_ id: UUID, reason: String) {

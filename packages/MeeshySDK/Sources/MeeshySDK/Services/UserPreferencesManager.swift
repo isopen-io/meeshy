@@ -427,6 +427,7 @@ public final class UserPreferencesManager: ObservableObject {
         )
         do {
             try await OfflineQueue.shared.enqueue(.updateSettings, payload: payload)
+            returnToServedValue(ifRefused: cmid, category: category, generation: generation)
             onSettingsMutationEnqueued?()
         } catch {
             // Fall back to the direct PATCH path — outbox enqueue can
@@ -444,6 +445,17 @@ public final class UserPreferencesManager: ObservableObject {
                 }
             } catch {
                 // Sync failure is non-fatal; next fetchFromBackend() will reconcile
+            }
+        }
+    }
+
+    /// Un réglage que la passerelle refuse pour de bon revient à ce qu'elle sert, au lieu de rester à l'écran sans être
+    /// enregistré (#26428) ; un choix plus récent n'est pas touché. La pastille de synchronisation dit l'échec.
+    private func returnToServedValue(ifRefused cmid: String, category: PreferenceCategory, generation: Int?) {
+        Task { [weak self] in
+            for await outcome in await OfflineQueue.shared.outcomeStream(for: cmid) {
+                guard case .exhausted = outcome, let self, self.syncGenerations[category] == generation else { continue }
+                await self.fetchFromBackend()
             }
         }
     }

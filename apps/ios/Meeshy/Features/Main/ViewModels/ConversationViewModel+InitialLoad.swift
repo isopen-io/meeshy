@@ -259,6 +259,7 @@ extension ConversationViewModel {
     /// L'écran de cette conversation est quitté par navigation (#10830).
     func noteScreenLeft() {
         ConversationCatchUpGate.shared.depart(self)
+        translationVisit.leave()
         if socketHandler?.deactivate() == true { syncEngine.closeConversation(conversationId) } // #18556 — sans attendre la deinit
     }
 

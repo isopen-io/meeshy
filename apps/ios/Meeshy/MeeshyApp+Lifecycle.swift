@@ -171,6 +171,8 @@ extension MeeshyApp {
         case .clearComposerRecents:
             ComposerRecentsUsage.purgeAll()
             RecentUsageLedger.shared.purgeAll()
+        case .clearTranslationOffers:
+            ConversationTranslationOfferMemory.purgeAll()
         case .clearLastScreen:
             LastScreenKeeper.shared.clear()
         case .clearStickerReads:

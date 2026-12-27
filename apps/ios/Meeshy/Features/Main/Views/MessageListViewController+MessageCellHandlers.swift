@@ -16,6 +16,9 @@ struct MessageCellHandlers {
     let openProfile: (ProfileSheetUser) -> Void
     let scrollToMessage: (String) -> Void
     let setActiveDisplayLanguage: (String?) -> Void
+    /// Le toucher de la marque de traduction d'une suite, sur son porteur : la langue vaut pour chaque membre, `nil`
+    /// rend l'original (#26424). La bulle et la rangée plate l'empruntent toutes deux.
+    let setActiveDisplayLanguageForGroup: (String?) -> Void
     let quotedAuthorTap: (ReplyReference) -> Void
     let quotedMediaTap: (ReplyReference) -> Void
     let playAudio: (String) -> Void
@@ -130,6 +133,7 @@ extension MessageListViewController {
             setActiveDisplayLanguage: { [weak self] code in
                 self?.conversationViewModel?.showLanguage(code, for: messageId)
             },
+            setActiveDisplayLanguageForGroup: { [weak self] code in self?.rowGroups.showLanguage(code, inGroupEndingAt: messageId) },
             quotedAuthorTap: quotedAuthorTapHandler,
             quotedMediaTap: quotedMediaTapHandler,
             playAudio: { [weak self] attachmentId in

@@ -548,6 +548,8 @@ struct ConversationView: View {
             }
         }
         .environment(\.composerHostHeader, headerState.composerHost(safeAreaTop: windowInsets.top, isPreview: previewMode))
+        // L'aperçu n'est pas une visite, et une modification met le message en cours de côté : rien ne s'y propose (#26427).
+        .environment(\.composerTranslationVisit, previewMode || composerState.editingMessageId != nil ? nil : viewModel.translationVisit)
     }
 
     /// **La couche de la liste de messages, SORTIE du cadre de la scène** (#6213 bis) :

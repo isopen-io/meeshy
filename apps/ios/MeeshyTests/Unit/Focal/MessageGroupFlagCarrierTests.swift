@@ -2,6 +2,7 @@
 
 import XCTest
 import GRDB
+import MeeshyE2EE
 @testable import Meeshy
 @testable import MeeshySDK
 
@@ -12,6 +13,9 @@ import GRDB
 final class MessageGroupFlagCarrierTests: XCTestCase {
 
     private static let base = Date(timeIntervalSince1970: 1_700_000_000)
+    /// Une conversation que seule cette suite ouvre : le régime de bout en bout retenu par le processus pour un id
+    /// partagé (« c1 ») fermerait la traduction du serveur et ferait mentir ces témoins.
+    private static let threadId = "000000000000000000026424"
 
     // MARK: - Le porteur des drapeaux
 
@@ -123,6 +127,106 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
                        "la rangée connaît son id serveur : le groupe se retrouve par lui")
     }
 
+    // MARK: - Dans les bulles, une suite porte une seule marque et son toucher vaut pour elle (#26424)
+
+    func test_carrier_withTheThreadsOwnAction_isTheLastMessageTheReaderCannotRead() async throws {
+        let viewModel = try makeViewModel()
+        let language = viewModel.translationDesk.interfaceLanguage
+        let foreign = Self.foreignLanguage(for: viewModel)
+        let store = try makeStore(with: [
+            Self.record("l1", sender: "A", at: 0, serverId: "s1", language: foreign),
+            Self.record("l2", sender: "A", at: 1, serverId: "s2", language: foreign),
+            Self.record("l3", sender: "A", at: 2, serverId: "s3", language: language),
+        ])
+        await store.refreshFromDB()
+        viewModel.messageTranslations = [
+            "s1": [Self.translation(of: "s1", from: foreign, to: language)],
+            "s2": [Self.translation(of: "s2", from: foreign, to: language)],
+        ]
+
+        let carriers = ["l1", "l2", "l3"].filter {
+            MessageGroupFlagCarrier.carries(localId: $0, prep: nil, store: store, viewModel: viewModel, currentUserId: "user_me")
+        }
+
+        XCTAssertEqual(carriers, ["l2"], "un message que le lecteur sait lire ferme la suite sans prendre la marque")
+    }
+
+    func test_bubbleGroupGesture_onTheCarrier_showsTheLanguageOnEveryMemberThenTheOriginal() async throws {
+        let viewModel = try makeViewModel()
+        let language = viewModel.translationDesk.interfaceLanguage
+        let foreign = Self.foreignLanguage(for: viewModel)
+        let store = try makeStore(with: [
+            Self.record("l1", sender: "A", at: 0, serverId: "s1", language: foreign),
+            Self.record("l2", sender: "A", at: 1, serverId: "s2", language: foreign),
+        ])
+        await store.refreshFromDB()
+        let vc = makeVC(store: store)
+        vc.conversationViewModel = viewModel
+        viewModel.messages = [Self.message("s1", language: foreign), Self.message("s2", language: foreign)]
+        viewModel.messageTranslations = [
+            "s1": [Self.translation(of: "s1", from: foreign, to: language)],
+            "s2": [Self.translation(of: "s2", from: foreign, to: language)],
+        ]
+        let carrier = vc.messageCellHandlers(for: viewModel.messages[1])
+
+        carrier.setActiveDisplayLanguageForGroup(language)
+
+        XCTAssertEqual(["s1", "s2"].compactMap { viewModel.preferredTranslation(for: $0)?.messageId }, ["s1", "s2"],
+                       "un toucher sur le porteur traduit chaque membre de la suite")
+
+        carrier.setActiveDisplayLanguageForGroup(nil)
+
+        XCTAssertTrue(["s1", "s2"].allSatisfy { viewModel.preferredTranslation(for: $0) == nil },
+                      "le même toucher rend l'original à toute la suite")
+    }
+
+    /// La passerelle écrit la même langue sur toute ligne chiffrée de bout en bout, et le littéral à la place du
+    /// texte : la langue et le clair voyagent dans le chiffré. Le porteur juge donc ce que la cellule lit, le clair
+    /// que cet appareil a posé, sans quoi une conversation chiffrée ne porterait aucune marque.
+    func test_carrier_endToEndRows_judgesTheClearThisDeviceReads_notTheServedLine() async throws {
+        let clear = EndToEndThreadClear()
+        let viewModel = try makeViewModel(endToEndClear: clear)
+        let language = viewModel.translationDesk.interfaceLanguage
+        let foreign = Self.foreignLanguage(for: viewModel)
+        let store = try makeStore(with: [
+            Self.record("l1", sender: "A", at: 0, serverId: "s1", language: language, sealed: true),
+            Self.record("l2", sender: "A", at: 1, serverId: "s2", language: language, sealed: true),
+        ])
+        await store.refreshFromDB()
+        let versions = ["s1", "s2"].map { Self.translation(of: $0, from: foreign, to: language) }
+        for version in versions { viewModel.startupDependencies.encryptedEra.record(version) }
+        viewModel.messageTranslations = Dictionary(grouping: versions, by: \.messageId)
+        let vault = MockEndToEndMessaging()
+        for id in ["s1", "s2"] {
+            let content = E2EEContent(text: "mensaje \(id)", language: foreign, replyTo: nil, conversationId: Self.threadId,
+                                      clientMessageId: nil, sentAt: Self.base)
+            vault.store(.readable(content, senderUserId: "A"), for: id)
+        }
+        var served = store.domainMessages(currentUserId: "user_me")
+        await clear.resolve(&served, from: vault, conversationId: Self.threadId, account: "user_me")
+
+        let carriers = ["l1", "l2"].filter {
+            MessageGroupFlagCarrier.carries(localId: $0, prep: nil, store: store, viewModel: viewModel, currentUserId: "user_me")
+        }
+
+        XCTAssertEqual(served.map(\.originalLanguage), [foreign, foreign], "le coffre rend la langue du clair")
+        XCTAssertEqual(carriers, ["l2"], "le dernier message que le lecteur ne sait pas lire porte la marque de la suite chiffrée")
+    }
+
+    /// Une règle testée et jamais montée ne retire aucune marque : le fil remet le porteur et le geste de suite à la
+    /// bulle, la bulle ne lit son offre que par la règle du porteur, et son toucher part d'abord vers la suite.
+    func test_bubbleOfTheThread_isWiredToTheCarrierAndTheGroupGesture() throws {
+        let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift"))
+        XCTAssertTrue(rows.contains("carriesGroupLanguageFlags: inputs.carriesGroupLanguageFlags"), "la bulle sait si elle porte la marque de sa suite")
+        XCTAssertTrue(rows.contains("onSetActiveDisplayLanguageForGroup: handlers.setActiveDisplayLanguageForGroup"), "le toucher de la bulle passe par le geste de suite")
+        XCTAssertTrue(rows.contains("handlers.setActiveDisplayLanguageForGroup(code)"), "la rangée plate emprunte le même geste de suite")
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ThemedMessageBubble.swift"))
+        XCTAssertTrue(bubble.contains("translationOffer: Self.carriedOffer(translationOffer, carriesGroupFlags: carriesGroupLanguageFlags)"),
+                      "le pied de la bulle ne montre l'action que sur le porteur")
+        XCTAssertTrue(bubble.contains("if let onSetActiveDisplayLanguageForGroup { return onSetActiveDisplayLanguageForGroup(language) }"),
+                      "dans le fil, le toucher de la marque vaut pour la suite avant de valoir pour le message")
+    }
+
     // MARK: - Fabriques
 
     private func makeStore(with records: [MessageRecord]) throws -> MessageStore {
@@ -130,6 +234,37 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         try MessageDatabaseMigrations.runAll(on: pool)
         try pool.write { db in for record in records { try record.insert(db) } }
         return MessageStore(conversationId: "c1", persistence: MessagePersistenceActor(dbWriter: pool))
+    }
+
+    private func makeViewModel(endToEndClear: EndToEndThreadClear? = nil) throws -> ConversationViewModel {
+        let auth = MockAuthManager()
+        auth.simulateLoggedIn(user: MeeshyUser(id: "user_me", username: "lecteur", systemLanguage: "fr"))
+        let pool = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: pool)
+        let viewModel = ConversationViewModel(
+            conversationId: Self.threadId, authManager: auth, messageService: MockMessageService(),
+            conversationService: MockConversationService(), reactionService: MockReactionService(), reportService: MockReportService(),
+            messageSocket: MockMessageSocket(), dependencies: ConversationDependencies(
+                persistence: MessagePersistenceActor(dbWriter: pool), endToEndClear: endToEndClear ?? EndToEndThreadClear()
+            )
+        )
+        viewModel.translationRequests = .isolated()
+        return viewModel
+    }
+
+    /// Une langue que ce lecteur ne lit pas, quelle que soit celle du poste.
+    private static func foreignLanguage(for viewModel: ConversationViewModel) -> String {
+        let read = Set(([viewModel.translationDesk.interfaceLanguage] + viewModel.preferredLanguages).map(MeeshyUser.normalizeLanguageForDedup))
+        return ["de", "es", "it", "pt"].first { !read.contains($0) } ?? "de"
+    }
+
+    private static func message(_ id: String, language: String) -> Message {
+        Message(id: id, conversationId: threadId, senderId: "A", content: "message \(id)", originalLanguage: language)
+    }
+
+    private static func translation(of id: String, from source: String, to target: String) -> MessageTranslation {
+        MessageTranslation(id: "\(id)-\(target)", messageId: id, sourceLanguage: source, targetLanguage: target,
+                           translatedContent: "traduit \(id)", translationModel: "nllb", confidenceScore: nil)
     }
 
     private func makeVC(store: MessageStore) -> MessageListViewController {
@@ -151,14 +286,17 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         sender: String,
         at seconds: TimeInterval,
         serverId: String? = nil,
-        deleted: Bool = false
+        deleted: Bool = false,
+        language: String = "fr",
+        sealed: Bool = false
     ) -> MessageRecord {
         let createdAt = base.addingTimeInterval(seconds)
         return MessageRecord(
             localId: localId, serverId: serverId, conversationId: "c1", senderId: sender,
-            content: "message \(localId)", originalLanguage: "fr", messageType: "text", messageSource: "user",
-            contentType: "text", state: .sent, retryCount: 0, lastError: nil, isEncrypted: false,
-            encryptionMode: nil, encryptedPayload: nil, replyToId: nil, storyReplyToId: nil, forwardedFromId: nil,
+            content: sealed ? E2EEWire.contentPlaceholder : "message \(localId)", originalLanguage: language,
+            messageType: "text", messageSource: "user",
+            contentType: "text", state: .sent, retryCount: 0, lastError: nil, isEncrypted: sealed,
+            encryptionMode: sealed ? E2EEWire.mode : nil, encryptedPayload: nil, replyToId: nil, storyReplyToId: nil, forwardedFromId: nil,
             forwardedFromConversationId: nil, replyToJson: nil, forwardedFromJson: nil, expiresAt: nil,
             effectFlags: 0, maxViewOnceCount: nil, viewOnceCount: 0, isEdited: false, editedAt: nil,
             deletedAt: deleted ? createdAt : nil, pinnedAt: nil, pinnedBy: nil, senderName: nil,
