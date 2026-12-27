@@ -168,6 +168,11 @@ export function decodeCallId(payload: unknown): string | null {
   return isRecord(payload) ? str(payload.callId) : null;
 }
 
+/** `call:already-answered` marqué `takenOver` (#26247) : un appel TENU par cet appareil lui a été repris. Une course au décroché ne porte pas la marque. */
+export function decodeTakenOver(payload: unknown): boolean {
+  return isRecord(payload) && payload.takenOver === true;
+}
+
 /** `call:force-leave` — `removed` quand un modérateur a retiré ce participant, toute autre fin forcée sinon. */
 export function decodeForceLeave(payload: unknown): { readonly callId: string; readonly removed: boolean } | null {
   if (!isRecord(payload)) return null;

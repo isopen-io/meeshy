@@ -26,6 +26,8 @@ export type CallEndReason = 'local' | 'remote' | 'rejected' | 'missed' | 'connec
 
 /** Le motif LOCAL d'une fin `failed` par le guet de « Connexion… » (#24459) : « Délai d'appel dépassé » (`call.error.timeout`, iOS). */
 export const CONNECT_TIMEOUT = 'CALL_TIMEOUT';
+/** Le motif LOCAL d'une fin dont l'appel continue sur un autre appareil du compte (#26276, `takenOver` de `call:already-answered`). */
+export const TAKEN_OVER = 'CALL_TAKEN_OVER';
 
 export type CallPhase =
   | { readonly kind: 'outgoing' }

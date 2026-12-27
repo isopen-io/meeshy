@@ -4,7 +4,7 @@ import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { CallControlsCatalogKey } from '@/lib/i18n-call-controls-catalog';
 
 import { RELAY_REQUIRED } from './call-address-privacy';
-import { type ActiveCall, type CallEndReason, type CallMember, CONNECT_TIMEOUT } from './call-store';
+import { type ActiveCall, type CallEndReason, type CallMember, CONNECT_TIMEOUT, TAKEN_OVER } from './call-store';
 
 /**
  * **CE QUE L'ÉCRAN D'APPEL DIT** (#6382) — les règles d'affichage de
@@ -38,6 +38,14 @@ const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode | 
 
 const refusalKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (REFUSAL_KEYS.get(detail) ?? null));
 
+/** Les motifs LOCAUX qui disent mieux que la raison de fin ce qui s'est passé. */
+const DETAIL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<string, PlainCallKey>([
+  [CONNECT_TIMEOUT, 'call.ended.timeout'],
+  [TAKEN_OVER, 'call.ended.takenOver'],
+]);
+
+const detailKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (DETAIL_KEYS.get(detail) ?? null));
+
 type StatusInput = Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>;
 
 /** Appelant (#24240, `CallOutgoingStatus.of`) : l'autre appareil sonne dès que son `participant-joined` est là ; sinon « Appel… », puis « En attente… » après six secondes. */
@@ -64,7 +72,7 @@ export function callStatusKey(call: StatusInput): PlainCallKey | null {
     case 'reconnecting':
       return 'call.reconnecting';
     case 'ended':
-      return refusalKeyOf(call.phase.detail) ?? (call.phase.detail === CONNECT_TIMEOUT ? 'call.ended.timeout' : END_REASON_KEY[call.phase.reason]);
+      return refusalKeyOf(call.phase.detail) ?? detailKeyOf(call.phase.detail) ?? END_REASON_KEY[call.phase.reason];
     case 'connected':
       return null;
   }
