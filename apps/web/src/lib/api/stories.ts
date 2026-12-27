@@ -370,31 +370,3 @@ export function storyPostQueryOptions(deps: StoriesDeps & { readonly postId: str
       loadStoryPost({ ...deps, signal }).then(unwrap),
   };
 }
-
-/**
- * **MARQUER UNE STORY VUE** (#5817, migré #6249) — `POST social.events`
- * (`services/gateway/src/routes/social/events.ts:670-696`, successeur de
- * l'alias déprécié `POST /posts/:postId/view`), corps
- * `{ events: [{ type: 'view', postId, durationMs? }] }` (`SocialEventSchema`,
- * `events.ts:163-171` — `durationMs`, pas `duration` : le nom dit son unité).
- *
- * Le serveur y répond `{ recorded, rejected }`, jamais `{ viewed }` — cette
- * fonction retombe donc sur `{ viewed: true }` en cas de succès, quel que soit
- * le verdict serveur (« ni oracle d'existence ni témoin d'audience », même
- * comportement que l'alias historique) : l'appelant n'attend de cette réponse
- * qu'un accusé, jamais une donnée à afficher.
- */
-export async function markStoryViewed(
-  params: StoriesDeps & { readonly postId: string; readonly durationMs?: number },
-): Promise<ApiResult<{ readonly viewed: boolean }>> {
-  if (__FIXTURES__ && params.source === 'fixtures') {
-    return { ok: true, data: { viewed: true } };
-  }
-  const result = await params.transport.request<{ readonly recorded: number; readonly rejected: number }>({
-    method: 'POST',
-    path: socialEndpoints.events,
-    body: { events: [{ type: 'view', postId: params.postId, ...(params.durationMs === undefined ? {} : { durationMs: params.durationMs }) }] },
-  });
-  if (!result.ok) return result;
-  return { ok: true, data: { viewed: true } };
-}
