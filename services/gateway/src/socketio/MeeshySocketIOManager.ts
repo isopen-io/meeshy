@@ -1436,8 +1436,8 @@ export class MeeshySocketIOManager {
       });
 
       // #10575 — un onglet caché ou une app en arrière-plan n'est plus « en ligne ».
-      socket.on(CLIENT_EVENTS.PRESENCE_APP_STATE, (data?: { foreground?: unknown }) => {
-        this.authHandler.handleAppState(socket, data).catch((error) => logger.error('[PRESENCE_APP_STATE] Error:', error));
+      socket.on(CLIENT_EVENTS.PRESENCE_APP_STATE, (data, ack) => {
+        this.authHandler.handleAppState(socket, data, ack).catch((error) => logger.error('[PRESENCE_APP_STATE] Error:', error));
       });
 
       socket.on(CLIENT_EVENTS.HEARTBEAT, (data?: { clientTime?: number }) => {

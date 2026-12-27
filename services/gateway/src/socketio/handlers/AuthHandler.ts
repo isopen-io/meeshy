@@ -15,7 +15,7 @@ import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
 import { socketStillAlive } from '../utils/socketStillAlive';
 import { attachSocketSessionId } from './attachSocketSessionId';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS, type CLIENT_EVENTS, type AckOf } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketAuthenticateSchema } from '../../validation/socket-event-schemas.js';
@@ -40,6 +40,8 @@ import { accountIsDeleted, type DeletedAccountReader } from '../../services/auth
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { LIVE_CALL_PARTICIPATION } from '../../services/calls/liveCallParticipations';
 import { PresenceForeground } from '../presence-foreground';
+import { announcedCapabilities } from '../serverCapabilities';
+import { getSharedNotificationService } from '../../services/notifications/notification-service-registry';
 import { refuseSocketBelowAppVersionFloor } from '../../middleware/app-version-floor';
 import { noteBatteryAlive, sessionIdOfSocket } from './BatteryHandler';
 import { notePhoneSignOfLife } from './PhoneReachabilityHandler';
@@ -158,10 +160,18 @@ export class AuthHandler {
     return this.foreground.isPresent(userKey);
   }
 
-  /** `presence:app-state` (#10575) — une charge sans booléen ne déclare rien. */
-  async handleAppState(socket: Socket, data?: { foreground?: unknown }): Promise<void> {
-    if (typeof data?.foreground !== 'boolean') return;
-    this.foreground.noteAppState(socket.id, this.socketToUser.get(socket.id), data.foreground);
+  /**
+   * `presence:app-state` (#10575) — une charge sans booléen ne déclare rien. L'accusé (#26647) dit l'état appliqué au
+   * compte de cette socket ; avant l'authentification, l'état est retenu mais refusé, et le client le redira.
+   */
+  async handleAppState(socket: Socket, data?: { foreground?: unknown }, ack?: AckOf<typeof CLIENT_EVENTS.PRESENCE_APP_STATE>): Promise<void> {
+    if (typeof data?.foreground !== 'boolean') {
+      ack?.({ success: false, code: 'INVALID_PAYLOAD' });
+      return;
+    }
+    const userKey = this.socketToUser.get(socket.id);
+    this.foreground.noteAppState(socket.id, userKey, data.foreground);
+    ack?.(userKey === undefined ? { success: false, code: 'NOT_AUTHENTICATED' } : { success: true });
   }
 
   private announcePresence(userKey: string, isOnline: boolean): void {
@@ -493,8 +503,11 @@ export class AuthHandler {
     socket.emit(SERVER_EVENTS.AUTHENTICATED, {
       success: true,
       user: { id: user.id, language: socketUser.language, isAnonymous: false },
-      version: process.env.APP_VERSION || '1.1.0'
+      version: process.env.APP_VERSION || '1.1.0',
+      ...announcedCapabilities()
     });
+    // #26645 — le compteur de la cloche arrive avec la connexion, à cette socket seule. `greet` ne lève jamais.
+    void getSharedNotificationService()?.counts.greet(user.id, socket);
 
     // Snapshot de présence: même traitement que l'auth manuelle (l.170) et
     // anonyme (l.307). Sans ça, un utilisateur enregistré authentifié via le
@@ -641,7 +654,8 @@ export class AuthHandler {
     socket.emit(SERVER_EVENTS.AUTHENTICATED, {
       success: true,
       user: { id: socketUser.id, language: socketUser.language, isAnonymous: true },
-      version: process.env.APP_VERSION || '1.1.0'
+      version: process.env.APP_VERSION || '1.1.0',
+      ...announcedCapabilities()
     });
 
     // Snapshot de présence pour les anonymes aussi (autres participants de la conversation)

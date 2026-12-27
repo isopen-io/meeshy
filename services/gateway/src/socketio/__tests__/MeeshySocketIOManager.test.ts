@@ -1164,9 +1164,10 @@ describe('MeeshySocketIOManager', () => {
       const socket = makeSocket();
       triggerConnection(socket);
 
-      socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false });
+      const ack = jest.fn();
+      socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false }, ack);
 
-      expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false });
+      expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false }, ack);
     });
 
     it('ignores non-pong engine packets', () => {

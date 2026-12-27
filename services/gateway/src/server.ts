@@ -88,6 +88,7 @@ import { RedisDeliveryQueue } from './services/RedisDeliveryQueue';
 import { setSharedDeliveryQueue } from './services/delivery-queue-registry';
 import { gatewayDeliveryQueueSealer } from './services/deliveryQueueSealing';
 import { startGatewayInstanceCensus } from './services/gatewayInstanceCensus';
+import { setSoleInstanceWitness } from './socketio/serverCapabilities';
 import { TusCleanupService } from './services/TusCleanupService';
 import { ExpiredMessagesCleanupService } from './services/ExpiredMessagesCleanupService';
 import { EphemeralRecipientExpiryService } from './services/EphemeralRecipientExpiryService';
@@ -282,6 +283,8 @@ class MeeshyServer {
 
     // Initialiser la delivery queue Redis
     // #19947 — le recensement atteste l'instance unique sans laquelle la file ne garde aucun clair dans le tas.
+    // #26650 — la même attestation décide si la socket annonce la remise automatique.
+    setSoleInstanceWitness(this.instanceCensus);
     this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma), { soleInstance: this.instanceCensus });
     // #16706 — l'instance VIVANTE est celle-ci : `manager.setDeliveryQueue` la fait descendre
     // jusqu'aux quatre handlers qui enfilent, donc la seule dont la tranche MÉMOIRE porte des
