@@ -23,19 +23,18 @@ extension ConversationSyncEngine {
     /// (sans lui la passerelle ne calcule jamais de trou, `routes/sync/index.ts`),
     /// et le curseur SERVEUR (`checkpoint`) comme watermark.
     ///
-    /// LES LIGNES SERVIES SONT PLUS MAIGRES QUE CELLES DU CACHE
-    /// (`syncConversationSelect` : ~21 colonnes, ni aperçu, ni non-lus, ni
-    /// participants). Les REMPLACER détruirait ce que le cache sait — le motif
-    /// « modèle plus strict que le fil » à l'envers. Chaque ligne reçue est donc
-    /// FUSIONNÉE dans l'existante : les champs que `/sync` sert avancent, le
-    /// reste ne bouge pas (`fusionneLigneDeSync`).
+    /// LES LIGNES SONT DEMANDÉES COMPLÈTES (#26660) : une seule requête repeint
+    /// la liste. Une passerelle antérieure en sert de MAIGRES (ni aperçu, ni
+    /// non-lus) ; elles se fusionnent, et la route riche relit celles qui ont
+    /// bougé — `ConversationDeltaRules.lignesAAppliquer` tranche.
     func deltaViaSync() async -> CheminDuDelta {
         let liste = listeParSync()
         guard let creance = await liste.credential() else { return .repli(.creanceAbsente) }
         let compte = await currentUserId()
         let since = lastSyncTimestamp
+        let avant = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
 
-        switch await liste.page(
+        switch await liste.changes(
             since: WireDate.string(from: since),
             validator: listDeltaValidator?.presentable(for: compte, since: since),
             credential: creance
@@ -52,25 +51,17 @@ extension ConversationSyncEngine {
             // (`ListDeltaValidator`) : rien à peindre, rien à avancer.
             return .traite(.complete, rehydrater: nil)
         case let .delta(delta, etag):
-            let collection = delta.collections["conversations"]
-            let recues = (collection?.added ?? []) + (collection?.modified ?? [])
-            let supprimees = collection?.deleted ?? []
-
+            let collection = delta.collections[ConversationListDelta.collection]
+            let mappees = await Self.mapConversationsOffMain((collection?.added ?? []) + (collection?.modified ?? []), userId: compte)
             let existing = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
-            let parId = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-
-            let mappees = await Self.mapConversationsOffMain(recues, userId: compte)
-            let fenetre = Self.fenetreDeRehydratation(servies: mappees, cache: parId)
-            // Une ligne NEUVE et active n'entre que riche : la réhydratation
-            // l'ajoute. Une neuve INACTIVE passe — elle ne fait que retirer.
-            let deltaConversations = mappees
-                .filter { parId[$0.id] != nil || !$0.isActive }
-                .map { Self.fusionneLigneDeSync(existante: parId[$0.id], recue: $0) }
+            let (deltaConversations, fenetre) = ConversationDeltaRules.lignesAAppliquer(
+                mappees, completes: collection?.servesListRows ?? false, avant: avant, maintenant: existing
+            )
 
             let (merged, removedIds) = Self.mergeDeltaConversations(
                 existing: existing,
                 deltas: deltaConversations,
-                tombstoneIds: supprimees
+                tombstoneIds: collection?.deleted ?? []
             )
             let removedSet = Set(removedIds)
             for removedId in removedIds {

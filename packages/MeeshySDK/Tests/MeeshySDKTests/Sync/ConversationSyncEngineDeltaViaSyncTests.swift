@@ -12,6 +12,8 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
     final class MockSyncDeltaClient: SyncDeltaClientProviding, @unchecked Sendable {
         enum Scripte { case muet, inchange, delta(json: String, validateur: String?) }
         var scripte: Scripte = .muet
+        /// Ce qui se passe pendant que la requête est en vol.
+        var pendantLaRequete: (@Sendable () async -> Void)?
         private(set) var demandes: [SyncDeltaRequest] = []
         private(set) var creances: [SyncDeltaCredential] = []
 
@@ -22,6 +24,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         ) async -> SyncDeltaOutcome<Row> {
             demandes.append(demande)
             creances.append(creance)
+            await pendantLaRequete?()
             switch scripte {
             case .muet: return .muet
             case .inchange: return .inchange

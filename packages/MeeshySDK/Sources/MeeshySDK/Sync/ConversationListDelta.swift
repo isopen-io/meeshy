@@ -18,6 +18,7 @@ struct ConversationListDelta: Sendable {
 
     let api: any APIClientProviding
     let client: any SyncDeltaClientProviding
+    var identities: any ConversationIdentityHydrating = ConversationIdentityHydrator.shared
 
     /// #10927 — le jeton RAFRAÎCHI s'il était échu : `/sync` part par son propre
     /// client, que la garde d'expiration d'`APIClient` ne couvre pas.
@@ -32,6 +33,7 @@ struct ConversationListDelta: Sendable {
     func page(
         since: String,
         cursor: String? = nil,
+        row: SyncConversationRow? = nil,
         validator: String? = nil,
         credential: SyncDeltaCredential
     ) async -> SyncDeltaOutcome<APIConversation> {
@@ -39,10 +41,54 @@ struct ConversationListDelta: Sendable {
             since: since,
             collections: [Self.collection],
             seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
+            conversationRow: row,
             validateur: validator,
             cursor: cursor
         )
         return await client.demandeLeDelta(demande, creance: credential, rangeant: APIConversation.self)
+    }
+
+    /// Ce qui a changé depuis `since`, en lignes COMPLÈTES (#26660) : elles
+    /// portent la forme de `GET /conversations`, personnes réduites comprises,
+    /// donc elles passent par la même complétion. Des personnes introuvables
+    /// rendent `muet` : la route historique reprend, jamais un nom vide.
+    ///
+    /// Le PLEIN (`page` depuis l'époque) garde les lignes maigres : juste après
+    /// un delta il n'a presque rien à relire, et des lignes complètes y feraient
+    /// recomposer l'aperçu de toute la liste.
+    func changes(since: String, validator: String?, credential: SyncDeltaCredential) async -> SyncDeltaOutcome<APIConversation> {
+        do {
+            let (served, rows) = try await identities.hydrate(
+                fetching: { await page(since: since, row: .list, validator: validator, credential: credential) },
+                conversations: { $0.listRows }
+            )
+            return served.replacingListRows(with: rows)
+        } catch {
+            return .muet
+        }
+    }
+}
+
+extension SyncDeltaOutcome where Row == APIConversation {
+    /// Les lignes complètes de la page ; vide quand elles sont maigres.
+    var listRows: [APIConversation] {
+        guard case let .delta(delta, _) = self,
+              let collection = delta.collections[ConversationListDelta.collection],
+              collection.servesListRows
+        else { return [] }
+        return collection.added + collection.modified
+    }
+
+    func replacingListRows(with rows: [APIConversation]) -> SyncDeltaOutcome<APIConversation> {
+        guard case .delta(var delta, let validateur) = self,
+              var collection = delta.collections[ConversationListDelta.collection],
+              collection.servesListRows
+        else { return self }
+        let boundary = collection.added.count
+        collection.added = Array(rows.prefix(boundary))
+        collection.modified = Array(rows.dropFirst(boundary))
+        delta.collections[ConversationListDelta.collection] = collection
+        return .delta(delta, validateur: validateur)
     }
 }
 

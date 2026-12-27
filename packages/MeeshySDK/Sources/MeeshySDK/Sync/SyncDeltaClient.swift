@@ -14,6 +14,13 @@ public protocol SyncDeltaTransporting: Sendable {
     func executer(_ requete: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
+/// La FORME des lignes de conversation demandées (#26660).
+public enum SyncConversationRow: String, Sendable {
+    /// La ligne de `GET /conversations`, composée par le même sérialiseur :
+    /// aperçu protégé, non-lus du lecteur, réaction, appel, préférences.
+    case list
+}
+
 /// CE QUE LE CLIENT DEMANDE — les paramètres que la route `/sync` de la passerelle
 /// lit (`services/gateway/src/routes/sync/index.ts`).
 public struct SyncDeltaRequest: Sendable, Equatable {
@@ -31,6 +38,10 @@ public struct SyncDeltaRequest: Sendable, Equatable {
     /// la requête Prisma rétrécit côté passerelle, pas seulement la réponse.
     /// Vide ⇒ le défaut du serveur, la ligne entière.
     public let fields: [String]
+    /// La forme des lignes de `conversations`. `nil` ⇒ les lignes maigres du
+    /// serveur. Une passerelle qui ne connaît pas la demande l'ignore : la
+    /// réponse le dit (`SyncDeltaCollection.servesListRows`).
+    public let conversationRow: SyncConversationRow?
     /// Le dernier `ETag` lu — posé en `if-none-match` pour que le 304 puisse tomber.
     public let validateur: String?
     /// L'ANCRE de pagination servie par la page précédente (`nextCursor` de la
@@ -44,6 +55,7 @@ public struct SyncDeltaRequest: Sendable, Equatable {
         scope: String? = nil,
         seq: Int? = nil,
         fields: [String] = [],
+        conversationRow: SyncConversationRow? = nil,
         validateur: String? = nil,
         cursor: String? = nil
     ) {
@@ -52,6 +64,7 @@ public struct SyncDeltaRequest: Sendable, Equatable {
         self.scope = scope
         self.seq = seq
         self.fields = fields
+        self.conversationRow = conversationRow
         self.validateur = validateur
         self.cursor = cursor
     }
@@ -59,8 +72,8 @@ public struct SyncDeltaRequest: Sendable, Equatable {
 
 /// UNE COLLECTION DU DELTA — ajoutées, modifiées, supprimées (des identifiants).
 public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendable {
-    public let added: [Row]
-    public let modified: [Row]
+    public internal(set) var added: [Row]
+    public internal(set) var modified: [Row]
     public let deleted: [String]
 
     /// L'ancre de la PAGE SUIVANTE, servie quand la fenêtre a coupé — c'est
@@ -70,7 +83,12 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
     /// est complète en soi mais la collection ne l'est pas.
     public let truncated: Bool
 
-    private enum CodingKeys: String, CodingKey { case added, modified, deleted, nextCursor, truncated }
+    /// La forme que le serveur a HONORÉE (`SyncDeltaRequest.conversationRow`).
+    /// Absente, les lignes sont maigres : passerelle antérieure à #26660.
+    private let row: String?
+    public var servesListRows: Bool { row == SyncConversationRow.list.rawValue }
+
+    private enum CodingKeys: String, CodingKey { case added, modified, deleted, nextCursor, truncated, row }
 
     public init(from decoder: Decoder) throws {
         let conteneur = try decoder.container(keyedBy: CodingKeys.self)
@@ -79,6 +97,7 @@ public struct SyncDeltaCollection<Row: Decodable & Sendable>: Decodable, Sendabl
         deleted = try conteneur.decodeIfPresent([String].self, forKey: .deleted) ?? []
         nextCursor = try conteneur.decodeIfPresent(String.self, forKey: .nextCursor)
         truncated = try conteneur.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
+        row = try conteneur.decodeIfPresent(String.self, forKey: .row)
     }
 }
 
@@ -88,7 +107,7 @@ public struct SyncDelta<Row: Decodable & Sendable>: Decodable, Sendable {
     public let checkpointSeq: Int?
     public let hasGap: Bool
     public let hasMore: Bool
-    public let collections: [String: SyncDeltaCollection<Row>]
+    public internal(set) var collections: [String: SyncDeltaCollection<Row>]
 
     private enum CodingKeys: String, CodingKey { case checkpoint, checkpointSeq, hasGap, hasMore, collections }
 
@@ -222,6 +241,9 @@ public final class SyncDeltaClient: SyncDeltaClientProviding, Sendable {
         if let cursor = demande.cursor { elements.append(URLQueryItem(name: "cursor", value: cursor)) }
         if !demande.fields.isEmpty {
             elements.append(URLQueryItem(name: "fields", value: demande.fields.joined(separator: ",")))
+        }
+        if let row = demande.conversationRow {
+            elements.append(URLQueryItem(name: "conversationRow", value: row.rawValue))
         }
         composants.queryItems = elements
         return composants.url
