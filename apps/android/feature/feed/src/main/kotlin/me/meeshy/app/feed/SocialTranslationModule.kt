@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import me.meeshy.app.feed.SocialTranslations.Companion.versionIn
+import me.meeshy.sdk.conversation.ConversationPreferenceActions
+import me.meeshy.sdk.friend.OutboxFlushScheduler
+import me.meeshy.sdk.model.conversationoptions.ConversationTranslationChoice
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.post.PostRepository
@@ -23,9 +26,11 @@ import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
 import me.meeshy.sdk.translation.TranslatableContent
+import me.meeshy.sdk.translation.TranslationDisplayPreference
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
+import me.meeshy.sdk.translation.TranslationSheetLaw
 
 /** Relit chez le serveur la version d'un contenu que le socket n'a pas portée. */
 class SocialTranslationReread @Inject constructor(private val posts: PostRepository) {
@@ -57,6 +62,24 @@ class SocialTranslationReread @Inject constructor(private val posts: PostReposit
     }
 }
 
+/** Tient le réglage choisi en tête de la feuille (#26428) : montré tout de suite, envoyé par la file, hors ligne compris. */
+class SocialTranslationSettingWriter @Inject constructor(
+    private val account: TranslationDisplayPreference,
+    private val conversations: ConversationPreferenceActions,
+    private val flushScheduler: OutboxFlushScheduler,
+) {
+    suspend fun write(setting: TranslationSheetLaw.Setting, conversationId: String?) {
+        val choice = ConversationTranslationChoice.of(setting.writes)
+        when (setting) {
+            is TranslationSheetLaw.Setting.Account -> {
+                val queued = account.setAutomatic(choice == ConversationTranslationChoice.TRANSLATED, setting.language)
+                if (queued) flushScheduler.schedule()
+            }
+            is TranslationSheetLaw.Setting.Conversation -> conversationId?.let { conversations.setTranslationDisplay(it, choice) }
+        }
+    }
+}
+
 /** Les versions que la passerelle pousse, quelle que soit la famille du texte. */
 internal fun SocialSocketManager.translationArrivals(): Flow<SocialTranslationArrival> = merge(
     postTranslationUpdated.map {
@@ -82,6 +105,7 @@ internal object SocialTranslationModule {
         socket: SocialSocketManager,
         network: NetworkMonitor,
         reread: SocialTranslationReread,
+        settings: SocialTranslationSettingWriter,
     ): SocialTranslations = SocialTranslations(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
         reader = session.currentUser,
@@ -89,6 +113,7 @@ internal object SocialTranslationModule {
         arrivals = socket.translationArrivals(),
         isOnline = network.isOnline,
         reread = reread::version,
+        writeSetting = settings::write,
     ).also(SocialTranslations::start)
 }
 

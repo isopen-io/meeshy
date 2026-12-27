@@ -92,6 +92,7 @@ fun SocialTranslationSheet(translations: SocialTranslations = LocalSocialTransla
                 translations.closeSheet()
             },
             request = { language -> translations.show(subject.content, language, subject.companions) },
+            changeSetting = { setting -> translations.changeSetting(setting, subject.content) },
             report = translations.incorrectReport(subject.content)?.let { report ->
                 {
                     report()
