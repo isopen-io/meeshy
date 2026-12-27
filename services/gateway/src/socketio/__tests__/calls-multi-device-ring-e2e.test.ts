@@ -251,6 +251,8 @@ describe('Appels — l’appelé à plusieurs appareils (#11468)', () => {
     expect(signalsOf(answering.received)).toEqual(['offer', candidate(1).candidate, candidate(2).candidate]);
     expect(signalsOf(other.received)).toEqual(['offer', candidate(1).candidate]);
 
+    answering.socket.disconnect(); // une reconnexion : l'ancienne socket est tombée (#26717)
+    await sleep(SETTLE_MS);
     const reconnected = await device(CALLEE);
     await ack(reconnected.socket, CALL_EVENTS.JOIN, { callId });
     await sleep(SETTLE_MS);

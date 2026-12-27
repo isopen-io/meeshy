@@ -486,6 +486,52 @@ describe("createCallDeviceHolders — l'appel repris à un appareil (#26247)", (
   });
 });
 
+describe("createCallDeviceHolders — une jointure sans preuve à côté du détenteur ne s'annonce pas (#26717)", () => {
+  const beside = (socketId: string, inRoom: FetchSockets = present('socket-A', socketId)) =>
+    ({ io: ioListing(inRoom), callId: CALL_ID, userId: USER_ID, socketId });
+  const answeredOn = async (holders: ReturnType<typeof createCallDeviceHolders>) => {
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    return holders;
+  };
+
+  it('le détenteur est dans la salle et la fenêtre court : la jointure se tait', async () => {
+    const holders = await answeredOn(inMemory(clock(0).now));
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone'))).toBe(true);
+  });
+
+  it("le détenteur lui-même, personne n'ayant décroché, le détenteur sorti de la salle : l'arrivée s'annonce", async () => {
+    const holders = await answeredOn(inMemory(clock(0).now));
+
+    expect(await holders.joinsBesideHolder(beside('socket-A'))).toBe(false);
+    expect(await inMemory(clock(0).now).joinsBesideHolder(beside('socket-iphone'))).toBe(false);
+    expect(await holders.joinsBesideHolder(beside('socket-iphone', present('socket-iphone')))).toBe(false);
+  });
+
+  it("passé la fenêtre, la jointure est un geste : elle s'annonce", async () => {
+    const time = clock(0);
+    const holders = await answeredOn(inMemory(time.now));
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone'))).toBe(false);
+  });
+
+  it("une salle illisible ne prouve pas la présence : l'arrivée s'annonce, comme avant #26717", async () => {
+    const holders = await answeredOn(inMemory(clock(0).now));
+    const failing: FetchSockets = async () => { throw new Error('adapter down'); };
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone', failing))).toBe(false);
+  });
+
+  it('magasin muet : ce que ce nœud sait de la tenue fait foi', async () => {
+    const shared = flakyStore();
+    const holders = await answeredOn(createCallDeviceHolders({ store: shared.store, now: clock(0).now }));
+    shared.state.down = true;
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone'))).toBe(true);
+  });
+});
+
 describe('mirrorAnsweredElsewhere (#25742)', () => {
   it("dit « décroché ailleurs » aux autres sockets du compte et pousse le silencieux, sans échouer sur la push", async () => {
     const emit = jest.fn();
