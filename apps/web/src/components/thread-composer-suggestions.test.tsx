@@ -19,9 +19,12 @@ import type { SuggestedRepliesSource } from './suggested-replies-row';
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-beforeAll(() => {
+/* La rangée arrive par un `import()` dynamique (`ThreadComposerChrome`) : sans préchargement,
+   le premier témoin course contre la transpilation du chunk, et la perd sur une machine chargée. */
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await import('./suggested-replies-row');
 });
 
 afterAll(async () => {
