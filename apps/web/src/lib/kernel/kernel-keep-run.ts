@@ -207,8 +207,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], is
     }
     const messages = [item, ...others].filter(isMessage);
     if (messages.length > 0 && hasOpened && !isOpen() && !isBeingConfirmed()) {
-      const wasFound = incoming !== null && adding.endOf(incoming) === 'already';
-      lose(messages, wasFound ? 'unconfirmed' : lossOf(messages.map((one) => (one === current && incoming !== null ? holding(one, incoming) : one))));
+      lose(messages, lossOf(messages.map((one) => (one === current && incoming !== null ? holding(one, incoming) : one))));
       return step();
     }
     if (isAlone && !isOpen()) return end('locked');

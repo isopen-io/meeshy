@@ -7,7 +7,7 @@ import { cipherSize, KernelCryptoError, MAX_PLAIN_SIZE, openManifestText, openPa
 import { wipe, type Bytes } from './bytes';
 import { contentDigestOf, isHeld, type KernelIncoming } from './kernel-incoming';
 import { KernelLeftDuringOperation, KernelMessageRefused, KernelTooLarge, type KernelProblem } from './kernel-laws';
-import { identified, type KernelIdentified, type KernelLookup } from './kernel-lookup';
+import { identified, type KernelEdge, type KernelIdentified, type KernelLookup } from './kernel-lookup';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
 import type { KernelFolder, KernelItemRow } from './kernel-wire';
@@ -235,20 +235,22 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     throw new KernelMessageRefused(reason);
   };
 
-  /** `upTo` : seulement ses premières parts. */
-  const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal, upTo = Infinity): Promise<Blob> => {
+  /** `edge` : seulement cette part. */
+  const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal, edge?: KernelEdge): Promise<Blob> => {
     const session = host.session();
     const { plainSize, mimeType } = entry.manifest;
-    const total = Math.min(partCount(plainSize), upTo);
+    const count = partCount(plainSize);
+    const from = edge === 'last' ? count - 1 : 0;
+    const total = edge === undefined ? count : 1;
     const parts: Bytes[] = [];
     let done = 0;
     const dek = await withKey(host.categoryKey(entry.category), (key) => itemKeyOf(entry.row, key));
     try {
-      await pooled(total, READING_WIDTH, async (index) => {
+      await pooled(total, READING_WIDTH, async (at) => {
         stillInside(startedAt);
-        const sealed = await service.downloadPart(entry.id, index, session, signal);
+        const sealed = await service.downloadPart(entry.id, from + at, session, signal);
         stillInside(startedAt);
-        parts[index] = await openPart(sealed, index, plainSize, dek);
+        parts[at] = await openPart(sealed, from + at, plainSize, dek);
         done += 1;
         progress(done / total);
       });
@@ -259,9 +261,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
-  /** L'empreinte du contenu d'une ligne, relu, ou de ses `upTo` premières parts ; `null` s'il ne se lit pas. */
-  const digestIn = async (entry: KernelEntry, { startedAt, signal, check }: Adding, upTo?: number): Promise<string | null> => {
-    const digest = await readContent(entry, startedAt, () => undefined, signal, upTo).then((content) => contentDigestOf(content, check)).catch(() => null);
+  /** L'empreinte du contenu d'une ligne, relu, ou d'une seule de ses parts ; `null` s'il ne se lit pas. */
+  const digestIn = async (entry: KernelEntry, { startedAt, signal, check }: Adding, edge?: KernelEdge): Promise<string | null> => {
+    const digest = await readContent(entry, startedAt, () => undefined, signal, edge).then((content) => contentDigestOf(content, check)).catch(() => null);
     check();
     return digest;
   };
@@ -271,19 +273,26 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const { source, category, provenance, message } = incoming;
     const { startedAt, signal, check } = adding;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
-    // Commencé, il a laissé une ligne à retirer : `ensureKeepable` s'en charge.
+    // Commencé, il a laissé une ligne à retirer : `ensureKeepable` s'en charge, ou `leaveBegun` s'il est déjà là.
     const refusal = provenance.current().kind === 'none' ? (message?.recheck() ?? null) : null;
     if (refusal !== null) throw new KernelMessageRefused(refusal);
     if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
     check();
     const { manifest, contentDigest, lookup } = await identified(incoming, host.now(), check);
-    const search = provenance.mayBeKept() ? null : lookup((entry, upTo) => digestIn(entry, adding, upTo));
+    const search = provenance.mayBeKept() ? null : lookup((entry, edge) => digestIn(entry, adding, edge));
+    if (search !== null) provenance.seeks();
     const wasRead = host.state().entries[category] !== undefined;
     const isListed = search !== null && (await loadEntries(category, { see: search.see, signal }));
     // Écarté pendant la première lecture du dossier : l'écran, lui, l'attend encore.
     if (signal?.aborted === true && !wasRead && inside(startedAt, category)) void loadEntries(category);
     check();
     return { manifest, contentDigest, isListed, twin: isListed ? await search.find() : null };
+  };
+
+  /** Coupé, il s'est gardé ailleurs depuis : la ligne qu'il avait commencée ne sert plus. Elle s'en va, ou la passerelle la purge. */
+  const leaveBegun = async ({ provenance }: KernelIncoming): Promise<void> => {
+    const begun = provenance.begunItemId();
+    if (begun !== null) await service.deleteItem(begun, host.session()).then(provenance.restarts, () => undefined);
   };
 
   /** Range l'élément. Rend sa ligne, à montrer ; `null` si le dossier est à relire. */
@@ -306,6 +315,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     } else {
       // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
       provenance.settles();
+      provenance.begins(created.id);
       const digest = await sendParts({ source, dek, itemId: created.id, session, check, progress });
       check();
       if (promised !== null && digest !== promised) {
@@ -374,9 +384,14 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         if (!isHeld(incoming)) return { kept: false, problem: 'generic' };
         const sought = await seek(incoming, adding).catch(failed);
         if (typeof sought === 'string') return { kept: false, problem: sought };
+        const { twin } = sought;
+        const isFound = (): boolean => twin !== null && !doomed.includes(twin);
+        if (isFound()) await leaveBegun(incoming);
         // Quitté depuis la lecture, le Kernel a pu perdre ce qu'on y a trouvé.
         if (host.epoch() !== startedAt) return { kept: false, problem: 'locked' };
-        if (sought.twin !== null && !doomed.includes(sought.twin)) {
+        if (isFound()) {
+          const refusal = incoming.message?.recheck() ?? null;
+          if (refusal !== null) return { kept: false, problem: `kept:${refusal}` };
           incoming.release();
           return { kept: true, already: true };
         }

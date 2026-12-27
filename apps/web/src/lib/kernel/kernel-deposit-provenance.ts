@@ -11,6 +11,14 @@ export type KernelProvenance = {
   readonly current: () => KernelDepositProvenance;
   /** Rend l'empreinte PROMISE, celle du premier essai : la passerelle garde sa ligne telle quelle, aucun autre contenu ne passe sous elle. */
   readonly startsWithCode: (contentDigest?: string | null) => string | null;
+  /** On le cherche parmi ce qui est déjà là. */
+  readonly seeks: () => void;
+  /** Cherché, et pas encore envoyé : il y est peut-être déjà, ou on vient de l'y trouver. */
+  readonly isSought: () => boolean;
+  /** Sa ligne attend ses octets sur la passerelle. */
+  readonly begins: (itemId: string) => void;
+  /** Cette ligne ; `null` dès que sa validation a pu partir : elle ne se retire plus sans le demander. */
+  readonly begunItemId: () => string | null;
   /** Sa ligne a quitté la passerelle : l'essai suivant promet la sienne. */
   readonly restarts: () => void;
   /** `false` : l'élément a commencé avec le code, il ne se dépose plus. */
@@ -33,15 +41,27 @@ export function createKernelProvenance(): KernelProvenance {
   let mayBeKept = false;
   let isUnconfirmed = false;
   let itemId: string | null = null;
+  let isSought = false;
+  let begun: string | null = null;
   return {
     current: () => current,
     startsWithCode: (contentDigest = null) => {
       current = { kind: 'session' };
+      isSought = false;
       promised ??= contentDigest;
       return promised;
     },
+    seeks: () => {
+      isSought = true;
+    },
+    isSought: () => isSought,
+    begins: (id) => {
+      begun = id;
+    },
+    begunItemId: () => begun,
     restarts: () => {
       promised = null;
+      begun = null;
     },
     startsWithDeposit: (seal, contentDigest = null) => {
       if (current.kind === 'session') return false;
@@ -52,6 +72,7 @@ export function createKernelProvenance(): KernelProvenance {
     validates: (sent) => {
       mayBeKept = true;
       isUnconfirmed = true;
+      begun = null;
       itemId = sent?.itemId ?? itemId;
       promised ??= sent?.sealed ?? null;
     },
