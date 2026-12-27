@@ -141,6 +141,8 @@ export const socketJoinCallSchema = z.object({
   onRing: z.boolean().optional(),
   /** #19792 — marqueur ADDITIF : « je tiens encore ma connexion média ». Hors gabarit = ignoré, jamais un refus. */
   mediaConnectionKept: z.boolean().optional().catch(undefined),
+  /** #24484 — marqueur ADDITIF : « cette jointure est un geste, je prends l'appel ici ». Hors gabarit = ignoré, jamais un refus. */
+  takeOver: z.boolean().optional().catch(undefined),
   settings: joinCallSettingsSchema
 });
 

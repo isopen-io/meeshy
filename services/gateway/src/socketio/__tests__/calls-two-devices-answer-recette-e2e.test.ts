@@ -224,6 +224,8 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
 
   const send = (from: Device, callId: string, payload: unknown) => ack(from.socket, CALL_EVENTS.SIGNAL, { callId, signal: payload });
   const join = (who: Device, callId: string) => ack(who.socket, CALL_EVENTS.JOIN, { callId });
+  /** Jointure née d'un geste (« reprendre ici ») : elle porte la marque additive `takeOver`. */
+  const resume = (who: Device, callId: string) => ack(who.socket, CALL_EVENTS.JOIN, { callId, takeOver: true });
 
   it.each([['dans le même instant', 0], ['à 400 ms d’écart', 400]])(
     'web + Android décrochent %s : un seul flux atteint l’appelant, l’autre apprend « décroché ailleurs »',
@@ -297,7 +299,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(signalsOf(iphone)).toEqual([]);
   }, 20_000);
 
-  it('l’iPhone dont la socket naît APRÈS le décroché et rejoint sans `onRing` prend l’appel : le web l’apprend, et son raccroché ne coupe rien (#24484, #26247)', async () => {
+  it('l’iPhone dont la socket naît APRÈS le décroché et rejoint sans `onRing` ne fait que sonner : le web garde l’appel, sans marque de reprise (#24484)', async () => {
     const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
     await send(web, callId, signal(callee, caller, 'answer'));
     await settle();
@@ -305,14 +307,47 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     const iphone = await device(callee);
     await join(iphone, callId);
     await send(callerDevice, callId, candidate(caller, callee, 1));
+    await send(web, callId, candidate(callee, caller, 2));
+    await settle();
+
+    expect(answeredElsewhereCount(web)).toBe(0);
+    expect(takenOverMarks(web)).toBe(0);
+    expect(signalsOf(web)).toEqual(['offer', candidateLine(1)]);
+    expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(2)]);
+
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000; // sous le battement engine.io (45 s) : au-delà, le client se coupe tout seul
+    await send(web, callId, candidate(callee, caller, 3));
+    await settle();
+    expect(takenOverMarks(web)).toBe(0);
+    expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(2), candidateLine(3)]);
+
+    const hangup = await ack(web.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
+    await settle();
+    expect(hangup.success).toBe(true);
+    expect(ended).toContain(callId);
+  }, 20_000);
+
+  it('l’iPhone né après le décroché qui DÉCROCHE à son tour (réponse SDP) prend l’appel : le web l’apprend, et son raccroché ne coupe rien (#24484, #26247)', async () => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    const iphone = await device(callee);
+    await join(iphone, callId);
+    await settle();
+    expect(takenOverMarks(web)).toBe(0);
+
+    await send(iphone, callId, signal(callee, caller, 'answer'));
+    await send(callerDevice, callId, candidate(caller, callee, 1));
     await settle();
 
     expect(takenOverMarks(web)).toBe(1);
     expect(toldAnsweredElsewhere(iphone)).toBe(false);
+    expect(answersOf(callerDevice)).toBe(2);
     expect(signalsOf(web)).toEqual(['offer']);
     expect(signalsOf(iphone)).toContain(candidateLine(1));
 
-    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000; // sous le battement engine.io (45 s) : au-delà, le client se coupe tout seul
+    skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
     const hangup = await ack(web.socket, CALL_EVENTS.END, { callId, reason: 'completed' });
     web.socket.emit(CALL_EVENTS.LEAVE, { callId });
     await settle();
@@ -323,9 +358,13 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     expect(callerDevice.received.some((r) => r.event === CALL_EVENTS.PARTICIPANT_LEFT)).toBe(false);
   }, 20_000);
 
-  it.each([['la passerelle a vu la coupure', true], ['la passerelle tient encore l’ancienne socket', false]])(
+  it.each([
+    ['la passerelle a vu la coupure', true, {}],
+    ['la passerelle tient encore l’ancienne socket, retour marqué `takeOver`', false, { takeOver: true }],
+    ['la passerelle tient encore l’ancienne socket, média gardé', false, { mediaConnectionKept: true }],
+  ])(
     'l’appareil gagnant perd son réseau 5 s puis revient sur une socket neuve (%s) : il reprend l’appel',
-    async (_label, dropSeen) => {
+    async (_label, dropSeen, marks) => {
       const { callId, caller, callee, callerDevice, phones: [winner, loser] } = await ringing();
       await send(winner, callId, signal(callee, caller, 'answer'));
       await settle();
@@ -334,7 +373,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
       await settle();
       skewMs += 5_000;
       const back = await device(callee);
-      await join(back, callId);
+      await ack(back.socket, CALL_EVENTS.JOIN, { callId, ...marks });
       await send(back, callId, candidate(callee, caller, 1));
       await send(callerDevice, callId, candidate(caller, callee, 2));
       await join(loser, callId);
@@ -350,6 +389,27 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     20_000,
   );
 
+  it('un client d’avant revient sans marque pendant que la passerelle tient encore l’ancienne socket : l’appel continue, personne n’est dépossédé', async () => {
+    const { callId, caller, callee, callerDevice, phones: [winner, loser] } = await ringing();
+    await send(winner, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    skewMs += 5_000;
+    const back = await device(callee);
+    await join(back, callId);
+    await send(back, callId, candidate(callee, caller, 1));
+    await send(callerDevice, callId, candidate(caller, callee, 2));
+    await join(loser, callId);
+    await send(loser, callId, candidate(callee, caller, 3));
+    await settle();
+
+    expect(toldAnsweredElsewhere(back)).toBe(false);
+    expect(takenOverMarks(winner)).toBe(0);
+    expect(signalsOf(back)).toContain(candidateLine(2));
+    expect(signalsOf(callerDevice)).toEqual(['answer', candidateLine(1)]);
+    expect(signalsOf(loser)).toEqual(['offer']);
+  }, 20_000);
+
   it('plus de 30 s après le décroché, l’autre appareil rejoint volontairement et reprend l’appel', async () => {
     const { callId, caller, callee, callerDevice, phones: [first, second] } = await ringing();
     await send(first, callId, signal(callee, caller, 'answer'));
@@ -357,7 +417,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
 
     skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
     const toldBefore = second.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED).length;
-    await join(second, callId);
+    await resume(second, callId);
     await send(second, callId, candidate(callee, caller, 1));
     await send(callerDevice, callId, candidate(caller, callee, 2));
     await settle();
@@ -374,7 +434,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await send(first, callId, signal(callee, caller, 'answer'));
     await settle();
     skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
-    await join(second, callId);
+    await resume(second, callId);
     await settle();
 
     expect(takenOverMarks(first)).toBe(1);
@@ -398,7 +458,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await send(first, callId, signal(callee, caller, 'answer'));
     await settle();
     skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
-    await join(second, callId);
+    await resume(second, callId);
     await settle();
 
     await send(first, callId, signal(callee, caller, 'answer'));
@@ -428,8 +488,8 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await send(first, callId, signal(callee, caller, 'answer'));
     await settle();
     skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
-    await join(second, callId);
-    await join(first, callId);
+    await resume(second, callId);
+    await resume(first, callId);
     await settle();
 
     expect(takenOverMarks(second)).toBe(1);
