@@ -63,7 +63,9 @@ const SURFACES: Record<string, Classification> = {
   // page viennent de plusieurs conversations, et `applyPersonalHistoryHiding` ne complète qu'un seul `where` : le
   // masquage y est jugé en mémoire (`loadPersonalHistoryHidingByConversation`), gardé par
   // `ROUTE_IN_MEMORY_HIDING_SURFACES` plus bas.
-  'conversations/messages-list.ts': { kind: 'applies', reads: 4, applications: 4 },
+  // 4 → 2 lectures (#26651) : « y a-t-il plus ancien / plus récent ? » en mode `around` lit UNE ligne (`findFirst`, hors
+  // de ce balayage) au lieu de compter le fil. Le masquage y reste posé : quatre applications, comme avant.
+  'conversations/messages-list.ts': { kind: 'applies', reads: 2, applications: 4 },
   // #16684 — la fenêtre `around`, sortie de `messages-list.ts`.
   //
   // `reads: 1` alors que le module ouvre DEUX requêtes de page (la moitié
