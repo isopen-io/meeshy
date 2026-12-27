@@ -201,6 +201,47 @@ final class KernelPieceDraftTests: XCTestCase {
         XCTAssertFalse(leaked)
     }
 
+    /// Téléversée, la photo attend encore que son message soit accepté. Refusé puis retiré, il ne laisse rien ici.
+    func test_uploadedKernelPhoto_leavesNothingInTheCommonCache_untilItsMessageIsAccepted() async throws {
+        for fromKernel in [true, false] {
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { UIColor.red.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+            let copy = fromKernel ? try kernelCopy("plage.jpg", mimeType: "image/jpeg") : try looseCopy()
+            try XCTUnwrap(image.jpegData(compressionQuality: 0.8)).write(to: copy.tempURL)
+            // La bulle a montré le fichier : son image est en mémoire.
+            DiskCacheStore.cacheImageForPreview(image, key: copy.tempURL.absoluteString)
+            let (group, files) = kernelGroup(copy, tempId: "cid_\(UUID().uuidString.lowercased())")
+            var send = group
+            send.carriesKernelPiece = fromKernel
+            let name = UUID().uuidString.lowercased()
+            let served = ["2026/12/\(name).jpg", "2026/12/\(name)_thumb.jpg"]
+            let uploader = TusMediaGroupUploader(uploader: try tusServer(serving: served), credential: .bearer("jeton"), thumbnails: ["att-kernel": image])
+
+            let uploaded = try await uploader.upload(
+                send, items: MediaGroupUploadItem.items(for: send, mediaFiles: files, thumbnails: [:], transcriptions: [:]),
+                currentUserId: "me", didPromote: { _, _ in })
+
+            XCTAssertEqual(uploaded.attachments.map(\.fileUrl), [served[0]])
+            for key in served.map({ TusUploadManager.renderCacheKey(forFileUrl: $0) }) {
+                XCTAssertEqual(CacheCoordinator.imageLocalFileURL(for: key) == nil, fromKernel, key)
+                XCTAssertEqual(DiskCacheStore.cachedImage(for: key) == nil, fromKernel, key)
+                await CacheCoordinator.shared.images.remove(for: key)
+            }
+        }
+    }
+
+    private func tusServer(serving served: [String]) throws -> TusUploadManager {
+        UploadedAtOnce.answer = Data("""
+        {"success":true,"data":{"attachment":{"id":"srv","fileName":"plage.jpg","mimeType":"image/jpeg","fileSize":128,\
+        "fileUrl":"\(served[0])","thumbnailUrl":"\(served[1])"}}}
+        """.utf8)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [UploadedAtOnce.self]
+        let database = try DatabaseQueue()
+        try database.write { try V6TusUploadCheckpointMigration().migrate($0) }
+        return TusUploadManager(baseURL: try XCTUnwrap(URL(string: "https://stub.meeshy.test")), urlSession: URLSession(configuration: configuration),
+                                checkpointStore: TusUploadCheckpointStore(pool: database), refreshAuthSession: { $0 })
+    }
+
     func test_posterOfAKernelVideo_joinsItsCopies() throws {
         var state = ConversationComposerState()
         let kernel = state.appendFilePiece(try kernelCopy("clip.mp4", mimeType: "video/mp4"))
@@ -229,4 +270,22 @@ final class KernelPieceDraftTests: XCTestCase {
         XCTAssertNotNil(written)
         XCTAssertGreaterThan(written?.byteCount ?? 0, 0)
     }
+}
+
+/// Le serveur accepte le fichier entier dès l'ouverture de sa session.
+private final class UploadedAtOnce: URLProtocol {
+    nonisolated(unsafe) static var answer = Data()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.answer)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
