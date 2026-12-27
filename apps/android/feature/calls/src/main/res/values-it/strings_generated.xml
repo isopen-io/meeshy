@@ -315,11 +315,13 @@
     <string name="call_signal_fair">Segnale medio</string>
     <string name="call_signal_lost">Segnale molto debole</string>
     <string name="call_signal_poor">Segnale debole</string>
+    <string name="call_stage_muted">Microfono disattivato</string>
     <string name="call_stage_peer_muted">Contatto silenziato</string>
     <string name="call_stage_peer_network">Rete debole (contatto)</string>
     <string name="call_stage_remote_live">Video in diretta</string>
     <string name="call_stage_remote_off">Fotocamera disattivata</string>
     <string name="call_stage_signaling">Server disconnesso</string>
+    <string name="call_stage_speaker">Altoparlante</string>
     <string name="call_stage_tile_large">Miniatura grande</string>
     <string name="call_stage_tile_medium">Miniatura media</string>
     <string name="call_stage_tile_small">Miniatura piccola</string>

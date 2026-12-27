@@ -25,6 +25,7 @@ class CallVideoEncodingControllerTest {
         val ticks = MutableSharedFlow<CallQualityTick>(extraBufferCapacity = 8)
         var now = 0.0
         var thermal = ThermalState.NOMINAL
+        var connected = true
         val applied = mutableListOf<Pair<CallVideoBudget, Boolean>>()
         val survival = mutableListOf<Boolean>()
         val controller = CallVideoEncodingController(
@@ -32,6 +33,7 @@ class CallVideoEncodingControllerTest {
             thermal = { thermal },
             apply = { budget, frozen -> applied += budget to frozen },
             onSurvivalFloor = { survival += it },
+            isConnected = { connected },
             nowSeconds = { now },
         )
 
@@ -201,6 +203,63 @@ class CallVideoEncodingControllerTest {
         assertThat(rig.survival).isEmpty()
         assertThat(rig.applied.map { it.second }).doesNotContain(true)
         assertThat(rig.applied.last().first).isEqualTo(CallVideoEncodingLadder.forLevel(VideoQualityLevel.from(200_000), ThermalState.NOMINAL))
+        rig.controller.end()
+    }
+
+    @Test
+    fun `bad ticks received while reconnecting move the tier, as iOS adjustBitrate does, but never freeze (#21043)`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.connected = false
+
+        rig.tick(0.0, rttMs = 900.0)
+        rig.tick(6.0, rttMs = 900.0)
+        rig.tick(30.0, rttMs = 900.0)
+
+        assertThat(rig.survival).isEmpty()
+        val degraded = CallVideoEncodingLadder.forLevel(VideoQualityLevel.from(rttMs = 900.0, packetLoss = 0.0), ThermalState.NOMINAL)
+        assertThat(rig.applied).containsExactly(degraded to false)
+        rig.controller.end()
+    }
+
+    @Test
+    fun `good ticks received while reconnecting do not thaw, the recovery starts once connected (#21043)`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.tick(0.0, rttMs = 900.0)
+        rig.tick(6.0, rttMs = 900.0)
+        val appliedAtFreeze = rig.applied.size
+        rig.connected = false
+
+        rig.tick(12.0, rttMs = 40.0)
+        rig.tick(24.0, rttMs = 40.0)
+
+        assertThat(rig.survival).containsExactly(true)
+        assertThat(rig.applied.drop(appliedAtFreeze)).containsExactly(CallVideoBudget.SURVIVAL_FLOOR to true)
+
+        rig.connected = true
+        rig.tick(30.0, rttMs = 40.0)
+        assertThat(rig.survival).containsExactly(true)
+        rig.tick(41.0, rttMs = 40.0)
+        assertThat(rig.survival).containsExactly(true, false).inOrder()
+        assertThat(rig.applied.last()).isEqualTo(CallVideoBudget.CAMERA to false)
+        rig.controller.end()
+    }
+
+    @Test
+    fun `releasing the survival thaws the camera at once and keeps the loop running`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig()
+        rig.controller.begin(backgroundScope, wantsVideo = true)
+        rig.tick(0.0, rttMs = 900.0)
+        rig.tick(6.0, rttMs = 900.0)
+
+        rig.controller.releaseSurvival()
+
+        assertThat(rig.applied.last().second).isFalse()
+        assertThat(rig.survival).containsExactly(true, false).inOrder()
+        rig.tick(12.0, rttMs = 900.0)
+        rig.tick(18.0, rttMs = 900.0)
+        assertThat(rig.survival).containsExactly(true, false, true).inOrder()
         rig.controller.end()
     }
 }
