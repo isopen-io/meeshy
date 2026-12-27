@@ -46,6 +46,7 @@ import { applyMessageReactionUpdate, isMessageReactionUpdate } from './realtime-
 import { FEED_QUERY_KEY } from './feed';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
 import { FRIENDS_QUERY_PREFIX } from './friends-keys';
+import { ACTIVE_CALL_QUERY_KEY, CONVERSATION_ACTIVE_CALLS_ROOT } from './call-keys';
 import { CALL_HISTORY_QUERY_PREFIX, MY_PREFERENCES_QUERY_KEYS, MY_PROFILE_QUERY_KEY } from './me-keys';
 import { GROUP_CHALLENGE_QUERY_ROOT } from './game-group-challenge';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
@@ -317,6 +318,9 @@ const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
      Sa racine est `['calls']`, pas `['me']` — il est seulement DÉCLARÉ dans
      `me-keys.ts`, ce qu'un témoin de portée avait pris pour l'inverse. */
   { queryKey: CALL_HISTORY_QUERY_PREFIX, exact: false },
+  /* L'APPEL EN COURS (#26649) — poussé par `conversation:updated`, plus sondé. */
+  { queryKey: ACTIVE_CALL_QUERY_KEY, exact: true },
+  { queryKey: CONVERSATION_ACTIVE_CALLS_ROOT, exact: false },
 ];
 
 function isTypingEvent(payload: unknown): payload is TypingEvent {

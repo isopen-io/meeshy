@@ -1,4 +1,4 @@
-import type { QueryKey } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 /**
  * **QUI RELIT AU RETOUR — UN SEUL DÉCLENCHEUR PAR FAMILLE** (#26647). Le retour
@@ -11,6 +11,9 @@ import type { QueryKey } from '@tanstack/react-query';
  * Module du SOCLE : `query-client.ts` et la liste le lisent avant que le temps
  * réel ne soit chargé.
  */
+/** Ce que le temps réel tient se relit tout de même passé ce délai : une expiration, une purge ne s'annoncent pas. */
+export const LIVE_NET_MS = 5 * 60_000;
+
 export type ReturningQuery = {
   readonly queryKey: QueryKey;
   readonly queryHash: string;
@@ -18,6 +21,7 @@ export type ReturningQuery = {
 };
 
 export type ReturnAuthority = {
+  readonly queryClient: QueryClient;
   /** La connexion est tenue : ce que ses évènements disent est à jour. */
   readonly holds: () => boolean;
   /** `undefined` : cette requête ne relève pas de cette autorité. */
@@ -39,5 +43,9 @@ export function rereadsOnReturn(query: ReturningQuery): boolean {
   return true;
 }
 
-/** Le temps réel est connecté : ce qu'il pousse n'a pas à se sonder. */
-export const realtimeHolds = (): boolean => [...authorities].some((authority) => authority.holds());
+/** Le temps réel qui écrit dans ce cache est connecté : ce qu'il pousse n'a pas à se sonder. */
+export const realtimeHolds = (queryClient: QueryClient): boolean =>
+  [...authorities].some((authority) => authority.queryClient === queryClient && authority.holds());
+
+/** Une connexion laissée ouverte par un autre témoin tiendrait encore le cache de l'application. */
+export const resetReturnAuthoritiesForTests = (): void => authorities.clear();

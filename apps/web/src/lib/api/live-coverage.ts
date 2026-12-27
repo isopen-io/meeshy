@@ -5,7 +5,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import type { SocketClient } from '@/lib/net/socket';
 
 import { CONVERSATIONS_QUERY_KEY } from './conversations-reread';
-import { installReturnAuthority, type ReturningQuery } from './return-rereads';
+import { installReturnAuthority, LIVE_NET_MS, type ReturningQuery } from './return-rereads';
 
 /**
  * **CE QUE LE TEMPS RÉEL TIENT, IL LE RATTRAPE SEUL** (#26647). Au retour, la
@@ -24,7 +24,6 @@ import { installReturnAuthority, type ReturningQuery } from './return-rereads';
  *   encore connecté passe par là.
  */
 export const RETURN_NET_MS = 6_000;
-export const LIVE_NET_MS = 5 * 60_000;
 /** Une famille relue depuis moins longtemps que cela ne repart pas quand le délai la rattrape. */
 const NET_FRESH_MS = 30_000;
 
@@ -77,6 +76,7 @@ export function bindLiveCoverage(params: {
   };
 
   const uninstall = installReturnAuthority({
+    queryClient,
     holds: () => status === 'live',
     rereads: (query) => {
       const cached = queryClient.getQueryCache().get(query.queryHash);
