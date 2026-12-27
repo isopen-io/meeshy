@@ -32,6 +32,12 @@ describe('la poignée de main déclare le client (#9611)', () => {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Attend l'effet, jamais une durée fixe : un refus de WebSocket puis un passage au polling prennent un temps variable. */
+async function until(reached: () => boolean, withinMs: number): Promise<void> {
+  const deadline = Date.now() + withinMs;
+  while (!reached() && Date.now() < deadline) await wait(5);
+}
+
 describe('la fabrique socket.io', () => {
   test('connect() pendant l’attente du backoff tente sans attendre', async () => {
     const client = createSocketIOClient({ base: 'http://127.0.0.1:1', auth: { token: 't', sessionToken: '' } });
@@ -58,6 +64,8 @@ describe('la fabrique socket.io', () => {
  * témoin parle le protocole engine.io (long-polling) depuis un serveur Bun :
  * deux poignées de main, la seconde avant la fin du premier backoff (≥ 800 ms).
  */
+const FIRST_BACKOFF_MS = 800;
+
 type FakeSession = { readonly queue: string[]; waiter: ((body: string) => void) | null };
 
 async function fakeEngineServer() {
@@ -71,13 +79,7 @@ async function fakeEngineServer() {
   };
   const server = createServer((request, response) => {
     const reply = (body: string, status = 200): void => void response.writeHead(status, { 'content-type': 'text/plain' }).end(body);
-    const query = new URL(request.url ?? '/', 'http://127.0.0.1').searchParams;
-    const sid = query.get('sid');
-    /* Ce serveur ne parle que le long-polling : il refuse le WebSocket essayé d'abord (#26648). */
-    if (query.get('transport') === 'websocket') {
-      reply('', 400);
-      return;
-    }
+    const sid = new URL(request.url ?? '/', 'http://127.0.0.1').searchParams.get('sid');
     if (sid === null) {
       counter.handshakes += 1;
       const id = `s${counter.handshakes}`;
@@ -105,6 +107,10 @@ async function fakeEngineServer() {
     }
     session.waiter = reply;
   });
+  /* Ce serveur ne parle que le long-polling : il refuse le WebSocket essayé d'abord (#26648). */
+  server.on('upgrade', (_request, socket) => {
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   const port = typeof address === 'object' && address !== null ? address.port : 0;
@@ -126,11 +132,13 @@ describe('recycler une socket connectée (#19776)', () => {
     client.on('connect', () => connects.push(Date.now()));
     try {
       client.connect();
-      await wait(300);
+      await until(() => connects.length === 1, 4_000);
       expect(connects).toHaveLength(1);
       expect(client.connected).toBe(true);
+      /* Le polling ne ferme qu'une fois sa dernière écriture acquittée : la poignée de main finit d'abord. */
+      await wait(100);
       client.recycle?.();
-      await wait(400);
+      await until(() => connects.length === 2, FIRST_BACKOFF_MS);
       expect(server.counter.handshakes).toBe(2);
       expect(connects).toHaveLength(2);
       expect(client.connected).toBe(true);

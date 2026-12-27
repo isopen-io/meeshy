@@ -204,10 +204,14 @@ export function createRelationStates({
   };
 }
 
-/** La porte de l'onglet. Le rôle est celui que le menu lit déjà (`GET /me/permissions`, même clé) : aucune lecture de plus. */
+/**
+ * La porte de l'onglet. Le rôle est celui que le menu lit déjà (`GET /me/permissions`, même clé) : aucune lecture de
+ * plus. La source de démonstration n'a pas de compte : son rôle est inconnu, rien ne part vers la passerelle.
+ */
 export const relationStates = createRelationStates({
   client: appQueryClient,
   deps: apiDeps,
-  role: async () => (await appQueryClient.fetchQuery(adminIdentityQueryOptions(apiDeps))).role,
+  role: async () =>
+    __FIXTURES__ && apiDeps.source === 'fixtures' ? null : (await appQueryClient.fetchQuery(adminIdentityQueryOptions(apiDeps))).role,
   watch: watchRealtime,
 });
