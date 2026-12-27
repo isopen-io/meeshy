@@ -1,4 +1,4 @@
-import type { InfiniteData } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import * as z from 'zod/mini';
 import * as directoryEndpoints from '@meeshy/shared/api/endpoints/directory';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
@@ -10,6 +10,7 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import { FRIENDS_STALE_TIME } from './friends-keys';
 import type { ApiResult, HttpTransport } from './http';
+import { readPendingRequests } from './pending-friend-requests';
 
 /**
  * **LE PORT DES DEMANDES D'AMITIÉ** (#6363, #6321) — miroir `FriendService`
@@ -150,13 +151,17 @@ const nextCursorOf = (pagination: unknown): string | null => {
   return parsed.success && parsed.data.hasMore === true ? textOrNull(parsed.data.nextCursor) : null;
 };
 
-const BUCKET_QUERY: Readonly<Record<FriendRequestBucket, { readonly direction: string; readonly status: string }>> = {
+/** Ce qu'une lecture demande : un panier, ou les deux paniers en attente à la fois (`pending-friend-requests.ts`). */
+type FriendRequestsAsk = FriendRequestBucket | 'pending';
+
+const BUCKET_QUERY: Readonly<Record<FriendRequestsAsk, { readonly direction: string; readonly status: string }>> = {
+  pending: { direction: 'any', status: 'pending' },
   received: { direction: 'received', status: 'pending' },
   sent: { direction: 'sent', status: 'pending' },
   accepted: { direction: 'any', status: 'accepted' },
 };
 
-const listPath = (bucket: FriendRequestBucket, cursor: string | null): string => {
+const listPath = (bucket: FriendRequestsAsk, cursor: string | null): string => {
   const query = new URLSearchParams({ ...BUCKET_QUERY[bucket], limit: String(FRIEND_REQUESTS_PAGE_SIZE) });
   if (cursor !== null) query.set('cursor', cursor);
   return `${directoryEndpoints.friendRequests}?${query.toString()}`;
@@ -169,9 +174,9 @@ const decodeAll = (raw: unknown): readonly FriendRequestRecord[] =>
   });
 
 export async function loadFriendRequests(
-  params: FriendRequestsDeps & { readonly bucket: FriendRequestBucket; readonly cursor: string | null; readonly signal?: AbortSignal },
+  params: FriendRequestsDeps & { readonly bucket: FriendRequestsAsk; readonly cursor: string | null; readonly signal?: AbortSignal },
 ): Promise<ApiResult<FriendRequestsPage>> {
-  if (__FIXTURES__ && params.source === 'fixtures') {
+  if (__FIXTURES__ && params.source === 'fixtures' && params.bucket !== 'pending') {
     const { fixtureFriendRequests } = await import('./fixtures-friends');
     return { ok: true, data: { requests: fixtureFriendRequests(params.bucket), nextCursor: null } };
   }
@@ -184,7 +189,21 @@ export async function loadFriendRequests(
   return { ok: true, data: { requests: decodeAll(result.data), nextCursor: nextCursorOf(result.pagination) } };
 }
 
-type PageContext = { readonly pageParam: string | null; readonly signal?: AbortSignal };
+type PageContext = { readonly client: QueryClient; readonly pageParam: string | null; readonly signal?: AbortSignal };
+
+const readBucket = async (deps: FriendRequestsDeps, bucket: FriendRequestBucket, { client, pageParam, signal }: PageContext): Promise<ApiResult<FriendRequestsPage>> => {
+  const alone = () => loadFriendRequests({ ...deps, bucket, cursor: pageParam, ...(signal === undefined ? {} : { signal }) });
+  if (bucket === 'accepted' || pageParam !== null || deps.source === 'fixtures') return alone();
+  return readPendingRequests({
+    client,
+    identity: deps.transport.identity?.() ?? null,
+    bucket,
+    keyOf: friendRequestsQueryKey,
+    staleTime: FRIENDS_STALE_TIME,
+    together: () => loadFriendRequests({ ...deps, bucket: 'pending', cursor: null }),
+    alone,
+  });
+};
 
 /**
  * **CINQ MINUTES DE FRAÎCHEUR POUR TOUTE LA FAMILLE `['friends']`** (#6974) —
@@ -231,8 +250,7 @@ export function friendRequestsQueryOptions(deps: FriendRequestsDeps, bucket: Fri
     queryKey: friendRequestsQueryKey(bucket),
     staleTime: FRIENDS_STALE_TIME,
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam, signal }: PageContext) =>
-      unwrap(await loadFriendRequests({ ...deps, bucket, cursor: pageParam, ...(signal === undefined ? {} : { signal }) })),
+    queryFn: async (context: PageContext) => unwrap(await readBucket(deps, bucket, context)),
     getNextPageParam: (page: FriendRequestsPage) => page.nextCursor ?? undefined,
   };
 }
