@@ -120,6 +120,7 @@ extension ConversationView {
             voiceDoor: allowance.offersVoiceRecording ? .byMode : .closed,
             selectedLanguage: composerState.selectedLanguage,
             onLanguageChange: { composerState.selectedLanguage = $0 },
+            languageAfterSend: .keepsSent,
             onFocusChange: { composerFocusChanged($0) },
             onLocationRequest: guestDoor(doors.location) { composerState.showLocationPicker = true },
             onPollRequest: guestDoor(doors.poll) { composerState.showPollComposer = true },

@@ -132,30 +132,6 @@ enum ConversationViewRules {
         }
     }
 
-    /// Language priority (Prisme Linguistique): the user's primary configured
-    /// content language is the source of truth and wins the compose default.
-    /// The active keyboard layout is only a FALLBACK — used for anonymous users
-    /// or unsupported content languages. It must NEVER override the in-app
-    /// preference, the same way `deviceLocale` ranks last in language
-    /// resolution.
-    ///
-    /// Locale.current is likewise NOT consulted: it reflects the device's UI
-    /// language, decoupled from the chosen content language. A French-speaker
-    /// on an English keyboard / English iPhone composes in French; live
-    /// detection corrects in-flight if they actually type another language.
-    static func defaultComposeLanguage(
-        preferredContentLanguage: String?,
-        keyboardPrimaryLanguage: String?,
-        supportedCodes: Set<String>
-    ) -> String? {
-        if let preferredContentLanguage, supportedCodes.contains(preferredContentLanguage) {
-            return preferredContentLanguage
-        }
-        guard let keyboardPrimaryLanguage else { return nil }
-        let code = String(keyboardPrimaryLanguage.prefix(2))
-        return supportedCodes.contains(code) ? code : nil
-    }
-
     /// Les sections de conversation par identifiant. `ConversationSection.allSections`
     /// est un tableau : on en tient un dictionnaire, construit UNE fois.
     static func section(withId id: String) -> ConversationSection? { sectionLookup[id] }

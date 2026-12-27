@@ -105,6 +105,7 @@ extension ConversationView {
         let plan = MultiAttachmentSendPlanner.plan(attachments: attachments, text: text, hasReply: route.hasReply)
         guard !promptsVoiceConsent(for: plan) else { return false }
         guard !KernelPieceCopy.refusesOffline(composerState) else { return false }
+        ConversationWritingLanguage(conversationId: viewModel.conversationId).noteSent(text: text, in: composerState.selectedLanguage)
 
         let intent = AttachmentSendIntent(
             plan: plan,

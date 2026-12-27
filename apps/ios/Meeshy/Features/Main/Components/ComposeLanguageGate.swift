@@ -12,6 +12,14 @@ nonisolated struct ComposeLanguagePrompt: Equatable, Sendable {
     let wording: Wording
 }
 
+/// Ce que devient la langue confirmée une fois le texte parti.
+nonisolated enum ComposeLanguageAfterSend: Equatable, Sendable {
+    /// La réponse ne valait que pour ce texte : la barre revient à la langue déclarée avant (commentaires, réponses).
+    case returnsToDeclared
+    /// Une conversation retient la langue qu'on vient d'y écrire (#26727) : elle reste, et ne se redemande pas.
+    case keepsSent
+}
+
 /// **Le verrou de l'envoi** (#26317) : une langue reconnue pose une question, une fois par brouillon ; elle ne change
 /// rien tant que l'auteur n'a pas répondu.
 nonisolated struct ComposeLanguageGate: Equatable, Sendable {
@@ -36,10 +44,11 @@ nonisolated struct ComposeLanguageGate: Equatable, Sendable {
         declaredBefore = declared
     }
 
-    /// Le brouillon est parti : rend la langue déclarée avant la réponse.
-    mutating func finish() -> String? {
+    /// Le brouillon est parti : rend la langue déclarée avant la réponse, ou rien là où la langue envoyée reste.
+    /// Dans les deux cas la question peut revenir au texte suivant.
+    mutating func finish(_ afterSend: ComposeLanguageAfterSend = .returnsToDeclared) -> String? {
         defer { declaredBefore = nil }
-        return declaredBefore
+        return afterSend == .keepsSent ? nil : declaredBefore
     }
 }
 
