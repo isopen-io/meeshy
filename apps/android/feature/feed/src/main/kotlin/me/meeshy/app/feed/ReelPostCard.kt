@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.feed.R
+import me.meeshy.ui.accessibility.spokenText
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -131,7 +132,7 @@ internal fun ReelPostCard(
             }
             post.content.takeIf { it.isNotBlank() }?.let { caption ->
                 Text(
-                    text = caption,
+                    text = spokenText(caption, translation?.textLanguage),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MeeshyPalette.White,
                     maxLines = captionLines,

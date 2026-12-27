@@ -17,9 +17,9 @@
     <string name="kit_locked_row_locked">مقفل</string>
     <string name="kit_locked_row_unlocked">مفتوح</string>
     <string name="kit_translation_mark_translated">مُترجَم</string>
-    <string name="kit_translation_mark_translated_from">مُترجَم من %1$s</string>
+    <string name="kit_translation_mark_translated_from">مُترجَم %1$s</string>
     <string name="kit_translation_mark_original">الأصل</string>
-    <string name="kit_translation_mark_original_from">الأصل بـ%1$s</string>
+    <string name="kit_translation_mark_original_from">الأصل %1$s</string>
     <string name="kit_translation_mark_show_translation">عرض الترجمة</string>
     <string name="kit_translation_mark_show_original">عرض الأصل</string>
     <string name="kit_translation_mark_value_original">الأصل معروض</string>

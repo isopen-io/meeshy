@@ -1,8 +1,12 @@
 package me.meeshy.app.feed
 
+import androidx.compose.ui.semantics.text
 import me.meeshy.sdk.model.CommentQuotedMedia
 import me.meeshy.sdk.model.CommentThreadLayout
 import me.meeshy.sdk.translation.ComposeLanguagePrompt
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
+import me.meeshy.ui.accessibility.rememberSpokenTag
+import me.meeshy.ui.accessibility.spokenPhrase
 import me.meeshy.ui.component.comments.CommentQuotationChip
 import me.meeshy.ui.component.comments.CommentQuotedMediaBanner
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -274,10 +278,17 @@ private fun CommentRow(
     val replyLabelFormat = stringResource(R.string.post_comments_reply_a11y_label)
     val veiledLabel = stringResource(me.meeshy.ui.R.string.a11y_message_blurred)
     val menuActions = Modifier.commentMenuCustomActions(rememberCommentMenuEntries(comment, onDelete, imaging))
+    val spokenTag = rememberSpokenTag(translation?.textLanguage)
     val textBlockSemantics = if (comment.isReply) {
         Modifier.semantics(mergeDescendants = true) {
             val spoken = if (comment.isBlurred) comment.copy(content = veiledLabel) else comment
-            contentDescription = spoken.accessibilityLabel(replyLabelFormat, timeText.orEmpty(), unknownAuthor)
+            val label = spoken.accessibilityLabel(replyLabelFormat, timeText.orEmpty(), unknownAuthor)
+            // Une description n'a pas de langue ; un texte en a une, et le commentaire seul la prend (#26430).
+            if (spokenTag == null || comment.isBlurred) {
+                contentDescription = label
+            } else {
+                text = spokenPhrase(label, spoken.content, spokenTag)
+            }
         }.then(menuActions)
     } else {
         Modifier.semantics(mergeDescendants = true) {}.then(menuActions)
@@ -328,13 +339,15 @@ private fun CommentRow(
                 comment.sticker?.let { MessageStickerArtwork(it, Modifier.padding(bottom = MeeshySpacing.xs), side = COMMENT_STICKER_SIDE) }
                 if (comment.hasBody) {
                     SelectionContainer {
-                        RichMessageText(
-                            text = comment.content,
-                            color = MeeshyTheme.tokens.textPrimary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            linkColor = MeeshyPalette.Indigo500,
-                            mentionDisplayNames = mentionDisplayNames.ifEmpty { null },
-                        )
+                        ProvideSpokenLanguage(translation?.textLanguage) {
+                            RichMessageText(
+                                text = comment.content,
+                                color = MeeshyTheme.tokens.textPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                linkColor = MeeshyPalette.Indigo500,
+                                mentionDisplayNames = mentionDisplayNames.ifEmpty { null },
+                            )
+                        }
                     }
                 }
                 CommentMediaStrip(comment.media)

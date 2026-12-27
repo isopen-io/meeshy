@@ -20,9 +20,9 @@ import org.robolectric.annotation.Config
 
 internal fun frenchMarkWords() = MeeshyTranslationMarkWords(
     translated = "Traduit",
-    translatedFrom = { "Traduit de $it" },
+    translatedFrom = { "Traduit $it" },
     original = "Original",
-    originalFrom = { "Original en $it" },
+    originalFrom = { "Original $it" },
     showTranslation = "Voir la traduction",
     showOriginal = "Voir l'original",
     valueOriginal = "original affiché",

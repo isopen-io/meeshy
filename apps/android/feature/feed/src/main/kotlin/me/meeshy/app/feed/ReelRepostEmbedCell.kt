@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.feed.R
+import me.meeshy.ui.accessibility.spokenText
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
@@ -115,7 +116,7 @@ internal fun ReelRepostEmbedCell(
         AuthorRow(embed)
         if (embed.content.isNotBlank()) {
             Text(
-                text = embed.content,
+                text = spokenText(embed.content, translation?.textLanguage),
                 style = MaterialTheme.typography.bodySmall,
                 color = MeeshyTheme.tokens.textSecondary,
                 maxLines = 4,

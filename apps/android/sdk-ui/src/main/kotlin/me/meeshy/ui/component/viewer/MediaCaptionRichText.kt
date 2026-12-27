@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import me.meeshy.ui.accessibility.LocalSpokenLanguageTag
+import me.meeshy.ui.accessibility.spokenIn
 import me.meeshy.ui.component.bubble.RichTextLook
 import me.meeshy.ui.component.bubble.buildRichAnnotatedString
 import me.meeshy.ui.theme.MeeshyAdaptiveColors
@@ -60,14 +62,15 @@ public fun MediaCaptionRichText(
     val mentionTap by rememberUpdatedState(onMentionClick)
     val hasHashtagTap = onHashtagClick != null
     val hasMentionTap = onMentionClick != null
-    val annotated = remember(text, trackedLinks, validUsernames, hasHashtagTap, hasMentionTap) {
+    val spokenTag = LocalSpokenLanguageTag.current
+    val annotated = remember(text, trackedLinks, validUsernames, hasHashtagTap, hasMentionTap, spokenTag) {
         mediaCaptionAnnotated(
             text = text,
             trackedLinks = trackedLinks,
             validUsernames = validUsernames,
             onHashtagClick = if (hasHashtagTap) { tag -> hashtagTap?.invoke(tag) } else null,
             onMentionClick = if (hasMentionTap) { name -> mentionTap?.invoke(name) } else null,
-        )
+        ).spokenIn(spokenTag)
     }
     SelectionContainer { Text(text = annotated, color = color, style = style, modifier = modifier) }
 }

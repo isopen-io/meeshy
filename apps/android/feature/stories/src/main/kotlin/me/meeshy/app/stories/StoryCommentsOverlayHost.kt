@@ -33,7 +33,8 @@ import me.meeshy.app.feed.rememberSocialTranslation
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.story.StoryCaptionPlacement
 import me.meeshy.sdk.model.story.StoryComposerFold
-import me.meeshy.ui.component.kit.TRANSLATION_ACTION_HEIGHT
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
+import me.meeshy.ui.component.kit.TranslationActionLineRule
 import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
@@ -110,30 +111,32 @@ internal fun BoxScope.StoryCommentsOverlayHost(
                 .graphicsLayer { alpha = decorationsAlpha },
         )
     }
-    val captionInset = if (row?.hasAction == true) bottomInset + TRANSLATION_ACTION_HEIGHT + MeeshySpacing.xs else bottomInset
+    val captionInset = if (row?.hasAction == true) bottomInset + TranslationActionLineRule.reservedHeight(density.fontScale) + MeeshySpacing.xs else bottomInset
     val transcriptText = chrome.transcript.text(currentItem?.storyEffects, viewModel.transcriptLanguageChain())
     if (decorationsAlpha <= 0f) {
         Unit
     } else if (transcriptText != null) {
         StoryTranscriptCaption(transcriptText, captionInset, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = decorationsAlpha })
     } else if (slide != null && slide.text.isNotBlank()) {
-        StoryCaptionOverlay(
-            text = slide.text,
-            modifier = Modifier.graphicsLayer { alpha = decorationsAlpha },
-            expanded = chrome.captionExpanded,
-            onToggle = {
-                haptics.light()
-                chrome.captionExpanded = !chrome.captionExpanded
-            },
-            trackedLinks = currentItem?.trackedLinkMap,
-            validUsernames = currentItem?.validMentionUsernames,
-            storyId = slide.id,
-            linkSource = currentItem?.content,
-            bottomInset = captionInset,
-            topChromeReserve = with(density) {
-                StoryCaptionPlacement.topChromeReserve(WindowInsets.statusBars.getTop(this).toFloat()).toDp()
-            },
-        )
+        ProvideSpokenLanguage(row?.textLanguage) {
+            StoryCaptionOverlay(
+                text = slide.text,
+                modifier = Modifier.graphicsLayer { alpha = decorationsAlpha },
+                expanded = chrome.captionExpanded,
+                onToggle = {
+                    haptics.light()
+                    chrome.captionExpanded = !chrome.captionExpanded
+                },
+                trackedLinks = currentItem?.trackedLinkMap,
+                validUsernames = currentItem?.validMentionUsernames,
+                storyId = slide.id,
+                linkSource = currentItem?.content,
+                bottomInset = captionInset,
+                topChromeReserve = with(density) {
+                    StoryCaptionPlacement.topChromeReserve(WindowInsets.statusBars.getTop(this).toFloat()).toDp()
+                },
+            )
+        }
     }
     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
         // #14313 — le composeur de commentaire épinglé sous la story d'autrui (iOS `composerLayer`).

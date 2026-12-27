@@ -31,6 +31,8 @@ import me.meeshy.sdk.model.MessageTextParser
 import me.meeshy.sdk.model.text.RainbowLetters
 import me.meeshy.sdk.model.text.TextBlock
 import me.meeshy.sdk.model.text.TextBlocks
+import me.meeshy.ui.accessibility.LocalSpokenLanguageTag
+import me.meeshy.ui.accessibility.spokenIn
 import me.meeshy.ui.theme.hexColor
 
 /** Tout ce qui décide de l'APPARENCE d'un texte riche ; sans lambda, donc stable comme clé de `remember`. */
@@ -61,14 +63,15 @@ internal fun rememberRichAnnotated(text: String, spec: RichTextSpec): AnnotatedS
     val mentionTap by rememberUpdatedState(spec.onMentionClick)
     val hasHashtagTap = spec.onHashtagClick != null
     val hasMentionTap = spec.onMentionClick != null
-    return remember(text, spec.look, isDark, hasHashtagTap, hasMentionTap) {
+    val spokenTag = LocalSpokenLanguageTag.current
+    return remember(text, spec.look, isDark, hasHashtagTap, hasMentionTap, spokenTag) {
         buildRichAnnotatedString(
             text = text,
             look = spec.look,
             isDark = isDark,
             onHashtagClick = if (hasHashtagTap) { tag -> hashtagTap?.invoke(tag) } else null,
             onMentionClick = if (hasMentionTap) { name -> mentionTap?.invoke(name) } else null,
-        )
+        ).spokenIn(spokenTag)
     }
 }
 

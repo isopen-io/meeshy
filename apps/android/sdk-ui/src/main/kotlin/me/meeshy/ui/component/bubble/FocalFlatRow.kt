@@ -60,6 +60,7 @@ import me.meeshy.sdk.model.chat.ThreadSettleCurve
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.sdk.model.reading.focal.FocalOwnStripe
 import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.kit.TranslationActionMark
 import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalElectedFrame
@@ -68,6 +69,7 @@ import me.meeshy.ui.component.focal.FocalIdentityChip
 import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.motion.HeldPresence
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyContentTransform
@@ -247,7 +249,8 @@ private fun FlatStandardBody(
     var contentRect by remember { mutableStateOf<Rect?>(null) }
     val election = rememberElectionChrome(focus, content.headsGroupIdentity, reduce)
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val namedActions = callbacks.accessibilityActions
+    val namedActions = callbacks.accessibilityActions + rememberTranslationActions(content, callbacks)
+    val provenance = rememberSpokenProvenance(content)
     val ink = MeeshyTheme.tokens.textPrimary
     val rowInput = remember(content) { FocalRowInput.of(content) }
     val expansion = LocalFlatRowExpansion.current
@@ -277,7 +280,7 @@ private fun FlatStandardBody(
                 )
             }
             .semantics(mergeDescendants = true) {
-                if (expansionLabel != null) stateDescription = expansionLabel
+                listOfNotNull(provenance, expansionLabel).takeIf { it.isNotEmpty() }?.let { stateDescription = it.joinToString(", ") }
                 if (namedActions.isNotEmpty() || expansionAction != null) {
                     customActions = namedActions.map { named ->
                         CustomAccessibilityAction(named.label) { named.onAction(); true }
@@ -508,17 +511,19 @@ private fun FlatText(content: BubbleContent, accentColor: Color, ink: Color, dec
         Text(text = content.text.trim(), style = largeEmojiTextStyle(emojiFontSize.sp))
         return
     }
-    FocalLongMessage(messageId = content.messageId, text = content.text, accentColor = accentColor, inkColor = ink) { shown ->
-        RichMessageText(
-            text = shown,
-            color = ink,
-            style = FlatTextStyle,
-            linkColor = accentColor,
-            highlightColor = MeeshyPalette.Warning.copy(alpha = 0.45f),
-            mentionDisplayNames = decor.mentionDisplayNames,
-            highlightTerm = decor.highlightTerm,
-            trackedLinks = decor.trackedLinks,
-        )
+    ProvideSpokenLanguage(content.textLanguage) {
+        FocalLongMessage(messageId = content.messageId, text = content.text, accentColor = accentColor, inkColor = ink) { shown ->
+            RichMessageText(
+                text = shown,
+                color = ink,
+                style = FlatTextStyle,
+                linkColor = accentColor,
+                highlightColor = MeeshyPalette.Warning.copy(alpha = 0.45f),
+                mentionDisplayNames = decor.mentionDisplayNames,
+                highlightTerm = decor.highlightTerm,
+                trackedLinks = decor.trackedLinks,
+            )
+        }
     }
 }
 
@@ -579,15 +584,13 @@ private fun FlatBottomLine(
     val content = line.content
     val showsAdd = line.showsAdd
     val mountsReactions = line.mountsReactions
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        modifier = Modifier.padding(start = FlatRowMetrics.indent),
-    ) {
-        val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
+    val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
+    val mark: @Composable () -> Unit = {
         if (!groupTranslation.isGone && onShowLanguage != null) {
             GroupTranslation(groupTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
         }
+    }
+    val reactions: @Composable () -> Unit = {
         if (mountsReactions || !addPresence.isGone) {
             ReactionStrip(
                 reactions = content.reactions,
@@ -600,6 +603,21 @@ private fun FlatBottomLine(
                 onOpenReactPicker = callbacks.onOpenReactPicker,
                 addPresence = addPresence,
             )
+        }
+    }
+    if (translationTakesOwnLine()) {
+        Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs), modifier = Modifier.padding(start = FlatRowMetrics.indent)) {
+            mark()
+            reactions()
+        }
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+            modifier = Modifier.padding(start = FlatRowMetrics.indent),
+        ) {
+            mark()
+            reactions()
         }
     }
 }
