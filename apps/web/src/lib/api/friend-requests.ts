@@ -189,11 +189,11 @@ export async function loadFriendRequests(
   return { ok: true, data: { requests: decodeAll(result.data), nextCursor: nextCursorOf(result.pagination) } };
 }
 
-type PageContext = { readonly client: QueryClient; readonly pageParam: string | null; readonly signal?: AbortSignal };
+type PageContext = { readonly client?: QueryClient; readonly pageParam: string | null; readonly signal?: AbortSignal };
 
 const readBucket = async (deps: FriendRequestsDeps, bucket: FriendRequestBucket, { client, pageParam, signal }: PageContext): Promise<ApiResult<FriendRequestsPage>> => {
   const alone = () => loadFriendRequests({ ...deps, bucket, cursor: pageParam, ...(signal === undefined ? {} : { signal }) });
-  if (bucket === 'accepted' || pageParam !== null || deps.source === 'fixtures') return alone();
+  if (client === undefined || bucket === 'accepted' || pageParam !== null || deps.source === 'fixtures') return alone();
   return readPendingRequests({
     client,
     identity: deps.transport.identity?.() ?? null,
