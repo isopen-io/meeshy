@@ -74,8 +74,9 @@ type ReducedPerson = Loose & { readonly identityVersion: string };
 const isReduced = (value: unknown): value is ReducedPerson =>
   isRecord(value) && text(value['identityVersion']) !== null && !('username' in value);
 
+/** Le COMPTE d'abord, comme `personOf` : l'`id` d'un auteur de message est celui de son participant, que `users.identities` ne connaît pas (#26643). */
 const refOf = (person: Loose, fallbackId: unknown): IdentityRef | null => {
-  const id = text(person['id']) ?? text(person['userId']) ?? text(fallbackId);
+  const id = text(person['userId']) ?? text(person['id']) ?? text(fallbackId);
   const identityVersion = text(person['identityVersion']);
   return id === null || identityVersion === null ? null : { id, identityVersion };
 };
