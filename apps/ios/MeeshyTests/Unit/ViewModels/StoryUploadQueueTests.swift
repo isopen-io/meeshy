@@ -244,7 +244,7 @@ final class StoryUploadQueueTests: XCTestCase {
             for await _ in gate {}
             await StoryPublishQueue.shared.clearInFlight(queueId)
         }
-        sut.mutateUpload(id: failed.id) { $0.queueClaimRelease = release }
+        sut.mutateUpload(id: failed.id) { $0.queueClaim = StoryQueueClaim(releasing: release) }
         mockPostService.createStoryResult = .success(Self.makeStoryAPIPost())
 
         sut.retryUpload(id: failed.id)
