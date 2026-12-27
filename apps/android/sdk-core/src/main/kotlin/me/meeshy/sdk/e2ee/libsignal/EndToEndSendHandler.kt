@@ -37,6 +37,8 @@ internal data class EndToEndSendPayload(
     val peerUserId: String,
     val clientMessageId: String,
     val effects: MessageEffects? = null,
+    /** #22297 — né hors du fil : jamais redirigé vers un fil lisible, l'utilisateur n'a rien vu qui l'annonce. */
+    val sealedOnly: Boolean = false,
 )
 
 /**
@@ -108,6 +110,7 @@ internal class EndToEndSendHandler @Inject constructor(
      */
     private suspend fun redirected(userId: String, payload: EndToEndSendPayload, content: E2eeContent): SendResult {
         reach.confirmWithoutDevice(payload.peerUserId)
+        if (payload.sealedOnly) return SendResult.PermanentFailure(REASON_NOT_SEALED)
         // #13047 — des pièces ou un lieu scellés ne se redirigent pas : seul leur texte de repli partirait, en les perdant.
         if (content.carriesPieces) return SendResult.PermanentFailure(REASON_NOT_SEALED)
         val text = content.text.orEmpty()

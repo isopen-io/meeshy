@@ -88,6 +88,7 @@
     <string name="call_decline_custom_label">Your message</string>
     <string name="call_decline_custom_placeholder">Write a message…</string>
     <string name="call_decline_custom_send">Send and decline</string>
+    <string name="call_decline_e2ee_unkept">Encrypted message not kept: open the conversation to rewrite it.</string>
     <string name="call_decline_open">Message</string>
     <string name="call_decline_open_hint">Offers quick replies that decline the call</string>
     <string name="call_decline_open_label">Decline with a message</string>
