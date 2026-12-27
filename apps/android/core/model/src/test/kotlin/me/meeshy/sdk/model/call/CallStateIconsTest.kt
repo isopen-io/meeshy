@@ -42,4 +42,31 @@ class CallStateIconsTest {
     fun `the network coming back removes the icon`() {
         assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = false, isSignalingDegraded = false, isNetworkLost = false)).isEmpty()
     }
+
+    @Test
+    fun `my muted mic and the speaker sit where iOS reads them, around the muted contact`() {
+        assertThat(
+            CallStateIcons.stage(
+                isReconnecting = true, isPeerMuted = true, isSignalingDegraded = true,
+                isPeerReconnecting = true, isMuted = true, isSpeaker = true,
+            ),
+        ).containsExactly(
+            CallStateIcon.RECONNECTING, CallStateIcon.PEER_RECONNECTING, CallStateIcon.MUTED,
+            CallStateIcon.PEER_MUTED, CallStateIcon.SPEAKER, CallStateIcon.SIGNALING_DEGRADED,
+        ).inOrder()
+    }
+
+    @Test
+    fun `each of my two states shows on its own, and a lost network does not hide them`() {
+        assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = false, isSignalingDegraded = false, isMuted = true))
+            .containsExactly(CallStateIcon.MUTED)
+        assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = false, isSignalingDegraded = false, isSpeaker = true))
+            .containsExactly(CallStateIcon.SPEAKER)
+        assertThat(
+            CallStateIcons.stage(
+                isReconnecting = true, isPeerMuted = false, isSignalingDegraded = false,
+                isNetworkLost = true, isMuted = true, isSpeaker = true,
+            ),
+        ).containsExactly(CallStateIcon.NETWORK_LOST, CallStateIcon.MUTED, CallStateIcon.SPEAKER).inOrder()
+    }
 }

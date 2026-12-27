@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,9 +52,9 @@ internal val TIGHT_BADGE_MIN = 20.dp
 
 /**
  * La disposition AUDIO de l'appel établi (miroir de iOS `audioCallLayout`) : la paire d'avatars de
- * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis la rangée des états — reconnexion, contact
- * en sourdine, serveur déconnecté —, chacun dit par son ICÔNE seule (#24129), sa phrase restant à TalkBack. Une icône
- * n'existe que tant que sa cause dure.
+ * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis la rangée des états — reconnexion, micro
+ * coupé, contact en sourdine, haut-parleur, serveur déconnecté —, chacun dit par son ICÔNE seule (#24129), sa phrase
+ * restant à TalkBack. Une icône n'existe que tant que sa cause dure.
  *
  * [signalingDegraded] vient de la couture de signalisation (`false` tant que rien ne l'alimente).
  */
@@ -164,7 +166,9 @@ internal fun CallStagePills(
     val icons = CallStateIcons.stage(
         isNetworkLost = networkLost,
         isReconnecting = state.status == CallStatus.RECONNECTING,
+        isMuted = state.isMuted,
         isPeerMuted = state.isPeerMuted,
+        isSpeaker = state.isSpeakerOn,
         isSignalingDegraded = signalingDegraded,
         isPeerReconnecting = state.isPeerReconnecting,
     )
@@ -213,7 +217,9 @@ internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon)
     CallStateIcon.NETWORK_LOST -> MeeshyIcons.WifiOff
     CallStateIcon.RECONNECTING -> Icons.Filled.Sync
     CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
-    CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff
+    CallStateIcon.MUTED -> Icons.Filled.MicOff
+    CallStateIcon.PEER_MUTED -> Icons.Outlined.MicOff
+    CallStateIcon.SPEAKER -> Icons.AutoMirrored.Filled.VolumeUp
     CallStateIcon.PEER_RECONNECTING -> Icons.Filled.Sync
 }
 
@@ -223,16 +229,23 @@ internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int, pee
     CallStateIcon.NETWORK_LOST -> stringResource(R.string.call_stage_network_lost)
     CallStateIcon.RECONNECTING -> stringResource(R.string.call_status_reconnecting, reconnectAttempt)
     CallStateIcon.SIGNALING_DEGRADED -> stringResource(R.string.call_stage_signaling)
+    CallStateIcon.MUTED -> stringResource(R.string.call_stage_muted)
     CallStateIcon.PEER_MUTED -> stringResource(R.string.call_stage_peer_muted)
+    CallStateIcon.SPEAKER -> stringResource(R.string.call_stage_speaker)
     CallStateIcon.PEER_RECONNECTING -> stringResource(R.string.call_stage_peer_reconnecting, peerName)
 }
 
-/** La teinte d'un état : l'ambre d'alerte pour le lien, l'encre secondaire pour le micro de l'autre (iOS `CallStateIcon.tone`). */
+/**
+ * La teinte d'un état (iOS `CallStateIcon.tone`) : l'ambre d'alerte pour le lien, l'erreur pour mon micro coupé,
+ * l'encre secondaire pour celui de l'autre, l'information pour le haut-parleur.
+ */
 @Composable
 internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
     CallStateIcon.NETWORK_LOST, CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED, CallStateIcon.PEER_RECONNECTING ->
         MeeshyTheme.tokens.warning
+    CallStateIcon.MUTED -> MeeshyTheme.tokens.error
     CallStateIcon.PEER_MUTED -> CallPalette.InkSecondary
+    CallStateIcon.SPEAKER -> MeeshyTheme.tokens.info
 }
 
 private val STATE_ICON_BADGE = 28.dp

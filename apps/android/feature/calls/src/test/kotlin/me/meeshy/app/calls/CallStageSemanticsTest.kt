@@ -54,10 +54,11 @@ class CallStageSemanticsTest {
         peerVideo: Boolean = true,
         peerQualityDegraded: Boolean = false,
         videoAutoPaused: Boolean = false,
+        media: CallMedia = CallMedia(),
     ) = CallPresenter.present(
         CallState.Connected,
         config,
-        CallMedia(),
+        media,
         elapsedSeconds = 65,
         peerQualityDegraded = peerQualityDegraded,
         peerAudioEnabled = peerAudio,
@@ -137,6 +138,30 @@ class CallStageSemanticsTest {
         rule.onNodeWithText("Contact muted").assertDoesNotExist()
         rule.onNodeWithContentDescription("Poor network (contact)").assertDoesNotExist()
         rule.onNodeWithText("Poor network (contact)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the audio stage says my muted mic and the speaker under the duration, read by TalkBack, never written`() {
+        rule.setContent {
+            MeeshyTheme {
+                CallAudioStage(
+                    connected(peerAudio = false, media = CallMedia(isMuted = true, isSpeakerOn = true)),
+                    peer = CallPeerVisual.EMPTY,
+                    signalingDegraded = true,
+                )
+            }
+        }
+        val row = listOf("Mic off", "Contact muted", "Speaker", "Server disconnected")
+        val lefts = row.map { rule.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }
+        assertThat(lefts).isInStrictOrder()
+        row.forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+    }
+
+    @Test
+    fun `an open mic on the earpiece leaves neither icon`() {
+        rule.setContent { MeeshyTheme { CallAudioStage(connected(), peer = CallPeerVisual.EMPTY) } }
+        rule.onNodeWithContentDescription("Mic off").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Speaker").assertDoesNotExist()
     }
 
     @Test
