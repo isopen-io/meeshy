@@ -94,14 +94,28 @@ struct KernelVerificationReplayTests {
         }
     }
 
-    /// Aucun essai n'est encore posé : rien à refaire, mais la panne se dit telle.
-    @Test func anOutageBeforeTheAttempt_isSaidAtOnce() async throws {
-        try await withService([Self.outage]) { service in
-            await #expect(throws: KernelServiceError.serverSilent(retryAfter: 2)) {
-                _ = try await service.unlockStart(target: "VAULT", startLoginRequest: "q", session: nil)
-            }
-            #expect(ReplayStub.bodies.count == 1)
+    /// La panne passe au début de l'ouverture : la personne n'a pas à retaper son code.
+    @Test func aBriefOutageBeforeTheAttempt_asksForItAgain() async throws {
+        let started = ReplayStub.Answer(200, #"{"success":true,"data":{"loginId":"essai","loginResponse":"r","expiresAt":"2026-12-27T10:02:00.000Z"}}"#)
+        try await withService([Self.outage, started]) { service in
+            let attempt = try await start(service)
+
+            #expect(attempt.loginId == "essai")
+            #expect(ReplayStub.bodies.count == 2)
+            #expect(Set(ReplayStub.bodies).count == 1, "la même demande")
+            #expect(await pauses.taken == [2])
         }
+    }
+
+    @Test func anOutageBeforeTheAttempt_thatLasts_saysTheServerIsSilent() async throws {
+        try await withService([Self.outage]) { service in
+            await #expect(throws: KernelServiceError.serverSilent(retryAfter: 2)) { _ = try await start(service) }
+            #expect(ReplayStub.bodies.count == 3)
+        }
+    }
+
+    private func start(_ service: KernelService) async throws -> KernelService.UnlockStarted {
+        try await service.unlockStart(target: "VAULT", startLoginRequest: "q", session: nil)
     }
 }
 

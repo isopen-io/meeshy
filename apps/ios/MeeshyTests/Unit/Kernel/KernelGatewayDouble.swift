@@ -15,6 +15,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let isDone: Bool
         /// En secondes : la passerelle garde l'essai et dit quand refaire la même demande.
         var retryAfter: Int?
+        /// La panne est venue après la preuve du code : la place de l'essai est rendue.
+        var dropsTry = false
     }
 
     struct Item {
@@ -62,6 +64,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private let givesObjectIds: Bool
     /// Les codes faux de suite, comptés pour TOUS les appareils, et ce qu'ils ont déclenché.
     private var ledger: (failures: Int, lockedUntil: Date?, isErased: Bool) = (0, nil, false)
+    /// L'essai en cours : un seul à la fois, deux minutes au plus, et tout autre attend sa fin.
+    private var heldTry: (loginId: String, target: String, until: Date)?
 
     /// `isCreated: false` : aucun Kernel encore, un appareil le crée. `givesObjectIds` : des identifiants comme les vrais, que la loi des
     /// doublons exige.
@@ -85,9 +89,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
     func dropPart(_ part: Int) { lock.withLock { for index in stored.indices { stored[index].parts[part] = nil } } }
 
     /// `after` : les premiers appels passent.
-    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0, retryAfter: Int? = nil) {
+    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0, retryAfter: Int? = nil, dropsTry: Bool = false) {
         lock.withLock { faults[call, default: []] += Array(repeating: nil, count: after) }
-        add(Fault(status: status, code: code, isDone: false, retryAfter: retryAfter), to: call, times: times)
+        add(Fault(status: status, code: code, isDone: false, retryAfter: retryAfter, dropsTry: dropsTry), to: call, times: times)
     }
 
     /// La liste d'un dossier, `size` lignes à la fois. `turning` : la dernière page renvoie à la première, `turning` fois.
@@ -144,6 +148,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
     var failures: Int { lock.withLock { ledger.failures } }
     var isErased: Bool { lock.withLock { ledger.isErased } }
+    /// La place de l'essai est rendue sans que personne l'ait fini, comme au bout des deux minutes.
+    func dropTry() { lock.withLock { heldTry = nil } }
 
     // MARK: - Se brancher
 
@@ -174,6 +180,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
             return (fault, acts.removeValue(forKey: call))
         }
         act?()
+        if fault?.dropsTry == true { dropTry() }
         if let fault, !fault.isDone { return try Self.reply(to: fault) }
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
         let (status, data) = try lock.withLock { try route(method, path, url.query ?? "", json, body, request.value(forHTTPHeaderField: "X-Kernel-Deposit")) }
@@ -273,15 +280,23 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     private func unlock(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
-        let target = json["target"] as? String ?? json["loginId"] as? String ?? ""
-        if step != "start" { attempts.append(json) }
-        switch step {
-        case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
-        case "finish":
-            ledger = (0, nil, false)
-            return Self.ok(try grant(for: target))
-        default: return wrongCode()
+        guard step != "start" else { return startTry(for: json["target"] as? String ?? "") }
+        attempts.append(json)
+        guard let held = heldTry, held.until > Date(), held.loginId == json["loginId"] as? String else { return Self.refusal(409, "KERNEL_NO_ATTEMPT") }
+        heldTry = nil
+        guard step == "finish" else { return wrongCode() }
+        ledger = (0, nil, false)
+        return Self.ok(try grant(for: held.target))
+    }
+
+    private func startTry(for target: String) -> (Int, Data) {
+        if let held = heldTry, held.until > Date() {
+            let body = #"{"success":false,"error":"non","code":"KERNEL_ATTEMPT_IN_PROGRESS","retryAt":"\#(held.until.ISO8601Format())"}"#
+            return (409, Data(body.utf8))
         }
+        let started = (loginId: UUID().uuidString, target: target, until: Date().addingTimeInterval(120))
+        heldTry = started
+        return Self.ok(#"{"loginId":"\#(started.loginId)","loginResponse":"r","expiresAt":"\#(started.until.ISO8601Format())"}"#)
     }
 
     private func wrongCode() -> (Int, Data) {

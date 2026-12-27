@@ -217,6 +217,7 @@ final class KernelVaultModel: ObservableObject {
     var ownEchoes = KernelOwnEchoes()
     private let backgroundTasks: any BackgroundTaskScheduling
     private let closer: KernelSessionCloser
+    private let unanswered = KernelUnansweredTry.shared
 
     init(service: any KernelServiceProviding = KernelService.shared,
          opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
@@ -458,6 +459,8 @@ final class KernelVaultModel: ObservableObject {
 
     /// L'état se relit avant tout envoi de code, du coffre comme d'un dossier : un autre appareil a pu épuiser les essais.
     private func heldBack(lastTryAccepted: Bool) async -> UnlockOutcome? {
+        let silence = await unanswered.declareWrongCode(to: service, for: account(), position: { alertPosition.position(for: status) })
+        if let silence { return KernelUnlockVerdict.outcome(of: silence) }
         let isRead = await refresh()
         return KernelUnlockVerdict.heldBack(in: phase, lockInfo, isRead: isRead, lastTryAccepted: lastTryAccepted)
     }
@@ -473,8 +476,9 @@ final class KernelVaultModel: ObservableObject {
     private func verify(_ code: String, _ login: (state: String, request: String), target: String, session: String?,
                         with opaque: KernelOpaqueClient) async throws -> KernelCodeCheck.Passed {
         let startedAt = epoch
-        let check = KernelCodeCheck(service: service, opaque: opaque, backgroundTasks: backgroundTasks, target: target, session: session,
-                                    isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) })
+        let check = KernelCodeCheck(service: service, opaque: opaque, backgroundTasks: backgroundTasks, owner: account(), target: target,
+                                    session: session, isWanted: { self.epoch == startedAt }, position: { self.alertPosition.position(for: self.status) },
+                                    unanswered: unanswered)
             .start(code, login)
         if session != nil { verification = Task { _ = await check.result } }
         defer { verification = nil }

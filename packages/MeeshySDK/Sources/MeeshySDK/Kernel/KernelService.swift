@@ -224,7 +224,7 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case attemptInProgress(until: Date?, interrupted: Bool)
     case wrongCode(KernelUnlockFailure)
     /// La base du serveur manque pendant la vérification d'un code (#26665) : rien ne dit si le code est juste.
-    /// `retryAfter` : en secondes, si la passerelle garde l'essai et dit quand refaire la même demande.
+    /// `retryAfter` : en secondes, quand refaire la même demande ; `nil` : l'essai est parti avec la panne, il faut en ouvrir un autre.
     case serverSilent(retryAfter: TimeInterval?)
     case sessionRequired
     case invalidPassword
@@ -553,11 +553,16 @@ public final class KernelService: KernelServiceProviding {
         public let loginId: String
         public let loginResponse: String
         public let expiresAt: Date
+
+        func onDeviceClock(_ lead: TimeInterval) -> UnlockStarted {
+            UnlockStarted(loginId: loginId, loginResponse: loginResponse, expiresAt: expiresAt.addingTimeInterval(lead))
+        }
     }
 
     public func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> UnlockStarted {
-        let data = try await send(MeEndpoint.kernelUnlockStart, method: "POST", json: ["target": target, "startLoginRequest": startLoginRequest], session: session)
-        return try decode(UnlockStarted.self, data)
+        let body = ["target": target, "startLoginRequest": startLoginRequest]
+        let answer = try await replayed { try await exchange(MeEndpoint.kernelUnlockStart, method: "POST", json: body, session: session) }
+        return try decode(UnlockStarted.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
@@ -580,7 +585,7 @@ public final class KernelService: KernelServiceProviding {
     /// Trois demandes en tout, et jamais une longue attente : au-delà, la personne attendrait pour rien.
     private static let replays = 2, longestReplayPause: TimeInterval = 5
 
-    /// La base a manqué pendant la vérification : la passerelle garde l'essai et dit quand refaire la MÊME demande (#26665).
+    /// La base a manqué pendant l'ouverture : la passerelle dit quand refaire la MÊME demande, et garde l'essai déjà posé (#26665).
     /// Un essai qu'elle ne connaît plus ensuite ne dit rien du code.
     private func replayed(_ ask: () async throws -> Answer) async throws -> Answer {
         var replay = 0
