@@ -20,7 +20,6 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.MeeshyConfig
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -56,9 +55,9 @@ class CommentOriginalLanguageTest {
         every { socialSocket.commentReactionAdded } returns MutableSharedFlow()
         every { socialSocket.commentReactionRemoved } returns MutableSharedFlow()
         every { socialSocket.commentTranslationUpdated } returns MutableSharedFlow()
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(ApiPostComment(id = "c1", content = "hi", author = ApiAuthor(id = "u1", username = "u1"))))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(ApiPostComment(id = "c1", content = "hi", author = ApiAuthor(id = "u1", username = "u1"))))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         return PostCommentsViewModel(
             repository, session, socialSocket, MeeshyConfig(), mockk<MentionSearch>(relaxed = true),
             SavedStateHandle(mapOf("postId" to "p1")), identifier,

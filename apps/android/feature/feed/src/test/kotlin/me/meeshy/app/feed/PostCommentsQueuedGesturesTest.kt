@@ -57,7 +57,7 @@ class PostCommentsQueuedGesturesTest {
         every { socialSocket.commentReactionRemoved } returns MutableSharedFlow<SocketCommentReactionUpdateData>()
         every { socialSocket.commentTranslationUpdated } returns MutableSharedFlow<SocketCommentTranslationUpdatedData>()
         every { queue.rollbacks } returns MutableSharedFlow()
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(ApiPostComment(id = "a", content = "hi")))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(ApiPostComment(id = "a", content = "hi")))
         return PostCommentsViewModel(
             repository, session, socialSocket, MeeshyConfig(), mockk<MentionSearch>(relaxed = true),
             SavedStateHandle(mapOf("postId" to "p1")),

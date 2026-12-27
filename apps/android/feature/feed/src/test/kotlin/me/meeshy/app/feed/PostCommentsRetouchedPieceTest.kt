@@ -47,7 +47,7 @@ class PostCommentsRetouchedPieceTest {
     private val warm = ComposerPhotoRecipe(look = ComposerPhotoLook(filter = VideoFilterPreset.Warm))
 
     private fun viewModel(): PostCommentsViewModel {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(emptyList())
         coEvery { uploader.upload(any()) } returnsMany listOf("m1", "m2", "m3").map { id ->
             NetworkResult.Success(listOf(UploadedMedia(id, "https://x/$id.jpg", "image/jpeg", 2, 10, 10, null, null)))
         }

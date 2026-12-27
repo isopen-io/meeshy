@@ -11,6 +11,10 @@ package me.meeshy.sdk.model
  * owns *what the reply state becomes*. Mirror of iOS `PostDetailViewModel` thread
  * management (`expandedThreads` / `repliesMap` / `loadingReplies`), collapsing the thread
  * on a load failure exactly as iOS does.
+ *
+ * Un fil porte soit un APERÇU ([previewedIds] : les premières réponses venues avec la page de commentaires, #26655), soit
+ * sa première page entière ([loadedIds]) : l'aperçu n'est jamais pris pour le fil, le déplier lit la suite. [ends] garde
+ * la fin de page telle que servie, d'où « Voir plus » reprend.
  */
 data class CommentRepliesState(
     val expandedIds: Set<String> = emptySet(),
@@ -18,12 +22,23 @@ data class CommentRepliesState(
     val loadedIds: Set<String> = emptySet(),
     val repliesByParent: Map<String, List<ApiPostComment>> = emptyMap(),
     val pendingReplyIds: Set<String> = emptySet(),
+    val previewedIds: Set<String> = emptySet(),
+    val ends: Map<String, CommentPageEnd> = emptyMap(),
 ) {
     fun isExpanded(id: String): Boolean = id in expandedIds
 
     fun isLoading(id: String): Boolean = id in loadingIds
 
     fun isLoaded(id: String): Boolean = id in loadedIds
+
+    /** Des réponses sont là, mais ce ne sont que les premières : le fil n'a pas encore été lu. */
+    fun isPreviewed(id: String): Boolean = id in previewedIds
+
+    /** Il reste des réponses à lire et le curseur servi pour les demander. */
+    fun hasMoreReplies(id: String): Boolean = ends[id]?.canContinue == true
+
+    /** Le curseur de la prochaine lecture du fil [id] ; `null` = sa première page. */
+    fun nextCursor(id: String): String? = ends[id]?.takeIf { it.canContinue }?.nextCursor
 
     /** True while a just-sent reply [id] awaits server confirmation. */
     fun isPendingReply(id: String): Boolean = id in pendingReplyIds
@@ -85,20 +100,62 @@ data class CommentRepliesState(
      */
     fun previewTargets(candidateIds: List<String>, limit: Int): List<String> {
         if (limit <= 0) return emptyList()
-        return candidateIds.take(limit).filterNot { it in loadedIds || it in loadingIds }
+        return candidateIds.take(limit).filterNot { it in loadedIds || it in loadingIds || it in previewedIds }
     }
 
-    /** Store the fetched [replies] for [id], mark it loaded, and clear the loading mark. */
-    fun loaded(id: String, replies: List<ApiPostComment>): CommentRepliesState =
+    /**
+     * Pose les aperçus que [roots] portent (`repliesPreview`). Un aperçu qui contient TOUT le fil vaut le fil : le déplier
+     * ne demande rien. Un fil déjà lu ou en cours de lecture n'est pas touché. [resumable] faux (aperçu relu du disque) :
+     * l'aperçu s'affiche, mais déplier relit le fil depuis sa première page, les réponses ayant pu changer entre-temps.
+     */
+    fun previewed(roots: List<ApiPostComment>, resumable: Boolean = true): CommentRepliesState {
+        val served = roots.mapNotNull { root -> root.repliesPreview?.takeIf { it.items.isNotEmpty() }?.let { root.id to it } }
+            .filterNot { (id, _) -> id in loadedIds || id in loadingIds }
+        if (served.isEmpty()) return this
+        val whole = served.filter { (_, preview) -> resumable && !preview.hasMore }.mapTo(HashSet()) { it.first }
+        return copy(
+            loadedIds = loadedIds + whole,
+            previewedIds = (previewedIds + served.map { it.first }) - whole,
+            repliesByParent = repliesByParent + served.associate { (id, preview) -> id to merged(id, preview.items, continues = false) },
+            ends = ends + served.associate { (id, preview) ->
+                id to if (resumable) CommentPageEnd(preview.nextCursor, preview.hasMore) else CommentPageEnd.LAST
+            },
+        )
+    }
+
+    /** « Voir plus de réponses » : `null` quand une lecture est en vol ou qu'il n'y a pas de suite servie. */
+    fun beginLoadMore(id: String): CommentRepliesState? =
+        if (id in loadingIds || !hasMoreReplies(id)) null else copy(loadingIds = loadingIds + id)
+
+    /**
+     * Range une page de réponses du fil [id] et sa fin telle que servie. [continues] = la page suit un curseur : elle
+     * s'ajoute, sans doublon, à ce qui est déjà là ; sinon elle remplace l'aperçu, les réponses en vol restant devant.
+     */
+    fun loaded(
+        id: String,
+        replies: List<ApiPostComment>,
+        end: CommentPageEnd = CommentPageEnd.LAST,
+        continues: Boolean = false,
+    ): CommentRepliesState =
         copy(
             loadingIds = loadingIds - id,
             loadedIds = loadedIds + id,
-            repliesByParent = repliesByParent + (id to replies),
+            previewedIds = previewedIds - id,
+            repliesByParent = repliesByParent + (id to merged(id, replies, continues)),
+            ends = ends + (id to end),
         )
 
-    /** Roll back a failed load for [id] — clear the loading mark and collapse the thread. */
+    private fun merged(id: String, page: List<ApiPostComment>, continues: Boolean): List<ApiPostComment> {
+        val held = repliesFor(id)
+        val pageIds = page.mapTo(HashSet()) { it.id }
+        if (!continues) return held.filter { it.id in pendingReplyIds && it.id !in pageIds } + page
+        val heldIds = held.mapTo(HashSet()) { it.id }
+        return held + page.filter { it.id !in heldIds }
+    }
+
+    /** Roll back a failed load for [id] — clear the loading mark; the thread collapses unless its first page is already here. */
     fun failed(id: String): CommentRepliesState =
-        copy(loadingIds = loadingIds - id, expandedIds = expandedIds - id)
+        copy(loadingIds = loadingIds - id, expandedIds = if (id in loadedIds) expandedIds else expandedIds - id)
 
     /**
      * Optimistically prepend a just-sent [reply] under [parentId] and open the thread so the
@@ -144,7 +201,7 @@ data class CommentRepliesState(
      * when `expandedThreads.contains(parentId)`; not marked pending (it is a confirmed server row).
      */
     fun receivedReply(parentId: String, reply: ApiPostComment): CommentRepliesState {
-        if (parentId !in expandedIds && parentId !in loadedIds) return this
+        if (parentId !in expandedIds && parentId !in loadedIds && parentId !in previewedIds) return this
         val existing = repliesFor(parentId)
         if (existing.any { it.id == reply.id }) return this
         return copy(repliesByParent = repliesByParent + (parentId to (listOf(reply) + existing)))
@@ -226,6 +283,8 @@ data class CommentRepliesState(
             loadedIds = loadedIds - parentId,
             repliesByParent = repliesByParent - parentId,
             pendingReplyIds = pendingReplyIds - purgedReplyIds,
+            previewedIds = previewedIds - parentId,
+            ends = ends - parentId,
         )
     }
 }

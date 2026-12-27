@@ -64,7 +64,7 @@ data class ApiPostMedia(
     val language: String? = null,
     /** Identifiant du média dont celui-ci est une variante (`PostMedia.variantOf`). */
     val variantOf: String? = null,
-    /** D4 — variantes WebP réduites (miroir iOS) ; la passerelle ne les sert pas encore pour un post : absent = `null`, l'URL actuelle reste. */
+    /** D4 — variantes WebP réduites, plus étroites que l'original (miroir iOS) ; absent = `null`, l'original reste. */
     @Serializable(with = LossyMeeshyImageVariantsSerializer::class)
     val imageVariants: List<MeeshyImageVariant>? = null,
 )
@@ -190,6 +190,19 @@ data class ApiPostComment(
      */
     @Serializable(with = CommentStickerSerializer::class)
     val sticker: MessageSticker? = null,
+    /**
+     * Les premières réponses, servies avec la page quand le client les demande (`?replies=N`, #26655) ; `null` d'une
+     * passerelle plus ancienne ou d'un commentaire sans réponse.
+     */
+    val repliesPreview: ApiCommentRepliesPreview? = null,
+)
+
+/** Les premières réponses d'un commentaire racine et la suite telle que SERVIE : [nextCursor] se passe tel quel à la route des réponses. */
+@Serializable
+data class ApiCommentRepliesPreview(
+    val items: List<ApiPostComment> = emptyList(),
+    val hasMore: Boolean = false,
+    val nextCursor: String? = null,
 )
 
 /** `[urlBrute: jeton]` d'un commentaire : la carte hissée d'abord, celle de `metadata` sinon. */
