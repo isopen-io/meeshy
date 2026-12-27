@@ -98,4 +98,22 @@ class CallVideoEncodingLadderTest {
         assertThat(frozen.frozenChanged).isTrue()
         assertThat(frozen.ladder.budget).isEqualTo(CallVideoBudget.SURVIVAL_FLOOR)
     }
+
+    @Test
+    fun `a tick without survival sample still moves the tier but neither opens nor closes a freeze (#21043)`() {
+        val held = CallVideoEncodingLadder()
+            .recording(VideoQualityLevel.POOR, ThermalState.NOMINAL, 0.0, userWantsVideo = true, survivalSample = null)
+            .ladder
+            .recording(VideoQualityLevel.POOR, ThermalState.NOMINAL, 6.0, userWantsVideo = true, survivalSample = null)
+        assertThat(held.ladder.level).isEqualTo(VideoQualityLevel.POOR)
+        assertThat(held.ladder.isFrozen).isFalse()
+        assertThat(held.ladder.survival).isEqualTo(VideoSurvivalState.INITIAL)
+
+        val frozen = CallVideoEncodingLadder().at(0.0, VideoQualityLevel.POOR).ladder.at(6.0, VideoQualityLevel.POOR).ladder
+        val kept = frozen.recording(VideoQualityLevel.GOOD, ThermalState.NOMINAL, 30.0, userWantsVideo = true, survivalSample = null)
+        assertThat(kept.frozenChanged).isFalse()
+        assertThat(kept.ladder.survival).isEqualTo(frozen.survival)
+        assertThat(kept.ladder.level).isEqualTo(VideoQualityLevel.GOOD)
+        assertThat(kept.ladder.budget).isEqualTo(CallVideoBudget.SURVIVAL_FLOOR)
+    }
 }
