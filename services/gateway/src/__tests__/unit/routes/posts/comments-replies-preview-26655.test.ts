@@ -58,7 +58,7 @@ const oldestFirst = (a: Row, b: Row) => a.createdAt.getTime() - b.createdAt.getT
 const served = (r: Row) => ({
   id: r.id, content: r.content, originalLanguage: 'fr', translations: null, likeCount: 0, reactionSummary: null, reactionCount: 0, effectFlags: 0,
   replyCount: ROWS.filter((reply) => reply.parentId === r.id).length, parentId: r.parentId, createdAt: r.createdAt, metadata: r.metadata, postId: POST,
-  author: { id: r.authorId, username: HANDLE[r.authorId], displayName: HANDLE[r.authorId], avatar: null }, media: [],
+  author: { id: r.authorId, username: HANDLE[r.authorId], displayName: HANDLE[r.authorId], avatar: null, equippedAvatarRing: null }, media: [],
 });
 
 type World = { readonly blockedByReader?: readonly string[]; readonly blockersOfReader?: readonly string[]; readonly quoting?: boolean; readonly previewsFail?: boolean };
@@ -154,6 +154,7 @@ describe('GET /posts/:postId/comments?replies=N — les premières réponses ave
 
     expect(previewOf(listed, OTHER_ROOT)).toMatchObject({ items: [{ id: id(211) }], hasMore: false, nextCursor: null });
     expect(previewOf(listed, ROOT)?.items[2]).toMatchObject({ location: PLACE });
+    expect(previewOf(listed, ROOT)?.items[0]?.author).not.toHaveProperty('equippedAvatarRing');
     expect(listed.data.find((comment) => comment.id === QUIET_ROOT)).not.toHaveProperty('repliesPreview');
     await app.close();
   });
