@@ -25,12 +25,17 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * L'estimation de bande passante borne le PALIER (iOS `CallReliabilityPolicy.effectiveQualityLevel`), jamais la
  * survie (#21044) : sa chauffe de 30 s part de la connexion du média et repart à chaque reconnexion
  * ([mediaConnected], iOS `startQualityMonitor`) ; avant toute connexion, elle est ignorée.
+ *
+ * La survie n'avance que sur un appel connecté (#21043) : un tick reçu hors [isConnected] (« Reconnexion… », principal
+ * parti d'un groupe) déplace encore le palier, comme iOS `adjustBitrate` que rien ne garde, mais n'ouvre ni ne lève
+ * aucun gel, comme iOS `didCollectStats` qui ne nourrit `videoSurvivalController` qu'en `.connected`.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
     private val thermal: () -> ThermalState,
     private val apply: (budget: CallVideoBudget, frozen: Boolean) -> Unit,
     private val onSurvivalFloor: (frozen: Boolean) -> Unit,
+    private val isConnected: () -> Boolean,
     private val nowSeconds: () -> Double = { System.nanoTime() / NANOS_PER_SECOND },
 ) {
     private var ladder = CallVideoEncodingLadder()
@@ -51,8 +56,14 @@ internal class CallVideoEncodingController(
 
     fun setUserWantsVideo(enabled: Boolean) {
         userWantsVideo = enabled
-        if (enabled || !ladder.isFrozen) return
+        if (!enabled) releaseSurvival()
+    }
+
+    /** Le lien qui a décidé le gel n'existe plus, ou la caméra est coupée : la vidéo dégèle tout de suite. */
+    fun releaseSurvival() {
+        val wasFrozen = ladder.isFrozen
         ladder = ladder.copy(survival = VideoSurvivalState.INITIAL)
+        if (!wasFrozen) return
         apply(ladder.budget, false)
         onSurvivalFloor(false)
     }
@@ -77,7 +88,7 @@ internal class CallVideoEncodingController(
             isSendingVideo = userWantsVideo,
             secondsSinceMonitorStart = mediaConnectedAtSeconds?.let { now - it } ?: 0.0,
         )
-        val step = ladder.recording(sample, thermal(), now, userWantsVideo, survivalSample = heuristic)
+        val step = ladder.recording(sample, thermal(), now, userWantsVideo, survivalSample = heuristic.takeIf { isConnected() })
         ladder = step.ladder
         if (step.reapply) apply(ladder.budget, ladder.isFrozen)
         if (step.frozenChanged) onSurvivalFloor(ladder.isFrozen)

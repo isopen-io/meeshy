@@ -315,11 +315,13 @@
     <string name="call_signal_fair">Fair signal</string>
     <string name="call_signal_lost">Very weak signal</string>
     <string name="call_signal_poor">Weak signal</string>
+    <string name="call_stage_muted">Mic off</string>
     <string name="call_stage_peer_muted">Contact muted</string>
     <string name="call_stage_peer_network">Poor network (contact)</string>
     <string name="call_stage_remote_live">Live video</string>
     <string name="call_stage_remote_off">Camera off</string>
     <string name="call_stage_signaling">Server disconnected</string>
+    <string name="call_stage_speaker">Speaker</string>
     <string name="call_stage_tile_large">Large thumbnail</string>
     <string name="call_stage_tile_medium">Medium thumbnail</string>
     <string name="call_stage_tile_small">Small thumbnail</string>
