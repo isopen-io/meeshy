@@ -44,6 +44,9 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/socketio/socket.io-client-swift", exact: "16.1.1"),
+        // Le transport WebSocket de Socket.IO, déjà résolu à cette version : importé en propre pour la seule
+        // vérification du certificat du serveur (`SocketServerTrust`, #26648).
+        .package(url: "https://github.com/daltoniam/Starscream", exact: "4.0.8"),
         .package(url: "https://github.com/groue/GRDB.swift.git", exact: "6.29.3"),
         .package(url: "https://github.com/stasel/WebRTC", exact: "146.0.0"),
         .package(url: "https://github.com/pointfreeco/swift-snapshot-testing", exact: "1.17.6"),
@@ -63,6 +66,7 @@ let package = Package(
             dependencies: [
                 "MeeshyCore",
                 .product(name: "SocketIO", package: "socket.io-client-swift"),
+                .product(name: "Starscream", package: "Starscream"),
                 .product(name: "GRDB", package: "GRDB.swift"),
                 .product(name: "WebRTC", package: "WebRTC"),
             ],

@@ -18,7 +18,8 @@ private final class FakeRegistrar: SocketEventRegistering {
 
 /// La table `[SocketInboundRoute]` est LE contrat entrant des deux sockets : ce que la passerelle émet, ce que le client
 /// écoute, vers quel canal il le livre. Les relevés figés ci-dessous sont les noms que `origin/dev` inscrivait avant la
-/// table (relevé des `.on("…")` des sources, commentaires exclus) : aucun événement perdu, aucun ajouté.
+/// table (relevé des `.on("…")` des sources, commentaires exclus) : aucun événement perdu, aucun ajouté. `heartbeat:ack`
+/// en est sorti avec le battement applicatif qu'il accusait (#26648).
 final class SocketInboundRouteTableTests: XCTestCase {
 
     private static let messageEventsOfDev: Set<String> = [
@@ -42,7 +43,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "conversation:participant-unbanned", "conversation:restored", "conversation:stats",
         "conversation:unread-updated", "conversation:updated", "e2ee:envelope", "e2ee:live-location-point", "engagement:conversation-updated",
         "engagement:post-updated", "fall:cleared", "fall:detected", "friend-request:cancelled", "friend-request:rejected", "game:missions-updated", "game:updated", "group-challenge:progressed",
-        "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
+        "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
         "kernel:state",
         "location:share-changed", "location:share-ended", "location:share-forgotten", "location:share-own-changed",
         "mention:created", "message:attachment-updated", "message:cited-post-withdrawn", "message:consumed",

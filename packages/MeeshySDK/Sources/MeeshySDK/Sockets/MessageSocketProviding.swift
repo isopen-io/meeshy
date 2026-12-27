@@ -130,9 +130,6 @@ public protocol MessageSocketProviding: Sendable {
     var audioTranslationFailed: PassthroughSubject<AudioTranslationFailedEvent, Never> { get }
     var transcriptionFailed: PassthroughSubject<TranscriptionFailedEvent, Never> { get }
     var didReconnect: PassthroughSubject<Void, Never> { get }
-    /// Fires after each heartbeat round-trip with the measured RTT in milliseconds.
-    /// Subscribers can use this to display connection quality indicators.
-    var connectionRTT: PassthroughSubject<Double, Never> { get }
     var notificationReceived: PassthroughSubject<SocketNotificationEvent, Never> { get }
     /// Fired when the gateway emits SERVER_EVENTS.CONVERSATION_NEW (a fresh
     /// conversation was created — the user is now a participant). Replaces
