@@ -48,6 +48,7 @@ beforeAll(async () => {
     loadExportCardCatalog('fr'),
     loadTranslationSheetCatalog('fr'),
     import('@/components/message-detail-sheet'),
+    import('@/components/message-menu'),
     import('@/components/report-sheet'),
     import('@/components/message-delete-dialog'),
     import('@/components/message-reactors'),

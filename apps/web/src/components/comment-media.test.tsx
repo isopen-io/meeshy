@@ -57,7 +57,8 @@ const playingElsewhere = (): { readonly pauses: () => number } => {
 };
 
 const withPlayback = async (run: () => Promise<void>): Promise<void> => {
-  const { play, pause } = HTMLMediaElement.prototype;
+  const play = HTMLMediaElement.prototype.play;
+  const pause = HTMLMediaElement.prototype.pause;
   HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
     this.dispatchEvent(new Event('play'));
     return Promise.resolve();
@@ -159,7 +160,8 @@ describe('CommentMedia — une photo ou une vidéo s’ouvre en plein écran (#1
   });
 
   test('ouverte pendant la lecture, la visionneuse reprend à la position de la tuile (#21530)', async () => {
-    const { play, pause } = HTMLMediaElement.prototype;
+    const play = HTMLMediaElement.prototype.play;
+    const pause = HTMLMediaElement.prototype.pause;
     HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
       this.dispatchEvent(new Event('play'));
       return Promise.resolve();
