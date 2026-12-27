@@ -18,6 +18,7 @@ import type { CallRowsKit } from '@/components/call-control-actions';
 import type { CallFamilyRow } from '@/lib/calls/call-controls-disposition';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { isCompactHeight } from '@/lib/calls/call-view';
+import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -45,6 +46,10 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  * sa forme ; ce qui le quitte y repart en fondu depuis sa place. Rangée d'un toucher
  * (`stowed`), la pilule qui porte des sous-titres NE s'efface PAS et ne laisse pas un
  * second verre : ce même verre perd sa rangée de base et se resserre autour d'eux.
+ *
+ * `(…)` ouvert, la rangée de base se légende, en duo comme en groupe (#24247,
+ * miroir de `captionsBaseRow` d'iOS) : nue au repos et sous une option dessinée
+ * dans la pilule.
  *
  * Chaque bouton de la pilule porte son DISQUE de verre dessiné (#17345 —
  * `CallButton`, ton `disc`, `.glass-call-disc`) : un voile et un liseré, sans
@@ -133,6 +138,8 @@ type PillProps = {
   readonly rows: readonly CallFamilyRow[];
   /** `(…)` est ouvert : un menu, un panneau. */
   readonly expanded: boolean;
+  /** La rangée de base porte ses légendes (`captionsBaseRow`, #24247). */
+  readonly captioned: boolean;
   /** La pilule a grandi : un panneau, ou — à plusieurs — les rangées (`unfoldsPill`). */
   readonly grown: boolean;
   readonly onToggle: () => void;
@@ -150,7 +157,7 @@ type PillProps = {
   readonly stowed?: boolean;
 };
 
-export function CallControlPill({ call, language, rows, expanded, grown, onToggle, prominent, text, captions, panels, kit, panel, stowed = false }: PillProps) {
+export function CallControlPill({ call, language, rows, expanded, captioned, grown, onToggle, prominent, text, captions, panels, kit, panel, stowed = false }: PillProps) {
   const [devicesOpen, setDevicesOpen] = useState(false);
   const baseRow = pillHasBaseRow(text);
   const plaqueShown = useStore(callPlaqueStore, (state) => state.queue.length > 0) && baseRow;
@@ -161,6 +168,7 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
   useGlassTone(skin, prominent);
   /* P12.7 : en hauteur compacte, les rangées de la pilule d'un groupe se replient en UNE ligne sans légendes. */
   const compact = isCompactHeight(useCallViewport().height);
+  const captionOf = (key: 'callControls.more.short' | 'callControls.mic.short' | 'callControls.output.short' | 'callControls.hangup.short') => (captioned ? { caption: translateCallControls(language, key) } : {});
   const away = { 'data-call-pill-rest': '', inert: stowed || undefined, 'aria-hidden': stowed || undefined };
   return (
     <>
@@ -179,7 +187,7 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
           </Suspense>
         ) : null}
         <CallPlaqueSlot language={language} shown={baseRow} />
-        <div className="flex items-center justify-center gap-2" {...away}>
+        <div className="flex items-start justify-center gap-2" data-call-base-row="" {...away}>
           <CallButton
             label={translate(language, expanded ? 'call.more.hide' : 'call.more.show')}
             glyph={<GlyphSvg glyph={CALL_VIEW_GLYPHS.dotsThree} size={24} />}
@@ -188,6 +196,7 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
             expanded={expanded}
             controls={kit.actionsId}
             data={{ 'data-call-more': '' }}
+            {...captionOf('callControls.more.short')}
           />
           <CallButton
             label={translate(language, call.micMuted ? 'call.mic.unmute' : 'call.mic.mute')}
@@ -195,6 +204,7 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
             onPress={callActions.toggleMic}
             tone={call.micMuted ? 'active' : 'disc'}
             pressed={call.micMuted}
+            {...captionOf('callControls.mic.short')}
           />
           <CallButton
             label={output.label}
@@ -204,8 +214,9 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
             popup
             expanded={devicesOpen}
             data={{ 'data-call-devices-open': '' }}
+            {...captionOf('callControls.output.short')}
           />
-          <CallButton label={translate(language, 'call.hangup')} glyph={<GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={24} />} onPress={callActions.hangup} tone="danger" />
+          <CallButton label={translate(language, 'call.hangup')} glyph={<GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={24} />} onPress={callActions.hangup} tone="danger" {...captionOf('callControls.hangup.short')} />
         </div>
       </div>
       {devicesOpen ? (

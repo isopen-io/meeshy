@@ -8,6 +8,16 @@ import MeeshyUI
 /// (`CommentThreadViewModel`, #13133) ; la feuille ne fait qu'y semer ses cœurs.
 extension CommentsSheetView {
 
+    /// The cached replies first, so the previews show at once; then the roots,
+    /// which carry their own previews; then only the threads still unknown —
+    /// asking for them first would read what the page of roots brings (#26655).
+    func openThread() async {
+        let thread = seedingThread()
+        await thread.restoreCachedReplies()
+        await loadFullCommentsIfNeeded()
+        await thread.preloadReplyPreviews()
+    }
+
     /// The feed embeds only the top 3 comments of a post (gateway
     /// `postIncludes.ts` `take: 3`): when the server-known total says more
     /// exist, the full first page loads cache-first through the shared thread

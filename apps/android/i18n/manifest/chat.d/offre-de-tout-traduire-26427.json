@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "conversation.translation_offer.active",
+          "androidName": "conversation_translation_offer_active",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.translation_offer.activate",
+          "androidName": "conversation_translation_offer_activate",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.translation_offer.undo",
+          "androidName": "conversation_translation_offer_undo",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

@@ -28,7 +28,7 @@ class FocalElectedLoupeTest {
 
     @Test
     fun `le cadre est aere en haut et en bas du contenu grossi`() {
-        val pad = FocalMetrics.Row.PADDING_VERTICAL
+        val pad = FocalRowRhythm.focal.paddingVertical
         val breathing = FocalScrollPerspective.ELECTED_CONTENT_BREATHING
         assertThat(breathing).isGreaterThan(0.0)
         for (head in listOf(true, false)) for (height in heights) for (scale in scales) {
@@ -37,7 +37,7 @@ class FocalElectedLoupeTest {
             assertWithMessage("$label identite collee").that(g.content.top - g.identityChip.bottom)
                 .isAtLeast(pad + breathing - 1e-3)
             assertWithMessage("$label bande collee").that(g.strip.top - g.content.bottom)
-                .isWithin(1e-3).of(FocalMetrics.FocusStrip.STRIP_GAP + breathing)
+                .isWithin(1e-3).of(FocalRowRhythm.focal.paddingVertical + breathing)
             assertWithMessage("$label marge haute").that(g.identityChip.top - g.card.top)
                 .isWithin(1e-3).of(FocalScrollPerspective.ELECTED_CARD_MARGIN)
             assertWithMessage("$label marge basse").that(g.card.bottom - g.strip.bottom)
@@ -112,7 +112,7 @@ class FocalElectedLoupeTest {
 
     @Test
     fun `le haut de la bande suit le contenu grossi ou la colonne si elle descend plus bas`() {
-        val gap = FocalMetrics.FocusStrip.STRIP_GAP + FocalScrollPerspective.ELECTED_CONTENT_BREATHING
+        val gap = FocalRowRhythm.focal.paddingVertical + FocalScrollPerspective.ELECTED_CONTENT_BREATHING
         assertThat(FocalScrollPerspective.electedStripTop(100.0, 10.0, 50.0, 1.2)).isEqualTo(100.0 + gap)
         assertThat(FocalScrollPerspective.electedStripTop(40.0, 10.0, 50.0, 1.2)).isWithin(1e-9).of(70.0 + gap)
         assertThat(FocalScrollPerspective.electedExtraWidth(200.0, 180.0, 1.26)).isWithin(1e-9).of(26.8)

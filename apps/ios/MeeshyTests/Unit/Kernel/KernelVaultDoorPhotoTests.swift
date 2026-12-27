@@ -139,9 +139,21 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
         var left: CGFloat = 0
     }
 
+    /// La secousse dure moins d'une seconde : un Mac lent peut n'en photographier que les passages au centre. Le même
+    /// refus se rejoue alors ; un coffre immobile le reste à chaque essai.
     private func swayAfterAWrongCode(_ host: Host, reduceMotion: Bool) async throws -> Sway {
         let scene = try await staged(host, look: Look(), reduceMotion: reduceMotion)
         defer { scene.screen.dismount() }
+        var sway = Sway()
+        for _ in 0..<(reduceMotion ? 1 : 5) where sway.vault <= 6 || sway.pad <= 6 {
+            let seen = try await swayOfOneRefusal(on: scene, host, reduceMotion: reduceMotion)
+            sway = Sway(vault: max(sway.vault, seen.vault), pad: max(sway.pad, seen.pad), left: seen.left)
+        }
+        XCTAssertEqual(scene.model.door, .closed)
+        return sway
+    }
+
+    private func swayOfOneRefusal(on scene: Scene, _ host: Host, reduceMotion: Bool) async throws -> Sway {
         await scene.service.rejectNextUnlock(with: try Self.firstFailure())
         await scene.service.holdUnlockFinish()
         let vaultRow = try XCTUnwrap(scene.screen.nodes.first { $0.label == KernelVaultDoor.closed.spoken }).frame.midY
@@ -154,7 +166,7 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
         await scene.service.releaseUnlockFinish()
 
         // Sur une machine lente, la secousse commence et finit plus tard : on la suit jusqu'à son retour.
-        func isOver(_ sway: Sway) -> Bool { reduceMotion || (sway.vault > 6 && sway.pad > 6 && sway.left < 1) }
+        func isOver(_ sway: Sway) -> Bool { reduceMotion || (sway.vault > 1 && sway.pad > 1 && sway.left < 1) }
         var sway = Sway()
         let start = Date()
         while Date().timeIntervalSince(start) < (isOver(sway) ? 1.5 : 10) {
@@ -163,7 +175,6 @@ final class KernelVaultDoorPhotoTests: XCTestCase {
             sway = Sway(vault: max(sway.vault, offsets[0]), pad: max(sway.pad, offsets[1]), left: offsets.max() ?? 0)
             try await Task.sleep(for: .milliseconds(8))
         }
-        XCTAssertEqual(scene.model.door, .closed)
         return sway
     }
 

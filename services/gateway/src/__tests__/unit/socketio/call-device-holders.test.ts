@@ -30,13 +30,14 @@ type FetchSockets = () => Promise<ReadonlyArray<{ readonly id: string }>>;
 const ioListing = (fetchSockets: FetchSockets) => withLocalRooms({ in: () => ({ fetchSockets }) }) as never;
 const present = (...ids: string[]): FetchSockets => async () => ids.map((id) => ({ id }));
 
-const claim = (socketId: string, overrides: Partial<{ io: never; onRing: boolean; userId: string }> = {}) => ({
+const claim = (socketId: string, overrides: Partial<{ io: never; onRing: boolean; userId: string; takesOver: boolean }> = {}) => ({
   io: overrides.io ?? ioListing(present('socket-A', 'socket-B')),
   callId: CALL_ID,
   userId: overrides.userId ?? USER_ID,
   initiatorId: CALLER_ID,
   socketId,
   onRing: overrides.onRing,
+  takesOver: overrides.takesOver,
 });
 
 const clock = (start: number) => {
@@ -286,7 +287,7 @@ describe("createCallDeviceHolders — une tenue déplacée en mémoire après un
   it("le déplacement refusé par le magasin lui est recopié à son retour", async () => {
     const { shared, nodeA } = await answeredOnA();
     shared.state.writesDown = true;
-    expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(false);
+    expect(await nodeA.refusesJoin(claim('socket-B', { takesOver: true }))).toBe(false);
     shared.state.writesDown = false;
 
     await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
@@ -297,7 +298,7 @@ describe("createCallDeviceHolders — une tenue déplacée en mémoire après un
   it('le déplacement pris pendant une coupure complète est recopié aussi', async () => {
     const { shared, nodeA } = await answeredOnA();
     shared.state.down = true;
-    expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(false);
+    expect(await nodeA.refusesJoin(claim('socket-B', { takesOver: true }))).toBe(false);
     shared.state.down = false;
 
     await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
@@ -320,7 +321,7 @@ describe("createCallDeviceHolders — une tenue déplacée en mémoire après un
   it('une recopie qui échoue reste à faire', async () => {
     const { shared, nodeA } = await answeredOnA();
     shared.state.writesDown = true;
-    await nodeA.refusesJoin(claim('socket-B'));
+    await nodeA.refusesJoin(claim('socket-B', { takesOver: true }));
     await nodeA.refusesSignal(claim('socket-B'));
     shared.state.writesDown = false;
 
@@ -332,13 +333,63 @@ describe("createCallDeviceHolders — une tenue déplacée en mémoire après un
   it("un autre nœud a écrit depuis : sa désignation fait foi", async () => {
     const { shared, node, nodeA } = await answeredOnA();
     shared.state.writesDown = true;
-    await nodeA.refusesJoin(claim('socket-B'));
+    await nodeA.refusesJoin(claim('socket-B', { takesOver: true }));
     shared.state.writesDown = false;
-    await node().refusesJoin(claim('socket-C', { io: ioListing(present('socket-A', 'socket-C')) }));
+    await node().refusesJoin(claim('socket-C', { io: ioListing(present('socket-A', 'socket-C')), takesOver: true }));
 
     await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
 
     expect(holderIn(shared.values)).toBe('socket-C');
+  });
+});
+
+describe("createCallDeviceHolders — une jointure sans preuve d'intention ne reprend pas l'appel (#24484)", () => {
+  const answered = async () => {
+    const shared = flakyStore();
+    const time = clock(0);
+    const holders = createCallDeviceHolders({ store: shared.store, now: time.now });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    return { shared, time, holders };
+  };
+
+  it("l'appareil qui ne fait que sonner, né après le décroché, entre sans prendre l'appel au détenteur présent", async () => {
+    const { shared, holders } = await answered();
+    const ringingLate = claim('socket-late', { io: ioListing(present('socket-A', 'socket-late')) });
+
+    expect(await holders.refusesJoin(ringingLate)).toBe(false);
+    expect(holderIn(shared.values)).toBe('socket-A');
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-A' })).toBe(false);
+  });
+
+  it('au-delà de la fenêtre aussi : le temps écoulé ne prouve aucun geste', async () => {
+    const { shared, time, holders } = await answered();
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+
+    expect(await holders.refusesJoin(claim('socket-B'))).toBe(false);
+    expect(holderIn(shared.values)).toBe('socket-A');
+  });
+
+  it("une jointure née d'un geste reprend l'appel au détenteur présent", async () => {
+    const { shared, time, holders } = await answered();
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+
+    expect(await holders.refusesJoin(claim('socket-B', { takesOver: true }))).toBe(false);
+    expect(holderIn(shared.values)).toBe('socket-B');
+  });
+
+  it('le détenteur parti, la jointure sans preuve prend la tenue vacante : personne ne la perd', async () => {
+    const { shared, holders } = await answered();
+
+    expect(await holders.refusesJoin(claim('socket-back', { io: ioListing(present('socket-back')) }))).toBe(false);
+    expect(holderIn(shared.values)).toBe('socket-back');
+  });
+
+  it("la salle illisible ne dépossède personne : sans preuve, la tenue reste où elle est", async () => {
+    const { shared, holders } = await answered();
+    const failing = ioListing(async () => { throw new Error('adapter down'); });
+
+    expect(await holders.refusesJoin(claim('socket-B', { io: failing }))).toBe(false);
+    expect(holderIn(shared.values)).toBe('socket-A');
   });
 });
 
@@ -432,6 +483,52 @@ describe("createCallDeviceHolders — l'appel repris à un appareil (#26247)", (
     await holders.takeOver(seat('socket-B'), ['socket-A']);
 
     expect(await holders.refusesHangup(seat('socket-A'))).toBe(true);
+  });
+});
+
+describe("createCallDeviceHolders — une jointure sans preuve à côté du détenteur ne s'annonce pas (#26717)", () => {
+  const beside = (socketId: string, inRoom: FetchSockets = present('socket-A', socketId)) =>
+    ({ io: ioListing(inRoom), callId: CALL_ID, userId: USER_ID, socketId });
+  const answeredOn = async (holders: ReturnType<typeof createCallDeviceHolders>) => {
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    return holders;
+  };
+
+  it('le détenteur est dans la salle et la fenêtre court : la jointure se tait', async () => {
+    const holders = await answeredOn(inMemory(clock(0).now));
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone'))).toBe(true);
+  });
+
+  it("le détenteur lui-même, personne n'ayant décroché, le détenteur sorti de la salle : l'arrivée s'annonce", async () => {
+    const holders = await answeredOn(inMemory(clock(0).now));
+
+    expect(await holders.joinsBesideHolder(beside('socket-A'))).toBe(false);
+    expect(await inMemory(clock(0).now).joinsBesideHolder(beside('socket-iphone'))).toBe(false);
+    expect(await holders.joinsBesideHolder(beside('socket-iphone', present('socket-iphone')))).toBe(false);
+  });
+
+  it("passé la fenêtre, la jointure est un geste : elle s'annonce", async () => {
+    const time = clock(0);
+    const holders = await answeredOn(inMemory(time.now));
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone'))).toBe(false);
+  });
+
+  it("une salle illisible ne prouve pas la présence : l'arrivée s'annonce, comme avant #26717", async () => {
+    const holders = await answeredOn(inMemory(clock(0).now));
+    const failing: FetchSockets = async () => { throw new Error('adapter down'); };
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone', failing))).toBe(false);
+  });
+
+  it('magasin muet : ce que ce nœud sait de la tenue fait foi', async () => {
+    const shared = flakyStore();
+    const holders = await answeredOn(createCallDeviceHolders({ store: shared.store, now: clock(0).now }));
+    shared.state.down = true;
+
+    expect(await holders.joinsBesideHolder(beside('socket-iphone'))).toBe(true);
   });
 });
 

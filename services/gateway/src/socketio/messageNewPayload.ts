@@ -11,11 +11,10 @@ import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '
 /**
  * Source UNIQUE de la charge utile `message:new`.
  *
- * L'événement a DEUX émetteurs — `MessageHandler.broadcastNewMessage` (transport
- * socket `message:send`) et `MeeshySocketIOManager._broadcastNewMessage`
- * (transport REST/ZMQ : `POST /conversations/:id/messages`, retour du
- * traducteur, messages d'agent, routes de lien) — et un seul décodeur par
- * client. Chacun construisait sa charge utile À LA MAIN, dans son fichier, et
+ * L'événement a eu DEUX émetteurs — un par chemin d'envoi, WebSocket et REST —
+ * et un seul décodeur par client ; depuis #26576 il n'en a plus qu'un,
+ * `newMessage/broadcastNewMessage.ts`.
+ * Chacun construisait sa charge utile À LA MAIN, dans son fichier, et
  * les deux commentaires jumeaux qui s'en avertissaient (« tout champ ajouté ici
  * doit être répliqué à la main… et inversement — c'est la 3e fois que cette
  * duplication cause un bug de parité ») n'ont gardé, chacun, que l'exemplaire
@@ -41,7 +40,7 @@ import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '
  * un destinataire recevait en temps réel une bulle **vide**, sans même le
  * drapeau qui lui aurait dit qu'elle était chiffrée.
  *
- * Depuis #26466, les deux émetteurs passent par `newMessage/buildNewMessagePayload.ts`, qui compose pour eux la
+ * Depuis #26466, la charge se compose dans `newMessage/buildNewMessagePayload.ts` : la
  * citation, les pièces et ce qui demande une lecture (provenance, mentions, post cité). `replyTo` et `attachments`
  * restent ici des paramètres pour les avis système, qui n'en portent pas. `translations` aussi : chaque chemin les
  * obtient par sa propre voie (relecture Mongo côté socket, transformation directe côté REST).

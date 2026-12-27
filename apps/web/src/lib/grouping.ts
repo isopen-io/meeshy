@@ -1,3 +1,7 @@
+import { continuesWithinDay, type GroupingTurn } from '@meeshy/shared/utils/message-grouping';
+import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
+import { translationSuiteMark } from '@meeshy/shared/utils/translation-suite';
+
 import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
 import { protectionOf } from './reading-mode/protection';
@@ -8,19 +12,22 @@ import type { StickerFusionView } from './stickers/sticker-duos';
 
 /**
  * LE REGROUPEMENT DES MESSAGES — la meme loi que iOS
- * (`Bubble/MessageDayGrouping.swift`), le web (`utils/message-grouping.ts`) et
- * Android (`MessageGrouping.kt`).
+ * (`Bubble/MessageDayGrouping.swift`), Android (`MessageGrouping.kt`) et la
+ * Riviere : `@meeshy/shared/utils/message-grouping` en est le site UNIQUE
+ * (#25144, decision porteur 2026-12-20).
  *
- * TROIS criteres (#5936, MessageDayGrouping.swift:97) : MEME AUTEUR, MEME
- * JOUR LOCAL, et AUCUN des deux n'est un message SYSTEME — « un message
- * systeme n'est pas une prise de parole : il n'entre dans aucune suite, ni
- * comme predecesseur ni comme successeur ».
+ * QUATRE criteres : MEME AUTEUR, MEME JOUR LOCAL, AUCUN des deux n'est un
+ * message SYSTEME (#5936 — « un message systeme n'est pas une prise de
+ * parole : il n'entre dans aucune suite, ni comme predecesseur ni comme
+ * successeur »), et MOINS DE TROIS MINUTES depuis le message PRECEDENT : un
+ * silence de trois minutes rompt la suite. La fenetre se mesure de voisin a
+ * voisin — une suite de messages espaces de deux minutes reste UNE suite.
  *
- * Il n'y a PAS de fenetre temporelle, contrairement a iMessage : deux messages
- * du meme auteur separes de six heures dans la meme journee restent groupes.
- * L'ecrire avec un « et moins de N minutes » produirait un fil visuellement
- * different d'iOS sur exactement les conversations lentes — celles d'une zone
- * ou le reseau coupe, c'est-a-dire la cible.
+ * L'ancienne loi n'avait « PAS de fenetre temporelle » : deux messages separes
+ * de six heures dans la meme journee restaient groupes, et la suite portait
+ * un seul nom, un seul avatar, pour une conversation reprise le soir. C'est
+ * ce que la decision du 2026-12-20 retourne, sur les trois plateformes a la
+ * fois.
  */
 /**
  * Une horloge de message voyage en `Date` depuis la passerelle et en chaîne
@@ -29,11 +36,17 @@ import type { StickerFusionView } from './stickers/sticker-duos';
  */
 type Clock = Date | string;
 
-export function continues(previous: Message | undefined, next: Message | undefined): boolean {
+const turnOf = (message: Message): GroupingTurn => ({
+  senderId: message.senderId,
+  isSystem: isSystemMessage(message),
+  atMs: new Date(message.createdAt).getTime(),
+});
+
+/** `next` prolonge-t-il la suite de `previous` ? (`timeZone` : le calendrier du lecteur, le systeme si omis.) */
+export function continues(previous: Message | undefined, next: Message | undefined, timeZone?: string): boolean {
   if (!previous || !next) return false;
-  if (isSystemMessage(previous) || isSystemMessage(next)) return false;
-  if (previous.senderId === '' || previous.senderId !== next.senderId) return false;
-  return sameLocalDay(previous.createdAt, next.createdAt);
+  if (!sameLocalDay(previous.createdAt, next.createdAt, timeZone)) return false;
+  return continuesWithinDay(turnOf(previous), turnOf(next));
 }
 
 /** Les parties calendaires (année/mois/jour) d'une date, dans un fuseau donné (le système si omis). */
@@ -81,6 +94,8 @@ export type PlacedMessage = {
    * `carriesGroupFlags`, jamais directement.
    */
   readonly flagGroup?: readonly string[] | null;
+  /** La marque de cette suite parle d'un AUTRE de ses membres : sa demande court, attend le réseau ou a échoué (#26433). */
+  readonly flagAbout?: Message;
 };
 
 export type PlaceOptions = {
@@ -89,35 +104,51 @@ export type PlaceOptions = {
   readonly timeZone?: string;
   /** L'horloge de la protection (un éphémère échu ne porte rien) ; `Date.now()` sinon. */
   readonly now?: number;
-  /** Ce message porte-t-il « Voir en français » pour ce lecteur (#26314) ? Absent (lecture seule) : ce qui est déjà traduit. */
-  readonly offersTranslation?: (message: Message) => boolean;
+  /** Ce que ce message propose à ce lecteur, demandes comprises (#26314). Absent (lecture seule) : ce qui est déjà traduit. */
+  readonly translationOf?: (message: Message) => TranslationAction;
 };
 
 /** Cette rangée porte-t-elle la bande de drapeaux de sa suite ? (#24663) */
 export const carriesGroupFlags = (row: PlacedMessage): boolean =>
   row.flagGroup === undefined ? row.tail : row.flagGroup !== null;
 
-const isTranslated = (message: Message): boolean => message.content.trim() !== '' && (message.translations ?? []).length > 0;
+const NO_ACTION: TranslationAction = { action: 'none' };
+const alreadyTranslated = (message: Message): TranslationAction =>
+  message.content.trim() !== '' && (message.translations ?? []).length > 0 ? { action: 'show-original' } : NO_ACTION;
 
-/**
- * UN MESSAGE QUI PORTE L'ACTION DE TRADUCTION — la réponse du lecteur
- * (`offersMessageTranslation`), et un contenu lu en clair : un message voilé,
- * supprimé ou scellé n'en montre aucune, et ne porte donc pas celle de sa suite.
- */
-const carriesAction = (message: Message, options: PlaceOptions, now: number): boolean =>
-  (options.offersTranslation ?? isTranslated)(message) && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
+/** Un message voilé, supprimé ou scellé n'a pas d'action : il ne porte donc pas celle de sa suite. */
+const suiteActionOf = (message: Message, options: PlaceOptions, now: number): TranslationAction =>
+  protectionOf(message, now) === 'standard' && !endToEndSealed(message) ? (options.translationOf ?? alreadyTranslated)(message) : NO_ACTION;
 
-/** Les drapeaux d'une suite, sur son dernier message traduisible (#24663 ; iOS : `isLastInGroup` seul les perdait). */
-function withFlagGroups(rows: readonly PlacedMessage[], options: PlaceOptions, now: number): readonly PlacedMessage[] {
-  const runEnds = rows.flatMap((row, i) => (row.tail ? [i] : []));
-  const carrierOf = new Map<number, readonly string[]>();
-  runEnds.forEach((end, k) => {
-    const start = k === 0 ? 0 : (runEnds[k - 1] ?? -1) + 1;
-    const run = rows.slice(start, end + 1);
-    const last = run.map((row) => carriesAction(row.message, options, now)).lastIndexOf(true);
-    if (last >= 0) carrierOf.set(start + last, run.map((row) => row.message.id));
+/** La marque d'une suite (#24663, #26433) : la loi partagée `translation-suite` dit qui la porte et de qui elle parle. */
+const markedSuite = (run: readonly PlacedMessage[], actions: readonly TranslationAction[]): readonly PlacedMessage[] => {
+  const mark = translationSuiteMark(run.map(({ message }, i) => ({ id: message.id, action: actions[i] ?? NO_ACTION })));
+  const about = mark === null || mark.about === mark.bearer ? undefined : run.find(({ message }) => message.id === mark.about)?.message;
+  return run.map((row) => (row.message.id === mark?.bearer ? { ...row, flagGroup: run.map(({ message }) => message.id), ...(about && { flagAbout: about }) } : { ...row, flagGroup: null }));
+};
+
+type KeptSuite = { readonly run: readonly PlacedMessage[]; readonly actions: readonly TranslationAction[]; readonly marked: readonly PlacedMessage[] };
+
+/** Chaque suite, sous sa dernière rangée : sa marque et ses rangées restent les mêmes tant que ni ses messages ni leurs actions ne changent. */
+const keptSuites = new WeakMap<PlacedMessage, KeptSuite>();
+
+export const sameItems = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((item, i) => item === b[i]);
+
+/** Les suites marquées ; `rows` vient de `placeRows`, dont les rangées gardent leur identité quand seules les actions changent. */
+export function withSuiteMarks(rows: readonly PlacedMessage[], options: PlaceOptions): readonly PlacedMessage[] {
+  const now = options.now ?? Date.now();
+  let start = 0;
+  return rows.flatMap((last, i) => {
+    if (!last.tail) return [];
+    const run = rows.slice(start, i + 1);
+    start = i + 1;
+    const actions = run.map(({ message }) => suiteActionOf(message, options, now));
+    const kept = keptSuites.get(last);
+    if (kept !== undefined && sameItems(kept.run, run) && sameItems(kept.actions, actions)) return kept.marked;
+    const marked = markedSuite(run, actions);
+    keptSuites.set(last, { run, actions, marked });
+    return marked;
   });
-  return rows.map((row, i) => ({ ...row, flagGroup: carrierOf.get(i) ?? null }));
 }
 
 /**
@@ -146,22 +177,22 @@ export function mergeTimeline(confirmed: readonly Message[], pending: readonly M
   return voicemailsUnderTheirCall(ordered);
 }
 
-export function place(messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] {
-  const rows = messages.map((message, i) => {
+export const place = (messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] => withSuiteMarks(placeRows(messages, options), options);
+
+export const placeRows = (messages: readonly Message[], options: PlaceOptions): readonly PlacedMessage[] =>
+  messages.map((message, i) => {
     const previous = messages[i - 1];
     const next = messages[i + 1];
     return {
       message,
-      head: !continues(previous, message),
-      tail: !continues(message, next),
+      head: !continues(previous, message, options.timeZone),
+      tail: !continues(message, next, options.timeZone),
       opensDay:
         previous && sameLocalDay(previous.createdAt, message.createdAt, options.timeZone)
           ? null
           : dayLabel(message.createdAt, options),
     };
   });
-  return withFlagGroups(rows, options, options.now ?? Date.now());
-}
 
 /**
  * Les trois libellés relatifs — miroir des paramètres `today`/`yesterday`/

@@ -11,12 +11,13 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { Message } from '@meeshy/shared/types/index';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { syncConversationListOnNewMessage } from '../postMessageSyncFanOut';
-import type { QueuedPayloadFor } from '../queuedEventContract';
+import type { ParticipantSuperset } from '../participant-superset';
+import { NO_SEALED_QUOTE } from '../quotedEphemeralAudience';
 import type { ServerEmitIO } from '../serverEmit';
 
 type Emitted = { readonly room: string; readonly event: string; readonly payload: Record<string, unknown> };
@@ -39,12 +40,7 @@ const member = (id: string, userId: string | null) => ({
   user: userId ? { systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null } : null,
 });
 
-const makePrisma = () =>
-  ({
-    participant: {
-      findMany: jest.fn(async () => [member('p-admin', 'u-admin'), member('p-reader', 'u-reader'), member('p-guest', null)]),
-    },
-  }) as unknown as PrismaClient;
+const members = [member('p-admin', 'u-admin'), member('p-reader', 'u-reader'), member('p-guest', null)] as unknown as ParticipantSuperset;
 
 const encryptionNotice = (mode: string) =>
   ({
@@ -63,17 +59,16 @@ async function fanOut(mode: string): Promise<Emitted[]> {
   const sink: Emitted[] = [];
   await syncConversationListOnNewMessage(
     {
-      prisma: makePrisma(),
+      prisma: {} as PrismaClient,
       io: makeIo(sink),
-      readStatusService: { measureUnreadCountsForParticipants: async () => new Map<string, number>() },
-      deliveryQueue: undefined,
-      connectedUsers: new Map(),
+      readStatusService: { measureUnreadCountsForParticipants: async () => ({ counts: new Map(), unproven: new Set() }) },
     },
     {
-      normalizedId: CONVERSATION_ID,
+      conversationId: CONVERSATION_ID,
       message: encryptionNotice(mode),
-      broadcastPayload: {} as QueuedPayloadFor<'new'>,
-      resolvedSenderId: 'p-admin',
+      participants: members,
+      updatedBy: 'p-admin',
+      quote: NO_SEALED_QUOTE,
     },
   );
   return sink.filter((emitted) => emitted.event === SERVER_EVENTS.CONVERSATION_UPDATED);

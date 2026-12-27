@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
+import { writeCardCache } from './card-caches';
+import { STORY_FEED_QUERY_KEY, STORY_TRAY_QUERY_KEY, storyPostQueryKey, type StoryFeedPost, type StoryTrayPost } from './stories';
 import { storyViewersQueryKey } from './publication-viewers';
 
 /**
@@ -32,8 +33,14 @@ function isStoryViewedEvent(payload: unknown): payload is { readonly storyId: st
   return typeof p.storyId === 'string' && typeof p.viewCount === 'number' && Number.isFinite(p.viewCount) && p.viewCount >= 0;
 }
 
-function withViewCount(story: StoryFeedPost, storyId: string, viewCount: number): StoryFeedPost {
+function withViewCount<T extends StoryTrayPost | StoryFeedPost>(story: T, storyId: string, viewCount: number): T {
   return story.id === storyId && story.viewCount !== viewCount ? { ...story, viewCount } : story;
+}
+
+/** Le lecteur ET le plateau, que « Mes stories » affiche : une vue ne date pas la story, sa relecture par delta la tairait. */
+function withCorpusCount<T extends StoryTrayPost | StoryFeedPost>(stories: readonly T[] | undefined, storyId: string, viewCount: number): readonly T[] | undefined {
+  const next = stories?.map((story) => withViewCount(story, storyId, viewCount));
+  return next?.every((story, index) => story === stories?.[index]) ? stories : next;
 }
 
 /**
@@ -44,11 +51,10 @@ function withViewCount(story: StoryFeedPost, storyId: string, viewCount: number)
 export function applyStoryViewedEvent(queryClient: QueryClient, payload: unknown): void {
   if (!isStoryViewedEvent(payload)) return;
   const { storyId, viewCount } = payload;
-  queryClient.setQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY, (stories) => {
-    if (stories === undefined) return stories;
-    const next = stories.map((story) => withViewCount(story, storyId, viewCount));
-    return next.every((story, index) => story === stories[index]) ? stories : next;
-  });
+  queryClient.setQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY, (stories) => withCorpusCount(stories, storyId, viewCount));
+  const trayIsDue = queryClient.getQueryState(STORY_TRAY_QUERY_KEY)?.isInvalidated === true;
+  writeCardCache<readonly StoryTrayPost[]>(queryClient, STORY_TRAY_QUERY_KEY, (stories) => withCorpusCount(stories, storyId, viewCount));
+  if (trayIsDue) void queryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY, refetchType: 'none' });
   queryClient.setQueryData<StoryFeedPost>(storyPostQueryKey(storyId), (story) =>
     story === undefined ? story : withViewCount(story, storyId, viewCount),
   );

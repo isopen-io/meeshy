@@ -33,6 +33,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     /// premier plan avant sa fin, l'app ne doit perdre ni ses sockets ni sa base ; REPARTIE en arrière-plan
     /// avant sa fin, elle doit les suspendre quand même — c'est le registre qui le dit, pas une génération.
     private var ledger = BackgroundTransitionLedger()
+    private let listCatchUp = ResumeListCatchUp()
 
     private init() {}
 
@@ -41,7 +42,7 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
     func enterBackground() async {
         // Une transition déjà en cours reprend à son compte ce nouveau départ : le registre la marque
         // « en arrière-plan », et elle suspendra sockets et base à sa fin — tout sauf l'étape média.
-        guard ledger.enterBackground() == .start else {
+        guard startsTransition() else {
             await joinRunningTransition()
             return
         }
@@ -151,6 +152,12 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
         endBackgroundTask()
     }
 
+    /// `false` : une transition court déjà, ce départ la rejoint.
+    private func startsTransition() -> Bool {
+        listCatchUp.cancel()
+        return ledger.enterBackground() == .start
+    }
+
     /// Le second départ rejoint la transition en cours, sauf son étape MÉDIA : elle a tranché pour ce
     /// qui jouait AVANT la reprise, et une vidéo relancée depuis continuerait de jouer en arrière-plan,
     /// sans PiP ni pause (#11041). Elle se rejoue sous la garde `beginBackgroundTask` que la transition
@@ -217,16 +224,16 @@ final class BackgroundTransitionCoordinator: BackgroundTransitioning {
             // signaling. Only reconnect when no call is active.
             if CallManagerHost.shared.isCallActiveForAudioGuard {
                 logger.info("Skipping socket resume reconnect — call active (socket kept alive)")
+                listCatchUp.playNow()
             } else {
+                // #26647 — la reconnexion rattrape la liste ; les envois en attente ne patientent plus derrière elle.
+                listCatchUp.followReconnection()
                 MessageSocketManager.shared.resumeFromBackground()
                 SocialSocketManager.shared.resumeFromBackground()
             }
         }
         await resumeStep(epoch, "audio.resume") {
             await MediaLifecycleBridge.shared.resumeFromBackground()
-        }
-        await resumeStep(epoch, "sync.conversations") {
-            await ConversationSyncEngine.shared.syncSinceLastCheckpoint()
         }
         await resumeStep(epoch, "media.autosavePushed") {
             // #8358 — ce que les pushs ont synchronisé app suspendue rejoint l'album.

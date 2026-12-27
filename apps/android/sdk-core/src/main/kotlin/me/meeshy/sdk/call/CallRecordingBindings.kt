@@ -47,6 +47,9 @@ class ConversationCallRecordingEncryptionGate @Inject constructor(
     private val conversations: ConversationApi,
     private val ledger: EndToEndRegimeLedger,
 ) : CallRecordingEncryptionGate {
+    override fun remembersEndToEnd(conversationId: String?): Boolean =
+        !conversationId.isNullOrBlank() && ledger.isSealed(conversationId)
+
     override suspend fun isEndToEnd(conversationId: String?): Boolean? {
         if (conversationId.isNullOrBlank()) return null
         if (ledger.isSealed(conversationId)) return true

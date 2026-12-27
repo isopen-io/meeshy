@@ -21,9 +21,13 @@ nonisolated struct AutoTranslationSetting: Equatable, Sendable {
                bundle: .main)
     }
 
-    /// Le choix part avec la langue vers laquelle traduire : le serveur s'en sert pour ce qu'il écrit lui-même.
     static func apply(_ isOn: Bool, language: String, to preferences: inout ApplicationPreferences) {
-        preferences.translationDisplay = isOn ? "translated" : "original"
+        apply(display: isOn ? "translated" : "original", language: language, to: &preferences)
+    }
+
+    /// Le choix part avec la langue vers laquelle traduire : le serveur s'en sert pour ce qu'il écrit lui-même.
+    static func apply(display: String, language: String, to preferences: inout ApplicationPreferences) {
+        preferences.translationDisplay = display
         preferences.translationLanguage = language
     }
 }

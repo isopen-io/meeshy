@@ -373,6 +373,21 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
 
     // MARK: Reconnaître
 
+    /// `entry` tient-elle encore son contenu ? La passerelle a pu effacer les fichiers d'une ligne avant elle, le premier d'abord.
+    @concurrent public func stands(_ entry: KernelKeptEntry) async -> Bool {
+        do {
+            let row = try await service.keptItem(id: entry.id, session: session)
+            guard row.id == entry.id, row.clientItemId == entry.clientItemId else { return false }
+            let sealed = try await service.downloadPart(itemId: row.id, index: 0, session: session)
+            _ = try KernelCrypto.openPart(sealed, part: 0, partCount: row.partCount,
+                                          dek: KernelCrypto.itemKey(of: row, folderKey: key, depositKey: depositKey))
+            try await stayInside()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// `entry` est-elle ce que `draft` garderait, à la date de garde près ? Qui ajoute sans code ne s'authentifie pas : sous le bon
     /// identifiant, une ligne peut porter un autre nom d'auteur ou d'autres octets. Son manifeste et tout son contenu se relisent donc. Un
     /// écart, un doute, un échec ou plus de `KernelObject.comparedUpTo` : non.

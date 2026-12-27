@@ -1,76 +1,32 @@
 /**
- * Surface LISTE de `conversations/core.ts` — `GET /conversations` (pagination,
- * delta-sync, aperçu de dernier message, pont ✦, présence des participants).
+ * Surface LISTE de `conversations/core.ts` — `GET /conversations` : périmètre du
+ * lecteur, pagination, delta-sync, ETag. La LIGNE (aperçu, présence, non-lus,
+ * pont ✦) est composée par `utils/list-row-composer.ts`, que `/sync` partage.
  * Extrait de `core.ts` lors du découpage #4284 ; voir `core.ts` pour le point
  * d'entrée `registerCoreRoutes` qui appelle ce registrar.
  */
-import { lazyKeyring, revealAtRestRows } from '../../services/messaging/serverAtRest';
-import { getEncryptionService } from '../../services/EncryptionService';
 import { FastifyInstance, FastifyRequest } from 'fastify';
-import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from './list-querystring';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
-import { enhancedLogger } from '../../utils/logger-enhanced';
-import { logWarn } from '../../utils/logger';
-import { participantActivity, participantAccountClosure, resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
-import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
-import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
-import {
-  generateDefaultConversationTitle,
-  resolveUserLanguagesOrdered
-} from '@meeshy/shared/utils/conversation-helpers';
-import { buildLastMessagePreviewTranslations } from './utils/last-message-preview';
-import { loadConversationListActivity } from './utils/list-activity';
-import { loadRankedConversationPageAcross } from './utils/list-rank';
-import { completeListRows, conversationListRowSelect } from './utils/list-rows';
-import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
-import { loadListEphemeralExpiries, loadListInheritedExpiries } from './utils/list-ephemeral-expiry';
-import { inheritedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
-import { isPreviewWithheld, resolvePreviewProtection } from './utils/last-message-nature';
-import { namedCallSummaryPreviews, projectListLastMessageBody } from './utils/list-last-message-body';
-import { loadViewOnceConsumptions, viewOnceConsumptionKey } from '../../services/messaging/readViewOnceConsumption';
-import { UnifiedAuthRequest } from '../../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
-import { conversationListWithEngagementResponseSchema, loadViewerEngagementsOrEmpty } from './engagement';
-import { loadConversationTombstones } from './utils/delta-tombstones';
-import { sendUnauthorized, sendInternalError, sendBadRequest } from '../../utils/response';
-import { resolveListCursor } from './list-cursor';
-import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
-import { presenceFor, viewerFromRequest } from '../users/presence-gate';
-import { validatePagination, buildCursorPaginationMeta } from '../../utils/pagination';
-import { sendWithETag } from '../../utils/etag';
-import { resolveVisibleLastMessages } from '../../services/resolveVisibleLastMessage';
-import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../../services/historyFloor';
-import {
-  ConversationBridgeService,
-  type BridgeOrchestratorInput
-} from '../../services/ConversationBridgeService';
-import { AgentHttpClient } from '../../services/AgentHttpClient';
-import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
-import {
-  loadReadCursorBoundaries,
-  projectReadCursorBoundary,
-  type ReadCursorBoundary
-} from './read-cursor-projection';
-import { resolveCapabilities } from '@meeshy/shared/utils/reading-modes';
-import { ReadingModePreferenceSchema, type ReadingModePreference } from '@meeshy/shared/types/reading-modes';
-import { loadWithdrawnCitations, servePostReplyCitation } from '../../services/messaging/servedPostReply';
-import type { ConversationType } from '@meeshy/shared/types/conversation';
-import { loadViewerBirthDate, servedListRowRestriction } from './viewerWriteRestriction';
-import { loadListViewerCapabilities } from '../../services/conversations/obsoleteCapability';
-import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode, type ServedMessageRequest } from '../../services/messaging/messageRequests';
-import { externalVisibilityClauses, resolveListScope } from './utils/list-viewer-scope';
-import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
-import { participantProfileDecor } from '../../services/appearance/profileDecor';
-import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
-import { withIdentityRefs } from './list-identity-refs';
-import { identityLookupRemaining } from '../../utils/identity-lookup-budget';
-import { startupPackIndex } from '../../services/packs/PackIndex';
-import {
-  conversationLastMessagePreviewSelect,
-  type ConversationListRow,
-  type ConversationListPreviewSender
-} from './core-selects';
+import { UnifiedAuthRequest } from '../../middleware/auth';
 import { changedSince, loadOwnClocks } from '../../services/conversations/ownClock';
+import type { MessageRequestListMode } from '../../services/messaging/messageRequests';
+import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
+import { sendWithETag } from '../../utils/etag';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { validatePagination, buildCursorPaginationMeta } from '../../utils/pagination';
+import { sendUnauthorized, sendInternalError, sendBadRequest } from '../../utils/response';
+import { conversationListWithEngagementResponseSchema } from './engagement';
+import { resolveListCursor } from './list-cursor';
+import { rowsForDeltaReader } from './list-delta-watermark';
+import { rowsForClient } from './list-identity-refs';
+import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from './list-querystring';
+import { loadConversationTombstones } from './utils/delta-tombstones';
+import { loadRankedConversationPageAcross } from './utils/list-rank';
+import { composeConversationListRows } from './utils/list-row-composer';
+import type { ListRowReader } from './utils/list-row-reader';
+import { conversationListRowSelect } from './utils/list-rows';
+import { externalVisibilityClauses, resolveListScope } from './utils/list-viewer-scope';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -245,7 +201,7 @@ export function registerConversationListRoute(
       // delta : le chemin chaud de l'écran de liste ne paie rien.
       //
       // Le `.catch` n'est pas une ceinture de plus sur les bretelles du module :
-      // la promesse est créée ICI et attendue 400 lignes plus bas. Tout `throw`
+      // la promesse est créée ICI et attendue après la page. Tout `throw`
       // entre les deux (la page principale qui rejette, par exemple) la
       // laisserait sans écouteur — et sous le `--unhandled-rejections=throw` par
       // défaut de Node 22, un rejet non écouté termine le PROCESS. Que
@@ -254,7 +210,8 @@ export function registerConversationListRoute(
       const tombstonesPromise = deltaSince
         ? loadConversationTombstones(prisma, {
             userId: authRequest.authContext.type === 'anonymous' ? null : userId,
-            since: deltaSince
+            since: deltaSince,
+            isLivingMember: (id) => scope.roleIn.has(id)
           }).catch(() => ({ ids: [] as string[], truncated: true }))
         : null;
 
@@ -273,214 +230,22 @@ export function registerConversationListRoute(
         offset: beforeCursor ? 0 : offset,
         ownClocks
       });
-      // L'aperçu, les cinq membres et l'effectif se lisent une fois la page CHOISIE (`utils/list-rows.ts`). L'effectif
-      // est compté par la base, PAS la colonne dénormalisée du même nom : voir `conversationActiveMemberCountSelect`.
-      const viewerSeesExactCount = (conversationId: string): boolean => canViewExactMemberCount({
-        platformRole: authRequest.authContext.registeredUser?.role ?? null,
-        conversationRole: scope.roleIn.get(conversationId) ?? null
-      });
-      const conversations: ConversationListRow[] = await completeListRows(prisma, { rows: page, viewerId: userId, seesExactCount: viewerSeesExactCount });
       perfTimings.conversationsQuery = performance.now() - t0;
 
-      // Optimisation : Calculer tous les unreadCounts avec le système de curseur
-      const conversationIds = conversations.map(c => c.id);
-
-      // `authContext.userId` porte un `User.id` pour un compte mais un
-      // `Participant.id` pour un invité de lien partagé (branche anonyme
-      // d'`UnifiedAuthService`, documentée dans `utils/access-control.ts`) : la
-      // COLONNE se branche sur la NATURE de la clé, exactement comme
-      // `GET /conversations/search`.
-      const isAnonymousViewer = authRequest.authContext.type === 'anonymous';
-
-      // Le PLANCHER d'historique du lecteur, conversation par conversation :
-      // l'aperçu de liste est une lecture comme une autre, et le dernier message
-      // GLOBAL d'un salon peut précéder l'arrivée de ce lecteur. Une lecture
-      // batchée de SES lignes (`services/historyFloor` lit ce qu'il faut) — le
-      // top-5 ci-dessous ne projette pas ces champs, et un `select` qui les
-      // porterait multiplierait cinq lignes par conversation sur le fil.
-      // Fail-closed : une conversation dont le plancher est ILLISIBLE perd son
-      // aperçu plutôt que de le servir sans borne.
       t0 = performance.now();
-      const readerJoins = userId && conversationIds.length > 0
-        ? await prisma.participant.findMany({
-            where: {
-              conversationId: { in: conversationIds },
-              isActive: true,
-              ...(isAnonymousViewer ? { id: userId } : { userId })
-            },
-            select: { id: true, conversationId: true, type: true, leftAt: true, bannedAt: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT }
-          })
-        : [];
-      const { floors: historyFloors, unreadableConversationIds } = await loadHistoryFloorsOrFail(prisma, readerJoins);
-      const unreadableFloors = new Set(unreadableConversationIds);
-      perfTimings.historyFloors = performance.now() - t0;
-
-      // L'aperçu de la ligne de liste obéit au masquage personnel du lecteur.
-      // Le `take: 1` imbriqué ne peut pas porter de filtre par conversation
-      // (Prisma applique UN `where` à toute la sélection imbriquée), donc la
-      // question est tranchée après coup — et seules les conversations dont
-      // l'aperçu est effectivement masqué paient une requête de reprise. Un
-      // lecteur qui n'a rien masqué paie une lecture indexée qui ne rend rien.
-      t0 = performance.now();
-      const visibleLastMessages = await resolveVisibleLastMessages(prisma, {
-        // `authContext.userId` porte le jeton de session pour un participant
-        // anonyme, pas un ObjectId — le passer ferait échouer les deux lectures
-        // (rattrapées, mais une erreur par requête de liste pour rien). Un
-        // anonyme ne possède de ligne dans NI l'une NI l'autre table.
-        userId: authRequest.authContext.type === 'anonymous' ? null : userId,
-        candidates: conversations.map(c => {
-          const preview = c.messages[0];
-          return {
-            conversationId: c.id,
-            message: preview ? { id: preview.id, createdAt: preview.createdAt } : null,
-            clearHistoryBefore: c.userPreferences[0]?.clearHistoryBefore ?? null
-          };
-        }),
-        query: { select: conversationLastMessagePreviewSelect as unknown as Record<string, unknown> },
-        historyFloors
-      });
-      for (const conversation of conversations) {
-        if (unreadableFloors.has(conversation.id)) {
-          conversation.messages = [];
-          continue;
-        }
-        if (!visibleLastMessages.has(conversation.id)) continue;
-        const replacement = visibleLastMessages.get(conversation.id);
-        // `resolveVisibleLastMessages` rend `unknown` par construction (§ son
-        // doc-comment) : elle sert aussi la recherche de conversations, dont le
-        // `query` est un `include` de forme différente. Le cast ci-dessous
-        // n'élargit rien — CETTE route lui passe `query.select ===
-        // conversationLastMessagePreviewSelect`, donc la ligne de remplacement a
-        // structurellement la même forme que `conversation.messages[0]`.
-        conversation.messages = replacement
-          ? [replacement as ConversationListRow['messages'][number]]
-          : [];
-      }
-      perfTimings.personalPreviewHiding = performance.now() - t0;
-      // #11381 — la ligne d'une conversation `server`/`hybrid` lit le clair.
-      const previewKeyring = lazyKeyring(() => getEncryptionService(prisma));
-      await Promise.all(conversations.map(async (c) => { c.messages = await revealAtRestRows(c.messages, previewKeyring); }));
-      const namedCallPreviews = await namedCallSummaryPreviews(prisma, conversations.flatMap((c) => c.messages));
-
-      // Extract current user's participant data from already-fetched participants (take:5 per conv).
-      // For DMs and small groups the current user is always in the first 5 — zero extra DB queries.
-      // Only fall back to a batch query for large groups where the current user wasn't in top 5.
-      const currentUserRoleMap = new Map<string, string>();
-      const currentUserJoinedAtMap = new Map<string, Date | null>();
-      const currentUserRequestMap = new Map<string, ServedMessageRequest | null>();
-      // Participant.id du LECTEUR par conversation — G-123 : c'est la clé qui
-      // relie une conversation à son curseur de lecture (`lastOpenedAt` de
-      // l'orchestrateur, voir plus bas). Repose sur la même résolution que les
-      // deux maps ci-dessus (top-5 + repli batché) : aucune requête de plus.
-      const currentUserParticipantIdMap = new Map<string, string>();
-      const convsMissingCurrentUser: string[] = [];
-
-      // Comparer un `Participant.id` à la colonne `userId` ne matche RIEN — pas
-      // une erreur, une map vide : le rôle du lecteur disparaissait, et avec
-      // lui son droit à l'effectif ENTIER. Un admin de groupe anonyme (que
-      // `canViewExactMemberCount` autorise explicitement) était donc plafonné à
-      // « 199+ » ici et servi entier par la recherche : deux réponses pour un
-      // même lecteur. D'où `isAnonymousViewer`, résolu plus haut.
-      if (userId) {
-        for (const conv of conversations) {
-          const found = conv.participants.find((p) =>
-            isAnonymousViewer ? p.id === userId : p.userId === userId
-          );
-          if (found) {
-            currentUserRoleMap.set(conv.id, found.role);
-            currentUserJoinedAtMap.set(conv.id, found.joinedAt);
-            currentUserParticipantIdMap.set(conv.id, found.id);
-            currentUserRequestMap.set(conv.id, isAnonymousViewer ? null : servedMessageRequest(found));
-          } else {
-            convsMissingCurrentUser.push(conv.id);
-          }
-        }
-        if (convsMissingCurrentUser.length > 0) {
-          const remaining = await prisma.participant.findMany({
-            where: {
-              conversationId: { in: convsMissingCurrentUser },
-              isActive: true,
-              ...(isAnonymousViewer ? { id: userId } : { userId })
-            },
-            select: { id: true, conversationId: true, role: true, joinedAt: true }
-          });
-          for (const p of remaining) {
-            currentUserRoleMap.set(p.conversationId, p.role);
-            currentUserJoinedAtMap.set(p.conversationId, p.joinedAt);
-            currentUserParticipantIdMap.set(p.conversationId, p.id);
-          }
-        }
-      }
-
-      // === OPTIMIZED: Parallelize independent queries ===
-      // firstName/lastName now fetched via conversationListParticipantSelect.user.select —
-      // memberUsers query eliminated (iter-8).
-      t0 = performance.now();
-
-      const { MessageReadStatusService } = await import('../../services/MessageReadStatusService.js');
-      const readStatusService = new MessageReadStatusService(prisma);
-
-      const [totalCount, unreadCountMap, readCursorBoundaries, viewerEngagementByConversation, viewerCapabilitiesOf] = await Promise.all([
+      const reader: ListRowReader = { authContext: authRequest.authContext, viewerId: userId, roleIn: scope.roleIn, presenceChecker: fastify.presenceChecker };
+      const [totalCount, conversationsWithUnreadCount] = await Promise.all([
         // Count (if requested) - skip when using cursor pagination
         (!beforeCursor && (includeCount || offset === 0))
           ? Promise.all(parts.map((where) => prisma.conversation.count({ where }))).then((counts) => counts.reduce((total, count) => total + count, 0))
           : Promise.resolve(0),
-
-        // Unread counts — iter-4: appel direct par userId (2+N queries vs 4×N)
-        conversationIds.length > 0
-          ? readStatusService.getUnreadCountsForUser(userId, conversationIds)
-          : Promise.resolve(new Map<string, number>()),
-
-        // La frontière de lecture du lecteur (#7198) — lastReadMessageId /
-        // lastReadAt / lastReadMessageCreatedAt, batchés pour TOUTE la page,
-        // pas seulement les conversations à non-lus : c'est elle qui gouverne
-        // où un fil s'ouvre (D-L2) et son séparateur (D-L3), indépendamment
-        // du pont ✦ ci-dessous (qui en réutilise le résultat — R6-6).
-        currentUserParticipantIdMap.size > 0
-          ? loadReadCursorBoundaries(prisma, [...currentUserParticipantIdMap.values()])
-          : Promise.resolve(new Map<string, ReadCursorBoundary>()),
-
-        // « N (M) 🔥 » du lecteur (#8906) — UNE lecture groupée pour la page.
-        // Un invité anonyme n'a pas de compte, donc pas d'état d'engagement.
-        loadViewerEngagementsOrEmpty(prisma, isAnonymousViewer ? undefined : userId, conversationIds),
-
-        // #14690 — ce que le lecteur peut faire de chaque ligne, par la décision qui garde la route.
-        loadListViewerCapabilities(prisma, {
-          authContext: authRequest.authContext, conversations, readerJoins,
-          onError: (error) => logger.warn('viewer capabilities read failed', { error }),
-        }),
+        composeConversationListRows(prisma, { rows: page, reader })
       ]);
-
-      // Par CONVERSATION plutôt que par participant — c'est la clé que la
-      // réponse et le pont (orchestratorInputs) consomment tous les deux.
-      const readCursorByConversation = new Map<string, ReadCursorBoundary>();
-      for (const [convId, participantId] of currentUserParticipantIdMap) {
-        const boundary = readCursorBoundaries.get(participantId);
-        if (boundary) readCursorByConversation.set(convId, boundary);
-      }
-
       perfTimings.parallelQueries = performance.now() - t0;
-
-      // Override runtime de isOnline : la DB peut être obsolète (heartbeat manqué,
-      // crash gateway, déconnexion non détectée). La source de vérité est `connectedUsers`
-      // Map du SocketIOManager, exposée via le décorateur `presenceChecker`.
-      const presenceChecker = fastify.presenceChecker;
-
-      // Présence des co-participants : régime STRICT (2026-08-25) — la
-      // co-participation n'ouvre plus rien, seul le viewer (soi/ADMIN+/ami)
-      // voit isOnline/lastActiveAt d'un co-participant qui ne l'est pas.
-      const presenceViewer = viewerFromRequest(request);
-      const presenceVis = await getPresenceVisibilityService(prisma).resolveForTargets(
-        presenceViewer,
-        conversations.flatMap((conversation) => [
-          ...conversation.participants.slice(0, 5).map((m) => m.userId),
-          conversation.messages[0]?.sender?.userId,
-        ]).filter((uid): uid is string => !!uid)
-      );
 
       // Calculate hasMore. Two strategies:
       //   1. When we have a real `totalCount` (includeCount=true OR
-      //      offset===0 — see L401-405), `hasMore = offset + N < total`.
+      //      offset===0), `hasMore = offset + N < total`.
       //   2. When totalCount is a sentinel `0` (skipped to save a query),
       //      fall back to "the page is full" → `length === limit`. This
       //      is conservative: if the page is exactly full we assume there
@@ -488,416 +253,9 @@ export function registerConversationListRoute(
       // Previously, branch (1) fired even when `totalCount===0` (because
       // includeCount=false and offset>0 still skipped the count query),
       // making `hasMore` falsely false and freezing infinite scroll.
-      let hasMore: boolean;
-      if (totalCount > 0 && (includeCount || offset === 0)) {
-        hasMore = offset + conversations.length < totalCount;
-      } else {
-        hasMore = conversations.length === limit;
-      }
-
-      // Prisme Linguistique du lecteur : systemLanguage → regionalLanguage →
-      // customDestinationLanguage → deviceLocale. Résolu UNE fois pour la page
-      // entière, depuis l'utilisateur déjà chargé (et mis en cache) par le
-      // middleware d'auth — aucune requête supplémentaire sur ce hot path.
-      // `resolveUserLanguagesOrdered` est la seule autorité du dépôt sur cet
-      // ordre : ne jamais le réimplémenter ici.
-      const viewerPrefs = authRequest.authContext.registeredUser as
-        | {
-            systemLanguage?: string | null;
-            regionalLanguage?: string | null;
-            customDestinationLanguage?: string | null;
-            deviceLocale?: string | null;
-          }
-        | undefined;
-      const viewerLanguages = viewerPrefs
-        ? resolveUserLanguagesOrdered(viewerPrefs, {
-            deviceLocale: viewerPrefs.deviceLocale ?? undefined
-          })
-        : [];
-
-      // #7545 — dernière réaction (plancher de l'aperçu) et appel en cours.
-      t0 = performance.now();
-      const clearHistoryBeforeById = new Map(
-        conversations.map((c) => [c.id, c.userPreferences?.[0]?.clearHistoryBefore ?? null] as const)
-      );
-      const activityByConversation = await loadConversationListActivity(prisma, conversations, {
-        viewerLanguages,
-        // #20986 — pour la sonde de « supprimer pour moi » sur un message réagi.
-        userId: userId ?? null,
-        historyFloorFor: (conversationId) => {
-          if (unreadableFloors.has(conversationId)) return new Date(8.64e15);
-          const floors = [historyFloors.get(conversationId), clearHistoryBeforeById.get(conversationId)]
-            .filter((d): d is Date => d instanceof Date);
-          return floors.length === 0 ? null : new Date(Math.max(...floors.map((d) => d.getTime())));
-        }
-      });
-      // #7451 — l'échéance d'un éphémère servie à CE lecteur, comme le fil.
-      const readerParticipantByConversation = new Map(readerJoins.map((j) => [j.conversationId, j.id] as const));
-      const [servedEphemeralExpiry, consumedViewOnce, quotedDeaths] = await Promise.all([
-        loadListEphemeralExpiries(
-          prisma,
-          conversations.map((c) => ({ conversationId: c.id, message: c.messages?.[0] })),
-          (conversationId) => readerParticipantByConversation.get(conversationId)
-        ),
-        // #7594 — la vue unique déjà OUVERTE par ce lecteur (« 👁 Ouvert »).
-        loadViewOnceConsumptions(
-          prisma,
-          conversations.flatMap((c) => {
-            const message = c.messages?.[0];
-            const participantId = readerParticipantByConversation.get(c.id);
-            return message?.isViewOnce && participantId ? [{ messageId: message.id, participantId }] : [];
-          }),
-          (error) => logger.warn('view-once consumption read failed', { error })
-        ),
-        // #8630 — une réponse meurt, pour ce lecteur, avec ce qu'elle cite.
-        loadListInheritedExpiries(
-          prisma,
-          conversations.map((c) => ({ conversationId: c.id, message: c.messages?.[0] })),
-          (conversationId) => readerParticipantByConversation.get(conversationId)
-        )
-      ]);
-      perfTimings.listActivity = performance.now() - t0;
-
-      // ── Le pont ✦ (G-123) ──────────────────────────────────────────────
-      // Attaché DANS cette passe, jamais dans une passe séparée : `buildBridgeData`
-      // a besoin d'`unreadCountMap`, qui vient d'être calculé ci-dessus — le
-      // pont se calcule donc APRÈS, mais sans requête additionnelle PAR
-      // CONVERSATION (`ConversationBridgeService` reste à 5 requêtes
-      // constantes, cf. son fichier). `unreadCount === 0` est filtré avant
-      // même d'entrer dans la passe : ces conversations ne coûtent rien et
-      // n'auront jamais de pont (contrat gelé §3.2, LWS-4).
-      const bridgeCandidates = conversations
-        .map((conversation) => ({
-          conversationId: conversation.id,
-          unreadCount: unreadCountMap.get(conversation.id) || 0
-        }))
-        .filter((candidate) => candidate.unreadCount > 0);
-
-      let bridgeByConversation = new Map<string, { bridge: ConversationBridge; lastReadAt?: Date }>();
-
-      if (bridgeCandidates.length > 0) {
-        try {
-          // A6 — `orchestratorInputs` porte l'entrée RÉELLE de l'orchestrateur
-          // pour que `suggestedMode` soit la vraie décision de
-          // `resolveOrchestratorDecision`, pas sa branche par défaut :
-          //   - `stickyChoice`  : `UserConversationPreferences.readingMode`,
-          //     déjà chargé par `userPreferences` (G-121) — ZÉRO requête de plus ;
-          //   - `lastOpenedAt`  : le curseur de lecture du VIEWER, en UNE
-          //     lecture batchée sur les participants déjà résolus
-          //     (`currentUserParticipantIdMap`, top-5 + repli) — jamais une
-          //     par conversation ;
-          //   - `capabilities`  : `resolveCapabilities` (loi partagée), avec
-          //     `activeParticipantCount: null` — aucune définition serveur
-          //     honnête d'« actif » n'existe (jamais `0`, un chiffre fabriqué) ;
-          //   - `isFlagEnabled: true` : la Lentille est un drapeau CLIENT
-          //     (UserDefaults / ProcessInfo), le serveur n'en connaît pas
-          //     l'état par requête — précalculer en supposant le drapeau actif
-          //     est sans risque, un client drapeau-éteint ignore `bridge`
-          //     entièrement.
-          //
-          // Une conversation dont le participant du lecteur n'a pas pu être
-          // résolu (anonyme, ou repli manqué) est ABSENTE d'`orchestratorInputs` :
-          // `lastOpenedAt: null` affirmerait « jamais ouverte », une donnée que
-          // l'absence de résolution ne permet pas de connaître honnêtement.
-          // Le service retombe alors sur sa branche par défaut pour CETTE
-          // conversation — dégradation prévue, jamais une fabrication.
-          const bridgeConvIds = new Set(bridgeCandidates.map((c) => c.conversationId));
-
-          const lastOpenedAtByConversation = new Map<string, Date | null>();
-          for (const [convId, boundary] of readCursorByConversation) {
-            if (bridgeConvIds.has(convId)) lastOpenedAtByConversation.set(convId, boundary.lastReadAt);
-          }
-
-          // R6-6 — mutualisée avec `ConversationBridgeService.buildBridgeData` :
-          // dérivée de la MÊME lecture batchée que la frontière de lecture
-          // servie au lecteur (#7198, `readCursorBoundaries` au-dessus), pas
-          // d'une requête à part — la page entière ne paie plus qu'UNE lecture
-          // de `conversationReadCursor`, pour les DEUX besoins (le pont et la
-          // frontière servie inconditionnellement).
-          const cursorsByParticipant = new Map<
-            string,
-            { lastReadAt: Date | null; lastReadMessageCreatedAt: Date | null }
-          >();
-          for (const [participantId, boundary] of readCursorBoundaries) {
-            cursorsByParticipant.set(participantId, {
-              lastReadAt: boundary.lastReadAt,
-              lastReadMessageCreatedAt: boundary.lastReadMessageCreatedAt
-            });
-          }
-
-          const now = new Date();
-          const orchestratorInputs = new Map<string, BridgeOrchestratorInput>();
-
-          for (const conversation of conversations) {
-            if (!bridgeConvIds.has(conversation.id)) continue;
-            if (!currentUserParticipantIdMap.has(conversation.id)) continue;
-
-            const prefs = conversation.userPreferences[0];
-            const parsedPreference = ReadingModePreferenceSchema.safeParse(prefs?.readingMode);
-            const stickyChoice: ReadingModePreference = parsedPreference.success
-              ? parsedPreference.data
-              : 'auto';
-
-            const capabilities = resolveCapabilities({
-              identity: { isAnonymous: isAnonymousViewer },
-              isFlagEnabled: true,
-              conversationType: conversation.type as ConversationType,
-              // G-123 : aucun décompte serveur honnête d'« actif » — JAMAIS 0.
-              activeParticipantCount: null
-            });
-
-            orchestratorInputs.set(conversation.id, {
-              lastOpenedAt: lastOpenedAtByConversation.get(conversation.id) ?? null,
-              now,
-              stickyChoice,
-              capabilities,
-              isFlagEnabled: true
-            });
-          }
-
-          // G-127 — top-up agent, OPTIONNEL et borné, REST seulement.
-          // `AGENT_HOST` absent (comme le client ZMQ de `server.ts`, même
-          // convention) ⇒ `agentClient` reste `undefined`, et
-          // `buildBridgeData` ne consulte jamais l'agent : plancher G-122
-          // strictement inchangé. Ce paramètre n'existe PAS sur l'interface
-          // `UnreadBridgeBuilder` du chemin socket
-          // (`emitUnreadCountsToRecipients`) — le fan-out temps réel d'un
-          // compteur de non-lus ne paie donc jamais cet appel HTTP.
-          const agentHost = process.env.AGENT_HOST;
-          const agentHttpPort = process.env.AGENT_HTTP_PORT || '3200';
-          const agentClient = agentHost
-            ? new AgentHttpClient(`http://${agentHost}:${agentHttpPort}`)
-            : undefined;
-
-          const bridgeService = new ConversationBridgeService(prisma);
-          bridgeByConversation = await bridgeService.buildBridgeData({
-            viewerId: userId,
-            candidates: bridgeCandidates,
-            orchestratorInputs,
-            // R6-6 — évite la seconde lecture de `conversationReadCursor`
-            // que le service ferait sinon lui-même sur ces mêmes participants.
-            cursorsByParticipant,
-            ...(agentClient ? { agent: agentClient } : {})
-          });
-        } catch (error) {
-          // Posture d'échec identique à celle du service : le pont est un
-          // confort, la liste est le produit. Aucune ligne n'affiche un pont
-          // faux ; toutes perdent seulement leur pont.
-          logger.warn('bridge attach failed for conversation list, serving no bridge', { error });
-          bridgeByConversation = new Map();
-        }
-      }
-
-      // #7950 — le dernier message qui cite une story RETIRÉE sert sa
-      // `metadata.postReplyTo` expurgée : UNE requête pour la page.
-      const withdrawnCitations = await loadWithdrawnCitations(prisma, conversations.map((c) => c.messages[0]));
-
-      // #9927 — Global en lecture seule et archivée pour un mineur déclaré :
-      // une lecture de la date de naissance, et seulement si Global est dans la page.
-      const viewerBirthDate = await loadViewerBirthDate(prisma, {
-        userId,
-        isAnonymous: isAnonymousViewer,
-        conversationTypes: conversations.map((c) => c.type)
-      });
-      const restrictionNow = new Date();
-
-      // Mapper les conversations avec unreadCount et merge user data
-      const conversationsWithUnreadCount = conversations.map((conversation) => {
-        const unreadCount = unreadCountMap.get(conversation.id) || 0;
-        const bridgeEntry = bridgeByConversation.get(conversation.id);
-
-        // Merge presence override. firstName/lastName now come directly from m.user
-        // (participant select was extended in iter-8 — no separate memberUsers query needed).
-        const isDirect = conversation.type === 'direct';
-        const membersWithUser = conversation.participants
-          .slice(0, 5)
-          .map((m) => {
-            const liveOnline = presenceChecker?.isOnline(m.userId ?? m.id);
-            // Entrée absente (sans compte, ou inscrit non résolu) : UN site,
-            // `presenceFor` — masqué, sauf ADMIN+. Jamais `undefined` ici.
-            const vis = presenceFor(presenceViewer, presenceVis, m.userId);
-            const hideOnline = !vis.showOnline;
-            const hideLastSeen = !vis.showLastSeenTimestamp;
-            const profileDecor = participantProfileDecor(startupPackIndex(), m.user);
-            const activity = participantActivity(m);
-            return {
-              ...withoutRequestFields(m),
-              // #10713 — le contour équipé du pair, dessiné par la ligne de liste.
-              ...(profileDecor === undefined ? {} : { profileDecor }),
-              // #15717 — le compte du pair est fermé : un booléen, clé absente sinon.
-              ...participantAccountClosure(m),
-              // Bannière de profil top-level : le schéma participant (minimal) est
-              // plat et strippe `user`, donc on lève la bannière au niveau
-              // participant pour la remontée en DM. Réservé aux DM — en groupe le
-              // client ignore `participantBanner` (évite le sur-transfert).
-              // Note : `Participant` n'a pas de colonne `banner`, seule `User` en a.
-              banner: isDirect ? (m.user?.banner ?? null) : null,
-              isOnline: hideOnline ? false : (liveOnline === undefined ? activity.isOnline : liveOnline),
-              lastActiveAt: hideLastSeen ? null : activity.lastActiveAt,
-              user: m.userId
-                ? {
-                    ...m.user,
-                    isOnline: hideOnline ? false : (liveOnline === undefined ? m.user?.isOnline : liveOnline),
-                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt,
-                    // #23242 — la version de l'identité du compte, contour compris.
-                    ...accountIdentityVersion(m.user)
-                  }
-                : null
-            };
-          });
-
-        // Pour les DMs, pas de titre obligatoire — le frontend résout le nom de l'interlocuteur
-        // Pour les groupes/publics, s'assurer qu'un titre existe
-        const displayTitle = conversation.type === 'direct'
-          ? (conversation.title || null)
-          : (conversation.title && conversation.title.trim() !== ''
-              ? conversation.title
-              : generateDefaultConversationTitle(
-                  membersWithUser.map((m) => ({
-                    id: m.userId,
-                    displayName: m.user?.displayName,
-                    username: m.user?.username,
-                    firstName: m.user?.firstName,
-                    lastName: m.user?.lastName
-                  })),
-                  userId
-                ));
-
-        const latestMessage = conversation.messages[0] as
-          | {
-              translations?: unknown;
-              originalLanguage?: string | null;
-              isBlurred?: boolean | null;
-              isViewOnce?: boolean | null;
-              /* `Date | string` et non `Date` seul (porté de #6112 à la fusion
-                 du 2026-09-12) : ce site LIT une valeur qui peut arriver déjà
-                 sérialisée selon le chemin — un cast trop étroit décrit mal ce
-                 qu'on lit, et `isLastMessageProtected` accepte les deux. */
-              expiresAt?: Date | string | null;
-              ephemeralDuration?: number | null;
-              isEncrypted?: boolean | null;
-              /* #8634 — porte la flamme-œil, que `resolvePreviewProtection` retient. */
-              effectFlags?: number | null;
-            }
-          | undefined;
-        // #6111 — un dernier message à vue unique, flouté ou éphémère périmé
-        // ne transporte plus rien de son contenu, carte du Prisme comprise :
-        // masquer `lastMessage.content` sans y toucher aurait laissé partir
-        // la traduction du même message sous un autre nom.
-        //
-        // #7545 — le prédicat est celui du socket (`resolvePreviewProtection`),
-        // `ephemeralDuration` compris : sans elle, l'heure interne de
-        // destruction d'un éphémère (#7451) se lisait comme son échéance. Le
-        // chiffrement retient aussi le contenu (« 🔒 Message chiffré »).
-        const firstId = conversation.messages[0]?.id;
-        const ownExpiresAt = firstId && servedEphemeralExpiry.has(firstId) ? servedEphemeralExpiry.get(firstId) ?? null : undefined;
-        const quotedDeathAt = firstId ? quotedDeaths.get(firstId) ?? null : null;
-        const servedExpiresAt = quotedDeathAt ? inheritedEphemeralExpiresAt([ownExpiresAt, quotedDeathAt]) : ownExpiresAt;
-        const lastMessageProtection = latestMessage ? resolvePreviewProtection({ ...latestMessage, servedExpiresAt, quotedDeathAt }) : null;
-        const lastMessageProtected = isPreviewWithheld(lastMessageProtection);
-
-        // `_count` est retiré du spread : c'est une forme d'agrégat Prisma que
-        // le schéma wire ne déclare pas, et le champ que les clients lisent est
-        // `memberCount`. Le laisser passer paierait la sérialisation d'un objet
-        // que `fast-json-stringify` strippe.
-        const { _count: activeMembers, ...conversationData } = conversation as typeof conversation & {
-          _count: { participants: number };
-        };
-
-        return {
-          ...conversationData,
-          ...servedListRowRestriction({
-            conversationType: conversation.type,
-            birthDate: viewerBirthDate,
-            now: restrictionNow,
-            userPreferences: conversation.userPreferences
-          }),
-          // Cap 199+ : l'effectif ENTIER est réservé aux lecteurs autorisés —
-          // ADMIN/BIGBOSS/MODERATOR plateforme, OU creator/admin de CETTE
-          // conversation. Le second titre est ce que ce site ignorait : un
-          // admin de groupe administrait 250 personnes sans jamais pouvoir en
-          // lire l'effectif. `viewerSeesExactCount` lit son rôle dans le périmètre
-          // déjà résolu, la même réponse que celle qui a borné le décompte.
-          // #10205 — un invité (sans compte) : aucun effectif, sa seule ligne.
-          ...memberCountServedToViewer(presentMemberCount(activeMembers.participants, {
-            viewerSeesExactCount: viewerSeesExactCount(conversation.id)
-          }), authRequest.authContext),
-          participants: membersServedToViewer(membersWithUser, authRequest.authContext),
-          title: displayTitle,
-          // Prisme Linguistique de la ligne de liste. Ces deux champs sont posés
-          // au niveau CONVERSATION et non dans `lastMessage` parce que c'est là
-          // que le client les attend depuis toujours
-          // (`MeeshyConversation.lastMessageTranslations`), et parce que la
-          // carte compacte `{ langue: aperçu }` n'a pas la forme de
-          // `Message.translations` (un tableau de `MessageTranslation`) : deux
-          // formes sous un même nom auraient dérivé.
-          lastMessageOriginalLanguage: lastMessageProtected ? null : (latestMessage?.originalLanguage ?? null),
-          lastMessageTranslations: lastMessageProtected ? null : buildLastMessagePreviewTranslations({
-            translations: latestMessage?.translations,
-            originalLanguage: latestMessage?.originalLanguage,
-            viewerLanguages: viewerLanguages
-          }),
-          lastMessage: (() => {
-            const msg = conversation.messages[0] && (namedCallPreviews.get(conversation.messages[0].id) ?? conversation.messages[0]);
-            if (!msg) return null;
-            const readerParticipantId = readerParticipantByConversation.get(conversation.id);
-            const sender = msg.sender as ConversationListPreviewSender | null;
-            const senderLiveOnline = sender
-              ? presenceChecker?.isOnline(sender.userId ?? sender.id)
-              : undefined;
-            const senderVis = sender ? presenceFor(presenceViewer, presenceVis, sender.userId) : undefined;
-            return {
-              ...servePostReplyCitation(projectListLastMessageBody(msg, {
-                protection: lastMessageProtection,
-                servedExpiresAt,
-                viewOnceConsumed: readerParticipantId !== undefined
-                  && consumedViewOnce.has(viewOnceConsumptionKey({ messageId: msg.id, participantId: readerParticipantId })),
-              }), withdrawnCitations),
-              sender: sender && senderVis ? {
-                ...withoutNestedUser(sender),
-                username: sender.user?.username ?? sender.username ?? null,
-                firstName: sender.user?.firstName ?? null,
-                lastName: sender.user?.lastName ?? null,
-                displayName: resolveParticipantDisplayName(sender),
-                avatar: resolveParticipantAvatar(sender),
-                isOnline: senderVis.showOnline
-                  ? (senderLiveOnline ?? sender.user?.isOnline ?? sender.isOnline ?? null)
-                  : false,
-                lastActiveAt: senderVis.showLastSeenTimestamp
-                  ? (sender.user?.lastActiveAt ?? sender.lastActiveAt ?? null)
-                  : null,
-                ...authorProfileDecor(sender.user),
-                ...accountIdentityVersion(sender.user),
-              } : null
-            };
-          })(),
-          unreadCount,
-          // #9026 — le rang de la ligne, la clé du tri ci-dessus : les
-          // clients trient dessus au lieu de le recalculer.
-          listRankAt: listRankFromColumns(conversation)?.toISOString() ?? null,
-          lastReaction: activityByConversation.get(conversation.id)?.lastReaction ?? null,
-          activeCall: activityByConversation.get(conversation.id)?.activeCall ?? null,
-          // Le pont ✦ (G-123). ABSENT — jamais `null`, jamais un objet vide —
-          // quand `unreadCount === 0` ou que la passe n'a rien à annoncer
-          // (contrat gelé §3.2).
-          ...(bridgeEntry ? { bridge: bridgeEntry.bridge } : {}),
-          // La frontière de lecture du lecteur (#7198) — lastReadMessageId /
-          // lastReadAt / lastReadMessageCreatedAt, servie INCONDITIONNELLEMENT
-          // (pas seulement quand le pont s'affiche) : une conversation
-          // ENTIÈREMENT lue en a autant besoin qu'une conversation à
-          // non-lus — c'est elle qui gouverne où un fil s'ouvre (D-L2) et son
-          // séparateur (D-L3). ABSENTE sans curseur, jamais fabriquée (REV-4).
-          ...projectReadCursorBoundary(readCursorByConversation.get(conversation.id)),
-          currentUserRole: currentUserRoleMap.get(conversation.id) || null,
-          currentUserJoinedAt: currentUserJoinedAtMap.get(conversation.id) || null,
-          messageRequest: currentUserRequestMap.get(conversation.id) ?? null,
-          viewerCapabilities: viewerCapabilitiesOf(userId, conversation.id),
-          // ABSENT tant que le lecteur n'a rien crédité ici (#8906).
-          ...(viewerEngagementByConversation.has(conversation.id)
-            ? { viewerEngagement: viewerEngagementByConversation.get(conversation.id) }
-            : {})
-        };
-      });
+      const hasMore = totalCount > 0 && (includeCount || offset === 0)
+        ? offset + conversationsWithUnreadCount.length < totalCount
+        : conversationsWithUnreadCount.length === limit;
 
       const totalTime = performance.now() - perfStart;
       logger.debug('CONVERSATIONS_PERF', {
@@ -922,15 +280,8 @@ export function registerConversationListRoute(
       // a coordinated client update (breaking change).
       const tombstones = tombstonesPromise ? await tombstonesPromise : null;
 
-      // #23242 — un client qui garde les personnes les reçoit réduites à `{ id, identityVersion }`, sauf s'il ne
-      // pourrait plus les résoudre (#23289 : budget d'identités épuisé ou illisible ⇒ page entière) ;
-      // `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
-      const data = announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)
-        ? await withIdentityRefs(prisma, userId, conversationsWithUnreadCount, await identityLookupRemaining(fastify, { viewerId: userId, ip: request.ip }).catch((error: unknown) => {
-          logWarn(fastify.log, '[conversations] Identity lookup budget unreadable: serving the page whole (#23289)', error);
-          return null;
-        }))
-        : conversationsWithUnreadCount;
+      // #23242 — un client qui garde les personnes les reçoit réduites ; `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
+      const data = rowsForDeltaReader(request, await rowsForClient(fastify, prisma, request, { viewerId: userId, rows: conversationsWithUnreadCount }));
       const responseBody = {
         success: true,
         data,
@@ -964,14 +315,4 @@ export function registerConversationListRoute(
       return sendInternalError(reply, 'Error retrieving conversations');
     }
   });
-}
-
-/**
- * #10945 — l'expéditeur d'aperçu part SANS sa jointure `user` : elle porte la
- * colonne brute `equippedAvatarRing`, déjà résolue en `profileDecor`, et ne
- * doit pas dépendre du sérialiseur pour être retenue.
- */
-function withoutNestedUser<T extends { readonly user?: unknown }>(sender: T): Omit<T, 'user'> {
-  const { user: _user, ...rest } = sender;
-  return rest;
 }

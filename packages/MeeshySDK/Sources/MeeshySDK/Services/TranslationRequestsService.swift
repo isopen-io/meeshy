@@ -46,6 +46,12 @@ public extension TranslationRequest.Failure {
         let code: String?
     }
 
+    /// Trop de demandes à la fois (#26658) : le serveur n'a rien dit de celle-ci, elle repart une fois la minute passée.
+    static func isThrottled(_ error: Error) -> Bool {
+        guard case MeeshyError.server(429, _) = error else { return false }
+        return true
+    }
+
     /// Ce que vaut une erreur d'envoi. `nil` : le serveur n'a pas répondu, la demande repartira.
     static func reading(_ error: Error) -> TranslationRequest.Failure? {
         guard let error = error as? MeeshyError else { return nil }
@@ -56,7 +62,8 @@ public extension TranslationRequest.Failure {
             return code == nil ? .notAllowed : TranslationRequest.Failure(serverCode: code)
         case .server(404, _): return .contentGone
         case .server(422, _): return .unsupportedPair
-        case .server(let status, _): return status == 0 ? nil : .unavailable
+        case .server(0, _), .server(429, _): return nil
+        case .server: return .unavailable
         default: return .unavailable
         }
     }

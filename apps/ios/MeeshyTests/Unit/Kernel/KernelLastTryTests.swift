@@ -286,6 +286,32 @@ final class KernelLastTryTests: XCTestCase {
         }
     }
 
+    /// L'état se relit pendant le calcul du code : l'avertissement attend que l'essai rende la main. Montré plus tôt, le pavé
+    /// accepté ne répondait pas encore, puis l'avertissement revenait une seconde fois.
+    func test_theCodeIsStillComputed_theWarningWaits_thenShowsOnlyOnce() async throws {
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3))
+        let opaque = SlowCode()
+        let model = KernelVaultModel(service: service, opaque: opaque, backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}).environment(\.scenePhase, .active))
+        defer { screen.dismount() }
+        await waitUntil("l'état lu en paraissant") { model.statusReads >= 2 }
+        await service.serveStatus(try Self.nineFailures())
+
+        try await type("284917", on: screen)
+        await waitUntil("l'état relu, neuf essais ratés") { model.lockInfo.nextFailureDestroys }
+        try await Task.sleep(for: .milliseconds(200))
+        let computes = await opaque.isComputing
+        XCTAssertTrue(computes)
+        XCTAssertNil(screen.node(KernelFinalWarningView.identifier), "l'essai n'a pas rendu la main")
+
+        await opaque.finish()
+        await waitUntil("l'avertissement") { screen.node(KernelFinalWarningView.identifier) != nil }
+        XCTAssertTrue(screen.activate(labeled: String(localized: "kernel.final.continue")))
+        try await type("2", on: screen)
+        XCTAssertNil(screen.node(KernelFinalWarningView.identifier), "accepté, il ne se redemande pas")
+    }
+
     /// L'accord vaut pour ce dernier essai-là : le Kernel ouvert ailleurs, puis les essais de nouveau épuisés, il se redemande.
     func test_theCountGoesBackToZero_thenToTheLastTry_theAgreementIsAskedAgain() async throws {
         let (phone, model) = await locked()

@@ -99,6 +99,7 @@ const itKernel = {
   'kernel.kept.empty': 'Tieni premuto un messaggio per conservarlo qui',
   'kernel.bookmark.signedOut': 'Accedi di nuovo per vederlo',
   'kernel.kept.already': 'Già nel tuo Kernel',
+  'kernel.keep.already.count': 'Già nel tuo Kernel: {0}',
   'kernel.kept.done': 'Messaggio conservato nel Kernel',
   'kernel.kept.notKept': 'Messaggio non conservato. Riprova dalla conversazione.',
   'kernel.kept.maybeKept': 'Questo messaggio potrebbe essere già conservato. Riprova: non verrà conservato due volte.',

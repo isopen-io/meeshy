@@ -20,6 +20,7 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.component.kit.MeeshyTranslationSheetActions
 import me.meeshy.ui.component.kit.MeeshyTranslationSheetHost
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationNewsAnnouncer
 import me.meeshy.ui.component.viewer.ViewerDialog
 import me.meeshy.ui.component.viewer.viewerDialogProperties
 
@@ -36,6 +37,9 @@ class SocialTranslationRow internal constructor(
     private val companions: List<TranslatableContent>,
 ) {
     val text: String get() = view.text
+
+    /** La langue du texte montré, celle dans laquelle il se lit à voix haute (#26430). */
+    val textLanguage: String? get() = view.language ?: content.originalLanguage
 
     /** Une marque paraît sous ce contenu. */
     val hasAction: Boolean get() = view.action != TranslationAction.None
@@ -62,14 +66,15 @@ fun rememberSocialTranslation(content: TranslatableContent, companions: List<Tra
     return remember(translations, content, companions, view) { SocialTranslationRow(content, view, translations, companions) }
 }
 
-/** « Voir en français » / « Voir l'original » sous un texte ; l'appui long ouvre la feuille. */
+/** Le geste de traduction sous un texte ; l'appui long ouvre la feuille. [statusInk] : l'encre des états sur un média. */
 @Composable
-fun SocialTranslationMark(row: SocialTranslationRow, modifier: Modifier = Modifier, tint: Color? = null) {
+fun SocialTranslationMark(row: SocialTranslationRow, modifier: Modifier = Modifier, tint: Color? = null, statusInk: Color? = null) {
     TranslationActionMark(
         action = row.view.action,
         onToggle = row::show,
         modifier = modifier,
         tint = tint,
+        statusInk = statusInk,
         onExplore = if (row.view.canExplore) row::explore else null,
     )
 }
@@ -80,6 +85,7 @@ fun SocialTranslationMark(row: SocialTranslationRow, modifier: Modifier = Modifi
  */
 @Composable
 fun SocialTranslationSheet(translations: SocialTranslations = LocalSocialTranslations.current) {
+    TranslationNewsAnnouncer(translations.news)
     val sheet by translations.sheet.collectAsStateWithLifecycle()
     val subject = sheet ?: return
     val laws = remember(translations, subject.content) { translations.sheetLaws(subject.content) }
@@ -91,6 +97,7 @@ fun SocialTranslationSheet(translations: SocialTranslations = LocalSocialTransla
                 translations.closeSheet()
             },
             request = { language -> translations.show(subject.content, language, subject.companions) },
+            changeSetting = { setting -> translations.changeSetting(setting, subject.content) },
             report = translations.incorrectReport(subject.content)?.let { report ->
                 {
                     report()

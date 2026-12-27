@@ -7,6 +7,8 @@
     <string name="a11y_media_download_action">Baixar</string>
     <string name="a11y_media_download_cancel">Cancelar download</string>
     <string name="a11y_message_actions_forward">Encaminhar</string>
+    <string name="a11y_translation_shown_in">Traduzido para %1$s</string>
+    <string name="agent_message_generated">Gerado por IA</string>
     <string name="audio_consent_notice_action">Configurar minha voz</string>
     <string name="audio_editor_a11y_playhead">Posição de reprodução</string>
     <string name="audio_editor_apply">Aplicar as alterações</string>
@@ -67,6 +69,9 @@
     <string name="audio_trim_play">Reproduzir a seleção</string>
     <string name="audio_trim_stop">Parar</string>
     <string name="audio_trim_strip">Faixa de corte</string>
+    <string name="audio_voice_cloned">Voz clonada, em %1$s</string>
+    <string name="audio_voice_cloned_of">Voz clonada de %1$s, em %2$s</string>
+    <string name="audio_voice_synthetic">Voz sintética, em %1$s</string>
     <string name="auth_password_strength_excellent">Excelente</string>
     <string name="auth_password_strength_good">Boa</string>
     <string name="auth_password_strength_medium">Média</string>
@@ -111,6 +116,8 @@
     <string name="bubble_edited">editado</string>
     <string name="bubble_ephemeral_expires_a11y">Mensagem efêmera, desaparece em %1$s</string>
     <string name="bubble_failed_kernel_online_only">Um arquivo do seu Kernel só sai com conexão: ele nunca fica esperando no aparelho. Tente de novo quando estiver online.</string>
+    <string name="bubble_failed_media_refused">Este arquivo não é aceito aqui.</string>
+    <string name="bubble_failed_media_too_large">Arquivo grande demais</string>
     <string name="bubble_forwarded">Encaminhado</string>
     <string name="bubble_forwarded_from">Encaminhado de %1$s</string>
     <string name="bubble_forwarded_from_person">Enc. de %1$s</string>
@@ -335,8 +342,15 @@
     <string name="kit_progress_ring_countdown_minutes">restam %1$d min</string>
     <string name="kit_progress_ring_countdown_over">encerrado</string>
     <string name="kit_translation_mark_explore">Explorar idiomas</string>
+    <string name="kit_translation_mark_listen_in">Ouvir em %1$s</string>
+    <string name="kit_translation_mark_listen_original">Ouvir o original</string>
     <string name="kit_translation_mark_pending">Traduzindo…</string>
+    <string name="kit_translation_mark_retry">Tentar de novo</string>
     <string name="kit_translation_mark_see_in">Ver em %1$s</string>
+    <string name="kit_translation_mark_transcribing">Transcrevendo…</string>
+    <string name="kit_translation_mark_unavailable_in">Indisponível em %1$s</string>
+    <string name="kit_translation_mark_voicing">Traduzindo a voz…</string>
+    <string name="kit_translation_mark_waiting">À espera da rede</string>
     <string name="kit_translation_pill_failed">A tradução para %1$s não foi concluída</string>
     <string name="kit_translation_pill_many_failed">%1$d traduções não foram concluídas</string>
     <string name="kit_translation_pill_many_ready">%1$d traduções estão prontas</string>
@@ -345,6 +359,8 @@
     <string name="kit_translation_pill_reported">Obrigado, foi sinalizado. O seu texto não é enviado.</string>
     <string name="kit_translation_pill_see">Ver</string>
     <string name="kit_translation_sheet_configure_voice">Configurar minha voz</string>
+    <string name="kit_translation_sheet_setting_account">Traduzir automaticamente para %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">Traduzir sempre esta conversa</string>
     <string name="lentille_mode_menu_selected">selecionado</string>
     <string name="listening_category_browsing">Navega</string>
     <string name="listening_category_music">Ouve música</string>

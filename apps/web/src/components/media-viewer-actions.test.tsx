@@ -282,7 +282,8 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
 
     test('sur une vidéo, un seul « ⋯ », dans la colonne : Imager, Enregistrer, Post it, puis les vitesses sur une rangée', async () => {
       shorten();
-      const { play, pause } = HTMLMediaElement.prototype;
+      const play = HTMLMediaElement.prototype.play;
+      const pause = HTMLMediaElement.prototype.pause;
       HTMLMediaElement.prototype.play = () => Promise.resolve();
       HTMLMediaElement.prototype.pause = () => {};
       try {
@@ -311,7 +312,8 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     });
 
     test('en portrait, la traînée d’émojis ouverte laisse le bouton central en place', async () => {
-      const { play, pause } = HTMLMediaElement.prototype;
+      const play = HTMLMediaElement.prototype.play;
+      const pause = HTMLMediaElement.prototype.pause;
       HTMLMediaElement.prototype.play = () => Promise.resolve();
       HTMLMediaElement.prototype.pause = () => {};
       const center = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-center-toggle]')!;
@@ -331,7 +333,8 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
 
     test('sur un plateau court, la traînée d’émojis ouverte efface le bouton central, qui revient à sa fermeture', async () => {
       shorten();
-      const { play, pause } = HTMLMediaElement.prototype;
+      const play = HTMLMediaElement.prototype.play;
+      const pause = HTMLMediaElement.prototype.pause;
       HTMLMediaElement.prototype.play = () => Promise.resolve();
       HTMLMediaElement.prototype.pause = () => {};
       const center = (): HTMLElement => dialog().querySelector<HTMLElement>('[data-viewer-center-toggle]')!;

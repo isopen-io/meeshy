@@ -101,15 +101,26 @@ final class SkeletonLoadMoreGuardTests: XCTestCase {
     /// Le préchargement des médias voisins (`prefetchMedia(around:)`, fenêtre
     /// −2…+6) n'était appelé que par l'hôte iPad : sur iPhone, chaque image
     /// partait au moment où sa rangée naissait.
+    ///
+    /// Les deux hôtes passent par `FeedViewModel.cardAppeared` : la rangée qui
+    /// naît y précharge les médias de ses voisines et y demande la suite —
+    /// jamais ses commentaires, lus à l'intention seulement (#26655).
     func test_chaqueHoteDuFil_prechargeLesMediasVoisins() throws {
+        let pagination = try source("Meeshy/Features/Main/ViewModels/FeedViewModel+Pagination.swift")
+        let debut = try XCTUnwrap(pagination.range(of: "func cardAppeared(_ post: FeedPost) {"))
+        let suite = pagination[debut.upperBound...]
+        let fin = try XCTUnwrap(suite.range(of: "\n    }"))
+        let apparition = String(suite[..<fin.lowerBound])
+        XCTAssertFalse(apparition.contains("omments("), "Une carte qui apparaît ne lit pas ses commentaires.")
         for host in Self.feedHosts {
             let source = try source(host)
             guard let rows = postRows(in: source) else {
                 return XCTFail("\(host) : bloc des publications introuvable.")
             }
-            XCTAssertTrue(rows.contains("prefetchMediaForPost("),
+            XCTAssertTrue(rows.contains("viewModel.cardAppeared(post)"), "\(host) : la rangée ne s'annonce plus.")
+            XCTAssertTrue(apparition.contains("prefetchMediaForPost("),
                           "\(host) : la rangée qui naît doit précharger les médias de ses voisines.")
-            XCTAssertTrue(rows.contains("loadMoreIfNeeded(currentPost:"),
+            XCTAssertTrue(apparition.contains("loadMoreIfNeeded(currentPost:"),
                           "\(host) : la page suivante se demande à cinq publications de la fin.")
         }
     }

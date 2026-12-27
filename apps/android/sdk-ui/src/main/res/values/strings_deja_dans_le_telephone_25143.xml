@@ -2,6 +2,7 @@
 <resources>
     <string name="gallery_duplicate_title">Already on your phone</string>
     <string name="gallery_duplicate_message">This media is already in your gallery. Nothing was added.</string>
+    <string name="gallery_duplicate_message_several">These media are already in your gallery. They weren\'t added again.</string>
     <string name="gallery_duplicate_view">View</string>
     <string name="gallery_duplicate_copy">Save a copy</string>
     <string name="gallery_duplicate_copy_saved">Copy saved</string>

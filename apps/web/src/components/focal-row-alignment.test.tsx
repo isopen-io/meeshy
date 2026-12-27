@@ -148,11 +148,15 @@ describe('FocalRow — avatar seul dans sa marge, contenu et citations sur la co
     test(`${mode} : la ligne basse commence à l’origine — aucune bande de drapeaux VIDE ne décale les réactions`, () => {
       const withReactions = CORPUS.filter((m) => Object.keys(m.reactionSummary ?? {}).length > 0);
       expect(withReactions.length).toBeGreaterThan(0);
+      let lines = 0;
       for (const message of withReactions) {
         const host = renderRow(message, mode);
-        const empties = [...host.querySelectorAll('[data-row-content] .pt-1 > *')].filter((el) => el.childElementCount === 0 && el.textContent === '');
+        lines += host.querySelectorAll('[data-row-content] [data-row-bottom-line]').length;
+        const empties = [...host.querySelectorAll('[data-row-content] [data-row-bottom-line] > *')].filter((el) => el.childElementCount === 0 && el.textContent === '');
         expect({ id: message.id, empties: empties.length }).toEqual({ id: message.id, empties: 0 });
       }
+      /* Le sélecteur est l'attribut de la ligne, plus la classe `pt-1` que la densité a remplacée (#25144) : un sélecteur qui ne trouve rien serait un vert sur zéro cas. */
+      expect(lines).toBeGreaterThan(0);
     });
 
     test(`${mode} : chaque citation part de l’origine du contenu, sans retrait, distinguée par son filet`, () => {

@@ -16,6 +16,7 @@ struct KernelBookmarkList: View {
                             empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty) { entries in
             ForEach(entries) { row($0) }
         }
+        .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
         .alert(folder == .communities ? KernelBookmarkCopy.communityDeleteQuestion : KernelBookmarkCopy.deleteQuestion,
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {

@@ -95,6 +95,7 @@ export const trackingLinkSchema = {
     totalClicks: { type: 'number', description: 'Total click count' },
     uniqueClicks: { type: 'number', description: 'Unique visitor clicks' },
     countUnique: { type: 'boolean', description: 'Whether unique visitors are counted — absent on legacy links means true (#19418)' },
+    countsUniqueVisitors: { type: 'boolean', description: 'Alias of countUnique, served under the name iOS sends (#19503)' },
     isActive: { type: 'boolean', description: 'Whether link is active' },
     expiresAt: { type: 'string', format: 'date-time', nullable: true, description: 'Expiration date' },
     lastClickedAt: { type: 'string', format: 'date-time', nullable: true, description: 'Last click timestamp' },

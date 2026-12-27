@@ -98,8 +98,8 @@ const HEAD_GLYPH_PX = 16;
  * VOISINS, jamais imbriqués.
  *
  * `solo` NE CHOISIT PLUS SEULEMENT UN DIAMÈTRE : IL DÉCIDE QUI DIMENSIONNE
- * (#7016). En GRILLE, la case est déjà dimensionnée par `mediaGridSlots` et la
- * tuile la remplit (`size-full`) ; SEULE, aucun porteur ne lui donnait de
+ * (#7016). En GRILLE, la case est déjà dimensionnée par la loi de la grille
+ * (`mediaGridPlan`, #25144) et la tuile la remplit (`size-full`) ; SEULE, aucun porteur ne lui donnait de
  * hauteur — `size-full` contre un parent en hauteur `auto` se résout en `auto`
  * → contenu → **ZÉRO**, et tous les enfants étant `absolute inset-0`, la vidéo
  * disparaissait purement et simplement (mesuré : 246 × 0 en Focal, 119 × 0 en

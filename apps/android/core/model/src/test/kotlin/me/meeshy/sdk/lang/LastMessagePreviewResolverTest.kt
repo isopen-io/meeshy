@@ -282,4 +282,13 @@ class LastMessagePreviewResolverTest {
         assertThat(resolve("Hello", translations = null, preferredLanguages = listOf("fr")))
             .isEqualTo("Hello")
     }
+
+    @Test
+    fun `#26432 the served translation is told apart from the original, even when both read the same`() {
+        val translations = mapOf("fr" to "OK")
+        assertThat(servedPreviewTranslation(translations, "en", listOf("fr"))).isEqualTo("OK")
+        assertThat(servedPreviewTranslation(translations, "en", listOf("en", "fr"))).isNull()
+        assertThat(servedPreviewTranslation(translations, "en", emptyList())).isNull()
+        assertThat(servedPreviewTranslation(translations, "en", listOf("de"))).isNull()
+    }
 }

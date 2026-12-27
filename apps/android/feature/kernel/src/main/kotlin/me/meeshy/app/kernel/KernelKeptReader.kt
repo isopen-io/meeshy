@@ -79,6 +79,7 @@ internal fun KernelKeptReader(entry: KernelKeptEntry, actions: KernelKeptActions
                     isDeposit = entry.isDeposit,
                     read = { piece, progress -> actions.bytes(current.content, piece, progress) },
                     onOpen = { shown = it },
+                    exit = { KernelOpenConversationButton(current.content.message.ref, actions) },
                 )
                 KernelKeptOpening.Newer, is KernelKeptOpening.Link -> ReaderState(R.string.kernel_kept_newer, R.string.kernel_close, onClose)
                 KernelKeptOpening.Unreadable -> ReaderState(R.string.kernel_kept_unreadable, R.string.kernel_close, onClose)
@@ -143,6 +144,7 @@ internal fun KernelKeptMessageView(
     isDeposit: Boolean,
     read: KernelKeptRead,
     onOpen: (KernelKeptPiece) -> Unit,
+    exit: @Composable () -> Unit = {},
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
@@ -160,6 +162,7 @@ internal fun KernelKeptMessageView(
         message.poll?.let { KernelKeptPollView(it) }
         message.place?.let { KernelKeptPlaceView(it) }
         KeptDates(message, isDeposit)
+        exit()
     }
 }
 

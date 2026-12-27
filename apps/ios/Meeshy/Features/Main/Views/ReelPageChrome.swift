@@ -21,7 +21,8 @@ struct ReelMetaRow: View {
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
                 .foregroundColor(MeeshyColors.mediaChromeTertiary)
             if let content {
-                SocialTranslationMark(content: content, translation: translation, tint: MeeshyColors.mediaChromeForeground)
+                SocialTranslationMark(content: content, translation: translation, tint: MeeshyColors.mediaChromeForeground,
+                                      statusInk: MeeshyColors.mediaChromeForeground)
             }
         }
         // Une ombre pour la rangée, pas une par feuille (#9702) : au-dessus d'une vidéo qui joue, chaque passe se

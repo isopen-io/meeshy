@@ -8,8 +8,9 @@ import org.junit.Test
 class KernelJournalLawsTest {
 
     private val served = listOf(
-        "KERNEL_CREATED", "KERNEL_UNLOCKED", "KERNEL_UNLOCK_FAILED", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_LOCKED", "KERNEL_CODE_CHANGED",
-        "KERNEL_CATEGORY_CODE_CHANGED", "KERNEL_DESTROY_PASSWORD_BLOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER",
+        "KERNEL_CREATED", "KERNEL_UNLOCKED", "KERNEL_UNLOCK_FAILED", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_INTERRUPTED_NOTICE", "KERNEL_LOCKED",
+        "KERNEL_CODE_CHANGED", "KERNEL_CATEGORY_CODE_CHANGED", "KERNEL_DEPOSIT_SETTING_CHANGED", "KERNEL_DESTROY_PASSWORD_BLOCKED",
+        "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER",
     )
 
     private fun outcome(kind: String?, success: Boolean) =
@@ -27,8 +28,9 @@ class KernelJournalLawsTest {
     fun `l'issue se dit, sauf la ou rien n'a reussi ni echoue`() {
         assertThat(outcome("KERNEL_UNLOCKED", success = true)).isEqualTo(KernelJournalOutcome.SUCCEEDED)
         assertThat(outcome("KERNEL_UNLOCK_FAILED", success = false)).isEqualTo(KernelJournalOutcome.FAILED)
-        assertThat(listOf("KERNEL_LOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER", "KERNEL_UNLOCK_INTERRUPTED").mapNotNull { outcome(it, success = false) })
-            .isEmpty()
+        assertThat(outcome("KERNEL_DEPOSIT_SETTING_CHANGED", success = true)).isEqualTo(KernelJournalOutcome.SUCCEEDED)
+        val neither = listOf("KERNEL_LOCKED", "KERNEL_DESTROYED", "KERNEL_DESTROYED_BY_OWNER", "KERNEL_UNLOCK_INTERRUPTED", "KERNEL_INTERRUPTED_NOTICE")
+        assertThat(neither.flatMap { listOfNotNull(outcome(it, success = false), outcome(it, success = true)) }).isEmpty()
     }
 
     @Test
@@ -39,8 +41,21 @@ class KernelJournalLawsTest {
         assertThat(outcome(null, success = false)).isEqualTo(KernelJournalOutcome.FAILED)
     }
 
+    /** #24492 — la passerelle sert le modèle, le système et l'app : rien n'en est retiré, comme sur iPhone. */
     @Test
-    fun `l'appareil se lit, et l'illisible se montre tel quel`() {
+    fun `l'appareil servi se montre en entier`() {
+        val labels = listOf(
+            "iPhone 14 Pro · iOS 18.2 · Meeshy 3.4", "iPhone15,2 · iOS 18.2", "Pixel 8 · Android 15 · Meeshy 3.4",
+            "Apple Macintosh · Mac OS 10.15.7 · Chrome 130.0", "Windows 10",
+        )
+
+        assertThat(labels.map(KernelJournalLaw::device)).isEqualTo(labels)
+        val row = KernelAttemptRow(kind = "KERNEL_UNLOCKED", success = true, at = "2026-12-25T10:00:00.000Z", device = labels.first(), location = "Douala")
+        assertThat(KernelJournalLaw.place(row)).isEqualTo("Douala · iPhone 14 Pro · iOS 18.2 · Meeshy 3.4")
+    }
+
+    @Test
+    fun `l'agent brut d'une ligne d'avant se reduit, et l'illisible se montre tel quel`() {
         val labels = mapOf(
             "Meeshy/842 CFNetwork/3826.500 Darwin/25.1.0" to "Meeshy · iOS",
             "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/604.1" to "Safari · iPhone",

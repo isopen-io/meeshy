@@ -56,7 +56,7 @@ private abstract class StubAnalysisApi : ConversationApi {
     ): retrofit2.Response<ApiResponse<List<ApiConversation>>> =
         retrofit2.Response.success(ApiResponse(success = false))
     override suspend fun search(query: String) = ApiResponse<List<ApiConversation>>(success = false)
-    override suspend fun getById(id: String) = ApiResponse<ApiConversation>(success = false)
+    override suspend fun getById(id: String, fields: String?) = ApiResponse<ApiConversation>(success = false)
     override suspend fun stats(id: String) = ApiResponse<ConversationMessageStatsResponse>(success = false)
     override suspend fun analysis(id: String) = ApiResponse<ConversationAnalysis>(success = false)
     override suspend fun create(body: CreateConversationRequest) = ApiResponse<ApiConversation>(success = false)

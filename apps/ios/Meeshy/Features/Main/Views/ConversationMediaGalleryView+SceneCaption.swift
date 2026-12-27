@@ -46,7 +46,7 @@ struct GalleryCaptionBlock: View {
     /// La marque posée entre la légende et « voir moins ». `nil` : rien à en dire, aucun emplacement vide.
     private var mark: AnyView? {
         guard translation.action(for: content) != .none else { return nil }
-        return AnyView(SocialTranslationMark(content: content, translation: translation, tint: .white))
+        return AnyView(SocialTranslationMark(content: content, translation: translation, tint: .white, statusInk: .white))
     }
 
     var body: some View {
@@ -65,6 +65,7 @@ struct GalleryCaptionBlock: View {
             // #9075 — la légende d'une scène est un texte DU POST : ses adresses
             // s'ouvrent par la carte des liens suivis du post.
             MediaCaptionRichText(texte, size: taille, trackedLinks: trackedLinks, validUsernames: validUsernames)
+                .modifier(SpokenLanguage(translation.version(of: content).language))
         }
         .padding(.vertical, MeeshySpacing.sm)
         .modifier(SocialTranslated(content: content, translation: translation, surface: .dark))

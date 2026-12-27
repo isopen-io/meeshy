@@ -30,11 +30,14 @@ final class ConversationEngagementStore: ObservableObject, ConversationEngagemen
 
     private let calendar: Calendar
     private let fetch: @Sendable @concurrent (String) async throws -> ConversationEngagementSnapshot
+    /// Les conversations relues depuis la dernière coupure du socket : la suite arrive par lui (#26649).
+    private var revalidated: Set<String> = []
     private var cancellables = Set<AnyCancellable>()
 
     init(
         updates: AnyPublisher<ConversationEngagementSnapshot, Never> = MessageSocketManager.shared.conversationEngagementUpdated.eraseToAnyPublisher(),
         authentication: AnyPublisher<Bool, Never> = AuthManager.shared.$isAuthenticated.eraseToAnyPublisher(),
+        reconnections: AnyPublisher<Void, Never> = MessageSocketManager.shared.didReconnect.eraseToAnyPublisher(),
         calendar: Calendar = .current,
         fetch: @escaping @Sendable @concurrent (String) async throws -> ConversationEngagementSnapshot = {
             try await ConversationService.shared.engagement(conversationId: $0)
@@ -48,6 +51,11 @@ final class ConversationEngagementStore: ObservableObject, ConversationEngagemen
             .sink { [weak self] snapshot in
                 self?.seed(snapshot)
             }
+            .store(in: &cancellables)
+
+        reconnections
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.revalidated = [] }
             .store(in: &cancellables)
 
         // Les points d'un compte ne survivent pas à sa déconnexion : le compte
@@ -97,17 +105,21 @@ final class ConversationEngagementStore: ObservableObject, ConversationEngagemen
         snapshots[snapshot.conversationId] = snapshot
     }
 
-    /// Relit l'état serveur à l'ouverture d'une conversation : un geste crédité
-    /// sur un autre appareil n'a pas poussé ici. Silencieux en cas d'échec — la
-    /// pastille garde ce qu'elle avait.
+    /// Relit l'état serveur à la première ouverture d'une conversation, puis après chaque coupure du socket : un geste
+    /// crédité ailleurs pendant ce temps n'a pas poussé ici, et le delta de la liste ne le voit pas toujours. Entre
+    /// les deux, `engagement:conversation-updated` atteint tous les appareils du compte (#26649). Silencieux en cas
+    /// d'échec : la pastille garde ce qu'elle avait, et la prochaine ouverture relit.
     func revalidate(_ conversationId: String) async {
-        guard !conversationId.isEmpty,
-              let fetched = try? await fetch(conversationId),
-              fetched.conversationId == conversationId else { return }
+        guard !conversationId.isEmpty, revalidated.insert(conversationId).inserted else { return }
+        guard let fetched = try? await fetch(conversationId), fetched.conversationId == conversationId else {
+            revalidated.remove(conversationId)
+            return
+        }
         seed(fetched)
     }
 
     func reset() {
+        revalidated = []
         guard !snapshots.isEmpty else { return }
         snapshots = [:]
     }

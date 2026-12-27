@@ -10,7 +10,7 @@ package me.meeshy.sdk.model.call
 val CallEndReason.wireValue: String
     get() = when (this) {
         CallEndReason.Local -> "local"
-        CallEndReason.Remote -> "remote"
+        CallEndReason.Remote, CallEndReason.ContinuedElsewhere -> "remote"
         CallEndReason.Rejected -> "rejected"
         CallEndReason.Missed -> "missed"
         CallEndReason.ConnectionLost -> "connectionLost"

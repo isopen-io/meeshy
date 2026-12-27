@@ -255,7 +255,7 @@ struct iPadPanelDestination: View {
             )
                         .navigationBarHidden(true)
             .onDisappear {
-                Task { await notificationManager.refreshUnreadCount() }
+                Task { await notificationManager.ensureUnreadCount() }
             }
         case .userStats:
             UserStatsView()

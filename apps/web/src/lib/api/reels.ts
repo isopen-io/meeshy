@@ -6,9 +6,9 @@ import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, flattenFeedPages, nextFeedCursor, type FeedPage, type FeedPageParam, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
-import { reelsQueryKey } from './reels-query-key';
+import { reelsQueryKey } from './card-list-keys';
 
-export { REELS_QUERY_ROOT, reelsQueryKey } from './reels-query-key';
+export { REELS_QUERY_ROOT, reelsQueryKey } from './card-list-keys';
 
 /**
  * LE PORT DES RÉELS (#6457) — miroir de `PostService.getReels(seedReelId:)`
@@ -27,7 +27,7 @@ export { REELS_QUERY_ROOT, reelsQueryKey } from './reels-query-key';
  * `source` résolue ICI, jamais dans l'écran : les fixtures passent par le MÊME
  * chemin (motif `feed.ts`).
  *
- * `REELS_QUERY_ROOT` / `reelsQueryKey` vivent dans `reels-query-key.ts` (une
+ * `REELS_QUERY_ROOT` / `reelsQueryKey` vivent dans `card-list-keys.ts` (une
  * raison de POIDS, pas de sens — voir son doc-comment) et sont RÉ-EXPORTÉS
  * ci-dessus pour que ce module en reste la référence de lecture.
  */

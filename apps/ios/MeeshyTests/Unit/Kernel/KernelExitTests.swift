@@ -132,6 +132,61 @@ final class KernelExitTests: XCTestCase {
         XCTAssertTrue(state.preparingAttachments.isEmpty)
     }
 
+    // MARK: - L'ordre des coches (#22931)
+
+    private static func announced(_ ids: String...) -> ConversationComposerState {
+        var state = ConversationComposerState()
+        ids.forEach { state.receive(.started(KernelPickStart(id: $0, name: $0, mimeType: "application/pdf", thumbnail: nil))) }
+        return state
+    }
+
+    private static func delivered(_ id: String) -> KernelPickEvent {
+        .delivered(id: id, KernelPickedItem(data: Data(id.utf8), name: id, mimeType: "application/pdf"))
+    }
+
+    private static func entered(_ state: ConversationComposerState) -> [String] { state.pendingFileImports.flatMap(\.kernelArrivalIds) }
+
+    /// Deux pièces se lisent à la fois : la plus légère finit la première, et ne passe pas devant.
+    func test_receive_deliveredOutOfOrder_entersInTheOrderOfTheTicks() {
+        var state = Self.announced("k1", "k2", "k3")
+
+        state.receive(Self.delivered("k2"))
+        XCTAssertEqual(Self.entered(state), [], "la première cochée n'est pas encore lue")
+        XCTAssertEqual(state.preparingAttachments.map(\.progress), [0, 1, 0])
+        state.receive(Self.delivered("k1"))
+        XCTAssertEqual(Self.entered(state), ["k1", "k2"])
+        state.receive(Self.delivered("k3"))
+
+        XCTAssertEqual(Self.entered(state), ["k1", "k2", "k3"])
+        XCTAssertEqual(state.preparingAttachments.map(\.id), ["k1", "k2", "k3"], "les tuiles restent jusqu'à leurs copies")
+    }
+
+    /// Illisible, quittée ou retirée (✕) : la pièce attendue ne retient pas les suivantes.
+    func test_receive_theAwaitedPieceNeverComes_theNextOnesEnter() {
+        for end in [KernelPickEvent.failed(id: "k1"), .left(id: "k1")] {
+            var state = Self.announced("k1", "k2")
+            state.receive(Self.delivered("k2"))
+            state.receive(end)
+            XCTAssertEqual(Self.entered(state), ["k2"])
+        }
+        var state = Self.announced("k1", "k2")
+        state.receive(Self.delivered("k2"))
+        _ = state.detach(["k1"])
+        state.receive(.progressed(id: "k1", fraction: 0.5))
+        XCTAssertEqual(Self.entered(state), ["k2"], "la lecture d'une pièce retirée n'est plus attendue")
+        state.receive(Self.delivered("k1"))
+        XCTAssertEqual(Self.entered(state), ["k2"])
+    }
+
+    /// Retirée (✕) alors qu'elle attend son tour : elle n'entre pas.
+    func test_receive_aPieceWithdrawnWhileWaitingItsTurn_neverEnters() {
+        var state = Self.announced("k1", "k2")
+        state.receive(Self.delivered("k2"))
+        _ = state.detach(["k2"])
+        state.receive(Self.delivered("k1"))
+        XCTAssertEqual(Self.entered(state), ["k1"])
+    }
+
     /// La copie admise dans la zone garde l'image du Kernel : la tuile ne retombe pas sur une icône.
     func test_appendFilePiece_kernelCopyWithAThumbnail_keepsItsImage() throws {
         var state = ConversationComposerState()
@@ -327,9 +382,12 @@ final class KernelIncomingNameTests: XCTestCase {
 @MainActor
 final class KernelSendFromPanelTests: XCTestCase {
 
+    @MainActor
     private final class Host {
         var events: [KernelPickEvent] = []
         var reveals = 0
+        var sending: [Bool] = []
+        var zone = ConversationComposerState()
         nonisolated deinit {}
     }
 
@@ -346,26 +404,46 @@ final class KernelSendFromPanelTests: XCTestCase {
         let host = Host()
         let names = try XCTUnwrap(model.entries[.image]).map(\.manifest.shownName)
         let screen = RenderedScreen(
-            KernelHomeView(model: model, mode: .pick { host.events.append($0) }, onExit: {})
-                .environment(\.composerPanelRevealBar) { host.reveals += 1 },
+            KernelHomeView(model: model, mode: .pick { host.events.append($0); host.zone.receive($0) }, onExit: {})
+                .environment(\.composerPanelRevealBar) { host.reveals += 1 }
+                .environment(\.composerPanelPageSends) { host.sending.append($0) },
             size: CGSize(width: 402, height: 874))
         defer { screen.dismount() }
 
         XCTAssertTrue(screen.perform(action: KernelHomeCopy.select, on: names[0]), "\(screen.labels)")
         for name in names.dropFirst() { XCTAssertTrue(screen.activate(labeled: name)) }
         XCTAssertEqual(host.reveals, 0, "cocher ne bouge pas le panneau")
+        XCTAssertEqual(host.sending, [true], "le Kernel porte l'envoi : le panneau retire le sien")
         XCTAssertTrue(screen.activate(labeled: ComposerAddPanelVerbLaw.Action.send(count: 3).title))
 
         XCTAssertEqual(host.reveals, 1)
+        XCTAssertEqual(host.sending, [true, false])
         let started = host.events.compactMap { event -> String? in
             guard case .started(let start) = event else { return nil }
             return start.name
         }
         XCTAssertEqual(started, names)
         for _ in 0..<100 where delivered(host).count < 3 { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(Set(delivered(host)), Set(names))
+        XCTAssertEqual(entered(host), names, "l'ordre des coches")
         XCTAssertFalse(names.contains { $0.contains("compressed_") })
     }
+
+    /// Les deux dernières sont déjà lues quand la première part se lire : elles l'attendent.
+    func test_send_piecesReadyBeforeTheFirst_enterTheZoneInTheOrderOfTheTicks() async throws {
+        let model = try await opened()
+        let host = Host()
+        let picked = try XCTUnwrap(model.entries[.image])
+        let names = picked.map(\.manifest.shownName)
+        let ready = Dictionary(uniqueKeysWithValues: picked.dropFirst().map { ($0.id, Data([1])) })
+
+        await model.send(picked, decoded: ready) { host.events.append($0); host.zone.receive($0) }.value
+
+        XCTAssertNotEqual(delivered(host), names, "la première est la dernière lue")
+        XCTAssertEqual(Set(delivered(host)), Set(names))
+        XCTAssertEqual(entered(host), names)
+    }
+
+    private func entered(_ host: Host) -> [String] { host.zone.pendingFileImports.flatMap(\.kernelExits).map(\.name) }
 
     private func delivered(_ host: Host) -> [String] {
         host.events.compactMap { event in

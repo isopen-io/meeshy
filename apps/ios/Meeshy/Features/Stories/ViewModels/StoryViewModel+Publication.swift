@@ -353,7 +353,7 @@ extension StoryViewModel {
                 $0.slides = enriched
                 $0.queueId = intent?.queueId
                 $0.queueTempStoryId = intent?.tempStoryId
-                $0.ownsQueueClaim = ownsClaim
+                $0.queueClaim = StoryQueueClaim(isHeld: ownsClaim)
                 $0.phase = .queued
             }
             self.drainUploadsIfNeeded()
@@ -677,11 +677,7 @@ extension StoryViewModel {
         guard let upload = activeUploads.first(where: { $0.id == uploadId }),
               upload.publishedPostIds.isEmpty,
               let queueId = upload.queueId else { return }
-        // Le drapeau tombe SYNCHRONEMENT : un retry immédiat doit savoir qu'il
-        // lui faut re-revendiquer, sans dépendre de l'ordonnancement du
-        // `Task.detached` qui efface le marqueur côté acteur.
-        mutateUpload(id: uploadId) { $0.ownsQueueClaim = false }
-        Task.detached { await StoryPublishQueue.shared.clearInFlight(queueId) }
+        mutateUpload(id: uploadId) { $0.queueClaim = .released(queueId) }
     }
 }
 

@@ -668,6 +668,20 @@ final class BloodLocationRecorderTests: XCTestCase {
         XCTAssertEqual(fix.asked, 1)
     }
 
+    /// Sans Sang, la configuration ne se demande pas (#26653).
+    func test_withoutABlood_theConfigurationIsNotRead() async {
+        let asked = expectation(description: "configuration lue")
+        asked.isInverted = true
+        let friend = RelationLink(userId: "u0", effectiveLevel: .friend, grantedByMe: .friend)
+        let context = BloodLocationRecorderContext(isEnabled: { asked.fulfill(); return true }, links: { [friend] })
+        let sut = BloodLocationRecorder(service: BloodLocationModelTests.FakeBloodLocation(), fixes: FixedFix(lisbon),
+                                        context: context, isGhost: { _ in false }, account: { "me" }, now: { Date() })
+
+        await sut.recordIfDue()
+
+        await fulfillment(of: [asked], timeout: 0.1)
+    }
+
     func test_ghostFlagOffNoPermissionOrNoAccount_nothingLeaves() async {
         let service = BloodLocationModelTests.FakeBloodLocation()
         await makeSUT(service: service, fix: FixedFix(lisbon), clock: Clock(), ghost: true).recordIfDue()

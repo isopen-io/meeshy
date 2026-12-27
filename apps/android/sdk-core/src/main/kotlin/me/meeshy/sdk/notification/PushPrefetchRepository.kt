@@ -18,9 +18,9 @@ import me.meeshy.sdk.model.push.PushPayload
 import me.meeshy.sdk.model.push.PushPrefetchPolicy
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.TokenStore
-import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.rawApiCall
+import me.meeshy.sdk.sync.DeliveryReceiptSender
 import timber.log.Timber
 
 /** Rapatrie un post social nommé par un push dans le cache du fil (couture : le dépôt de stories l'implémente). */
@@ -42,7 +42,7 @@ class PushPrefetchRepository @Inject constructor(
     private val clock: CacheClock,
     private val signal: ConversationRefreshSignal,
     private val messageApi: MessageApi,
-    private val conversationApi: ConversationApi,
+    private val receipts: DeliveryReceiptSender,
     private val posts: PushPostPrefetcher,
     private val tokenStore: TokenStore,
     private val lockStore: ConversationLockStore = InMemoryConversationLockStore(),
@@ -54,7 +54,7 @@ class PushPrefetchRepository @Inject constructor(
         val plan = PushPrefetchPolicy.plan(payload, conversationLocked = locked)
         plan.message?.let { swallowing("message") { prefetchMessage(it, payload) } }
         plan.postId?.let { swallowing("post") { posts.prefetch(it) } }
-        plan.deliveryReceipt?.let { swallowing("accusé de remise") { acknowledge(it) } }
+        plan.deliveryReceipt?.let { swallowing("accusé de remise") { receipts.acknowledge(it.conversationId) } }
     }
 
     private suspend fun prefetchMessage(ref: PushMessageRef, payload: PushPayload) {
@@ -74,10 +74,6 @@ class PushPrefetchRepository @Inject constructor(
             database.messageDao().insertIfAbsent(listOf(row)).any { it != IGNORED }
         }
         if (inserted) signal.notify(setOf(ref.conversationId))
-    }
-
-    private suspend fun acknowledge(ref: PushMessageRef) {
-        rawApiCall { conversationApi.markReceived(ref.conversationId) }
     }
 
     private suspend fun swallowing(what: String, block: suspend () -> Unit) {

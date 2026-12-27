@@ -15,6 +15,7 @@ import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationSuite
 
 @Immutable
 sealed class DeliveryStatus {
@@ -45,10 +46,14 @@ public data class BubbleContent(
     val originalText: String?,
     /** « Voir en français », « Voir l'original », ou rien (#26314) : le seul geste de traduction d'un message. */
     val translation: TranslationAction = TranslationAction.None,
+    /** Ce que ce geste donne s'écoute (#26429) : la voix traduite d'un vocal existe, ou se demande. */
+    val listensToTranslation: Boolean = false,
     /** La langue dans laquelle ce message a été écrit ou parlé. */
     val originalLanguage: String? = null,
     /** La langue de la version affichée quand ce n'est pas l'original. */
     val displayedLanguage: String? = null,
+    /** La langue du TEXTE affiché, celle dans laquelle il se lit à voix haute (#26430). */
+    val textLanguage: String? = null,
     val senderName: String?,
     /**
      * Vrai sur la bulle qui porte l'IDENTITÉ de l'auteur dans son pied (avatar, nom, @pseudo) :
@@ -122,6 +127,8 @@ public data class BubbleContent(
     val headsGroupIdentity: Boolean = isFirstInGroup,
     /** La rangée plate qui porte le geste de traduction de sa suite : la dernière TRADUISIBLE (#24663). */
     val bearsGroupTranslation: Boolean = isLastInGroup,
+    /** Ce que la marque de la suite dit de la demande d'un AUTRE membre (#26433) ; `null` : elle dit l'action de ce message. */
+    val suiteMark: TranslationSuite.Mark? = null,
     val blurReveal: BubbleBlurRevealSpec? = null,
     /**
      * The visual-treatment effects (glow / pulse / rainbow / one-shot appearance) this
@@ -182,6 +189,12 @@ public data class BubbleContent(
     val isAttachmentRightRefused: Boolean = false,
     /** True when a failed send carried a Kernel piece the network cut (#26549): told, retried by hand. */
     val isOnlineOnly: Boolean = false,
+    /** True when a failed send carried a Kernel piece the server never took, the phone being online (#26580): told, retried by hand. */
+    val isServerUnavailable: Boolean = false,
+    /** True when a failed send carried a Kernel piece the server refuses (#26580): told, and removed on tap. */
+    val isMediaRefused: Boolean = false,
+    /** True when that refusal is about its weight: the bubble says so. */
+    val isMediaTooLarge: Boolean = false,
     /** What this message lets out of Meeshy (forward, copy, save, share…) — read by every exit instead of a raw flag. */
     val exitOffer: MessageExitOffer = MessageExitOffer.Unrestricted,
     /**

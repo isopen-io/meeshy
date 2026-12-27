@@ -38,6 +38,13 @@ describe('noteMessageInteractions', () => {
     expect(days[0]).toMatchObject({ userLowId: ME, userHighId: PEER, byLowMessage: 1 });
   });
 
+  it('écrire à l’agent Meeshy ne rapproche de personne (#24284)', async () => {
+    const withAgent = { type: 'direct', participants: [...participants(ME), { ...participants(PEER)[0]!, user: { username: 'meeshy_ia', role: 'AGENT' } }] };
+    expect(await run(setup(withAgent))).toHaveLength(0);
+    const homonym = { type: 'direct', participants: [...participants(ME), { ...participants(PEER)[0]!, user: { username: 'meeshy_ia', role: 'USER' } }] };
+    expect(await run(setup(homonym))).toHaveLength(1);
+  });
+
   it('un vocal compte en AUDIO seulement, jamais en plus en message', async () => {
     const days = await run(setup({ type: 'direct', participants: participants(ME, PEER) }), { messageType: 'audio', attachmentMimeTypes: ['audio/mp4'] });
     expect(days[0]).toMatchObject({ byLowAudio: 1 });

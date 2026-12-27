@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.ConversationEngagementRepository
@@ -28,8 +29,8 @@ import me.meeshy.sdk.socket.ConversationSocketEventsManager
 /**
  * La Flamme de l'en-tête du fil (#13297, iOS `ConversationHeaderFlame`) : « N (M) 🔥 », ce que la
  * conversation a rapporté au lecteur. TOUT vient de la passerelle — l'instantané de la ligne de liste
- * (cache d'abord), la relecture `GET /conversations/{id}/engagement`, l'événement temps réel
- * `engagement:conversation-updated` — et le plus récent gagne, jamais l'inverse
+ * (cache d'abord), le magasin que l'événement temps réel `engagement:conversation-updated` alimente, et la lecture
+ * `GET /conversations/{id}/engagement` quand aucun des deux ne porte ce fil (#26649) — et le plus récent gagne, jamais l'inverse
  * ([ConversationEngagementSnapshot.isFresherThan]) : un cache relu après un événement ne fait pas
  * reculer la flamme. Rien n'est calculé côté client.
  *
@@ -41,6 +42,7 @@ class ChatEngagementController @Inject constructor(
     private val socketEvents: ConversationSocketEventsManager,
     /** #21923 — la Flamme de la ligne déjà décodée se peint à l'ouverture, avant la lecture du disque. */
     private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
+    private val engagements: me.meeshy.sdk.engagement.ConversationEngagementStore? = null,
 ) : ChatController {
 
     private val _snapshot = MutableStateFlow<ConversationEngagementSnapshot?>(null)
@@ -56,6 +58,7 @@ class ChatEngagementController @Inject constructor(
     override fun attach(host: ChatControllerHost) {
         val id = host.conversationId
         openingMemory.conversation(id)?.viewerEngagement?.let(::seed)
+        engagements?.snapshot(id)?.let(::seed)
         host.scope.launch {
             conversationRepository.conversationStream(id)
                 .map { it?.viewerEngagement }
@@ -69,12 +72,9 @@ class ChatEngagementController @Inject constructor(
                 .collect(::seed)
         }
         host.scope.launch {
-            try {
-                (engagementRepository.fetch(id) as? NetworkResult.Success)?.let { seed(it.data) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
+            if (_snapshot.value != null) return@launch
+            if (conversationRepository.conversationStream(id).first()?.viewerEngagement != null) return@launch
+            fetch(id)
         }
         host.scope.launch {
             var previous: OwnSendDetection.Tail? = null
@@ -85,6 +85,18 @@ class ChatEngagementController @Inject constructor(
                     if (OwnSendDetection.isNewOwnSend(previous, tail)) _sent.tryEmit(Unit)
                     previous = tail
                 }
+        }
+    }
+
+    /** Le résultat rejoint le magasin : un fil sans crédit (sa ligne ne porte rien) ne se relit pas à chaque ouverture. */
+    private suspend fun fetch(id: String) {
+        try {
+            val served = (engagementRepository.fetch(id) as? NetworkResult.Success)?.data ?: return
+            seed(served)
+            engagements?.seed(served)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 

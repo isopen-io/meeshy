@@ -13,6 +13,7 @@ final class ConversationEngagementStoreTests: XCTestCase {
         let sut: ConversationEngagementStore
         let updates: PassthroughSubject<ConversationEngagementSnapshot, Never>
         let authentication: CurrentValueSubject<Bool, Never>
+        let reconnections: PassthroughSubject<Void, Never>
         let calendar: Calendar
     }
 
@@ -21,15 +22,17 @@ final class ConversationEngagementStoreTests: XCTestCase {
     ) -> Harness {
         let updates = PassthroughSubject<ConversationEngagementSnapshot, Never>()
         let authentication = CurrentValueSubject<Bool, Never>(true)
+        let reconnections = PassthroughSubject<Void, Never>()
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
         let sut = ConversationEngagementStore(
             updates: updates.eraseToAnyPublisher(),
             authentication: authentication.eraseToAnyPublisher(),
+            reconnections: reconnections.eraseToAnyPublisher(),
             calendar: calendar,
             fetch: fetch
         )
-        return Harness(sut: sut, updates: updates, authentication: authentication, calendar: calendar)
+        return Harness(sut: sut, updates: updates, authentication: authentication, reconnections: reconnections, calendar: calendar)
     }
 
     private func snapshot(
@@ -80,6 +83,73 @@ final class ConversationEngagementStoreTests: XCTestCase {
         await h.sut.revalidate("conv-a")
 
         XCTAssertEqual(h.sut.snapshot(for: "conv-a"), snapshot())
+    }
+
+    // MARK: - Une relecture par conversation et par connexion (#26649)
+
+    private actor FetchLog {
+        private(set) var asked: [String] = []
+        private var failures: Int
+
+        init(failures: Int = 0) { self.failures = failures }
+
+        func answer(_ served: ConversationEngagementSnapshot, to id: String) throws -> ConversationEngagementSnapshot {
+            asked.append(id)
+            guard failures == 0 else { failures -= 1; throw URLError(.notConnectedToInternet) }
+            return served
+        }
+    }
+
+    func test_revalidate_sameConversationTwice_readsTheServerOnce() async {
+        let log = FetchLog()
+        let served = snapshot()
+        let h = makeSUT(fetch: { try await log.answer(served, to: $0) })
+
+        await h.sut.revalidate("conv-a")
+        await h.sut.revalidate("conv-a")
+
+        let asked = await log.asked
+        XCTAssertEqual(asked, ["conv-a"], "la suite arrive par `engagement:conversation-updated`")
+    }
+
+    func test_revalidate_afterAFailure_readsAgain() async {
+        let log = FetchLog(failures: 1)
+        let served = snapshot()
+        let h = makeSUT(fetch: { try await log.answer(served, to: $0) })
+
+        await h.sut.revalidate("conv-a")
+        await h.sut.revalidate("conv-a")
+
+        let asked = await log.asked
+        XCTAssertEqual(asked, ["conv-a", "conv-a"])
+        XCTAssertEqual(h.sut.snapshot(for: "conv-a"), served)
+    }
+
+    func test_revalidate_afterAReconnection_readsAgain() async throws {
+        let log = FetchLog()
+        let served = snapshot()
+        let h = makeSUT(fetch: { try await log.answer(served, to: $0) })
+        await h.sut.revalidate("conv-a")
+
+        h.reconnections.send(())
+        try await Task.sleep(nanoseconds: 100_000_000)
+        await h.sut.revalidate("conv-a")
+
+        let asked = await log.asked
+        XCTAssertEqual(asked.count, 2, "un geste crédité ailleurs pendant la coupure n'a pas poussé ici")
+    }
+
+    func test_revalidate_afterSignOut_readsAgain() async {
+        let log = FetchLog()
+        let served = snapshot()
+        let h = makeSUT(fetch: { try await log.answer(served, to: $0) })
+        await h.sut.revalidate("conv-a")
+
+        h.sut.reset()
+        await h.sut.revalidate("conv-a")
+
+        let asked = await log.asked
+        XCTAssertEqual(asked.count, 2)
     }
 
     // MARK: - Semis (liste, détail)

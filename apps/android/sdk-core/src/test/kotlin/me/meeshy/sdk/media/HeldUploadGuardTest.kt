@@ -179,4 +179,25 @@ class HeldUploadGuardTest {
         assertThat(outbox.failures()["photo"]).isEqualTo("Transient delivery failure")
         assertThat(outbox.failures()["m2"]).isEqualTo("Transient delivery failure")
     }
+
+    @Test
+    fun `a piece the server never took is forgotten the same way at the restart (#26580)`() = withOwnedOutbox { outbox, db ->
+        db.queueUpload("kernel1", OutboxState.EXHAUSTED, MediaServerUnavailable.REASON)
+        db.queueMessage("m1", setOf("kernel1"), OutboxState.EXHAUSTED, MediaServerUnavailable.REASON)
+
+        guard(outbox).forgetKept()
+
+        assertThat(settled.value).containsExactly("kernel1" to MediaLoss.REASON, "m1" to MediaLoss.REASON)
+    }
+
+    @Test
+    fun `a cut reaches the message still waiting behind a piece the server never took`() = withOwnedOutbox { outbox, db ->
+        db.queueUpload("kernel1", OutboxState.EXHAUSTED, MediaServerUnavailable.REASON)
+        db.queueMessage("m1", setOf("kernel1"))
+        network.simulateOffline()
+
+        outbox.watched { awaitSettled("m1") }
+
+        assertThat(outbox.failures()).containsExactly("kernel1", MediaServerUnavailable.REASON, "m1", MediaOnlineOnly.REASON)
+    }
 }

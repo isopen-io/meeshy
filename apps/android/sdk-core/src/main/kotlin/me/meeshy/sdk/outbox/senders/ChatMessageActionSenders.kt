@@ -14,7 +14,6 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ContentRemovalRequest
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.ContentRemovalClient
-import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MediaApi
 import me.meeshy.sdk.net.api.MessageChatRestApi
 import me.meeshy.sdk.net.apiCall
@@ -28,6 +27,7 @@ import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.toSendResult
 import me.meeshy.sdk.outbox.withPayload
+import me.meeshy.sdk.sync.DeliveryReceiptSender
 import javax.inject.Inject
 
 /**
@@ -152,11 +152,11 @@ public class ModerationDeleteHandler @Inject constructor(
  * avec `mark-as-read` côté passerelle ; rien à défaire s'il est refusé.
  */
 public class MarkReceivedHandler @Inject constructor(
-    private val conversationApi: ConversationApi,
+    private val receipts: DeliveryReceiptSender,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult =
-        apiCall { conversationApi.markReceived(row.targetId) }.toSendResult(row.targetId)
+        receipts.acknowledge(row.targetId).toSendResult(row.targetId)
 }
 
 @Module

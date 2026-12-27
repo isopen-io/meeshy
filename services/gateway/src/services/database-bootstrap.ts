@@ -28,7 +28,9 @@
  *     administrateurs doivent déjà exister, et la production — peuplée, donc
  *     porte fermée — ne l'a pas encore. L'étape n'écrit que sur
  *     `WORLD_SEED_ENABLED=true` (`InitService.ensureWorldConversation`) : en
- *     production, ce drapeau attend le feu vert du porteur.
+ *     production, ce drapeau attend le feu vert du porteur ;
+ *  5. le compte officiel de l'agent (#24283), sur toute base : il manque aux
+ *     bases peuplées, et rien d'autre ne dépend de lui.
  */
 
 export type DatabaseBootstrapSteps = {
@@ -48,6 +50,8 @@ export type DatabaseBootstrapSteps = {
   initializeDatabase(): Promise<void>;
   ensureSeedAccountsVerified(): Promise<void>;
   ensureWorldConversation(): Promise<void>;
+  /** Le compte officiel de l'agent (#24283) — facultatif pour les doubles antérieurs. */
+  ensureOfficialAgentAccount?(): Promise<void>;
 };
 
 export type BootstrapLogger = { info(message: string): void };
@@ -103,6 +107,7 @@ export async function bootstrapDatabase(
     ['ensemencement', () => seedWhenEmpty(steps, logger)],
     ['ensureSeedAccountsVerified', () => steps.ensureSeedAccountsVerified()],
     ['ensureWorldConversation', () => steps.ensureWorldConversation()],
+    ['ensureOfficialAgentAccount', () => steps.ensureOfficialAgentAccount?.()],
   ];
 
   const failures: StepFailure[] = [];

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -82,13 +83,15 @@ class TranslationRequestCenter(
     @Volatile
     private var isForeground = false
 
-    /** Les langues en route pour chaque message d'une conversation : seules les rangées touchées se redessinent. */
-    fun underWay(conversationId: String): Flow<Map<String, List<String>>> = ledger.map { current ->
-        current.entries.values
-            .filter { !it.request.state.isSettled && (it.place as? TranslationPlace.Message)?.conversationId == conversationId }
-            .groupBy({ it.contentId }, { it.request.targetLanguage })
-            .mapValues { (_, languages) -> languages.distinct().sorted() }
-    }.distinctUntilChanged()
+    /** Ce que deviennent les demandes de chaque message d'une conversation : seules les rangées touchées se redessinent. */
+    fun underWay(conversationId: String, online: Flow<Boolean>): Flow<Map<String, TranslationUnderWay>> =
+        combine(ledger, online) { current, isOnline ->
+            current.entries.values
+                .filter { (it.place as? TranslationPlace.Message)?.conversationId == conversationId }
+                .groupBy { it.contentId }
+                .mapValues { (_, requests) -> TranslationUnderWay.of(requests, isOnline) }
+                .filterValues { it.requests.isNotEmpty() }
+        }.distinctUntilChanged()
 
     // Les écrans
 
@@ -216,7 +219,10 @@ class TranslationRequestCenter(
         scope.launch { sync() }
     }
 
-    /** Ce qui n'est pas parti repart, et le serveur dit où en est le reste. */
+    /**
+     * Ce qui n'est pas parti repart, et le serveur dit où en est le reste. Sans demande en cours, rien à lui demander
+     * (#26647) : la fin d'une demande arrive par le socket, et celles d'un autre appareil entrent muettes.
+     */
     private suspend fun sync() {
         if (!bindAccount()) return
         val now = nowMillis()
@@ -225,9 +231,11 @@ class TranslationRequestCenter(
         val owner = account
         relaySilentDevices()
         ledger.value.unsent.forEach { send(it.request.target, it.request.targetLanguage) }
-        val served = service.mine()
-        if (account != owner) return
-        served?.forEach { adopt(it) }
+        if (ledger.value.isAwaitingServer) {
+            val served = service.mine()
+            if (account != owner) return
+            served?.forEach { adopt(it) }
+        }
         mutableLedger.update { it.expire(nowMillis()) }
         save()
         ledger.value.toAnnounce.forEach { conclude(it.key) }

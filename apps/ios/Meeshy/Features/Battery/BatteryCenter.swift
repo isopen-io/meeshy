@@ -41,7 +41,8 @@ final class BatteryCenter {
         changedEvents: AnyPublisher<BatteryChanged, Never> = BatteryEvents.changed,
         clearedEvents: AnyPublisher<BatteryCleared, Never> = BatteryEvents.cleared,
         pullRequests: AnyPublisher<BatteryPullRequested, Never> = BatteryEvents.pullRequested,
-        connected: AnyPublisher<Bool, Never>
+        connected: AnyPublisher<Bool, Never>,
+        opened: AnyPublisher<Void, Never> = Empty<Void, Never>().eraseToAnyPublisher()
     ) {
         self.store = store
         self.announcer = announcer
@@ -63,6 +64,9 @@ final class BatteryCenter {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
@@ -169,10 +173,15 @@ extension BatteryCenter {
         announcer: LiveCloseOneAnnouncer.shared,
         reporter: BatteryReporter(device: UIDeviceBatteryReader.shared, sender: BatterySocketReportSender.shared),
         viewerId: { AuthManager.shared.currentUser?.id },
-        snapshot: { try await BatteryService.shared.snapshot() },
+        snapshot: circleStates.read,
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        opened: circleStates.opened
     )
+
+    private static let circleStates = CircleStatesCatchUp.shared.source(.battery, from: { $0.battery }, unit: {
+        try await BatteryService.shared.snapshot()
+    })
 
     private static var accountWatch: AnyCancellable?
 

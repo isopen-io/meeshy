@@ -11,7 +11,7 @@ import { lossOf } from '@/lib/kernel/kernel-leftover';
 import { createActMounter } from '@/test-support/act-mount';
 import { patchGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { CODE, settle } from '@/test-support/kernel-bench';
+import { CODE, secretFile, settle } from '@/test-support/kernel-bench';
 import { keepSheetBench, type KeepRead } from '@/test-support/kernel-keep-sheet-bench';
 import { frozenMessage } from '@/test-support/kernel-kept-parcel';
 
@@ -203,6 +203,113 @@ describe('le brouillon d’un message ne survit pas à la sortie (#26055)', () =
     expect(s.seen.closed).toBe(0);
     await s.typeCode(CODE);
     await s.says('Message gardé dans le Kernel');
+  });
+});
+
+describe('un message déjà dans le Kernel (#26055, #26489)', () => {
+  const HOLDS_IT: Parameters<typeof bench>[1] = async ({ another }) => {
+    const maker = another();
+    await maker.create(CODE, 'alphanumeric');
+    await maker.library.add(frozenMessage().incoming);
+    await maker.leave();
+  };
+  const heldSheet = (read: KeepRead, more: readonly KernelKeepItem[] = []) => {
+    const item = messageItem(read);
+    return bench(item.read, HOLDS_IT, 'u:lea', more, 'fr', [], more.length === 0 ? item : undefined);
+  };
+  const media = (id: string, name: string, read: KeepRead): KernelKeepItem => ({ id, name, category: 'IMAGE', read });
+
+  test('la feuille le dit, ne dit pas « gardé », et n’en ajoute pas', async () => {
+    const s = await heldSheet(async () => frozenMessage().incoming);
+    await s.typeCode(CODE);
+    await s.says('Déjà dans ton Kernel');
+    expect([s.host.textContent?.includes('Awa'), s.host.textContent?.includes('Message gardé'), s.bench.gateway.items.size]).toEqual([true, false, 1]);
+  });
+
+  test('la feuille fermée en route, la pastille le dit', async () => {
+    const late = slow();
+    const s = await heldSheet(late.read);
+    await s.typeCode(CODE);
+    await s.says('Chiffrement et envoi');
+    await mounter.unmountAll();
+    late.seen.arrive();
+    await s.until('la fin', () => s.seen.ends.length === 1);
+    expect(pills(s)).toEqual([{ kind: 'success', message: 'Déjà dans ton Kernel', retries: false }]);
+  });
+
+  test('trouvé, puis on quitte le Kernel avant la fin du lot : on ne dit ni « gardé » ni « non gardé »', async () => {
+    const late = slow();
+    const found = { ...messageItem(async () => frozenMessage().incoming), id: 'message:m-found' };
+    const s = await bench(async () => secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' }), HOLDS_IT, 'u:lea', [found, media('m3', 'dune.jpg', late.read)]);
+    await s.typeCode(CODE);
+    await s.says('2 sur 3 déjà gardés');
+    await act(async () => s.bench.vault.lock());
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ reason, kept, already, loss, rest }) => [reason, kept, already, loss, rest.map(({ id }) => id)])).toEqual([['locked', ['IMAGE'], 0, 'unconfirmed', ['m3']]]);
+    expect(pills(s)[0]?.message).toContain('Impossible de vérifier si le message est gardé. Regarde dans ton Kernel.');
+    late.seen.arrive();
+  });
+});
+
+describe('verrouillé pendant que la passerelle répond (#26055)', () => {
+  /** La passerelle retient sa réponse à `isHeld`, déjà appliquée, jusqu'à `go`. */
+  const holdingBack = ({ bench: { gateway } }: Sheet, isHeld: (path: string) => boolean) => {
+    const seen = { arrived: false, go: (): void => undefined };
+    const watch = (path: string): void =>
+      gateway.answer(path, () => {
+        const request = gateway.seen.at(-1)!;
+        const reply = gateway.respond(request);
+        if (request.method === 'POST' && request.path === ITEMS) watch(`${ITEMS}/${String([...gateway.items.keys()].at(-1))}/commit`);
+        if (!isHeld(request.path)) return reply;
+        seen.arrived = true;
+        return new Promise((done) => (seen.go = () => done(reply)));
+      });
+    watch(ITEMS);
+    return seen;
+  };
+
+  test('la validation était partie, et elle aboutit : le message se dit gardé, jamais « non gardé »', async () => {
+    const s = await messageSheet(async () => frozenMessage().incoming);
+    const reply = holdingBack(s, (path) => path.endsWith('/commit'));
+    await s.typeCode(CODE);
+    await s.until('la validation partie', () => reply.arrived);
+    await act(async () => s.bench.vault.lock());
+    expect(s.seen.closed).toBe(0);
+    reply.go();
+    await s.says('Message gardé dans le Kernel');
+    await mounter.unmountAll();
+    expect([s.seen.ends, [...s.bench.gateway.items.values()].map(({ state }) => state)]).toEqual([[], ['COMMITTED']]);
+  });
+
+  test('gardé, et le verrou tombe pendant que la liste se relit : il se dit gardé aussi', async () => {
+    const s = await messageSheet(async () => frozenMessage().incoming);
+    let committed = false;
+    const status = { arrived: false, go: (): void => undefined };
+    s.bench.gateway.answer(ITEMS, () => {
+      const { gateway } = s.bench;
+      const request = gateway.seen.at(-1)!;
+      const reply = gateway.respond(request);
+      if (request.method !== 'POST') return reply;
+      gateway.answer(`${ITEMS}/${String([...gateway.items.keys()].at(-1))}/commit`, () => {
+        const done = gateway.respond(gateway.seen.at(-1)!);
+        committed = true;
+        gateway.answer('/api/v1/me/kernel', () => {
+          const read = gateway.respond(gateway.seen.at(-1)!);
+          if (status.arrived) return read;
+          status.arrived = true;
+          return new Promise((answer) => (status.go = () => answer(read)));
+        });
+        return done;
+      });
+      return reply;
+    });
+    await s.typeCode(CODE);
+    await s.until('la relecture partie', () => committed && status.arrived);
+    await act(async () => void s.bench.vault.lock());
+    status.go();
+    s.bench.gateway.restore();
+    await s.says('Message gardé dans le Kernel');
+    expect(s.seen.ends).toEqual([]);
   });
 });
 

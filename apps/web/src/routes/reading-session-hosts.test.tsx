@@ -96,14 +96,13 @@ describe('le détail d’une publication ouvre une séance de lecture', () => {
 describe('la story ouvre une séance de lecture', () => {
   const STORY = 'st-amie-1';
 
-  /* Le lecteur des fixtures est un COMPTE : sa vue d'ouverture part par
-     `markStoryViewed` (l'anneau s'éteint tout de suite), jamais une seconde
-     fois par la séance — sans quoi une ouverture en compterait deux. */
-  test('un compte : impression `story` à l’ouverture, aucune vue doublée, la vue avec sa durée à la sortie', async () => {
+  /* Le lecteur des fixtures est un COMPTE : sa vue d'ouverture est celle de la
+     séance (#26654), la seule — l'anneau, lui, s'éteint sur place. */
+  test('un compte : impression `story` et UNE vue à l’ouverture, la vue avec sa durée à la sortie', async () => {
     await open(`/story/${STORY}`, (events) => events.some((event) => event.type === 'impression'));
 
     expect(recorded).toContainEqual({ type: 'impression', postId: STORY, source: 'story', surface: 'story' });
-    expect(views(recorded, STORY)).toEqual([]);
+    expect(views(recorded, STORY)).toHaveLength(1);
     mounter.unmountAll();
     expect(views(recorded, STORY).filter((event) => event.durationMs !== undefined)).toHaveLength(1);
   });

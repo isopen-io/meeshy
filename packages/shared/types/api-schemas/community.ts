@@ -193,6 +193,10 @@ export const createCommunityRequestSchema = {
       type: 'boolean',
       default: true,
       description: 'Whether community is private'
+    },
+    requiresJoinApproval: {
+      type: 'boolean',
+      description: 'Validate each entry from creation (#19503): joining creates a request an admin or moderator accepts or rejects; absent = direct entry'
     }
   }
 } as const;

@@ -258,6 +258,8 @@ final class ProfileCircleViewModel: ObservableObject {
         let relations = self.relations
         let userId = self.userId
         let edits = linkEdits
+        async let detail = servedDetail()
+        async let requests = pendingBetweenUs()
         let store = await linksStore()
         let loader = CacheFirstLoader(store: store, key: CirclesViewModel.cacheKey, networkMonitor: networkMonitor)
         let fetch: @Sendable () async throws -> [RelationLink] = { try await relations.links() }
@@ -270,11 +272,12 @@ final class ProfileCircleViewModel: ObservableObject {
         let cached = await cachedReceived()
         paintProposal(from: cached)
         await revalidation?.value
-        await loadServedDetail(since: edits)
+        await applyServedDetail(await detail, since: edits)
         hasReadRelation = true
+        let served = await requests
+        applyPendingRequest(served, since: edits)
+        paintProposal(from: served ?? cached)
         await loadBloodLock()
-        await loadPendingRequest(since: edits)
-        await loadReceivedProposal(cached: cached)
     }
 
     /// Le verrou n'existe qu'au Sang : sous lui, aucune lecture de plus.
@@ -297,11 +300,11 @@ final class ProfileCircleViewModel: ObservableObject {
         linkEditsInFlight -= 1
     }
 
-    /// `GET /relations/:userId` : le niveau commun, le blocage de montée et le verdict d'outil, lus APRÈS la liste —
+    /// `GET /relations/:userId` : le niveau commun, le blocage de montée et le verdict d'outil, posés APRÈS la liste —
     /// le détail gagne sur une liste en cache dont la revalidation a échoué (une baisse silencieuse, RG-07) et
     /// invalide alors le cache des liens. Le lien lui-même quand la liste ne le portait pas. Un échec garde l'affiché.
-    private func loadServedDetail(since edits: Int) async {
-        guard let served = await servedDetail(), servedLinkMayApply(since: edits) else { return }
+    private func applyServedDetail(_ detail: RelationLink?, since edits: Int) async {
+        guard let served = detail, servedLinkMayApply(since: edits) else { return }
         toolLevel = served.toolLevel
         hasReadRelation = true
         guard let current = link else {
@@ -345,11 +348,18 @@ final class ProfileCircleViewModel: ObservableObject {
         return served
     }
 
-    private func loadPendingRequest(since edits: Int) async {
-        guard pendingLevel == nil,
-              let sent = try? await friendService.sentRequests(offset: 0, limit: Self.requestsPage),
-              pendingLevel == nil, servedLinkMayApply(since: edits) else { return }
-        pendingLevel = sent.data.first { $0.status == "pending" && $0.receiverId == userId }?.requestedLevel
+    /// Les demandes en attente entre CETTE personne et moi, dans les deux sens et filtrées par la passerelle (#19450,
+    /// #26653) : la fiche ne transporte pas les demandes des autres, et aucune ne se perd au-delà d'une première page.
+    /// `nil` sur échec.
+    private func pendingBetweenUs() async -> [FriendRequest]? {
+        try? await friendService.friendRequests(
+            direction: .any, status: "pending", q: nil, peerId: userId, cursor: nil, limit: Self.requestsPage
+        ).data
+    }
+
+    private func applyPendingRequest(_ requests: [FriendRequest]?, since edits: Int) {
+        guard let requests, pendingLevel == nil, servedLinkMayApply(since: edits) else { return }
+        pendingLevel = requests.first { $0.status == "pending" && $0.receiverId == userId }?.requestedLevel
     }
 
     /// Instantané -> local -> file durable -> retour arrière.
@@ -378,16 +388,7 @@ final class ProfileCircleViewModel: ObservableObject {
 
     // MARK: - Une proposition reçue (#19449, planche `Autre-Cercle`)
 
-    /// Les demandes reçues en attente de CETTE personne, filtrées par la passerelle (#19450) : la fiche ne transporte
-    /// plus les demandes des autres, et une proposition ne se perd plus au-delà de la première page. Une liste non
-    /// servie garde ce que le cache a peint.
-    private func loadReceivedProposal(cached: [FriendRequest]) async {
-        let served = try? await friendService.friendRequests(
-            direction: .received, status: "pending", q: nil, peerId: userId, cursor: nil, limit: Self.requestsPage
-        )
-        paintProposal(from: served?.data ?? cached)
-    }
-
+    /// Une liste non servie garde ce que le cache a peint.
     private func paintProposal(from requests: [FriendRequest]) {
         receivedProposal = ProfileCircleProposal.received(in: requests, from: userId, common: shownLevel, setAside: setAside)
     }

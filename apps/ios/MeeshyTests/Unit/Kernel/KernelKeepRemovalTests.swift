@@ -233,9 +233,10 @@ final class KernelKeepRemovalTests: XCTestCase {
         var message = try KernelKeptVaultTests.parcel()
         message.reading = KernelKeptReading(message: text, files: [CountingSource(size: KernelKeptReading.ceiling + 1)])
         let scene = try await scene([], message: message)
-        XCTAssertTrue(scene.screen.perform(action: KernelKeepCopy.preview, on: KernelKeepLine(message).spoken))
-        try await settle()
-        XCTAssertTrue(scene.screen.says(KernelKeepCopy.previewTooLarge))
+        let asked = await scene.screen.waitUntil { scene.screen.perform(action: KernelKeepCopy.preview, on: KernelKeepLine(message).spoken) }
+        XCTAssertTrue(asked, "la ligne propose l'aperçu")
+        let explained = await scene.screen.waitUntil { scene.screen.says(KernelKeepCopy.previewTooLarge) }
+        XCTAssertTrue(explained, "l'aperçu dit pourquoi")
         XCTAssertTrue(scene.screen.says("film.mp4"))
         scene.screen.dismount()
     }

@@ -88,6 +88,8 @@ internal data class ProfileActionCallbacks(
     val onRaise: () -> Unit = {},
     /** Rétrograder d'un cran ou annuler le lien, après confirmation (#14910). */
     val onLower: () -> Unit = {},
+    /** La face Actions ou « Notre cercle » vient de s'ouvrir : ce qu'elles seules montrent se lit maintenant (#26653). */
+    val onActionsShown: () -> Unit = {},
 )
 
 /** Les blocages de réception que la fiche porte (#16643) : à qui, et ceux que le niveau d'outils servi ouvre au-delà du lien. */

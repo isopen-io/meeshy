@@ -67,21 +67,20 @@ describe('createLinkSchema', () => {
   /**
    * `allowedCountries` : ce témoin affirmait l'inverse jusqu'au 2026-08-31.
    *
-   * #4167 avait retiré le champ de la loi d'admission — un filtre par pays
-   * exigerait une base GeoIP que la passerelle n'embarque pas. La décision
-   * n'avait pas atteint la porte de création, qui l'acceptait encore, ni
-   * l'affichage, qui le montrait comme appliqué : quelqu'un pouvait cocher
-   * « limiter aux pays suivants », le voir confirmé, et partager le lien en
-   * croyant qu'il était géo-restreint (#4354).
-   *
-   * Un contrôle décoratif est pire qu'une absence, parce qu'on compte dessus.
+   * #4167/#4354 refusaient toute liste non vide faute de base GeoIP : un
+   * contrôle décoratif est pire qu'une absence. La base GeoIP locale est en
+   * place (#9609) et `admitLinkEntry` l'applique sur l'IP attestée (#19503) :
+   * la liste non vide est de nouveau acceptée — normalisée (majuscules,
+   * déduplication), et un code non ISO alpha-2 reste refusé.
    */
-  it('REFUSE une liste de pays non vide — la restriction n\'existe pas, le refus le DIT', () => {
-    const result = createLinkSchema.safeParse({ allowedCountries: ['FR', 'US'] });
-    expect(result.success).toBe(false);
-    // Le message NOMME la raison : un 400 muet enverrait chercher une faute de
-    // frappe là où il n'y a pas de fonctionnalité.
-    expect(JSON.stringify(result)).toContain('GeoIP');
+  it('accepte une liste de pays non vide et la normalise — la restriction est appliquée (#19503)', () => {
+    const result = createLinkSchema.safeParse({ allowedCountries: ['fr', 'FR', 'us'] });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.allowedCountries).toEqual(['FR', 'US']);
+    }
+    expect(createLinkSchema.safeParse({ allowedCountries: ['FRA'] }).success).toBe(false);
+    expect(createLinkSchema.safeParse({ allowedCountries: ['F1'] }).success).toBe(false);
   });
 
   it('accepte une liste de pays VIDE — dix liens sur dix l\'envoient ainsi', () => {

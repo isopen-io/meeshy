@@ -3,6 +3,8 @@ package me.meeshy.sdk.sync
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.sync.SyncConversationPage
 import me.meeshy.sdk.model.sync.SyncConversationRow
 import me.meeshy.sdk.model.sync.SyncResponse
 import me.meeshy.sdk.net.ConditionalResult
@@ -18,7 +20,12 @@ data class SyncDeltaRequest(
     val fields: List<String> = emptyList(),
     /** Le dernier `ETag` lu, pour que le 304 puisse tomber. */
     val validator: String? = null,
+    /** Une marque de la carte de présence, prise à la demande puis à l'arrivée de chaque page (#13798). */
+    val mark: () -> Long? = { null },
 )
+
+/** Une page de lignes riches — celles de `GET /conversations` — sous ses deux marques de présence. */
+data class SyncListedPage(val rows: List<ApiConversation>, val requested: Long? = null, val receipt: Long? = null)
 
 /** Les trois issues d'un appel — un 304 n'est jamais fondu dans une panne. */
 sealed interface SyncDeltaOutcome {
@@ -40,6 +47,8 @@ sealed interface SyncDeltaOutcome {
         val hasGap: Boolean,
         /** Valable seulement quand UNE page a suffi (l'ETag hache le corps exact de cette page). */
         val validator: String?,
+        /** Les pages que la passerelle a servies en lignes riches (#26660) ; vide avec une passerelle plus ancienne. */
+        val listed: List<SyncListedPage> = emptyList(),
     ) : SyncDeltaOutcome
 }
 
@@ -54,7 +63,8 @@ fun interface SyncDeltaFetching {
 
 /**
  * Le client `/sync` (miroir de `SyncDeltaClient` iOS) : pages d'ancre relayées verbatim, `truncated` honoré,
- * 304 sur validateur, `seq` annoncé (sans lui la passerelle ne calcule aucun trou).
+ * 304 sur validateur, `seq` annoncé (sans lui la passerelle ne calcule aucun trou). La ligne riche est demandée
+ * (`conversationRow=list`, #26660) : une passerelle qui l'ignore sert ses lignes maigres, comme avant.
  */
 @Singleton
 class SyncDeltaClient @Inject constructor(
@@ -64,6 +74,7 @@ class SyncDeltaClient @Inject constructor(
 
     override suspend fun conversationsDelta(request: SyncDeltaRequest): SyncDeltaOutcome {
         val rows = mutableListOf<SyncConversationRow>()
+        val listed = mutableListOf<SyncListedPage>()
         val deleted = mutableListOf<String>()
         var cursor: String? = null
         var checkpoint: String? = null
@@ -71,6 +82,7 @@ class SyncDeltaClient @Inject constructor(
         var validator: String? = null
         var pages = 0
         while (pages < MAX_PAGES) {
+            val requested = request.mark()
             val result = try {
                 api.syncConditionalResult(
                     since = request.since,
@@ -80,6 +92,7 @@ class SyncDeltaClient @Inject constructor(
                     cursor = cursor,
                     fields = request.fields.takeIf { it.isNotEmpty() }?.joinToString(","),
                     ifNoneMatch = if (pages == 0) request.validator else null,
+                    conversationRow = SyncConversationPage.LIST_ROW,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -104,6 +117,7 @@ class SyncDeltaClient @Inject constructor(
             hasGap = hasGap || response.hasGap
             if (page != null) {
                 rows += page.rows
+                if (page.listed.isNotEmpty()) listed += SyncListedPage(page.listed, requested, request.mark())
                 deleted += page.deleted.map { it.id }
             }
             val next = page?.takeIf { it.truncated }?.nextCursor
@@ -115,11 +129,12 @@ class SyncDeltaClient @Inject constructor(
                     complete = !hasGap && page?.truncated != true,
                     hasGap = hasGap,
                     validator = validator.takeIf { pages == 1 },
+                    listed = listed,
                 )
             }
             cursor = next
         }
-        return SyncDeltaOutcome.Delta(rows, deleted, checkpoint, complete = false, hasGap = hasGap, validator = null)
+        return SyncDeltaOutcome.Delta(rows, deleted, checkpoint, complete = false, hasGap = hasGap, validator = null, listed = listed)
     }
 
     internal companion object {

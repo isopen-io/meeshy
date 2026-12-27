@@ -7,6 +7,7 @@ import { readPhoneCallPersonSettings, writePhoneCallPersonSettings } from '../..
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties, refusedAsBloodLocked } from './blood-lock';
 
@@ -24,10 +25,13 @@ const phoneCallErrors = { ...errorResponses, 403: errorResponseSchema } as const
  * « EN APPEL » de mes Sangs (#18753) : le rattrapage des appels en cours, et ce que je partage du
  * mien à une personne. Le direct passe par `phone-call:started` / `phone-call:ended`.
  */
-export function registerRelationPhoneCall(fastify: FastifyInstance): void {
+export function registerRelationPhoneCall(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:pcall:r', 120);
   const writes = relationLimiter(fastify, 'rel:pcall:w', 30);
   const relayOf = () => phoneCallRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => phoneCallSnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readPhoneCallPersonSettings(prisma, { ownerId, otherId, now })), ...(await bloodLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/phone-calls', {
     onRequest: [fastify.authenticate],
@@ -36,12 +40,12 @@ export function registerRelationPhoneCall(fastify: FastifyInstance): void {
       description: 'The Blood links who share it with me and are in a call right now — never with whom.',
       tags: ['relations'],
       summary: 'Links in a call',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: phoneCallStateSchema } } }), ...phoneCallErrors },
+      response: { 200: envelope(itemsOf(phoneCallStateSchema)), ...phoneCallErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await phoneCallSnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Phone call snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -63,7 +67,7 @@ export function registerRelationPhoneCall(fastify: FastifyInstance): void {
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readPhoneCallPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await bloodLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Phone call settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -101,4 +105,9 @@ export function registerRelationPhoneCall(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(phoneCallStateSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

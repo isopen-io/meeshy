@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.conversationlist.ConversationLivePatch
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewOnSend
 import me.meeshy.sdk.model.conversationlist.LastMessageFacet
 import me.meeshy.sdk.model.conversationlist.applyingLastMessage
+import me.meeshy.sdk.model.conversationlist.isListPreviewCandidate
 import me.meeshy.sdk.model.conversationlist.revertingDeletion
 import me.meeshy.sdk.model.sync.ConversationPatch
 import me.meeshy.sdk.model.sync.ParticipantFold
@@ -107,18 +108,18 @@ class ConversationLivePatcher @Inject constructor(
      * restant de Room (jamais le texte de ce qui a disparu), sinon elle ne bouge pas.
      */
     suspend fun applyRolledBack(conversationId: String, sentId: String) {
-        val previous = messageDao.recentForConversation(conversationId, ROLLBACK_LOOKBACK)
-            .firstOrNull { it.id != sentId && it.sendState != LocalSendState.FAILED.name }
-            ?.toLocalMessage()?.message
-        val facet = previous?.let {
-            LastMessageFacet.of(
-                message = it,
-                readerId = readerId(),
-                youLabel = readerLabel.youLabel(),
-                viewerLanguages = viewerLanguages(),
-            )
-        }
+        val facet = previousFacet(conversationId, sentId)
         mutate(conversationId) { row -> ConversationPreviewOnSend.rollingBack(row, sentId, facet) }
+    }
+
+    /** L'aperçu du dernier message de Room avant [goneId], passé par les filtres du dernier message servi ; `null` sans candidat. */
+    private suspend fun previousFacet(conversationId: String, goneId: String): LastMessageFacet? {
+        val now = System.currentTimeMillis()
+        return messageDao.recentForConversation(conversationId, PREVIOUS_LOOKBACK).asSequence()
+            .filter { it.id != goneId && it.sendState != LocalSendState.FAILED.name }
+            .mapNotNull { row -> runCatching { row.toLocalMessage().message }.getOrNull() }
+            .firstOrNull { it.isListPreviewCandidate(now) }
+            ?.let { LastMessageFacet.of(it, readerId(), readerLabel.youLabel(), viewerLanguages()) }
     }
 
     /**
@@ -139,21 +140,15 @@ class ConversationLivePatcher @Inject constructor(
     }
 
     /**
-     * `message:deleted` : le dernier message supprimé, la ligne revient au précédent que le serveur sert
-     * (vide seulement si la relecture échoue) ; un `conversation:updated` plus récent n'est pas écrasé.
+     * `message:deleted` : le dernier message supprimé, la ligne revient au précédent tenu en cache, sans requête (#26658).
+     * L'aperçu recalculé par le serveur (`conversation:updated`) fait autorité, avant comme après.
      */
     suspend fun applyDeleted(event: MessageDeletedEvent) {
         val current = conversationDao.find(event.conversationId)
             ?.let { runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.getOrNull() }
         if (current?.lastMessage?.id != event.messageId) return
-        val server = try {
-            conversationApi.getById(event.conversationId).data
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            null
-        }
-        mutate(event.conversationId) { row -> row.revertingDeletion(event.messageId, server) ?: row }
+        val previous = previousFacet(event.conversationId, event.messageId)
+        mutate(event.conversationId) { row -> row.revertingDeletion(event.messageId, previous) ?: row }
     }
 
     /** `conversation:updated` : métadonnées et groupe d'aperçu ; inconnue ⇒ découverte. */
@@ -338,7 +333,7 @@ class ConversationLivePatcher @Inject constructor(
         session.currentUser.value?.let(ReaderPrism::resolve).orEmpty()
 
     private companion object {
-        const val ROLLBACK_LOOKBACK = 8
+        const val PREVIOUS_LOOKBACK = 8
         const val SEALED_LOOKBACK = 32
         val DISCOVERY_PUSH_TYPES = setOf("new_conversation_direct", "new_conversation_group", "added_to_conversation")
     }

@@ -5,10 +5,11 @@ import type { KernelDepositBox } from './kernel-deposit-box';
 import { decideDeposit, pinnedKeyIds, sealUnder, type KernelDepositDecision } from './kernel-deposit-gate';
 import { hardening, owingWithdrawal, reading, type KernelDepositPin, type KernelDepositPins } from './kernel-deposit-pin';
 import type { KernelDepositProvenance } from './kernel-deposit-provenance';
-import { depositObstacleOf, sendDeposit } from './kernel-deposit-sender';
+import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import type { KernelDepositSending, KernelDepositTicket } from './kernel-deposit-service';
-import { manifestOf, type KernelIncoming } from './kernel-incoming';
+import type { KernelIncoming } from './kernel-incoming';
 import { KernelMessageRefused, KernelTooLarge } from './kernel-laws';
+import { identified } from './kernel-lookup';
 import { mayHaveBeenApplied } from './kernel-refusal';
 import type { KernelFolder, KernelStatus } from './kernel-wire';
 
@@ -51,19 +52,23 @@ export function createKernelDepositor(params: {
     return status;
   };
 
-  const jobOf = async (incoming: KernelIncoming, pin: KernelDepositPin, dek: Bytes) => {
-    const { source, category, clientItemId, provenance, validation, message } = incoming;
+  const jobOf = async (incoming: KernelIncoming, pin: KernelDepositPin, dek: Bytes, signal: AbortSignal) => {
+    const { source, category, clientItemId, provenance, message } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
-    const encryptedManifest = await sealManifest(manifestOf(incoming, now()), dek);
+    // La marque, sans rien chercher : elle ne sort pas du manifeste scellé, et réunira plus tard deux copies (#26487).
+    const { manifest, contentDigest } = await identified(incoming, now(), () => {
+      if (signal.aborted) throw new KernelDepositStopped();
+    });
+    const encryptedManifest = await sealManifest(manifest, dek);
     const seal = await sealUnder(await box(), pin, { dek, folder: category, clientItemId, known: provenance.current() });
-    if (!provenance.startsWithDeposit(seal)) throw new Error('kernel deposit: started with the code');
+    if (!provenance.startsWithDeposit(seal, contentDigest)) throw new Error('kernel deposit: started with the code');
     return {
       body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: partCount(source.size) },
       sealPart: (index: number) => sealPart(source, index, dek),
-      beforeCommit: (itemId: string) => {
+      validates: (itemId: string) => {
         const refusal = message?.recheck() ?? null;
         if (refusal !== null) throw new KernelMessageRefused(refusal);
-        validation.sent(itemId);
+        provenance.validates({ itemId });
       },
     };
   };
@@ -72,12 +77,12 @@ export function createKernelDepositor(params: {
    * Un message gardé, ou peut-être gardé, qui ne se garde plus (#26565) : il est refusé, et sa copie se retient. La retirer
    * demande le code, donc la prochaine ouverture du Kernel. Le lot arrêté, le compte a pu changer : rien ne se conclut.
    */
-  const refuseIfGone = ({ message, validation }: KernelIncoming, signal: AbortSignal): void => {
-    const itemId = validation.itemId();
+  const refuseIfGone = ({ message, provenance }: KernelIncoming, signal: AbortSignal): void => {
+    const itemId = provenance.unconfirmedItemId();
     const refusal = itemId === null || signal.aborted ? null : (message?.recheck() ?? null);
     if (itemId === null || refusal === null) return;
     pins.edit(account, (pin) => owingWithdrawal(pin, itemId));
-    validation.settled();
+    provenance.settles();
     throw new KernelMessageRefused(refusal);
   };
 
@@ -91,26 +96,26 @@ export function createKernelDepositor(params: {
       return decideDeposit({ folders, started, status, pin: held, keyIds: held === null ? {} : await pinnedKeyIds(held), now: now() });
     },
     async deposit(incoming, pin, signal) {
-      const { validation } = incoming;
+      const { provenance } = incoming;
       const dek = incoming.itemKey();
       if (dek === null) throw new Error('kernel deposit: released item');
       let wasAnswered = false;
       /** La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé. */
       const started = ({ id, isKept }: KernelDepositTicket): void => {
         wasAnswered = true;
-        if (isKept) validation.sent(id);
-        else validation.settled();
+        if (isKept) provenance.validates({ itemId: id });
+        else provenance.settles();
       };
       try {
-        const wasKept = await withKey(dek, async (key) => sendDeposit(service, { ...(await jobOf(incoming, pin, key)), started }, signal));
+        const wasKept = await withKey(dek, async (key) => sendDeposit(service, { ...(await jobOf(incoming, pin, key, signal)), started }, signal));
         if (wasKept) refuseIfGone(incoming, signal);
       } catch (error) {
         if (depositObstacleOf(error) === 'code-required') pins.edit(account, hardening);
-        if (wasAnswered && !mayHaveBeenApplied(error)) validation.settled();
+        if (wasAnswered && !mayHaveBeenApplied(error)) provenance.settles();
         refuseIfGone(incoming, signal);
         throw error;
       }
-      validation.settled();
+      provenance.settles();
       incoming.release();
     },
   };

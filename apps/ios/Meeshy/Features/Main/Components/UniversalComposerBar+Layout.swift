@@ -175,7 +175,7 @@ extension UniversalComposerBar {
                 attachmentCarouselPanel
                     .modifier(ComposerPanelKeyboardSizedFrame(keyboard: ownKeyboard.observer(host: hostKeyboard), drag: panelDrag, detent: panelDetent,
                                                               detents: detents, libraryExpansion: panelLanding ?? libraryExpansionHeight(in: detents), yields: panelYieldsToHost,
-                                                              fieldFocused: panelFieldFocused, safeAreaBottom: hostInsets.bottom))
+                                                              fieldFocused: panelFieldFocused))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }

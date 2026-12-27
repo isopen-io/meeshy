@@ -61,6 +61,11 @@ nonisolated public enum FocalMetrics {
     // MARK: - Rang
 
     /// `thread.row.padding` — `5/16` (contrat Lentille §4.3, colonne Fil).
+    ///
+    /// **Les cotes de SCRIPT, la lecture DENSE** (#25144) : le fil resserré, que
+    /// `Rhythm.script` reprend tel quel. Focal lit `AiredRow`. Une rangée ne lit
+    /// jamais ces cotes directement : elle demande son rythme à sa densité
+    /// (`Rhythm.of(_:)`), sans quoi les deux lectures se confondraient.
     nonisolated public enum Row {
         /// Cote resserrée pour limiter le blanc entre les messages d'un groupe.
         /// Elle joue DEUX fois entre deux rangées de suite — le bas de l'une et le
@@ -89,6 +94,63 @@ nonisolated public enum FocalMetrics {
         ///
         /// UNE cote, pas deux : aucune citation n'a de retrait propre.
         public static let contentIndent: CGFloat = Text.indent
+    }
+
+    // MARK: - Rythme vertical de la rangée plate (#25144)
+
+    /// **Les cotes de FOCAL, la lecture AÉRÉE** : l'air d'avant le resserrement du
+    /// fil — trois points de marge de chaque côté d'une rangée, et une tête de
+    /// suite plus marquée. Une suite se détache de la suivante sans rien ajouter
+    /// à l'écran. Miroir de `ROW_RHYTHM.focal` (`packages/shared/utils/row-rhythm.ts`),
+    /// que le web compare à ce bloc (`check-curve.mjs`).
+    ///
+    /// Cotes ABSENTES de `thread.*`, comme celles de `Row` — voir doc de tête.
+    /// `flagLineTuck` ne dépasse jamais `paddingVertical` : c'est ce que la ligne
+    /// de drapeaux rendait à la rangée. Aucun lecteur ne la porte sur iOS depuis
+    /// que « Voir en français » a remplacé les drapeaux ; elle reste pour que les
+    /// trois plateformes rejouent la MÊME loi, vecteur pour vecteur.
+    nonisolated public enum AiredRow {
+        public static let paddingVertical: CGFloat = 3
+        public static let groupTopPadding: CGFloat = 8
+        public static let flagLineTuck: CGFloat = 3
+    }
+
+    /// **Le rythme vertical d'une rangée plate, tel que sa DENSITÉ le fixe** —
+    /// Script est la lecture dense (`Row`), Focal la lecture aérée (`AiredRow`).
+    /// C'est le site UNIQUE que `FocalRow` (`input.density`) et la géométrie
+    /// d'élection du Focal (`FocalScrollPerspective`, qui n'existe qu'en Focal)
+    /// lisent : aucune autre cote verticale de rangée ne se lit ailleurs.
+    ///
+    /// Miroir de `packages/shared/utils/row-rhythm.ts` ; `FocalRowRhythmVectorTests`
+    /// rejoue `fixtures/reading-modes/row-rhythm.vectors.json`. Interne : la loi
+    /// nomme `FocalRowInput.Density`, un type de l'app.
+    nonisolated struct Rhythm: Equatable, Sendable {
+        /// Marge haute ET basse de la rangée : elle joue deux fois entre deux
+        /// rangées d'une suite, et sépare aussi l'identité du contenu.
+        let paddingVertical: CGFloat
+        /// Respiration ajoutée en TÊTE de suite, au-dessus de la marge haute.
+        let groupTopPadding: CGFloat
+        /// Ce que la ligne de drapeaux rend à la rangée, jamais plus que `paddingVertical`.
+        let flagLineTuck: CGFloat
+
+        static let script = Rhythm(
+            paddingVertical: FocalMetrics.Row.paddingVertical,
+            groupTopPadding: FocalMetrics.Row.groupTopPadding,
+            flagLineTuck: 2
+        )
+
+        static let focal = Rhythm(
+            paddingVertical: FocalMetrics.AiredRow.paddingVertical,
+            groupTopPadding: FocalMetrics.AiredRow.groupTopPadding,
+            flagLineTuck: FocalMetrics.AiredRow.flagLineTuck
+        )
+
+        static func of(_ density: FocalRowInput.Density) -> Rhythm {
+            switch density {
+            case .script: return script
+            case .focal: return focal
+            }
+        }
     }
 
     // MARK: - Avatar (pastille)
@@ -239,6 +301,18 @@ nonisolated public enum FocalMetrics {
         public static let railWidth: CGFloat = 2.5
     }
 
+    // MARK: - Filet de mes messages
+
+    /// **Le filet de MES messages dans la rangée plate** (#25144) : une barre
+    /// verticale à l'attaque de la rangée, dans l'accent de la conversation,
+    /// continue sur toute la suite. Même épaisseur que le filet de citation
+    /// (`Quote.railWidth`), dessinée CARRÉE — une extrémité arrondie pincerait la
+    /// barre à la jonction de deux rangées. Cote ABSENTE de `thread.*` : voir
+    /// doc de tête.
+    nonisolated public enum OwnMarker {
+        public static let width: CGFloat = 2.5
+    }
+
     // MARK: - Médias
 
     /// `thread.media` — radius `16`.
@@ -296,14 +370,14 @@ nonisolated public enum FocalMetrics {
         /// plus l'espacement d'une rangée — celui qui sépare l'en-tête du texte.
         public static func contentLift(isFirstInGroup: Bool) -> CGFloat {
             guard !isFirstInGroup else { return 0 }
-            return identityChipHeight + FocalMetrics.Row.paddingVertical
+            return identityChipHeight + FocalMetrics.Rhythm.focal.paddingVertical
         }
 
         /// **L'écart entre la dernière ligne du message et la bande basse**
         /// La bande ne chevauche pas la ligne basse du cadre : elle
         /// se pose ENTIÈRE sous le contenu, à l'intérieur du cadre, et ne
         /// réserve aucune hauteur de rangée — elle est une superposition.
-        public static let stripGap: CGFloat = FocalMetrics.Row.paddingVertical
+        public static let stripGap: CGFloat = FocalMetrics.Rhythm.focal.paddingVertical
     }
 
     nonisolated public enum HiddenChrome {

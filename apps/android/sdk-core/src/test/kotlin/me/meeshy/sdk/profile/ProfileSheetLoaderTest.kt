@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PublicProfile
 import me.meeshy.sdk.model.UserStats
 import me.meeshy.sdk.model.profile.ProfileLoadState
+import me.meeshy.sdk.model.profile.ProfileStanding
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.user.ProfileStatsCacheRepository
@@ -94,6 +95,18 @@ class ProfileSheetLoaderTest {
         assertThat(states.last().profile?.isOnline).isTrue()
         assertThat(states.last().profile?.lastActiveAt).isEqualTo("2026-10-29T12:00:00.000Z")
         assertThat(profiles.cachedProfile(id)?.lastActiveAt).isNull()
+    }
+
+    @Test
+    fun `mon blocage et le cercle viennent avec la fiche servie, jamais avec le cache (#26653)`() = runTest {
+        profiles.store(bob, id, null)
+        val standing = ProfileStanding(blockedByViewer = true)
+        val remote = FakeRemote(NetworkResult.Success(PublicProfile(user = bob, stats = stats, standing = standing)), failure(null))
+
+        val states = loader(remote).states(id, "bob")
+
+        assertThat(states.first().standing).isNull()
+        assertThat(states.last().standing).isEqualTo(standing)
     }
 
     @Test

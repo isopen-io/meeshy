@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.relation
 
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.profile.ProfileStandingCircle
 
 /**
  * Le cercle sur le profil d'un Ami ou d'un Proche (#13940) — miroir de `ProfileCircleViewModel` (iOS) : le niveau COMMUN que
@@ -42,6 +43,17 @@ public data class ProfileCircle(
             RelationLevel.FRIEND -> RelationLevel.ACQUAINTANCE
             RelationLevel.ACQUAINTANCE -> RelationLevel.PUBLIC
             RelationLevel.COMMUNITY, RelationLevel.PUBLIC -> null
+        }
+
+        /**
+         * Le cercle que la fiche vient de servir (#26653). Elle ne porte ni progression ni demande en cours : celles que
+         * l'écran tient déjà restent, tant que le niveau n'a pas bougé.
+         */
+        public fun served(userId: String, circle: ProfileStandingCircle, held: ProfileCircle?): ProfileCircle? {
+            if (circle.commonLevel < RelationLevel.ACQUAINTANCE) return null
+            val known = held?.takeIf { it.link.userId == userId && it.level == circle.commonLevel }
+                ?: return ProfileCircle(RelationLink(userId, circle.commonLevel, circle.grantedByMe))
+            return known.copy(link = known.link.copy(grantedByMe = circle.grantedByMe))
         }
 
         /** Le cercle de [userId] parmi les liens servis, avec le cran que lui demande une de mes demandes en attente. */

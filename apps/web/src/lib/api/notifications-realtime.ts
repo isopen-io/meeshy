@@ -137,11 +137,13 @@ export function applyNotificationDeletedBulk(queryClient: QueryClient, payload: 
 }
 
 /** Le compte SERVEUR remplace le compte local, déduction faite des lectures locales qu'il ne connaît pas encore.
- * `byType` n'y voyage pas toujours (`emitCountsUpdate` n'émet que `{ unread, total }`) : absent, celui connu reste. */
-export function applyNotificationCounts(queryClient: QueryClient, payload: unknown): void {
+ * `byType` n'y voyage pas toujours (`emitCountsUpdate` n'émet que `{ unread, total }`) : absent, celui connu reste.
+ * Rend `false` quand la charge est illisible : rien n'a été écrit. */
+export function applyNotificationCounts(queryClient: QueryClient, payload: unknown): boolean {
   const counts = decodeNotificationCounts(payload);
-  if (counts === null) return;
+  if (counts === null) return false;
   replaceNotificationCounts(queryClient, withoutPendingReads(queryClient, counts), { keepByType: objectOf(payload)?.byType === undefined });
+  return true;
 }
 
 /**

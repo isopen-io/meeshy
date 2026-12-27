@@ -13,7 +13,6 @@ import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { shownKernelName } from '@/lib/kernel/kernel-names';
 import { lossOf } from '@/lib/kernel/kernel-leftover';
 import type { KernelKeepRequest, KernelSharedRequest } from '@/lib/kernel/kernel-offer';
-import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { sharedTextFile } from '@/lib/kernel/shared-text';
 import { idleFetch, type IdleFetch } from '@/lib/media/idle-fetch';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
@@ -21,7 +20,7 @@ import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
 import { href, navigate } from '@/routes/route-table';
 
 import { keepWithoutCode } from './kernel-deposit-door';
-import { keptText, lossText, problemText } from './kernel-parts';
+import { keptPhrase, lossText, problemText } from './kernel-parts';
 import { KernelKeepSheet, type KernelKeepSheetProps } from './kernel-keep-sheet';
 import { useKernelAccount } from './use-kernel-account';
 
@@ -60,18 +59,19 @@ const AccountKeep = (props: Omit<KernelKeepSheetProps, 'names' | 'sendPasswordLi
 /** Ce qu'un lot dit après sa feuille : gardé, ou ce qui manque et qu'un toucher reprend. Aucun nom : le coffre s'est refermé. */
 export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => void): FeedbackPill {
   const id = `kernel-keep:${crypto.randomUUID()}`;
-  const total = end.kept.length + end.rest.length;
-  const last = end.kept.at(-1);
+  const { kept, already = 0 } = end;
+  const done = kept.length + already;
+  const total = done + end.rest.length;
   const action = { label: text.say('kernel.retry'), run: again };
   const lost = end.loss === undefined ? null : lossText(text, end.loss);
   if (lost !== null && end.rest.length === 0) return { id, kind: 'warning', message: lost };
-  if (end.reason === 'kept' && last !== undefined) {
-    const said = keptText(text, { total, last, already: end.already === true, isMessage: end.isMessage === true });
+  if (end.reason === 'kept' && done > 0) {
+    const said = keptPhrase(text, kept, already, end.isMessage);
     return { id, kind: 'success', message: end.pieceOnly === true ? `${said}. ${text.say('kernel.kept.goes.pieceOnly')}` : said };
   }
   if (lossOf(end.rest) === 'unconfirmed') return { id, kind: 'warning', message: text.say('kernel.kept.maybeKept'), action };
   const why = end.reason === 'locked' || end.reason === 'kept' ? text.say('kernel.keep.interrupted') : end.reason === 'needs-code' ? null : problemText(text, end.reason);
-  const count = end.kept.length === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', end.kept.length, total);
+  const count = done === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', done, total);
   return { id, kind: 'warning', message: [lost, why, count].filter((part) => part !== null).join(' '), action };
 }
 
@@ -123,8 +123,8 @@ export const openKernelKeep = async (asked: KernelKeepRequest | KernelSharedRequ
 /** Reprend, coffre ouvert, ce qu'un lot arrêté n'a pas gardé (#24422). */
 export const resumeKernelKeep = (): Promise<void> => openSheet(kernelSession.leftover.store.getState(), kernelSession.account());
 
-/** `keptBefore` : l'ajout sans code vient d'être refusé, on ne le retente pas ; et ce qu'il avait déjà gardé. */
-async function openSheet(items: readonly KernelKeepItem[], owner: string | null, keptBefore?: readonly KernelFolder[]): Promise<void> {
+/** `before` : l'ajout sans code vient d'être refusé, on ne le retente pas ; et ce qu'il avait déjà gardé. */
+async function openSheet(items: readonly KernelKeepItem[], owner: string | null, before?: Pick<KernelKeepSheetProps, 'keptBefore' | 'isMessageBefore'>): Promise<void> {
   const text = await textNow();
   if (owner === null || kernelSession.account() !== owner || items.length === 0) return;
   const isWhole = items.every(({ message }) => message !== undefined);
@@ -143,8 +143,8 @@ async function openSheet(items: readonly KernelKeepItem[], owner: string | null,
   };
   const busy = (): void => tell(text.say(isWhole ? 'kernel.kept.inProgress' : 'kernel.web.sending'));
   const isTaken =
-    keptBefore === undefined &&
-    (await keepWithoutCode({ session: kernelSession, depositor: kernelDepositorOf(owner), owner, items, onEnd: ended, onBusy: busy, onCode: (rest, kept) => void openSheet(rest, owner, kept) }));
+    before === undefined &&
+    (await keepWithoutCode({ session: kernelSession, depositor: kernelDepositorOf(owner), owner, items, onEnd: ended, onBusy: busy, onCode: (rest, keptBefore, isMessageBefore) => void openSheet(rest, owner, { keptBefore, isMessageBefore }) }));
   if (isTaken || kernelSession.account() !== owner) return;
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
@@ -162,5 +162,5 @@ async function openSheet(items: readonly KernelKeepItem[], owner: string | null,
     close();
     navigate(href('kernel'));
   };
-  root.render(<AccountKeep session={kernelSession} owner={owner} items={items} {...(keptBefore === undefined ? {} : { keptBefore })} text={text} onEnd={ended} onClose={close} onOpenKernel={openKernel} />);
+  root.render(<AccountKeep session={kernelSession} owner={owner} items={items} {...before} text={text} onEnd={ended} onClose={close} onOpenKernel={openKernel} />);
 }

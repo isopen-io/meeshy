@@ -81,12 +81,13 @@ import { chromeStyleVars, sceneStyleVars } from '@/lib/reading-mode/metrics';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
 import { useThreadChromeSignals } from '@/lib/view/use-thread-chrome-signals';
 import { useThreadInsets } from '@/lib/view/use-thread-insets';
-import { THREAD_ROW_ESTIMATE, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
+import { threadRowEstimateOf, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
 import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
 import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-after-read-consumption';
 import { useViewOnceQueue } from '@/lib/view/use-view-once-queue';
+import { servedEngagementOf } from '@/lib/api/conversation-engagement';
 import { useEngagementRevalidation } from '@/lib/view/use-conversation-engagement';
 import { selfSenderOf, viewerParticipationOf } from '@/lib/view/self-sender';
 import { hasNothingToSummarize } from '@/lib/summary/window';
@@ -331,7 +332,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   const interfaceLanguage = currentInterfaceLanguage();
   const translation = useThreadTranslation({ conversationId, conversation, messages, viewerId: viewer.id ?? '', hasAccount: signedIn });
-  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, offersTranslation: translation.offers, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
+  const { placed, stickerReplyTarget } = useThreadStickerDuos({ messages, translationOf: translation.translationOf, interfaceLanguage, readerLanguage: readerLanguages[0], viewerId: viewer.id ?? '' });
   const group = conversation !== undefined && isGroup(conversation);
   /** LES TROIS QUI PARLENT LE PLUS dans ce qui est chargé (#7830) — groupe seulement. */
   const activeMembers = useMemo(() => (group ? topActiveMembers(messages, viewer.id ?? '') : []), [group, messages, viewer.id]);
@@ -380,7 +381,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   const virtualizer = useVirtualizer({
     count: placed.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => THREAD_ROW_ESTIMATE,
+    estimateSize: (index) => threadRowEstimateOf({ mode: reading.readingDecision.mode, head: placed[index]?.head ?? false }),
     overscan: 6,
     getItemKey: (index) => (placed[index] === undefined ? index : threadRowKeyOf(placed[index].message)),
     anchorTo,
@@ -598,7 +599,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   });
   const noteAfterReadSeen = afterRead.noteSeenUpTo;
   /* « N (M) 🔥 » (#8906) — l'état serveur relu à l'ouverture du fil. */
-  useEngagementRevalidation({ conversationId, registered: !viewer.isAnonymous });
+  useEngagementRevalidation({ conversationId: conversation?.id, registered: !viewer.isAnonymous, served: conversation !== undefined && servedEngagementOf(conversation) !== undefined });
   const onMarkCaughtUp = useCallback((markedConversationId: string, caughtUpToMessageId: string) => {
     noteAfterReadSeen(caughtUpToMessageId);
     void markCaughtUp({
@@ -934,7 +935,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         /* La barre est transparente ; sa plaque de verre ne paraît que sous une bande ou un panneau (#25712,
            `ThreadComposerChrome`). Jamais un dégradé de masquage (#6537). */
         <ThreadWriteLock conversationId={conversationId} conversation={conversation} messages={threadData.messages} viewerId={viewer.id ?? ''} title={title}>
-        <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }}>
+        <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }} suggestions={{ conversation, messages, viewer, readerLanguage: readerLanguages[0], displayLanguages, chosenOf: messageMenu.displayLanguageOf, anchorShown: chrome.nearBottom, encryptionMode: conversationEncryptionMode }}>
           <MessageEditDock edit={compose.edit}>
           <Composer
             onSend={sendAndReplayFlame}

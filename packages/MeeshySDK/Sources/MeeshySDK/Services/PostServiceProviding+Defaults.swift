@@ -1,6 +1,11 @@
 import Foundation
 
 public extension PostServiceProviding {
+    /// Défaut : un conformeur qui ne connaît pas les aperçus de réponses sert la page nue, comme une passerelle antérieure.
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        try await getComments(postId: postId, cursor: cursor, limit: limit)
+    }
+
     func delete(postId: String, reason: String?) async throws {
         guard reason == nil else { throw APIError.serverError(501, "delete(reason:) not implemented by \(Self.self)") }
         try await delete(postId: postId)

@@ -53,7 +53,8 @@ final class BloodLocationRecorder {
         self.now = now
     }
 
-    /// Range un point si tout le permet ; ne dit rien, n'affiche rien, et ne réessaie qu'au prochain retour.
+    /// Range un point si tout le permet ; ne dit rien, n'affiche rien, et ne réessaie qu'au prochain retour. Les liens
+    /// d'abord : ils viennent d'être lus pour toute l'app, et sans Sang la configuration ne se demande pas (#26653).
     func recordIfDue() async {
         guard !isRunning, let account = account(), !account.isEmpty, !isGhost(account) else { return }
         if let declined = lastDeclined[account], now().timeIntervalSince(declined) < BloodLocationRecordGate.minimumInterval { return }
@@ -62,7 +63,7 @@ final class BloodLocationRecorder {
         guard let fix = await fixes.authorizedFix(),
               let reading = BloodLocationReading(latitude: fix.latitude, longitude: fix.longitude, accuracy: fix.accuracy),
               BloodLocationRecordGate.isDue(reading, at: now(), after: lastRecorded[account]) else { return }
-        guard await context.isEnabled(), BloodLocationRecordGate.hasAudience(await context.links()) else {
+        guard BloodLocationRecordGate.hasAudience(await context.links()), await context.isEnabled() else {
             lastDeclined[account] = now()
             return
         }

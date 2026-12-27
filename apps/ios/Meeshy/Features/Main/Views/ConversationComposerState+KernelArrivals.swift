@@ -8,7 +8,32 @@ import UIKit
 // Choisir dans le Kernel n'attend rien : la tuile paraît au toucher, avec la
 // vignette du manifeste et un pourcentage, pendant que le contenu se lit et se
 // déchiffre. Livrée, la pièce suit l'import ordinaire (une seule copie,
-// protégée) et sa tuile reste jusqu'à ce que la copie la remplace.
+// protégée) et sa tuile reste jusqu'à ce que la copie la remplace. Deux pièces
+// se lisent à la fois : celle qui finit avant son tour attend, pour que la zone
+// et le message suivent les numéros des coches (#22931).
+
+/// Ce qui est annoncé et pas encore entré, dans l'ordre du choix. L'envoi n'avance pas au-delà de la plus ancienne
+/// lecture (`KernelVaultModel.sendWidth`) : une seule pièce lue attend ici par envoi.
+nonisolated struct KernelArrivalQueue: Sendable {
+    private var awaited: [String] = []
+    private var read: [String: KernelPickedItem] = [:]
+
+    mutating func announce(_ id: String) { awaited.append(id) }
+
+    mutating func hold(_ item: KernelPickedItem, as id: String) {
+        guard awaited.contains(id) else { return }
+        read[id] = item
+    }
+
+    /// Les pièces dont le tour est venu. Une tuile qui n'est plus montrée (✕, échec, Kernel quitté) ne retient personne.
+    mutating func admit(shown: Set<String>) -> [KernelPickedItem] {
+        awaited.removeAll { !shown.contains($0) }
+        read = read.filter { shown.contains($0.key) }
+        let ready = awaited.prefix { read[$0] != nil }
+        awaited.removeFirst(ready.count)
+        return ready.compactMap { read.removeValue(forKey: $0) }
+    }
+}
 
 extension ConversationComposerState {
 
@@ -21,16 +46,19 @@ extension ConversationComposerState {
                                            accentColor: MeeshyColors.infoHex)
             prep.progress = 0
             preparingAttachments.append(prep)
+            kernelArrivals.announce(start.id)
         case .progressed(let id, let fraction):
             preparingAttachments.first(where: { $0.id == id })?.progress = fraction
         case .delivered(let id, var item):
             guard let prep = preparingAttachments.first(where: { $0.id == id }) else { return }
             prep.progress = 1
             item.arrivalId = id
-            pendingFileImports.append(FileImportRequest(urls: [], kernelExits: [item]))
+            kernelArrivals.hold(item, as: id)
         case .failed(let id), .left(let id):
             preparingAttachments.removeAll { $0.id == id }
         }
+        let admitted = kernelArrivals.admit(shown: Set(preparingAttachments.map(\.id)))
+        pendingFileImports += admitted.map { FileImportRequest(urls: [], kernelExits: [$0]) }
     }
 
     /// Une tuile retirée (✕) pendant la copie : la pièce n'entre plus dans la zone.

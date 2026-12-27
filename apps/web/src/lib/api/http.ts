@@ -163,6 +163,8 @@ export type ApiSuccess<T> = {
    * que ni `data` ni `pagination` ne portent.
    */
   readonly status?: number;
+  /** Le compte de non-lus que `GET /notifications` sert à côté de sa page (#26645). */
+  readonly unreadCount?: number;
   readonly pagination?: PaginationMeta;
   /**
    * #5650 (F2/§3.3) — la pagination CURSEUR d'une route qui la sert à côté de
@@ -359,6 +361,37 @@ export function credentialHeaders(credential: Credential | null): Record<string,
  * sans `success` déclarée rend un échec générique, jamais `undefined`. */
 function envelopeOf(payload: unknown): Record<string, unknown> {
   return payload !== null && typeof payload === 'object' ? (payload as Record<string, unknown>) : {};
+}
+
+/**
+ * QUI A RÉPONDU ? (#26629) — la passerelle signe tous ses refus en JSON, sa
+ * route inconnue comprise. Un 404 sans objet JSON vient du proxy qui ne la
+ * trouve plus, le temps d'un redémarrage : c'est une absence (503), jamais le
+ * verdict « ceci n'existe pas » qui abandonnerait l'écriture.
+ */
+const GATEWAY_ABSENT_STATUS = 503;
+
+function statusAnswered(status: number, payload: unknown): number {
+  const isSigned = payload !== null && typeof payload === 'object';
+  return status === 404 && !isSigned ? GATEWAY_ABSENT_STATUS : status;
+}
+
+/**
+ * Ce qu'une réponse dit de sa liste. L'identifiant d'un fil servi voyage AUSSI en en-tête, qui l'emporte : sur un 304,
+ * le navigateur rejoue le corps gardé, donc l'ancien identifiant, sous les en-têtes neufs (#26655).
+ */
+function servedMetaOf(meta: unknown, headers: Headers): { readonly meta?: Readonly<Record<string, unknown>> } {
+  const served = meta !== null && typeof meta === 'object' && !Array.isArray(meta) ? (meta as Readonly<Record<string, unknown>>) : undefined;
+  const feedRequestId = headers.get('X-Feed-Request-Id') ?? '';
+  if (feedRequestId !== '') return { meta: { ...served, feedRequestId } };
+  return served === undefined ? {} : { meta: served };
+}
+
+/** Le délai demandé, en secondes : le corps le dit, sinon l'en-tête, que la passerelle pose en secondes et expose (#26642). */
+function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Headers): { readonly retryAfter?: number } {
+  if (typeof envelope.retryAfter === 'number') return { retryAfter: envelope.retryAfter };
+  const header = headers.get('Retry-After') ?? '';
+  return /^\d+$/.test(header) ? { retryAfter: Number(header) } : {};
 }
 
 /**
@@ -574,15 +607,15 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
           ? { cursorPagination: envelope.cursorPagination as CursorPaginationMeta }
           : {}),
         ...(typeof envelope.hasNewer === 'boolean' ? { hasNewer: envelope.hasNewer } : {}),
-        ...(envelope.meta !== null && typeof envelope.meta === 'object' && !Array.isArray(envelope.meta)
-          ? { meta: envelope.meta as Readonly<Record<string, unknown>> }
-          : {}),
+        ...(typeof envelope.unreadCount === 'number' ? { unreadCount: envelope.unreadCount } : {}),
+        ...servedMetaOf(envelope.meta, response.headers),
       };
     }
 
-    const error = typeof envelope.error === 'string' ? envelope.error : GENERIC_ERROR(response.status);
+    const status = statusAnswered(response.status, payload);
+    const error = typeof envelope.error === 'string' ? envelope.error : GENERIC_ERROR(status);
     const code = typeof envelope.code === 'string' ? envelope.code : undefined;
-    const guestEnd = !forced && credential?.kind === 'anonymous' && !identityChanged() ? guestAccessEndOf({ status: response.status, error, ...(code !== undefined ? { code } : {}) }) : null;
+    const guestEnd = !forced && credential?.kind === 'anonymous' && !identityChanged() ? guestAccessEndOf({ status, error, ...(code !== undefined ? { code } : {}) }) : null;
     if (guestEnd !== null) options.onGuestAccessEnded?.(guestEnd);
 
     const field = fieldOf(envelope);
@@ -590,11 +623,11 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
     const mediaIds = rootIdsOf(envelope, 'mediaIds');
     return {
       ok: false,
-      status: response.status,
+      status,
       error,
       ...(code !== undefined ? { code } : {}),
       ...(field !== undefined ? { field } : {}),
-      ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
+      ...retryAfterOf(envelope, response.headers),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
       ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
       ...(typeof envelope.lockedUntil === 'string' && envelope.lockedUntil !== '' ? { lockedUntil: envelope.lockedUntil } : {}),

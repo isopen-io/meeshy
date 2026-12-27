@@ -397,6 +397,9 @@
     <string name="conversation_stats_type_text">Text</string>
     <string name="conversation_stats_type_video">Videos</string>
     <string name="conversation_stats_words">Words</string>
+    <string name="conversation_translation_offer_activate">Turn on</string>
+    <string name="conversation_translation_offer_active">This conversation is translated</string>
+    <string name="conversation_translation_offer_undo">Undo</string>
     <string name="dashboard_health">Health</string>
     <string name="dashboard_period_all">All time</string>
     <string name="dashboard_period_month">Last 30 days</string>
@@ -639,6 +642,11 @@
     <string name="media_hub_tile_video">Video from %1$s, %2$s</string>
     <string name="media_hub_title">Media, links and documents</string>
     <string name="media_reply_placeholder">Reply to this attachment…</string>
+    <string name="meeshy_space_choose">Choose</string>
+    <string name="meeshy_space_publish">Publish</string>
+    <string name="meeshy_space_saved_to_files">Saved to Files</string>
+    <string name="meeshy_space_title">My Meeshy space</string>
+    <string name="meeshy_space_touch_to_choose">Tap the items to choose</string>
     <string name="member_management_action_ban">Ban</string>
     <string name="member_management_action_demote_member">Demote to member</string>
     <string name="member_management_action_expel">Remove</string>

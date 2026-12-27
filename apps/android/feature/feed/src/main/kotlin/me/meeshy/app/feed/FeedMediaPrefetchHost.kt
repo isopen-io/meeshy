@@ -66,6 +66,7 @@ class FeedMediaPrefetchViewModel @Inject constructor(
     preferences: MediaDownloadPreferencesStore,
 ) : ViewModel() {
     @Volatile private var posts: List<FeedPostPresentation> = emptyList()
+    @Volatile private var cardWidthPx: Int = 0
 
     private val prefetcher = FeedMediaPrefetcher(
         posts = { posts },
@@ -73,10 +74,12 @@ class FeedMediaPrefetchViewModel @Inject constructor(
         preferences = preferences,
         fetcher = CoilFeedMediaFetcher(context),
         scope = viewModelScope,
+        cardWidthPx = { cardWidthPx },
     )
 
-    fun onPostsChanged(current: List<FeedPostPresentation>) {
+    fun onPostsChanged(current: List<FeedPostPresentation>, cardWidthPx: Int) {
         posts = current
+        this.cardWidthPx = cardWidthPx
     }
 
     fun onRowVisible(postId: String) = prefetcher.onRowVisible(postId)
@@ -91,7 +94,8 @@ class FeedMediaPrefetchViewModel @Inject constructor(
 internal fun FeedMediaPrefetchEffect(listState: LazyListState, posts: List<FeedPostPresentation>) {
     val viewModel: FeedMediaPrefetchViewModel = hiltViewModel()
     val current by rememberUpdatedState(posts)
-    LaunchedEffect(posts) { viewModel.onPostsChanged(posts) }
+    val cardWidthPx = feedCardWidthPx()
+    LaunchedEffect(posts, cardWidthPx) { viewModel.onPostsChanged(posts, cardWidthPx) }
     LaunchedEffect(posts.isNotEmpty()) { if (posts.isNotEmpty()) viewModel.prefetchFromTop() }
     LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex }

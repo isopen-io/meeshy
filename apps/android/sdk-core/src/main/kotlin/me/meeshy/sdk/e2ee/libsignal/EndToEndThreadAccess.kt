@@ -30,6 +30,26 @@ public interface EndToEndThreadAccess {
     ): String
 
     /**
+     * Un texte né HORS du fil (le refus d'appel par message, #22297) : mis en file scellé comme [sendText], mais un pair
+     * sans appareil chiffré ne le redirige PAS vers un fil lisible — la bulle reste en échec. Rend son `cid_` ; `null`
+     * sans E2EE.
+     */
+    public suspend fun sendSealedOnly(
+        conversationId: String,
+        peerUserId: String,
+        text: String,
+        language: String?,
+        sender: MeeshyUser,
+    ): String? = null
+
+    /**
+     * Ce qui ne se scelle pas ici (un groupe, un correspondant inconnu) se garde sur l'appareil (#22297, iOS
+     * `EndToEndOffThreadReply`) : le clair au coffre sous une bulle scellée en échec, sans file d'envoi. `false` : rien
+     * n'a été gardé, et rien ne s'est écrit.
+     */
+    public suspend fun keepUnsent(conversationId: String, text: String, language: String?, sender: MeeshyUser): Boolean = false
+
+    /**
      * Le fil projeté de [conversationId] : chaque message e2ee dont le coffre tient le clair À SA PLACE se rend lisible,
      * en mémoire (#14631) ; le clair d'un message supprimé, échu ou vu une fois quitte le coffre (#14633).
      */

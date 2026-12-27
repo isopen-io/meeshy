@@ -32,7 +32,9 @@ import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.PostViewersResponse
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.StoryEffects
+import me.meeshy.sdk.model.belongsToTray
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.net.PagedResult
 import me.meeshy.sdk.net.api.CreateCommentRequest
 import me.meeshy.sdk.net.api.CreatePostRequest
 import me.meeshy.sdk.net.api.CreateStoryRequest
@@ -53,6 +55,7 @@ import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.PostUpdateMerge
 import me.meeshy.sdk.net.apiCall
 import me.meeshy.sdk.net.apiCallUnit
+import me.meeshy.sdk.net.pagedApiCall
 import me.meeshy.sdk.net.api.CommentTranslationRequest
 import me.meeshy.sdk.net.api.PublishAttachmentRequest
 import me.meeshy.sdk.net.api.UpdateCommentRequest
@@ -67,7 +70,6 @@ import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
-import me.meeshy.sdk.session.AccountClosedException
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
 import me.meeshy.sdk.session.PerAccountCache
@@ -83,6 +85,7 @@ class PostRepository @Inject constructor(
     private val clock: CacheClock = SystemCacheClock,
     private val fence: AccountFence? = null,
     private val feedDisk: FeedDiskCache = FeedDiskCache.NONE,
+    private val readerEvents: ReaderEvents? = null,
 ) : PerAccountCache {
     private val _feedCache = MutableStateFlow<List<ApiPost>?>(null)
     private val _feedSyncedAt = MutableStateFlow<Long?>(null)
@@ -204,7 +207,7 @@ class PostRepository @Inject constructor(
             it.copy(isLikedByMe = !wasLiked, likeCount = adjustedCount(it.likeCount, wasLiked))
         }.orClosed() ?: return false
         val wasLiked = before.isLikedByMe == true
-        enqueueTraced(
+        outboxRepository.enqueueTraced(
             likeFlips,
             postId,
             OutboxMutation(
@@ -262,8 +265,8 @@ class PostRepository @Inject constructor(
             targetId = postId,
             payload = "",
         )
-        if (flipped == null) enqueueAdopting(likeFlips, postId, mutation, liked)
-        else enqueueTraced(likeFlips, postId, mutation, !liked, liked, adjustedCount(flipped.likeCount, wasSet = !liked))
+        if (flipped == null) outboxRepository.enqueueAdopting(likeFlips, postId, mutation, liked)
+        else outboxRepository.enqueueTraced(likeFlips, postId, mutation, !liked, liked, adjustedCount(flipped.likeCount, wasSet = !liked))
     }
 
     /** The bookmark analogue of [setLiked]. */
@@ -275,8 +278,8 @@ class PostRepository @Inject constructor(
             targetId = postId,
             payload = "",
         )
-        if (flipped == null) enqueueAdopting(bookmarkFlips, postId, mutation, bookmarked)
-        else enqueueTraced(bookmarkFlips, postId, mutation, !bookmarked, bookmarked, adjustedCount(flipped.bookmarkCount, wasSet = !bookmarked))
+        if (flipped == null) outboxRepository.enqueueAdopting(bookmarkFlips, postId, mutation, bookmarked)
+        else outboxRepository.enqueueTraced(bookmarkFlips, postId, mutation, !bookmarked, bookmarked, adjustedCount(flipped.bookmarkCount, wasSet = !bookmarked))
     }
 
     /**
@@ -312,47 +315,6 @@ class PostRepository @Inject constructor(
     }
 
     /**
-     * Pose la trace du geste sous le `cmid` de SA ligne, puis la met en file. Une mutation que la file annule par son
-     * contraire ne crée aucune ligne : sa trace sort avec elle, et celles des lignes que la file vient de retirer (annulées
-     * ou remplacées) aussi — une trace orpheline ferait croire à un geste plus récent qui ne partira jamais.
-     */
-    private suspend fun enqueueTraced(
-        traces: GestureTraces,
-        postId: String,
-        mutation: OutboxMutation,
-        revertTo: Boolean,
-        state: Boolean,
-        count: Int,
-    ) {
-        traces.record(mutation.cmid, postId, revertTo, state, count)
-        if (outboxRepository.enqueue(mutation) == null) traces.discard(mutation.cmid)
-        traces.cmidsOf(postId).filter { it != mutation.cmid && outboxRepository.stateOf(it) == null }.forEach(traces::discard)
-    }
-
-    /** Une mutation sans bascule de la ligne : elle hérite de la trace de la ligne que la file vient de remplacer. */
-    private suspend fun enqueueAdopting(traces: GestureTraces, postId: String, mutation: OutboxMutation, state: Boolean) {
-        val cmid = outboxRepository.enqueue(mutation)
-        traces.adopt(cmid, state, traces.cmidsOf(postId).filter { it != cmid && outboxRepository.stateOf(it) == null })
-    }
-
-    private fun likeRow(row: ApiPost, liked: Boolean): ApiPost? =
-        if ((row.isLikedByMe == true) == liked) null
-        else row.copy(isLikedByMe = liked, likeCount = adjustedCount(row.likeCount, wasSet = !liked))
-
-    private fun bookmarkRow(row: ApiPost, bookmarked: Boolean): ApiPost? =
-        if ((row.isBookmarkedByMe == true) == bookmarked) null
-        else row.copy(isBookmarkedByMe = bookmarked, bookmarkCount = adjustedCount(row.bookmarkCount, wasSet = !bookmarked))
-
-    /** Ce qu'une réécriture de ligne a trouvé : la ligne AVANT réécriture, `null` si absente ou [transform] sans effet. */
-    private class RowRewrite(val before: ApiPost?)
-
-    /**
-     * Un geste d'un compte fermé depuis est REFUSÉ par une exception, comme [OutboxRepository.enqueue] le fait : un
-     * `false` se confondrait avec « post absent du fil », que l'hôte (Reels) rabat sur un appel réseau non clôturé.
-     */
-    private fun RowRewrite?.orClosed(): ApiPost? = (this ?: throw AccountClosedException()).before
-
-    /**
      * Réécrit la ligne [postId] du fil, lue et remplacée dans UN SEUL `update {}` (aucune mise à jour concurrente perdue,
      * quel que soit le fil d'exécution), sous le compte de [ticket] (celui du geste). `null` : compte fermé, rien n'a été
      * écrit ; sinon la ligne AVANT réécriture, `null` dedans si la ligne est absente ou [transform] sans effet.
@@ -370,9 +332,6 @@ class PostRepository @Inject constructor(
             }
             RowRewrite(before)
         }
-
-    private fun adjustedCount(current: Int?, wasSet: Boolean): Int =
-        ((current ?: 0) + if (wasSet) -1 else 1).coerceAtLeast(0)
 
     /**
      * Optimistic, durable bookmark toggle (ARCHITECTURE.md §4-5), the bookmark
@@ -392,7 +351,7 @@ class PostRepository @Inject constructor(
             it.copy(isBookmarkedByMe = !wasBookmarked, bookmarkCount = adjustedCount(it.bookmarkCount, wasBookmarked))
         }.orClosed() ?: return false
         val wasBookmarked = before.isBookmarkedByMe == true
-        enqueueTraced(
+        outboxRepository.enqueueTraced(
             bookmarkFlips,
             postId,
             OutboxMutation(
@@ -494,6 +453,9 @@ class PostRepository @Inject constructor(
 
     private companion object {
         const val FEED_PAGE_SIZE = 30
+
+        /** Les réponses jointes à une page de commentaires : ce que le fil replié montre. */
+        const val REPLIES_PREVIEW_SIZE = 2
         const val BOOKMARKS_PAGE_SIZE = 20
         const val USER_POSTS_PAGE_SIZE = 20
         const val NEARBY_PAGE_SIZE = 20
@@ -585,8 +547,9 @@ class PostRepository @Inject constructor(
     suspend fun update(postId: String, draft: PostEditDraft): NetworkResult<ApiPost> =
         apiCall { postApi.update(postId, draft.toUpdateRequest()) }
 
+    /** Supprime le post, puis le retire du fil gardé (mémoire et disque) sans relire le serveur (#26655). */
     suspend fun delete(postId: String): NetworkResult<Unit> =
-        apiCall { postApi.delete(postId) }
+        apiCall { postApi.delete(postId) }.also { if (it is NetworkResult.Success) applyDeletion(postId) }
 
     suspend fun getPost(postId: String): NetworkResult<ApiPost> {
         val ticket = fence?.currentTicket()
@@ -712,20 +675,25 @@ class PostRepository @Inject constructor(
     suspend fun share(postId: String): NetworkResult<Unit> =
         apiCall { postApi.share(postId) }
 
+    /**
+     * Republie, puis pose la republication SERVIE en tête du fil gardé sans relire le serveur (#26655). Une republication
+     * en story ou en statut vit dans le plateau, jamais dans le fil.
+     */
     suspend fun repost(
         postId: String,
         targetType: PostType? = null,
         content: String? = null,
         isQuote: Boolean = false,
         clientMutationId: String? = null,
-    ): NetworkResult<ApiPost> =
-        apiCall {
-            postApi.repost(
-                postId,
-                RepostPostRequest(content = content, isQuote = isQuote, targetType = targetType?.name),
-                clientMutationId,
-            )
+    ): NetworkResult<ApiPost> {
+        val ticket = fence?.currentTicket()
+        val request = RepostPostRequest(content = content, isQuote = isQuote, targetType = targetType?.name)
+        return apiCall { postApi.repost(postId, request, clientMutationId) }.also { result ->
+            if (result is NetworkResult.Success && !result.data.belongsToTray()) correctFeed(ticket) { rows ->
+                if (rows.any { it.id == result.data.id }) rows else listOf(result.data) + rows
+            }
         }
+    }
 
     suspend fun createStory(
         content: String? = null,
@@ -851,17 +819,30 @@ class PostRepository @Inject constructor(
             foldIntoCache(postId, patch)
         } ?: false
 
-    /** #18931 — un post supprimé ailleurs (`post:deleted`) quitte le fil et la copie du détail ; `false` : il n'y était pas. */
-    suspend fun applyDeletion(postId: String): Boolean =
-        fence.commitOrWrite(fence?.currentTicket()) {
-            detailMemo.forget(postId)
-            var removed = false
-            _feedCache.update { rows ->
-                removed = rows?.any { it.id == postId } == true
-                if (removed) rows?.filterNot { it.id == postId } else rows
-            }
-            removed
-        } ?: false
+    /**
+     * #18931 — un post supprimé quitte le fil et la copie du détail ; `false` : il n'y était pas. Il quitte aussi le fil
+     * gardé sur le disque : sans cela il reviendrait au prochain démarrage hors ligne (#26655).
+     */
+    suspend fun applyDeletion(postId: String): Boolean {
+        val ticket = fence?.currentTicket()
+        fence.commitOrWrite(ticket) { detailMemo.forget(postId) }
+        return correctFeed(ticket) { rows -> if (rows.any { it.id == postId }) rows.filterNot { it.id == postId } else rows }
+    }
+
+    /**
+     * Une correction LOCALE du fil gardé, en mémoire puis sur le disque, qui ne le rend pas plus frais qu'il n'est : son âge
+     * reste celui de la dernière lecture servie. `false` : fil jamais lu, compte fermé, ou correction sans effet.
+     */
+    private suspend fun correctFeed(ticket: AccountTicket?, transform: (List<ApiPost>) -> List<ApiPost>): Boolean {
+        restoreFromDisk()
+        var corrected: List<ApiPost>? = null
+        fence.commitOrWrite(ticket) {
+            _feedCache.update { rows -> rows?.let(transform).also { corrected = it.takeIf { next -> next !== rows } } }
+        }
+        val rows = corrected ?: return false
+        feedDisk.keep(FeedMergeLaws.capForDisk(rows), ticket, _feedSyncedAt.value)
+        return true
+    }
 
     /** Le compte absolu de [emoji] (`post:reaction-*`) sur la ligne du fil ; `false` : ligne absente ou compte deja a jour. */
     suspend fun applyReactionCount(postId: String, emoji: String, count: Int): Boolean =
@@ -871,8 +852,12 @@ class PostRepository @Inject constructor(
     suspend fun applyReactionSync(sync: SocketPostReactionSyncData): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(sync.postId) { PostReactionSyncLaw.applying(it, sync) } } ?: false
 
-    suspend fun viewPost(postId: String, duration: Int? = null): NetworkResult<Unit> =
-        apiCall { postApi.viewPost(postId, PostViewRequest(duration)) }
+    /** La vue rejoint le lot commun des événements de lecture ([ReaderEvents], #26654) : elle part dans les deux secondes. */
+    suspend fun viewPost(postId: String, duration: Int? = null): NetworkResult<Unit> {
+        val events = readerEvents ?: return apiCall { postApi.viewPost(postId, PostViewRequest(duration)) }
+        events.view(postId, duration)
+        return NetworkResult.Success(Unit)
+    }
 
     suspend fun getPostViews(
         postId: String,
@@ -901,6 +886,17 @@ class PostRepository @Inject constructor(
         limit: Int = 20,
     ): NetworkResult<List<ApiPostComment>> =
         apiCall { postApi.getComments(postId, cursor, limit) }
+
+    /**
+     * Une page du fil de commentaires avec sa pagination telle que SERVIE — le seul curseur que la passerelle reconnaisse
+     * (#26661) — et les premières réponses de chaque racine quand elle sait les joindre (#26655).
+     */
+    suspend fun commentPage(
+        postId: String,
+        cursor: String? = null,
+        limit: Int = 20,
+    ): NetworkResult<PagedResult<List<ApiPostComment>>> =
+        pagedApiCall { postApi.getComments(postId, cursor, limit, REPLIES_PREVIEW_SIZE) }
 
     suspend fun addComment(
         postId: String,
@@ -1025,13 +1021,14 @@ class PostRepository @Inject constructor(
     ): NetworkResult<List<NearbyDensityCell>> =
         apiCall { postApi.getNearbyDensity(lat, lng, radiusKm, cellSize.kilometers) }
 
-    suspend fun getCommentReplies(
+    /** Une page des réponses d'un commentaire, avec sa pagination telle que servie (#26661). */
+    suspend fun replyPage(
         postId: String,
         commentId: String,
         cursor: String? = null,
         limit: Int = 20,
-    ): NetworkResult<List<ApiPostComment>> =
-        apiCall { postApi.getCommentReplies(postId, commentId, cursor, limit) }
+    ): NetworkResult<PagedResult<List<ApiPostComment>>> =
+        pagedApiCall { postApi.getCommentReplies(postId, commentId, cursor, limit) }
 
     suspend fun likeComment(postId: String, commentId: String): NetworkResult<Unit> =
         apiCall { postApi.likeComment(postId, commentId) }
