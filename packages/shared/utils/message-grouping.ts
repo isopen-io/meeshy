@@ -17,11 +17,17 @@
  *
  * Un écart NÉGATIF (l'horloge du téléphone devance celle du serveur : un envoi
  * en attente, daté localement, suit un message daté par le serveur) ne rompt
- * pas : c'est un décalage d'horloge, pas un silence.
+ * pas : c'est un décalage d'horloge, pas un silence — à toute amplitude, même
+ * au-delà de la fenêtre (-200 s ne rompt pas davantage que -5 s).
+ *
+ * L'écart se compare en millisecondes ENTIÈRES (`atMs` en est une). Un miroir dont
+ * l'horloge porte des fractions de milliseconde — le `Date` d'iOS — l'arrondit
+ * d'abord : sans quoi 179 999,6 ms tiendrait là où 180 000 ms rompt.
  *
  * Le calendrier (« même jour ») est celui du LECTEUR : chaque plateforme le
  * pose avec le sien (`Calendar` iOS, `ZoneId` Android, fuseau du navigateur).
- * Ici, il se dit par un décalage UTC en minutes, `dayOffsetMinutes`.
+ * Ici, il se dit par un décalage UTC en minutes, `dayOffsetMinutes` — entier ou non
+ * (+330 pour l'Inde, +345 pour le Népal), tant que le calendrier n'a pas d'heure d'été.
  *
  * Miroirs — toute évolution touche les TROIS plateformes :
  *   - iOS : `MessageDayGrouping.isGroupHead` / `isGroupTail`

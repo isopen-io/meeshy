@@ -15,7 +15,7 @@ import org.junit.Test
 
 /**
  * Rejeu des vecteurs COMMUNS de la loi de regroupement (`message-grouping.vectors.json`, #25144) :
- * dix-sept cas écrits à la main — un oracle indépendant de la loi TypeScript, jamais généré en
+ * dix-neuf cas écrits à la main — un oracle indépendant de la loi TypeScript, jamais généré en
  * l'exécutant — que le web, iOS et la Rivière rejouent contre leur propre code. Android les rejoue
  * deux fois : par le calendrier du lecteur (`ZoneOffset`, ce que lit `MessageGrouping`) et par le
  * décalage UTC en minutes (ce que lit la Rivière).
@@ -44,8 +44,8 @@ class MessageGroupingVectorsTest {
     }
 
     @Test
-    fun `les dix-sept vecteurs sont charges`() {
-        assertThat(cases).hasSize(17)
+    fun `les dix-neuf vecteurs sont charges`() {
+        assertThat(cases).hasSize(19)
         cases.forEach { assertThat(turnsOf(it.input)).isNotEmpty() }
     }
 

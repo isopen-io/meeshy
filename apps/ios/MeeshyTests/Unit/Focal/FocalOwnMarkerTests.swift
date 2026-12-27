@@ -54,9 +54,11 @@ final class FocalOwnMarkerTests: XCTestCase {
         XCTAssertTrue(FocalOwnMarker.marks(makeContent(kind: .viewOnceOpened, isMe: true)))
     }
 
-    /// Un message supprimé garde sa rangée (son avis « supprimé ») et sa place
-    /// dans la suite : même raison.
-    func test_marks_myDeletedMessage_keepsTheRunUnbroken() {
+    /// Un message supprimé garde sa rangée (son avis « supprimé ») et son filet :
+    /// la suppression retire le contenu, pas l'auteur. La loi de suite le range
+    /// hors de toute suite (#24664) — son filet est un segment isolé, jamais le
+    /// maillon d'une barre continue.
+    func test_marks_myDeletedMessage_stillCarriesTheMarker() {
         XCTAssertTrue(FocalOwnMarker.marks(makeContent(kind: .deleted, isMe: true)))
     }
 

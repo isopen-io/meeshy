@@ -20,8 +20,13 @@
  *     haute de deux écrans). Au-delà de quatre, seules les quatre premières comptent
  *     (le « +N » appartient à l'appelant).
  *
- * Une seule pièce, aucune, ou une largeur nulle : `null` — le solo a ses propres
- * lois (`BubbleSoloImageFrame`, `soloVideoSlot`), il ne se range pas dans une grille.
+ * Une seule pièce, aucune, ou une largeur nulle, négative ou illisible : `null` — le
+ * solo a ses propres lois (`BubbleSoloImageFrame`, `soloVideoSlot`), il ne se range
+ * pas dans une grille.
+ *
+ * Précondition de l'appelant : `0 ≤ interstice < largeur`. La loi ne le garde pas
+ * (un interstice ≥ la largeur rend des cases de largeur négative) : les appelants
+ * posent 2 pt/px/dp, ou 4 dp pour la bulle Android, jamais une valeur lue d'ailleurs.
  *
  * Largeurs en points CSS (= points iOS = dp Android), `x`/`y` depuis le coin
  * haut-gauche de la grille. Fonction PURE : aucun arrondi (la plateforme arrondit

@@ -28,10 +28,14 @@
   tête de suite : il traverse la marge entre deux rangées d'une suite et se coupe entre
   deux suites. L'opacité 0,7 d'un envoi en attente le suit. `FocalOwnMarker.marks`
   tranche chaque nature de contenu : le mien, et une rangée de message (standard, vue
-  unique scellée ou ouverte, supprimé) — ni un avis système, ni un éphémère expiré.
+  unique scellée ou ouverte, supprimé) — ni un avis système, ni un éphémère expiré. Le
+  supprimé garde son filet (la suppression retire le contenu, jamais qui parlait), mais
+  la loi de suite d'iOS le range hors de toute suite (`MessageRowGrouping.candidate(of:)`,
+  #24664) : son filet est un segment isolé, là où le web, qui le garde dans la suite, le
+  prolonge.
 - **Les grilles suivent les ratios de leurs pièces.** `MediaGridLayout`
   (`Features/Focal/Core/MediaGridLayout.swift`) est le miroir Swift de
-  `packages/shared/utils/media-grid.ts`, rejoué sur ses 19 vecteurs (1e-3). UNE fonction,
+  `packages/shared/utils/media-grid.ts`, rejoué sur ses 23 vecteurs (1e-3). UNE fonction,
   deux surfaces : la rangée plate (`FocalMediaGridLayout.slots(ratios:maxWidth:)`,
   `FocalAttachmentBlock`) et la bulle (`visualMediaGridBody`, une `ZStack` de cases
   posées par `offset`). Plus de hauteur fixe (180, 240). Une pièce seule n'est pas une

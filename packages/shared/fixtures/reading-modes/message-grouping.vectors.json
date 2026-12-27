@@ -1,5 +1,5 @@
 {
-  "$format": "{ _label, input: { dayOffsetMinutes?: number, turns: [{ senderId: string, isSystem?: boolean, atMs: number }] }, expected: { heads: boolean[], tails: boolean[] } } — `turns` du plus ancien au plus récent, `atMs` en millisecondes depuis l’époque Unix, `dayOffsetMinutes` le décalage UTC du calendrier du lecteur (0 si absent, heures pleines). `heads[i]` : le message i ouvre une suite ; `tails[i]` : il la ferme. Loi : `utils/message-grouping.ts` (#25144) — même auteur identifié, même jour du lecteur, aucun des deux n’est un avis système, et moins de 180 000 ms depuis le message PRÉCÉDENT. Écrits à la main : aucun `expected` n’est calculé par la loi.",
+  "$format": "{ _label, input: { dayOffsetMinutes?: number, turns: [{ senderId: string, isSystem?: boolean, atMs: number }] }, expected: { heads: boolean[], tails: boolean[] } } — `turns` du plus ancien au plus récent, `atMs` en millisecondes depuis l’époque Unix, `dayOffsetMinutes` le décalage UTC du calendrier du lecteur (0 si absent ; entier ou non, +330 pour l’Inde : chaque rejeu le pose en fuseau FIXE, sans heure d’été). `heads[i]` : le message i ouvre une suite ; `tails[i]` : il la ferme. Loi : `utils/message-grouping.ts` (#25144) — même auteur identifié, même jour du lecteur, aucun des deux n’est un avis système, et moins de 180 000 ms depuis le message PRÉCÉDENT. Écrits à la main : aucun `expected` n’est calculé par la loi.",
   "vectors": [
     {
       "_label": "deux-messages-du-meme-auteur-a-trente-secondes-forment-une-suite",
@@ -62,6 +62,11 @@
       "expected": { "heads": [true, false], "tails": [false, true] }
     },
     {
+      "_label": "une-horloge-en-avance-de-deux-cents-secondes-ne-rompt-pas-non-plus",
+      "input": { "turns": [{ "senderId": "a", "atMs": 1797843600000 }, { "senderId": "a", "atMs": 1797843400000 }] },
+      "expected": { "heads": [true, false], "tails": [false, true] }
+    },
+    {
       "_label": "minuit-rompt-meme-a-soixante-secondes",
       "input": { "turns": [{ "senderId": "a", "atMs": 1797897570000 }, { "senderId": "a", "atMs": 1797897630000 }] },
       "expected": { "heads": [true, true], "tails": [true, true] }
@@ -79,6 +84,11 @@
     {
       "_label": "lecteur-a-l-ouest-minuit-local-rompt",
       "input": { "dayOffsetMinutes": -300, "turns": [{ "senderId": "a", "atMs": 1797915570000 }, { "senderId": "a", "atMs": 1797915630000 }] },
+      "expected": { "heads": [true, true], "tails": [true, true] }
+    },
+    {
+      "_label": "un-decalage-de-cinq-heures-trente-rompt-a-minuit-local-ni-a-cinq-ni-a-six-heures",
+      "input": { "dayOffsetMinutes": 330, "turns": [{ "senderId": "a", "atMs": 1797877740000 }, { "senderId": "a", "atMs": 1797877860000 }] },
       "expected": { "heads": [true, true], "tails": [true, true] }
     },
     {

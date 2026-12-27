@@ -99,6 +99,16 @@ export const pieceRatioOf = ({ width, height }: Pick<Attachment, 'width' | 'heig
   width !== undefined && height !== undefined && width > 0 && height > 0 ? width / height : null;
 
 /**
+ * Le rapport qu'une CASE de grille déclare (`data-piece-ratio`) quand son média n'a
+ * pas de dimensions : celui que la loi lui donne (`MEDIA_GRID_FALLBACK_RATIO`, 4/3),
+ * écrit pour CSS. La déclaration est la donnée que la loi a REÇUE — le dépliage de
+ * l'aperçu de l'appui long et le gate navigateur la relisent telle quelle ; un solo
+ * sans taille garde, lui, son carré (`pieceAspectRatio`). Un témoin le tient égal à
+ * la constante partagée.
+ */
+export const MEDIA_GRID_UNKNOWN_PIECE_RATIO = '4 / 3';
+
+/**
  * `mediaGridPlan` — LA GRILLE d'un message de deux pièces visuelles ou plus
  * (#25144) : la loi partagée, nourrie du rapport de chaque pièce. `null` pour une
  * pièce seule ou aucune — le solo a ses propres lois (`ImageTile`, `soloVideoSlot`).

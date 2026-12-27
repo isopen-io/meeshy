@@ -11,6 +11,7 @@ import { electDescription } from '@/lib/view/media';
 import { kindOf } from '@/lib/view/message';
 import {
   MEDIA_GRID_SOLO_IMAGE_HEIGHT,
+  MEDIA_GRID_UNKNOWN_PIECE_RATIO,
   OVERFLOW_LABEL_SIZE,
   OVERFLOW_VEIL_OPACITY,
   mediaGridPlan,
@@ -305,7 +306,7 @@ export const MediaGrid = memo(function MediaGrid({
   const cellShape = (index: number) => ({
     'data-slot-width': plan.slots[index]!.width,
     'data-slot-height': plan.slots[index]!.height,
-    [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(items[index]!),
+    [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(items[index]!, MEDIA_GRID_UNKNOWN_PIECE_RATIO),
     ...pieceMark(index),
   });
 
@@ -316,7 +317,7 @@ export const MediaGrid = memo(function MediaGrid({
          sur ELLE, et la visionneuse reçoit la pièce en clair (`Attachments`,
          `revealedAttachment`). */
       return (
-        <div className={CELL_CLASS[frame]} {...{ [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(attachment) }} {...pieceMark(index)}>
+        <div className={CELL_CLASS[frame]} {...{ [PIECE_RATIO_ATTRIBUTE]: pieceAspectRatio(attachment, MEDIA_GRID_UNKNOWN_PIECE_RATIO) }} {...pieceMark(index)}>
           <MaskedAttachment attachment={attachment} fill tap={tap} {...openable(attachment, index)} />
         </div>
       );

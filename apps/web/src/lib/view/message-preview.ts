@@ -59,9 +59,15 @@ const FRAME_MAX_DENSITY = 2;
 /** Côté maximal, en pixels du canvas, d'une frame figée. */
 const FRAME_MAX_SIDE = 1280;
 
-export function pieceAspectRatio(attachment: Pick<Attachment, 'width' | 'height'>): string {
+/**
+ * Le rapport d'origine d'une pièce, écrit pour CSS (`largeur / hauteur`). Sans
+ * dimensions lisibles, `unknown` : le carré d'un solo par défaut, ou le rapport
+ * que la loi d'une grille donne à une pièce inconnue (`MEDIA_GRID_UNKNOWN_PIECE_RATIO`)
+ * — c'est l'APPELANT qui sait de quelle forme il parle, jamais cette fonction.
+ */
+export function pieceAspectRatio(attachment: Pick<Attachment, 'width' | 'height'>, unknown: string = SQUARE): string {
   const { width, height } = attachment;
-  if (width === undefined || height === undefined || width <= 0 || height <= 0) return SQUARE;
+  if (width === undefined || height === undefined || width <= 0 || height <= 0) return unknown;
   return `${width} / ${height}`;
 }
 

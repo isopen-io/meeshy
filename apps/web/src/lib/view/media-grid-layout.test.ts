@@ -5,7 +5,10 @@ import type { Attachment } from '@/lib/api/types';
 import { MEDIA_GRID_MAX_WIDTH } from '@/lib/reading-mode/metrics';
 import { closeEnough, loadSharedVectors, sharedVectorTestName } from '@/test-support/shared-vectors';
 
+import { MEDIA_GRID_FALLBACK_RATIO } from '@meeshy/shared/utils/media-grid';
+
 import {
+  MEDIA_GRID_UNKNOWN_PIECE_RATIO,
   mediaGridPlan,
   mediaGridSlotBox,
   partitionAttachments,
@@ -66,8 +69,8 @@ const pieceOfRatio = (ratio: number | null, index: number): Attachment => {
 const gridVectors = loadSharedVectors<GridVectorInput, GridVectorExpected>('media-grid');
 
 describe('mediaGridPlan — le rejeu des vecteurs communs, de bout en bout (#25144)', () => {
-  test('le fichier de vecteurs porte les dix-neuf cas que se partagent les trois plateformes', () => {
-    expect(gridVectors).toHaveLength(19);
+  test('le fichier de vecteurs porte les vingt-trois cas que se partagent les trois plateformes', () => {
+    expect(gridVectors).toHaveLength(23);
   });
 
   gridVectors.forEach((vector, index) => {
@@ -108,6 +111,11 @@ describe('pieceRatioOf — le rapport d’une pièce se lit sur ses dimensions, 
     expect(pieceRatioOf({ width: 0, height: 427 })).toBeNull();
     expect(pieceRatioOf({ width: 640, height: 0 })).toBeNull();
     expect(pieceRatioOf({ width: -640, height: 427 })).toBeNull();
+  });
+
+  test('le rapport qu’une case DÉCLARE quand la pièce n’a pas de dimensions est celui que la loi lui donne', () => {
+    const [width, height] = MEDIA_GRID_UNKNOWN_PIECE_RATIO.split('/').map((part) => Number(part.trim()));
+    expect(width! / height!).toBe(MEDIA_GRID_FALLBACK_RATIO);
   });
 });
 

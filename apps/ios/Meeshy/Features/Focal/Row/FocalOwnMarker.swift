@@ -40,8 +40,11 @@ struct FocalOwnMarker: View {
     /// Le filet est-il celui de CETTE rangée ? Il faut que le message soit le
     /// mien ET qu'une rangée de message se dessine : un avis système n'a pas
     /// d'auteur, et la rangée d'un éphémère expiré ne dessine rien. Un message
-    /// supprimé garde le sien — c'est encore un message de ma suite, et son
-    /// absence ouvrirait un trou au milieu de la barre.
+    /// supprimé garde le sien : c'est encore MON message, la suppression retire
+    /// son contenu et jamais qui parlait. Sur iOS, la loi de suite le range
+    /// pourtant hors de toute suite (`MessageRowGrouping.candidate(of:)`, #24664,
+    /// il compte comme un avis) : son filet est un segment à lui, coupé de part et
+    /// d'autre, là où le web — qui le garde dans la suite — le prolonge.
     static func marks(_ content: BubbleContent) -> Bool {
         guard content.isMe else { return false }
         switch content.kind {

@@ -341,6 +341,26 @@ describe('MediaGrid — la boîte porte ses cotes dérivées de la loi (U4, #616
   });
 
   /**
+   * LE RAPPORT DÉCLARÉ EST CELUI QUE LA LOI A REÇU (relecture de #25144) — une
+   * pièce sans dimensions, la loi la lit 4/3 ; la case qui la porte DÉCLARE le
+   * même rapport (`data-piece-ratio`), sinon le dépliage de l'aperçu de l'appui
+   * long la redessine en carré et le gate navigateur relit, sur la case, une
+   * donnée que la loi n'a jamais reçue. Le solo sans taille garde son carré :
+   * ce repli-là n'est pas celui de la grille.
+   */
+  test('des pièces SANS dimensions : chaque case DÉCLARE le 4 / 3 de la loi — la masquée comme les autres', () => {
+    const bare = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID).map(({ width: _w, height: _h, ...rest }) => rest as Attachment);
+    const el = mount(bare, () => {});
+    const declared = Array.from(el.querySelectorAll('[data-piece-ratio]'))
+      .filter((cell) => {
+        const holder = cell.parentElement?.closest('[data-piece-ratio]') ?? null;
+        return holder === null || !el.querySelector('[data-media-grid]')!.contains(holder);
+      })
+      .map((cell) => cell.getAttribute('data-piece-ratio'));
+    expect(declared).toEqual(['4 / 3', '4 / 3', '4 / 3', '4 / 3']);
+  });
+
+  /**
    * LA CASE, PAS SEULEMENT LA BOÎTE (#7030, seconde relecture) — la boîte peut
    * suivre sa forme sans que les cases suivent la LEUR. Chaque case porte la
    * taille que la loi lui a donnée à la largeur de référence

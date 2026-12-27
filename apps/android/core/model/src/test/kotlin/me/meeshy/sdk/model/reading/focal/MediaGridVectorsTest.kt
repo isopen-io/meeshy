@@ -14,8 +14,9 @@ import org.junit.Test
 
 /**
  * Rejeu des vecteurs COMMUNS de la grille de médias (`media-grid.vectors.json`, #25144, décision porteur 2026-12-20 :
- * « les grilles de médias suivent les ratios de leurs pièces ») : dix-neuf cas écrits par un oracle Python
- * indépendant de la loi TypeScript, jamais générés en l'exécutant, que le web, iOS et Android rejouent contre leur
+ * « les grilles de médias suivent les ratios de leurs pièces ») : vingt-trois cas écrits par un oracle Python
+ * indépendant de la loi TypeScript (`media-grid-oracle.py`, versionné à côté d'eux : `check` les rejoue, `write` les
+ * réécrit depuis leurs entrées), jamais générés en exécutant la loi, que le web, iOS et Android rejouent contre leur
  * propre code. Tolérance 1e-3 : les vecteurs sont arrondis à six décimales.
  */
 class MediaGridVectorsTest {
@@ -36,10 +37,10 @@ class MediaGridVectorsTest {
     private fun JsonElement.number(key: String): Double = jsonObject.getValue(key).jsonPrimitive.double
 
     @Test
-    fun `les dix-neuf vecteurs sont charges`() {
-        assertThat(cases).hasSize(19)
+    fun `les vingt-trois vecteurs sont charges`() {
+        assertThat(cases).hasSize(23)
         assertThat(cases.map { it.label }).containsNoDuplicates()
-        assertThat(cases.count { it.expected == null || it.expected is JsonNull }).isEqualTo(3)
+        assertThat(cases.count { it.expected == null || it.expected is JsonNull }).isEqualTo(4)
     }
 
     @Test

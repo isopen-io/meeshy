@@ -18,7 +18,7 @@ import XCTest
 /// chaque entrée EXACTEMENT la hauteur et les quatre cotes (`x`, `y`, largeur,
 /// hauteur) de chaque case écrites dans le vecteur, à 1e-3 près (le fichier
 /// arrondit à six décimales), ou `nil` quand le vecteur attend `null` — une
-/// seule pièce, aucune, une largeur nulle : le solo a ses propres lois.
+/// seule pièce, aucune, une largeur nulle ou négative : le solo a ses propres lois.
 ///
 /// **Les bornes de la loi sont chacune portée par un vecteur** — et leur
 /// présence est elle-même vérifiée ci-dessous, sans quoi un fichier amputé de
@@ -26,7 +26,7 @@ import XCTest
 /// le plancher d'une paire (0,3 × largeur), celui du héros (0,55 × largeur),
 /// le plafond d'une rangée de quatre pièces (0,5 × largeur), le repli 4/3 d'un
 /// rapport inconnu ou nul, le rapport borné à [0,6 ; 1,8], l'interstice
-/// personnalisé et la coupe à quatre pièces.
+/// personnalisé ou nul et la coupe à quatre pièces.
 ///
 /// `MeeshyTests` est `nonisolated` et `MediaGridLayout` l'est aussi (loi
 /// pure, sans UI) : aucun `@MainActor` ici.
@@ -128,13 +128,15 @@ final class MediaGridLayoutVectorTests: XCTestCase {
 
     // MARK: - Garde de harnais (leçon 257)
 
-    /// Re-preuve mécanique : 19 cas, ni plus ni moins. Un changement de ce
+    /// Re-preuve mécanique : 23 cas, ni plus ni moins (19 jusqu'à la relecture du
+    /// lot #25144, qui a ajouté les deux rangées justifiées qui touchent le
+    /// plancher, l'interstice nul et la largeur négative). Un changement de ce
     /// compte s'investigue AVANT d'ajuster ce nombre : l'égalité, jamais `>=`,
     /// car un jeu amputé resterait vert.
-    func test_vectors_fileHoldsExactlyNineteenCases() {
+    func test_vectors_fileHoldsExactlyTwentyThreeCases() {
         XCTAssertEqual(
-            Self.loadVectors().count, 19,
-            "media-grid.vectors.json ne contient plus 19 cas — investiguer avant d'ajuster."
+            Self.loadVectors().count, 23,
+            "media-grid.vectors.json ne contient plus 23 cas — investiguer avant d'ajuster."
         )
     }
 
@@ -194,8 +196,16 @@ final class MediaGridLayoutVectorTests: XCTestCase {
             "aucun vecteur ne refuse l'absence de pièce."
         )
         XCTAssertTrue(
-            cases.contains { $0.expected == nil && $0.input.width <= 0 },
+            cases.contains { $0.expected == nil && $0.input.width == 0 },
             "aucun vecteur ne refuse une largeur nulle."
+        )
+        XCTAssertTrue(
+            cases.contains { $0.expected == nil && $0.input.width < 0 },
+            "aucun vecteur ne refuse une largeur négative."
+        )
+        XCTAssertTrue(
+            cases.contains { $0.input.spacing == 0 },
+            "aucun vecteur ne pose un interstice nul (cases bord à bord)."
         )
     }
 
@@ -214,7 +224,7 @@ final class MediaGridLayoutVectorTests: XCTestCase {
 
     func test_make_matchesTheSharedVectors() {
         let cases = Self.loadVectors()
-        XCTAssertFalse(cases.isEmpty, "aucun vecteur chargé — voir test_vectors_fileHoldsExactlyNineteenCases")
+        XCTAssertFalse(cases.isEmpty, "aucun vecteur chargé — voir test_vectors_fileHoldsExactlyTwentyThreeCases")
 
         for testCase in cases {
             let actual = Self.layout(for: testCase.input)

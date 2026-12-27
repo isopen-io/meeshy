@@ -147,13 +147,18 @@ final class MessageGroupingVectorTests: XCTestCase {
 
     // MARK: - Garde de harnais (leçon 257)
 
-    /// Re-preuve mécanique : 17 cas, ni plus ni moins. Un changement de ce
+    /// Re-preuve mécanique : 19 cas, ni plus ni moins. Un changement de ce
     /// compte s'investigue AVANT d'ajuster ce nombre : l'égalité, jamais `>=`,
     /// car un jeu amputé resterait vert.
-    func test_vectors_fileHoldsExactlySeventeenCases() {
+    ///
+    /// **17 → 19 (relecture du lot #25144)** : deux cas que la loi tenait sans
+    /// que rien les épingle — une horloge en avance de 200 s (l'écart négatif ne
+    /// rompt à AUCUNE amplitude, pas seulement jusqu'à la fenêtre) et un
+    /// décalage non entier (+330 : ni cinq ni six heures).
+    func test_vectors_fileHoldsExactlyNineteenCases() {
         XCTAssertEqual(
-            Self.loadVectors().count, 17,
-            "message-grouping.vectors.json ne contient plus 17 cas — investiguer avant d'ajuster."
+            Self.loadVectors().count, 19,
+            "message-grouping.vectors.json ne contient plus 19 cas — investiguer avant d'ajuster."
         )
     }
 
@@ -192,7 +197,7 @@ final class MessageGroupingVectorTests: XCTestCase {
 
     func test_isGroupHeadAndTail_matchTheSharedVectors() throws {
         let cases = Self.loadVectors()
-        XCTAssertFalse(cases.isEmpty, "aucun vecteur chargé — voir test_vectors_fileHoldsExactlySeventeenCases")
+        XCTAssertFalse(cases.isEmpty, "aucun vecteur chargé — voir test_vectors_fileHoldsExactlyNineteenCases")
 
         for testCase in cases {
             let calendar = try Self.calendar(offsetMinutes: testCase.input.dayOffsetMinutes)

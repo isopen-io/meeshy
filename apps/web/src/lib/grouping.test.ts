@@ -251,15 +251,27 @@ type GroupingVectorInput = {
 };
 type GroupingVectorExpected = { readonly heads: readonly boolean[]; readonly tails: readonly boolean[] };
 
-/** Un decalage UTC en heures pleines -> le fuseau IANA fixe correspondant (`Etc/GMT-2` est UTC+2 : le signe est inverse). */
-const zoneOfOffset = (minutes: number): string | undefined =>
-  minutes === 0 ? undefined : `Etc/GMT${minutes > 0 ? '-' : '+'}${Math.abs(minutes) / 60}`;
+/** Les décalages non entiers des vecteurs -> un fuseau IANA SANS heure d'été à ce décalage (`Etc/GMT` n'en a que d'entiers). */
+const FIXED_NON_WHOLE_HOUR_ZONES: Readonly<Record<number, string>> = { 330: 'Asia/Kolkata', 345: 'Asia/Kathmandu' };
+
+/** Un decalage UTC -> le fuseau IANA fixe correspondant (`Etc/GMT-2` est UTC+2 : le signe est inverse). */
+const zoneOfOffset = (minutes: number): string | undefined => {
+  if (minutes === 0) return undefined;
+  if (minutes % 60 === 0) return `Etc/GMT${minutes > 0 ? '-' : '+'}${Math.abs(minutes) / 60}`;
+  const zone = FIXED_NON_WHOLE_HOUR_ZONES[minutes];
+  if (zone === undefined) throw new Error(`aucun fuseau fixe déclaré pour le décalage de ${minutes} minutes`);
+  return zone;
+};
 
 describe('vecteurs partages message-grouping (#25144) — rejoues a travers continues()', () => {
   const vectors = loadSharedVectors<GroupingVectorInput, GroupingVectorExpected>('message-grouping');
 
-  test('au moins 17 cas sont charges (lecon 257 : jamais de vert silencieux)', () => {
-    expect(vectors.length).toBeGreaterThanOrEqual(17);
+  test('au moins 19 cas sont charges (lecon 257 : jamais de vert silencieux)', () => {
+    expect(vectors.length).toBeGreaterThanOrEqual(19);
+  });
+
+  test('un decalage non entier est EXERCE (+330 : ni cinq, ni six heures)', () => {
+    expect(vectors.some((vector) => (vector.input.dayOffsetMinutes ?? 0) % 60 !== 0)).toBe(true);
   });
 
   vectors.forEach((vector, index) => {

@@ -103,10 +103,11 @@ object FocalMetrics {
         const val IDENTITY_AVATAR_SIZE: Double = 26.0
         const val IDENTITY_CHIP_HEIGHT: Double = 34.0
         const val IDENTITY_NAME_SIZE: Double = 13.5
-        const val STRIP_GAP: Double = Row.PADDING_VERTICAL
+        /** L'écart sous la dernière ligne, avant la bande basse : le pas vertical AÉRÉ de Focal, le seul mode qui porte le bandeau (iOS `stripGap`). */
+        const val STRIP_GAP: Double = AiredRow.PADDING_VERTICAL
 
-        /** De combien le contenu d'une suite élue descend sous sa pastille d'identité : la marge verticale de [rhythm] (Script par défaut). */
-        fun contentLift(isFirstInGroup: Boolean, rhythm: FocalRowRhythm = FocalRowRhythm.script): Double =
+        /** De combien le contenu d'une suite élue descend sous sa pastille d'identité : la marge verticale de [rhythm] (Focal par défaut, le seul mode qui porte le bandeau). */
+        fun contentLift(isFirstInGroup: Boolean, rhythm: FocalRowRhythm = FocalRowRhythm.focal): Double =
             if (isFirstInGroup) 0.0 else IDENTITY_CHIP_HEIGHT + rhythm.paddingVertical
     }
 

@@ -113,7 +113,7 @@ describe('FocalRow — la marge verticale et la tête de suite lisent la densit�
     });
   }
 
-  test('Script ne change pas : 6 px en tête de suite, 2 px ailleurs, 2 px en bas (le fil resserré de #24725 et #24827)', () => {
+  test('Script reste dense, mais sa tête de suite passe de 4 à 6 px : le souffle de tête s’ADDITIONNE au pas, comme sur iOS (2 px ailleurs, 2 px en bas)', () => {
     const head = render(BASE(), { mode: 'script', head: true }).querySelector('[data-message]');
     const inRun = render(BASE(), { mode: 'script', head: false }).querySelector('[data-message]');
     expect([px(head, 'padding-block-start'), px(head, 'padding-block-end')]).toEqual(['6px', '2px']);
