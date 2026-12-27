@@ -5,7 +5,7 @@ import { compareRelationLevel, parseRelationLevel, type RelationLevel } from '@m
 import { isPlatformTeam } from '@meeshy/shared/types/role-types';
 import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/relation-event-names';
 
-import { adminIdentityQueryOptions } from '@/lib/api/admin';
+import { adminIdentityQueryOptions, type AdminIdentity } from '@/lib/api/admin';
 import { createAggregateServer, recordOf, rerouted, type Block } from '@/lib/api/aggregated-reads';
 import { apiDeps } from '@/lib/api/deps';
 import type { HttpTransport } from '@/lib/api/http';
@@ -205,13 +205,24 @@ export function createRelationStates({
 }
 
 /**
- * La porte de l'onglet. Le rôle est celui que le menu lit déjà (`GET /me/permissions`, même clé) : aucune lecture de
- * plus. La source de démonstration n'a pas de compte : son rôle est inconnu, rien ne part vers la passerelle.
+ * Le rôle est celui que le menu lit déjà (`GET /me/permissions`, même clé) : aucune lecture de plus. Un refus déjà reçu
+ * ne se redemande pas non plus : le rôle reste inconnu, donc ouvert, et c'est le menu qui le relira.
  */
+export function roleServedTo(client: QueryClient, deps: RelationDeps): GateDeps['role'] {
+  const options = adminIdentityQueryOptions(deps);
+  return async () => {
+    const known = client.getQueryState<AdminIdentity>(options.queryKey);
+    if (known?.status === 'error' && known.fetchStatus === 'idle') return known.data?.role ?? null;
+    return (await client.fetchQuery(options)).role;
+  };
+}
+
+const roleOfThisAccount = roleServedTo(appQueryClient, apiDeps);
+
+/** La porte de l'onglet. La source de démonstration n'a pas de compte : son rôle est inconnu, rien ne part vers la passerelle. */
 export const relationStates = createRelationStates({
   client: appQueryClient,
   deps: apiDeps,
-  role: async () =>
-    __FIXTURES__ && apiDeps.source === 'fixtures' ? null : (await appQueryClient.fetchQuery(adminIdentityQueryOptions(apiDeps))).role,
+  role: async () => (__FIXTURES__ && apiDeps.source === 'fixtures' ? null : roleOfThisAccount()),
   watch: watchRealtime,
 });

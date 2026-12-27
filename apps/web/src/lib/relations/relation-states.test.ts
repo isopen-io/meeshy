@@ -11,7 +11,7 @@ import { loadSosSnapshot } from '@/lib/api/sos';
 import { RELATION_LINKS_QUERY_KEY } from '@/lib/api/friends-keys';
 import type { SocketClient } from '@/lib/net/socket';
 
-import { createRelationStates } from './relation-states';
+import { createRelationStates, roleServedTo } from './relation-states';
 import { RELATION_STATE_KINDS, type RelationStateKind } from './state-kinds';
 
 /**
@@ -268,5 +268,27 @@ describe('les lectures hors agrégat', () => {
       watch: () => () => undefined,
     });
     expect((await loadSosSnapshot(states.deps)).ok).toBe(true);
+  });
+});
+
+describe('le rôle du compte', () => {
+  const PERMISSIONS = 'me/permissions';
+  const served = (answer: Answer) => {
+    const client = new QueryClient();
+    const { transport, paths } = gateway({ [PERMISSIONS]: answer });
+    return { role: roleServedTo(client, { source: 'gateway', transport }), paths };
+  };
+
+  test('est celui que le menu a lu : une seule lecture', async () => {
+    const { role, paths } = served(ok({ role: 'ANALYST', permissions: {} }));
+    expect([await role(), await role()]).toEqual(['ANALYST', 'ANALYST']);
+    expect(paths).toEqual([PERMISSIONS]);
+  });
+
+  test('un refus déjà reçu ne se redemande pas : le rôle reste inconnu, donc ouvert', async () => {
+    const { role, paths } = served(refused(403));
+    await role().catch(() => null);
+    expect([await role(), await role()]).toEqual([null, null]);
+    expect(paths).toEqual([PERMISSIONS]);
   });
 });
