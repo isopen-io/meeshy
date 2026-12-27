@@ -107,9 +107,12 @@ data class CommentRepliesState(
      * Pose les aperçus que [roots] portent (`repliesPreview`). Un aperçu qui contient TOUT le fil vaut le fil : le déplier
      * ne demande rien. Un fil déjà lu ou en cours de lecture n'est pas touché. [resumable] faux (aperçu relu du disque) :
      * l'aperçu s'affiche, mais déplier relit le fil depuis sa première page, les réponses ayant pu changer entre-temps.
+     *
+     * Un aperçu VIDE n'est pas un aperçu absent : la passerelle dit qu'aucune de ces réponses ne se lit (auteurs bloqués),
+     * il n'y a rien à redemander.
      */
     fun previewed(roots: List<ApiPostComment>, resumable: Boolean = true): CommentRepliesState {
-        val served = roots.mapNotNull { root -> root.repliesPreview?.takeIf { it.items.isNotEmpty() }?.let { root.id to it } }
+        val served = roots.mapNotNull { root -> root.repliesPreview?.let { root.id to it } }
             .filterNot { (id, _) -> id in loadedIds || id in loadingIds }
         if (served.isEmpty()) return this
         val whole = served.filter { (_, preview) -> resumable && !preview.hasMore }.mapTo(HashSet()) { it.first }

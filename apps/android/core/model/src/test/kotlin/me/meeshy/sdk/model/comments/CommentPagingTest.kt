@@ -143,6 +143,26 @@ class CommentPagingTest {
     }
 
     @Test
+    fun `un apercu vide dit qu'aucune reponse ne se lit - rien a redemander`() {
+        val none = root(ApiCommentRepliesPreview(items = emptyList(), hasMore = false, nextCursor = null))
+
+        val seeded = CommentRepliesState().previewed(listOf(none))
+
+        assertThat(seeded.previewTargets(listOf("root"), limit = 5)).isEmpty()
+        assertThat(seeded.expanded("root").beginLoad("root")).isNull()
+        assertThat(CommentRepliesState().previewed(listOf(none), resumable = false).previewTargets(listOf("root"), limit = 5)).isEmpty()
+    }
+
+    @Test
+    fun `des premieres reponses illisibles n'arretent pas la suite servie`() {
+        val hidden = root(ApiCommentRepliesPreview(items = emptyList(), hasMore = true, nextCursor = "served-r3"))
+
+        val opened = CommentRepliesState().previewed(listOf(hidden)).expanded("root").beginLoad("root")!!
+
+        assertThat(opened.nextCursor("root")).isEqualTo("served-r3")
+    }
+
+    @Test
     fun `un apercu relu du disque ne remplace pas la lecture du fil`() {
         val state = CommentRepliesState().previewed(listOf(root(ApiCommentRepliesPreview(replies(1..2)))), resumable = false)
 
