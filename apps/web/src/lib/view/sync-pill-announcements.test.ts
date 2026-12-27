@@ -9,7 +9,7 @@ import {
   pillAnnouncementStore,
   type PillAnnouncement,
 } from './sync-pill-announcements';
-import { pillAnnouncementArmed } from './sync-pill-gate';
+import { pillAnnouncementArmed } from './pill-armed';
 
 /**
  * LES ANNONCES DE LA PASTILLE (#14147) — elle fait DÉFILER ce qu'on lui confie, une annonce après l'autre, puis

@@ -6814,6 +6814,8 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **Un filet reste toujours.** Une expiration ou une purge ne s'annonce pas : passé cinq minutes (`LIVE_NET_MS`), la lecture suivante repart. Une famille ne perd sa relecture que si elle garde un événement, une reprise de connexion et ce filet.
 - **Un onglet qui revient fait prouver la connexion, il ne la recycle plus.** `presence:app-state` attend son accusé deux secondes. Sans accusé, ou refusé, la connexion se refait.
 - **WebSocket d'abord, le long-polling en repli**, sur erreur ou après cinq secondes : un proxy qui laisse pendre la montée ne lève aucune erreur.
+- **Attendre un évènement ne se paie jamais d'un vide.** La relecture du compteur attend 2,5 s celui que la passerelle pousse ; la première lecture, sans nombre à l'écran, part tout de suite.
+- **L'entrée ne lit que des booléens** (`lib/view/pill-armed.ts`) : la file d'envoi et le magasin de frappe arrivent après la première peinture et arment eux-mêmes la pastille. C'est ce qui a payé la loi de reprise, qui doit, elle, vivre dans le socle.
 - **Une clé absente n'est pas un « non ».** `activeCall`, `viewerEngagement` ou le compteur poussé manquent chez une passerelle d'avant : l'ancienne lecture part alors.
 - **Seul le confirmé dispense d'écrire.** L'accusé de lecture se tait quand la passerelle a déjà confirmé cette frontière, jamais sur l'état optimiste.
 - **Une passerelle absente (429, 502, 503, 504) se rappelle à 5, 10 puis 20 s, avec gigue** (`query-retry.ts`), jamais avant son `Retry-After`. Une première lecture attend donc jusqu'à cinquante secondes avant de dire l'erreur ; une relecture de fond, dont l'écran montre déjà le cache, laisse la reconnexion la relancer.
