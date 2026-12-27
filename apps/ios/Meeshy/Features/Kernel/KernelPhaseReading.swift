@@ -48,8 +48,7 @@ final class KernelUnansweredTry {
         guard waits else { return }
         let left = max(0, attempt.started.expiresAt.timeIntervalSinceNow)
         expiry = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(left))
-            if !Task.isCancelled { self?.held = nil }
+            if await cancellableSleep(for: .seconds(left)) { self?.held = nil }
         }
     }
 
