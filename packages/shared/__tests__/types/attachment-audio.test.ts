@@ -361,6 +361,12 @@ describe('transcriptTranslationTexts', () => {
  * fichier ORIGINAL en son.
  */
 describe('transcriptTranslationTracks', () => {
+  it('dit quand la piste imite la voix de l’auteur (#26429), et se tait sinon', () => {
+    const track = { type: 'audio', transcription: 'Bonjour', url: 'https://cdn/fr.m4a', createdAt: '2026-01-01' };
+    expect(transcriptTranslationTracks({ fr: { ...track, cloned: true } }).fr).toEqual({ url: 'https://cdn/fr.m4a', cloned: true });
+    expect(transcriptTranslationTracks({ fr: { ...track, cloned: false } }).fr).toEqual({ url: 'https://cdn/fr.m4a' });
+  });
+
   it('dépouille l\'enveloppe en langue → piste servable', () => {
     const result = transcriptTranslationTracks({
       fr: {
