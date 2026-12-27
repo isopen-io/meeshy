@@ -28,6 +28,8 @@ export type KernelDepositHost = {
   readonly masterKey: () => Bytes | null;
   readonly categoryKey: (folder: KernelFolder) => Bytes | null;
   readonly readable: () => readonly KernelFolder[];
+  /** La clé d'ajout d'un dossier vient d'être prouvée : ce qu'elle ouvre n'est plus illisible. */
+  readonly proved: (folder: KernelFolder) => void;
 };
 
 export type KernelDepositRingState = {
@@ -149,8 +151,9 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
     }
     refused.delete(folder);
     edit((pin) => pinning(pin, proven));
-    if (host.readable().includes(folder)) keys.set(folder, proven);
-    else wipe(proven.privateKey);
+    if (!host.readable().includes(folder)) return wipe(proven.privateKey);
+    keys.set(folder, proven);
+    host.proved(folder);
   };
 
   /** La passerelle garde la PREMIÈRE paire d'un dossier et la rend : la nôtre, ou celle d'un autre appareil, à prouver. */

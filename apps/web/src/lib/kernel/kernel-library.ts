@@ -3,6 +3,7 @@ import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kern
 
 import { withKey } from './kernel-code-door';
 import type { KernelDepositRing } from './kernel-deposit-ring';
+import { DEPOSIT_BATCH } from './kernel-deposit-service';
 import { cipherSize, KernelCryptoError, MAX_PLAIN_SIZE, openManifestText, openPart, partCount, readPart, sealManifest, sealPlainPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
 import { contentDigestOf, isHeld, type KernelIncoming } from './kernel-incoming';
@@ -342,6 +343,33 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
     (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
 
+  /** Ce que les clés tenues À CET INSTANT n'ouvrent toujours pas : une clé a pu se prouver depuis la liste. */
+  const stillUnreadable = async (rows: readonly KernelItemRow[], category: KernelFolder, startedAt: number): Promise<readonly KernelItemRow[]> => {
+    const opened = await withKey(host.categoryKey(category), (key) => Promise.all(rows.map((row) => openRow(row, key))));
+    stillInside(startedAt);
+    return rows.filter((_, at) => opened[at] === null);
+  };
+
+  /** Chaque ligne est rejugée juste avant de partir. `false` : l'une d'elles s'ouvre maintenant, elle reste. */
+  const withdrawUnreadable = async (category: KernelFolder, startedAt: number, deposits: KernelDepositRing): Promise<boolean> => {
+    const session = host.session();
+    const rows = removableDeposits(category);
+    const withdraw = async (some: readonly KernelItemRow[], erase: (gone: readonly KernelItemRow[]) => Promise<void>): Promise<boolean> => {
+      const gone = await stillUnreadable(some, category, startedAt);
+      if (gone.length === 0) return false;
+      await erase(gone);
+      stillInside(startedAt);
+      removed = [...removed, ...gone.map(({ id }) => id)];
+      setUnreadable(category, host.state().unreadable[category] ?? [], removed);
+      return gone.length === some.length;
+    };
+    let isWhole = true;
+    for (const row of rows.filter(({ wrappedDek }) => wrappedDek !== '')) isWhole = (await withdraw([row], () => service.deleteItem(row.id, session))) && isWhole;
+    const sealed = rows.filter(({ wrappedDek }) => wrappedDek === '');
+    for (let at = 0; at < sealed.length; at += DEPOSIT_BATCH) isWhole = (await withdraw(sealed.slice(at, at + DEPOSIT_BATCH), (gone) => deposits.discard(gone, session))) && isWhole;
+    return isWhole;
+  };
+
   /** Un autre appareil a gardé quelque chose depuis l'ouverture, quand rien ne l'avait encore été : la clé du dossier se demande avant de le dire vide. */
   const adoptKept = async (): Promise<void> => {
     if (host.isReadable(KERNEL_KEPT_FOLDER) || !host.isOpen() || (host.servedCount(KERNEL_KEPT_FOLDER) ?? 0) === 0) return;
@@ -439,25 +467,19 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     /** Ceux qu'on peut retirer : ceux dont cet appareil, ou un autre, a pu juger. */
     removableDeposits,
 
-    /** Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme. */
+    /** Retire d'un geste les ajouts illisibles d'un dossier. */
     removeUnreadable: (category: KernelFolder): Promise<KernelProblem | null> =>
       host.working(async () => {
         const startedAt = host.epoch();
         const { deposits } = host;
         if (deposits === null) return null;
         try {
-          await loadEntries(category);
+          // Sans cette relecture, rien ne s'efface : une conversion a pu changer ces lignes de forme.
+          const isRead = await loadEntries(category);
           stillInside(startedAt);
-          const session = host.session();
-          const rows = removableDeposits(category);
-          for (const row of rows.filter(({ wrappedDek }) => wrappedDek !== '')) {
-            await service.deleteItem(row.id, session);
-            stillInside(startedAt);
-          }
-          await deposits.discard(rows.filter(({ wrappedDek }) => wrappedDek === ''), session);
-          stillInside(startedAt);
-          removed = [...removed, ...rows.map(({ id }) => id)];
-          setUnreadable(category, host.state().unreadable[category] ?? [], removed);
+          if (!isRead) return host.state().failed[category] ?? 'generic';
+          const isWhole = await withdrawUnreadable(category, startedAt, deposits);
+          if (!isWhole) await loadEntries(category);
           await host.refresh();
           return null;
         } catch (error) {

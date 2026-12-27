@@ -147,7 +147,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   const ring = createKernelKeyRing();
   const echoes = createOwnEchoes();
   const grace = createCategoryGrace();
-  const deposits = params.deposits?.({ masterKey: ring.masterKey, categoryKey: ring.categoryKey, readable: ring.readable }) ?? null;
+  /** Un dossier lu avant que sa clé d'ajout ne soit prouvée se relit : ses ajouts s'ouvrent maintenant. */
+  const proved = (folder: KernelFolder): void => {
+    if ((store.getState().library.unreadable[folder]?.length ?? 0) > 0) void library.loadEntries(folder);
+  };
+  const deposits = params.deposits?.({ masterKey: ring.masterKey, categoryKey: ring.categoryKey, readable: ring.readable, proved }) ?? null;
   let isAway = false;
   let isReading = false;
   let isRetired = false;
