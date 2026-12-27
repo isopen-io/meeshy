@@ -579,6 +579,8 @@ extension BubbleContent {
                          activeDisplayLangCode: activeDisplayLangCode).text
     }
 
+    /// Le texte que la bulle AFFICHE et la langue dans laquelle il se lit (#22908) : pour qu'un lecteur du texte servi sache
+    /// dans quelle langue le lecteur l'a lu sans refaire la descente.
     static func displayedVersion(
         of message: Message, translations: [MessageTranslation], preferredTranslation: MessageTranslation?, activeDisplayLangCode: String?
     ) -> (text: String, language: String) {

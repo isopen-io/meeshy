@@ -17,6 +17,7 @@ import me.meeshy.sdk.cache.KeyedJsonCache
 import me.meeshy.sdk.cache.KeyedJsonDocument
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.CommentSheetRules
+import me.meeshy.sdk.model.CommentThreadBookmark
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
 import me.meeshy.sdk.session.PerAccountCache
@@ -38,6 +39,12 @@ public interface CommentCacheSource {
      * qui échoue ne garde rien et ne lève jamais.
      */
     public fun keep(postId: String, comments: List<ApiPostComment>, ticket: AccountTicket?)
+
+    /** Où reprend la lecture du fil gardé (#26661) : le curseur servi. `null` = inconnu, la première page le redonnera. */
+    public suspend fun bookmark(postId: String): CommentThreadBookmark? = null
+
+    /** Garde le repère de reprise du fil, aux mêmes conditions que [keep]. */
+    public fun keepBookmark(postId: String, bookmark: CommentThreadBookmark, ticket: AccountTicket?): Unit = Unit
 
     public companion object {
         /** Aucun disque : le fil ne vit qu'en mémoire (tests, aperçus). */
@@ -61,44 +68,46 @@ public class KeyedCommentCacheSource(
 
     private val serializer = ListSerializer(ApiPostComment.serializer())
 
-    private class Pending(val postId: String, val comments: List<ApiPostComment>, val ticket: AccountTicket?)
-
-    private val pending = Channel<Pending>(Channel.UNLIMITED)
+    private val pending = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     init {
-        scope.launch { for (entry in pending) write(entry) }
+        scope.launch { for (write in pending) quietly(write) }
     }
 
-    override suspend fun read(postId: String): KeyedJsonDocument<List<ApiPostComment>>? = try {
-        cache.get(NAMESPACE, key(postId), serializer)
+    override suspend fun read(postId: String): KeyedJsonDocument<List<ApiPostComment>>? =
+        quietly { cache.get(NAMESPACE, key(postId), serializer) }
+
+    override fun keep(postId: String, comments: List<ApiPostComment>, ticket: AccountTicket?) {
+        val rows = CommentSheetRules.persistable(comments)
+        pending.trySend { cache.put(NAMESPACE, key(postId), rows, serializer, ticket) }
+    }
+
+    override suspend fun bookmark(postId: String): CommentThreadBookmark? =
+        quietly { cache.get(BOOKMARK_NAMESPACE, key(postId), CommentThreadBookmark.serializer()) }?.value
+
+    override fun keepBookmark(postId: String, bookmark: CommentThreadBookmark, ticket: AccountTicket?) {
+        pending.trySend { cache.put(BOOKMARK_NAMESPACE, key(postId), bookmark, CommentThreadBookmark.serializer(), ticket) }
+    }
+
+    override suspend fun clear() {
+        cache.clearNamespace(NAMESPACE)
+        cache.clearNamespace(BOOKMARK_NAMESPACE)
+    }
+
+    /** Le disque est un confort : ce qui ne se lit ni ne s'écrit vaut absent, l'annulation seule remonte. */
+    private suspend fun <T> quietly(block: suspend () -> T): T? = try {
+        block()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
         null
     }
 
-    override fun keep(postId: String, comments: List<ApiPostComment>, ticket: AccountTicket?) {
-        pending.trySend(Pending(postId, CommentSheetRules.persistable(comments), ticket))
-    }
-
-    override suspend fun clear() {
-        cache.clearNamespace(NAMESPACE)
-    }
-
-    private suspend fun write(entry: Pending) {
-        try {
-            cache.put(NAMESPACE, key(entry.postId), entry.comments, serializer, entry.ticket)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            Unit
-        }
-    }
-
     private fun key(postId: String) = "post-$postId"
 
     private companion object {
         const val NAMESPACE = "post-comments"
+        const val BOOKMARK_NAMESPACE = "post-comments-end"
     }
 }
 

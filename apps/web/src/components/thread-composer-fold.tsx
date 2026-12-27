@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
@@ -75,13 +75,28 @@ export type ComposerFoldSpec = {
  * L'état est retenu PAR CONVERSATION (#16341) : on le retrouve en revenant, y
  * compris après un rechargement ; une conversation jamais touchée reste dépliée.
  */
-export function ThreadComposerFold({ spec, children }: { readonly spec: ComposerFoldSpec; readonly children: ReactNode }) {
+export function ThreadComposerFold({
+  spec,
+  children,
+  onPending,
+}: {
+  readonly spec: ComposerFoldSpec;
+  readonly children: ReactNode;
+  /** Ce que la barre retient (texte, pièce, enregistrement, citation) : l'habillage en tire « le composer est vide ». */
+  readonly onPending?: ((pending: boolean) => void) | undefined;
+}) {
   const { conversationId } = spec;
   const memory = spec.memory ?? deviceComposerFoldMemory();
   const language = currentInterfaceLanguage();
   const bodyId = useId();
   const [folded, setFolded] = useState(() => memory.isFolded(conversationId));
   const [waiting, setWaiting] = useState(false);
+  const pendingRelay = useRef(onPending);
+  pendingRelay.current = onPending;
+  const reportPending = useCallback((pending: boolean) => {
+    setWaiting(pending);
+    pendingRelay.current?.(pending);
+  }, []);
   const foldRef = useRef<HTMLButtonElement | null>(null);
   const unfoldRef = useRef<HTMLButtonElement | null>(null);
 
@@ -140,7 +155,7 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
         className="min-w-0 flex-1 transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
-        <ComposerPendingContext.Provider value={setWaiting}>
+        <ComposerPendingContext.Provider value={reportPending}>
           <ComposerFoldContext.Provider value={offer}>{children}</ComposerFoldContext.Provider>
         </ComposerPendingContext.Provider>
       </div>

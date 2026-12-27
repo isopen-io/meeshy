@@ -23,6 +23,7 @@ interface SyncApi {
         @Query("seq") seq: Long? = null,
         @Query("cursor") cursor: String? = null,
         @Query("fields") fields: String? = null,
+        @Query("conversationRow") conversationRow: String? = null,
         @Header("If-None-Match") ifNoneMatch: String? = null,
     ): Response<ApiResponse<SyncResponse>>
 }
@@ -35,5 +36,6 @@ suspend fun SyncApi.syncConditionalResult(
     cursor: String?,
     fields: String?,
     ifNoneMatch: String?,
+    conversationRow: String? = null,
 ): ConditionalResult<SyncResponse> =
-    conditionalApiCall { delta(since, collections, scope, seq, cursor, fields, ifNoneMatch) }
+    conditionalApiCall { delta(since, collections, scope, seq, cursor, fields, conversationRow, ifNoneMatch) }

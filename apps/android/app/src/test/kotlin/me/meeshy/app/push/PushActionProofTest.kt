@@ -206,6 +206,23 @@ class PushActionProofTest {
         assertThat(request?.accountId).isEqualTo("me")
     }
 
+    /**
+     * #22914 (décision D6) : la saisie en ligne n'offre que ce que la personne tape. Le système ne rédige pas de réponses à
+     * sa place sous la bannière — ni sous « Répondre », ni sous « Commenter » : le texte d'un message ne part pas vers un
+     * moteur de suggestion du système, et les réponses suggérées de Meeshy vivent dans le fil, sur l'appareil.
+     */
+    @Test
+    fun `ni repondre ni commenter ne laissent le systeme generer des reponses`() = runTest {
+        postedIntents()
+        val reply = manager.activeNotifications.first { it.notification.actions != null }.notification.actions
+            .single { it.remoteInputs?.isNotEmpty() == true }
+        assertThat(reply.allowGeneratedReplies).isFalse()
+
+        postedIntents(commentPush)
+        val comment = manager.activeNotifications.first { it.notification.actions != null }.notification.actions.single()
+        assertThat(comment.allowGeneratedReplies).isFalse()
+    }
+
     @Test
     fun `un intent de commentaire dont le post le type ou le commentaire est reecrit n agit pas`() = runTest {
         val comment = postedIntents(commentPush).single()

@@ -320,8 +320,12 @@ export async function notificationRoutes(fastify: FastifyInstance) {
         // `total` se DÉDUIT du regroupement — un `count()` de plus répondrait à
         // la même question par une seconde lecture, donc à un autre instant, et
         // les deux chiffres pourraient se contredire à l'écran.
+        // Trié : `groupBy` ne promet aucun ordre, et deux corps égaux servis dans
+        // deux ordres portaient deux ETag (#26645).
         const byType = Object.fromEntries(
-          groups.map((group) => [group.type, group._count._all])
+          groups
+            .map((group) => [group.type, group._count._all] as const)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
         );
         const total = Object.values(byType).reduce<number>((sum, count) => sum + count, 0);
 

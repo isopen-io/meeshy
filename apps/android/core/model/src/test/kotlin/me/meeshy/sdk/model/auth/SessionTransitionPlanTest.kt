@@ -32,6 +32,16 @@ class SessionTransitionPlanTest {
     }
 
     @Test
+    fun `seules les amities et le compteur n'attendent pas, le temps reel part juste derriere`() {
+        val steps = SessionTransitionPlan.opening(context())
+        assertThat(steps.filterNot { it.isAwaited }).containsExactly(
+            SessionOpeningStep.HydrateFriendships,
+            SessionOpeningStep.RefreshUnreadCount,
+        ).inOrder()
+        assertThat(SessionOpeningStep.ReconnectSockets.isAwaited).isTrue()
+    }
+
+    @Test
     fun `des amities deja hydratees ne sont pas hydratees deux fois`() {
         val steps = SessionTransitionPlan.opening(context(friendshipsHydrated = true))
         assertThat(steps).doesNotContain(SessionOpeningStep.HydrateFriendships)

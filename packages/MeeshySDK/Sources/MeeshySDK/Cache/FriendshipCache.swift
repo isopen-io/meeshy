@@ -128,8 +128,10 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
         return (friends?.items ?? [], received?.items ?? [], sent?.items ?? [])
     }
 
+    /// `viewerId` : qui lit, pour savoir de chaque demande si elle est reçue ou envoyée ; le compte actif par défaut.
     public func hydrate(
         friendService: FriendServiceProviding = FriendService.shared,
+        viewerId: String? = nil,
         seedSource: (@Sendable () async -> FriendshipSeed?)? = nil
     ) async {
         // Fast path: already hydrated, nothing to do. The check is intentionally
@@ -144,6 +146,7 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
         // context (it would risk a thread-hop while the lock is held).
         let claim = claimOrJoinHydration(
             friendService: friendService,
+            viewerId: viewerId,
             seedSource: seedSource ?? Self.defaultSeedSource
         )
         await claim.task.value
@@ -158,6 +161,7 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
     /// number so it can later release the slot.
     private func claimOrJoinHydration(
         friendService: FriendServiceProviding,
+        viewerId: String?,
         seedSource: @escaping @Sendable () async -> FriendshipSeed?
     ) -> (task: Task<Void, Never>, ownerGen: UInt64?) {
         state.mutateUnchecked { state in
@@ -168,7 +172,7 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
             let myGen = state.hydrationGen
             let newTask: Task<Void, Never> = Task { [weak self] in
                 guard let self else { return }
-                await self.performHydration(friendService: friendService, seedSource: seedSource)
+                await self.performHydration(friendService: friendService, viewerId: viewerId, seedSource: seedSource)
             }
             state.hydrationTask = newTask
             return (newTask, myGen)
@@ -189,6 +193,7 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
 
     private func performHydration(
         friendService: FriendServiceProviding,
+        viewerId: String?,
         seedSource: @Sendable () async -> FriendshipSeed?
     ) async {
         logger.info("Hydrating friendship cache...")
@@ -201,20 +206,10 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
         }
 
         do {
-            // Fetch sent and received requests in parallel
-            async let sentTask = Self.fetchAllPages { cursor, limit in
-                try await friendService.friendRequests(
-                    direction: .sent, status: nil, q: nil, cursor: cursor, limit: limit
-                )
-            }
-            async let receivedTask = Self.fetchAllPages { cursor, limit in
-                try await friendService.friendRequests(
-                    direction: .received, status: nil, q: nil, cursor: cursor, limit: limit
-                )
-            }
-
-            let (allSent, allReceived) = try await (sentTask, receivedTask)
-            applyHydration(sent: allSent, received: allReceived)
+            var reader = viewerId
+            if reader == nil { reader = await AuthManager.shared.activeAccountId }
+            let requests = try await Self.fetchEveryRequest(of: reader, from: friendService)
+            applyHydration(sent: requests.sent, received: requests.received)
         } catch {
             logger.error("Failed to hydrate friendship cache: \(error.localizedDescription)")
             return
@@ -262,6 +257,26 @@ public final class FriendshipCache: ObservableObject, @unchecked Sendable {
     }
 
     // MARK: - Pagination Helper
+
+    /// Un seul flux de pages, réparti par expéditeur (#26653). Sans lecteur connu, ou devant une ligne dont il n'est ni
+    /// l'un ni l'autre bout, le sens ne se devine pas : la passerelle le dit, par une lecture de chaque côté.
+    private static func fetchEveryRequest(
+        of viewerId: String?, from friendService: FriendServiceProviding
+    ) async throws -> FriendRequestsByDirection {
+        if let viewerId {
+            let every = try await fetchAllPages { cursor, limit in
+                try await friendService.friendRequests(direction: .any, status: nil, q: nil, cursor: cursor, limit: limit)
+            }
+            if let sorted = FriendRequestsByDirection(every, viewerId: viewerId) { return sorted }
+        }
+        async let sent = fetchAllPages { cursor, limit in
+            try await friendService.friendRequests(direction: .sent, status: nil, q: nil, cursor: cursor, limit: limit)
+        }
+        async let received = fetchAllPages { cursor, limit in
+            try await friendService.friendRequests(direction: .received, status: nil, q: nil, cursor: cursor, limit: limit)
+        }
+        return try await FriendRequestsByDirection(sent: sent, received: received)
+    }
 
     private static func fetchAllPages(
         fetch: (String?, Int) async throws -> PaginatedAPIResponse<[FriendRequest]>

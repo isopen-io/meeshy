@@ -25,6 +25,9 @@ protocol NotificationFeedProviding: AnyObject {
     func cachedFeedIgnoringExpiry() async -> [APINotification]
     func storeFeed(_ notifications: [APINotification]) async throws
     func refreshUnreadCount() async
+    /// À prendre avant une lecture de la liste ; `adoptUnreadCount` la rend avec le compteur que la liste porte.
+    var counterReading: NotificationCounterReading { get }
+    func adoptUnreadCount(_ served: Int, read reading: NotificationCounterReading)
     func markRead(notificationId: String) async
     func markAllAsRead() async -> Bool
     func delete(notificationId: String) async -> Bool
@@ -69,6 +72,12 @@ final class LiveNotificationFeed: NotificationFeedProviding {
 
     func refreshUnreadCount() async {
         await manager.refreshUnreadCount()
+    }
+
+    var counterReading: NotificationCounterReading { NotificationCoordinator.shared.counterReading }
+
+    func adoptUnreadCount(_ served: Int, read reading: NotificationCounterReading) {
+        manager.adoptUnreadCount(served, read: reading)
     }
 
     func markRead(notificationId: String) async {

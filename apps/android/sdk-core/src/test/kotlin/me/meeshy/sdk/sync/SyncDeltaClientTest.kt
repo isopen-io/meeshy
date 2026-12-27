@@ -50,6 +50,36 @@ class SyncDeltaClientTest {
         assertThat(outcome.checkpoint).isEqualTo("2026-10-02T10:00:00.000Z")
     }
 
+    private fun listPage(rows: String, truncated: Boolean = false, cursor: String? = null) =
+        page(rows, truncated, cursor).replace(""""added":""", """"row":"list","added":""")
+
+    /** #26660 — la ligne riche est demandée ; servie, elle porte l'aperçu et le non-lu. */
+    @Test
+    fun `la ligne de la liste est demandee, et servie avec ses marques de presence page par page`() = runTest {
+        server.enqueue(ok(listPage("""{"id":"c1","unreadCount":2,"lastMessage":{"id":"m1","content":"salut"}}""", truncated = true, cursor = "abc")))
+        server.enqueue(ok(listPage("""{"id":"c2"}""")))
+        var marks = 0L
+
+        val outcome = client.conversationsDelta(request.copy(mark = { ++marks })) as SyncDeltaOutcome.Delta
+
+        assertThat(server.takeRequest().requestUrl!!.queryParameter("conversationRow")).isEqualTo("list")
+        assertThat(outcome.rows).isEmpty()
+        assertThat(outcome.listed.map { page -> page.rows.map { it.id } }).containsExactly(listOf("c1"), listOf("c2")).inOrder()
+        assertThat(outcome.listed.first().rows.single().unreadCount).isEqualTo(2)
+        assertThat(outcome.listed.map { it.requested to it.receipt }).containsExactly(1L to 2L, 3L to 4L).inOrder()
+        assertThat(outcome.complete).isTrue()
+    }
+
+    @Test
+    fun `une passerelle qui ignore la demande sert ses lignes maigres`() = runTest {
+        server.enqueue(ok(page("""{"id":"c1"}""")))
+
+        val outcome = client.conversationsDelta(request) as SyncDeltaOutcome.Delta
+
+        assertThat(outcome.rows.map { it.id }).containsExactly("c1")
+        assertThat(outcome.listed).isEmpty()
+    }
+
     @Test
     fun `un 304 sur validateur ne decode rien`() = runTest {
         server.enqueue(MockResponse().setResponseCode(304))

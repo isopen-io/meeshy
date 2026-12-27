@@ -31,17 +31,16 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import me.meeshy.core.common.DefaultDispatcher
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.model.unwell.UnwellEvent
 import me.meeshy.sdk.model.unwell.UnwellRoster
 import me.meeshy.sdk.model.unwell.UnwellRosterSnapshot
+import me.meeshy.sdk.model.unwell.UnwellSnapshotWire
 import me.meeshy.sdk.model.unwell.UnwellState
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.UnwellApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 import me.meeshy.sdk.socket.UnwellSocketEventsManager
 
 /** Une annonce à faire défiler : « Awa ne se sent pas bien ». Rien pour une levée. */
@@ -133,15 +132,15 @@ class UnwellRepository internal constructor(
         @ApplicationContext context: Context,
         api: UnwellApi,
         sockets: UnwellSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         UnwellSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.UNWELL),
+            snapshot = { states.read(RelativeStateKind.UNWELL, UnwellSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileUnwellRosterCache(context, json),
             now = System::currentTimeMillis,

@@ -887,6 +887,14 @@ export default defineConfig({
            * rougir la garde (mesuré en CI : 89,03 Ko).
            */
           if (isSmallLaw(id)) return 'small-laws';
+          /**
+           * LA FRAPPE ET LA FILE D'ENVOI (#26657) — l'entrée n'en lit plus que des booléens (`view/pill-armed.ts`), que les
+           * deux magasins tiennent. Eux sont lus par le temps réel, la liste et le fil : un seul morceau pour les deux, donc
+           * un nom de moins au précache. Les booléens restent dans le socle : un groupe nommé entraîne ses dépendances, et
+           * l'entrée importerait alors les deux magasins.
+           */
+          if (id.endsWith('/src/lib/view/pill-armed.ts')) return 'core';
+          if (/\/src\/lib\/(send\/outbox-store|api\/typing-store)\.ts$/.test(id)) return 'live-stores';
           return undefined;
         },
       },

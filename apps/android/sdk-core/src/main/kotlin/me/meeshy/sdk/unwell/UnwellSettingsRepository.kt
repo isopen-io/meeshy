@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.unwell.OwnUnwell
 import me.meeshy.sdk.model.unwell.OwnUnwellSnapshot
@@ -31,9 +33,11 @@ import me.meeshy.sdk.model.unwell.UnwellRefusal
 import me.meeshy.sdk.model.unwell.UnwellShareOutcome
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.api.UnwellApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 
@@ -107,9 +111,8 @@ internal class UnwellSettingsCalls(
     val withdraw: suspend (UnwellConsentWithdrawBody) -> NetworkResult<UnwellConsentWire>,
     val declare: suspend (UnwellDeclareBody) -> NetworkResult<UnwellDeclareAckWire>,
     val clear: suspend () -> NetworkResult<UnwellClearAckWire>,
-    val person: suspend (String) -> NetworkResult<UnwellPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<UnwellPersonSettingsWire>?,
     val setPerson: suspend (String, UnwellPersonSettingsBody) -> NetworkResult<UnwellPersonSettingsWire>,
-    val level: suspend (String) -> String?,
     val viewerId: () -> String?,
     val cache: OwnUnwellCache,
     val nowMillis: () -> Long,
@@ -129,21 +132,21 @@ class UnwellSettingsRepository internal constructor(
     constructor(
         @ApplicationContext context: Context,
         api: UnwellApi,
-        relations: RelationsApi,
+        settings: PersonSettingsReader,
+        own: OwnSettingsReader,
         sessionRepository: SessionRepository,
         json: Json,
     ) : this(
         UnwellSettingsCalls(
-            read = { apiCall { api.consent() } },
+            read = { own.read(OwnSettingsDomain.UNWELL, UnwellConsentWire.serializer()) { api.consent() } },
             grant = { body -> apiCall { api.grantConsent(body) } },
             withdraw = { body -> apiCall { api.withdrawConsent(body) } },
             declare = { body -> apiCall { api.declare(body) } },
             clear = { apiCall { api.clear() } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.UNWELL, UnwellPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
             viewerId = { sessionRepository.currentUserId },
             cache = FileOwnUnwellCache(context, json),
             nowMillis = System::currentTimeMillis,
@@ -205,8 +208,8 @@ class UnwellSettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): UnwellPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        return UnwellPersonSettings(RelationLevel.of(calls.level(userId)), wire.shared)
+        val (level, wire) = calls.person(userId) ?: return null
+        return UnwellPersonSettings(level, wire.shared)
     }
 
     override suspend fun setShared(userId: String, shared: Boolean): UnwellShareOutcome =

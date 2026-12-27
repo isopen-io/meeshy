@@ -30,15 +30,14 @@ import me.meeshy.sdk.model.phonecall.PhoneCallAnnouncement
 import me.meeshy.sdk.model.phonecall.PhoneCallEvent
 import me.meeshy.sdk.model.phonecall.PhoneCallRoster
 import me.meeshy.sdk.model.phonecall.PhoneCallRosterSnapshot
+import me.meeshy.sdk.model.phonecall.PhoneCallSnapshotWire
 import me.meeshy.sdk.model.phonecall.PhoneCallState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.PhoneCallApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.PhoneCallSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Une annonce à faire défiler dans la SyncPill : « Jacques est en appel » ou « Jacques a raccroché ». */
 data class PhoneCallNotice(val userId: String, val announcement: PhoneCallAnnouncement)
@@ -119,15 +118,15 @@ class PhoneCallRepository internal constructor(
         @ApplicationContext context: Context,
         api: PhoneCallApi,
         sockets: PhoneCallSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         PhoneCallSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.PHONE_CALLS),
+            snapshot = { states.read(RelativeStateKind.PHONE_CALLS, PhoneCallSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FilePhoneCallRosterCache(context, json),
             now = System::currentTimeMillis,

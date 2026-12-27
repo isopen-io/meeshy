@@ -60,6 +60,22 @@ class SocketManagerReconnectTest {
     }
 
     @Test
+    fun `les capacites annoncees valent pour la connexion courante seulement`() = runTest {
+        val rig = Rig(this)
+        val socket = rig.open()
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+
+        socket.fire("authenticated", JSONObject("""{"success":true,"capabilities":["auto-delivery","demain"]}"""))
+        assertThat(rig.manager.serverCapabilities.value).containsExactly("auto-delivery", "demain")
+
+        socket.fire("connect")
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+
+        socket.fire("authenticated", JSONObject("""{"success":true}"""))
+        assertThat(rig.manager.serverCapabilities.value).isEmpty()
+    }
+
+    @Test
     fun `une coupure de transport laisse Socket IO reconnecter sans echelle`() = runTest {
         val rig = Rig(this)
         val first = rig.open()
@@ -190,12 +206,26 @@ class SocketManagerReconnectTest {
     }
 
     @Test
-    fun `le heartbeat part toutes les 30 s et l'accuse alimente le RTT`() = runTest {
+    fun `une socket ouverte que personne ne mesure n'envoie aucun battement`() = runTest {
         val rig = Rig(this)
         val socket = rig.open()
 
-        advanceTimeBy(30_001)
-        assertThat(socket.emitted).contains("heartbeat")
+        advanceTimeBy(300_000)
+
+        assertThat(socket.emitted).doesNotContain("heartbeat")
+        rig.manager.disconnect()
+    }
+
+    @Test
+    fun `lire le RTT fait partir le battement et l'accuse l'alimente`() = runTest {
+        val rig = Rig(this)
+        val socket = rig.open()
+        backgroundScope.launch { rig.manager.connectionRTT.collect { } }
+
+        advanceTimeBy(1)
+        assertThat(socket.emitted.count { it == "heartbeat" }).isEqualTo(1)
+        advanceTimeBy(30_000)
+        assertThat(socket.emitted.count { it == "heartbeat" }).isEqualTo(2)
 
         socket.fire(
             "heartbeat:ack",
@@ -208,6 +238,7 @@ class SocketManagerReconnectTest {
     @Test
     fun `la socket coupee n'emet plus de heartbeat`() = runTest {
         val rig = Rig(this)
+        backgroundScope.launch { rig.manager.connectionRTT.collect { } }
         val socket = rig.open()
         socket.live = false
         socket.fire("disconnect", "transport close")

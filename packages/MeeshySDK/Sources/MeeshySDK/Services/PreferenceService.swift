@@ -9,6 +9,8 @@ public protocol PreferenceServiceProviding: Sendable {
     func updateConversationPreferences(conversationId: String, request: UpdateConversationPreferencesRequest) async throws
     func patchCategory(id: String, isExpanded: Bool) async throws
     func getAllPreferences() async throws -> UserPreferences
+    /// `GET /me/preferences?categories=…` (#26646) : seules ces catégories sont servies, les autres valent leurs défauts.
+    func getPreferences(_ categories: Set<PreferenceCategory>) async throws -> UserPreferences
     func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws
     func resetPreferences(category: PreferenceCategory) async throws
     func createCategory(name: String, color: String?, icon: String?) async throws -> ConversationCategory
@@ -48,6 +50,8 @@ public protocol PreferenceServiceProviding: Sendable {
 // hit the L2 cache via `CacheCoordinator.shared.{categories,userTags,
 // userPreferences,conversationPreferences}`.
 public extension PreferenceServiceProviding {
+    func getPreferences(_ categories: Set<PreferenceCategory>) async throws -> UserPreferences { try await getAllPreferences() }
+
     func loadCachedCategories() async -> [ConversationCategory]? { nil }
     func revalidateCategories() async throws -> [ConversationCategory] { try await getCategories() }
     func persistCategories(_ categories: [ConversationCategory]) async {}
@@ -122,6 +126,16 @@ public final class PreferenceService: PreferenceServiceProviding, Sendable {
 
     public func getAllPreferences() async throws -> UserPreferences {
         let response: APIResponse<UserPreferences> = try await api.request(MeEndpoint.preferences)
+        return response.data
+    }
+
+    public func getPreferences(_ categories: Set<PreferenceCategory>) async throws -> UserPreferences {
+        let named = PreferenceCategory.allCases.filter(categories.contains)
+        guard named.count < PreferenceCategory.allCases.count else { return try await getAllPreferences() }
+        let response: APIResponse<UserPreferences> = try await api.request(
+            MeEndpoint.preferences,
+            queryItems: [URLQueryItem(name: "categories", value: named.map(\.rawValue).joined(separator: ","))]
+        )
         return response.data
     }
 

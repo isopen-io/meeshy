@@ -99,6 +99,17 @@ final class ConversationSyncEngineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mockConvService.listCallCount, 1)
     }
 
+    /// #26657 : la couche réseau a déjà rejoué ce refus trois fois ; la boucle de page ne le multiplie pas.
+    func test_fullSync_gatewayStaysAway_doesNotMultiplyTheReplays() async {
+        await CacheCoordinator.shared.conversations.invalidate(for: "list")
+        mockConvService.listResult = .failure(MeeshyError.server(statusCode: 503, message: ""))
+
+        let ok = await engine.fullSync()
+
+        XCTAssertFalse(ok)
+        XCTAssertEqual(mockConvService.listCallCount, 1)
+    }
+
     func test_fullSync_emitsConversationsDidChange() async {
         let pagination = OffsetPagination(total: 0, hasMore: false, limit: 100, offset: 0)
         let response = OffsetPaginatedAPIResponse<[APIConversation]>(
@@ -1763,6 +1774,11 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
     var listBeforeResult: Result<MessagesAPIResponse, Error> = .success(
         MessagesAPIResponse(success: true, data: [], pagination: nil, cursorPagination: nil, hasNewer: nil, meta: nil)
     )
+    var listAfterResult: Result<MessagesAPIResponse, Error> = .success(
+        MessagesAPIResponse(success: true, data: [], pagination: nil, cursorPagination: nil, hasNewer: nil, meta: nil)
+    )
+    private(set) var listAfterInstants: [Date] = []
+    private(set) var requestedLanguages: [[String]?] = []
 
     func reset() {
         listCallCount = 0
@@ -1771,15 +1787,19 @@ final class MockMessageService: MessageServiceProviding, @unchecked Sendable {
 
     func list(conversationId: String, offset: Int, limit: Int, includeReplies: Bool, includeTranslations: Bool, languages: [String]?) async throws -> MessagesAPIResponse {
         listCallCount += 1
+        requestedLanguages.append(languages)
         return try listResult.get()
     }
 
     func listBefore(conversationId: String, before: String, limit: Int, includeReplies: Bool, includeTranslations: Bool, languages: [String]?) async throws -> MessagesAPIResponse {
+        requestedLanguages.append(languages)
         return try listBeforeResult.get()
     }
 
     func listAfter(conversationId: String, after: Date, limit: Int, includeReplies: Bool, includeTranslations: Bool, languages: [String]?) async throws -> MessagesAPIResponse {
-        return MessagesAPIResponse(success: true, data: [], pagination: nil, cursorPagination: nil, hasNewer: nil, meta: nil)
+        listAfterInstants.append(after)
+        requestedLanguages.append(languages)
+        return try listAfterResult.get()
     }
 
     func listAround(conversationId: String, around: String, limit: Int, includeReplies: Bool, includeTranslations: Bool, languages: [String]?) async throws -> MessagesAPIResponse { fatalError("Not used in tests") }

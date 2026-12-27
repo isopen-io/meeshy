@@ -36,7 +36,7 @@ const corpsNiveau = z.object({ level: z.unknown() });
  * le consentement a été donné à un Sang, pas au cercle d'en dessous.
  */
 export function registerRelationLower(fastify: FastifyInstance): void {
-  const writes = relationLimiter(fastify, 'rel:level:u', 30);
+  const writes = relationLimiter(fastify, 'rel:level:w', 30);
 
   fastify.post<{ Params: { userId: string } }>('/:userId/level', {
     onRequest: [fastify.authenticate],

@@ -198,6 +198,17 @@ describe('postSystemNotice — un groupe encore SILENCIEUX ne s’annonce pas pa
     expect(emit).toHaveBeenCalledWith('message:new', expect.objectContaining({ id: 'msg-1', conversationId: CONV_ID }));
   });
 
+  it.each([['text', 1], ['system', 0]] as const)('noticeDelivery : une ligne `%s` remise au créateur seul est accusée pour lui par la passerelle — un avis l’est par le client (#26650)', async (messageType, receipts) => {
+    const autoDeliverToOnlineRecipients = jest.fn<any>().mockResolvedValue(undefined);
+    const to = jest.fn().mockReturnValue({ emit: jest.fn() });
+    const delivery = noticeDelivery({ getManager: () => ({ autoDeliverToOnlineRecipients, getIO: () => ({ to }) }) } as never);
+
+    await delivery.deliverTo?.({ id: 'msg-1', senderId: bob.participantId, messageType, conversationId: CONV_ID, content: 'x', createdAt: CREATED_AT }, CONV_ID, [creator]);
+
+    expect(autoDeliverToOnlineRecipients).toHaveBeenCalledTimes(receipts);
+    if (receipts > 0) expect(autoDeliverToOnlineRecipients).toHaveBeenCalledWith(expect.objectContaining({ id: 'msg-1', senderId: bob.participantId }), CONV_ID, [creator.id]);
+  });
+
   it('noticeDelivery : sans destinataire, rien ne part — `io.to([])` s’adresserait à tout le monde (#26460)', async () => {
     const to = jest.fn().mockReturnValue({ emit: jest.fn() });
     const delivery = noticeDelivery({ getManager: () => ({ getIO: () => ({ to }) }) } as never);

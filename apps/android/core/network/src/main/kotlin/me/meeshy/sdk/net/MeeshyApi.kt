@@ -104,17 +104,21 @@ class MeeshyApi private constructor(private val retrofit: Retrofit) {
             val contributors = builtInContributors(
                 config, tokenStore, onSessionExpired, sessionRefresher(tokenStore, transition) { api }, transition,
             ) + extraContributors
-            api = from(buildRetrofit(config, HttpClientAssembler.build(contributors)))
+            api = from(buildRetrofit(config, HttpClientAssembler.build(contributors), transition))
             return api
         }
 
         /** Le MEME `MeeshyApi` sur un Retrofit deja assemble (singleton Hilt). */
         fun from(retrofit: Retrofit): MeeshyApi = MeeshyApi(retrofit)
 
-        fun buildRetrofit(config: MeeshyConfig, client: OkHttpClient): Retrofit =
+        fun buildRetrofit(
+            config: MeeshyConfig,
+            client: OkHttpClient,
+            transition: SessionTransitionFlags = SessionTransitionFlags(),
+        ): Retrofit =
             Retrofit.Builder()
                 .baseUrl(config.apiBaseUrl)
-                .callFactory(MutationIdCallFactory(client))
+                .callFactory(MutationIdCallFactory(ReplayingCallFactory(client, transition)))
                 .addConverterFactory(JsonConverterFactory(json, "application/json".toMediaType()))
                 .build()
 

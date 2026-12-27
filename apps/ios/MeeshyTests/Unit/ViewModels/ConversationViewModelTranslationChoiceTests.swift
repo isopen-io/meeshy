@@ -108,7 +108,7 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
 
     private func listen(to sut: ConversationViewModel) -> SpokenLines {
         let voice = SpokenLines()
-        sut.translationSpeech = TranslationSpeech(locale: { Locale(identifier: "fr") }, say: { voice.lines.append($0) })
+        sut.translationVisit.speech = TranslationSpeech(locale: { Locale(identifier: "fr") }, say: { voice.lines.append($0) })
         sut.isMessageOnScreen = { _ in true }
         return voice
     }

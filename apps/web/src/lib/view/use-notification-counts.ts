@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { apiDeps } from '@/lib/api/deps';
-import { notificationCountsQueryOptions } from '@/lib/api/notifications';
+import { liveCountsOptions } from '@/lib/api/notifications';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 
@@ -29,9 +29,8 @@ export function useNotificationCounts() {
   const authenticated = useStore(sessionStore, (state) => state.session.status === 'authenticated');
   return useQuery(
     {
-      ...notificationCountsQueryOptions(apiDeps, { pendingReadsOf: appQueryClient }),
+      ...liveCountsOptions(appQueryClient, apiDeps),
       enabled: apiDeps.source === 'fixtures' || authenticated,
-      staleTime: 30_000,
     },
     appQueryClient,
   );

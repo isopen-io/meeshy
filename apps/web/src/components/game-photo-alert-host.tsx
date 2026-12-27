@@ -3,9 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { GameBird } from '@/components/game';
-import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
-import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress } from '@/lib/api/engagement';
+import { ambientEngagementQueryOptions } from '@/lib/api/engagement';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
@@ -101,14 +100,7 @@ export function GamePhotoAlertHost({
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiDeps.source === 'fixtures';
   const awake = signedIn && !prefs.hidden && prefs.celebrations;
   const userId = useViewerKey();
-  const query = useQuery(
-    {
-      queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY,
-      enabled: awake,
-      queryFn: async ({ signal }) => unwrap(await loadEngagementProgress({ ...apiDeps, signal })),
-    },
-    appQueryClient,
-  );
+  const query = useQuery({ ...ambientEngagementQueryOptions(apiDeps), enabled: awake }, appQueryClient);
   const game = awake ? query.data?.game : undefined;
 
   useEffect(() => {

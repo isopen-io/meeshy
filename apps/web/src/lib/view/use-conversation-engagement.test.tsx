@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { ApiResult, HttpTransport } from '@/lib/api/http';
+import { appQueryClient } from '@/lib/api/query-client';
+import { installReturnAuthority, resetReturnAuthoritiesForTests } from '@/lib/api/return-rereads';
 
 import { useEngagementRevalidation, type EngagementRevalidation } from './use-conversation-engagement';
 
@@ -21,6 +23,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  resetReturnAuthoritiesForTests();
 });
 
 afterAll(async () => {
@@ -76,5 +79,33 @@ describe("l'état d'engagement relu à l'ouverture du fil (#8906, #10122)", () =
     const { transport, appels } = transportFactice();
     monter({ conversationId: 'c-world', registered: false, deps: { source: 'gateway', transport } });
     expect(appels).toEqual([]);
+  });
+
+  /**
+   * #26649 — l'ouverture d'un fil redemandait la flamme que la fiche et la
+   * ligne servent déjà, et que `engagement:conversation-updated` tient à jour.
+   */
+  const compte = (options: Partial<EngagementRevalidation>) => {
+    const { transport, appels } = transportFactice();
+    monter({ conversationId: 'c-1', registered: true, deps: { source: 'gateway', transport }, ...options });
+    return appels;
+  };
+
+  test('la fiche porte déjà la flamme : rien ne part', () => {
+    expect(compte({ served: true })).toEqual([]);
+  });
+
+  test('la fiche n’en dit rien et le temps réel est connecté : elle dit « aucun point », rien ne part', () => {
+    const uninstall = installReturnAuthority({ queryClient: appQueryClient, holds: () => true, rereads: () => undefined });
+    expect(compte({ served: false })).toEqual([]);
+    uninstall();
+  });
+
+  test('la fiche n’en dit rien et le temps réel est coupé : l’état se relit, comme avant', () => {
+    expect(compte({ served: false })).toEqual(['/api/v1/conversations/c-1/engagement']);
+  });
+
+  test('la fiche n’est pas encore là : la question attend sa réponse', () => {
+    expect(compte({ conversationId: undefined })).toEqual([]);
   });
 });

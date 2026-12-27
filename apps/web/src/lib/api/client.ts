@@ -202,6 +202,8 @@ export class ApiError extends Error {
   readonly code: string | undefined;
   /** La raison d'un refus motivé (`ApiFailure.reason`, #20509). */
   readonly reason: string | undefined;
+  /** Le délai demandé avant de revenir, en secondes (`ApiFailure.retryAfter`). */
+  readonly retryAfter: number | undefined;
 
   constructor(failure: ApiFailure) {
     super(failure.error);
@@ -209,6 +211,7 @@ export class ApiError extends Error {
     this.status = failure.status;
     this.code = failure.code;
     this.reason = failure.reason;
+    this.retryAfter = failure.retryAfter;
   }
 }
 

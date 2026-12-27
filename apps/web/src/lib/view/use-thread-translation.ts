@@ -22,7 +22,7 @@ import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { displayPrism } from './display-prism';
 import { browserIdle } from './screen-preload';
-import { deviceTranslationWanted } from './device-translation-request';
+import { deviceTranslationWanted, loadDeviceTranslationSupport } from './device-translation-request';
 import { messageCarriesVoice, messageTranslationAction, readMessage, rememberedActions, translatedKindOf, useRequestedStates, type MessageTranslationHost } from './message-translation';
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
@@ -63,6 +63,13 @@ export function useThreadTranslation(params: {
       sharedTranslationServerReadsMessage({ conversationEncryptionMode: encryptionMode, messageIsEncrypted: message.isEncrypted, messageEncryptionMode: message.encryptionMode }),
     [encryptionMode],
   );
+  /* ÉTAT TRANSITOIRE (#24667) : tant que le préchargement au repos (effet
+     plus bas) n'a pas chargé le prédicat Opus-MT, `deviceTranslationWanted`
+     vaut `false` — donc `canRequest` ne propose pas encore la voie appareil
+     pour un message que seul l'appareil lirait. Ce n'est pas une erreur : la
+     voie serveur ne dépend pas du prédicat, et une fois chargé, le verdict
+     redevient la loi d'avant. Le geste, lui, attend le prédicat
+     (`requestMessageTranslation` charge avant de trancher). */
   const canRequest = useCallback(
     (message: Message): boolean => {
       if (conversation === undefined || !isOpenToTranslation(message) || endToEndSealed(message)) return false;
@@ -91,7 +98,14 @@ export function useThreadTranslation(params: {
     () => rememberedActions((message, state) => messageTranslationAction({ message, settings, ...state, canRequest: canRequest(message), isOnline })),
     [settings, canRequest, isOnline],
   );
-  useEffect(() => browserIdle(() => void loadRequest()), []);
+  useEffect(
+    () =>
+      browserIdle(() => {
+        void loadRequest();
+        void loadDeviceTranslationSupport();
+      }),
+    [],
+  );
   const show = useCallback(
     (message: Message, language: string, members?: readonly string[]): void => {
       const asked = isSameLanguage(message.originalLanguage, language) ? null : language;

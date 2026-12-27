@@ -1,8 +1,8 @@
 import MeeshySDK
 
 /// Site UNIQUE de la projection `APIPostComment` → `FeedComment` (descente Prisme comprise).
-/// `nonisolated` : trois appelants (PostDetailViewModel.fetchCommentsFromNetwork / mapReplies,
-/// FeedViewModel.prefetch) mappent dans un `Task.detached` ; une extension non annotée serait
+/// `nonisolated` : le fil de commentaires (`CommentThreadViewModel`, racines et aperçus de réponses)
+/// mappe dans un `Task.detached` ; une extension non annotée serait
 /// MainActor par défaut de module (SE-0466). Tout ce qu'elle appelle est nonisolated.
 nonisolated extension FeedComment {
     init(api c: APIPostComment, preferredLanguages: [String], parentId parentOverride: String? = nil) {

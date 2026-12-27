@@ -1,0 +1,759 @@
+{
+ "_doc": "Le classifieur du plancher (utils/suggested-replies/situation.ts, classifySuggestedReplySituation). ÉCRITS À LA MAIN : un oracle indépendant de la loi TS. Rejoués par vitest, MeeshySDK (SuggestedReplySituationVectorTests) et :core:model (SuggestedReplySituationVectorsTest).",
+ "cases": [
+  {
+   "_label": "fr « Salut ! »",
+   "input": {
+    "text": "Salut !",
+    "language": "fr"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "fr « Salut, ça va ? »",
+   "input": {
+    "text": "Salut, ça va ?",
+    "language": "fr"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "fr « Coucou toi 😊 »",
+   "input": {
+    "text": "Coucou toi 😊",
+    "language": "fr"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "fr « Merci beaucoup pour hier soir, c'était top »",
+   "input": {
+    "text": "Merci beaucoup pour hier soir, c'était top",
+    "language": "fr"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "fr « Tu viens ce soir ? »",
+   "input": {
+    "text": "Tu viens ce soir ?",
+    "language": "fr"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "fr « On se retrouve où ? »",
+   "input": {
+    "text": "On se retrouve où ?",
+    "language": "fr"
+   },
+   "expected": "place-question"
+  },
+  {
+   "_label": "fr « Tu arrives à quelle heure ? »",
+   "input": {
+    "text": "Tu arrives à quelle heure ?",
+    "language": "fr"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "fr « Bonne nuit, à demain ! »",
+   "input": {
+    "text": "Bonne nuit, à demain !",
+    "language": "fr"
+   },
+   "expected": "farewell"
+  },
+  {
+   "_label": "fr « Désolé pour le retard »",
+   "input": {
+    "text": "Désolé pour le retard",
+    "language": "fr"
+   },
+   "expected": "apology"
+  },
+  {
+   "_label": "fr « J'ai eu mon permis !!! »",
+   "input": {
+    "text": "J'ai eu mon permis !!!",
+    "language": "fr"
+   },
+   "expected": "good-news"
+  },
+  {
+   "_label": "fr « J'ai raté mon train »",
+   "input": {
+    "text": "J'ai raté mon train",
+    "language": "fr"
+   },
+   "expected": "bad-news"
+  },
+  {
+   "_label": "fr « mdr »",
+   "input": {
+    "text": "mdr",
+    "language": "fr"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "fr « Ptdrrr t'es fou »",
+   "input": {
+    "text": "Ptdrrr t'es fou",
+    "language": "fr"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "fr « Ok ça marche »",
+   "input": {
+    "text": "Ok ça marche",
+    "language": "fr"
+   },
+   "expected": "acknowledgement"
+  },
+  {
+   "_label": "fr « Tu fais quoi ce week-end ? »",
+   "input": {
+    "text": "Tu fais quoi ce week-end ?",
+    "language": "fr"
+   },
+   "expected": "open-question"
+  },
+  {
+   "_label": "fr « Tu as aimé le film ? »",
+   "input": {
+    "text": "Tu as aimé le film ?",
+    "language": "fr"
+   },
+   "expected": "yes-no-question"
+  },
+  {
+   "_label": "fr « Il fait beau aujourd’hui »",
+   "input": {
+    "text": "Il fait beau aujourd’hui",
+    "language": "fr"
+   },
+   "expected": null
+  },
+  {
+   "_label": "fr « Ça va » sans point d'interrogation : ni question, ni salutation",
+   "input": {
+    "text": "Ça va",
+    "language": "fr"
+   },
+   "expected": null
+  },
+  {
+   "_label": "fr « Tu viens ?! » : la suite finale contient un « ? »",
+   "input": {
+    "text": "Tu viens ?!",
+    "language": "fr"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "fr : la dernière phrase n'est pas une question",
+   "input": {
+    "text": "Tu viens ? Moi je suis déjà là.",
+    "language": "fr"
+   },
+   "expected": null
+  },
+  {
+   "_label": "fr : une salutation dans un long message ne fait pas une salutation",
+   "input": {
+    "text": "Salut, tu peux m'aider pour le déménagement samedi ?",
+    "language": "fr"
+   },
+   "expected": "yes-no-question"
+  },
+  {
+   "_label": "fr « Bisous »",
+   "input": {
+    "text": "Bisous",
+    "language": "fr"
+   },
+   "expected": "farewell"
+  },
+  {
+   "_label": "fr « Félicitations ! »",
+   "input": {
+    "text": "Félicitations !",
+    "language": "fr"
+   },
+   "expected": null
+  },
+  {
+   "_label": "fr « C'est où ? »",
+   "input": {
+    "text": "C'est où ?",
+    "language": "fr"
+   },
+   "expected": "place-question"
+  },
+  {
+   "_label": "fr : « ou » (la conjonction) n'est pas « où »",
+   "input": {
+    "text": "Tu préfères thé ou café ?",
+    "language": "fr"
+   },
+   "expected": "yes-no-question"
+  },
+  {
+   "_label": "fr « xD »",
+   "input": {
+    "text": "xD",
+    "language": "fr"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "en « Hey! »",
+   "input": {
+    "text": "Hey!",
+    "language": "en"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "en « How's it going? »",
+   "input": {
+    "text": "How's it going?",
+    "language": "en"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "en « What's up? »",
+   "input": {
+    "text": "What's up?",
+    "language": "en"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "en « Thanks a lot! »",
+   "input": {
+    "text": "Thanks a lot!",
+    "language": "en"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "en « Wanna grab lunch tomorrow? »",
+   "input": {
+    "text": "Wanna grab lunch tomorrow?",
+    "language": "en"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "en « What time does it start? »",
+   "input": {
+    "text": "What time does it start?",
+    "language": "en"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "en « Where are you? »",
+   "input": {
+    "text": "Where are you?",
+    "language": "en"
+   },
+   "expected": "place-question"
+  },
+  {
+   "_label": "en « I got the job!! »",
+   "input": {
+    "text": "I got the job!!",
+    "language": "en"
+   },
+   "expected": "good-news"
+  },
+  {
+   "_label": "en « I missed the bus »",
+   "input": {
+    "text": "I missed the bus",
+    "language": "en"
+   },
+   "expected": "bad-news"
+  },
+  {
+   "_label": "en « hahaha »",
+   "input": {
+    "text": "hahaha",
+    "language": "en"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "en « LMAO »",
+   "input": {
+    "text": "LMAO",
+    "language": "en"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "en « Sounds good »",
+   "input": {
+    "text": "Sounds good",
+    "language": "en"
+   },
+   "expected": "acknowledgement"
+  },
+  {
+   "_label": "en « Why did you leave? »",
+   "input": {
+    "text": "Why did you leave?",
+    "language": "en"
+   },
+   "expected": "open-question"
+  },
+  {
+   "_label": "en « Did you see my message? »",
+   "input": {
+    "text": "Did you see my message?",
+    "language": "en"
+   },
+   "expected": "yes-no-question"
+  },
+  {
+   "_label": "en « Good night! »",
+   "input": {
+    "text": "Good night!",
+    "language": "en"
+   },
+   "expected": "farewell"
+  },
+  {
+   "_label": "en « Sorry, my bad »",
+   "input": {
+    "text": "Sorry, my bad",
+    "language": "en"
+   },
+   "expected": "apology"
+  },
+  {
+   "_label": "en « ok »",
+   "input": {
+    "text": "ok",
+    "language": "en"
+   },
+   "expected": "acknowledgement"
+  },
+  {
+   "_label": "en : au-delà de six mots, l'adieu cède au remerciement",
+   "input": {
+    "text": "Thank you so much, see you tomorrow!",
+    "language": "en"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "en : le rire passe avant l'accusé",
+   "input": {
+    "text": "lol ok",
+    "language": "en"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "es « ¿Qué tal? »",
+   "input": {
+    "text": "¿Qué tal?",
+    "language": "es"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "es « ¡Hola! »",
+   "input": {
+    "text": "¡Hola!",
+    "language": "es"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "es « Muchas gracias »",
+   "input": {
+    "text": "Muchas gracias",
+    "language": "es"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "es « ¿Te apetece un café? »",
+   "input": {
+    "text": "¿Te apetece un café?",
+    "language": "es"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "es : le lieu passe avant l'invitation",
+   "input": {
+    "text": "¿Dónde nos vemos?",
+    "language": "es"
+   },
+   "expected": "place-question"
+  },
+  {
+   "_label": "es « jajaja »",
+   "input": {
+    "text": "jajaja",
+    "language": "es"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "es « Lo siento mucho »",
+   "input": {
+    "text": "Lo siento mucho",
+    "language": "es"
+   },
+   "expected": "apology"
+  },
+  {
+   "_label": "es « ¿Cuándo llegas? »",
+   "input": {
+    "text": "¿Cuándo llegas?",
+    "language": "es"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "es : « ¿ » initial sans point final fait une question",
+   "input": {
+    "text": "¿Vienes mañana",
+    "language": "es"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "de « Hallo! »",
+   "input": {
+    "text": "Hallo!",
+    "language": "de"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "de « Wie geht's dir? »",
+   "input": {
+    "text": "Wie geht's dir?",
+    "language": "de"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "de « Danke schön! »",
+   "input": {
+    "text": "Danke schön!",
+    "language": "de"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "de « Hast du Lust auf Kino? »",
+   "input": {
+    "text": "Hast du Lust auf Kino?",
+    "language": "de"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "de « Wann treffen wir uns? »",
+   "input": {
+    "text": "Wann treffen wir uns?",
+    "language": "de"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "de « Tschüss, bis morgen »",
+   "input": {
+    "text": "Tschüss, bis morgen",
+    "language": "de"
+   },
+   "expected": "farewell"
+  },
+  {
+   "_label": "de « Ich habe die Prüfung bestanden! »",
+   "input": {
+    "text": "Ich habe die Prüfung bestanden!",
+    "language": "de"
+   },
+   "expected": "good-news"
+  },
+  {
+   "_label": "de « Wie spät ist es? »",
+   "input": {
+    "text": "Wie spät ist es?",
+    "language": "de"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "pt « Oi, tudo bem? »",
+   "input": {
+    "text": "Oi, tudo bem?",
+    "language": "pt"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "pt « Valeu! »",
+   "input": {
+    "text": "Valeu!",
+    "language": "pt"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "pt « Bora no cinema hoje? »",
+   "input": {
+    "text": "Bora no cinema hoje?",
+    "language": "pt"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "pt « kkkkkk »",
+   "input": {
+    "text": "kkkkkk",
+    "language": "pt"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "pt « Onde você está? »",
+   "input": {
+    "text": "Onde você está?",
+    "language": "pt"
+   },
+   "expected": "place-question"
+  },
+  {
+   "_label": "pt-BR : la langue se lit par son code de base",
+   "input": {
+    "text": "Obrigada!",
+    "language": "pt-BR"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "it « Ciao! »",
+   "input": {
+    "text": "Ciao!",
+    "language": "it"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "it « Come stai? »",
+   "input": {
+    "text": "Come stai?",
+    "language": "it"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "it « Grazie mille »",
+   "input": {
+    "text": "Grazie mille",
+    "language": "it"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "it « Ti va una pizza stasera? »",
+   "input": {
+    "text": "Ti va una pizza stasera?",
+    "language": "it"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "it : l'heure passe avant l'invitation",
+   "input": {
+    "text": "A che ora ci vediamo?",
+    "language": "it"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "it « Buonanotte »",
+   "input": {
+    "text": "Buonanotte",
+    "language": "it"
+   },
+   "expected": "farewell"
+  },
+  {
+   "_label": "ar « مرحبا »",
+   "input": {
+    "text": "مرحبا",
+    "language": "ar"
+   },
+   "expected": "greeting"
+  },
+  {
+   "_label": "ar « كيف حالك؟ »",
+   "input": {
+    "text": "كيف حالك؟",
+    "language": "ar"
+   },
+   "expected": "how-are-you"
+  },
+  {
+   "_label": "ar « شكرا جزيلا »",
+   "input": {
+    "text": "شكرا جزيلا",
+    "language": "ar"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "ar « متى نلتقي؟ »",
+   "input": {
+    "text": "متى نلتقي؟",
+    "language": "ar"
+   },
+   "expected": "time-question"
+  },
+  {
+   "_label": "ar « هههههه »",
+   "input": {
+    "text": "هههههه",
+    "language": "ar"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "ar « أين أنت؟ » : la hamza portée tombe à la normalisation",
+   "input": {
+    "text": "أين أنت؟",
+    "language": "ar"
+   },
+   "expected": "place-question"
+  },
+  {
+   "_label": "ar « تصبح على خير »",
+   "input": {
+    "text": "تصبح على خير",
+    "language": "ar"
+   },
+   "expected": "farewell"
+  },
+  {
+   "_label": "ar : les voyelles brèves tombent à la normalisation",
+   "input": {
+    "text": "شُكْرًا",
+    "language": "ar"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "un appel manqué",
+   "input": {
+    "text": null,
+    "kind": "missed-call"
+   },
+   "expected": "missed-call"
+  },
+  {
+   "_label": "une position partagée",
+   "input": {
+    "text": null,
+    "kind": "location"
+   },
+   "expected": "location"
+  },
+  {
+   "_label": "une photo sans légende",
+   "input": {
+    "text": null,
+    "kind": "image"
+   },
+   "expected": "media"
+  },
+  {
+   "_label": "une photo dont la légende remercie",
+   "input": {
+    "text": "Merci !",
+    "kind": "image",
+    "language": "fr"
+   },
+   "expected": "thanks"
+  },
+  {
+   "_label": "une photo dont la légende ne dit rien de reconnu",
+   "input": {
+    "text": "Regarde ça",
+    "kind": "image",
+    "language": "fr"
+   },
+   "expected": "media"
+  },
+  {
+   "_label": "un vocal sans transcription",
+   "input": {
+    "text": null,
+    "kind": "voice"
+   },
+   "expected": null
+  },
+  {
+   "_label": "un vocal dont la transcription invite",
+   "input": {
+    "text": "Tu viens ce soir ?",
+    "kind": "voice",
+    "language": "fr"
+   },
+   "expected": "invitation"
+  },
+  {
+   "_label": "un fichier sans texte",
+   "input": {
+    "text": null,
+    "kind": "file"
+   },
+   "expected": null
+  },
+  {
+   "_label": "zh : une langue hors catalogue ne lit pas de lexique",
+   "input": {
+    "text": "哈哈哈",
+    "language": "zh"
+   },
+   "expected": null
+  },
+  {
+   "_label": "zh : le rire en émoji se lit dans toute langue",
+   "input": {
+    "text": "😂😂",
+    "language": "zh"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "zh : le rire répété se lit dans toute langue",
+   "input": {
+    "text": "hahaha",
+    "language": "zh"
+   },
+   "expected": "laughter"
+  },
+  {
+   "_label": "sans langue : seul le rire se lit",
+   "input": {
+    "text": "Salut !"
+   },
+   "expected": null
+  }
+ ]
+}

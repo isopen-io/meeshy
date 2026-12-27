@@ -31,6 +31,19 @@ public protocol ListingContextProviding: Sendable {
     func listing(on surface: ReachSurface?, postId: String, position: Int?) -> SocialListing?
 }
 
+public extension ListingContextProviding {
+    /// Une page servie à `surface`, rendue telle quelle : le registre retient son identifiant et la source de
+    /// classement de chaque élément, que l'impression d'une carte recopiera.
+    func listed(_ page: PaginatedAPIResponse<[APIPost]>, on surface: ReachSurface) -> PaginatedAPIResponse<[APIPost]> {
+        note(
+            surface: surface,
+            feedRequestId: page.meta?.feedRequestId,
+            items: page.data.map { ListedItem(id: $0.id, rankingSource: $0.rankingSource) }
+        )
+        return page
+    }
+}
+
 /// La règle, sans verrou ni singleton.
 public struct ListingPageIndex: Sendable, Equatable {
     /// Au-delà, les éléments servis les plus anciens sont oubliés.

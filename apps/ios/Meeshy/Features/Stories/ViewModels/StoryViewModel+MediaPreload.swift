@@ -145,7 +145,7 @@ extension StoryViewModel {
         attemptedReceiverCoverStoryIds.formUnion(candidates.map(\.id))
 
         Task(priority: .utility) { [weak self] in
-            let imageCache = await CacheCoordinator.shared.images
+            let imageCache = CacheCoordinator.shared.images
             var storedAny = false
 
             for item in candidates {
@@ -463,7 +463,7 @@ final class StoryTrayMediaPreloader {
         let allowImage = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .image, condition: condition, prefs: prefs)
         let allowVideo = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .video, condition: condition, prefs: prefs)
         let allowAudio = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .audio, condition: condition, prefs: prefs)
-        let imageCache = await CacheCoordinator.shared.images
+        let imageCache = CacheCoordinator.shared.images
         var skipped: [String] = []
         for urlString in urls {
             // Normalize through the SAME resolver the SDK reader uses

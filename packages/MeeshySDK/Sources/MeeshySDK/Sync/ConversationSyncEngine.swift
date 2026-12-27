@@ -102,6 +102,8 @@ public protocol ConversationSyncEngineProviding: AnyObject, Sendable {
     /// a new message exists, so the freshness clock is the wrong heuristic —
     /// we KNOW the cache is behind regardless of how recently it was loaded.
     func ensureMessages(for conversationId: String, force: Bool) async
+    /// Un push annonce `messageId` : le rapporter, et ce qui manque avant lui, depuis la fin du fil détenu (#26651).
+    func ensureMessages(for conversationId: String, holding messageId: String?) async
     func fetchOlderMessages(for conversationId: String, before messageId: String) async
     func cleanupRetentionIfNeeded() async
     func startSocketRelay() async
@@ -160,6 +162,10 @@ public extension ConversationSyncEngineProviding {
     func ensureMessages(for conversationId: String) async {
         await ensureMessages(for: conversationId, force: false)
     }
+
+    func ensureMessages(for conversationId: String, holding messageId: String?) async {
+        await ensureMessages(for: conversationId, force: true)
+    }
 }
 
 // MARK: - Implementation
@@ -215,7 +221,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// changement de compte, la synchronisation du compte suivant rendait
     /// `true` sans rien lire, pendant que celle de l'ancien, arrivée en retard,
     /// écrivait SA liste dans le cache fraîchement purgé.
-    private let engineState = Locked(SyncEngineState())
+    /* partagé entre les fichiers du moteur (#4172) */ let engineState = Locked(SyncEngineState())
 
     /// Réserve la synchronisation pour `owner`. Refusée seulement quand CE
     /// compte en a déjà une en vol ; celle d'un autre compte est périmée et
@@ -314,6 +320,12 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         set { engineState.mutate { $0.messageTranslationsReader = newValue } }
     }
 
+    /// La base du compte pour le rattrapage d'un push (#26651). Installée par l'app ; `nil` en test.
+    public var threadSweepStore: ThreadSweepStore? {
+        get { engineState.read { $0.threadSweepStore } }
+        set { engineState.mutate { $0.threadSweepStore = newValue } }
+    }
+
     /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout ? Une réaction annoncée en
     /// clair n'y atteint aucun message (`ServedSignalAdmission`, #24408). Installée par l'app ; `nil` en test.
     public var conversationSeals: ServedSignalAdmission.ConversationSeals? {
@@ -326,11 +338,11 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// `POST /conversations/{id}/mark-as-received` ne porte AUCUN `messageId` :
     /// son corps est vide, donc dix messages d'une même rafale produisaient dix
     /// requêtes strictement identiques. Ce n'est pas qu'une question d'octets —
-    /// la route partage avec `mark-read` un quota de 30 requêtes/minute, qu'une
-    /// conversation animée épuise à elle seule, faisant rejeter des accusés de
-    /// LECTURE que rien ne rejouera. Une rafale devient donc un envoi unique par
-    /// conversation et par fenêtre ; le curseur de livraison étant monotone,
-    /// fusionner des requêtes identiques ne perd rien.
+    /// tous les accusés d'un compte partagent un quota de 120 écritures/minute.
+    /// Une rafale devient donc un envoi unique par conversation et par fenêtre ;
+    /// le curseur de livraison étant monotone, fusionner des requêtes identiques
+    /// ne perd rien. Devant une passerelle qui marque elle-même la remise, seuls
+    /// les avis système passent par ici (`marksDeliveredItself`, #26650).
     /* partagé entre les fichiers du moteur (#4172) */ let markAsReceivedWindow: TimeInterval
 
     // Cooldown between successive delta syncs. The gateway delta endpoint
@@ -346,6 +358,10 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         set { engineState.mutate { $0.lastDeltaSyncAt = newValue } }
     }
     /* partagé entre les fichiers du moteur (#4172) */ let deltaSyncCooldown: TimeInterval = 3
+    /* partagé entre les fichiers du moteur (#4172) */ var listDeltaValidator: ListDeltaValidator? {
+        get { engineState.read { $0.listDeltaValidator } }
+        set { engineState.mutate { $0.listDeltaValidator = newValue } }
+    }
 
     /// Une reconnexion du socket demande un rattrapage qui ne s'absorbe NI dans
     /// l'anti-rafale NI dans une synchro déjà en vol : celle du retour au
@@ -353,7 +369,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// arrive entre son instantané et le retour des salles n'était relu par
     /// personne. La demande reste posée jusqu'à ce qu'une passe la consomme.
     /* partagé entre les fichiers du moteur (#4172) */ func requestReconnectCatchUp() {
-        engineState.mutate { $0.reconnectCatchUpPending = true }
+        engineState.mutate { $0.noteReconnection() }
     }
     /* partagé entre les fichiers du moteur (#4172) */ func takeReconnectCatchUp() -> Bool {
         engineState.mutate { $0.takeReconnectCatchUp() }
@@ -361,6 +377,8 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /* partagé entre les fichiers du moteur (#4172) */ var hasReconnectCatchUpPending: Bool {
         engineState.read { $0.reconnectCatchUpPending }
     }
+    /// Les lignes du cache suivent la passerelle : socket ouvert, liste rattrapée depuis la dernière coupure (#26649).
+    public var listIsCurrent: Bool { messageSocket.isConnected && engineState.read { $0.listIsCaughtUp } }
 
     // Dependencies
     /* partagé entre les fichiers du moteur (#4172) */ let cache: CacheCoordinator
@@ -453,7 +471,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         UserDefaults.standard.removeObject(forKey: syncTimestampKey)
         UserDefaults.standard.removeObject(forKey: cleanupDateKey)
         UserDefaults.standard.removeObject(forKey: fullReconcileKey)
-        lastDeltaSyncAt = .distantPast
+        engineState.mutate { $0.forgetDelta() }
     }
 
     /// #8674 — le point de reprise du compte ACTIF, pour le garder avec son

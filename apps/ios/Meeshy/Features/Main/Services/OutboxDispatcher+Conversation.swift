@@ -20,7 +20,7 @@ extension OutboxDispatcher {
         )
     }
 
-    /// `POST /conversations/:id/mark-read` — the gateway treats read
+    /// `POST /conversations/:id/receipts` (`ConversationReceiptWriter`) — the gateway treats read
     /// receipts as monotonic + idempotent at the storage layer (a higher
     /// cursor wins, a lower one is a no-op), so the route does NOT wrap
     /// through `MutationLog`. We still dispatch via the outbox so an
@@ -130,8 +130,8 @@ extension OutboxDispatcher {
             // Le corps porte les messages RÉELLEMENT affichés. Sans lui, le
             // gateway retombe sur son chemin par fenêtre temporelle, qui
             // déclare lus des messages jamais montrés. Un payload legacy
-            // (`messageIds == nil`) continue de poster sans corps : c'est le
-            // seul comportement sûr pour un enregistrement non informé.
+            // (`messageIds == nil`) n'annonce que sa nature : c'est le seul
+            // comportement sûr pour un enregistrement non informé.
             let reported = payload.messageIds.map(MarkAsReadBody.cap) ?? []
             // Le rattrapage voyage même quand le plafond a rogné le lot : c'est
             // une borne de curseur, pas un identifiant à figer, et la perdre
@@ -140,20 +140,8 @@ extension OutboxDispatcher {
             let endToEnd = await EndToEndDestinationGuard.live(payload.conversationId)
             let body = (reported.isEmpty && payload.caughtUpToMessageId == nil)
                 ? nil
-                : try JSONEncoder().encode(Self.markAsReadBody(of: payload, reported: reported, endToEnd: endToEnd))
-
-            // Decode the envelope loosely as a dictionary (same pattern as
-            // `dispatchUpdateProfile` above).
-            // The mark-read response `data` carries a string `message` field,
-            // so the previous `[String: Int]` decode threw a DecodingError on
-            // an otherwise-successful 2xx — the read receipt looked like a
-            // failure and was retried until exhausted for nothing.
-            let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.request(
-                ConversationsEndpoint.byIdMarkRead(id: payload.conversationId),
-                method: "POST",
-                body: body,
-                queryItems: nil
-            )
+                : Self.markAsReadBody(of: payload, reported: reported, endToEnd: endToEnd)
+            try await ConversationReceiptWriter().write(.read, conversationId: payload.conversationId, detail: body)
             // Le nombre d'ids rapportés est le seul moyen de distinguer, en
             // production, un marquage exact d'un repli par fenêtre : sans lui,
             // un observateur débranché passerait inaperçu.

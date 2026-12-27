@@ -106,6 +106,9 @@ public protocol PostServiceProviding: Sendable {
     func removeBookmark(postId: String) async throws
     func getPost(postId: String) async throws -> APIPost
     func getComments(postId: String, cursor: String?, limit: Int) async throws -> PaginatedAPIResponse<[APIPostComment]>
+    /// La même page, chaque racine portant ses `replies` premières réponses (0 à 3, `repliesPreview`, #26655). Une
+    /// passerelle antérieure sert la page sans elles.
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]>
     /// Réaction à un commentaire, EMOJI COMPRIS (#24722). C'est le repli REST du
     /// geste socket (`comment:reaction-add/remove`) : la route sert les quatre
     /// réactions, et `CommentHeartTransport` ne connaissait que le cœur parce que

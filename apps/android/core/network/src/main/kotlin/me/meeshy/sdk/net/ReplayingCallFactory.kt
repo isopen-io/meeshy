@@ -1,0 +1,167 @@
+package me.meeshy.sdk.net
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ThreadContextElement
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import me.meeshy.sdk.model.net.EndpointRetryPolicy
+import me.meeshy.sdk.model.net.RetryDecision
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Request
+import okhttp3.Response
+import okio.Timeout
+import java.io.IOException
+import kotlin.random.Random
+
+/** Le marqueur « rattrapage de fond » de la coroutine appelante, lu quand Retrofit construit l'appel sur son fil. */
+private object BackgroundCatchUp {
+    private val current = ThreadLocal<Boolean?>()
+
+    val isRunning: Boolean get() = current.get() == true
+
+    fun element(): ThreadContextElement<Boolean?> = current.asContextElement(true)
+}
+
+/**
+ * Exécute [block] sans qu'aucune de ses requêtes ne soit rejouée sur un 429 ou un 503 (#26657) : un rattrapage de fond
+ * laisse son déclencheur (reconnexion, retour au premier plan, passe suivante) le relancer.
+ */
+public suspend fun <T> withoutReplay(block: suspend () -> T): T = withContext(BackgroundCatchUp.element()) { block() }
+
+/** Arme `resume` dans `delayMillis` sans occuper de fil, et rend de quoi le désarmer. */
+public fun interface ReplayPause {
+    public fun arm(delayMillis: Long, resume: () -> Unit): () -> Unit
+
+    public companion object {
+        public fun onCoroutines(scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)): ReplayPause =
+            ReplayPause { delayMillis, resume ->
+                val waiting = scope.launch {
+                    delay(delayMillis)
+                    resume()
+                }
+                return@ReplayPause { waiting.cancel() }
+            }
+    }
+}
+
+/**
+ * **Le rejeu d'un 429 / 503 vit AUTOUR de l'appel Retrofit, jamais dedans** (#26657). Un appel refusé est TERMINÉ : son fil
+ * et son créneau du répartiteur sont rendus, l'attente de [RetryDecision] ne tient aucun fil, et annuler la coroutine
+ * appelante la réveille aussitôt. Un intercepteur, lui, dormait jusqu'à 90 s dans le fil de l'appel.
+ *
+ * N'y passent que les appels asynchrones de Retrofit : la poignée de main de la socket, qui prend le client nu, a sa propre
+ * échelle. Jamais rejoués : une route dont la politique est « jamais » (`/signal/…`), une méthode [NeverRetried], un
+ * corps qui ne s'émet qu'une fois, un rattrapage de fond ([withoutReplay]), et les refus que [RetryDecision] nomme.
+ *
+ * Chaque essai traverse tout le socle, donc prend le jeton COURANT. D'où la borne de session : un appel demandé sous une
+ * session finie pendant l'attente ne repart pas sous la suivante ([SessionEndedDuringRequestException]).
+ */
+public class ReplayingCallFactory(
+    public val delegate: Call.Factory,
+    private val transition: SessionTransitionFlags = SessionTransitionFlags(),
+    private val pause: ReplayPause = ReplayPause.onCoroutines(),
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val jitter: () -> Double = { Random.nextDouble() },
+) : Call.Factory {
+
+    override fun newCall(request: Request): Call =
+        if (BackgroundCatchUp.isRunning || !request.mayBeReplayed()) delegate.newCall(request) else ReplayingCall(request)
+
+    private fun Request.mayBeReplayed(): Boolean =
+        !isNeverRetried() && routePolicy().retryPolicy == EndpointRetryPolicy.STANDARD && body?.isOneShot() != true
+
+    private fun delayBeforeReplay(response: Response, attempt: Int): Long? {
+        if (response.code !in RetryDecision.RETRYABLE_STATUS_CODES) return null
+        if (!RetryDecision.shouldRetry(response.code, attempt, EndpointRetryPolicy.STANDARD, refusalCodeOf(response))) return null
+        return RetryDecision.delayMillis(response.code, attempt, response.header("Retry-After"), clock(), jitter())
+    }
+
+    private fun refusalCodeOf(response: Response): String? = runCatching {
+        val body = response.peekBody(PEEK_LIMIT_BYTES).string()
+        MeeshyApi.json.parseToJsonElement(body).jsonObject["code"]?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
+
+    private inner class ReplayingCall(private val request: Request) : Call {
+        private val askedUnder = transition.generation
+        private val lock = Any()
+        private var current: Call = delegate.newCall(request)
+        private var replays = 0
+        private var waiting: Callback? = null
+
+        @Volatile
+        private var disarm: () -> Unit = {}
+        private var canceled = false
+
+        override fun request(): Request = request
+
+        /** Un appel bloquant ne se rejoue pas : l'attente tiendrait le fil de l'appelant. */
+        override fun execute(): Response = inFlight().execute()
+
+        override fun enqueue(responseCallback: Callback) = inFlight().enqueue(Relay(responseCallback))
+
+        override fun cancel() {
+            val (call, interrupted) = synchronized(lock) {
+                canceled = true
+                (current to waiting).also { waiting = null }
+            }
+            call.cancel()
+            if (interrupted == null) return
+            disarm()
+            interrupted.onFailure(this, IOException("Canceled"))
+        }
+
+        override fun isExecuted(): Boolean = inFlight().isExecuted()
+
+        override fun isCanceled(): Boolean = synchronized(lock) { canceled }
+
+        override fun timeout(): Timeout = inFlight().timeout()
+
+        override fun clone(): Call = ReplayingCall(request)
+
+        private fun inFlight(): Call = synchronized(lock) { current }
+
+        private fun replayLater(delayMillis: Long, callback: Callback) {
+            val abandoned = synchronized(lock) {
+                if (!canceled) waiting = callback
+                canceled
+            }
+            if (abandoned) return callback.onFailure(this, IOException("Canceled"))
+            disarm = pause.arm(delayMillis) { resume() }
+        }
+
+        private fun resume() {
+            val callback = synchronized(lock) {
+                waiting?.also {
+                    waiting = null
+                    replays++
+                    if (transition.generation == askedUnder) current = delegate.newCall(request)
+                }
+            } ?: return
+            if (transition.generation != askedUnder) return callback.onFailure(this, SessionEndedDuringRequestException())
+            inFlight().enqueue(Relay(callback))
+        }
+
+        private inner class Relay(private val callback: Callback) : Callback {
+            override fun onFailure(call: Call, e: IOException) = callback.onFailure(this@ReplayingCall, e)
+
+            override fun onResponse(call: Call, response: Response) {
+                val delayMillis = delayBeforeReplay(response, synchronized(lock) { replays })
+                    ?: return callback.onResponse(this@ReplayingCall, response)
+                response.close()
+                replayLater(delayMillis, callback)
+            }
+        }
+    }
+
+    private companion object {
+        const val PEEK_LIMIT_BYTES = 8_192L
+    }
+}

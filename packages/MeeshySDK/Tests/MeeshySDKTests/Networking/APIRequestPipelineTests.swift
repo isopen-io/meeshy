@@ -42,6 +42,19 @@ final class APIRequestPipelineTests: XCTestCase {
         XCTAssertEqual(try APIRequestBuilder.url(urlString: base, queryItems: nil).absoluteString, base)
     }
 
+    /// Une adresse passée en paramètre arrive telle quelle : « + » y est un caractère, jamais une espace (#26656).
+    func test_url_plusInAQueryValue_isEscapedSoTheServerReadsItBack() throws {
+        let items = [URLQueryItem(name: "url", value: "https://exemple.org/?q=a+b&page=2")]
+
+        let url = try APIRequestBuilder.url(urlString: "https://x.test/api/v1/link-preview", queryItems: items)
+
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        let query = try XCTUnwrap(components.percentEncodedQuery)
+        XCTAssertFalse(query.contains("+"))
+        XCTAssertTrue(query.contains("a%2Bb"))
+        XCTAssertEqual(components.queryItems, items, "la valeur se relit telle quelle")
+    }
+
     func test_url_withEmptyPathSegment_throwsInvalidURL() {
         XCTAssertThrowsError(
             try APIRequestBuilder.url(urlString: "https://x/api/v1/conversations//messages", queryItems: nil)
@@ -130,11 +143,57 @@ final class APIRequestPipelineTests: XCTestCase {
 
     func test_delay() {
         XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 1, retryAfter: "60"), 30)
-        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 1, retryAfter: "2"), 2)
-        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 2, retryAfter: "abc"), 4)
-        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 1, retryAfter: nil), 2)
-        XCTAssertNil(APIRetryPolicy.delay(statusCode: 503, attempt: 3, retryAfter: nil))
+        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 1, retryAfter: "2"), 5)
+        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 2, retryAfter: "abc"), 10)
+        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 503, attempt: 3, retryAfter: nil), 20)
+        XCTAssertNil(APIRetryPolicy.delay(statusCode: 503, attempt: 4, retryAfter: nil))
         XCTAssertNil(APIRetryPolicy.delay(statusCode: 404, attempt: 1, retryAfter: nil))
+    }
+
+    // MARK: - Une passerelle qui redémarre (#26657)
+
+    func test_delay_ladderOutlastsARedeployment() throws {
+        let waits = try (1...APIRetryPolicy.maxAttempts).map {
+            try XCTUnwrap(APIRetryPolicy.delay(statusCode: 503, attempt: $0, retryAfter: "5"))
+        }
+        XCTAssertGreaterThanOrEqual(waits.reduce(0, +), 30, "la vidange dure 20 s, puis le nouveau conteneur démarre")
+    }
+
+    func test_delay_jitterOnlyAddsToTheAskedWait() {
+        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 429, attempt: 1, retryAfter: "20", jitter: 1), 24)
+        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 429, attempt: 1, retryAfter: "20", jitter: 0), 20)
+        XCTAssertEqual(APIRetryPolicy.delay(statusCode: 429, attempt: 1, retryAfter: "20", jitter: -3), 20)
+    }
+
+    func test_delay_waitLongerThanAMinute_isNotReplayed() {
+        XCTAssertNil(APIRetryPolicy.delay(statusCode: 429, attempt: 1, retryAfter: "900"), "le refus se dit tout de suite")
+    }
+
+    func test_delay_signedRefusal_keepsTheShortLadder() {
+        func wait(_ attempt: Int) -> TimeInterval? {
+            APIRetryPolicy.delay(statusCode: 503, attempt: attempt, retryAfter: nil, isSignedRefusal: true)
+        }
+        XCTAssertEqual(wait(1), 2)
+        XCTAssertEqual(wait(2), 4)
+        XCTAssertNil(wait(3))
+    }
+
+    func test_isSignedRefusal_onlyFromAStandingGateway() {
+        let busy = Data(#"{"success":false,"error":"Réessayez dans un instant","code":"SOS_BUSY"}"#.utf8)
+        let draining = Data(#"{"success":false,"error":"x","code":"SERVICE_SHUTTING_DOWN"}"#.utf8)
+        XCTAssertTrue(APIRetryPolicy.isSignedRefusal(statusCode: 503, data: busy, retryAfter: nil))
+        XCTAssertFalse(APIRetryPolicy.isSignedRefusal(statusCode: 503, data: busy, retryAfter: "5"))
+        XCTAssertFalse(APIRetryPolicy.isSignedRefusal(statusCode: 503, data: draining, retryAfter: nil))
+        XCTAssertFalse(APIRetryPolicy.isSignedRefusal(statusCode: 503, data: Data("no available server".utf8), retryAfter: nil))
+        XCTAssertFalse(APIRetryPolicy.isSignedRefusal(statusCode: 429, data: busy, retryAfter: nil))
+    }
+
+    func test_isAlreadyReplayed_onlyWhatTheNetworkLayerReplays() {
+        XCTAssertTrue(APIRetryPolicy.isAlreadyReplayed(MeeshyError.server(statusCode: 503, message: "")))
+        XCTAssertTrue(APIRetryPolicy.isAlreadyReplayed(MeeshyError.server(statusCode: 429, message: "")))
+        XCTAssertFalse(APIRetryPolicy.isAlreadyReplayed(MeeshyError.server(statusCode: 500, message: "")))
+        XCTAssertFalse(APIRetryPolicy.isAlreadyReplayed(MeeshyError.network(.timeout)))
+        XCTAssertFalse(APIRetryPolicy.isAlreadyReplayed(URLError(.timedOut)))
     }
 
     // MARK: - APIFailureVerdict

@@ -2,6 +2,9 @@ package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
+import me.meeshy.sdk.model.profile.ProfileStanding
+import me.meeshy.sdk.model.profile.ProfileStandingCircle
+import me.meeshy.sdk.model.relation.RelationLevel
 import org.junit.Test
 
 class PublicProfileDecodingTest {
@@ -30,6 +33,28 @@ class PublicProfileDecodingTest {
     fun `a known relation is typed`() {
         assertThat(decode(""","relation":"pending_sent"""").relationKind)
             .isEqualTo(PublicProfile.RelationKind.PENDING_SENT)
+    }
+
+    @Test
+    fun `the block and the circle served with the profile are read, never raised to the tool level (#26653)`() {
+        val profile = decode(
+            ""","blockedByViewer":false,"circle":{"level":"BLOOD","grantedByViewer":"CLOSE","grantedByTarget":"FRIEND"}""",
+        )
+
+        assertThat(profile.standing.blockedByViewer).isFalse()
+        assertThat(profile.standing.circle).isEqualTo(
+            ProfileStandingCircle(
+                toolLevel = RelationLevel.BLOOD,
+                commonLevel = RelationLevel.FRIEND,
+                grantedByMe = RelationLevel.CLOSE,
+            ),
+        )
+    }
+
+    @Test
+    fun `an older gateway says nothing of my standing, and withheld grants open no circle`() {
+        assertThat(decode().standing).isEqualTo(ProfileStanding())
+        assertThat(decode(""","circle":{"level":"PUBLIC"}""").standing.circle?.commonLevel).isEqualTo(RelationLevel.PUBLIC)
     }
 
     @Test

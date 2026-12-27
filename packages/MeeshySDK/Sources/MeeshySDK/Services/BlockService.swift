@@ -86,6 +86,7 @@ public final class BlockService: ObservableObject, BlockServiceProviding, Sendab
             queryItems: nil
         )
         await MainActor.run { publish { _ = $0.insert(userId) } }
+        RelationsService.shared.forgetLinks()
         socialEvents.emit(SocialInteractionEvents.negative(.block, on: SocialTarget(kind: .profile, id: userId)))
     }
 
@@ -99,6 +100,7 @@ public final class BlockService: ObservableObject, BlockServiceProviding, Sendab
             queryItems: nil
         )
         await MainActor.run { publish { _ = $0.remove(userId) } }
+        RelationsService.shared.forgetLinks()
     }
 
     // MARK: - List

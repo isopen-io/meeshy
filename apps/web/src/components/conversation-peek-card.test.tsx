@@ -243,7 +243,7 @@ describe('ConversationPeekCard — le cache d’abord', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(requests).toEqual(['/api/v1/conversations/c-lyon/messages?limit=50']);
+    expect(requests).toEqual(['/api/v1/conversations/c-lyon/messages?limit=50&total=false']);
     expect(card().querySelector('[data-peek-skeleton]')).toBeNull();
     expect([...card().querySelectorAll<HTMLElement>('[data-message]')].map((node) => node.dataset.message)).toEqual(['m-1', 'm-2', 'm-3']);
   });

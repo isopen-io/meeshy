@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -12,10 +11,11 @@ import { sessionStore } from '@/lib/api/session';
 import { callActions } from '@/lib/calls/call-actions';
 import { rememberCallIdentity } from '@/lib/calls/call-notice';
 import { callStore, elapsedSeconds, formatCallClock, liveCallIn, type CallMedia } from '@/lib/calls/call-store';
-import { conversationActiveCallQuery } from '@/lib/calls/conversation-active-call-query';
+import { conversationActiveCallQuery, knownActiveCall } from '@/lib/calls/conversation-active-call-query';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { useCoveredPoll } from '@/lib/view/use-covered-poll';
 
 /** Le compteur « appel en cours » (`returnToCallIndicator` d'iOS) : point vert, combiné, durée quand l'appel est établi. */
 function ReturnCounter({ conversationId }: { readonly conversationId: string }) {
@@ -49,12 +49,13 @@ function ReturnCounter({ conversationId }: { readonly conversationId: string }) 
  * l'appel », vert (iOS : l'indicateur vert « tap to return »).
  *
  * **Un appel en cours SANS le lecteur devient « Rejoindre »** (H3, lot 3) —
- * la pastille verte du legacy (`OngoingCallBanner`) et d'iOS. Deux sources,
- * cache d'abord : l'`activeCall` que la ligne de liste porte déjà (tenu à jour
- * par `conversation:updated`), puis `GET /conversations/:id/active-call`
- * sondé toutes les 15 s tant que le fil est visible (le rythme du legacy
- * `use-call-banner.ts`) — la réponse de la passerelle, quand elle est là,
- * l'emporte sur la ligne.
+ * la pastille verte du legacy (`OngoingCallBanner`) et d'iOS. L'appel vient
+ * de la fiche ou de la ligne, puis de `conversation:updated`, qui l'écrit à
+ * chaque début et à chaque fin (`realtime-active-call.ts`, #26649).
+ * `GET /conversations/:id/active-call` n'est plus que le filet : à l'ouverture
+ * quand ni l'une ni l'autre n'en parle, et toutes les 15 s tant qu'un appel est
+ * offert ou que le temps réel est coupé. La réponse de la passerelle, quand elle
+ * est là, l'emporte sur la ligne.
  */
 export const THREAD_ACTIVE_CALL_POLL_MS = 15_000;
 
@@ -89,15 +90,16 @@ export function ThreadCallButton({
      `allowAnonymous: false`) : un bouton qui échouerait à coup sûr ne s'affiche pas. */
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiConfig.source === 'fixtures';
 
-  const served = useQuery(
-    {
-      ...conversationActiveCallQuery(conversationId),
-      enabled: signedIn && !live,
-      refetchInterval: THREAD_ACTIVE_CALL_POLL_MS,
-      staleTime: THREAD_ACTIVE_CALL_POLL_MS,
-    },
-    appQueryClient,
-  );
+  /* La fiche relue en dit plus long que la copie qui a ouvert le fil : `knownMark` la fait reprendre la main. */
+  const served = useCoveredPoll({
+    ...conversationActiveCallQuery(conversationId),
+    queryClient: appQueryClient,
+    periodMs: THREAD_ACTIVE_CALL_POLL_MS,
+    staleTime: THREAD_ACTIVE_CALL_POLL_MS,
+    enabled: signedIn && !live,
+    known: () => knownActiveCall(appQueryClient, conversationId),
+    knownMark: liveCallHint?.id ?? null,
+  });
   const joinable = joinableCall(served.data, liveCallHint, { failed: served.isError });
 
   useEffect(() => {

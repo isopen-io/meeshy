@@ -45,13 +45,13 @@ extension MessageTranslationDesk {
     // MARK: - Dire ce que le geste a donné
 
     private func tellOutcome(of messageIds: [String], asked language: String?) {
-        thread.translationSpeech.ask(language, of: messageIds)
-        thread.translationSpeech.follow(isOnScreen: { _ in true }, state: { state(ofSuite: $0) })
+        thread.translationVisit.speech.ask(language, of: messageIds)
+        thread.translationVisit.speech.follow(isOnScreen: { _ in true }, state: { state(ofSuite: $0) })
     }
 
     /// Un message sorti de l'écran revient à la pilule, qui le dira.
     func tellOutcomes() {
-        thread.translationSpeech.follow(
+        thread.translationVisit.speech.follow(
             isOnScreen: { ids in ids.contains { thread.isMessageOnScreen?($0) ?? false } },
             state: { state(ofSuite: $0) }
         )

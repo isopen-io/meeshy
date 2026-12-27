@@ -8,9 +8,10 @@ import { findCardPost, findLiveCardPost, mergeServedPost, removeCardPost, replac
 import type { FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { outcomeOf } from './outcome';
-import { FEED_QUERY_KEY } from './feed';
+import { FEED_QUERY_KEY } from './card-list-keys';
 import { removeStoryFromCaches } from './story-caches';
 import { STORIES_QUERY_PREFIX } from './stories';
+import { rereadWhole } from './whole-reads';
 
 /**
  * **LES GESTES DE L'AUTEUR SUR SA PUBLICATION** (#7533) — ceux du menu « ⋯ »
@@ -102,8 +103,8 @@ export async function deletePost(params: { readonly postId: string; readonly dep
     return result;
   }
   restore();
-  void deps.queryClient.invalidateQueries({ queryKey: FEED_QUERY_KEY });
-  void deps.queryClient.invalidateQueries({ queryKey: STORIES_QUERY_PREFIX });
+  void rereadWhole(deps.queryClient, { queryKey: FEED_QUERY_KEY });
+  void rereadWhole(deps.queryClient, { queryKey: STORIES_QUERY_PREFIX });
   return result;
 }
 

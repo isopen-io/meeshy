@@ -10,6 +10,8 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, sealedRelationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const consentSchema = {
@@ -24,6 +26,13 @@ const unwellErrors = { ...errorResponses, 403: errorResponseSchema, 503: errorRe
 
 const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError;
 
+/** Ce que `GET /me/health/unwell/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const unwellSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: consentSchema,
+  limiter: sealedRelationLimiter(fastify, 'me:hs2:s', 30),
+  read: ({ prisma, userId }) => readUnwellConsentSettings(prisma, userId),
+}));
+
 /**
  * « JE NE ME SENS PAS BIEN » côté ÉMETTEUR (#18749, SAN-02) : la déclaration (un état FERMÉ, rien
  * d'autre), « ça va mieux », et l'ACCORD EXPLICITE propre au malaise — jamais actif par défaut, refusé
@@ -32,7 +41,8 @@ const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError
  */
 export default async function healthUnwellMeRoutes(fastify: FastifyInstance): Promise<void> {
   const declarations = sealedRelationLimiter(fastify, 'me:hs2:d', 20);
-  const settingsLimiter = sealedRelationLimiter(fastify, 'me:hs2:s', 30);
+  const served = unwellSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => unwellRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/health/unwell', {
@@ -92,7 +102,7 @@ export default async function healthUnwellMeRoutes(fastify: FastifyInstance): Pr
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readUnwellConsentSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Unwell settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

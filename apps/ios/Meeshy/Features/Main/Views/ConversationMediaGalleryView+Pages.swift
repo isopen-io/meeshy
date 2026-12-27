@@ -119,6 +119,11 @@ struct GalleryImagePage: View, Equatable {
         !attachment.fileUrl.isEmpty || thumbnailURL != nil || attachment.thumbHash != nil
     }
 
+    /// Le plein format n'arrivera pas, et rien sur l'appareil ne peut le remplacer (#26656).
+    private var isUnavailable: Bool {
+        loadPhase.isFailed && GalleryImageSource.sharpestOnDevice(for: attachment) == nil
+    }
+
     /// Glyphe d'état-vide décoratif ≥40pt figé (doctrine 74i/86i). Partagé par
     /// les deux cas « rien à afficher » : aucune source exploitable du tout
     /// (`hasRenderableSource == false`), et — dans la fenêtre de rendu —
@@ -154,7 +159,7 @@ struct GalleryImagePage: View, Equatable {
                                                        thumbHash: attachment.thumbHash)
                 )
 
-                if hasRenderableSource, rendersFullPixels, loadPhase.isFailed {
+                if hasRenderableSource, rendersFullPixels, isUnavailable {
                     GalleryMediaUnavailableView(onRetry: { loadPhase.retry() })
                 } else if hasRenderableSource {
                     imageLayer
@@ -270,7 +275,8 @@ struct GalleryImagePage: View, Equatable {
     /// format n'est pas résident, la vignette SERVEUR (centaines de px) reste
     /// un étage de CHARGEMENT — jamais l'étage final, `fullUrl` reste le plein
     /// format forcé — pour ne pas régresser vers un thumbHash ~32px étiré
-    /// plein écran pendant le téléchargement sur lien lent.
+    /// plein écran pendant le téléchargement sur lien lent. Une variante déjà
+    /// sur l'appareil passe avant elle : c'est l'image que la carte montrait.
     @ViewBuilder
     private var imageLayer: some View {
         if rendersFullPixels {
@@ -284,6 +290,7 @@ struct GalleryImagePage: View, Equatable {
             )
             if let mount {
                 let attempt = loadPhase.attempt
+                let thumbnailURL = mount.isResident ? nil : GalleryImageSource.sharpestOnDevice(for: attachment) ?? self.thumbnailURL
                 AnimatedAttachmentImage(mimeType: isActive ? attachment.mimeType : "",
                                         fileUrl: attachment.fileUrl,
                                         pointSize: max(stage.media.width, stage.media.height),

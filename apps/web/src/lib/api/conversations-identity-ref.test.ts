@@ -64,3 +64,35 @@ describe('GET /conversations sous identity-ref (#23274)', () => {
     expect(calls().map(announces)).toEqual([false]);
   });
 });
+
+/**
+ * #26643 — l'auteur du dernier message arrive avec DEUX identifiants : `id` est
+ * celui du participant, `userId` celui du compte. Demandé par le premier, il ne
+ * se résolvait jamais : la page entière repartait, trois requêtes par lecture.
+ */
+describe('la liste se lit en une requête quand ses personnes sont connues (#26643)', () => {
+  const BOB = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  const bob = { id: BOB, username: 'bob', displayName: 'Bob', avatar: null, identityVersion: 'w1' };
+  const sender = (announced: boolean) => ({ id: 'participant-de-bob', userId: BOB, ...(announced ? { identityVersion: 'w1' } : { ...bob, id: 'participant-de-bob' }) });
+  const served = (req: HttpRequest): ApiResult<unknown> | undefined => {
+    if (pathOf(req) === conversationsEndpoints.root) return { ok: true, data: [{ id: 'c1', participants: [], lastMessage: { id: 'm1', sender: sender(announces(req)) } }] };
+    if (pathOf(req) !== usersEndpoints.identities) return undefined;
+    const asked = new URLSearchParams(req.path.split('?')[1]).get('ids')?.split(',') ?? [];
+    return { ok: true, data: { people: [bob].filter((person) => asked.includes(person.id)) } };
+  };
+
+  test('première lecture : la page et UN lot d’identités, jamais la page relue ; la suivante : la page seule', async () => {
+    const { transport, calls } = routedTransport(served);
+    const identityRefs = portOn(transport);
+    const read = () => loadConversationsPage({ source: 'gateway', transport, identityRefs });
+
+    const first = await read();
+    expect(calls().map(pathOf)).toEqual([conversationsEndpoints.root, usersEndpoints.identities]);
+    expect(calls()[1]?.path).toContain(BOB);
+    expect(first.ok && first.data.conversations[0]?.lastMessage?.sender).toMatchObject({ userId: BOB, displayName: 'Bob' });
+
+    const before = calls().length;
+    await read();
+    expect(calls().slice(before).map(pathOf)).toEqual([conversationsEndpoints.root]);
+  });
+});

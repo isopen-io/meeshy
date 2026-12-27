@@ -44,7 +44,7 @@ jest.mock('../../../middleware/auth', () => ({
         }
         (request as unknown as Record<string, unknown>).authContext = {
           type: 'registered',
-          userId: USER_ID,
+          userId: request.headers['x-without-account'] ? undefined : USER_ID,
           hasFullAccess: true,
         };
       }
@@ -69,7 +69,9 @@ type Shape = {
   readonly joinThrows?: boolean;
 };
 
-async function buildApp(joins: Joined[], shape: Shape = {}): Promise<FastifyInstance> {
+type Written = { readonly shared: unknown[]; readonly own: unknown[] };
+
+async function buildApp(joins: Joined[], shape: Shape = {}, written: Written = { shared: [], own: [] }): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
   app.decorate('prisma', {
@@ -83,6 +85,14 @@ async function buildApp(joins: Joined[], shape: Shape = {}): Promise<FastifyInst
       })),
       update: jest.fn(async () => ({})),
       findMany: jest.fn(async () => [{ id: PART_ID, userId: USER_ID }]),
+    },
+    conversation: {
+      findFirst: jest.fn(async () => ({ id: CONV_ID })),
+      updateMany: jest.fn(async (args: unknown) => { written.shared.push(args); return { count: 1 }; }),
+    },
+    ownConversationClock: {
+      findMany: jest.fn(async () => []),
+      upsert: jest.fn(async (args: unknown) => { written.own.push(args); return {}; }),
     },
     message: { findFirst: jest.fn(async () => null) },
     userConversationPreferences: {
@@ -127,6 +137,45 @@ describe('#16964 — restaurer une conversation remet les sockets dans la room d
     expect(res.statusCode).toBe(200);
     expect(joins).toEqual([{ userId: USER_ID, conversationId: CONV_ID }]);
 
+    await app.close();
+  });
+
+  it('la ligne rendue se revoit au delta suivant de la personne, sans toucher la ligne partagée (#26643)', async () => {
+    const written: Written = { shared: [], own: [] };
+    const app = await buildApp(joins, {}, written);
+
+    await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
+
+    const id = `${USER_ID}:${CONV_ID}`;
+    const updatedAt = expect.any(Date);
+    expect(written.own).toEqual([{ where: { id }, create: { id, userId: USER_ID, conversationId: CONV_ID, updatedAt }, update: { updatedAt } }]);
+    expect(written.shared).toEqual([]);
+    await app.close();
+  });
+
+  it('un REFUS ne fait revoir la ligne à personne', async () => {
+    const written: Written = { shared: [], own: [] };
+    const app = await buildApp(joins, { deletedForMe: null }, written);
+
+    await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
+
+    expect(written).toEqual({ shared: [], own: [] });
+    await app.close();
+  });
+
+  it('sans compte reconnu, rien ne se restaure : la requête s’arrête avant toute lecture', async () => {
+    const written: Written = { shared: [], own: [] };
+    const app = await buildApp(joins, {}, written);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/conversations/${CONV_ID}/restore-for-me`,
+      headers: { ...AUTH, 'x-without-account': '1' },
+    });
+
+    expect(res.statusCode).toBe(401);
+    expect(app.prisma.participant.findFirst).not.toHaveBeenCalled();
+    expect([joins, written]).toEqual([[], { shared: [], own: [] }]);
     await app.close();
   });
 

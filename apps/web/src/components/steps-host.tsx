@@ -9,7 +9,8 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { loadStepsSnapshot } from '@/lib/api/steps';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
+import { relationStates } from '@/lib/relations/relation-states';
 import { bindStepsLive } from '@/lib/steps/steps-live';
 
 /**
@@ -21,11 +22,12 @@ import { bindStepsLive } from '@/lib/steps/steps-live';
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly ActivityState[]>> => loadStepsSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly ActivityState[]>> => loadStepsSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('activity');
 
 export function StepsHost({
   client = appQueryClient,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
 }: {
   readonly client?: QueryClient;

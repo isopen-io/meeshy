@@ -3,7 +3,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
-import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest, sendError } from '../../utils/response';
+import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest, sendError, sendUnauthorized } from '../../utils/response';
+import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { SERVER_EVENTS, type ConversationRestoredEventData } from '@meeshy/shared/types/socketio-events';
@@ -12,6 +13,9 @@ import { announceConversationLanguageChange } from '../../services/message-trans
 import { planSalonReturn } from '../../services/conversations/communityMembershipSync';
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
+import { emptyDirectVisibility } from './utils/list-viewer-scope';
+import { noteConversationRestored } from '../../services/conversations/conversationReturned';
+import { loadOwnClocks } from '../../services/conversations/ownClock';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut';
 
@@ -53,6 +57,8 @@ export async function restoreConversationForMe(
       const { conversationId } = request.params;
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
+      // Sans identifiant, Prisma oublierait le filtre et rendrait la participation de quelqu'un d'autre.
+      if (!userId) return sendUnauthorized(reply, 'Authentication required', { code: AUTH_ERROR_CODES.UNAUTHORIZED });
 
       const participant = await prisma.participant.findFirst({
         where: { conversationId, userId },
@@ -140,6 +146,8 @@ export async function restoreConversationForMe(
         return sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code });
       }
       invalidateParticipantLookup(participant.id, conversationId);
+      const ownIds = [...(await loadOwnClocks(prisma, userId)).keys()];
+      await noteConversationRestored(prisma, { userId, conversationId, visible: { OR: emptyDirectVisibility(userId, ownIds) } });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: participant.language, readerUserId: userId });
 
       // #4344 — jumeau de l'émission `CONVERSATION_DELETED` que

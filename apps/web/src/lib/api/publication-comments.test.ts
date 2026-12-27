@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { FEED_QUERY_KEY } from './feed';
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
 import { postQueryKey } from './publication-detail';
-import { REELS_QUERY_ROOT, reelsQueryKey } from './reels-query-key';
+import { REELS_QUERY_ROOT, reelsQueryKey } from './card-list-keys';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import {
   COMMENTS_PAGE_SIZE,

@@ -109,7 +109,7 @@ enum ConversationMentionScope {
     /// L'ouverture lue au détail (`GET /conversations/:id`, #24603). Un échec
     /// n'en rend aucune : la portée reste les membres, la passerelle tranche.
     static let servedCommunityOpenness: ServedOpennessLoader = { conversationId in
-        (try? await ConversationService.shared.getById(conversationId))?.openCommunity
+        (try? await ConversationService.shared.facts(.openCommunity, of: conversationId))?.openCommunity
     }
 
     private static func freshParticipants(_ conversationId: String) async -> [PaginatedParticipant]? {

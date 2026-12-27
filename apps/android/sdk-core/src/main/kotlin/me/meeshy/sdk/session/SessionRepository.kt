@@ -54,6 +54,7 @@ class SessionRepository @Inject constructor(
     /** Changer de génération et écrire l'identité, ou vérifier la génération et publier l'identité gardée : jamais entrelacés. */
     private val identityTransition = Any()
 
+    @Volatile
     private var lastRevalidatedAtMillis: Long? = null
 
     private val _currentUser = MutableStateFlow<MeeshyUser?>(null)
@@ -86,7 +87,10 @@ class SessionRepository @Inject constructor(
      */
     fun adopt(user: MeeshyUser, origin: SessionOrigin = SessionOrigin.LOGIN) {
         synchronized(identityTransition) {
-            if (tokenStore.userId != user.id) transition.bumpGeneration()
+            if (tokenStore.userId != user.id) {
+                transition.bumpGeneration()
+                lastRevalidatedAtMillis = null
+            }
             _currentUser.value = user
         }
         tokenStore.userId = user.id
@@ -197,6 +201,8 @@ class SessionRepository @Inject constructor(
                 tokenStore.userId = server.id
                 _currentUser.value?.let(identities::remember)
                 if (_sessionOrigin.value == null) _sessionOrigin.value = SessionOrigin.RESTORED
+            } else {
+                lastRevalidatedAtMillis = null
             }
         } finally {
             _hasResolvedStoredSession.value = true
@@ -204,8 +210,8 @@ class SessionRepository @Inject constructor(
     }
 
     /**
-     * La relecture du profil au retour au premier plan : au plus UNE par minute, et sans effet
-     * hors session.
+     * La relecture de mon profil quand une surface s'ouvre (#26652) : au plus UNE par minute, et sans effet hors session.
+     * Une lecture qui a échoué ne compte pas : la surface suivante la retente. Après une écriture, c'est [refresh].
      */
     suspend fun revalidateIfStale() {
         val last = lastRevalidatedAtMillis
@@ -247,6 +253,7 @@ class SessionRepository @Inject constructor(
         synchronized(identityTransition) {
             transition.bumpGeneration()
             _currentUser.value = null
+            lastRevalidatedAtMillis = null
         }
         _sessionOrigin.value = null
         tokenStore.userId = null

@@ -4,7 +4,8 @@ import { forgetAccountCaches } from './account-caches';
 import { ApiError } from './client';
 import { isMediaAbsent, noteMediaAbsent, resetAbsentMedia } from './media-absent';
 import { apiConfig } from './config';
-import { CACHE_SCHEMA, cacheBuster, cacheBusterFor, createAppQueryClient, persistableQuery, purgeReaderCaches, shouldRetry, type StorageLike } from './query-client';
+import { CACHE_SCHEMA, cacheBuster, cacheBusterFor, createAppQueryClient, persistableQuery, purgeReaderCaches, type StorageLike } from './query-client';
+import { shouldRetry } from './query-retry';
 import { reactionStore } from './reaction-store';
 import { createSessionStore } from './session';
 /* La CONSTANTE, jamais son littéral : un `'admin-souverain'` recopié ici

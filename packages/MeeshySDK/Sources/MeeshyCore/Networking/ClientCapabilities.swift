@@ -23,6 +23,10 @@ public enum ClientCapability: String, CaseIterable, Sendable {
     /// L'étape d'onboarding `profile` — avatar et bannière (#17236) : la
     /// passerelle ne la sert dans `/me/onboarding` qu'à qui sait la dessiner.
     case onboardingProfile = "onboarding-profile"
+    /// `updatedAt` sur la ligne de `GET /conversations` (#9638) : le filigrane serveur de la relecture différentielle.
+    /// Ce binaire fusionne le delta dans la liste relue APRÈS la réponse (`ConversationSyncEngine`) ; la passerelle
+    /// tait le champ aux clients qui ne l'annoncent pas.
+    case listDelta = "list-delta"
     /// Les personnes réduites à `{ id, identityVersion }` dans `GET /conversations` (#23242, #23276). Ce n'est pas
     /// une capacité du BINAIRE mais du PROCESSUS qui sait les compléter : l'app la lève au lancement
     /// (`ClientCapabilities.setEnabled`), l'extension de notification, qui n'a ni cache de personnes ni résolveur,

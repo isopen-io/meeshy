@@ -163,6 +163,8 @@ export type ApiSuccess<T> = {
    * que ni `data` ni `pagination` ne portent.
    */
   readonly status?: number;
+  /** Le compte de non-lus que `GET /notifications` sert à côté de sa page (#26645). */
+  readonly unreadCount?: number;
   readonly pagination?: PaginationMeta;
   /**
    * #5650 (F2/§3.3) — la pagination CURSEUR d'une route qui la sert à côté de
@@ -372,6 +374,24 @@ const GATEWAY_ABSENT_STATUS = 503;
 function statusAnswered(status: number, payload: unknown): number {
   const isSigned = payload !== null && typeof payload === 'object';
   return status === 404 && !isSigned ? GATEWAY_ABSENT_STATUS : status;
+}
+
+/**
+ * Ce qu'une réponse dit de sa liste. L'identifiant d'un fil servi voyage AUSSI en en-tête, qui l'emporte : sur un 304,
+ * le navigateur rejoue le corps gardé, donc l'ancien identifiant, sous les en-têtes neufs (#26655).
+ */
+function servedMetaOf(meta: unknown, headers: Headers): { readonly meta?: Readonly<Record<string, unknown>> } {
+  const served = meta !== null && typeof meta === 'object' && !Array.isArray(meta) ? (meta as Readonly<Record<string, unknown>>) : undefined;
+  const feedRequestId = headers.get('X-Feed-Request-Id') ?? '';
+  if (feedRequestId !== '') return { meta: { ...served, feedRequestId } };
+  return served === undefined ? {} : { meta: served };
+}
+
+/** Le délai demandé, en secondes : le corps le dit, sinon l'en-tête, que la passerelle pose en secondes et expose (#26642). */
+function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Headers): { readonly retryAfter?: number } {
+  if (typeof envelope.retryAfter === 'number') return { retryAfter: envelope.retryAfter };
+  const header = headers.get('Retry-After') ?? '';
+  return /^\d+$/.test(header) ? { retryAfter: Number(header) } : {};
 }
 
 /**
@@ -587,9 +607,8 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
           ? { cursorPagination: envelope.cursorPagination as CursorPaginationMeta }
           : {}),
         ...(typeof envelope.hasNewer === 'boolean' ? { hasNewer: envelope.hasNewer } : {}),
-        ...(envelope.meta !== null && typeof envelope.meta === 'object' && !Array.isArray(envelope.meta)
-          ? { meta: envelope.meta as Readonly<Record<string, unknown>> }
-          : {}),
+        ...(typeof envelope.unreadCount === 'number' ? { unreadCount: envelope.unreadCount } : {}),
+        ...servedMetaOf(envelope.meta, response.headers),
       };
     }
 
@@ -608,7 +627,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       error,
       ...(code !== undefined ? { code } : {}),
       ...(field !== undefined ? { field } : {}),
-      ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
+      ...retryAfterOf(envelope, response.headers),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
       ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
       ...(typeof envelope.lockedUntil === 'string' && envelope.lockedUntil !== '' ? { lockedUntil: envelope.lockedUntil } : {}),

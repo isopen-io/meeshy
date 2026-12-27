@@ -460,6 +460,8 @@ interface PostApi {
         @Path("id") postId: String,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
+        /** 0 à 3 : les premières réponses jointes à chaque racine (`repliesPreview`) ; une passerelle plus ancienne l'ignore. */
+        @Query("replies") replies: Int? = null,
     ): ApiResponse<List<ApiPostComment>>
 
     @POST("posts/{id}/comments")
