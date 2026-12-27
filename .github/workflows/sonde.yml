@@ -1,0 +1,23 @@
+name: Sonde lecture Kernel iOS 26
+on:
+  push:
+    branches: ['ci/sonde-legere-26']
+permissions:
+  contents: read
+jobs:
+  sonde:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mesurer
+        run: |
+          set -euo pipefail
+          X=$(ls -d /Applications/Xcode_26.1.1.app | sort | tail -1); export DEVELOPER_DIR="$X/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -O -target arm64-apple-ios17.0-simulator Sonde.swift KernelMemoryResourceLoader.swift -o sonde
+          xcrun simctl list runtimes | grep iOS
+          U=$(xcrun simctl list devices available -j | jq -r '.devices | to_entries[] | select(.key|test("iOS-26-1")) | .value[] | select(.name=="iPhone 16 Pro" or .name=="iPhone 17 Pro") | .udid' | head -1)
+          echo "simulateur $U"
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b | tail -1
+          xcrun simctl spawn "$U" "$PWD/sonde"
