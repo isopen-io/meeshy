@@ -111,7 +111,8 @@ final class TranslationRequestCenterTests: XCTestCase {
         let service = MockTranslationRequestsService()
         service.answer = .failure(MeeshyError.server(statusCode: 429, message: ""))
         let announcer = RecordingTranslationAnnouncer()
-        let sut = TranslationRequestCenter.isolated(service: service, announcer: announcer, sleep: { delay in
+        let servedAt = TranslationRequest.fixture(target, state: .pending).updatedAt
+        let sut = TranslationRequestCenter.isolated(service: service, now: { servedAt }, announcer: announcer, sleep: { delay in
             service.answer = .success(.pending)
             return delay == .seconds(60)
         })
