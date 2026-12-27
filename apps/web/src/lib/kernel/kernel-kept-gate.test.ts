@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import type { SocketIOMessage } from '@meeshy/shared/types/socketio-events/message';
 
+import { decodeMessage } from '@/lib/api/decode';
+import { rawMessageFromSocket } from '@/lib/api/realtime-apply';
 import type { Message } from '@/lib/api/types';
 
 import vectors from '../../../../../packages/shared/fixtures/kernel-kept-gate.vectors.json';
@@ -39,6 +42,13 @@ const refusal = (change: Readonly<Record<string, unknown>> = {}, context: { read
 describe('ce que le fil sait d’un message, lu fermé', () => {
   test('un message servi en entier se garde', () => expect(refusal()).toBeNull());
 
+  test('un lieu qui vient d’arriver, dit fixe, se garde sans rouvrir la conversation (#26614)', () => {
+    const arrived = (more: Readonly<Record<string, unknown>>) =>
+      decodeMessage(rawMessageFromSocket({ ...written, messageType: 'location', location: { latitude: 4, longitude: 9 }, ...more } as unknown as SocketIOMessage));
+    const refusalOfArrived = (more: Readonly<Record<string, unknown>>) => keptRefusalOf(keptFactsOf(arrived(more), { hasAccess: true, failed: false, now: NOW }));
+    expect([refusalOfArrived({ locationKind: 'fixed' }), refusalOfArrived({ locationKind: 'live' }), refusalOfArrived({})]).toEqual([null, 'livePlace', 'livePlace']);
+  });
+
   test('un message que le fil ne montre plus est parti', () => expect(keptRefusalOf(keptFactsOf(undefined, { hasAccess: true, failed: false, now: NOW }))).toBe('gone'));
 
   for (const [label, change, expected] of [
@@ -55,6 +65,9 @@ describe('ce que le fil sait d’un message, lu fermé', () => {
     ['dont une pièce parmi d’autres est floutée', { attachments: [piece, { ...piece, id: 'a2', effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED }] }, 'protected'],
     ['une position en direct', { messageType: 'location', location: { latitude: 4, longitude: 9 }, metadata: { liveLocation: { durationMinutes: 15, startedAt: '', expiresAt: '' } } }, 'livePlace'],
     ['un lieu dont rien ne dit s’il est en direct', { messageType: 'location', location: { latitude: 4, longitude: 9 } }, 'livePlace'],
+    ['un lieu dit en direct', { messageType: 'location', location: { latitude: 4, longitude: 9 }, locationKind: 'live' }, 'livePlace'],
+    ['un lieu dit fixe, mais dont la fiche est en direct', { messageType: 'location', location: { latitude: 4, longitude: 9 }, locationKind: 'fixed', metadata: { liveLocation: { durationMinutes: 15 } } }, 'livePlace'],
+    ['un lieu d’une sorte que cette version ne connaît pas', { messageType: 'location', location: { latitude: 4, longitude: 9 }, locationKind: 'zone' }, 'livePlace'],
     ['du système', { messageType: 'system' }, 'notAPerson'],
     ['écrit par une machine', { messageSource: 'ads' }, 'notAPerson'],
     ['chiffré, que ce navigateur ne lit pas', { isEncrypted: true }, 'undecrypted'],

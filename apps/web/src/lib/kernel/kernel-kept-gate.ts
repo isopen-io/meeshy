@@ -71,10 +71,11 @@ type Veil = { readonly isViewOnce?: boolean | null; readonly isBlurred?: boolean
 const isOpened = ({ isViewOnce, isBlurred, effectFlags }: Veil): boolean =>
   isViewOnce === false && isBlurred === false && ((effectFlags ?? 0) & (MESSAGE_EFFECT_FLAGS.VIEW_ONCE | MESSAGE_EFFECT_FLAGS.BLURRED)) === 0;
 
-/** Un lieu reçu sans sa fiche ne dit pas s'il est en direct : il compte comme tel jusqu'à la prochaine lecture. */
-const isLivePlace = (message: Message): boolean => {
+/** `message:new` ne sert pas la fiche d'un lieu : sa sorte la remplace (#26614). Ni l'une ni l'autre : il compte comme en direct. */
+const isLivePlace = (message: Message & { readonly locationKind?: unknown }): boolean => {
   const metadata = metadataOf(message);
-  return metadata === null ? placeOf(message) !== null : metadata.liveLocation != null;
+  if (message.locationKind === 'live' || metadata?.liveLocation != null) return true;
+  return metadata === null && message.locationKind !== 'fixed' && placeOf(message) !== null;
 };
 
 /** Les faits d'un message du fil. `failed` : son envoi a échoué. Un message que le fil ne montre plus est parti. */

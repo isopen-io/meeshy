@@ -181,6 +181,7 @@ function socketRow(raw: SocketIOMessage): Message & { readonly clientMessageId?:
      * serait une jumelle qui dériverait.
      */
     ...(raw.location === undefined || raw.location === null ? {} : { location: raw.location }),
+    ...(raw.locationKind === undefined || raw.locationKind === null ? {} : { locationKind: raw.locationKind }),
     ...(raw.sticker === undefined || raw.sticker === null ? {} : { sticker: raw.sticker }),
     ...(rawPostReplyTo === undefined || rawPostReplyTo === null ? {} : { postReplyTo: rawPostReplyTo }),
     /* Le quatrième hissé (#7827) — même règle : porté BRUT, validé au seul
