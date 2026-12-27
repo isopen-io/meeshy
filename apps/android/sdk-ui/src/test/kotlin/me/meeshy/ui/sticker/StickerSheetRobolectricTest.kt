@@ -1,8 +1,7 @@
 package me.meeshy.ui.sticker
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -38,22 +37,21 @@ class StickerSheetRobolectricTest {
         StickerEmojiCategory("ANIMALS", "Animals", listOf("🐱")),
     )
 
-    private val packRenderer: @Composable (String) -> Unit = { slug -> Text("pack:$slug") }
+    private fun oneItem(title: String) = listOf(StickerPackItemSummary(key = "a", title = title, kind = "static"))
 
-    private val oneItem = listOf(StickerPackItemSummary(key = "a", kind = "static"))
-
-    private fun capabilities(withPacks: Boolean = false) = StickerCapabilities(
+    private fun capabilities(withPacks: Boolean = false, hasMee: Boolean = false) = StickerCapabilities(
         emojiCategories = categories,
         emojiSearch = { query -> if (query.contains("cat")) listOf("🐱") else emptyList() },
         installedPacks = if (withPacks) {
             listOf(
-                StickerPackSummary(slug = "ecole", name = "École", installed = true, items = oneItem),
-                StickerPackSummary(slug = "fruits", name = "Fruits", installed = true, items = oneItem),
+                StickerPackSummary(slug = "ecole", name = "École", installed = true, items = oneItem("Cartable")),
+                StickerPackSummary(slug = "fruits", name = "Fruits", installed = true, items = oneItem("Pomme")),
             )
         } else {
             null
         },
-        packContent = if (withPacks) packRenderer else null,
+        posesPacks = withPacks,
+        hasMee = hasMee,
     )
 
     private fun show(
@@ -77,41 +75,39 @@ class StickerSheetRobolectricTest {
     }
 
     @Test
-    fun `#24440 posée dans un panneau, la feuille ne redit ni son nom ni sa fermeture, et garde ses onglets`() {
-        show(embedded = true)
+    fun `#24440 posée dans un panneau, la feuille ne redit ni son nom ni sa fermeture, et laisse les emoji à leur onglet`() {
+        show(capabilities(hasMee = true), embedded = true)
         compose.onNodeWithContentDescription("Close").assertDoesNotExist()
         compose.onNodeWithText("Stickers").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Smileys").performClick()
-        compose.onNodeWithContentDescription("Sticker 😂").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Smileys").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Coucou").assertIsDisplayed()
     }
 
     @Test
-    fun `l'onglet Favoris vide dit comment le remplir`() {
-        show()
-        compose.onNodeWithContentDescription("Favorites").performClick()
-        compose.onNodeWithText("Long-press a decoration to pin it here.").assertIsDisplayed()
+    fun `#23116 Favoris et Récents n'existent qu'avec un contenu`() {
+        val usage = StickerUsageStore(InMemoryStickerUsageStorage())
+        show(capabilities(hasMee = true), usage = usage)
+        compose.onNodeWithContentDescription("Favorites").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Recent").assertDoesNotExist()
+        usage.toggleFavorite(StickerUsageEntry.emoji("😀"))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Favorites").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Normal").assertIsSelected()
     }
 
     @Test
-    fun `l'onglet Recents vide dit ce qui l'alimente`() {
-        show()
-        compose.onNodeWithContentDescription("Recent").performClick()
-        compose.onNodeWithText("What you place will show up here.").assertIsDisplayed()
-    }
-
-    @Test
-    fun `la recherche ignore casse et accents et menu a la famille`() {
+    fun `la recherche ignore casse et accents et trouve par le nom du pack`() {
         show(capabilities(withPacks = true))
         compose.onNode(hasSetTextAction()).performTextInput("ECOLE")
-        assertThat(compose.onAllNodesWithText("École").fetchSemanticsNodes()).hasSize(2)
-        assertThat(compose.onAllNodesWithText("Fruits").fetchSemanticsNodes()).hasSize(1)
+        compose.onNodeWithContentDescription("Cartable").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pomme").assertDoesNotExist()
     }
 
     @Test
     fun `une recherche sans resultat affiche l'etat vide`() {
         show()
         compose.onNode(hasSetTextAction()).performTextInput("zzzz")
-        compose.onNodeWithText("No family matches.").assertIsDisplayed()
+        compose.onNodeWithText("No sticker matches this search").assertIsDisplayed()
     }
 
     @Test
@@ -127,7 +123,6 @@ class StickerSheetRobolectricTest {
         val usage = StickerUsageStore(InMemoryStickerUsageStorage())
         var dismissed = false
         show(usage = usage, placed = placed, dismissed = { dismissed = true })
-        compose.onNodeWithContentDescription("Smileys").performClick()
         compose.onNodeWithContentDescription("Sticker 😂").performClick()
         assertThat(placed).containsExactly(StickerSheetChoice.Emoji("😂"))
         assertThat(usage.recents.value).containsExactly(StickerUsageEntry.emoji("😂"))
@@ -138,7 +133,6 @@ class StickerSheetRobolectricTest {
     fun `l'appui long propose d'epingler puis de retirer des favoris`() {
         val usage = StickerUsageStore(InMemoryStickerUsageStorage())
         show(usage = usage)
-        compose.onNodeWithContentDescription("Smileys").performClick()
         compose.onNodeWithContentDescription("Sticker 😀").performTouchInput { longClick() }
         compose.onNodeWithText("Pin to favorites").performClick()
         assertThat(usage.favorites.value).containsExactly(StickerUsageEntry.emoji("😀"))
@@ -147,10 +141,11 @@ class StickerSheetRobolectricTest {
     }
 
     @Test
-    fun `sans pack ni boutique la barre ne montre que les onglets fixes`() {
+    fun `une seule puce ne fait pas une rangée, et sans boutique rien ne la propose`() {
         show()
-        assertThat(compose.onAllNodesWithText("Shop").fetchSemanticsNodes()).isEmpty()
-        assertThat(compose.onAllNodesWithText("Custom").fetchSemanticsNodes()).isEmpty()
-        compose.onNodeWithContentDescription("Smileys").assertIsDisplayed()
+        assertThat(compose.onAllNodesWithText("More stickers").fetchSemanticsNodes()).isEmpty()
+        compose.onNodeWithContentDescription("Instant").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Smileys").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sticker 😀").assertIsDisplayed()
     }
 }

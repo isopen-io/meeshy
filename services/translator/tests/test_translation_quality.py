@@ -129,3 +129,20 @@ def test_masked_entities_are_not_counted_as_letters():
     )
 
     assert verdict.acceptable
+
+
+@pytest.mark.parametrize(
+    ("source", "translation", "swapped"),
+    [
+        ("Ça coûte 1 250 euros par mois.", "It costs $1,250 a month.", True),
+        ("Elle a couru 42 km.", "She ran 42 miles.", True),
+        ("It costs $20.", "Ça coûte 20 euros.", True),
+        ("ركضت 42 كم", "She ran 42 miles", True),
+        ("Ça coûte 1 250 euros par mois.", "It costs 1,250 euros a month.", False),
+        ("20 € ou 22 $ ?", "€20 or $22?", False),
+        ("Il a mille idées à 3 km d'ici.", "He has a thousand ideas 3 km away.", False),
+    ],
+)
+def test_une_unite_changee_n_est_pas_une_traduction(source, translation, swapped):
+    reasons = assess_translation(source, translation, "en").reasons
+    assert ("unit_swapped" in reasons) is swapped

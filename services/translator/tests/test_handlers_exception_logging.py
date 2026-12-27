@@ -23,6 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 import services.zmq_audio_handler as audio_module
 import services.zmq_transcription_handler as transcription_module
 from services.zmq_audio_handler import AudioHandler
@@ -249,7 +250,7 @@ async def test_transcription_failure_logs_type_and_publishes_generic_error(
     socket = CapturingSocket()
 
     await _transcription_handler(socket)._handle_transcription_only_request(
-        {"taskId": "t1", "messageId": "m1", "attachmentId": "a1", "_audioBinary": b"RIFF"}
+        {"taskId": "t1", "messageId": "m1", "attachmentId": "a1", "_audioBinary": REAL_RECORDING}
     )
 
     _assert_no_secret_logged(caplog, capsys)
@@ -284,7 +285,7 @@ async def test_transcription_temp_file_cleanup_failure_logs_only_the_type(
 
     try:
         await _transcription_handler(CapturingSocket())._handle_transcription_only_request(
-            {"taskId": task_id, "messageId": "m1", "attachmentId": "a1", "_audioBinary": b"RIFF"}
+            {"taskId": task_id, "messageId": "m1", "attachmentId": "a1", "_audioBinary": REAL_RECORDING}
         )
     finally:
         monkeypatch.undo()

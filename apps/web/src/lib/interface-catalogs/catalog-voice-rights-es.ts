@@ -15,7 +15,7 @@ const es = {
   'voiceRights.right.voice-translation': 'Traducir mis mensajes de voz a audio',
   'voiceRights.caption.voice-translation': 'Tus mensajes de voz se escuchan en el idioma de cada destinatario.',
   'voiceRights.right.voice-cloning': 'Conservar mi voz en las traducciones',
-  'voiceRights.caption.voice-cloning': 'Los mensajes de voz traducidos usan tu propia voz. Solo para mayores de 18 años.',
+  'voiceRights.caption.voice-cloning': 'Los mensajes de voz traducidos usan tu propia voz.',
   'voiceRights.loading': 'Cargando…',
   'voiceRights.unavailable': 'No se pudieron leer tus derechos de voz.',
   'voiceRights.retry': 'Reintentar',

@@ -119,20 +119,15 @@ function setupPreviewMocks(opts: {
   } = opts;
   mockPrisma.adminBroadcast.findUnique.mockResolvedValue(fakeBroadcast({ targeting, status: 'DRAFT' }));
   mockPrisma.user.count.mockResolvedValue(10);
-  // Le seul `groupBy` restant est celui du pays — le rapport de langue (#5334)
-  // descend désormais le Prisme par-utilisateur, via `findMany`.
-  mockPrisma.user.groupBy.mockResolvedValueOnce([{ registrationCountry: 'US', _count: 10 }]);
-  // Deux appels `findMany` distincts partagent le même mock, discriminés par
-  // leur forme : `resolveSystemLanguageVariants` (#5161) demande les valeurs
-  // VERBATIM distinctes (`distinct: ['systemLanguage']`) pour élargir le
-  // FILTRE ; le rapport de langue (#5334) demande les quatre colonnes du
-  // Prisme (`RECIPIENT_LANG_SELECT`) pour chaque destinataire ciblé.
-  mockPrisma.user.findMany.mockImplementation((args: any) => {
-    if (args?.distinct?.includes('systemLanguage')) {
-      return Promise.resolve(languageVariants.map(systemLanguage => ({ systemLanguage })));
-    }
-    return Promise.resolve(recipientLangUsers);
-  });
+  // Deux `groupBy` : les écritures de chaque langue (#5161), qui élargissent le
+  // FILTRE, et le compte par pays. Le rapport de langue (#5334) descend le
+  // Prisme de chaque destinataire, via `findMany`.
+  mockPrisma.user.groupBy.mockImplementation((args: any) => Promise.resolve(
+    args.by.includes('systemLanguage')
+      ? languageVariants.map(systemLanguage => ({ systemLanguage }))
+      : [{ registrationCountry: 'US', _count: 10 }],
+  ));
+  mockPrisma.user.findMany.mockResolvedValue(recipientLangUsers);
   mockTranslateContent.mockResolvedValue({ subjects: {}, bodies: {} });
   mockPrisma.adminBroadcast.update.mockResolvedValue(fakeBroadcast({ status: 'READY' }));
 }

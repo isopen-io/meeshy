@@ -52,6 +52,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../../utils/socket-rate-limiter';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const USER_ID = 'user-prevol';
 const CALL_ID = '507f1f77bcf86cd799439011';
@@ -95,10 +96,10 @@ function monte(activeCalls: readonly unknown[] = []) {
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
     data: {},
   };
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  };
+  });
   const handler = new CallEventsHandler(makePrisma(activeCalls));
   handler.setupCallEvents(socket as any, io as any, () => USER_ID);
   return { handlers, socket, handler };

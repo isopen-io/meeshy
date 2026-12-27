@@ -102,7 +102,7 @@ class _Segment:
         self.words = [_Word("Bonjour", 0.0, 0.6), _Word("à", 0.7, 0.8), _Word("tous", 0.9, 1.5)]
 
 
-def _transcribe_with(monkeypatch, several_voices: bool):
+def _transcribe_with(monkeypatch, several_voices: bool, provided=None):
     from unittest.mock import AsyncMock
 
     from services import transcription_service as module
@@ -118,7 +118,7 @@ def _transcribe_with(monkeypatch, several_voices: bool):
     apply = AsyncMock(side_effect=lambda path, result, **kwargs: result)
     monkeypatch.setattr(service, "_run_diarization", diarize, raising=False)
     monkeypatch.setattr(service, "_apply_diarization", apply, raising=False)
-    result = asyncio.run(service.transcribe("vocal.wav"))
+    result = asyncio.run(service.transcribe("vocal.wav", mobile_transcription=provided))
     return result, diarize, apply
 
 
@@ -134,3 +134,13 @@ def test_a_several_voices_vocal_is_diarized(monkeypatch):
     _, diarize, _ = _transcribe_with(monkeypatch, several_voices=True)
 
     diarize.assert_awaited_once_with("vocal.wav")
+
+
+def test_a_provided_transcription_is_diarized_only_when_several_voices_are_heard(monkeypatch):
+    provided = {"text": "Bonjour", "language": "fr", "segments": [{"text": "Bonjour", "startMs": 0, "endMs": 900, "speakerId": "s0"}]}
+
+    result, alone, _ = _transcribe_with(monkeypatch, several_voices=False, provided=provided)
+    _, several, _ = _transcribe_with(monkeypatch, several_voices=True, provided=provided)
+
+    assert (result.text, result.segments[0].speaker_id) == ("Bonjour", "s0")
+    assert (alone.await_count, several.await_count) == (0, 1)

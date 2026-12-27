@@ -12,6 +12,10 @@ private struct ComposerMeeshyFilterKey: EnvironmentKey {
 struct ComposerSourcePieces {
     let attached: [String]
     let remove: (String) -> Void
+    /// Une scène prise dit à l'hôte le lien que le Kernel en garderait (#22820, #26059).
+    var onTake: ((String, KernelPublicationMark) -> Void)? = nil
+    /// Un média de conversation pris dit de qui il vient, et de quand (#22950).
+    var onTakeFile: ((String, KernelProvenance) -> Void)? = nil
 }
 
 private struct ComposerSourcePiecesKey: EnvironmentKey {
@@ -26,12 +30,28 @@ private struct ComposerPanelNeedsKey: EnvironmentKey {
     static let defaultValue: ((ComposerPanelDetent) -> Void)? = nil
 }
 
+private struct ComposerPanelSelectionCapKey: EnvironmentKey {
+    static let defaultValue: Int? = nil
+}
+
 private struct ComposerPanelTintKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
 
 private struct ComposerPanelReturnKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
+}
+
+private struct ComposerPanelCloseKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+private struct ComposerPanelRevealBarKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
+private struct ComposerPanelPageSendsKey: EnvironmentKey {
+    static let defaultValue: ((Bool) -> Void)? = nil
 }
 
 private struct ComposerPanelDoorKey: EnvironmentKey {
@@ -51,7 +71,7 @@ extension EnvironmentValues {
     }
 
     /// Un champ DANS le panneau prend ou rend le clavier : le panneau rapetisse pour que la barre, la zone et les
-    /// onglets restent à l'écran (`ComposerPanelDetents.height(_:besideKeyboard:safeAreaBottom:)`).
+    /// onglets restent à l'écran (`ComposerPanelDetents.height(_:besideKeyboard:)`).
     var composerPanelFieldFocus: ((Bool) -> Void)? {
         get { self[ComposerPanelFieldFocusKey.self] }
         set { self[ComposerPanelFieldFocusKey.self] = newValue }
@@ -70,6 +90,26 @@ extension EnvironmentValues {
         set { self[ComposerPanelReturnKey.self] = newValue }
     }
 
+    /// Fermer le panneau entier (« Voir dans la conversation » d'un message gardé, #26056) ; `nil` hors du panneau.
+    var composerPanelClose: (() -> Void)? {
+        get { self[ComposerPanelCloseKey.self] }
+        set { self[ComposerPanelCloseKey.self] = newValue }
+    }
+
+    /// Une pièce vient de rejoindre la zone de saisie : en plein écran, le panneau reprend sa forme d'avant pour la montrer.
+    /// `nil` hors d'une barre (feuille d'une scène, Réglages).
+    var composerPanelRevealBar: (() -> Void)? {
+        get { self[ComposerPanelRevealBarKey.self] }
+        set { self[ComposerPanelRevealBarKey.self] = newValue }
+    }
+
+    /// La page montre, ou ne montre plus, son propre « Envoyer (n) » (éléments cochés du Kernel, #26577) : le panneau
+    /// efface le sien, qui enverrait le message. `nil` hors du panneau.
+    var composerPanelPageSends: ((Bool) -> Void)? {
+        get { self[ComposerPanelPageSendsKey.self] }
+        set { self[ComposerPanelPageSendsKey.self] = newValue }
+    }
+
     /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le
     /// sélecteur de l'hôte, jamais un second. `nil` hors du panneau.
     var composerPanelDoor: ((ComposerDrawerTab) -> Void)? {
@@ -77,7 +117,13 @@ extension EnvironmentValues {
         set { self[ComposerPanelDoorKey.self] = newValue }
     }
 
-    /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
+    /// Combien l'hôte du panneau prend ENCORE d'éléments, ce qu'il tient déjà déduit ; `nil` hors du panneau.
+    var composerPanelSelectionCap: Int? {
+        get { self[ComposerPanelSelectionCapKey.self] }
+        set { self[ComposerPanelSelectionCapKey.self] = newValue }
+    }
+
+    /// La couleur de l'hôte (la conversation, la publication qui se compose) pour ce qu'une page dessine elle-même.
     var composerPanelTint: Color? {
         get { self[ComposerPanelTintKey.self] }
         set { self[ComposerPanelTintKey.self] = newValue }
@@ -211,13 +257,12 @@ struct ComposerMeeshyWiring {
     /// **Ce que la barre sert** : la puce tenue par le panneau, dès que l'onglet Meeshy est offert ; les puces de
     /// l'espace lues de ce que la passerelle sert, seulement quand l'espace est offert.
     @MainActor
-    static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
-                    memory: GatewayCapabilityMemory = .shared) -> ComposerMeeshyWiring? {
+    static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>) -> ComposerMeeshyWiring? {
         guard offer.file || offer.sources else { return nil }
         return ComposerMeeshyWiring(
             chosen: selection.wrappedValue.meeshyChip,
             onChip: { selection.wrappedValue.meeshyChip = $0 },
-            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: memory.verdict(.mediaLibrary)) : [])
+            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: selection.wrappedValue.mediaLibraryVerdict) : [])
     }
 }
 

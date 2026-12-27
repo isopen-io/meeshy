@@ -49,7 +49,7 @@ function mount(conversationId: string, memory: ComposerFoldMemory, onSend: () =>
   act(() =>
     root.render(
       <ThreadComposerChrome fold={{ conversationId, memory }}>
-        <Composer onSend={onSend} preferred={['fr']} />
+        <Composer onSend={onSend} />
       </ThreadComposerChrome>,
     ),
   );
@@ -292,7 +292,6 @@ describe('le contexte du repli garde le composeur `memo` au repos', () => {
       canSendLinks: true,
     };
     const memory = composerFoldMemory(disk());
-    const preferred = ['fr'];
     const onSend = () => {};
     const redraw: { current: () => void } = { current: () => {} };
     function Host() {
@@ -300,7 +299,7 @@ describe('le contexte du repli garde le composeur `memo` au repos', () => {
       redraw.current = () => setFrame((n) => n + 1);
       return (
         <ThreadComposerChrome fold={{ conversationId: 'c-1', memory }}>
-          <Composer onSend={onSend} preferred={preferred} rights={rights} />
+          <Composer onSend={onSend} rights={rights} />
         </ThreadComposerChrome>
       );
     }

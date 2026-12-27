@@ -84,7 +84,7 @@ enum ComposerDocumentDurablePublisher {
             commentsDisabled: draft.commentsDisabled,
             // La porte du TRAY : elle ne s'ouvre dans aucune communauté.
             communityId: nil
-        )
+        ).allowingKeeping(draft.allowKeeping)
 
         do {
             _ = try await queue.enqueuePostMedia(
@@ -114,7 +114,8 @@ enum ComposerDocumentDurablePublisher {
                 // (#3996).
                 allowSoundExtraction: intent.allowSoundExtraction,
                 commentsDisabled: intent.commentsDisabled,
-                communityId: intent.communityId
+                communityId: intent.communityId,
+                allowKeeping: intent.allowKeeping
             )
         } catch {
             return refuse()

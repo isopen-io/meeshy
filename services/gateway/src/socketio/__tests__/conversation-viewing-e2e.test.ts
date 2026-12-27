@@ -12,6 +12,7 @@
  *   Bob se déconnecte         ──viewing:stop──▶ Alice et Carol
  */
 
+import { withBlockRawRead } from '../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals';
 
 jest.mock('../../utils/logger', () => ({
@@ -42,10 +43,10 @@ const prismaStub = {
         ? { id: `p-${where.userId}`, displayName: where.userId, nickname: null }
         : null,
   },
-  user: {
+  user: withBlockRawRead({
     findUnique: async () => ({ blockedUserIds: [] }),
     findMany: async () => [],
-  },
+  }),
 } as unknown as PrismaClient;
 
 type Received = { readonly event: string; readonly data: unknown };

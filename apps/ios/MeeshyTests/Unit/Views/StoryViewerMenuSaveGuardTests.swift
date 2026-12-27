@@ -107,13 +107,21 @@ final class StoryOptionsMenuPlanTests: XCTestCase {
         XCTAssertEqual(bare.sections, [[.fullscreen], [.save, .imager], [.delete], [.close]])
     }
 
+    /// « Traduire » (#26316) suit ce que la story dit ; une story en attente n'existe pas encore chez le serveur.
+    func test_resolve_canTranslate_offersTheSheet_exceptWhilePending() {
+        let plan = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: false, hasAudioTranscript: true, canCompose: false, canTranslate: true)
+        XCTAssertEqual(plan.sections.first, [.fullscreen, .transcript, .translate])
+        let pending = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
+                                                   canCompose: false, isPending: true, canTranslate: true)
+        XCTAssertFalse(pending.entries.contains(.translate))
+    }
+
     func test_offersSend_isTheRailsOwnRule_andAPendingStoryHasNeither() {
         XCTAssertTrue(StoryActionRailPlan.offersSend(isPending: false))
         XCTAssertFalse(StoryActionRailPlan.offersSend(isPending: true))
         for isPending in [false, true] {
             let rail = StoryActionRailPlan.resolve(isOwnStory: false, canReply: true, isPublicStory: true,
-                                                   hasAudibleSound: false, commentCount: 0,
-                                                   hasTranslatableContent: false, isPending: isPending)
+                                                   hasAudibleSound: false, commentCount: 0, isPending: isPending)
             XCTAssertEqual(rail.showsForward, StoryActionRailPlan.offersSend(isPending: isPending))
         }
         let pending = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
@@ -189,6 +197,7 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
         let effects: [(String, String)] = [
             ("case .fullscreen:", "isFullscreenStorySession.toggle()"),
             ("case .transcript:", "transcriptMenuContent"),
+            ("case .translate:", "Button(action: openTranslation)"),
             ("case .share:", "sendButton(story: story, group: group)"),
             ("case .compose:", "demanderComposer(cible)"),
             ("case .save:", "storySaveRequested = true"),

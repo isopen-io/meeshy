@@ -8,6 +8,7 @@ import { ReelPage } from '@/components/reel-page';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { REEL_STUDIO } from '@/lib/api/fixtures-reels';
 import type { SocialEvent } from '@/lib/api/social-events';
+import type { SocialEventV2 } from '@/lib/api/social-events-v2-types';
 import type { StatusMoodPost } from '@/lib/api/stories';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { countingProjection, createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
@@ -19,6 +20,7 @@ import {
   dwellContentTypeOf,
   pendingReadingKey,
   savePendingReading,
+  takeParkedReading,
   takePendingReading,
   observeImpression,
   readingTelemetry,
@@ -489,6 +491,15 @@ describe('la file d’une page qui s’en va attend le prochain chargement du M�
     storage.setItem(KEY, JSON.stringify([{ page: 'p', events: [{ type: 'view' }, { type: 'impression', postId: POST.id, source: 'feed' }, 3] }, 'x']));
     expect(takePendingReading(storage, KEY)).toEqual([{ type: 'impression', postId: POST.id, source: 'feed' }]);
     expect(storage.map.has(KEY)).toBe(false);
+  });
+  test('le catalogue v2 qui attendait se garde avec le comptage (#26654) ; sans identifiant, il est jeté', () => {
+    const storage = memory();
+    const tap = { type: 'interaction', action: 'react', target: { kind: 'post', id: POST.id }, eventId: 'e-1' } as unknown as SocialEventV2;
+    savePendingReading(storage, KEY, 'page-a', events, [tap, { ...tap, eventId: undefined } as unknown as SocialEventV2]);
+    savePendingReading(storage, KEY, 'page-b', later);
+    expect(takeParkedReading(storage, KEY)).toEqual({ events: [...events, ...later], catalogue: [tap] });
+    savePendingReading(storage, KEY, 'page-a', [], [tap]);
+    expect(takeParkedReading(storage, KEY)).toEqual({ events: [], catalogue: [tap] });
   });
   test('l’engagement d’ouverture `open` gardé repart avec la file (#10483)', () => {
     const storage = memory();

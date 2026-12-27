@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import type { Message } from '@/lib/api/types';
 import { offeredMessagesOf } from '@/lib/device-translation/offer';
-import { opusMtSupports } from '@/lib/device-translation/opus-mt-routes';
 import { offeredMessageTarget } from '@/lib/device-translation/target';
 import { navigate } from '@/lib/router';
 
@@ -34,28 +33,41 @@ export const deviceTranslationPorts: DeviceTranslationPorts = {
   openSettings: () => navigate(settingFocusPath('deviceTranslation')),
 };
 
-export type DeviceTranslationOutcome = 'queued' | 'consent-needed';
-
 /**
- * LE GESTE DU MENU (#11210) — accordée, la traduction de l'appareil reçoit CE
- * message (`offerToDevice` : la même file que le fil, la même loi de ce qui
- * voyage, `offeredMessagesOf`) et la traduction revient par le puits des
- * traductions. Sans accord, rien ne se télécharge : le geste mène aux réglages
- * où l'accord se donne en connaissance de cause. Aucun appel au serveur de
- * traduction, jamais.
+ * LE PRÉDICAT OPUS-MT NE VOYAGE PAS AVEC LE FIL (#24667) — la table des paires
+ * se charge par `import()`, au repos ou au premier geste, et se garde pour la
+ * session de page. Tant qu'il n'est pas là, `deviceTranslationWanted` vaut
+ * `false` : jamais un « oui » prématuré. Un `import()` en échec ne rejette
+ * pas et laisse le chargement suivant retenter.
  */
-export async function requestDeviceTranslation(input: {
-  readonly ports: DeviceTranslationPorts;
-  readonly queryClient: QueryClient;
-  readonly params: OfferParams;
-}): Promise<DeviceTranslationOutcome> {
-  const { ports, queryClient, params } = input;
-  if (!(await ports.granted())) {
-    ports.openSettings();
-    return 'consent-needed';
-  }
-  await ports.offer(queryClient, params);
-  return 'queued';
+type OpusMtSupportsModule = { readonly opusMtSupports: (source: string, target: string) => boolean };
+type SupportImporter = () => Promise<OpusMtSupportsModule>;
+
+let cachedSupports: ((source: string, target: string) => boolean) | null = null;
+let pendingSupport: Promise<void> | null = null;
+
+export function loadDeviceTranslationSupport(importer: SupportImporter = () => import('@/lib/device-translation/opus-mt-routes')): Promise<void> {
+  if (cachedSupports !== null) return Promise.resolve();
+  if (pendingSupport !== null) return pendingSupport;
+  const task = (async (): Promise<void> => {
+    try {
+      cachedSupports = (await importer()).opusMtSupports;
+    } catch {
+      /* Chunk absent ou illisible : rien n'est gardé, la prochaine tentative recharge. */
+    }
+  })();
+  pendingSupport = task.finally(() => {
+    pendingSupport = null;
+  });
+  return pendingSupport;
+}
+
+export const hasDeviceTranslationSupport = (): boolean => cachedSupports !== null;
+
+/** Pour les témoins : oublier le prédicat chargé, comme une page neuve. */
+export function resetDeviceTranslationSupportForTests(): void {
+  cachedSupports = null;
+  pendingSupport = null;
 }
 
 /**
@@ -72,7 +84,9 @@ export function deviceTranslationWanted(
   message: Message,
   reader: { readonly viewerId: string; readonly languages: readonly string[]; readonly conversationEncryptionMode: string | null },
 ): boolean {
+  const supports = cachedSupports;
+  if (supports === null) return false;
   return offeredMessagesOf([message], reader.viewerId, reader.conversationEncryptionMode).some(
-    (offered) => offeredMessageTarget({ message: offered, preferredLanguages: reader.languages, canTranslate: opusMtSupports }) !== null,
+    (offered) => offeredMessageTarget({ message: offered, preferredLanguages: reader.languages, canTranslate: supports }) !== null,
   );
 }

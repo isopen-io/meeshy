@@ -5,6 +5,7 @@
  * formes que la passerelle envoie, et les préférences de trace par
  * `userPreferences`. Rien n'est décidé par le double : il rend des lignes.
  */
+import { withBlockRawRead } from './block-raw-read';
 import { jest } from '@jest/globals';
 import { relationStore } from './user-relation-store';
 
@@ -68,7 +69,7 @@ export function bloodBondWorld(seed: {
   const prisma = {
     ...relations.prisma,
     userRelation: { ...relations.prisma.userRelation, findMany: userRelationFindMany },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: { where?: UserWhere; select?: Record<string, boolean> }) =>
         rows.filter((row) => matchesUser(row, args.where)).map((row) => project(row, args.select)),
       ),
@@ -76,7 +77,7 @@ export function bloodBondWorld(seed: {
         const row = rows.find((candidate) => candidate.id === args.where.id);
         return row ? project(row, args.select) : null;
       }),
-    },
+    }),
     userPreferences: {
       findMany: jest.fn(async ({ where }: { where: { userId: { in: string[] } } }) =>
         where.userId.in.filter((id) => privacy[id]).map((id) => ({ userId: id, privacy: privacy[id] })),

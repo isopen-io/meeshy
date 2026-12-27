@@ -4,12 +4,17 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PrismResolutionTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String? = null,

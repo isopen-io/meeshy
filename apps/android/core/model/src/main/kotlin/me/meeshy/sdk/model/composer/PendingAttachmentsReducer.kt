@@ -13,6 +13,9 @@ data class PendingAttachmentsState(
     val isEmpty: Boolean get() = items.isEmpty()
     val readyItems: List<PendingAttachment> get() = items.filter { it.isReady }
     val hasPreparing: Boolean get() = items.any { it.phase is PendingAttachmentPhase.Preparing }
+
+    /** Une pièce du Kernel attend ici, tenue en mémoire ([HeldContent]). */
+    val holdsInMemory: Boolean get() = items.any { it.held != null }
 }
 
 enum class PendingAttachmentsOutcome {
@@ -39,6 +42,10 @@ object PendingAttachmentsReducer {
         if (state.items.any { it.id == item.id }) return ignored(state)
         val storeId = item.mediaStoreId
         if (storeId != null && state.items.any { it.mediaStoreId == storeId }) {
+            return PendingAttachmentsReduction(state, PendingAttachmentsOutcome.DUPLICATE)
+        }
+        val source = item.sourceKey
+        if (source != null && state.items.any { it.sourceKey == source }) {
             return PendingAttachmentsReduction(state, PendingAttachmentsOutcome.DUPLICATE)
         }
         if (state.items.size >= limit) {

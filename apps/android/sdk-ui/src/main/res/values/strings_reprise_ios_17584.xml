@@ -2,11 +2,6 @@
 <resources>
     <string name="talkie_info_a11y">When to use the walkie-talkie?</string>
     <string name="talkie_send_e2ee">Not available in an encrypted conversation.</string>
-    <string name="voiceProfile_age_birthDate">Date of birth</string>
-    <string name="voiceProfile_age_description">Voice cloning is reserved for people aged 18 and over.</string>
-    <string name="voiceProfile_age_title">Age verification</string>
-    <string name="voiceProfile_age_tooYoungError">You must be 18 or older to use voice cloning.</string>
-    <string name="voiceProfile_age_verify">Verify</string>
     <string name="voiceProfile_complete_description">Your audio translations will now use your cloned voice.</string>
     <string name="voiceProfile_complete_finish">Finish</string>
     <string name="voiceProfile_complete_title">Voice profile created!</string>

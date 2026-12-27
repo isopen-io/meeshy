@@ -149,6 +149,7 @@ extension MeeshyComposerHost {
             composerReferences = []
             soundExtractionChoice = nil
             commentsDisabledChoice = false
+            allowKeepingChoice = false
         }
     }
 

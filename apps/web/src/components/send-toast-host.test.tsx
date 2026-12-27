@@ -7,12 +7,14 @@ import type { QueuedSend, SendQueue } from '@/lib/send/send-queue';
 import type { SendRun, SendRunState, TargetStatus } from '@/lib/send/send-sheet-run';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { SEND_TOAST_MS, SendToastHost } from './send-toast-host';
+import { FEEDBACK_PILL_ACTION_MS, clearFeedbackPill } from '@/lib/view/feedback-pill';
+
+import { SendToastHost } from './send-toast-host';
 
 /**
- * LE TOAST D'ENVOI TIENT TANT QU'ON LE TIENT (#21151). Il partait à 4 s sans
+ * LE TOAST D'ENVOI TIENT TANT QU'ON LE TIENT (#21151). Il partait sans
  * condition, même le focus posé sur « Réessayer » : le survol ou le focus le
- * retiennent, et les 4 s repartent de zéro quand on le lâche. Sa région
+ * retiennent, et son temps repart de zéro quand on le lâche. Sa région
  * d'annonce existe AVANT le premier message, sans quoi un lecteur d'écran ne
  * l'entend pas naître.
  */
@@ -93,7 +95,7 @@ async function mount(queue: SendQueue): Promise<void> {
   await act(async () => undefined);
 }
 
-const card = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-send-toast]');
+const card = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-feedback-pill]');
 const showing = (): boolean => card() !== null && !card()!.hasAttribute('data-leaving');
 /* Ce qu'un navigateur émet quand la souris entre sur la carte, ou la quitte vers la page : React (témoins) délègue
    par `mouseover`/`mouseout`, Preact (application) écoute `mouseenter`/`mouseleave`. */
@@ -107,6 +109,7 @@ const pointerOver = (inside: boolean): void => {
 const advance = (ms: number): void => act(() => void jest.advanceTimersByTime(ms));
 
 afterEach(() => {
+  act(() => clearFeedbackPill());
   act(() => root?.unmount());
   container?.remove();
   container = null;
@@ -115,24 +118,24 @@ afterEach(() => {
 });
 
 describe('le toast d’envoi tient tant qu’on le tient (#21151)', () => {
-  test('sans focus ni survol, il part à SEND_TOAST_MS', async () => {
+  test('sans focus ni survol, il part à FEEDBACK_PILL_ACTION_MS', async () => {
     await mount(fakeQueue([sentJob('j1')]));
     expect(showing()).toBe(true);
-    advance(SEND_TOAST_MS - 10);
+    advance(FEEDBACK_PILL_ACTION_MS - 10);
     expect(showing()).toBe(true);
     advance(20);
     expect(showing()).toBe(false);
   });
 
-  test('le focus sur « Ouvrir » le retient, puis il part SEND_TOAST_MS après le blur', async () => {
+  test('le focus sur « Ouvrir » le retient, puis il part FEEDBACK_PILL_ACTION_MS après le blur', async () => {
     await mount(fakeQueue([sentJob('j1')]));
-    const open = document.querySelector<HTMLButtonElement>('[data-send-toast-open]');
+    const open = document.querySelector<HTMLButtonElement>('[data-feedback-pill-action]');
     act(() => open?.focus());
-    advance(SEND_TOAST_MS * 3);
+    advance(FEEDBACK_PILL_ACTION_MS * 3);
     expect(showing()).toBe(true);
 
     act(() => open?.blur());
-    advance(SEND_TOAST_MS - 10);
+    advance(FEEDBACK_PILL_ACTION_MS - 10);
     expect(showing()).toBe(true);
     advance(20);
     expect(showing()).toBe(false);
@@ -141,11 +144,11 @@ describe('le toast d’envoi tient tant qu’on le tient (#21151)', () => {
   test('le survol le retient de même', async () => {
     await mount(fakeQueue([failedJob('j1')]));
     act(() => pointerOver(true));
-    advance(SEND_TOAST_MS * 3);
+    advance(FEEDBACK_PILL_ACTION_MS * 3);
     expect(showing()).toBe(true);
 
     act(() => pointerOver(false));
-    advance(SEND_TOAST_MS - 10);
+    advance(FEEDBACK_PILL_ACTION_MS - 10);
     expect(showing()).toBe(true);
     advance(20);
     expect(showing()).toBe(false);
@@ -154,7 +157,7 @@ describe('le toast d’envoi tient tant qu’on le tient (#21151)', () => {
   test('fermé par « Réessayer » sous le focus, le toast suivant repart à l’heure', async () => {
     const queue = fakeQueue([failedJob('j1')]);
     await mount(queue);
-    const retry = document.querySelector<HTMLButtonElement>('[data-send-toast-retry]');
+    const retry = document.querySelector<HTMLButtonElement>('[data-feedback-pill-action]');
     act(() => retry?.focus());
     act(() => retry?.click());
     advance(1000);
@@ -162,13 +165,13 @@ describe('le toast d’envoi tient tant qu’on le tient (#21151)', () => {
     queue.add(sentJob('j2'));
     await act(async () => undefined);
     expect(showing()).toBe(true);
-    advance(SEND_TOAST_MS + 10);
+    advance(FEEDBACK_PILL_ACTION_MS + 10);
     expect(showing()).toBe(false);
   });
 
   test('la région d’annonce existe avant le premier toast', async () => {
     await mount(fakeQueue([]));
-    const region = container?.querySelector('[role="status"]');
+    const region = document.querySelector('[role="status"]');
     expect(region).not.toBeNull();
     expect(region?.getAttribute('aria-live')).toBe('polite');
     expect(card()).toBeNull();

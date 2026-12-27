@@ -54,6 +54,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import { logger } from '../../../utils/logger';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const VALID_CALL_ID = '507f1f77bcf86cd799439011';
 const VALID_CONV_ID = '507f1f77bcf86cd799439012';
@@ -115,7 +116,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.HEARTBEAT]({ callId: VALID_CALL_ID });
@@ -136,7 +137,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.HEARTBEAT]({ callId: VALID_CALL_ID });
@@ -149,7 +150,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService({ participants: [] });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.HEARTBEAT]({ callId: VALID_CALL_ID });
@@ -169,7 +170,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.HEARTBEAT]({ callId: VALID_CALL_ID });
@@ -184,7 +185,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.HEARTBEAT]({ callId: VALID_CALL_ID });
@@ -199,7 +200,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT]({
@@ -227,7 +228,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT]({
@@ -243,7 +244,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService({ participants: [] });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT]({
@@ -266,7 +267,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT]({
@@ -284,7 +285,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT]({
@@ -308,14 +309,14 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       callService.getCallSession.mockRejectedValueOnce(new Error('Mongo connection lost'));
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.HEARTBEAT]({ callId: VALID_CALL_ID });
 
       expect(callService.recordHeartbeat).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
-        'resolveActiveCallParticipant: getCallSession failed, treating caller as unauthorized',
+        'resolveActiveCallParticipant: call read failed, treating caller as unauthorized',
         expect.objectContaining({ userId: USER_ID, callId: VALID_CALL_ID, error: 'Mongo connection lost' })
       );
     });
@@ -326,7 +327,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       callService.getCallSession.mockRejectedValueOnce(new Error('Mongo connection lost'));
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT]({
@@ -336,7 +337,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
 
       expect(callService.persistCallStats).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
-        'resolveQualityReporter: getCallSession failed, treating caller as unauthorized',
+        'resolveQualityReporter: call read failed, treating caller as unauthorized',
         expect.objectContaining({ userId: USER_ID, callId: VALID_CALL_ID, error: 'Mongo connection lost' })
       );
     });
@@ -362,7 +363,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT](degradedReport);
@@ -376,7 +377,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT](degradedReport);
@@ -408,7 +409,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => 'participant-anon');
 
       await handlers[CALL_EVENTS.QUALITY_REPORT](degradedReport);
@@ -426,7 +427,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT](degradedReport);
@@ -441,7 +442,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       const callService = makeCallService();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.QUALITY_REPORT](degradedReport);
@@ -462,7 +463,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       });
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       const other = makeSocket();

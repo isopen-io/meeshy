@@ -3,7 +3,7 @@
  *
  * Focus: MyMentionsQuerySchema.limit MUST carry the same numeric-format guard
  * and 1..100 range clamp as every sibling paginated query schema
- * (GetNotificationsQuerySchema, MessageStatusDetailsQuerySchema, …). A missing
+ * (MessageStatusDetailsQuerySchema, …). A missing
  * clamp let `limit=-5` survive `limit || 50` truthy and reach Prisma as
  * `take: -5`, which — under `orderBy: { mentionedAt: 'desc' }` — returns the
  * OLDEST mentions reversed instead of the most recent, silently breaking the

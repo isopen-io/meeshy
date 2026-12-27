@@ -66,6 +66,13 @@ protocol PresentedSurfaceRegistryProviding: AnyObject {
     /// refermer la démonterait) ; `open` attend alors son départ.
     func clearForConversation(in scope: PresentedSurfaceScope?,
                               _ open: @escaping @MainActor (_ closedSurfaces: Bool) -> Void)
+
+    /// Une surface refermée par `clearForConversation` est-elle encore à l'écran ? Deux feuilles empilées partent
+    /// l'une APRÈS l'autre : leur contenu seul sait quand chacune a fini.
+    func isLeaving(in scope: PresentedSurfaceScope?) -> Bool
+
+    /// Oublie les départs jamais confirmés.
+    func forgetDepartures(in scope: PresentedSurfaceScope?)
 }
 
 extension PresentedSurfaceRegistryProviding {
@@ -95,10 +102,7 @@ final class PresentedSurfaceRegistry: PresentedSurfaceRegistryProviding {
         let answer: @MainActor () -> PresentedSurfaceYield
         let close: @MainActor () -> Void
 
-        func isReached(from requester: PresentedSurfaceScope?) -> Bool {
-            guard let scope, let requester else { return true }
-            return scope == requester
-        }
+        func isReached(from requester: PresentedSurfaceScope?) -> Bool { PresentedSurfaceRegistry.reaches(scope, from: requester) }
     }
 
     private struct AwaitingOpening {
@@ -108,6 +112,8 @@ final class PresentedSurfaceRegistry: PresentedSurfaceRegistryProviding {
     }
 
     private var declared: [Declared] = []
+    /// Refermées, pas encore parties de l'écran.
+    private var leaving: [PresentedSurfaceToken: PresentedSurfaceScope?] = [:]
     /// Une ouverture retenue par fenêtre : la dernière demandée.
     private var awaiting: [AwaitingOpening] = []
     private let now: () -> Date
@@ -134,7 +140,20 @@ final class PresentedSurfaceRegistry: PresentedSurfaceRegistryProviding {
         return token
     }
 
+    func isLeaving(in scope: PresentedSurfaceScope?) -> Bool { leaving.values.contains { Self.reaches($0, from: scope) } }
+
+    func forgetDepartures(in scope: PresentedSurfaceScope?) {
+        leaving = leaving.filter { !Self.reaches($0.value, from: scope) }
+    }
+
+    /// Sans fenêtre connue d'un côté ou de l'autre, la surface est concernée.
+    private static func reaches(_ surface: PresentedSurfaceScope?, from requester: PresentedSurfaceScope?) -> Bool {
+        guard let surface, let requester else { return true }
+        return surface == requester
+    }
+
     func retire(_ token: PresentedSurfaceToken) {
+        leaving[token] = nil
         guard let index = declared.firstIndex(where: { $0.token == token }) else { return }
         declared.remove(at: index)
         resumeAwaitingOpenings()
@@ -148,8 +167,8 @@ final class PresentedSurfaceRegistry: PresentedSurfaceRegistryProviding {
         let closing = Array(reached[(topRetainer.map { $0 + 1 } ?? 0)...])
         // Retirées AVANT d'être refermées : une fermeture peut rappeler
         // `retire`, et ne doit ni rejouer ni relancer une ouverture en attente.
-        let leaving = Set(closing.map(\.token))
-        declared.removeAll { leaving.contains($0.token) }
+        for surface in closing { leaving[surface.token] = .some(surface.scope) }
+        declared.removeAll { leaving.keys.contains($0.token) }
         closing.forEach { $0.close() }
         guard topRetainer == nil else {
             awaiting.append(AwaitingOpening(scope: scope, open: open, since: now()))

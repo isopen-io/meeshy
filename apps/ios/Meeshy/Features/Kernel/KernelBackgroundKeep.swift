@@ -7,7 +7,11 @@ import UIKit
 /// Ce que la garde en arrière-plan dit à sa fin : le toast vert d'un média gardé, ou l'échec et de quoi reprendre.
 @MainActor
 protocol KernelKeepAnnouncing: AnyObject {
+    /// Un ajout sans code vient de partir, ou part déjà.
+    func adding()
     func kept(_ toast: FeedbackToast)
+    /// Gardé, et venu de la photothèque : le toast propose d'y supprimer les originaux, sans jamais le faire seul (#22776).
+    func kept(_ toast: FeedbackToast, originals: [String])
     func stopped(_ message: String, retry: @escaping () -> Void)
     /// Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va.
     func retryWithdrawn()
@@ -31,6 +35,7 @@ final class KernelBackgroundKeep {
     private struct Run {
         let model: KernelVaultModel
         let owner: String?
+        var items: [KernelIncoming] = []
         var task: Task<Void, Never>?
         var silenced = false
         var parcel: KernelKeptParcel?
@@ -56,7 +61,7 @@ final class KernelBackgroundKeep {
         }
     }
 
-    private let announcer: any KernelKeepAnnouncing
+    let announcer: any KernelKeepAnnouncing
     /// Lus par l'ajout sans code (`KernelBackgroundKeep+Deposit`), qui se dit et se reprend comme une garde.
     let depositor: KernelDepositor
     let askCode: @MainActor (KernelKeepBatch) -> Bool
@@ -67,6 +72,8 @@ final class KernelBackgroundKeep {
     private let retry: @MainActor ([KernelIncoming]) -> Void
     private let retryMessage: @MainActor (KernelKeptParcel) -> Void
     let owner: @MainActor () -> String?
+    /// Une pièce gardée, ou à laquelle on renonce : le partage qui la tenait sur le disque l'oublie (#26230).
+    let released: @MainActor (KernelIncoming) -> Void
     private let revocations: KernelRevocations
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
@@ -82,12 +89,15 @@ final class KernelBackgroundKeep {
          owner: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
          accounts: AnyPublisher<String?, Never>? = nil,
          sessionEnding: SessionEndingHooks? = .shared,
+         sessionSuspending: SessionEndingHooks? = .suspending,
          revocations: KernelRevocations = .shared,
          retryMessage: @escaping @MainActor (KernelKeptParcel) -> Void = { KernelKeepRetryPresenter.shared.present($0) },
          depositor: KernelDepositor = .shared,
          askCode: @escaping @MainActor (KernelKeepBatch) -> Bool = { KernelKeepRetryPresenter.shared.askCode($0) },
          backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler(),
-         isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }) {
+         isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
+         released: @escaping @MainActor (KernelIncoming) -> Void = { ShareRelayConsumer.shared.released($0) }) {
+        self.released = released
         self.depositor = depositor
         self.askCode = askCode
         self.backgroundTasks = backgroundTasks
@@ -111,7 +121,7 @@ final class KernelBackgroundKeep {
             },
         ]
         accountWatch = (accounts ?? Self.activeAccounts()).sink { [weak self] account in self?.accountChanged(to: account) }
-        sessionEnding?.add { [weak self] in await self?.endBeforeSignOut() }
+        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in await self?.endBeforeSignOut() } }
     }
 
     /// Le compte de la session, à chaque changement : `nil` à la déconnexion, un autre identifiant à la bascule.
@@ -125,6 +135,19 @@ final class KernelBackgroundKeep {
     /// La garde tient-elle CE modèle ? Seulement alors la feuille lui laisse ses clés en se fermant.
     func holds(_ model: KernelVaultModel) -> Bool { runs[ObjectIdentifier(model)] != nil }
 
+    /// Une garde tient-elle ce partage, en vol ou prête à être reprise ? Sa fiche ne se sert alors pas une seconde fois.
+    func holds(share shareId: String) -> Bool {
+        let resumable = [waiting].compactMap { $0 } + Array(doubts.values)
+        return runs.values.contains { $0.items.shares.contains(shareId) }
+            || depositRuns.values.contains { $0.batch.shares.contains(shareId) }
+            || resumable.contains { $0.items.shares.contains(shareId) }
+    }
+
+    /// Les pièces que ce compte garde encore, sous le code qu'il a donné.
+    func piecesUnderCode(for account: String) -> Set<String> {
+        Set(runs.values.filter { $0.owner == account && !$0.silenced }.flatMap { $0.items.compactMap(\.piece) })
+    }
+
     /// Garde `items` à partir de `kept` sous `model`, déjà ouvert. Rend la tâche, que les témoins attendent.
     /// Un modèle déjà en garde n'en reçoit pas une seconde : on rend celle qui tourne.
     @discardableResult
@@ -134,18 +157,29 @@ final class KernelBackgroundKeep {
         items.forEach { doubts[$0.id.uuidString] = nil }
         model.narrowKeys(to: Set(items.map(\.category)))
         model.lastError = nil
-        runs[key] = Run(model: model, owner: owner())
+        runs[key] = Run(model: model, owner: owner(), items: items)
         let task = Task { [weak self] in
+            let lookup = KernelMediaLookup(model)
+            var already: Set<UUID> = []
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
-                return await model.add(item)
+                guard let item = try? await item.identified() else { return false }
+                if await lookup.holds(item) {
+                    already.insert(item.id)
+                } else {
+                    guard !Task.isCancelled, await model.add(item, relists: false) else { return false }
+                    lookup.learn(item)
+                }
+                self?.released(item)
+                return true
             }
             var rest = Array(items.dropFirst(done))
-            if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
+            if let cut = rest.first, model.commits.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
+            await model.relist(Set(items[kept..<done].map(\.category)), except: lookup.read)
             await model.deposits.settle()
-            model.leave()
-            self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
+            model.leave(.keepOver)
+            self?.finish(key) { $0.announce(items, rest: rest, already: already, reason: reason) }
         }
         runs[key]?.task = task
         return task
@@ -163,7 +197,7 @@ final class KernelBackgroundKeep {
             let outcome = await model.keep(parcel)
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.deposits.settle()
-            model.leave()
+            model.leave(.keepOver)
             self?.finish(key) { $0.announce(parcel, outcome: outcome, reason: reason) }
         }
         runs[key]?.task = task
@@ -194,7 +228,7 @@ final class KernelBackgroundKeep {
         stopDeposits { $0.owner != account }
     }
 
-    /// La déconnexion attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
+    /// La déconnexion, comme le changement de compte (#23677), attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
     func endBeforeSignOut() async {
         forgetWaiting(saysDoubts: false)
         for key in Array(runs.keys) { stopSilently(key) }
@@ -217,7 +251,7 @@ final class KernelBackgroundKeep {
     /// `saysDoubts` : ce qui était peut-être gardé se dit avant de s'oublier, sauf à un autre compte.
     private func forgetWaiting(saysDoubts: Bool) {
         let doubted = Array(doubts.values)
-        let lost = Set(doubted.map { $0.parcel == nil ? KernelKeepCopy.unconfirmed : KernelKeptCopy.unconfirmed })
+        let lost = Set(doubted.map { $0.parcel.map { KernelKeptCopy.unconfirmed($0.subject) } ?? KernelKeepCopy.unconfirmed })
         doubts = [:]
         doubted.forEach { $0.forget() }
         if let held = waiting {
@@ -227,6 +261,9 @@ final class KernelBackgroundKeep {
         }
         if saysDoubts, !lost.isEmpty { announcer.refused(lost.sorted().joined(separator: "\n")) }
     }
+
+    /// Un ajout est en route, ou l'on ignore son sort.
+    var isAtWork: Bool { !runs.isEmpty || !depositRuns.isEmpty || !doubts.isEmpty }
 
     // MARK: - Un message dont on ignore le sort
 
@@ -244,14 +281,32 @@ final class KernelBackgroundKeep {
     }
 
     /// La feuille d'un nouvel essai s'est fermée sans avoir gardé : le doute reste entier, et se redit.
-    func giveBack(_ parcel: KernelKeptParcel) {
+    func giveBack(_ parcel: KernelKeptParcel, to account: String?) {
         guard parcel.draft.mayBeKept else { return }
-        offerAgain(parcel, saying: KernelKeptCopy.maybeKept)
+        guard let account, owner() == account else {
+            parcel.draft.discard()
+            return
+        }
+        offerAgain(parcel, saying: KernelKeptCopy.maybeKept(parcel.subject))
     }
 
-    func giveBack(_ items: [KernelIncoming]) {
-        guard items.first?.mayBeKept == true else { return }
+    func giveBack(_ items: [KernelIncoming], to account: String?) {
+        guard items.first?.mayBeKept == true, let account, owner() == account else { return }
         offerAgain(items, saying: KernelKeepCopy.maybeKept)
+    }
+
+    /// La feuille d'un nouvel essai est cachée sans être fermée : le doute se tient ici, sans un mot, jusqu'à son retour.
+    func hold(_ parcel: KernelKeptParcel?, _ items: [KernelIncoming]) {
+        if let parcel, parcel.draft.mayBeKept {
+            doubts[parcel.messageId] = Waiting(parcel)
+        } else if let cut = items.first, cut.mayBeKept {
+            doubts[cut.id.uuidString] = Waiting(items: items)
+        }
+    }
+
+    /// Elle est revenue : le doute est de nouveau à elle.
+    func takeBack(_ parcel: KernelKeptParcel?, _ items: [KernelIncoming]) {
+        doubts[parcel?.messageId ?? items.first?.id.uuidString ?? ""] = nil
     }
 
     func gaveUp(_ items: [KernelIncoming]) {
@@ -259,17 +314,18 @@ final class KernelBackgroundKeep {
     }
 
     /// L'issue d'un brouillon jeté : seul le doute se dit.
-    func gaveUp(_ outcome: KernelKeptOutcome) {
-        if outcome == .unconfirmed { announcer.refused(KernelKeptCopy.unconfirmed) }
+    func gaveUp(_ outcome: KernelKeptOutcome, on parcel: KernelKeptParcel) {
+        if outcome == .unconfirmed { announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject)) }
     }
 
     private func offerAgain(_ parcel: KernelKeptParcel, saying message: String) {
-        let retryMessage = retryMessage
+        let retryMessage = retryMessage, owner = owner, keeper = owner()
         let held = Waiting(parcel)
         waiting = held
         if parcel.draft.mayBeKept { doubts[parcel.messageId] = held }
         announcer.stopped(message, retry: { [weak self] in
-            guard let parcel = held.take() else { return }
+            // Ce message est à un compte : un autre ne le reçoit pas.
+            guard owner() == keeper, let parcel = held.take() else { return }
             self?.doubts[parcel.messageId] = nil
             retryMessage(parcel)
         })
@@ -281,27 +337,35 @@ final class KernelBackgroundKeep {
         runs[key]?.silenced = true
         run.parcel?.draft.discard()
         run.task?.cancel()
-        return run.model.leave()
+        return run.model.leave(.accountEnded)
     }
 
     private func finish(_ key: ObjectIdentifier, announce: (KernelBackgroundKeep) -> Void) {
-        guard let run = runs.removeValue(forKey: key), !run.silenced, owner() == run.owner else { return }
+        guard let run = runs.removeValue(forKey: key), !run.silenced, !revocations.isLeavingAll, owner() == run.owner else { return }
         announce(self)
     }
 
     func announce(_ parcel: KernelKeptParcel, outcome: KernelKeptOutcome?, reason: String) {
         switch outcome {
-        case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept, type: .success, actionLabel: KernelKeepCopy.open))
+        case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept(parcel.subject), type: .success, actionLabel: KernelKeepCopy.open,
+                                                    placement: .aboveBar))
+        case .alreadyKept: announcer.kept(FeedbackToast(message: KernelKeptCopy.alreadyKept, type: .success, actionLabel: KernelKeepCopy.open,
+                                                        placement: .aboveBar))
         case .refused(let refusal): announcer.refused(KernelKeptCopy.refusal(refusal))
-        case .abandoned: announcer.refused(KernelKeptCopy.notKept)
-        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed)
-        case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept : reason)
+        case .abandoned: announcer.refused(KernelKeptCopy.notKept(parcel.subject))
+        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject))
+        case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept(parcel.subject) : reason)
         }
     }
 
-    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String) {
+    /// `already` : ceux que le Kernel tenait déjà. Leur original dans Photos n'est jamais proposé à la suppression.
+    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], already: Set<UUID> = [], reason: String) {
         guard let cut = rest.first else {
-            announcer.kept(items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count))
+            let kept = items.filter { !already.contains($0.id) }
+            let toast = KernelKeepCopy.keptToast(kept.map(\.category), already: items.count - kept.count)
+            let originals = kept.compactMap(\.photoAssetId)
+            guard !originals.isEmpty, originals.count == kept.count else { return announcer.kept(toast) }
+            announcer.kept(KernelKeepCopy.offeringToDelete(originals.count, after: toast), originals: originals)
             return
         }
         offerAgain(rest, saying: KernelKeepCopy.failure(cut.mayBeKept ? KernelKeepCopy.maybeKept : reason,
@@ -345,6 +409,10 @@ final class KernelKeepToasts: KernelKeepAnnouncing {
         self.show = show
     }
 
+    func adding() {
+        FeedbackToastManager.shared.show(KernelKeepCopy.adding, type: .info)
+    }
+
     func kept(_ toast: FeedbackToast) {
         FeedbackToastManager.shared.showSuccess(toast, tapAction: { KernelOpenPresenter.shared.open() })
     }
@@ -384,38 +452,56 @@ final class KernelKeepRetryPresenter {
     static let shared = KernelKeepRetryPresenter()
 
     private weak var host: UIViewController?
+    private var shares: Set<String> = []
+    private let top: @MainActor () -> UIViewController?
+
+    init(top: @escaping @MainActor () -> UIViewController? = { KernelKeepRetryPresenter.topViewController() }) { self.top = top }
+
+    /// La feuille d'un nouvel essai montre-t-elle ce partage ?
+    func holds(share shareId: String) -> Bool { host != nil && shares.contains(shareId) }
 
     func present(_ items: [KernelIncoming]) {
         guard !items.isEmpty else { return }
-        route(KernelKeepBatch(items: items, isRetry: true)) { $0.giveBack(items) }
+        route(KernelKeepBatch(items: items, isRetry: true, owner: AuthManager.shared.activeAccountId)) { $0.giveBack(items, to: $1) }
     }
 
     /// Un message repart avec le MÊME brouillon : la passerelle reconnaît son dépôt et ne le double pas.
     func present(_ parcel: KernelKeptParcel) {
-        route(KernelKeepBatch(items: [], message: parcel, isRetry: true)) { $0.giveBack(parcel) }
+        route(KernelKeepBatch(items: [], message: parcel, isRetry: true, owner: AuthManager.shared.activeAccountId)) { $0.giveBack(parcel, to: $1) }
     }
 
     /// Un nouvel essai repasse par la porte : sans code s'il le peut, sinon le pavé.
-    private func route(_ batch: KernelKeepBatch, orElse giveBack: @escaping @MainActor (KernelBackgroundKeep) -> Void) {
+    private func route(_ batch: KernelKeepBatch, orElse giveBack: @escaping @MainActor (KernelBackgroundKeep, String?) -> Void) {
         Task {
-            if await !KernelBackgroundKeep.shared.takes(batch), !askCode(batch) { giveBack(.shared) }
+            if await !KernelBackgroundKeep.shared.takes(batch), !askCode(batch) { giveBack(.shared, batch.owner) }
         }
     }
 
     /// Le pavé, sur ce lot. `false` : l'écran ne peut pas le montrer.
     func askCode(_ batch: KernelKeepBatch) -> Bool {
-        guard host?.presentingViewController == nil, let top = Self.topViewController() else { return false }
+        guard host?.presentingViewController == nil || host?.isBeingDismissed == true, let top = top() else { return false }
         let controller = UIHostingController(rootView: KernelHostedScenePhase {
-            KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() })
+            KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() }, isStillAsked: { [weak self] in self?.isPresenting ?? false })
         })
+        // Tenue avant d'être présentée : une feuille qui se referme aussitôt (compte déjà parti) doit trouver son hôte.
         host = controller
+        shares = batch.shares
         top.present(controller, animated: true)
-        return true
+        guard controller.presentingViewController == nil else { return true }
+        host = nil
+        shares = []
+        return false
     }
 
-    private func close() {
-        host?.dismiss(animated: true)
-        host = nil
+    /// La feuille est-elle encore à l'écran, même couverte ?
+    private var isPresenting: Bool {
+        guard let host else { return false }
+        return host.presentingViewController != nil && !host.isBeingDismissed
+    }
+
+    func close() {
+        guard let host, !host.isBeingDismissed else { return }
+        host.presentingViewController?.dismiss(animated: true)
     }
 
     private static func topViewController() -> UIViewController? {

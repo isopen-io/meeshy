@@ -323,7 +323,7 @@ describe('#17178 — les traductions de texte de story (StoryTextObjectTranslati
 
     await service.handleTranslationCompleted({ postId: POST_X, textObjectIndex: 0, translations: { fr: 'Bonjour' } });
 
-    const rooms = (to.mock.calls as unknown as Array<[string]>).map(([room]) => room);
+    const rooms = (to.mock.calls as unknown as string[][][]).flat(2);
     expect(rooms).toEqual(expect.arrayContaining([`feed:${AUTEUR}`, `feed:${MEMBRE_X}`, `feed:${CREATEUR_X}`]));
     expect(rooms).not.toContain(`feed:${MEMBRE_Y}`);
     expect(rooms).not.toContain(`feed:${PARTI_X}`);
@@ -339,7 +339,7 @@ describe('#17178 — les traductions de texte de story (StoryTextObjectTranslati
 
       await service.handleTranslationCompleted({ postId, textObjectIndex: 0, translations: { fr: 'Bonjour' } });
 
-      const rooms = (to.mock.calls as unknown as Array<[string]>).map(([room]) => room);
+      const rooms = (to.mock.calls as unknown as string[][][]).flat(2);
       expect(rooms.filter((room) => room !== `feed:${AUTEUR}`)).toEqual([]);
     }
   });

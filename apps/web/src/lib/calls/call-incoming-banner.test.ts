@@ -56,16 +56,22 @@ describe('ce que fait le lâcher de la poignée', () => {
 
 describe('la forme réduite d’un appel décroché depuis la bannière', () => {
   /** La forme suit la vidéo que J'ÉMETS (iOS `IncomingCallAnswer`, Android `CallInAppBannerRule.landing`), pas le type annoncé (#26271). */
-  for (const { isVideo, cameraOn, landing } of [
-    { isVideo: false, cameraOn: false, landing: 'pill' },
-    { isVideo: false, cameraOn: true, landing: 'pill' },
-    { isVideo: true, cameraOn: true, landing: 'bubble' },
-    { isVideo: true, cameraOn: false, landing: 'pill' },
+  for (const { isVideo, cameraOn, cameraRefused, landing } of [
+    { isVideo: false, cameraOn: false, cameraRefused: false, landing: 'pill' },
+    { isVideo: false, cameraOn: true, cameraRefused: false, landing: 'pill' },
+    { isVideo: true, cameraOn: true, cameraRefused: false, landing: 'bubble' },
+    { isVideo: true, cameraOn: false, cameraRefused: false, landing: 'pill' },
+    { isVideo: true, cameraOn: true, cameraRefused: true, landing: 'pill' },
   ] as const) {
-    test(`vidéo ${isVideo}, ma caméra ${cameraOn} ⇒ ${landing}`, () => {
-      expect(bannerAnswerLanding({ isVideo, cameraOn, screenCovered: false })).toBe(landing);
+    test(`vidéo ${isVideo}, ma caméra ${cameraOn}, refusée ${cameraRefused} ⇒ ${landing}`, () => {
+      expect(bannerAnswerLanding({ isVideo, choice: { micOn: true, cameraOn }, cameraRefused, screenCovered: false })).toBe(landing);
     });
   }
+
+  test('le micro choisi ne change pas la forme : seule la vidéo qui part la décide', () => {
+    expect(bannerAnswerLanding({ isVideo: true, choice: { micOn: false, cameraOn: true }, cameraRefused: false, screenCovered: false })).toBe('bubble');
+    expect(bannerAnswerLanding({ isVideo: false, choice: { micOn: false, cameraOn: false }, cameraRefused: false, screenCovered: false })).toBe('pill');
+  });
 
   /**
    * #25914 — une modale (la recherche globale) couvre l'écran : bandeau et vignette se peindraient SOUS elle, et
@@ -74,9 +80,8 @@ describe('la forme réduite d’un appel décroché depuis la bannière', () => 
    * l'écran d'appel lui-même.
    */
   test('écran couvert par une modale ⇒ l’appel décroché reste en plein écran, audio comme vidéo', () => {
-    expect(bannerAnswerLanding({ isVideo: false, cameraOn: false, screenCovered: true })).toBe('full');
-    expect(bannerAnswerLanding({ isVideo: true, cameraOn: true, screenCovered: true })).toBe('full');
-    expect(bannerAnswerLanding({ isVideo: true, cameraOn: false, screenCovered: true })).toBe('full');
+    for (const cameraOn of [true, false])
+      for (const isVideo of [true, false]) expect(bannerAnswerLanding({ isVideo, choice: { micOn: true, cameraOn }, cameraRefused: false, screenCovered: true })).toBe('full');
   });
 });
 

@@ -120,13 +120,8 @@ nonisolated enum FocalAudioRouting {
 ///
 /// `footerModel: nil, footerActions: .none` : le footer du widget audio est
 /// SUPPRIMÉ EN ENTIER — heure/accusé (portés par `FocalMetaRow`/
-/// `FocalIdentityHeader`, WS-4) ET bande de drapeaux interne. `.empty`
-/// laissait passer cette bande (`audioFooter` la construit dès que le modèle
-/// est non-nil) : un SECOND basculeur de langue, local au widget, qui
-/// contredisait l' (« plus de bande de drapeaux —
-/// le seul indicateur est le drapeau-toggle de la rangée, l'exploration vit
-/// dans le menu d'appui long ») et pouvait diverger de la piste jouée par le
-/// coordinateur (état jamais remonté au VM).
+/// `FocalIdentityHeader`, WS-4) ET action de traduction, que la rangée porte
+/// elle-même pour tout le message.
 ///
 /// « Transcription traduite en italique sous le player » (critère §WS-3) :
 /// portée NATIVEMENT par `AudioMediaView` (transcription karaoke
@@ -152,7 +147,6 @@ struct FocalAudioBlock: View, Equatable {
     var activeAudioLanguage: String? = nil
     var voiceConsentMissing: Bool = false
     var onPlayAudio: ((String) -> Void)? = nil
-    var onRequestTranslation: ((String, String) -> Void)? = nil
     var onShowTranslationDetail: ((String) -> Void)? = nil
     var onReplyTap: ((String) -> Void)? = nil
     var onStoryReplyTap: ((String) -> Void)? = nil
@@ -278,17 +272,13 @@ struct FocalAudioBlock: View, Equatable {
                 textTranslations: [],
                 allAudioItems: allAudioItems,
                 mentionDisplayNames: mentionDisplayNames,
-                // La pile garde `.empty` (param non-optionnel) : son pied ne
-                // porte que les langues de TOUTES ses pistes
-                // (`AudioStackView.sharedFooterModel`), pas le basculeur de
-                // version retiré du chemin standalone.
+                // Le pied de la pile reste vide : la rangée porte l'heure et l'action de traduction.
                 footerModel: .empty,
                 footerActions: .none,
                 activeAudioLanguage: activeAudioLanguage,
                 onScrollToMessage: onScrollToMessage,
                 onShareFile: nil,
                 onShowTranslationDetail: onShowTranslationDetail,
-                onRequestTranslation: onRequestTranslation,
                 onPlayAudio: onPlayAudio,
                 conversationName: conversationName,
                 audioQueueTailProvider: audioQueueTailProvider,
@@ -319,7 +309,6 @@ struct FocalAudioBlock: View, Equatable {
                     mentionDisplayNames: mentionDisplayNames,
                     onScrollToMessage: onScrollToMessage,
                     onShowTranslationDetail: onShowTranslationDetail,
-                    onRequestTranslation: onRequestTranslation,
                     activeAudioLanguageOverride: activeAudioLanguage,
                     footerModel: nil,
                     footerActions: .none,

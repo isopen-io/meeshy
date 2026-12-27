@@ -8,13 +8,14 @@ import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
 import { CallService, CallAlreadyEndedError } from '../../services/CallService';
-import type { DisconnectParticipation } from '../CallEventsHandler';
+import type { DisconnectParticipation } from '../call-event-deps';
 import { hashSessionToken } from '../../utils/session-token';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
 import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
+import { socketStillAlive } from '../utils/socketStillAlive';
 import { attachSocketSessionId } from './attachSocketSessionId';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS, type CLIENT_EVENTS, type AckOf } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketAuthenticateSchema } from '../../validation/socket-event-schemas.js';
@@ -39,6 +40,8 @@ import { accountIsDeleted, type DeletedAccountReader } from '../../services/auth
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { LIVE_CALL_PARTICIPATION } from '../../services/calls/liveCallParticipations';
 import { PresenceForeground } from '../presence-foreground';
+import { announcedCapabilities } from '../serverCapabilities';
+import { getSharedNotificationService } from '../../services/notifications/notification-service-registry';
 import { refuseSocketBelowAppVersionFloor } from '../../middleware/app-version-floor';
 import { noteBatteryAlive, sessionIdOfSocket } from './BatteryHandler';
 import { notePhoneSignOfLife } from './PhoneReachabilityHandler';
@@ -157,10 +160,18 @@ export class AuthHandler {
     return this.foreground.isPresent(userKey);
   }
 
-  /** `presence:app-state` (#10575) — une charge sans booléen ne déclare rien. */
-  async handleAppState(socket: Socket, data?: { foreground?: unknown }): Promise<void> {
-    if (typeof data?.foreground !== 'boolean') return;
-    this.foreground.noteAppState(socket.id, this.socketToUser.get(socket.id), data.foreground);
+  /**
+   * `presence:app-state` (#10575) — une charge sans booléen ne déclare rien. L'accusé (#26647) dit l'état appliqué au
+   * compte de cette socket ; avant l'authentification, l'état est retenu mais refusé, et le client le redira.
+   */
+  async handleAppState(socket: Socket, data?: { foreground?: unknown }, ack?: AckOf<typeof CLIENT_EVENTS.PRESENCE_APP_STATE>): Promise<void> {
+    if (typeof data?.foreground !== 'boolean') {
+      ack?.({ success: false, code: 'INVALID_PAYLOAD' });
+      return;
+    }
+    const userKey = this.socketToUser.get(socket.id);
+    this.foreground.noteAppState(socket.id, userKey, data.foreground);
+    ack?.(userKey === undefined ? { success: false, code: 'NOT_AUTHENTICATED' } : { success: true });
   }
 
   private announcePresence(userKey: string, isOnline: boolean): void {
@@ -432,6 +443,7 @@ export class AuthHandler {
 
     // #16796 — room d'identité acquise : `admitPersonalRooms` (#20817) a refusé et fermé la socket plus haut sinon.
     const failedRooms = await joinUserConversations(this.prisma, socket, user.id, false);
+    if (this._diedDuringAdmission(socket, user.id)) return;
     // `undefined` ⇒ la lecture est tombée : aucune room rejointe, et aucune
     // liste à nommer. Un ensemble ne peut pas dire « toutes, dont j'ignore la
     // liste » — ce drapeau le dit, et la file le lit comme injoignable pour
@@ -491,7 +503,12 @@ export class AuthHandler {
     socket.emit(SERVER_EVENTS.AUTHENTICATED, {
       success: true,
       user: { id: user.id, language: socketUser.language, isAnonymous: false },
-      version: process.env.APP_VERSION || '1.1.0'
+      version: process.env.APP_VERSION || '1.1.0',
+      ...announcedCapabilities()
+    });
+    // #26645 — le compteur de la cloche arrive avec la connexion, à cette socket seule.
+    void getSharedNotificationService()?.counts.greet(user.id, socket).catch((error: unknown) => {
+      logger.warn('notification counts not sent on connection', { userId: user.id, error });
     });
 
     // Snapshot de présence: même traitement que l'auth manuelle (l.170) et
@@ -614,6 +631,7 @@ export class AuthHandler {
     // qui en perd une sur trente perd une fraction. La porte qui avait le plus
     // besoin du réessai était la seule à ne pas l'avoir.
     const guestJoinFailed = await joinConversationRoomsWithRetry(socket, [participant.conversationId]);
+    if (this._diedDuringAdmission(socket, participant.id)) return;
     if (guestJoinFailed.length > 0) {
       logger.error('conversation room join failed after retries for anonymous user — no live message can reach this session', {
         anonymousId: socketUser.id,
@@ -628,6 +646,7 @@ export class AuthHandler {
     if (guestJoinFailed.length > 0) socketUser.unreachableConversations = new Set(guestJoinFailed);
     const isFirstSocket = this._registerUser(participant.id, socketUser, socket);
     this.guestLinkWatch.schedule(socket, participant, linkExpiresAt);
+    this.statusService.markConnected(participant.id, true);
 
     // Même garde 0→1 que la porte inscrite — voir `_authenticateJWTUser`.
     if (isFirstSocket) {
@@ -637,7 +656,8 @@ export class AuthHandler {
     socket.emit(SERVER_EVENTS.AUTHENTICATED, {
       success: true,
       user: { id: socketUser.id, language: socketUser.language, isAnonymous: true },
-      version: process.env.APP_VERSION || '1.1.0'
+      version: process.env.APP_VERSION || '1.1.0',
+      ...announcedCapabilities()
     });
 
     // Snapshot de présence pour les anonymes aussi (autres participants de la conversation)
@@ -649,6 +669,18 @@ export class AuthHandler {
     this.emitViewingSnapshots?.(socket).catch(error => {
       logger.error('failed to emit viewing snapshots for anonymous', { anonymousId: socketUser.id, error });
     });
+  }
+
+  /**
+   * Le `disconnect` d'une socket fermée pendant les lectures d'admission est
+   * DÉJÀ passé : l'inscrire laisserait le compte « connecté » pour la vie du
+   * processus et désarmerait sa file hors ligne. Aucun `await` entre cette
+   * garde et `_registerUser`.
+   */
+  private _diedDuringAdmission(socket: Socket, key: string): boolean {
+    if (socketStillAlive(socket)) return false;
+    logger.info('socket closed during admission, not registered', { socketId: socket.id, userId: key });
+    return true;
   }
 
   /**
@@ -895,37 +927,21 @@ export class AuthHandler {
       const user = this.connectedUsers.get(userIdOrToken);
       if (!user || this.foreground.isHidden(socket.id)) return;
 
-      // Throttled 60s inside StatusService — a passive-connected socket keeps
-      // lastActiveAt fresh (at most one DB write per minute) so it stays
-      // 'online' under the 5min anti-stale guard of the 1/3/5 presence rule.
-      // No per-beat unthrottled Prisma write here.
+      // Même rafraîchissement que le pong du moteur (`handleEnginePong`), borné par le même cache de 60 s :
+      // le battement d'une version installée n'ajoute aucune écriture.
       this.statusService.noteHeartbeat(userIdOrToken, user.isAnonymous);
     } catch (error) {
       logger.debug('heartbeat presence refresh failed (best-effort)', { userId: userIdOrToken, error });
     }
   }
 
-  // Engine-level pong (Socket.IO ping/pong, every ~25s on EVERY client
-  // platform — `pingInterval: 25000`). C'est le SEUL chemin de rafraichissement
-  // de presence sur lequel on puisse compter pour TOUS les clients, le WEB
-  // compris : sans lui, un connecte-passif tomberait au-dela de la garde
-  // anti-stale de 5 min de la regle de presence 1/3/5 — affiche hors ligne
-  // alors que sa socket est vivante.
-  // Throttled 60s inside StatusService: at most one DB write + broadcast/min.
+  // Le pong du moteur (Socket.IO, toutes les ~25 s : `pingInterval: 25000`) est le chemin de rafraîchissement de la
+  // présence de TOUS les clients. Sans lui, un connecté passif passerait la garde de 5 min de la règle 1/3/5 et
+  // s'afficherait hors ligne, sa socket vivante. `StatusService` borne : une écriture par minute, une diffusion par 4 min.
   //
-  // `CLIENT_EVENTS.HEARTBEAT` ci-dessus a DEUX emetteurs, pas un (#20791) :
-  // `MessageSocketManager.swift` (`safeEmit("heartbeat", ["clientTime": …])`,
-  // 30s) et `SocketManager.kt` (`socket.emit(EVENT_HEARTBEAT, …)`, avec son
-  // ecoute de `heartbeat:ack`). Les deux passent `clientTime`, donc les deux
-  // obtiennent le RTT rendu dans l'ack. Ce commentaire affirmait le contraire
-  // — « Android n'a jamais emis de heartbeat applicatif » et « ne subsiste que
-  // pour iOS » — et c'etait MESURE FAUX : un balayage du contrat montant l'a
-  // releve en inventoriant `heartbeat` comme un canal sans emetteur, ce qu'il
-  // n'est pas. Le web, lui, en emettait un a 90s, NU : aucun `latencyHintMs`
-  // calculable, aucun ecouteur pour l'ack, et un `noteHeartbeat` que ce pong-ci
-  // avait deja appele 3,6x plus souvent. Il a ete retire (cycle 78) ; la
-  // presence web ne tient plus qu'ici — ce qui reste vrai, et c'est la seule
-  // moitie de la phrase d'origine qui l'etait.
+  // Aucun client n'émet plus de `heartbeat` applicatif au repos : le web depuis le cycle 78, iOS et Android depuis
+  // #26648 (Android ne l'émet que tant qu'on observe sa mesure d'aller-retour, ce qu'aucun écran ne fait).
+  // `handleHeartbeat` ci-dessus reste servi pour les versions déjà installées ; il ne porte plus la présence.
   handleEnginePong(socket: Socket): void {
     const userIdOrToken = this.socketToUser.get(socket.id);
     if (!userIdOrToken) return;

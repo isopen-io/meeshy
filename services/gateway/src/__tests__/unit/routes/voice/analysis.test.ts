@@ -264,56 +264,38 @@ describe('GET /api/v1/voice/admin/metrics — unauthenticated', () => {
   });
 });
 
-describe('GET /api/v1/voice/admin/metrics — non-admin', () => {
-  it('returns 403 when user is not admin', async () => {
-    const { app } = await buildApp({ authenticated: true });
-    const res = await app.inject({ method: 'GET', url: `${PREFIX}/admin/metrics` });
-    expect(res.statusCode).toBe(403);
-    await app.close();
+/** `request.user` et `authContext` tels que les pose le vrai middleware : le rôle n'est que dans le second (#26558). */
+const metricsFor = async (role: string, getSystemMetrics = jest.fn<any>().mockResolvedValue({ activeJobs: 2, queuedJobs: 5, uptime: 99999 })) => {
+  const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+  app.decorate('authenticate', async (req: any) => {
+    req.user = { userId: USER_ID, username: 'u', isAnonymous: false };
+    req.authContext = { isAuthenticated: true, isAnonymous: false, userId: USER_ID, registeredUser: { id: USER_ID, role } };
   });
-});
+  registerAnalysisRoutes(app, makeAudioTranslateService({ getSystemMetrics }), PREFIX);
+  await app.ready();
+  const res = await app.inject({ method: 'GET', url: `${PREFIX}/admin/metrics` });
+  await app.close();
+  return { res, getSystemMetrics };
+};
 
-describe('GET /api/v1/voice/admin/metrics — admin success', () => {
-  it('returns 200 with metrics when user is admin', async () => {
-    const metrics = { activeJobs: 2, queuedJobs: 5, completionRate: 0.98, uptime: 99999 };
-    const service = makeAudioTranslateService({ getSystemMetrics: jest.fn<any>().mockResolvedValue(metrics) });
-    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-    app.decorate('authenticate', async (req: any, reply: any) => {
-      if (!req.user?.userId) {
-        reply.status(401).send({ success: false, error: 'UNAUTHORIZED', message: 'Authentication required' });
-      }
-    });
-    app.addHook('preHandler', async (req) => {
-      (req as any).user = { userId: USER_ID, role: 'admin' };
-    });
-    registerAnalysisRoutes(app, service, PREFIX);
-    await app.ready();
-    const res = await app.inject({ method: 'GET', url: `${PREFIX}/admin/metrics` });
+describe('GET /api/v1/voice/admin/metrics', () => {
+  it.each(['ADMIN', 'BIGBOSS'])('sert les mesures à %s', async (role) => {
+    const { res } = await metricsFor(role);
     expect(res.statusCode).toBe(200);
-    expect(res.json().success).toBe(true);
-    await app.close();
+    expect(res.json()).toEqual({ success: true, data: { activeJobs: 2, queuedJobs: 5, uptime: 99999 } });
   });
-});
 
-describe('GET /api/v1/voice/admin/metrics — service error', () => {
+  it.each(['MODERATOR', 'AUDIT', 'ANALYST', 'USER', 'admin'])('refuse %s sans rien demander au traducteur', async (role) => {
+    const { res, getSystemMetrics } = await metricsFor(role);
+    expect(res.statusCode).toBe(403);
+    expect(getSystemMetrics).not.toHaveBeenCalled();
+  });
+
   it('returns 500 when service throws', async () => {
-    const service = makeAudioTranslateService({ getSystemMetrics: jest.fn<any>().mockRejectedValue(new Error('metrics error')) });
-    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-    app.decorate('authenticate', async (req: any, reply: any) => {
-      if (!req.user?.userId) {
-        reply.status(401).send({ success: false, error: 'UNAUTHORIZED', message: 'Authentication required' });
-      }
-    });
-    app.addHook('preHandler', async (req) => {
-      (req as any).user = { userId: USER_ID, role: 'admin' };
-    });
-    registerAnalysisRoutes(app, service, PREFIX);
-    await app.ready();
-    const res = await app.inject({ method: 'GET', url: `${PREFIX}/admin/metrics` });
+    const { res } = await metricsFor('ADMIN', jest.fn<any>().mockRejectedValue(new Error('metrics error')));
     expect(res.statusCode).toBe(500);
     // #24770 — le CORPS : sans lui, un crash du handler rend ce témoin vert.
     expect(res.json().error).toBe('INTERNAL_ERROR');
-    await app.close();
   });
 });
 

@@ -326,7 +326,7 @@ struct StoryComposerCover: ViewModifier {
                         composerMediaTexts: ComposerMediaTexts(alt: accessibility.mediaAlt ?? [:],
                                                                caption: accessibility.mediaCaption ?? [:]),
                         allowSoundExtraction: accessibility.allowSoundExtraction,
-                        alsoAsReel: accessibility.alsoAsReel
+                        alsoAsReel: accessibility.alsoAsReel, allowKeeping: accessibility.allowKeeping
                     )
                     // La création accepte TOUJOURS : hors-ligne, la story part
                     // en file d'attente au lieu de rester dans le composer.

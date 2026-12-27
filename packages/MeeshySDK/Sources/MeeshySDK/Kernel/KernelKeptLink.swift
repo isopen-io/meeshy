@@ -65,8 +65,8 @@ extension KernelKeptLink: Encodable {
 }
 
 /// Ce que dit la carte d'un signet. Une panne ne se lit jamais comme une suppression, et aucune réponse ne retire un
-/// signet. « Indisponible » n'est pas une preuve d'absence : la passerelle répond de même quand elle n'a pas reconnu la
-/// session du lecteur ; la carte offre donc toujours « Réessayer ».
+/// signet. « Indisponible » n'est pas une preuve d'absence : une passerelle d'avant #26161 répond de même quand elle n'a pas
+/// reconnu la session du lecteur ; la carte offre donc toujours « Réessayer ».
 public enum KernelKeptCard: String, Equatable, Sendable, CaseIterable {
     /// Le contenu servi se montre.
     case shown
@@ -95,10 +95,12 @@ public enum KernelKeptCard: String, Equatable, Sendable, CaseIterable {
         return referenceAccess == .granted ? .opensElsewhere : .unavailable
     }
 
-    /// La lecture a échoué. `status` : `nil` sans réponse du serveur.
-    public static func refused(status: Int?, code: String?) -> KernelKeptCard {
+    /// La lecture a échoué. `status` : `nil` sans réponse du serveur. `reason` : la passerelle dit quand elle n'a pas
+    /// reconnu la session (#26161) ; une plus ancienne se tait, et « Réessayer » reste offert.
+    public static func refused(status: Int?, code: String?, reason: String?) -> KernelKeptCard {
         switch status {
         case 401: return .signedOut
+        case 404 where reason == "SESSION_NOT_RECOGNIZED": return .signedOut
         case 404: return code == "POST_DELETED" ? .deleted : .unavailable
         case 403: return .unavailable
         default: return .unreachable

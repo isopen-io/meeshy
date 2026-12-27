@@ -53,7 +53,6 @@ const render = (partial: Record<string, unknown> = {}): string =>
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   );
 

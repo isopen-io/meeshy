@@ -152,7 +152,6 @@ struct ComposerDrawerRoutedPage: View {
         switch ComposerDrawerPageRoute.route(tab, servedInline: inline != nil) {
         case .inline:
             inline.environment(\.meeshySheetClose, onClosePanel)
-                .environment(\.composerPanelTint, tint)
         case .door:
             if let verb = tab.doorAction {
                 ComposerDrawerDoorPage(tab: tab, verb: verb, tint: tint, onOpen: onDoor)
@@ -163,25 +162,50 @@ struct ComposerDrawerRoutedPage: View {
     }
 }
 
-/// **Le verdict du Kernel, gardé à jour par le panneau** (#23181) : à son ouverture, le verdict appris ailleurs
-/// entre-temps, puis la lecture du statut s'il reste inconnu (`ComposerKernelTab.readsStatusOnOpen`) ; ensuite,
-/// tout verdict que la mémoire apprend. L'onglet My Kernel paraît ainsi dès que le serveur le sert.
-struct ComposerKernelVerdictWatch: ViewModifier {
-    @Binding var verdict: GatewayCapabilityVerdict
-    let seedOffers: Bool
-    let servedInline: Bool
+/// **Ce que le serveur sert, gardé à jour par le panneau** (#23181, #22601) : à son ouverture, les verdicts appris
+/// ailleurs entre-temps, puis la lecture du statut du Kernel s'il reste inconnu (`ComposerKernelTab.readsStatusOnOpen`) ;
+/// ensuite, tout verdict que la mémoire apprend. L'onglet My Kernel et les puces de mes scènes paraissent dès que le
+/// serveur les sert.
+struct ComposerCapabilityWatch: ViewModifier {
+    @Binding var drawer: ComposerDrawerSelection
+    let shown: ComposerDrawerTab?
+    let offer: ComposerAttachmentOffer
+    /// Les onglets que l'hôte sert en ligne.
+    let serves: (ComposerDrawerTab) -> Bool
 
     func body(content: Content) -> some View {
         content
             .task { await refresh() }
             .onReceive(NotificationCenter.default.publisher(for: GatewayCapabilityMemory.didChange)
-                .receive(on: DispatchQueue.main)) { _ in verdict = GatewayCapabilityMemory.shared.verdict(.kernel) }
+                .receive(on: DispatchQueue.main)) { _ in drawer.kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel) }
+            .modifier(MediaLibraryVerdictWatch(verdict: $drawer.mediaLibraryVerdict,
+                                               reads: shown == .meeshy && offer.sources && serves(.meeshy)))
     }
 
     private func refresh() async {
-        verdict = GatewayCapabilityMemory.shared.verdict(.kernel)
-        guard ComposerKernelTab.readsStatusOnOpen(seedOffers: seedOffers, servedInline: servedInline,
-                                                  hasClient: KernelOpaqueProvider.isEmbedded, verdict: verdict) else { return }
-        verdict = await KernelEntryAvailability.resolve()
+        drawer.kernelVerdict = GatewayCapabilityMemory.shared.verdict(.kernel)
+        guard ComposerKernelTab.readsStatusOnOpen(seedOffers: offer.kernel, servedInline: serves(.kernel),
+                                                  hasClient: KernelOpaqueProvider.isEmbedded, verdict: drawer.kernelVerdict) else { return }
+        drawer.kernelVerdict = await KernelEntryAvailability.resolve()
+    }
+}
+
+/// **Le serveur sert-il mes scènes ?** (#22601) Le verdict connu, puis tout verdict appris. Inconnu là où leur puce
+/// paraîtrait (`reads`), on lit mes scènes elles-mêmes : elles restent en mémoire pour la puce, aucune sonde de plus. Un
+/// serveur sans la route ne montre donc jamais la puce.
+struct MediaLibraryVerdictWatch: ViewModifier {
+    @Binding var verdict: GatewayCapabilityVerdict
+    let reads: Bool
+    var memory: GatewayCapabilityMemory = .shared
+    var readScenes: @MainActor () async -> Void = { await SceneSourceModel().show(MeeshySpaceFilter.scenes.sceneKinds) }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: reads) {
+                verdict = memory.verdict(.mediaLibrary)
+                if reads, verdict == .unknown { await readScenes() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: GatewayCapabilityMemory.didChange)
+                .receive(on: DispatchQueue.main)) { _ in verdict = memory.verdict(.mediaLibrary) }
     }
 }

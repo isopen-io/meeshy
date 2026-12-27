@@ -5,7 +5,20 @@ import type { Message } from '@/lib/api/types';
 
 const isMine = (message: Message, viewerId: string): boolean => message.senderId === viewerId || message.sender?.userId === viewerId;
 
-const isBlurred = (message: Message): boolean => message.isBlurred || ((message.effectFlags ?? 0) & MESSAGE_EFFECT_FLAGS.BLURRED) !== 0;
+const isBlurred = (message: { readonly isBlurred?: boolean | null | undefined; readonly effectFlags?: number | null | undefined }): boolean =>
+  message.isBlurred === true || ((message.effectFlags ?? 0) & MESSAGE_EFFECT_FLAGS.BLURRED) !== 0;
+
+/**
+ * CE QUI SE TRADUIT SANS RIEN LAISSER DERRIÈRE SOI (#26314) — un message qui
+ * disparaît, flouté ou supprimé, ou dont une seule pièce l'est, ne se demande
+ * pas, ne se signale pas et ne s'annonce pas. La loi d'affichage
+ * (`protectionOf`) ne suffit pas : un éphémère encore lisible y est ordinaire.
+ */
+export const isOpenToTranslation = (message: Message): boolean =>
+  (message.deletedAt ?? null) === null &&
+  !isBlurred(message) &&
+  !(message.attachments ?? []).some(isBlurred) &&
+  contentExitLaw(message).nature === 'ordinary';
 
 /**
  * **QUELS MESSAGES LA TRADUCTION DE L'APPAREIL A LE DROIT DE TOUCHER** (#9898,
@@ -25,6 +38,4 @@ const isBlurred = (message: Message): boolean => message.isBlurred || ((message.
 export const translationMayTravel = (message: Message, viewerId: string): boolean =>
   viewerId !== '' &&
   !isMine(message, viewerId) &&
-  (message.deletedAt ?? null) === null &&
-  !isBlurred(message) &&
-  contentExitLaw(message).nature === 'ordinary';
+  isOpenToTranslation(message);

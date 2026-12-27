@@ -12,9 +12,6 @@ nonisolated enum ComposerPanelFormLaw {
     static let startRatio: CGFloat = 0.75
     /// La course qui lance l'animation, en part de la fenêtre.
     static let travelRatio: CGFloat = 0.1
-    /// La photothèque se monte un peu avant de paraître : elle est prête quand l'animation part.
-    static let warmUp: CGFloat = 140
-
     /// D'où la course se compte en montant : des trois quarts, ou de là où le panneau reposait déjà plus haut.
     /// Un défilement ne porte pas le panneau, il le lance : sa course part toujours d'où le panneau repose.
     static func start(resting: CGFloat, scrolling: Bool = false, in detents: ComposerPanelDetents) -> CGFloat {
@@ -30,10 +27,6 @@ nonisolated enum ComposerPanelFormLaw {
         if detent == .whole { return resting - height >= travel ? .attachment : nil }
         let threshold = min(start(resting: resting, scrolling: scrolling, in: detents) + travel, detents.zone(.whole))
         return height > resting && detents.zone(at: height) >= threshold ? .whole : nil
-    }
-
-    static func warmsUp(height: CGFloat, resting: CGFloat, scrolling: Bool = false, in detents: ComposerPanelDetents) -> Bool {
-        detents.offered.contains(.whole) && detents.zone(at: height) >= start(resting: resting, scrolling: scrolling, in: detents) - warmUp
     }
 
     /// VoiceOver ne glisse pas : au-dessus de la moyenne, le plein écran ; en descendant, la forme d'avant.

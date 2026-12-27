@@ -98,6 +98,23 @@ class LegalDocumentsContractTest {
     }
 
     @Test
+    fun `the terms say what sending an audio and accepting voice cloning allow, in every written language`() {
+        val expected = mapOf(
+            null to listOf("the right to request its transcription and translation", "translated with your voice", "never reproduced", "withdraw the cloning agreement at any time", "neither transcribe nor translate"),
+            "fr" to listOf("le droit d'en demander la transcription et la traduction", "traduits avec votre voix", "n'est jamais reproduite", "retirer l'accord de clonage à tout moment", "ne les transcrivent pas"),
+            "es" to listOf("el derecho a pedir su transcripción y su traducción", "se traduzcan con tu voz", "nunca se reproduce", "retirar el acuerdo de clonación en cualquier momento", "no los transcriben"),
+            "pt" to listOf("o direito de pedir a sua transcrição e a sua tradução", "traduzidos com a sua voz", "nunca é reproduzida", "retirar o acordo de clonagem a qualquer momento", "não os transcrevem"),
+        )
+        assertThat(expected.keys).containsExactlyElementsIn(listOf<String?>(null) + writtenLocales)
+        expected.forEach { (locale, phrases) ->
+            val entries = Tree.entriesOf(locale, legal)
+            assertWithMessage("values-$locale titre").that(entries.getValue("legal_tos_voice_title").text).isNotEmpty()
+            val body = entries.getValue("legal_tos_voice_body").text.replace("\\'", "'")
+            phrases.forEach { phrase -> assertWithMessage("values-$locale $phrase").that(body).contains(phrase) }
+        }
+    }
+
+    @Test
     fun `german italian and arabic have no legal file and fall back to english`() {
         Tree.exemptedLegalLocales.forEach { locale ->
             assertWithMessage("values-$locale/$legal").that(Tree.files(locale).map { it.name }).doesNotContain(legal)

@@ -113,7 +113,7 @@ describe('les gestes d’une rangée quand les commentaires sont fermés (#16930
   test('le sien : plus « Modifier », « Supprimer » reste', async () => {
     seed(true);
     const host = await mountThread();
-    expect(await menuOf(host, 'cm-r2-0')).toEqual(['copy', 'delete']);
+    expect(await menuOf(host, 'cm-r2-0')).toEqual(['copy', 'translate', 'delete']);
   });
 
   test('celui d’un autre : « Signaler » reste offert', async () => {
@@ -133,6 +133,6 @@ describe('les gestes d’une rangée quand les commentaires sont fermés (#16930
   test('ouverts, « Modifier » est de retour', async () => {
     seed(false);
     const host = await mountThread();
-    expect(await menuOf(host, 'cm-r2-0')).toEqual(['copy', 'edit', 'delete']);
+    expect(await menuOf(host, 'cm-r2-0')).toEqual(['copy', 'translate', 'edit', 'delete']);
   });
 });

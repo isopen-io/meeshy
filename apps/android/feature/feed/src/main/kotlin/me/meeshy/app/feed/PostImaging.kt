@@ -16,6 +16,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import java.io.File
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.PublicationKeepingPermission
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.card.PostCardImaging
 import me.meeshy.sdk.model.card.PostCommentCardPost
@@ -25,6 +27,22 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 @Immutable
 data class PostImagerScenes(val items: List<StoryItem>, val accentHex: String?)
+
+/** Ce que le menu ⋯ de MA publication montre de la permission de la garder (#22821) : la coche, et l'état servi. */
+@Immutable
+data class FeedPostKeeping(
+    val postId: String,
+    val offersPermission: Boolean = false,
+    val allowed: Boolean = false,
+) {
+    companion object {
+        fun of(post: ApiPost, viewerId: String?): FeedPostKeeping = FeedPostKeeping(
+            postId = post.id,
+            offersPermission = PublicationKeepingPermission.isOffered(post, viewerId),
+            allowed = post.allowKeeping,
+        )
+    }
+}
 
 typealias SceneCardRenderer = (onRendered: (File?) -> Unit) -> Unit
 

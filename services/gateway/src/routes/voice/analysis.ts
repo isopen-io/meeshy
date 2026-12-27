@@ -3,7 +3,8 @@
  */
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { sendSuccess, sendUnauthorized, sendForbidden, sendBadRequest } from '../../utils/response';
+import { requireAdminRank } from '../../middleware/authorize';
+import { sendSuccess, sendUnauthorized, sendBadRequest } from '../../utils/response';
 import { AudioTranslateService, AudioTranslateError } from '../../services/AudioTranslateService';
 import { logger } from '../../utils/logger';
 import {
@@ -14,7 +15,6 @@ import {
   supportedLanguageSchema,
   errorResponseSchema,
   getUserId,
-  isAdmin,
   type AnalyzeBody,
   type CompareBody,
   type FeedbackBody,
@@ -432,10 +432,7 @@ export function registerAnalysisRoutes(
    * Get system metrics (admin only)
    */
   fastify.get(`${prefix}/admin/metrics`, {
-    // SECURITY: authentification obligatoire — voir commentaire sur
-    // POST /analyze ci-dessus. Le contrôle `isAdmin()` plus bas ne peut être
-    // fiable que si `request.user` provient d'une session vérifiée.
-    preHandler: [(req: FastifyRequest, reply: FastifyReply) => fastify.authenticate(req, reply)],
+    preHandler: [(req: FastifyRequest, reply: FastifyReply) => fastify.authenticate(req, reply), requireAdminRank()],
     schema: {
       description: 'Get comprehensive system metrics and performance data. Admin-only endpoint that returns active/queued jobs, completion rates, resource usage (CPU, memory, GPU), loaded ML models, and service uptime. Critical for monitoring and capacity planning.',
       tags: ['voice', 'admin'],
@@ -467,10 +464,6 @@ export function registerAnalysisRoutes(
     const userId = getUserId(request);
     if (!userId) {
       return sendUnauthorized(reply, 'UNAUTHORIZED', { message: 'Authentication required' });
-    }
-
-    if (!isAdmin(request)) {
-      return sendForbidden(reply, 'FORBIDDEN', { message: 'Admin access required' });
     }
 
     try {

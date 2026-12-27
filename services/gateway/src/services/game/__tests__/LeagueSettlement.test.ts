@@ -9,6 +9,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { LeagueSettlement, modalTimezone } from '../LeagueSettlement';
 import { LeaguePseudonymService } from '../LeaguePseudonymService';
+import { LeagueService } from '../LeagueService';
 import { gloryTotalFromLedger } from '../GloryService';
 import { fakeGameDb, seedUser, type FakeGameDb } from './fakeGameDb';
 
@@ -144,6 +145,84 @@ describe('LeagueSettlement.placeWeek', () => {
     for (let n = 1; n <= 2; n += 1) player(db, n);
     expect(await settlement(db).placeWeek(PREVIOUS, new Date('2026-10-12T10:00:00Z'))).toBe(2);
     expect(db.leagueGroupWeek.rows.map((r) => r.weekKey)).toEqual([PREVIOUS]);
+  });
+});
+
+describe('LeagueSettlement.placeWeek — un placement interrompu se reprend (#26477)', () => {
+  const LATER = new Date(MONDAY.getTime() + 15 * 60_000);
+
+  const failMembershipAt = (db: FakeGameDb, nth: number) => {
+    const create = db.leagueMembership.create.bind(db.leagueMembership);
+    let calls = 0;
+    db.leagueMembership.create = async (args) => {
+      calls += 1;
+      if (calls === nth) throw new Error('arrêt');
+      return create(args);
+    };
+  };
+
+  /** Six joueurs, trois ligues : la panne tombe au milieu de la première. */
+  const threeLeagues = (db: FakeGameDb) => {
+    for (const n of [1, 2, 3, 4, 5, 6]) player(db, n);
+    db.leagueMembership.rows.push(
+      ...[1, 2, 3, 4, 5, 6].map((n) => ({ id: `p${n}`, userId: id(n), weekKey: PREVIOUS, groupId: `old-${n}`, league: ['ambre', 'jade', 'saphir'][Math.floor((n - 1) / 2)], zone: 'safe', settledAt: new Date() })),
+    );
+  };
+  const placedThisWeek = (db: FakeGameDb) =>
+    Object.fromEntries(db.leagueMembership.rows.filter((m) => m.weekKey === WEEK).map((m) => [m.userId, m.league]));
+
+  it('le passage suivant place tous ceux qui manquent, chacun dans SA ligue', async () => {
+    const db = fakeGameDb();
+    threeLeagues(db);
+    failMembershipAt(db, 2);
+
+    await expect(settlement(db).placeWeek(WEEK, MONDAY)).rejects.toThrow('arrêt');
+    const groups = db.leagueGroupWeek.rows.map((g) => g.groupId);
+    expect(await settlement(db).placeWeek(WEEK, LATER)).toBe(5);
+
+    expect(placedThisWeek(db)).toEqual({ [id(1)]: 'ambre', [id(2)]: 'ambre', [id(3)]: 'jade', [id(4)]: 'jade', [id(5)]: 'saphir', [id(6)]: 'saphir' });
+    expect(db.leagueGroupWeek.rows.map((g) => g.groupId)).toEqual(groups);
+    expect(await settlement(db).placeWeek(WEEK, LATER)).toBe(0);
+  });
+
+  it('les groupes s’écrivent tous ou aucun : une panne au second groupe ne laisse pas une semaine à moitié prévue', async () => {
+    const db = fakeGameDb();
+    threeLeagues(db);
+    const create = db.leagueGroupWeek.create.bind(db.leagueGroupWeek);
+    let calls = 0;
+    db.leagueGroupWeek.create = async (args) => {
+      calls += 1;
+      if (calls === 2) throw new Error('arrêt');
+      return create(args);
+    };
+
+    await expect(settlement(db).placeWeek(WEEK, MONDAY)).rejects.toThrow('arrêt');
+    expect(db.leagueGroupWeek.rows).toHaveLength(0);
+    expect(await settlement(db).placeWeek(WEEK, LATER)).toBe(6);
+  });
+
+  it('entre les deux passages, qui a retiré son accord ou suspendu sa participation n’est pas ajouté', async () => {
+    const db = fakeGameDb();
+    for (const n of [1, 2, 3, 4]) player(db, n);
+    failMembershipAt(db, 1);
+    await expect(settlement(db).placeWeek(WEEK, MONDAY)).rejects.toThrow('arrêt');
+    db.user.rows.find((u) => u.id === id(3))!.publicLeagueConsentAt = null;
+    privacy.set(id(4), { showOnlineStatus: false });
+
+    expect(await settlement(db).placeWeek(WEEK, LATER)).toBe(2);
+
+    expect(Object.keys(placedThisWeek(db)).sort()).toEqual([id(1), id(2)]);
+  });
+
+  it('un joueur placé puis parti n’est pas remis dans son groupe', async () => {
+    const db = fakeGameDb();
+    for (const n of [1, 2, 3]) player(db, n);
+    await settlement(db).placeWeek(WEEK, MONDAY);
+    await new LeagueService(db.prisma).setConsent({ userId: id(2), consent: false, policyVersion: '1' });
+
+    expect(await settlement(db).placeWeek(WEEK, LATER)).toBe(0);
+
+    expect(Object.keys(placedThisWeek(db)).sort()).toEqual([id(1), id(3)]);
   });
 });
 

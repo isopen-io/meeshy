@@ -25,9 +25,8 @@ class ReadReceiptCompositionTest {
         unread: Int = window.size,
         arrived: ApiMessage? = null,
         overrides: Map<String, String> = emptyMap(),
-        showingOriginal: Set<String> = emptySet(),
         endToEnd: Boolean = false,
-    ) = ReadReceiptComposition.declaration(window, "me", unread, arrived, listOf("fr"), overrides, showingOriginal, endToEnd)
+    ) = ReadReceiptComposition.declaration(window, "me", unread, arrived, listOf("fr"), overrides, endToEnd)
 
     // #26121 — la passerelle ne lit pas ces messages : l'accusé ne lui dit pas dans quelle langue ils l'ont été.
     @Test
@@ -59,7 +58,7 @@ class ReadReceiptCompositionTest {
 
     @Test
     fun `showing the original counts as reading the original`() {
-        val declaration = compose(listOf(other(1, "en", "fr")), showingOriginal = setOf(id(1)))!!
+        val declaration = compose(listOf(other(1, "en", "fr")), overrides = mapOf(id(1) to "en"))!!
 
         assertThat(declaration.language).isEqualTo("en")
     }

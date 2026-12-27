@@ -244,7 +244,7 @@ export function registerDeleteMessageRoute(
         });
       }
 
-      // Invalider et recalculer les stats
+      // Les statistiques servies avec la réponse : des comptes gardés une heure, pas recomptés ici.
       const stats = await conversationStatsService.getOrCompute(
         prisma,
         conversationId,

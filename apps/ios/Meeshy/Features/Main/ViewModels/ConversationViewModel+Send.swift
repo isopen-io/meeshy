@@ -120,13 +120,6 @@ extension ConversationViewModel {
 
     // MARK: - Send Message
 
-    /// Langue de composition : détectée depuis le contenu (on-device), repli sur la
-    /// langue primaire de l'utilisateur puis "fr". Pure → testable sans authManager.
-    nonisolated static func composeLanguage(for content: String, preferred: [String]) -> String {
-        LanguageDetection.detectLanguageCode(for: content, fallback: preferred.first)
-            ?? preferred.first ?? "fr"
-    }
-
     /// Shared post-ACK finalization for a successful send, used by BOTH the
     /// socket-first fast path and the REST path so the two stay in lockstep:
     /// records the tempId→serverId mapping, drives the `.serverAck` state
@@ -210,6 +203,7 @@ extension ConversationViewModel {
         Logger.messages.info("SendFlow enter convId=\(self.conversationId, privacy: .public) textLen=\(outgoing.text.count, privacy: .private) attachmentIds=\((outgoing.attachments.ids ?? []).count, privacy: .public) existingTempId=\(outgoing.reusedClientMessageId?.rawValue ?? "nil", privacy: .public) isSending=\(self.isSending, privacy: .public)")
         if let failure = validate(outgoing) { return .failure(failure) }
         noteUserActed((outgoing.attachments.ids ?? []).isEmpty ? .sendMessage : .sendAttachment)
+        if outgoing.reusedClientMessageId == nil { translationVisit.tell(.sent) } // un média l'a dit au toucher, avant son téléversement
 
         sendActivity = sendActivity.began()
         Logger.messages.info("SendFlow LOCK inFlight=\(self.sendActivity.inFlight, privacy: .public) convId=\(self.conversationId, privacy: .public) textLen=\(outgoing.text.count, privacy: .private)")
@@ -258,8 +252,7 @@ extension ConversationViewModel {
     }
 
     private func composedLanguage(of outgoing: OutgoingMessage) -> String {
-        outgoing.originalLanguage
-            ?? ConversationViewModel.composeLanguage(for: outgoing.content, preferred: preferredLanguages)
+        outgoing.originalLanguage ?? DefaultComposerLanguage.resolve(published: startupDependencies.interfaceLanguages.publishedCode)
     }
 
     private func makeSendContext(_ outgoing: OutgoingMessage, intent: MessageProtectionIntent) -> SendAttemptContext {
@@ -509,6 +502,7 @@ extension ConversationViewModel {
         protection: MessageProtectionIntent
     ) {
         noteUserActed(.sendAttachment)
+        translationVisit.tell(.sent)
         startupDependencies.endToEndClear.pose(OptimisticMediaDraft(
             conversationId: conversationId,
             tempId: tempId,
@@ -522,7 +516,7 @@ extension ConversationViewModel {
             // `replyToId` depuis `self.messages`. Garantit que `replyToJson` est
             // non-nil des que `replyToId` ou `replyReference` n'est pas nil.
             replyReference: makeReplyReference(storyReplyReference: replyReference, replyToId: replyToId),
-            originalLanguage: originalLanguage ?? Self.composeLanguage(for: content, preferred: preferredLanguages),
+            originalLanguage: originalLanguage ?? DefaultComposerLanguage.resolve(published: startupDependencies.interfaceLanguages.publishedCode),
             sticker: sticker,
             protection: protection, location: location
         ), in: self)

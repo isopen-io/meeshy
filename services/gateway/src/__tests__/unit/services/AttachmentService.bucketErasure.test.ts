@@ -28,6 +28,7 @@ jest.mock('../../../services/AttachmentEncryptionService', () => ({
 jest.mock('fs', () => ({
   promises: {
     unlink: (...args: unknown[]) => mockFsUnlink(...args),
+    realpath: async () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
   },
   constants: {},
 }));

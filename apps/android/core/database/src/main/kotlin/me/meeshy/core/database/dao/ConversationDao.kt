@@ -46,6 +46,10 @@ public interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE payload LIKE '%' || :needle || '%' ESCAPE '\\' ORDER BY updatedAt DESC")
     public suspend fun payloadsContaining(needle: String): List<ConversationEntity>
 
+    /** Les seules charges qui portent [needle], ré-émises à chaque écriture de la table (même littéralité que ci-dessus). */
+    @Query("SELECT payload FROM conversations WHERE payload LIKE '%' || :needle || '%' ESCAPE '\\' ORDER BY id")
+    public fun observePayloadsContaining(needle: String): Flow<List<String>>
+
     @Upsert
     public suspend fun upsertAll(rows: List<ConversationEntity>)
 

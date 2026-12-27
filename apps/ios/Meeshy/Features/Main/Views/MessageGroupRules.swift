@@ -27,10 +27,25 @@ enum MessageGroupRules {
         return Array(messages[headIndex...end])
     }
 
+    /// Les messages de la suite qui contient celui-ci, dans l'ordre du fil ; vide quand il n'y est plus (#26427).
+    static func suite(around messageId: String, in messages: [MeeshyMessage]) -> [String] {
+        guard let index = messages.firstIndex(where: { $0.id == messageId }) else { return [] }
+        let opensASuite = { (position: Int) -> Bool in
+            position == 0 || MessageDayGrouping.isGroupHead(
+                previous: MessageRowGrouping.candidate(of: messages[position - 1]), current: MessageRowGrouping.candidate(of: messages[position]))
+        }
+        var lower = index
+        while !opensASuite(lower) { lower -= 1 }
+        var upper = index
+        while upper + 1 < messages.count, !opensASuite(upper + 1) { upper += 1 }
+        return messages[lower...upper].map(\.id)
+    }
+
     /// **Le porteur des drapeaux du groupe** (#24663) : le DERNIER membre
     /// TRADUISIBLE du groupe, jamais le dernier tout court. Un groupe qui finit
     /// par un sticker, un emoji seul ou un média sans texte garde ainsi ses
-    /// drapeaux sur le message qui a quelque chose à traduire.
+    /// drapeaux sur le message qui a quelque chose à traduire. C'est l'élection de `TranslationSuite` (#26433), lue
+    /// depuis une rangée : la suite ne se parcourt que jusqu'au premier membre qui la prend.
     static func carriesGroupLanguageFlags(
         at index: Int,
         in messages: [MessageRecord],

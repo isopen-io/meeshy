@@ -34,6 +34,15 @@ public data class KernelDepositPin(
     /** Durcir n'attend aucune preuve : au pire, on tape le code. */
     public fun requiringCode(): KernelDepositPin = copy(setting = setting.copy(requiresCode = true))
 
+    /**
+     * Ce qui fait foi quand l'appareil a refusé d'écrire cette épingle : aucune clé, le code exigé, et chaque retrait dû, ceux
+     * qu'il tient encore ([held]) compris. En refaire un ne coûte rien ; en oublier un laisserait un message supprimé dans le Kernel.
+     */
+    internal fun unwritten(held: KernelDepositPin): KernelDepositPin {
+        val owed = held.withdrawals.filter { kept -> withdrawals.none { it.clientItemId == kept.clientItemId } }
+        return withoutKeys().requiringCode().copy(withdrawals = owed + withdrawals)
+    }
+
     /** Un état RELU : les clés d'un autre coffre s'effacent, et « code exigé » se retient. */
     public fun after(status: KernelStatus): KernelDepositPin {
         val current = status.takeIf { it.state == KernelStatus.State.ACTIVE }?.vaultId?.let { id -> status.epoch?.let { KernelDepositVault.of(id, it) } }
@@ -60,6 +69,26 @@ public data class KernelDepositMemory(val seal: String? = null, val requiresCode
 public interface KernelDepositPinStore {
     public fun read(): KernelDepositPin
     public fun update(change: (KernelDepositPin) -> KernelDepositPin)
+
+    /** Faux dès que le compte de l'app n'est plus celui de cette épingle : ce que la passerelle rend alors parle d'un autre. */
+    public val isCurrent: Boolean get() = true
+}
+
+/** Demandé sous un compte et rendu sous un autre, l'état du Kernel ne dit rien de sûr, ni de l'un ni de l'autre. */
+public class KernelAccountChanged : Exception("le compte a changé pendant la lecture de l'état")
+
+/**
+ * Lit l'état du Kernel par [status], et l'épingle le suit : seul un état RELU en décide, aucun événement ne l'efface de
+ * lui-même. Une épingle posée PENDANT la lecture ne se juge pas sur elle : cet état peut parler du coffre d'avant. Un compte
+ * qui n'est plus celui de l'épingle, avant ou après la lecture, n'y touche pas : [KernelAccountChanged] est levée, rien n'est lu.
+ */
+public suspend fun KernelDepositPinStore.following(status: suspend () -> KernelStatus): KernelStatus {
+    if (!isCurrent) throw KernelAccountChanged()
+    val before = read()
+    val read = status()
+    if (!isCurrent) throw KernelAccountChanged()
+    update { if (it.vaultId == before.vaultId && it.epoch == before.epoch) it.after(read) else it }
+    return read
 }
 
 /** Sans magasin de l'appareil : l'épingle ne survit pas à l'objet, donc l'appareil redemande le code. */

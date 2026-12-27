@@ -15,7 +15,7 @@ public sealed interface KernelPhase {
     public data object Intro : KernelPhase
     public data class Locked(val info: KernelLockInfo) : KernelPhase
     public data class PausedUntil(val untilEpochMs: Long, val failures: Int, val interrupted: Boolean = false) : KernelPhase
-    public data class Destroyed(val atEpochMs: Long?, val byFailures: Boolean) : KernelPhase
+    public data class Destroyed(val atEpochMs: Long?, val cause: KernelDestroyCause) : KernelPhase
     public data object Open : KernelPhase
     public data class Failed(val problem: KernelProblem) : KernelPhase
 }
@@ -28,8 +28,21 @@ public data class KernelLockInfo(
     val nextFailureDestroys: Boolean,
 )
 
+/** Pourquoi le Kernel a été effacé ; une raison que cette version ne connaît pas ne se prête à personne. */
+public enum class KernelDestroyCause {
+    FAILURES, REQUEST, UNKNOWN;
+
+    public companion object {
+        public fun of(reason: String?): KernelDestroyCause = when (reason) {
+            "FAILURES" -> FAILURES
+            "USER_REQUEST", "EMAIL_LINK" -> REQUEST
+            else -> UNKNOWN
+        }
+    }
+}
+
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CATEGORY_CLOSED, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, FULL, GENERIC }
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, FULL, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas
@@ -42,6 +55,8 @@ public sealed interface KernelUnlockOutcome {
     public data class Wrong(val info: KernelLockInfo) : KernelUnlockOutcome
     public data class Paused(val untilEpochMs: Long) : KernelUnlockOutcome
     public data object Destroyed : KernelUnlockOutcome
+    /** Un échec de plus effacerait le Kernel et personne ne l'a accepté : le code n'est pas parti (#26547). */
+    public data object LastTry : KernelUnlockOutcome
     public data class Failed(val problem: KernelProblem) : KernelUnlockOutcome
 }
 
@@ -64,7 +79,7 @@ public object KernelPhases {
 
     public fun phase(status: KernelStatus, isOpen: Boolean, now: Long): KernelPhase = when (status.state) {
         KernelStatus.State.NO_VAULT -> KernelPhase.Intro
-        KernelStatus.State.DESTROYED -> KernelPhase.Destroyed(epochMs(status.destroyedAt), byFailures = status.reason == "FAILURES")
+        KernelStatus.State.DESTROYED -> KernelPhase.Destroyed(epochMs(status.destroyedAt), KernelDestroyCause.of(status.reason))
         KernelStatus.State.ACTIVE -> {
             val until = epochMs(status.lockedUntil)
             val retryAt = epochMs(status.unlockRetryAt)
@@ -75,6 +90,40 @@ public object KernelPhases {
                 retryAt != null && retryAt > now -> KernelPhase.PausedUntil(retryAt, status.consecutiveFailures ?: 0, interrupted = true)
                 else -> KernelPhase.Locked(lockInfo(status))
             }
+        }
+    }
+
+    /**
+     * La pause ou l'effacement que porte un refus, en heure de l'appareil ; `null` s'il n'en porte pas, ou que la pause est
+     * passée. Une attente due à des ouvertures interrompues ne ferme pas un Kernel déjà ouvert.
+     */
+    public fun served(error: KernelServiceError, isOpen: Boolean, now: Long): KernelPhase? = when (error) {
+        is KernelServiceError.WrongCode ->
+            if (error.failure.destroyed) KernelPhase.Destroyed(now, KernelDestroyCause.FAILURES)
+            else paused(error.failure.lockedUntil, error.failure.consecutiveFailures, now)
+        is KernelServiceError.Locked -> paused(error.until, error.failures, now)
+        is KernelServiceError.AttemptInProgress ->
+            if (error.interrupted && !isOpen) paused(error.until, failures = 0, now)?.copy(interrupted = true) else null
+        is KernelServiceError.Destroyed -> KernelPhase.Destroyed(null, KernelDestroyCause.UNKNOWN)
+        else -> null
+    }
+
+    private fun paused(until: String?, failures: Int, now: Long): KernelPhase.PausedUntil? =
+        epochMs(until)?.takeIf { it > now }?.let { KernelPhase.PausedUntil(it, failures) }
+
+    /**
+     * Ce qui retient un code, l'état tout juste relu ; `null` : il peut partir (#26547). [isRead] faux : l'état n'a pas
+     * répondu, rien ne dit si cet essai serait le dernier.
+     */
+    public fun heldBack(state: KernelVaultState, isRead: Boolean, lastTryAccepted: Boolean): KernelUnlockOutcome? {
+        val unknown = KernelUnlockOutcome.Failed(if (state.phase == KernelPhase.Unavailable) KernelProblem.UNAVAILABLE else KernelProblem.GENERIC)
+        val status = state.status
+        if (!isRead || status == null) return unknown
+        return when (val phase = state.phase) {
+            is KernelPhase.Locked, KernelPhase.Open -> KernelUnlockOutcome.LastTry.takeIf { lockInfo(status).nextFailureDestroys && !lastTryAccepted }
+            is KernelPhase.PausedUntil -> KernelUnlockOutcome.Paused(phase.untilEpochMs)
+            is KernelPhase.Destroyed -> KernelUnlockOutcome.Destroyed
+            KernelPhase.Loading, KernelPhase.Unavailable, KernelPhase.Intro, is KernelPhase.Failed -> unknown
         }
     }
 
@@ -103,7 +152,9 @@ public object KernelPhases {
         is KernelServiceError.InvalidPassword -> KernelProblem.PASSWORD
         is KernelServiceError.PasswordNotSet -> KernelProblem.PASSWORD_NOT_SET
         is KernelServiceError.TooManyAttempts -> KernelProblem.TOO_MANY_ATTEMPTS
+        is KernelServiceError.TooManyCodeChanges -> KernelProblem.TOO_MANY_CODE_CHANGES
         is KernelCategoryClosed -> KernelProblem.CATEGORY_CLOSED
+        is KernelCodeNotProven -> KernelProblem.CODE_NOT_PROVEN
         is KernelServiceError.Destroyed -> KernelProblem.DESTROYED
         is KernelServiceError.AttemptInProgress -> if (error.interrupted) KernelProblem.INTERRUPTED else KernelProblem.OPENING_IN_PROGRESS
         is KernelServiceError.VaultFull -> KernelProblem.FULL

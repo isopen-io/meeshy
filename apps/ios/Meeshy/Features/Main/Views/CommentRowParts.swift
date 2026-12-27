@@ -3,9 +3,9 @@ import MeeshySDK
 import MeeshyUI
 
 /// **The author tier of a comment row** (#24936) — the avatar, then the name
-/// with « … » at the trailing edge of the same line, and the meta line (time ·
-/// flags · translate) under the name. One layout for the post sheet, the post
-/// detail and the story viewer; only the look follows the surface.
+/// with « … » at the trailing edge of the same line, and the time under the
+/// name. One layout for the post sheet, the post detail and the story viewer;
+/// only the look follows the surface.
 struct CommentIdentityLine<Avatar: View, Slot: View, Meta: View>: View {
     let spacing: CGFloat
     @ViewBuilder let avatar: () -> Avatar
@@ -31,69 +31,6 @@ struct CommentIdentityLine<Avatar: View, Slot: View, Meta: View>: View {
 enum CommentLine {
     nonisolated static func trim(forHitSide hitSide: CGFloat) -> CGFloat {
         max(0, (hitSide - 20) / 2)
-    }
-}
-
-/// **The meta line of a comment** (#24936) — the time, a dot, the language
-/// flags drawn close together, then the translate icon LAST, which opens the
-/// comment's translation sheet. The flags still switch between the original
-/// and the translation in one touch; the sheet picks any other language or
-/// asks for it.
-struct CommentMetaLine<Time: View>: View {
-    let comment: FeedComment
-    let readerLanguages: [String]
-    @Binding var showOriginal: Bool
-    @Binding var chosenLanguage: String?
-    let metrics: LanguageFlagChip.Metrics
-    let separatorFont: Font
-    let separatorColor: Color
-    let time: Time
-    let onOpenTranslations: (() -> Void)?
-
-    /// Deux drapeaux resserrés : la zone sensible garde sa hauteur, sa largeur
-    /// suit le glyphe.
-    static var flagHitWidth: CGFloat { 24 }
-
-    var body: some View {
-        let origin = comment.originalLanguage.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-        HStack(spacing: MeeshySpacing.xs) {
-            ForEach(CommentRowAnatomy.metaLine(showsFlags: origin != nil, showsTranslate: onOpenTranslations != nil),
-                    id: \.self) { slot in
-                switch slot {
-                case .time: time
-                case .dot: MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
-                case .flags: origin.map { flags(origin: $0) }
-                case .translate: translateIcon
-                default: EmptyView()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func flags(origin: String) -> some View {
-        let translated = CommentTranslationChoice.translatedLanguage(of: comment, chosen: chosenLanguage,
-                                                                      readerLanguages: readerLanguages)
-        HStack(spacing: 0) {
-            if let translated {
-                LanguageFlagChip(code: origin, isActive: showOriginal, metrics: metrics,
-                                 hitWidth: Self.flagHitWidth) { select(original: true) }
-                LanguageFlagChip(code: translated, isActive: !showOriginal, metrics: metrics,
-                                 hitWidth: Self.flagHitWidth) { select(original: false) }
-            } else {
-                CommentLanguageFlag(code: origin, metrics: metrics)
-            }
-        }
-        .padding(.vertical, -CommentLine.trim(forHitSide: metrics.hitSide))
-    }
-
-    private var translateIcon: some View {
-        TranslationsBadge(metrics: metrics, action: onOpenTranslations)
-            .padding(.vertical, -CommentLine.trim(forHitSide: metrics.hitSide))
-    }
-
-    private func select(original: Bool) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showOriginal = original }
     }
 }
 
@@ -167,21 +104,6 @@ struct CommentReplyButton: View {
     }
 }
 
-/// **The language a comment is served in, when nothing translates it** (#16541)
-/// — the Prism flag stays on every comment, as on a message bubble. Nothing to
-/// switch to, so it is a label, not a control: the pair of chips takes over as
-/// soon as a translation is served.
-struct CommentLanguageFlag: View {
-    let code: String
-    let metrics: LanguageFlagChip.Metrics
-
-    var body: some View {
-        Text(LanguageFlagChip.flag(for: code))
-            .font(metrics.flagFont(isActive: true))
-            .accessibilityLabel(LanguageFlagChip.spokenName(for: code))
-    }
-}
-
 /// **La taille du texte d'un commentaire** (#24744, #24745) — une loi pour la
 /// feuille, le détail et le lecteur de story. Le palier de taille posé à l'envoi
 /// s'applique à DEMI-ÉCART (`MessageTextScale.commentFactor`), et des emojis seuls
@@ -213,6 +135,11 @@ struct CommentReactionBar: View {
     /// Ce que la rangée d'actions rend au-dessus et au-dessous d'elle : ses
     /// contrôles gardent leurs 44 pt de toucher, la ligne n'en occupe que 28.
     static let rowTrim: CGFloat = MeeshySpacing.sm
+
+    /// Ce que l'étage posé juste au-dessus des réactions garde sous lui, en plus
+    /// de l'écart entre étages : leur zone de toucher déborde de `rowTrim` vers le
+    /// haut, et ne doit pas mordre sur le verbe de la marque de traduction (#26425).
+    static let clearanceAbove: CGFloat = rowTrim - MeeshySpacing.xs
 
     let reactions: CommentReactionTally
     let look: Look

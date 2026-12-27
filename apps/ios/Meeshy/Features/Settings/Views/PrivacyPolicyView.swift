@@ -30,7 +30,7 @@ struct PrivacyPolicyView: View {
             ("Utilisation des informations",
              "Vos informations sont utilisees pour fournir, maintenir et ameliorer nos services de messagerie, y compris la traduction en temps reel et le clonage vocal. Nous n'utilisons jamais vos donnees a des fins publicitaires."),
             ("Securite des donnees",
-             "Nous utilisons le chiffrement de bout en bout (E2E) pour proteger vos messages. Vos cles de chiffrement sont stockees uniquement sur vos appareils. Meeshy ne peut pas lire le contenu de vos messages chiffres."),
+             "Le chiffrement de bout en bout se choisit conversation par conversation et ne se défait pas. Dans une conversation où il est activé, Meeshy ne peut pas lire vos messages : la traduction se fait sur votre appareil, et les fonctions qui demandent à nos serveurs de lire le contenu sont absentes. Dans les autres, nos serveurs traitent vos messages, notamment pour les traduire. Vos clés de chiffrement privées sont stockées uniquement sur vos appareils."),
             ("Conservation des donnees",
              "Vos messages sont conserves tant que votre compte est actif. Vous pouvez supprimer vos messages a tout moment. Les donnees de compte sont supprimees dans les 30 jours suivant la fermeture du compte."),
             ("Vos droits",
@@ -46,7 +46,7 @@ struct PrivacyPolicyView: View {
             ("Use of Information",
              "Your information is used to provide, maintain, and improve our messaging services, including real-time translation and voice cloning. We never use your data for advertising purposes."),
             ("Data Security",
-             "We use end-to-end encryption (E2E) to protect your messages. Your encryption keys are stored only on your devices. Meeshy cannot read the content of your encrypted messages."),
+             "End-to-end encryption is chosen conversation by conversation and cannot be undone. In a conversation where it is on, Meeshy cannot read your messages: translation happens on your device, and features that need our servers to read the content are unavailable. In other conversations, our servers process your messages, notably to translate them. Your private encryption keys are stored only on your devices."),
             ("Data Retention",
              "Your messages are retained as long as your account is active. You can delete your messages at any time. Account data is deleted within 30 days of account closure."),
             ("Your Rights",
@@ -107,7 +107,7 @@ struct PrivacyPolicyView: View {
     // MARK: - Last Updated
 
     private var lastUpdated: some View {
-        Text(selectedLanguage == "fr" ? String(localized: "legal.privacy.lastUpdated.fr", defaultValue: "Dernière mise à jour : 24 février 2026", bundle: .main) : String(localized: "legal.privacy.lastUpdated.en", defaultValue: "Dernière mise à jour : 24 février 2026", bundle: .main))
+        Text(selectedLanguage == "fr" ? String(localized: "legal.privacy.lastUpdated.fr", defaultValue: "Dernière mise à jour : 25 décembre 2026", bundle: .main) : String(localized: "legal.privacy.lastUpdated.en", defaultValue: "Dernière mise à jour : 25 décembre 2026", bundle: .main))
             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
             .foregroundStyle(theme.textMuted)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -101,8 +101,6 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
                         moodEmoji: String?, storyEffects: StoryEffects?) async throws -> APIPost {
         throw NSError(domain: "mock", code: -1)
     }
-    func requestTranslation(postId: String, targetLanguage: String) async throws {}
-    func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws {}
     func pinPost(postId: String) async throws {}
     func unpinPost(postId: String) async throws {}
     func getPostViews(postId: String, limit: Int, offset: Int) async throws -> OffsetPaginatedAPIResponse<[APIPostViewer]> {

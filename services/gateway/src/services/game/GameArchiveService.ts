@@ -17,7 +17,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { GameArchiveStatus, GameLeagueWeekArchive, GameSeasonArchive } from '@meeshy/shared/types/game-archive';
 import { LEAGUE_KEYS, leagueWeekOfMoment, type LeagueKey, type LeagueMoment } from '@meeshy/shared/utils/game/league';
-import { seasonCalendar, seasonProgress, seasonTenseAt, type SeasonCalendar } from '@meeshy/shared/utils/game/season';
+import { seasonProgress, seasonTenseAt, type SeasonCalendar } from '@meeshy/shared/utils/game/season';
 import { scheduledSeasonAt, scheduledSeasonCalendar } from '@meeshy/shared/utils/game/season-schedule';
 import { seasonSchedule } from './SeasonScheduleService';
 import { dayKeyOf, minuteOfDayInTimezone } from './gameClock';
@@ -27,8 +27,6 @@ import { leagueRetentionHorizon } from './LeagueSettlement';
 export type SeasonCalendarSource = {
   readonly season: (number: number) => Promise<SeasonCalendar | null>;
 };
-
-export const lawSeasonCalendar: SeasonCalendarSource = { season: async (number) => seasonCalendar(number) };
 
 /** Le calendrier servi par la base (#10016) — la source par défaut. */
 export const servedSeasonCalendar = (prisma: PrismaClient): SeasonCalendarSource => ({

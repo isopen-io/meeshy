@@ -10,6 +10,8 @@ import {
   revalidateConversationEngagement,
   type EngagementState,
 } from '@/lib/api/conversation-engagement';
+import { appQueryClient } from '@/lib/api/query-client';
+import { realtimeHolds } from '@/lib/api/return-rereads';
 
 /**
  * L'ÉTAT D'ENGAGEMENT d'UNE conversation pour l'en-tête du fil (#8906) : le
@@ -33,16 +35,20 @@ export type EngagementRevalidation = {
   /** Un COMPTE : `GET /conversations/:id/engagement` est réservé aux comptes
    * (403 `REGISTERED_USER_REQUIRED` pour une session invitée, #10122). */
   readonly registered: boolean;
+  /** La ligne ou la fiche porte déjà l'instantané (`servedEngagementOf`). */
+  readonly served?: boolean;
   readonly deps?: Pick<typeof apiDeps, 'source' | 'transport'>;
 };
 
 /** Le fil ouvert relit son état serveur une fois par conversation (#8906) —
  * celui d'un compte seulement : un invité n'a pas de flamme, et la porte le
- * refuserait à chaque ouverture (#10122). */
-export function useEngagementRevalidation({ conversationId, registered, deps = apiDeps }: EngagementRevalidation): void {
+ * refuserait à chaque ouverture (#10122). Rien ne part quand la fiche le porte
+ * déjà (#26649), ni quand le temps réel est connecté : une fiche muette dit
+ * alors « aucun point », et chaque crédit arrive par son évènement. */
+export function useEngagementRevalidation({ conversationId, registered, served = false, deps = apiDeps }: EngagementRevalidation): void {
   const { source, transport } = deps;
   useEffect(() => {
-    if (!registered || conversationId === undefined || conversationId === '') return undefined;
+    if (!registered || served || conversationId === undefined || conversationId === '' || realtimeHolds(appQueryClient)) return undefined;
     if (__FIXTURES__ && source === 'fixtures') return undefined;
     const controller = new AbortController();
     void revalidateConversationEngagement({
@@ -52,5 +58,5 @@ export function useEngagementRevalidation({ conversationId, registered, deps = a
       signal: controller.signal,
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [conversationId, registered, source, transport]);
+  }, [conversationId, registered, served, source, transport]);
 }

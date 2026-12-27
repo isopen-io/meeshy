@@ -20,7 +20,9 @@ import type {
   NotificationContentCategory,
   NotificationContentDetail,
 } from '@meeshy/shared/types/notification-content-detail';
+import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { contactCardNameFromFileName, isContactCardAttachment } from '@meeshy/shared/utils/vcard';
 import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 
@@ -68,11 +70,13 @@ const bounded = (value: string | null | undefined): string | null => {
 /**
  * La lecture qu'une invitation mérite, et rien de plus : ce que l'aperçu PUBLIC
  * du lien (`GET /anonymous/link/:identifier`) sert déjà à quiconque le tient —
- * le titre — plus l'effectif. Un lien désactivé ou échu n'annonce rien : la
- * bannière ne doit pas révéler ce que la porte refuserait.
+ * le titre — plus l'effectif, compté dans les membres présents (la colonne
+ * `Conversation.memberCount` n'est écrite par personne) et tu au-delà du plafond
+ * d'affichage : le champ n'a pas de place pour « 199+ ». Un lien désactivé ou
+ * échu n'annonce rien : la bannière ne doit pas révéler ce que la porte refuserait.
  */
 export function shareLinkInviteLookup(
-  prisma: Pick<PrismaClient, 'conversationShareLink'>,
+  prisma: Pick<PrismaClient, 'conversationShareLink' | 'participant'>,
   now: () => Date = () => new Date(),
 ): InviteLookup {
   return async (key) => {
@@ -82,16 +86,16 @@ export function shareLinkInviteLookup(
         isActive: true,
         expiresAt: true,
         name: true,
-        conversation: { select: { title: true, memberCount: true } },
+        conversationId: true,
+        conversation: { select: { title: true } },
       },
     });
     if (!link?.isActive) return null;
     if (link.expiresAt && link.expiresAt.getTime() <= now().getTime()) return null;
+    const members = await prisma.participant.count({ where: { conversationId: link.conversationId, ...PARTICIPATION_VIVANTE } }).catch(() => 0);
     return {
       conversationTitle: bounded(link.conversation?.title) ?? bounded(link.name),
-      memberCount: typeof link.conversation?.memberCount === 'number' && link.conversation.memberCount > 0
-        ? link.conversation.memberCount
-        : null,
+      memberCount: members > 0 && members <= MEMBER_COUNT_DISPLAY_CAP ? members : null,
     };
   };
 }

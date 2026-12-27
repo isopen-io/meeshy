@@ -22,11 +22,14 @@ enum SessionClosingStep: Equatable {
     /// Les récents du panneau d'ajout (contacts partagés, usage) et le registre des récents (#23181) :
     /// `ComposerRecentsUsage.purgeAll()`, `RecentUsageLedger.shared.purgeAll()`.
     case clearComposerRecents
+    /// Où l'offre de tout traduire a déjà paru (#26427) : `ConversationTranslationOfferMemory.purgeAll()`.
+    case clearTranslationOffers
     /// L'écran à rouvrir au prochain lancement (#26156) : `LastScreenKeeper.shared.clear()`.
     case clearLastScreen
     /// Les stickers de bibliothèque lus pour ce compte (#23147) : `UserStickerStore.shared.purge()`, et les images
     /// fixes des stickers par référence posés sur les scènes : `StickerRefStill.purge()`, et les médias KLIPY résolus
-    /// en mémoire (#23146) : `KlipyRefResolver.shared.purge()`.
+    /// en mémoire (#23146) : `KlipyRefResolver.shared.purge()`, et ce que les stickers de pack ont déjà dessiné
+    /// (#26351) : `StickerRefMemory.purge()`, avec les lignes lues d'avance (`StickerRefWarmUp.forget()`).
     case clearStickerReads
     case clearE2EESessions
     case stopEndToEnd
@@ -60,7 +63,7 @@ enum SessionTransitionPlan {
     static func closing(_ context: SessionTransitionContext) -> [SessionClosingStep] {
         let endCall: [SessionClosingStep] = context.hasActiveCall ? [.endActiveCall] : []
         return [
-            [.untagCrashReports, .resetNotifications, .clearFriendships, .clearComposerRecents, .clearLastScreen, .clearStickerReads, .clearE2EESessions, .stopEndToEnd, .unbindCache, .unregisterVoIP],
+            [.untagCrashReports, .resetNotifications, .clearFriendships, .clearComposerRecents, .clearTranslationOffers, .clearLastScreen, .clearStickerReads, .clearE2EESessions, .stopEndToEnd, .unbindCache, .unregisterVoIP],
             endCall,
             [.disconnectSockets, .stopSocketRelays, .cancelBackgroundTasks],
         ].flatMap { $0 }

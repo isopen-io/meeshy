@@ -71,7 +71,7 @@ describe('#10404 — une réaction de lecteur crédite sa vue', () => {
 
     await likingService(prisma).likePost(POST_ID, READER, '❤️');
 
-    expect(prisma.postView.create).toHaveBeenCalledWith({ data: { postId: POST_ID, userId: READER, duration: undefined } });
+    expect(prisma.postView.create).toHaveBeenCalledWith({ data: { id: expect.stringMatching(/^[0-9a-f]{24}$/), postId: POST_ID, userId: READER, duration: undefined } });
     expect(postCounterWritesOf(prisma.$runCommandRaw)).toEqual([
       counterWrite([POST_ID], { viewCount: { increment: 1 }, uniqueViewCount: { increment: 1 } }),
     ]);
@@ -103,7 +103,7 @@ describe('#10404 — un commentaire de lecteur crédite sa vue', () => {
 
     await commentingService(prisma).addComment(POST_ID, READER, 'Bravo');
 
-    expect(prisma.postView.create).toHaveBeenCalledWith({ data: { postId: POST_ID, userId: READER, duration: undefined } });
+    expect(prisma.postView.create).toHaveBeenCalledWith({ data: { id: expect.stringMatching(/^[0-9a-f]{24}$/), postId: POST_ID, userId: READER, duration: undefined } });
   });
 
   it('l\'auteur qui répond sous son propre post ne compte aucune vue', async () => {

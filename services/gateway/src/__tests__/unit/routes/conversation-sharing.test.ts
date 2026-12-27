@@ -170,17 +170,19 @@ function createMockFastify() {
   };
   const userFindUnique = jest.fn<any>();
   const participantCreate = jest.fn<any>();
+  const conversationFindUnique = jest.fn<any>();
   const prismaOnFastify = {
-    conversation: { findUnique: jest.fn<any>() },
+    conversation: { findUnique: conversationFindUnique },
     user: { findUnique: userFindUnique, findFirst: jest.fn<any>((args: any) => userFindUnique(args)) },
     // `findMany` sert la décision d'entrée (`resolveConversationEntry`) : elle
     // lit TOUTES les lignes de la paire (conversation, utilisateur), y compris
-    // celles qu'un départ ou un bannissement a laissées inactives — que
-    // `conversation.participants`, chargé avec `isActive: true`, ne peut pas
-    // voir. Vide par défaut = primo-arrivant.
+    // celles qu'un départ ou un bannissement a laissées inactives. Vide par défaut = primo-arrivant.
     participant: {
       create: participantCreate,
       update: jest.fn<any>(),
+      // Les membres que le témoin donne à la conversation SONT ses lignes : la porte de l'inviteur n'en lit qu'une (#26473).
+      findFirst: jest.fn<any>(async ({ where }: any) =>
+        (await conversationFindUnique.getMockImplementation()?.())?.participants?.find((row: any) => row.userId === where.userId) ?? null),
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>(async () => participantCreate.mock.results.at(-1)?.value ?? null),
     },
@@ -830,11 +832,11 @@ describe('POST /conversations/:id/invite', () => {
       role: 'member',
       language: 'fr',
       isActive: true,
-      isOnline: true,
-      lastActiveAt: new Date('2026-08-22T09:00:00.000Z'),
+      isOnline: false,
+      lastActiveAt: new Date('2026-08-22T10:00:00.000Z'),
       joinedAt: new Date('2026-08-22T10:00:00.000Z'),
       permissions: { canSendMessages: true, canSendFiles: true, canSendImages: true },
-      user: makeTargetUser(),
+      user: { ...makeTargetUser(), isOnline: true, lastActiveAt: new Date('2026-08-22T09:00:00.000Z') },
       // État privé par paire : le rang Prisma le porte, aucune surface ne le sert.
       bannedAt: null,
       leftAt: null,
@@ -1148,7 +1150,7 @@ describe('POST /conversations/:id/invite', () => {
 describe('POST /conversations/:id/invite — profil de l invité', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('ne charge pas la présence brute de l invité', async () => {
+  it('la présence du compte de l invité ne sort que par la porte, nulle part ailleurs dans la réponse', async () => {
     const { fastify, reply } = setup();
     const route = getRoute(fastify, 'POST', '/invite');
     fastify.prisma.conversation.findUnique.mockResolvedValue({
@@ -1160,11 +1162,10 @@ describe('POST /conversations/:id/invite — profil de l invité', () => {
     fastify.prisma.user.findUnique.mockResolvedValue({
       id: INVITEE_ID, username: 'bob', displayName: 'Bob', firstName: 'Bob', lastName: 'B',
     });
-    fastify.prisma.participant.create.mockResolvedValue({ id: 'new-part', userId: INVITEE_ID, user: { id: INVITEE_ID } });
-
+    const account = { id: INVITEE_ID, username: 'bob', isOnline: true, lastActiveAt: new Date('2026-08-22T09:00:00.000Z') };
+    fastify.prisma.participant.create.mockResolvedValue({ id: 'new-part', userId: INVITEE_ID, user: account });
+    mockResolveForTarget.mockResolvedValue({ showOnline: false, showLastSeenTimestamp: false });
     await route.handler(makeRequest({ params: { id: CONV_ID }, body: { userId: INVITEE_ID } }), reply);
-
-    const include = (fastify.prisma.participant as any).findUnique.mock.calls[0][0].include;
-    expect(include.user.select.isOnline).toBeUndefined();
+    expect(JSON.stringify(mockSendSuccess.mock.calls.at(-1)?.[1])).not.toMatch(/"isOnline":true|2026-08-22T09/);
   });
 });

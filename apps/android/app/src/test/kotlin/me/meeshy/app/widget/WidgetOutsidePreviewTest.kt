@@ -79,7 +79,7 @@ class WidgetOutsidePreviewTest {
             conversations = listOf(conversation),
             currentUserId = "me",
             previewLabels = labels,
-            preferredLanguages = listOf("fr"),
+            preferredLanguages = { listOf("fr") },
             ephemeralLabel = "Message éphémère",
             nowMillis = now,
         ).rows.single().preview
@@ -133,7 +133,7 @@ class WidgetOutsidePreviewTest {
             conversations = listOf(conversation(message = message(isViewOnce = true))),
             currentUserId = "me",
             previewLabels = labels,
-            preferredLanguages = listOf("fr"),
+            preferredLanguages = { listOf("fr") },
             ephemeralLabel = "Message éphémère",
             nowMillis = now,
         )

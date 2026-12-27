@@ -87,6 +87,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -142,7 +143,7 @@ function makePrisma(participations: unknown[], findMany = jest.fn<any>()) {
  */
 function makeIo(roomSockets: Record<string, { id: string; leave: jest.Mock<any> }[]> = {}) {
   const emitsByRoom: { room: string; event: string; payload: unknown }[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>((room: string) => ({
       emit: (event: string, payload: unknown) => {
         emitsByRoom.push({ room, event, payload });
@@ -151,7 +152,7 @@ function makeIo(roomSockets: Record<string, { id: string; leave: jest.Mock<any> 
     in: jest.fn<any>((room: string) => ({
       fetchSockets: jest.fn<any>().mockResolvedValue(roomSockets[room] ?? []),
     })),
-  };
+  });
   return { io, emitsByRoom };
 }
 
@@ -266,7 +267,7 @@ describe('CallEventsHandler — endCallParticipationForDepartedMember', () => {
     const order: string[] = [];
     const departedSocket = makeSocketDouble('socket-departed', order);
     const { prisma } = makePrisma([makeParticipation()]);
-    const io = {
+    const io = withLocalRooms({
       to: jest.fn<any>((room: string) => ({
         emit: (event: string) => {
           order.push(`emit:${room}:${event}`);
@@ -277,7 +278,7 @@ describe('CallEventsHandler — endCallParticipationForDepartedMember', () => {
           room === ROOMS.user(DEPARTED_USER_ID) ? [departedSocket] : []
         ),
       })),
-    };
+    });
 
     const handler = new CallEventsHandler(prisma);
     await handler.endCallParticipationForDepartedMember({

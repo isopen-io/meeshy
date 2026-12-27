@@ -13,8 +13,6 @@
     <string name="stories_comments_overlay_editing">Modifica del commento</string>
     <string name="stories_comments_overlay_like">Mi piace</string>
     <string name="stories_comments_overlay_unlike">Non mi piace più</string>
-    <string name="stories_comments_overlay_show_original">Mostra originale</string>
-    <string name="stories_comments_overlay_show_translated">Mostra traduzione</string>
     <string name="stories_comments_overlay_show_replies">Mostra risposte</string>
     <string name="stories_comments_overlay_hide_replies">Nascondi risposte</string>
     <string name="stories_comments_overlay_more_replies">Carica altre risposte</string>

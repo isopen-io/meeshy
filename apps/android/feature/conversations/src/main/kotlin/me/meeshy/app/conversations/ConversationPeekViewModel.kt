@@ -17,9 +17,7 @@ import me.meeshy.sdk.conversation.ConversationPeekEntry
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
-import me.meeshy.sdk.lang.ComposeLanguageDetector
-import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewIntent
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.sdk.outbox.OutboxFlushWorker
@@ -115,16 +113,10 @@ class ConversationPeekViewModel @Inject constructor(
         _state.update { it.copy(draft = "", sendFailed = false) }
         viewModelScope.launch {
             try {
-                val language = ComposeLanguageDetector.originalLanguageAtSend(
-                    text = text,
-                    manual = null,
-                    senderLanguage = LanguageResolver.resolveUserLanguage(user),
-                    identifier = LanguageIdentifying.Unavailable,
-                )
                 messageRepository.sendOptimistic(
                     conversationId = id,
                     content = text,
-                    originalLanguage = language,
+                    originalLanguage = ComposerLanguage.current(),
                     sender = user,
                 )
                 enter(id)

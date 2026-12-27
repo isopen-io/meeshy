@@ -265,4 +265,23 @@ class AvatarBadgeLayoutTest {
         assertThat(none.phone).isNull()
         assertThat(none.orbit).isNull()
     }
+
+    @Test
+    fun `la zone de toucher de l'oeil est centree sur lui, et le centre du visage reste a l'avatar`() {
+        val at = layout(44f)
+        val eye = at.peek!!
+        val zone = at.peekTouchZone(48f)!!
+
+        assertThat(zone.width).isEqualTo(48f)
+        assertThat(zone.height).isEqualTo(48f)
+        assertThat(zone.centerX).isWithin(0.001f).of(eye.centerX)
+        assertThat(zone.centerY).isWithin(0.001f).of(eye.centerY)
+
+        assertThat(at.peekOwnsTouch(22f, 22f)).isFalse()
+        listOf(eye.x to eye.centerY, eye.centerX to eye.y + eye.height, eye.centerX to eye.centerY, 60f to -10f).forEach { (x, y) ->
+            assertThat(at.peekOwnsTouch(x, y)).isTrue()
+        }
+        assertThat(layout(12f).peekTouchZone(48f)).isNull()
+        assertThat(layout(12f).peekOwnsTouch(12f, 0f)).isFalse()
+    }
 }

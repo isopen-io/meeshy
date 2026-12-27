@@ -289,6 +289,9 @@ describe.each(['PUT', 'PATCH'] as const)(
   (method) => {
     const USER_ID = '507f1f77bcf86cd799439077';
 
+    // L'activité d'un inscrit vit sur son compte, celle d'un invité sur sa ligne (#26479).
+    const ONLINE = { isOnline: true, lastActiveAt: new Date('2026-08-22T10:00:00.000Z') };
+
     const participantRow = (over: Record<string, unknown> = {}) => ({
       id: 'p-alice',
       userId: USER_ID,
@@ -298,14 +301,14 @@ describe.each(['PUT', 'PATCH'] as const)(
       role: 'member',
       language: 'fr',
       isActive: true,
-      isOnline: true,
-      lastActiveAt: new Date('2026-08-22T10:00:00.000Z'),
-      user: { id: USER_ID, username: 'alice' },
+      isOnline: false,
+      lastActiveAt: new Date('2026-01-01T00:00:00.000Z'),
+      user: { id: USER_ID, username: 'alice', ...ONLINE },
       ...over,
     });
 
     const anonymousRow = () =>
-      participantRow({ id: 'p-anon', userId: null, type: 'anonymous', user: null });
+      participantRow({ id: 'p-anon', userId: null, type: 'anonymous', user: null, ...ONLINE });
 
     const updateWithParticipants = async (participants: unknown[], viewerRole: string = 'USER') => {
       const conversationUpdate = jest.fn(async () => ({

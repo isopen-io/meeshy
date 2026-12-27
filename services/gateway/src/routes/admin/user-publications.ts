@@ -16,6 +16,7 @@ import {
 import { noticeWithdrawals } from '../../services/moderation/adminRemovalNotices';
 import { NOT_DELETED } from '../../services/posts/softDelete';
 import { logError } from '../../utils/logger';
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendBadRequest, sendForbidden, sendInternalError, sendPaginatedSuccess, sendSuccess } from '../../utils/response';
 import {
   actorOf,
@@ -27,6 +28,8 @@ import {
   writeModerationPlans,
   type ModerationPlan as Plan,
 } from './publication-moderation-writer';
+
+const logger = enhancedLogger.child({ module: 'AdminUserPublications' });
 
 /**
  * **LES PUBLICATIONS D'UN MEMBRE, VUES ET MODÉRÉES DEPUIS SA FICHE** (#10315).
@@ -280,7 +283,7 @@ export function registerUserPublicationRoutes(fastify: FastifyInstance): void {
         });
         const count = (outcome: Outcome) => results.filter((result) => result.outcome === outcome).length;
 
-        fastify.log.info({ action: 'admin_publications_moderation', moderation: action, userId, adminId: actor.id, updated: appliedIds.size, copies: applied.length - appliedIds.size, requested: ids.length });
+        logger.info('publications moderated', { moderation: action, userId, adminId: actor.id, updated: appliedIds.size, copies: applied.length - appliedIds.size, requested: ids.length });
 
         return sendSuccess(reply, {
           action,

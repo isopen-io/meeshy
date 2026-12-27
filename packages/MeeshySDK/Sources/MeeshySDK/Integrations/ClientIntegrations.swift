@@ -49,6 +49,8 @@ public actor ClientIntegrationsService: ClientIntegrationsProviding {
     private let fetch: @Sendable @concurrent () async throws -> ClientIntegrations
     private var known: ClientIntegrations?
     private var inFlight: Task<ClientIntegrations?, Never>?
+    /// Avance à chaque oubli : une réponse partie avant ne se mémorise plus après (#23139).
+    private var generation = 0
 
     public init(fetch: @escaping @Sendable @concurrent () async throws -> ClientIntegrations = ClientIntegrationsService.gateway) {
         self.fetch = fetch
@@ -58,7 +60,9 @@ public actor ClientIntegrationsService: ClientIntegrationsProviding {
         if let known { return known }
         let task = inFlight ?? Task { [fetch] in try? await fetch() }
         inFlight = task
+        let asked = generation
         let served = await task.value
+        guard asked == generation else { return served ?? .none }
         inFlight = nil
         known = served
         return served ?? .none
@@ -66,6 +70,7 @@ public actor ClientIntegrationsService: ClientIntegrationsProviding {
 
     /// Un changement de compte relit la passerelle.
     public func forget() {
+        generation &+= 1
         known = nil
         inFlight = nil
     }

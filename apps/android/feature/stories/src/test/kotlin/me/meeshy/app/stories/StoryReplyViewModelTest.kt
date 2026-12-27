@@ -22,6 +22,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
+import me.meeshy.sdk.lang.LanguageIdentification
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
@@ -52,8 +54,8 @@ class StoryReplyViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(fence: AccountFence? = null, ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None) =
-        StoryReplyViewModel(conversations, messages, session, workManager, fence, ledger)
+    private fun viewModel(fence: AccountFence? = null, ledger: EndToEndRegimeLedger = EndToEndRegimeLedger.None, identifier: LanguageIdentifying = LanguageIdentifying.Unavailable) =
+        StoryReplyViewModel(conversations, messages, session, workManager, fence, ledger, languageIdentifier = identifier)
 
     private fun encrypted(id: String) = DirectConversationResolution.Found(
         mockk(relaxed = true) { every { this@mockk.id } returns id; every { encryptionMode } returns "e2ee" },
@@ -92,6 +94,22 @@ class StoryReplyViewModelTest {
         verify(exactly = 1) { workManager.enqueue(any<WorkRequest>()) }
         assertThat(vm.state.value.phase).isEqualTo(StoryReplyPhase.SENT)
         assertThat(vm.state.value.text).isEmpty()
+    }
+
+    @Test
+    fun `a reply in another language waits for the answer, then leaves in it (26317)`() = runTest(dispatcher) {
+        coEvery { conversations.directConversationWith("author") } returns direct("c1")
+        val vm = viewModel(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
+        vm.onTextChange("Hello there my dear friend")
+
+        vm.send("story-1", "author")
+        noSend()
+
+        vm.language.answer("en")
+        vm.send("story-1", "author")
+        coVerify(exactly = 1) {
+            messages.sendOptimistic(conversationId = "c1", content = any(), originalLanguage = "en", sender = any(), storyReplyToId = "story-1")
+        }
     }
 
     @Test

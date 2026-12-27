@@ -89,6 +89,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -175,10 +176,10 @@ function makeSocket() {
 
 function makeIo() {
   const roomEmit = jest.fn<any>();
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  };
+  });
   return { io, roomEmit };
 }
 

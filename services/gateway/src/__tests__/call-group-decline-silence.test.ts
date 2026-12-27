@@ -9,6 +9,7 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { silenceDecliningAccountDevices } from '../socketio/call-group-decline';
+import { withLocalRooms } from './helpers/call-room-io';
 
 type FakeSocket = { readonly id: string; readonly rooms: ReadonlySet<string> };
 
@@ -20,7 +21,7 @@ const makeIo = (accountSockets: readonly FakeSocket[] = []) => {
   const to = jest.fn(() => ({ emit }));
   const fetchSockets = jest.fn(async () => accountSockets);
   const inRoom = jest.fn(() => ({ fetchSockets }));
-  return { io: { to, in: inRoom } as never, to, emit, inRoom };
+  return { io: withLocalRooms({ to, in: inRoom }) as never, to, emit, inRoom };
 };
 
 describe('silenceDecliningAccountDevices', () => {
@@ -48,7 +49,7 @@ describe('silenceDecliningAccountDevices', () => {
   });
 
   it('a failed socket lookup still sends the push', async () => {
-    const io = { to: jest.fn(), in: jest.fn(() => ({ fetchSockets: jest.fn(async () => { throw new Error('adapter down'); }) })) } as never;
+    const io = withLocalRooms({ to: jest.fn(), in: jest.fn(() => ({ fetchSockets: jest.fn(async () => { throw new Error('adapter down'); }) })) }) as never;
     const pushService = { sendToUser: jest.fn().mockResolvedValue(undefined) };
 
     await expect(

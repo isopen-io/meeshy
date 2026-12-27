@@ -28,7 +28,6 @@ class MessageDetailRouteTest {
         listOf(
             MessageDetailRoute.Views("m1"),
             MessageDetailRoute.Reactions("m1"),
-            MessageDetailRoute.Languages("m1"),
             MessageDetailRoute.History("m1"),
             MessageDetailRoute.Sentiment("m1"),
             MessageDetailRoute.Report("m1"),
@@ -48,9 +47,8 @@ class MessageDetailRouteTest {
 
     @Test
     fun chat_state_sheets_resolve_to_a_single_route_by_priority() {
-        assertThat(MessageDetailRoutes.fromChatState(null, null, null)).isNull()
-        assertThat(MessageDetailRoutes.fromChatState("r", "l", "x")).isEqualTo(MessageDetailRoute.Report("r"))
-        assertThat(MessageDetailRoutes.fromChatState(null, "l", "x")).isEqualTo(MessageDetailRoute.Languages("l"))
-        assertThat(MessageDetailRoutes.fromChatState(null, null, "x")).isEqualTo(MessageDetailRoute.Reactions("x"))
+        assertThat(MessageDetailRoutes.fromChatState(null, null)).isNull()
+        assertThat(MessageDetailRoutes.fromChatState("r", "x")).isEqualTo(MessageDetailRoute.Report("r"))
+        assertThat(MessageDetailRoutes.fromChatState(null, "x")).isEqualTo(MessageDetailRoute.Reactions("x"))
     }
 }

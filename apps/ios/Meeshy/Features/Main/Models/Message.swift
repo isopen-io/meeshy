@@ -60,11 +60,16 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
     /// (`MeeshyMessage.quotesProtectedContent`).
     let quotesProtectedContent: Bool
 
-    init(law: ContentExitLaw, holdsBlur: Bool, isEncrypted: Bool, quotesProtectedContent: Bool = false) {
+    /// Une pièce chiffrée dont l'auteur n'a pas dit la protection (client
+    /// antérieur, #26446) : elle se lit, le texte se copie, la pièce ne sort pas.
+    let holdsUnknownProtection: Bool
+
+    init(law: ContentExitLaw, holdsBlur: Bool, isEncrypted: Bool, quotesProtectedContent: Bool = false, holdsUnknownProtection: Bool = false) {
         self.law = law
         self.holdsBlur = holdsBlur
         self.isEncrypted = isEncrypted
         self.quotesProtectedContent = quotesProtectedContent
+        self.holdsUnknownProtection = holdsUnknownProtection
     }
 
     static let unrestricted = MessageExitOffer(law: .ordinary, holdsBlur: false, isEncrypted: false)
@@ -88,7 +93,7 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
         // sur l'appareil partirait EN CLAIR vers le serveur et la cible. Une seule
         // loi pour toutes les portes (menu, Plus…, glissé, double toucher, sélection).
         if exit == .forward { return law.forward.isAllowed && !isEncrypted }
-        guard !holdsBlur else { return false }
+        guard !holdsBlur, exit == .copy || !holdsUnknownProtection else { return false }
         switch exit {
         case .forward: return law.forward.isAllowed && !isEncrypted
         case .copy, .save, .share: return law.exportable
@@ -106,19 +111,27 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
 
     /// Les pièces qu'une visionneuse peut laisser sortir, parmi ces messages :
     /// seules celles d'un message qui offre l'enregistrement. Une pièce absente
-    /// de la liste ne sort pas.
+    /// de la liste ne sort pas, et une pièce que DEUX copies d'un message portent
+    /// ne sort que si aucune ne la refuse (#26446).
     static func mediaExitGate(for messages: [Message]) -> ContentExitGate {
-        .only(Set(messages.filter { $0.exitOffer.offers(.save) }.flatMap { $0.attachments.map(\.id) }))
+        let offered = messages.map { (saves: $0.exitOffer.offers(.save), pieces: $0.attachments.map(\.id)) }
+        let refused = Set(offered.filter { !$0.saves }.flatMap(\.pieces))
+        return .only(Set(offered.filter(\.saves).flatMap(\.pieces)).subtracting(refused))
     }
 
     /// Les pièces qu'une visionneuse rend dans la couche sécurisée (#9574,
     /// #9617) : toutes, SAUF celles d'un message que la règle « annoncé OU
     /// noir » laisse en clair — une flamme seulement si la visionneuse
     /// ANNONCE sa capture (`surfaceAnnounces`, fermé par défaut). Une pièce
-    /// dont le porteur est inconnu est protégée.
+    /// dont le porteur est inconnu est protégée, comme celle dont UNE copie du
+    /// message porte la protection (`mediaExitGate`, #26446).
     static func captureShieldScope(for messages: [Message], surfaceAnnounces: Bool = false) -> CaptureShieldScope {
-        .allExcept(Set(messages.filter { !ContentCaptureVisibility.renderedVerdict(for: $0).shieldsCapture(surfaceAnnounces: surfaceAnnounces) }
-            .flatMap { $0.attachments.map(\.id) }))
+        let judged = messages.map {
+            (shields: ContentCaptureVisibility.renderedVerdict(for: $0).shieldsCapture(surfaceAnnounces: surfaceAnnounces),
+             pieces: $0.attachments.map(\.id))
+        }
+        let shielded = Set(judged.filter(\.shields).flatMap(\.pieces))
+        return .allExcept(Set(judged.filter { !$0.shields }.flatMap(\.pieces)).subtracting(shielded))
     }
 }
 
@@ -129,7 +142,8 @@ extension Message {
             law: contentExitLaw,
             holdsBlur: holdsBlur,
             isEncrypted: isEncrypted || attachments.contains { $0.isEncrypted },
-            quotesProtectedContent: quotesProtectedContent
+            quotesProtectedContent: quotesProtectedContent,
+            holdsUnknownProtection: attachments.contains { $0.sealedProtectionUnknown == true }
         )
     }
 

@@ -85,7 +85,7 @@ describe('POST /attachments/upload — invité de World Wide', () => {
   let app: FastifyInstance;
   let prisma: ReturnType<typeof makePrisma>;
   beforeAll(async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-world' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-world' }], failed: [] });
     prisma = makePrisma();
     app = await buildApp({ anonymous: true, prisma });
   });
@@ -158,7 +158,7 @@ describe('POST /attachments/upload-text — invité de World Wide', () => {
 
 describe('POST /attachments/upload — un compte dans World Wide', () => {
   it('joint une image : la restriction ne vise que les invités', async () => {
-    mockUploadMultiple.mockResolvedValue([{ id: 'att-account' }]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-account' }], failed: [] });
     const prisma = makePrisma();
     const app = await buildApp({ anonymous: false, prisma });
     const res = await app.inject({

@@ -51,6 +51,7 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { closedCallRingTables, openCallRingTables } from '../../helpers/call-ring-policy-tables';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALLER = '507f1f77bcf86cd799439101';
 const FRIEND = '507f1f77bcf86cd799439102';
@@ -97,7 +98,7 @@ const makeHarness = (prisma: PrismaClient, onlineUserIds: ReadonlyArray<string> 
     data: {},
   };
   const initiatedTo: string[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn((room: string) => ({
       fetchSockets: jest.fn(async () =>
@@ -112,7 +113,7 @@ const makeHarness = (prisma: PrismaClient, onlineUserIds: ReadonlyArray<string> 
           }))
       ),
     })),
-  };
+  });
   const sendToUser = jest.fn<any>().mockResolvedValue(undefined);
   const createMissedCallNotification = jest.fn<any>().mockResolvedValue(null);
   const handler = new CallEventsHandler(prisma);

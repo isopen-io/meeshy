@@ -16,7 +16,7 @@ import { forgetFriends } from '../../services/relations/relationCaches';
 import { refuserEnSilence, type DemandeARepondre } from './friend-request-answer';
 import type { Resultat } from './friend-request-parties';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
-import { captureBatteryBefore, refreshBatteryAfter } from '../../services/battery/batteryDeps';
+import { captureDeviceStateBefore, refreshDeviceStateAfter } from '../../services/deviceState/deviceStateRelays';
 import { captureSharedLocationBefore, forgetSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { rejudgeTogetherAfter } from '../../services/together/togetherDeps';
 import { relationIoOf } from '../../socketio/relationEvents';
@@ -64,7 +64,7 @@ async function rompreLien(
   const ecoute = { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error: unknown) => logError(fastify.log, 'Now playing not cleared after link withdrawal:', error) };
   const ecouteAvant = await captureNowPlayingBefore(ecoute, { userA: demande.senderId, userB: demande.receiverId });
   const batterie = { ...ecoute, report: (error: unknown) => logError(fastify.log, 'Battery not cleared after link withdrawal:', error) };
-  const batterieAvant = await captureBatteryBefore(batterie, { userA: demande.senderId, userB: demande.receiverId });
+  const batterieAvant = await captureDeviceStateBefore(batterie, { userA: demande.senderId, userB: demande.receiverId });
   const position = { ...ecoute, report: (error: unknown) => logError(fastify.log, 'Shared location not cleared after link withdrawal:', error) };
   const positionAvant = await captureSharedLocationBefore(position, { userA: demande.senderId, userB: demande.receiverId });
   const presence = { ...ecoute, isPresent: livePresenceOf(fastify), report: (error: unknown) => logError(fastify.log, 'Presence not withdrawn after link withdrawal:', error) };
@@ -88,7 +88,7 @@ async function rompreLien(
   // #13934 — le lien rompu : l'écoute s'efface chez qui la voyait.
   await refreshNowPlayingAfter(ecoute, { userA: demande.senderId, userB: demande.receiverId, before: ecouteAvant });
   // #14147 — et la batterie.
-  await refreshBatteryAfter(batterie, { userA: demande.senderId, userB: demande.receiverId, before: batterieAvant });
+  await refreshDeviceStateAfter(batterie, { userA: demande.senderId, userB: demande.receiverId, before: batterieAvant });
   // #24979 — chacun oublie d'abord ce qu'il connaissait de la position de l'autre.
   await forgetSharedLocationBefore(position, { actorId: acteurId, otherId: autre });
   // #16980 — et la position partagée, sous Ami.

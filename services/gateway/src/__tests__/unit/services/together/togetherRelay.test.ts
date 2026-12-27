@@ -10,7 +10,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, afterEach } from '@jest/globals';
-import { togetherConversationKey, togetherPairKey } from '../../../../services/together/togetherStore';
+import { readTogether, togetherConversationKey, togetherPairKey } from '../../../../services/together/togetherStore';
 import { relationPairKey } from '@meeshy/shared/types/relation';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { TOGETHER_ERROR_CODES, TOGETHER_INVITE_TTL_SECONDS, TOGETHER_SESSION_TTL_SECONDS, togetherInvitePayloadSchema, togetherSessionPayloadSchema, togetherSyncPayloadSchema } from '@meeshy/shared/types/together';
@@ -82,6 +82,12 @@ function cacheEnMemoire(clock: () => number) {
     del: (key: string) => {
       entries.delete(key);
       return Promise.resolve();
+    },
+    setnx: async (key: string, value: string, ttl?: number) => {
+      const held = entries.get(key);
+      if (held && held.until > clock()) return false;
+      entries.set(key, { value, ttl, until: clock() + (ttl ?? 3600) * 1000 });
+      return true;
     },
   };
 }
@@ -428,6 +434,41 @@ describe('synchroniser — lecture, pause et déplacement arrivent chez l\'autre
     const m = await seance();
     m.avancer(TOGETHER_SESSION_TTL_SECONDS * 1000 - 1_000);
     expect(await syncTogether(m.deps, HOTE, { sessionId: SESSION_ID, playing: true, positionMs: 0 })).toMatchObject({ success: true });
+  });
+});
+
+describe('deux gestes en même temps ne se perdent pas (#26479)', () => {
+  const synchroniser = (m: ReturnType<typeof monde>, userId: string, positionMs: number) => syncTogether(m.deps, userId, { sessionId: SESSION_ID, playing: true, positionMs });
+  const revisions = (m: ReturnType<typeof monde>, userId: string) =>
+    m.vers(userId).filter((e) => e.event === SERVER_EVENTS.TOGETHER_SYNCED).map((e) => e.data.playback as { rev: number; positionMs: number });
+
+  it('chaque synchronisation simultanée a sa propre révision, et la plus haute est celle qui reste', async () => {
+    const m = monde();
+    await inviter(m);
+    await joinTogether(m.deps, PROCHE, { sessionId: SESSION_ID });
+    const rendues = await Promise.all([synchroniser(m, HOTE, 5000), synchroniser(m, PROCHE, 9000), synchroniser(m, HOTE, 7000)]);
+    expect(rendues.map((ack) => (ack.success ? ack.data.playback.rev : null)).sort()).toEqual([1, 2, 3]);
+    for (const id of [HOTE, PROCHE]) expect(revisions(m, id).map((playback) => playback.rev)).toEqual([1, 2, 3]);
+    const derniere = revisions(m, HOTE).at(-1)!;
+    expect((await readTogether(m.cache, SESSION_ID, T0))?.playback).toEqual(derniere);
+  });
+
+  it('l’invité qui rejoint depuis deux appareils à la fois ne démarre la séance qu’une fois', async () => {
+    const m = monde();
+    await inviter(m);
+    const rendues = await Promise.all([1, 2].map(() => joinTogether(m.deps, PROCHE, { sessionId: SESSION_ID })));
+    expect(rendues.filter((ack) => ack.success)).toHaveLength(1);
+    expect(m.vers(HOTE).filter((e) => e.event === SERVER_EVENTS.TOGETHER_STARTED)).toHaveLength(1);
+  });
+
+  it('la séance trop disputée : le geste se dit indisponible, et rien n’est ni écrit ni relayé', async () => {
+    const m = monde();
+    await inviter(m);
+    await joinTogether(m.deps, PROCHE, { sessionId: SESSION_ID });
+    const deps = { ...m.deps, cache: { ...m.cache, setnx: async () => false } };
+    expect(await syncTogether(deps, HOTE, { sessionId: SESSION_ID, playing: true, positionMs: 5000 })).toMatchObject({ success: false, code: TOGETHER_ERROR_CODES.UNAVAILABLE });
+    expect(revisions(m, PROCHE)).toEqual([]);
+    expect((await readTogether(m.cache, SESSION_ID, T0))?.playback.rev).toBe(0);
   });
 });
 

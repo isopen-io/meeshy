@@ -15,7 +15,7 @@ struct CommentImagerTarget {
     var viewer: MessageCardSubject.Viewer { ImagerCardRequest.currentViewer }
 
     private var audioPrism: [String] {
-        ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .voice)
     }
 
     var thread: [FeedComment] {

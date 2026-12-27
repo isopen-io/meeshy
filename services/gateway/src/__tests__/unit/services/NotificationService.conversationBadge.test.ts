@@ -66,6 +66,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     message: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
+      aggregateRaw: jest.fn(),
     },
     postMedia: {
       findFirst: jest.fn(),
@@ -141,7 +142,9 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { NotificationService } from '../../../services/notifications/NotificationService';
+import { withUnread } from '../../../services/push-delivery-preferences';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 const RECIPIENT_ID = '507f1f77bcf86cd799439011';
 const SENDER_ID = '507f1f77bcf86cd799439012';
@@ -180,9 +183,17 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
   let prisma: any;
   let sendToUser: jest.Mock;
 
-  function lastPushPayload(): PushPayload {
-    const calls = sendToUser.mock.calls as Array<[{ payload: PushPayload }]>;
-    return calls[calls.length - 1][0].payload;
+  /**
+   * Le non-lu voyage comme un CALCUL, joué par la livraison quand un appareil
+   * peut le recevoir (#26453) : la vraie complétion le joue ici, sur la base semée.
+   */
+  function deliveredPayloads(): Promise<PushPayload[]> {
+    const calls = sendToUser.mock.calls as Array<[Parameters<typeof withUnread>[0]]>;
+    return Promise.all(calls.map(([call]) => withUnread(call) as Promise<PushPayload>));
+  }
+
+  async function lastPushPayload(): Promise<PushPayload> {
+    return (await deliveredPayloads()).at(-1)!;
   }
 
   /**
@@ -221,9 +232,9 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
         ? fixtures.filter((f) => f.isMuted).map((f) => ({ conversationId: f.conversationId }))
         : []
     );
-    // #7199 (G2) — `computeUnreadCounts` (`unreadCountsCore.ts`) compte
-    // désormais par `message.findMany` borné par le plancher, plus par
-    // `message.count` par conversation.
+    // Le non-lu se compte par lot, dans la base (#26453) ; le double groupe ce
+    // que ce `findMany` décrit.
+    (prisma.message.aggregateRaw as jest.Mock).mockImplementation(aggregateUnreadOver(prisma.message.findMany));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (prisma.message.findMany as jest.Mock).mockImplementation(async ({ where }: any) => {
       const unreadMessages = byConversation.get(where.conversationId)?.unreadMessages ?? 0;
@@ -242,8 +253,7 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
     service = new NotificationService(prisma as any);
 
     service.setSocketIO(
-      { to: jest.fn().mockReturnThis(), emit: jest.fn() } as any,
-      new Map()
+      { to: jest.fn().mockReturnThis(), emit: jest.fn() } as any
     );
 
     sendToUser = jest.fn().mockResolvedValue(undefined);
@@ -362,8 +372,7 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
     await new Promise((resolve) => setImmediate(resolve));
     await new Promise((resolve) => setImmediate(resolve));
 
-    const reproduced = (sendToUser.mock.calls as Array<[{ payload: PushPayload }]>)
-      .map(([call]) => call.payload)
+    const reproduced = (await deliveredPayloads())
       .filter((payload) => payload.badge !== undefined);
     expect(reproduced.length).toBeGreaterThan(0);
     expect(reproduced[reproduced.length - 1].badge).toBe(2);
@@ -383,7 +392,7 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
       friendRequestId: 'friend-request-1',
     });
 
-    expect(lastPushPayload().badge).toBe(2);
+    expect((await lastPushPayload()).badge).toBe(2);
 
     // Un message non lu dans une TROISIÈME conversation, lui, l'incrémente.
     seedConversations([
@@ -454,8 +463,7 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
       await new Promise((resolve) => setImmediate(resolve));
       await new Promise((resolve) => setImmediate(resolve));
 
-      const replacement = (sendToUser.mock.calls as Array<[{ payload: PushPayload }]>)
-        .map(([call]) => call.payload)
+      const replacement = (await deliveredPayloads())
         .find((payload) => payload.data?.type === 'new_message');
       const data = replacement?.data;
       expect(data?.conversationUnread).toBe('3');

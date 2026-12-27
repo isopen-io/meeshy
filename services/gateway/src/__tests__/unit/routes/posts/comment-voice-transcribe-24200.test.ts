@@ -23,6 +23,11 @@ jest.mock('../../../../services/posts/commentThreadGate', () => ({
   admitCommentThread: (...args: any[]) => mockAdmitCommentThread(...args),
 }));
 
+const mockCloningAllowed = jest.fn<any>();
+jest.mock('../../../../services/voice-cloning-gate', () => ({
+  voiceCloningAllowedFor: (...args: any[]) => mockCloningAllowed(...args),
+}));
+
 import { registerCommentVoiceRoutes } from '../../../../routes/posts/commentVoice';
 
 const READER = '507f1f77bcf86cd799439011';
@@ -63,6 +68,8 @@ async function transcribe(options: { voice?: Voice; userId?: string | null; body
 
 beforeEach(() => {
   mockProcessPostAudio.mockClear();
+  mockCloningAllowed.mockReset();
+  mockCloningAllowed.mockResolvedValue(true);
   mockAdmitCommentThread.mockReset();
   mockAdmitCommentThread.mockResolvedValue(THREAD);
 });
@@ -109,6 +116,14 @@ describe('#24200 — transcrire le vocal d’un commentaire à la demande', () =
     const { responses, calls } = await transcribe({ voice: { id: VOCAL, fileUrl: 'v.m4a', duration: null, transcription: TRANSCRIBED, translations: TRACK } });
     expect(responses[0].json().data).toEqual({ status: 'completed', mediaId: VOCAL });
     expect(calls).toHaveLength(0);
+  });
+
+  it.each([[true, 'completed', 0], [false, 'processing', 1]])('une piste clonée se ressert seulement si l’AUTEUR accepte encore (%s, #26323)', async (allowed, status, relaunched) => {
+    mockCloningAllowed.mockResolvedValue(allowed);
+    const { responses, calls } = await transcribe({ voice: { id: VOCAL, fileUrl: 'v.m4a', duration: null, transcription: TRANSCRIBED, translations: { en: { ...TRACK.en, cloned: true } } } });
+    expect(responses[0].json().data.status).toBe(status);
+    expect(calls).toHaveLength(relaunched as number);
+    expect(mockCloningAllowed.mock.calls[0][1]).toEqual([AUTHOR]);
   });
 
   it('`force` relance un vocal déjà traité', async () => {

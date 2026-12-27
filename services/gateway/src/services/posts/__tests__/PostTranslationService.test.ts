@@ -319,6 +319,19 @@ describe('PostTranslationService', () => {
       );
     });
 
+    it('#26312 — traduit aussi les textes d’une story v3, rangés dans ses scènes', async () => {
+      const text = (id: string, value: string) => ({ id, kind: 'text', locale: 'en', payload: { text: value } });
+      const { service, zmqClient } = makeService({
+        post: storyWithCanvasText({
+          content: null,
+          storyEffects: { v: 3, scenes: [{ objects: [{ id: 'i', kind: 'image', payload: {} }, text('a', 'Good morning')] }, { objects: [text('b', 'See you soon')] }] },
+        }),
+      });
+      await service.translateOnDemand('post-1', 'fr');
+      const calls = (zmqClient.translateTextObject as jest.Mock).mock.calls as Array<[{ text: string; textObjectIndex: number }]>;
+      expect(calls.map(([sent]) => [sent.textObjectIndex, sent.text])).toEqual([[0, 'Good morning'], [1, 'See you soon']]);
+    });
+
     it('asks only for the language the reader picked, not the whole audience', async () => {
       const { service, zmqClient } = makeService({ post: storyWithCanvasText() });
       await service.translateOnDemand('post-1', 'de');
@@ -570,6 +583,13 @@ describe('PostTranslationService', () => {
       expect(context).toBe('comment_context:post-1');
     });
 
+    it.each([['éphémère', 1], ['flouté', 2], ['à vue unique', 4]])('#26312 — un commentaire %s ne part jamais au traducteur', async (_name, effectFlags) => {
+      const { service, zmqClient } = makeService({ postComment: commentFixture({ effectFlags }) });
+      await service.translateCommentOnDemand('comment-1', 'de', { force: true });
+      await service.translateComment('comment-1', 'post-1', 'Hello world', 'en', effectFlags);
+      expect(zmqClient.translateToMultipleLanguages).not.toHaveBeenCalled();
+    });
+
     it('skips when the translation is already cached — unless force replays it', async () => {
       const cached = commentFixture({ translations: { de: { text: 'Hallo' } } });
       const { service, zmqClient } = makeService({ postComment: cached });
@@ -660,7 +680,7 @@ describe('PostTranslationService', () => {
         zmqClient.emit('translationCompleted', makeEvent('post:post-1'));
         await flushPromises();
         const cmd = (prisma.$runCommandRaw as jest.Mock).mock.calls[0] as [{ updates: Array<{ q: object }> }];
-        expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: 'post-1' }, originalLanguage: { $ne: 'fr' } });
+        expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: 'post-1' }, originalLanguage: { $ne: 'fr' }, deletedAt: null });
       });
 
       it('n\'écrit la traduction d\'un commentaire que si sa langue d\'origine diffère de la cible', async () => {
@@ -668,7 +688,17 @@ describe('PostTranslationService', () => {
         zmqClient.emit('translationCompleted', makeEvent('comment:comment-1'));
         await flushPromises();
         const cmd = (prisma.$runCommandRaw as jest.Mock).mock.calls[0] as [{ updates: Array<{ q: object }> }];
-        expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: 'comment-1' }, originalLanguage: { $ne: 'fr' } });
+        expect(cmd[0].updates[0].q).toEqual({
+          _id: { $oid: 'comment-1' }, originalLanguage: { $ne: 'fr' }, deletedAt: null, effectFlags: { $not: { $bitsAnySet: 15 } },
+        });
+      });
+
+      it.each([['post:post-1'], ['comment:comment-1']])('n’écrit %s que si le texte traduit est encore le sien', async (target) => {
+        const { prisma, zmqClient } = makeService({ postComment: { postId: 'post-1' }, post: { authorId: 'author-1' } });
+        zmqClient.emit('translationCompleted', { ...makeEvent(target), sourceText: 'Bonjour' });
+        await flushPromises();
+        const cmd = (prisma.$runCommandRaw as jest.Mock).mock.calls[0] as [{ updates: Array<{ q: object }> }];
+        expect(cmd[0].updates[0].q).toMatchObject({ content: 'Bonjour', deletedAt: null });
       });
 
       it('ne diffuse pas une traduction de post que la garde a refusée', async () => {

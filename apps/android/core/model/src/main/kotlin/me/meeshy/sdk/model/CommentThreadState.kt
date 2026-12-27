@@ -22,6 +22,15 @@ data class CommentThreadState(
     /** True only when there is a next page *and* a cursor to fetch it with. */
     val canLoadMore: Boolean get() = hasMore && !cursor.isNullOrBlank()
 
+    /** Le repère de reprise à garder avec le fil ; `null` quand le disque n'en garde pas toutes les lignes. */
+    val bookmark: CommentThreadBookmark?
+        get() {
+            val kept = comments.filterNot { CommentSheetRules.isOptimistic(it.id) }
+            val tail = kept.lastOrNull() ?: return null
+            if (kept.size > CommentSheetRules.PERSISTED_CAP) return null
+            return CommentThreadBookmark(tail.id, cursor, hasMore)
+        }
+
     /** Fold a fetched page: append rows unseen by id, advance the watermark, mark loaded. */
     fun appended(page: List<ApiPostComment>, nextCursor: String?, more: Boolean): CommentThreadState {
         val known = comments.mapTo(HashSet()) { it.id }

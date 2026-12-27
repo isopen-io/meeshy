@@ -507,8 +507,12 @@ class ZMQTranslationServer:
                 logger.info(f"✅ {active_count} tâche(s) terminée(s)")
             except asyncio.TimeoutError:
                 logger.warning(f"⚠️ Timeout: {len(self.active_tasks)} tâche(s) encore active(s), annulation forcée")
-                for task in self.active_tasks:
+                abandoned = list(self.active_tasks)
+                for task in abandoned:
                     task.cancel()
+                # Une tâche annulée efface le clair de son vocal avant que le service s'arrête.
+                if abandoned:
+                    await asyncio.wait(abandoned, timeout=5.0)
 
         # Arrêter les workers
         await self.pool_manager.stop_workers()

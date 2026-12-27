@@ -242,6 +242,7 @@ describe('posts/postIncludes — canonical shared selects', () => {
           'commentCount',
           // #16541 — un original fermé ferme ses republications : le client le lit ici.
           'commentsDisabled',
+          'allowKeeping',
           'metadata',
           'viewCount',
           'repostCount',

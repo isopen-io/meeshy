@@ -72,7 +72,7 @@ struct ShareComposeDoor: View {
                     composerMediaTexts: ComposerMediaTexts(alt: accessibility.mediaAlt ?? [:],
                                                            caption: accessibility.mediaCaption ?? [:]),
                     allowSoundExtraction: accessibility.allowSoundExtraction,
-                    alsoAsReel: accessibility.alsoAsReel
+                    alsoAsReel: accessibility.alsoAsReel, allowKeeping: accessibility.allowKeeping
                 )
                 onFinish()
                 // La création accepte TOUJOURS : hors-ligne, la publication part

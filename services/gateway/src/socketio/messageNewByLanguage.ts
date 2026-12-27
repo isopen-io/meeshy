@@ -1,20 +1,7 @@
 /**
- * L'émission de `message:new` GROUPÉE PAR LANGUE — le site unique, extrait des
- * deux jumelles `MessageHandler._emitMessageNewByLanguage` (transport socket)
- * et `MeeshySocketIOManager._emitMessageNewByLanguage` (REST/ZMQ) par #17086.
- *
- * ─── Pourquoi un module, et pas deux méthodes ────────────────────────────────
- *
- * Les deux portaient la même doctrine multi-nœud, recopiée dans deux
- * commentaires de vingt lignes — et elles avaient DÉJÀ divergé : la jumelle
- * REST/ZMQ ignorait `excludeSocketId` (donc ne savait pas exclure un expéditeur
- * ANONYME de son propre élagage) et prenait `Record<string, any>`, c'est-à-dire
- * aucune charge gouvernée. Une règle qui doit être retapée à chaque site est
- * une règle qu'un site finira par ne pas avoir.
- *
- * La version retenue est la PLUS RICHE (celle du transport socket) : élargir
- * l'appelant REST/ZMQ ne lui retire rien — il ne passe pas `excludeSocketId`,
- * et le bloc de mesure reste gaté par `SOCKET_LANG_FILTER`.
+ * L'émission de `message:new` GROUPÉE PAR LANGUE — le site unique (#17086),
+ * appelé par le seul diffuseur, `newMessage/broadcastNewMessage.ts`, quand
+ * `SOCKET_LANG_FILTER` est posé.
  *
  * ─── La doctrine multi-nœud, écrite UNE fois ─────────────────────────────────
  *
@@ -59,7 +46,7 @@ type ByLanguageTarget = {
   emit(...args: [typeof SERVER_EVENTS.MESSAGE_NEW, MessageNewPayload]): unknown;
 };
 type ByLanguageOperator = ByLanguageTarget & {
-  to(room: string): ByLanguageOperator;
+  to(rooms: string | string[]): ByLanguageOperator;
   except(rooms: string | string[]): ByLanguageOperator;
 };
 
@@ -70,7 +57,7 @@ type ByLanguageOperator = ByLanguageTarget & {
  * laisse passer part sur le fil, une diffusion n'ayant aucun sérialiseur.
  */
 export type MessageNewByLanguageIO = {
-  to(room: string): ByLanguageOperator;
+  to(rooms: string | string[]): ByLanguageOperator;
   readonly sockets: {
     readonly adapter: { readonly rooms: { get(room: string): ReadonlySet<string> | undefined } };
   };
@@ -129,7 +116,7 @@ export function emitMessageNewByLanguage<P extends MessageNewPayload>(input: Mes
     // `groupSocketsByLanguage` ne crée un groupe qu'en y poussant un socket :
     // cette garde est donc INATTEIGNABLE aujourd'hui, et elle est reportée des
     // deux jumelles. Gardée — mais dite — parce qu'un groupe vide ferait
-    // `io.to(undefined)` deux lignes plus bas, et que la non-vacuité est une
+    // `io.to([])` plus bas, qui adresse TOUT LE MONDE, et que la non-vacuité est une
     // propriété du GROUPEUR, pas de ce site (constat C11 de l'audit).
     if (group.socketIds.length === 0) continue;
     // L'élagage est DANS la fermeture : il COMPOSE la charge de ce groupe, et
@@ -140,10 +127,7 @@ export function emitMessageNewByLanguage<P extends MessageNewPayload>(input: Mes
       () => {
         const filtered = filterMessagePayloadForLanguages(payload, group.languages);
         measureFilterGain(payload, filtered, group.languages, originalLanguage);
-        const [firstSid, ...restSids] = group.socketIds;
-        let emitter = io.to(firstSid as string);
-        for (const sid of restSids) emitter = emitter.to(sid);
-        emitter.emit(SERVER_EVENTS.MESSAGE_NEW, filtered);
+        io.to([...group.socketIds]).emit(SERVER_EVENTS.MESSAGE_NEW, filtered);
       },
       onError,
     );

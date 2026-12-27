@@ -21,7 +21,7 @@ final class LocalTimeCenter {
     let announcer: CloseOneAnnouncing
     let reporter: LocalTimeReporter
 
-    private let service: LocalTimeServiceProviding
+    private let states: CircleStateSource<LocalTimeState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let currentTimeZone: () -> String
@@ -46,12 +46,13 @@ final class LocalTimeCenter {
         timeZoneChanges: AnyPublisher<Void, Never>,
         foreground: AnyPublisher<Void, Never>,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: LocalTimeCacheOwnerStoring = UserDefaultsLocalTimeCacheOwner()
+        cacheOwner: LocalTimeCacheOwnerStoring = UserDefaultsLocalTimeCacheOwner(),
+        states: CircleStateSource<LocalTimeState>? = nil
     ) {
         self.cacheOwner = cacheOwner
         self.store = store
         self.announcer = announcer
-        self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.currentTimeZone = currentTimeZone
@@ -73,6 +74,9 @@ final class LocalTimeCenter {
             .store(in: &cancellables)
         foreground
             .relay(through: lane) { [weak self] _ in await self?.reportCurrentTimeZone() }
+            .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
@@ -98,7 +102,7 @@ final class LocalTimeCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -155,7 +159,10 @@ extension LocalTimeCenter {
             .publisher(for: UIApplication.willEnterForegroundNotification)
             .map { _ in () }
             .eraseToAnyPublisher(),
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.localTimes, from: { $0.localTimes }, unit: {
+            try await LocalTimeService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

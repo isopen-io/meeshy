@@ -13,6 +13,7 @@ import { getEncryptionService } from '../services/EncryptionService';
 import { FastifyInstance } from 'fastify';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentFullSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
+import { servedSideContent, type SideContentCarrier, type SideContentRow } from '../services/attachments/mediaSideContent';
 import { hoistLocationOnto } from '../services/location/sharedPlace';
 import { hoistStickerOnto } from '../services/stickers/messageSticker';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../services/messaging/viewOnceAudience';
@@ -178,6 +179,15 @@ export const messageDetailResponseSchema = {
   }
 } as const;
 
+/** Les pièces du détail : la loi du contenu latéral, sans la description que la route ne charge pas. */
+const piecesUnderSideContentLaw = (pieces: unknown, carrier: SideContentCarrier): SignableAttachment[] | undefined =>
+  Array.isArray(pieces)
+    ? pieces.map((piece: SignableAttachment & SideContentRow) => {
+        const { alt: _alt, altLanguage: _altLanguage, altTranslations: _altTranslations, ...served } = servedSideContent({ ...piece, message: carrier });
+        return { ...piece, ...served };
+      })
+    : undefined;
+
 export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: MessagesRouteDeps): void {
   const { prisma, requiredAuth } = deps;
 
@@ -252,9 +262,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
           createdAt: true,
           updatedAt: true,
           // Aucune colonne dénormalisée de statut n'est lue : les cinq ont
-          // perdu leur écrivain au passage aux curseurs
-          // (`updateMessageComputedStatus` est un no-op assumé). Le bloc de
-          // statut est calculé plus bas.
+          // perdu leur écrivain au passage aux curseurs. Le bloc de statut
+          // est calculé plus bas.
           reactionSummary: true,
           reactionCount: true,
           encryptedContent: true,
@@ -474,7 +483,8 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         metadata: servedLinkMetadata(citedMessage.metadata, message.sender),
         sender: gatedSender,
         // #13100 — une pièce scellée au repos (ou protégée) sort sous l'adresse signée de CE lecteur.
-        attachments: signReaderAttachmentsIn(citedMessage.attachments as SignableAttachment[] | undefined, {
+        // #20017 — et sa transcription suit la loi unique du contenu latéral, comme dans la liste.
+        attachments: signReaderAttachmentsIn(piecesUnderSideContentLaw(citedMessage.attachments, message), {
           message: message as ReaderBoundMessage,
           readerParticipantId,
           signer: readerFileUrlSignerFromEnv(new Date()),

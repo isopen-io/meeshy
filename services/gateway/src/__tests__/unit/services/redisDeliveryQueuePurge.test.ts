@@ -65,6 +65,10 @@ const fakeRedis = () => {
       }
       return 1;
     },
+    set: async (key: string) => {
+      calls.push(`set:${key}`);
+      return 'OK';
+    },
     smembers: async (key: string) => {
       calls.push(`smembers:${key}`);
       return [...(sets.get(key) ?? [])];

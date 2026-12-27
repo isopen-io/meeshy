@@ -33,6 +33,8 @@ export interface ConversationPreferencesPayload {
    * `user:<id>` : un choix du lecteur, pas un réglage partagé.
    */
   readonly appearance?: ConversationAppearance | null;
+  /** Additif (#26312) : `ConversationTranslationDisplay` ; absent = `inherit` (le réglage du compte). */
+  readonly translationDisplay?: string;
 }
 
 /**

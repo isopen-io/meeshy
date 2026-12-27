@@ -13,8 +13,6 @@ struct ProfileBringAction: View {
     let tint: Color
     /// La fiche de la carte retire Bring épuisé (loi 7) ; le profil le garde grisé, avec son compteur.
     var hidesWhenExhausted = false
-    /// La fiche de la carte porte l'action dense (disque de 36 pt, #24074).
-    var isCompact = false
     @State private var confirming = false
     @Environment(\.locale) private var locale
 
@@ -41,31 +39,25 @@ extension ProfileBringAction {
     }
 
     /// L'action telle que la loi du reste la sert (`BringRemainingBadge`) : la pastille « 1 » au dernier, le compte
-    /// complet à la voix ; épuisée, son compteur discret et sa raison.
+    /// complet à la voix ; épuisée, son compteur discret et sa raison. Sa taille vient de la grille qui la range : la
+    /// fiche de la carte la pose dans la grille dense de K32 (36 pt, #26589).
     @ViewBuilder
     private func action(_ availability: BringAvailability) -> some View {
         let remaining = BringRemainingBadge.resolve(availability)
         let spokenCount = ProfileBringWording.spokenCount(availability)
-        if isCompact {
-            UnifiedMapCompactAction(
-                title: ProfileBringWording.action, systemImage: Self.symbol, badge: remaining.text(locale: locale),
-                tint: tint, label: ProfileBringWording.confirmTitle(name: displayName), value: spokenCount,
-                action: { ask() })
-        } else {
-            MeeshyLabeledAction(
-                title: ProfileBringWording.action,
-                systemImage: Self.symbol,
-                value: remaining == .exhausted ? spokenCount : nil,
-                valueKind: .quiet,
-                badge: remaining.text(locale: locale),
-                badgeLabel: spokenCount,
-                isPending: viewModel.isSending,
-                tint: tint,
-                hint: ProfileBringWording.hint(availability, remaining: remaining, name: displayName),
-                label: ProfileBringWording.confirmTitle(name: displayName),
-                action: { ask() }
-            )
-        }
+        MeeshyLabeledAction(
+            title: ProfileBringWording.action,
+            systemImage: Self.symbol,
+            value: remaining == .exhausted ? spokenCount : nil,
+            valueKind: .quiet,
+            badge: remaining.text(locale: locale),
+            badgeLabel: spokenCount,
+            isPending: viewModel.isSending,
+            tint: tint,
+            hint: ProfileBringWording.hint(availability, remaining: remaining, name: displayName),
+            label: ProfileBringWording.confirmTitle(name: displayName),
+            action: { ask() }
+        )
     }
 }
 

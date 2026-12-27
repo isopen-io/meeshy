@@ -1,6 +1,11 @@
 import Foundation
 
 public extension PostServiceProviding {
+    /// Défaut : un conformeur qui ne connaît pas les aperçus de réponses sert la page nue, comme une passerelle antérieure.
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        try await getComments(postId: postId, cursor: cursor, limit: limit)
+    }
+
     func delete(postId: String, reason: String?) async throws {
         guard reason == nil else { throw APIError.serverError(501, "delete(reason:) not implemented by \(Self.self)") }
         try await delete(postId: postId)
@@ -69,6 +74,15 @@ public extension PostServiceProviding {
 
     /// Défaut : un conformeur qui ignore la ville d'origine (doubles de test) publie sans elle — le sens protecteur.
     /// `PostService` la surcharge.
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?, allowKeeping: Bool?) async throws -> APIPost {
+        try await createCanvasPost(type: type, content: content, storyEffects: storyEffects, visibility: visibility,
+                                   visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage,
+                                   mediaIds: mediaIds, repostOfId: repostOfId, mentions: mentions,
+                                   allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                   mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                   clientMutationId: clientMutationId, originPosition: originPosition)
+    }
+
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost {
         try await createCanvasPost(type: type, content: content, storyEffects: storyEffects, visibility: visibility,
                                    visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage,

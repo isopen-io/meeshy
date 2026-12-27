@@ -2,6 +2,9 @@ package me.meeshy.app.chat
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -227,12 +230,15 @@ class UniversalComposerHostTest {
             .map { it.label }
 
     @Test fun `#14384 #25394 en commentaire servi, la langue paraît dans le champ au focus, la caméra reste hors de lui, et (+) sait réduire`() {
-        show(spec(ComposerConfiguration.COMMENT).served())
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
+        var served by mutableStateOf(spec(ComposerConfiguration.COMMENT).served())
+        compose.setContent { MeeshyTheme(darkTheme = false) { UniversalComposerHost(served, Modifier) } }
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
+        served = spec(ComposerConfiguration.COMMENT, draft = "Oui").served()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertDoesNotExist()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertIsDisplayed()
         compose.onNode(hasContentDescription(string(R.string.composer_attach_camera)) and hasAnyAncestor(hasTestTag(COMPOSER_FIELD_TAG)))
             .assertDoesNotExist()
         assertThat(customActionLabels(string(R.string.chat_attach_open))).contains(string(R.string.composer_reduce))
@@ -242,7 +248,7 @@ class UniversalComposerHostTest {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(me.meeshy.ui.R.string.composer_language)).assertDoesNotExist()
         assertThat(customActionLabels(string(R.string.chat_attach_open))).doesNotContain(string(R.string.composer_reduce))
     }
 

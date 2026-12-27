@@ -1,6 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-import { pillAnnouncementArmed } from '@/lib/view/sync-pill-gate';
+import { pillAnnouncementArmed } from '@/lib/view/pill-armed';
 
 /**
  * **LES ANNONCES DE LA PASTILLE DE SYNCHRONISATION** (#14147) — la pastille ne dit plus seulement ce qui attend

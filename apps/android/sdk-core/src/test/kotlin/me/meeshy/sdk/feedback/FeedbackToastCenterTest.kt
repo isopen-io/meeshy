@@ -125,4 +125,21 @@ class FeedbackToastCenterTest {
         center.show("Autre")
         assertThat(center.current.value?.info).isNull()
     }
+
+    @Test fun `un toast dit comment il s en va, jamais quand on l a touche`() {
+        val center = center()
+        val ends = mutableListOf<FeedbackToastEnd>()
+        fun offer(message: String) = center.show(message, onTap = {}, onEnd = { ends += it })
+        offer("a")
+        center.show("b")
+        center.dismiss(center.current.value!!.id)
+        assertThat(ends).containsExactly(FeedbackToastEnd.REPLACED)
+        offer("c")
+        center.dismiss(center.current.value!!.id)
+        offer("d")
+        center.clear()
+        offer("e")
+        center.tap(center.current.value!!.id)
+        assertThat(ends).containsExactly(FeedbackToastEnd.REPLACED, FeedbackToastEnd.DISMISSED, FeedbackToastEnd.DISMISSED).inOrder()
+    }
 }

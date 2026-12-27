@@ -25,11 +25,37 @@ data class UploadedMedia(
     val thumbnailUrl: String?,
 )
 
-/** Wire envelope for `POST /attachments/upload` — `{ attachments: [...] }`. */
+/**
+ * Wire envelope for `POST /attachments/upload` — `{ attachments: [...] }`, and [failed] (absent before 2026-12-25) naming by
+ * its rank each piece whose processing failed and that the gateway did not keep.
+ */
 @Serializable
 data class MediaUploadResponse(
     val attachments: List<MediaAttachmentWire> = emptyList(),
-)
+    val failed: List<FailedPiece> = emptyList(),
+) {
+    @Serializable
+    data class FailedPiece(val index: Int = -1, val code: String? = null)
+
+    /**
+     * What each of the [count] files sent became, rank for rank: `null` for a piece that was not kept, and for every piece
+     * when the answer does not say which one is missing — a file is never given the identifier of another.
+     */
+    fun byRank(count: Int): List<UploadedMedia?> {
+        val lost = failed.mapTo(mutableSetOf()) { it.index }
+        val kept = (0 until count).filterNot { it in lost }
+        if (kept.size != attachments.size) return List(count) { null }
+        val served = kept.zip(attachments).toMap()
+        return List(count) { rank -> served[rank]?.toUploadedMedia() }
+    }
+}
+
+/** Ce qu'on lit de `GET /attachments/:id/metadata` : où est la pièce, et si le serveur la garde chiffrée. */
+@Serializable
+data class AttachmentMetadataResponse(val attachment: Piece = Piece()) {
+    @Serializable
+    data class Piece(val fileUrl: String? = null, val isEncrypted: Boolean? = null)
+}
 
 /**
  * Wire shape of one uploaded attachment (a subset of `messageAttachmentSchema`).

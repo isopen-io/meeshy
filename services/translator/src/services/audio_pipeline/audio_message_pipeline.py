@@ -34,7 +34,7 @@ from utils.audio_format_converter import convert_to_wav_if_needed
 
 # Import stages
 from .transcription_guards import is_blank_transcription
-from .voice_cloning_guards import takes_multi_speaker_path
+from .voice_cloning_guards import takes_multi_speaker_path, voice_owner_is_the_only_or_main_speaker
 from .transcription_stage import (
     TranscriptionStage,
     AudioMessageMetadata,
@@ -317,7 +317,7 @@ class AudioMessagePipeline:
         user_language: Optional[str] = None,
         metadata: Optional[AudioMessageMetadata] = None,
         target_languages: Optional[List[str]] = None,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         model_type: str = "medium",
         original_sender_id: Optional[str] = None,
         existing_voice_profile: Optional[Dict[str, Any]] = None,
@@ -368,7 +368,7 @@ class AudioMessagePipeline:
         # (m4a/mp3 non supportés par soundfile/pyannote)
         original_path = audio_path
         try:
-            audio_path = convert_to_wav_if_needed(audio_path)
+            audio_path = await asyncio.to_thread(convert_to_wav_if_needed, audio_path)
             if audio_path != original_path:
                 logger.info(f"[PIPELINE] Converti {Path(original_path).suffix} -> WAV: {audio_path}")
         except Exception as e:
@@ -541,7 +541,10 @@ class AudioMessagePipeline:
             original_sender_id=original_sender_id,
             existing_voice_profile=existing_voice_profile,
             use_original_voice=use_original_voice,
-            generate_voice_clone=final_generate_voice_clone
+            generate_voice_clone=final_generate_voice_clone,
+            learn_from_audio=voice_owner_is_the_only_or_main_speaker(
+                transcription.speaker_count, transcription.sender_speaker_id, transcription.primary_speaker_id
+            )
         )
 
         # ═══════════════════════════════════════════════════════════════

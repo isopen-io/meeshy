@@ -1,9 +1,7 @@
-import { flag, languageName } from '@/lib/languages';
 import { translate } from '@/lib/i18n-catalog';
 import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { Attachment } from '@/lib/api/types';
-import type { TranslationChoice } from '@/lib/view/message-actions';
 import type { MessagePinEntry } from '@/lib/view/use-message-pin';
 import type { MessageStarEntry } from '@/lib/view/use-message-star';
 
@@ -72,7 +70,6 @@ import { Sheet } from './sheet';
  * (`common.close`) pour TOUTES les feuilles (#7566).
  */
 export function MessageDetailSheet({
-  choices,
   reactions,
   sentAt,
   delivery,
@@ -83,10 +80,8 @@ export function MessageDetailSheet({
   star,
   create = { onCompose: null, onImage: null },
   act = {},
-  onPickLanguage,
   onClose,
 }: {
-  readonly choices: readonly TranslationChoice[];
   readonly reactions: readonly (readonly [string, number])[];
   readonly sentAt: Date;
   /** `null` sur un message reçu (aucun accusé à peindre, `Check` fait pareil). */
@@ -111,7 +106,6 @@ export function MessageDetailSheet({
     readonly pin?: MessagePinEntry | null;
     readonly onReport?: (() => void) | null;
   };
-  readonly onPickLanguage: (code: string) => void;
   readonly onClose: () => void;
 }) {
   const speaksAsGuest = useSpeaksAsGuest();
@@ -233,32 +227,6 @@ export function MessageDetailSheet({
           </button>
         </li>
       )}
-      {choices.length > 0 ? (
-        <>
-          <li className="px-4 pt-3 pb-1 text-mini font-semibold uppercase" style={{ color: 'var(--color-ios-ink-3)' }}>
-            {translate(language, 'message.detail.languages')}
-          </li>
-          {choices.map((choice) => (
-            <li key={choice.code}>
-              <button
-                type="button"
-                onClick={() => onPickLanguage(choice.code)}
-                className="flex w-full items-center gap-2.5 px-4 text-start text-body"
-                style={{ minHeight: 44, color: 'var(--color-ios-ink)' }}
-              >
-                <span aria-hidden>{flag(choice.code)}</span>
-                <span className="flex-1">
-                  {choice.isOriginal
-                    ? translate(language, 'message.detail.language.original', { language: languageName(choice.code) })
-                    : languageName(choice.code)}
-                </span>
-                {choice.isServed ? <span aria-hidden>✓</span> : null}
-              </button>
-            </li>
-          ))}
-        </>
-      ) : null}
-
       {reactions.length > 0 ? (
         <>
           <li className="px-4 pt-3 pb-1 text-mini font-semibold uppercase" style={{ color: 'var(--color-ios-ink-3)' }}>

@@ -6,7 +6,9 @@ import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags'
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { Attachment } from '@/lib/api/types';
+import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 
+import { soleSaveablePieceOf } from './message-piece';
 import {
   NO_MEDIA_OFFERS,
   attachmentSendRequest,
@@ -40,6 +42,7 @@ const piece = (partial: Partial<Attachment> = {}): Attachment =>
 
 const message = (partial: Partial<ProtectableMessage> = {}): ProtectableMessage => ({
   id: MESSAGE_ID,
+  conversationId: 'c-ouverte',
   isViewOnce: false,
   isBlurred: false,
   isEncrypted: false,
@@ -149,6 +152,25 @@ describe('mediaPageOffers — nature × action', () => {
   test('la pièce d’une CITATION dont la nature n’est pas déclarée ne sort pas ; déclarée ordinaire, elle sort', () => {
     expect(mediaPageOffers({ attachment: piece(), message: message(), capabilities: ALL, now: NOW, quoted: true })).toEqual(IN_APP);
     expect(mediaPageOffers({ attachment: piece(), message: message({ effectFlags: 0 }), capabilities: ALL, now: NOW, quoted: true })).toEqual(ALL);
+  });
+});
+
+describe('la protection d’une pièce que personne n’a scellée (#26446)', () => {
+  const IN_APP = { save: false, react: true, reply: true, compose: false, share: false };
+  const offers = (conversationId: string) => mediaPageOffers({ attachment: piece(), message: message({ conversationId }), capabilities: ALL, now: NOW });
+
+  test('de bout en bout, ce que dit le serveur ne suffit pas : la pièce ne sort ni ne se garde', () => {
+    try {
+      endToEndRegimeLedger.getState().learnEndToEnd('c-chiffree');
+      expect([offers('c-chiffree'), offers('c-ouverte')]).toEqual([IN_APP, ALL]);
+      expect(soleSaveablePieceOf({ ...message({ conversationId: 'c-chiffree' }), attachments: [piece()] }, NOW)).toBeNull();
+    } finally {
+      endToEndRegimeLedger.getState().reset();
+    }
+  });
+
+  test('une conversation inconnue ferme aussi', () => {
+    expect(offers('')).toEqual(IN_APP);
   });
 });
 

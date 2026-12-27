@@ -102,10 +102,10 @@ function monde(lignes: Ligne[], conversation: Ligne = { deletedAt: null }) {
     },
     conversation: {
       findMany: jest.fn(async ({ where }: { where: Ligne }) => {
-        const exclu = (where.id as { not?: string } | undefined)?.not;
+        const parmi = (where.id as { in: string[] }).in;
         const membres = membresExiges(where);
         return fils()
-          .filter((id) => id !== exclu && membres.every((userId) => actifDans(id, userId)))
+          .filter((id) => parmi.includes(id) && membres.every((userId) => actifDans(id, userId)))
           .map((id) => ({ id }));
       }),
       findUnique: jest.fn(async () => ({ isActive: true, deletedAt: null })),

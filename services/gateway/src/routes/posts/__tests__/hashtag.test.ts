@@ -4,6 +4,7 @@
  * Design : docs/superpowers/specs/2026-08-03-post-hashtags-and-rich-content-design.md §3
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerHashtagRoutes } from '../hashtag';
@@ -35,9 +36,10 @@ function basePrisma(overrides: Record<string, unknown> = {}) {
     },
     post: {
       findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
+      aggregateRaw: jest.fn(async () => []),
     },
     // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
-    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
+    user: withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) }),
     communityMember: {
       findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
     },
@@ -81,6 +83,7 @@ describe('GET /posts/hashtag/:tag', () => {
         findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([{ postId: 'p1' }, { postId: 'p2' }]),
       },
       post: {
+        aggregateRaw: jest.fn(async () => []),
         findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([
           { id: 'p1', type: 'POST', visibility: 'PUBLIC', content: 'Belle #paris' },
           { id: 'p2', type: 'REEL', visibility: 'PUBLIC', content: 'Reel #paris' },

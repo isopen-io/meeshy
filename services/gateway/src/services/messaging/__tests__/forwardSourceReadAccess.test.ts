@@ -36,7 +36,7 @@ import {
   participantRow,
   type Store,
 } from '../../../__tests__/unit/routes/me/starred-messages-harness';
-import { isEphemeralServableToReader } from '../../../routes/conversations/ephemeralReaderDeadlines';
+import { isEphemeralServableToReader } from '../ephemeralReaderDeadlines';
 import { admitMessageForward, forwardedCopyRequest } from '../forwardAdmission';
 import {
   loadMessageReadableByParticipant,

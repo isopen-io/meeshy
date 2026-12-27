@@ -10,7 +10,6 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PostApi
 import me.meeshy.sdk.net.api.PostLikeRequest
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
 import java.io.IOException
@@ -22,7 +21,7 @@ class PostRepositoryReactTest {
 
     private suspend fun repo(vararg cached: ApiPost): PostRepository {
         coEvery { api.getFeed(any(), any()) } returns ApiResponse(success = true, data = cached.toList())
-        return PostRepository(api, mockk<TranslationApi>(relaxed = true), outbox).also { it.refresh() }
+        return PostRepository(api, outbox).also { it.refresh() }
     }
 
     @Test

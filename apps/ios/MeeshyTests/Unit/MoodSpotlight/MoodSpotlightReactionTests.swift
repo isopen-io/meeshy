@@ -20,7 +20,7 @@ final class MoodSpotlightReactionTests: XCTestCase {
     }
 
     private final class SilentSender: MoodReplySending, @unchecked Sendable {
-        func sendReply(_ text: String, to entry: StatusEntry) async throws -> String { "conv" }
+        func sendReply(_ text: String, in language: String?, to entry: StatusEntry) async throws -> String { "conv" }
     }
 
     @MainActor

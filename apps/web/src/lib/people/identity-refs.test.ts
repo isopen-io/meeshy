@@ -45,6 +45,25 @@ describe('les personnes que porte une charge (#23240)', () => {
 });
 
 describe('la liste réduite se résout dans le cache (#23274)', () => {
+  /** La forme que la passerelle sert : `sender.id` est celui du PARTICIPANT, `sender.userId` celui du compte (#26643). */
+  const participantSender = () => ({ id: 'participant-de-bob', userId: BOB, identityVersion: 'w1' });
+
+  test('l’auteur du dernier message se demande par son COMPTE, jamais par son identifiant de participant (#26643)', () => {
+    expect(identityRefsOfListRows([{ lastMessage: { sender: participantSender() } }])).toEqual([{ id: BOB, identityVersion: 'w1' }]);
+  });
+
+  test('un auteur réduit se résout dans le cache par son compte et garde son identifiant de participant (#26643)', () => {
+    const store = createKnownPeopleStore();
+    store.remember(observedPeople([wholeRow()]));
+    const { rows, unresolved } = hydratedListRows([{ lastMessage: { sender: participantSender() } }], store);
+    expect(unresolved).toEqual([]);
+    expect(rows[0]?.lastMessage.sender).toMatchObject({ id: 'participant-de-bob', userId: BOB, username: 'bob', displayName: 'Bob' });
+  });
+
+  test('un compte servi par son seul `id` reste résolu par `id` (#26643)', () => {
+    expect(identityRefsOfListRows([{ lastMessage: { sender: { id: BOB, identityVersion: 'w1' } } }])).toEqual([{ id: BOB, identityVersion: 'w1' }]);
+  });
+
   test('les références de la page : comptes des participants et auteur du dernier message', () => {
     expect(identityRefsOfListRows([reducedRow()])).toEqual([
       { id: ADA, identityVersion: 'v1' },

@@ -63,7 +63,7 @@
  *
  * ─── CE QUE CE CLIQUET NE GARDE PAS, et sa TAILLE ────────────────────────────
  *
- * Il ne tient que SEPT colonnes (`COLONNES` ci-dessous est la liste qui fait
+ * Il ne tient que quelques colonnes (`COLONNES` ci-dessous est la liste qui fait
  * foi ; cette phrase a dit « trois » jusqu'à #19802, deux élargissements après —
  * un compte écrit à côté de la liste qu'il compte se périme au premier ajout),
  * et il ne lit que
@@ -109,7 +109,7 @@ const SRC_DIR = join(__dirname, '..');
  * `Notification`, `Post`, `ShareLink`, `UserDevice`, `Sound`) et le rang
  * d'activité (`Conversation.lastActivityAt`, #19800).
  */
-const COLONNES = new Set(['leftAt', 'bannedAt', 'expiresAt', 'lastActivityAt', 'messageId', 'verifiedAt', 'lastReminderAt']);
+const COLONNES = new Set(['leftAt', 'bannedAt', 'expiresAt', 'lastActivityAt', 'messageId', 'verifiedAt', 'lastReminderAt', 'closedAt']);
 
 /**
  * **Une colonne n'est pas un piège sur tous les modèles qui la portent**, et

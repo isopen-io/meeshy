@@ -53,7 +53,10 @@ public data class BubbleAccessibilityStrings(
     val sources: BubbleSourceA11yStrings = BubbleSourceA11yStrings(),
 )
 
-/** L'étiquette parlée de chaque source non utilisateur ; blanc ⇒ la source n'est pas annoncée. */
+/**
+ * L'étiquette parlée de chaque source non utilisateur ; blanc ⇒ la source n'est pas annoncée. [agent] suit la règle de
+ * l'étiquette affichée ([isAgentGenerated]), pas celle des autres sources.
+ */
 public data class BubbleSourceA11yStrings(
     val system: String = "",
     val ads: String = "",
@@ -62,11 +65,10 @@ public data class BubbleSourceA11yStrings(
     val authority: String = "",
 ) {
     internal fun of(kind: MessageSourceKind): String = when (kind) {
-        MessageSourceKind.User -> ""
+        MessageSourceKind.User, MessageSourceKind.Agent -> ""
         MessageSourceKind.System -> system
         MessageSourceKind.Ads -> ads
         MessageSourceKind.App -> app
-        MessageSourceKind.Agent -> agent
         MessageSourceKind.Authority -> authority
     }
 }
@@ -111,6 +113,7 @@ public object MessageBubbleAccessibilityLabel {
             if (content.senderIsAnonymous) strings.anonymousSender.takeIf { it.isNotBlank() }?.let { parts += it }
             strings.sources.of(content.sourceKind).takeIf { it.isNotBlank() }?.let { parts += it }
         }
+        if (content.isAgentGenerated) strings.sources.agent.takeIf { it.isNotBlank() }?.let { parts += it }
 
         if (content.isEndToEndSealed) {
             (strings.endToEndSeals[content.endToEndSeal] ?: strings.endToEndSealed).takeIf { it.isNotBlank() }?.let { parts += it }

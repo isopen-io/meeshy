@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.succeeded",
+          "androidName": "kernel_attempt_succeeded",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.failed",
+          "androidName": "kernel_attempt_failed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.openInterrupted",
+          "androidName": "kernel_attempt_interrupted",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "loading.message",
+          "androidName": "kernel_journal_loading",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

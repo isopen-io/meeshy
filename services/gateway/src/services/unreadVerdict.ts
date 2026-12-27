@@ -74,6 +74,11 @@ export interface MeasuredUnreadCounts {
    * tait que celle qui est tombée.
    */
   readonly unproven: ReadonlySet<string>;
+  /**
+   * Parmi `unproven`, celles dont le retard dépasse la fenêtre lue (#26466) : leur compte est un minimum, ce n'est pas
+   * une panne. Leur pastille est déjà pleine (« 99+ »), et la liste rend leur compte exact.
+   */
+  readonly beyondWindow?: ReadonlySet<string>;
 }
 
 const NOTHING_UNPROVEN: ReadonlySet<string> = new Set();
@@ -120,6 +125,15 @@ export const unreadCountsPartlyProven = (
   complete: unproven.size === 0,
   unproven: unproven.size === 0 ? NOTHING_UNPROVEN : unproven,
 });
+
+/** « CELLES-LÀ SONT PLUS LOIN QUE CE QUE J'AI LU. » Le reste du verdict ne change pas. */
+export const unreadCountsBeyondWindow = (
+  measured: MeasuredUnreadCounts,
+  beyond: ReadonlySet<string>
+): MeasuredUnreadCounts =>
+  beyond.size === 0
+    ? measured
+    : { ...unreadCountsPartlyProven(measured.counts, new Set([...measured.unproven, ...beyond])), beyondWindow: beyond };
 
 /** « J'AI COMPTÉ. » */
 export const unreadCountMeasured = (count: number): MeasuredUnreadCount => ({ count, complete: true });

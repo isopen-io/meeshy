@@ -17,8 +17,10 @@ export type CoqueNative = {
   ) => { readonly remove: () => Promise<void> };
 };
 
+/** `@capacitor/core` chargé dans un navigateur pose le même global et se dit `web` : ce n'est pas une coque. */
 export function coqueCourante(): CoqueNative | undefined {
-  return (globalThis as { Capacitor?: CoqueNative }).Capacitor;
+  const coque = (globalThis as { Capacitor?: CoqueNative }).Capacitor;
+  return coque?.getPlatform?.() === 'web' ? undefined : coque;
 }
 
 /**

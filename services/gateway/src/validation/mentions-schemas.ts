@@ -23,7 +23,7 @@ export const MessageIdParamSchema = z.object({
 
 export const MyMentionsQuerySchema = z.object({
   // Garde numérique `/^\d+$/` + plafond partagé (≤ 100), comme les schémas de
-  // query paginés jumeaux (GetNotificationsQuerySchema…). C'est le `regex` qui
+  // query paginés jumeaux (MessageStatusDetailsQuerySchema…). C'est le `regex` qui
   // ferme le vrai défaut : `limit=-5` (ou tout négatif) ne matche pas `\d+` →
   // 400. Sans lui, `-5` survivait au `limit || 50` (truthy) de routes/mentions.ts
   // et atteignait Prisma en `take: -5` — sous `orderBy: { mentionedAt: 'desc' }`

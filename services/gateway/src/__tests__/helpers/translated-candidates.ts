@@ -1,0 +1,44 @@
+/**
+ * `message.aggregateRaw` de la recherche dans les traductions (#26457), pour un
+ * double Prisma : chaque message traduit du jeu, du plus récent au plus ancien.
+ *
+ * Volontairement plus LARGE que la base : ni le mot, ni la suppression, ni le
+ * plancher ne sont jugés ici. Ce que la route sert vient donc de sa relecture
+ * gardée, et un témoin tombe si elle se met à servir les candidats tels quels.
+ * L'agrégation elle-même se prouve sur un MongoDB réel
+ * (`messages-search-translated-on-mongod.test.ts`).
+ */
+type Row = Readonly<Record<string, unknown>>;
+type FirstMatch = { readonly createdAt: { readonly $lte: { readonly $date: string } }; readonly _id: { readonly $nin: ReadonlyArray<{ readonly $oid: string }> } };
+
+const time = (row: Row): number => new Date(row.createdAt as Date).getTime();
+
+export const translatedCandidates = (rows: readonly Row[]) =>
+  async ({ pipeline }: { readonly pipeline: ReadonlyArray<Readonly<Record<string, unknown>>> }) => {
+    const { createdAt, _id } = pipeline[0].$match as FirstMatch;
+    const seen = new Set(_id.$nin.map(({ $oid }) => $oid));
+    const limit = pipeline.flatMap((stage) => (typeof stage.$limit === 'number' ? [stage.$limit] : []))[0];
+    return rows
+      .filter((row) => Boolean(row.translations) && time(row) <= Date.parse(createdAt.$lte.$date) && !seen.has(String(row.id)))
+      .sort((a, b) => time(b) - time(a))
+      .slice(0, limit)
+      .map((row) => ({ _id: { $oid: String(row.id) }, at: time(row) }));
+  };
+
+type Where = { readonly AND?: ReadonlyArray<{ readonly id?: { readonly in?: readonly string[] } }>; readonly id?: { readonly in?: readonly string[] } };
+type MessageDouble = Record<'findFirst' | 'findMany' | 'aggregateRaw', unknown>;
+
+/** Arme un double Prisma : `byContent` répond à la recherche dans le texte, `translated` aux relectures gardées des candidats. */
+export const foundInTranslations = (
+  prisma: { readonly message: MessageDouble },
+  { byContent, translated }: { readonly byContent: readonly Row[]; readonly translated: readonly Row[] },
+): void => {
+  Object.assign(prisma.message, {
+    findFirst: async () => ({ createdAt: new Date() }),
+    aggregateRaw: translatedCandidates(translated),
+    findMany: async ({ where }: { readonly where: Where }) => {
+      const ids = where.id?.in ?? where.AND?.find((clause) => clause.id?.in)?.id?.in;
+      return ids ? translated.filter((row) => ids.includes(String(row.id))) : byContent;
+    },
+  });
+};

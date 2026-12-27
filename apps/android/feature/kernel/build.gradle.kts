@@ -34,19 +34,10 @@ android {
     }
 }
 
-// KernelNoDiskTest lit des SOURCES : celles du cœur, de l'écran et du transport. Elles sont des entrées de la tâche de
-// test, sinon un lot qui ne touche que l'une d'elles trouverait la tâche à jour (cache de construction) et le témoin
-// resterait vert sans les avoir relues — une suite sautée est verte (#21126, relecture de la PR #24478).
-val kernelSourcesReadByTests = mapOf(
-    "kernelCoreSources" to "core/kernel/src/main/kotlin",
-    "kernelScreenSources" to "feature/kernel/src/main/kotlin",
-    "kernelTransportSources" to "sdk-core/src/main/kotlin/me/meeshy/sdk/kernel",
-)
-tasks.withType<Test>().configureEach {
-    kernelSourcesReadByTests.forEach { (name, path) ->
-        inputs.dir(rootDir.resolve(path)).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName(name)
-    }
-}
+// KernelNoDiskTest lit les SOURCES de tout module qui importe le Kernel (#24584) : celles de tous les modules sont des
+// entrées de la tâche de test, sinon un lot qui n'en touche qu'une trouverait la tâche à jour (cache de construction) et le
+// témoin resterait vert sans l'avoir relue — une suite sautée est verte (#21126, relecture de la PR #24478).
+apply(from = rootProject.file("gradle/source-guard-inputs.gradle.kts"))
 
 dependencies {
     implementation(project(":sdk-core"))
@@ -61,6 +52,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.bundles.compose)
+    // Le média gardé se lit par OkHttp : lui seul coupe net une lecture annulée.
+    implementation(libs.okhttp)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)

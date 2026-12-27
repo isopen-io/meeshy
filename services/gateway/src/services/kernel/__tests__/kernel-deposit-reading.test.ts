@@ -229,6 +229,19 @@ describe('B — « Demander le code à chaque ajout »', () => {
     expect((await w.start('un')).status).toBe(200);
   });
 
+  it('s’écrit au journal du Kernel, avec l’appareil, seulement quand le mode change', async () => {
+    const w = await kernelWorld();
+    await put(w, {});
+    await put(w, { version: 2, settingSeal: 'YXV0cmU' });
+    await put(w, { version: 1, requiresCode: false });
+    await put(w, { version: 3, requiresCode: false });
+    const line = (requiresCode: boolean) => expect.objectContaining({
+      userId: ME, eventType: 'KERNEL_DEPOSIT_SETTING_CHANGED', status: 'SUCCESS', metadata: { requiresCode },
+      context: expect.objectContaining({ ip: '127.0.0.1', userAgent: 'lightMyRequest' }),
+    });
+    expect(w.events).toEqual([line(true), line(false)]);
+  });
+
   it('une version qui ne monte pas : 409, avec le réglage courant', async () => {
     const w = await kernelWorld();
     await put(w, { version: 5 });

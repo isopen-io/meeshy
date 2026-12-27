@@ -489,7 +489,7 @@ export function registerEditMessagePutRoute(
         // Ne pas faire échouer l'édition si la retraduction échoue
       }
 
-      // Invalider et recalculer les stats pour refléter l'édition
+      // Les statistiques servies avec la réponse : des comptes gardés une heure, pas recomptés ici.
       const stats = await conversationStatsService.getOrCompute(
         prisma,
         id,

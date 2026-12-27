@@ -227,6 +227,35 @@ describe('InitService.ensurePostGeoIndex', () => {
   });
 });
 
+// ─── Un index reconnu à sa CLÉ (#26452) ─────────────────────────────────────
+//
+// Réponse relevée sur une MongoDB 8.0.40 réelle : le même index, posé par
+// `prisma db push` sous le nom que Prisma lui donne, fait répondre 85. L'index
+// EXISTE — seul son nom diffère —, donc l'invariant est satisfait.
+
+describe('InitService — un index déjà posé sous un autre nom est un index posé', () => {
+  const refusal = (message: string) =>
+    Object.assign(new Error('Raw query failed'), { code: 'P2010', meta: { code: 'unknown', message } });
+  const SAME_INDEX_OTHER_NAME = refusal(
+    'Kind: Command failed: Error code 85 (IndexOptionsConflict): Index already exists with a different name: UserContact_ownerId_updatedAt_idx, labels: {}, source: None',
+  );
+  const steps = ['ensurePostGeoIndex', 'ensureFriendRequestIndexes', 'ensureContactDeltaIndex'] as const;
+
+  it.each(steps)('%s ne lève pas', async (step) => {
+    const prisma = makePrisma();
+    (prisma.$runCommandRaw as jest.Mock<any>).mockRejectedValue(SAME_INDEX_OTHER_NAME);
+
+    await expect(new InitService(prisma as any)[step]()).resolves.toBeUndefined();
+  });
+
+  it.each(steps)('%s lève toujours quand MongoDB refuse pour une autre raison', async (step) => {
+    const prisma = makePrisma();
+    (prisma.$runCommandRaw as jest.Mock<any>).mockRejectedValue(refusal('Error code 13 (Unauthorized): not authorized'));
+
+    await expect(new InitService(prisma as any)[step]()).rejects.toThrow();
+  });
+});
+
 // ─── ensureMessageDedupIndexes (#18621) ──────────────────────────────────────
 //
 // L'index unique PARTIEL `(conversationId, clientMessageId)` est la seule chose

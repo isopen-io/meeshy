@@ -253,7 +253,7 @@ struct PostSceneCardContainer: View {
             document: document,
             isActive: coordinator.activeReelId == post.id,
             accentColor: accentColor,
-            preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
             onTapPost: onTapPost,
             onTapScene: onTapScene
         )
@@ -298,7 +298,7 @@ struct PostSceneSurface: View {
                 document: document,
                 isActive: false,
                 accentColor: accentColor,
-                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                 onTapPost: onTapPost,
                 onTapScene: onTapScene
             )

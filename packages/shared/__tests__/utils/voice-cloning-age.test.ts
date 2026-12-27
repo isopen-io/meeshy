@@ -49,12 +49,12 @@ describe('isVoiceCloningAgeAdmitted — admis si né au plus tard à la date lim
     expect(isVoiceCloningAgeAdmitted(day('2008-02-29'), at('2026-03-01T00:00:00.000Z'))).toBe(true);
   });
 
-  it('refuse l’absence de date (fail-closed)', () => {
-    expect(isVoiceCloningAgeAdmitted(null, now)).toBe(false);
-    expect(isVoiceCloningAgeAdmitted(undefined, now)).toBe(false);
+  it('admet l’absence de date : l’âge n’est pas demandé (#26323)', () => {
+    expect(isVoiceCloningAgeAdmitted(null, now)).toBe(true);
+    expect(isVoiceCloningAgeAdmitted(undefined, now)).toBe(true);
   });
 
-  it('refuse une date illisible', () => {
-    expect(isVoiceCloningAgeAdmitted(new Date('invalid'), now)).toBe(false);
+  it('une date illisible ne déclare aucun âge', () => {
+    expect(isVoiceCloningAgeAdmitted(new Date('invalid'), now)).toBe(true);
   });
 });

@@ -188,6 +188,14 @@ final class ConversationHeaderFlameTests: XCTestCase {
         XCTAssertEqual(HeaderFlameHanging.bottom(avatarBottom: 60, flameHeight: nil), 0)
     }
 
+    /// Centrée sous l'avatar tant qu'elle tient ; plus large, elle s'ouvre vers le titre, jamais vers le bord de l'écran (#26174).
+    func test_hangingInset_keepsTheFlameWithinItsOverhang() {
+        let widest = 44 + 2 * HeaderFlameHanging.overhang
+        XCTAssertEqual(HeaderFlameHanging.trailingInset(flameWidth: 60, avatarDiameter: 44), 0)
+        XCTAssertEqual(HeaderFlameHanging.trailingInset(flameWidth: widest, avatarDiameter: 44), 0)
+        XCTAssertEqual(HeaderFlameHanging.trailingInset(flameWidth: widest + 20, avatarDiameter: 44), 20)
+    }
+
     func test_headerFlame_withoutARunningStreak_showsNothing() {
         XCTAssertTrue(HeaderFlameVisibility.hasRunningStreak(engagement()))
         XCTAssertFalse(HeaderFlameVisibility.hasRunningStreak(engagement(streak: 0)))

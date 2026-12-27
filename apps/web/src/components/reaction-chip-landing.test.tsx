@@ -71,7 +71,6 @@ const render = (message: Message, onReact: (glyph: string) => void = () => {}) =
         viewerId="u-viewer"
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
-        onPickLanguage={() => {}}
         onReact={onReact}
       />,
     ),

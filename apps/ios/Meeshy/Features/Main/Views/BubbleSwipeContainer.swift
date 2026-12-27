@@ -342,7 +342,8 @@ struct BubbleSwipeContainer<Content: View>: View {
                     translationHeight: value.translation.height,
                     isScrubbing: BubbleSwipeResistance.isGestureOwnershipClaimed(
                         mediaScrubbing: isMediaScrubbing,
-                        inlinePaging: isInlinePagingActive
+                        inlinePaging: isInlinePagingActive,
+                        menuOpen: isHiddenForOverlay
                     ),
                     resistance: resistance
                 ) else { return }

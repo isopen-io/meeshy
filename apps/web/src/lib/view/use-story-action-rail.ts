@@ -16,8 +16,7 @@ import type { StoryActionRailHandlers } from '@/components/story-action-rail';
  * **LE RAIL D'ACTIONS DU LECTEUR, CÔTÉ HÔTE** (§ 5.0 de la spécification
  * #7114) — EXTRAIT de `routes/story.tsx` : le GEL (`frozen` et ses DEUX
  * effets, `lib/stories/action-rail.ts`) et les GESTIONNAIRES (`handlers`,
- * `shown`). EXTRACTION PURE pour tout ce qui existait déjà ; l'entrée
- * `translations` est POSÉE ICI, jamais dans `routes/story.tsx` (§ 5.0.2).
+ * `shown`).
  *
  * « Répondre » n'est PAS un gestionnaire du rail : c'est la capsule de la
  * barre basse (`StoryBottomBar.onReply`, #8879) — l'hôte lit `frozen.plan.showsReply`
@@ -34,14 +33,13 @@ export type StoryActionRailHost = {
    le web répond par le fil de commentaires de la publication, donc il peut toujours. */
 const railInputs = (
   story: StoryPlaybackStory,
-  flags: { readonly isOwnStory: boolean; readonly showsSound: boolean; readonly translatable: boolean },
+  flags: { readonly isOwnStory: boolean; readonly showsSound: boolean },
 ): StoryActionRailInputs => ({
   storyId: story.id,
   isOwnStory: flags.isOwnStory,
   canReply: true,
   hasAudibleSound: flags.showsSound,
   commentCount: story.commentCount ?? 0,
-  hasTranslatableContent: flags.translatable,
 });
 
 const NO_REPOST: Pick<StoryActionRailHandlers, 'repost'> = {};
@@ -63,13 +61,8 @@ export function useStoryActionRail(params: {
   readonly repostHandlers?: Pick<StoryActionRailHandlers, 'repost'>;
   /** Le marque-page (#22636) : toute story, l'auteur compris (`useStoryBookmark`). */
   readonly bookmarkHandlers?: Pick<StoryActionRailHandlers, 'bookmark'>;
-  /** La disponibilité du Prisme (#7114) — `available` gouverne l'entrée dans
-   * le GEL comme dans les GESTIONNAIRES (garde 1 = garde 2 en tranche 1, mais
-   * la seconde reste structurelle pour la tranche 2 hors ligne, § 5.5.3). */
-  readonly translations: { readonly available: boolean; readonly onOpen: () => void };
 }): StoryActionRailHost {
-  const { story, isOwnStory, visitor, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, translations } =
-    params;
+  const { story, isOwnStory, visitor, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers } = params;
   const repostHandlers = params.repostHandlers ?? NO_REPOST;
   const bookmarkHandlers = params.bookmarkHandlers ?? NO_BOOKMARK;
 
@@ -88,11 +81,11 @@ export function useStoryActionRail(params: {
      souvent après l'entrée). Le compteur de commentaires, lui, est déjà dans
      le corpus : sa RÉCONCILIATION est un second chemin, appliqué ci-dessous
      quand le corpus se rafraîchit sous le lecteur. */
-  const flags = { isOwnStory, showsSound, translatable: translations.available };
+  const flags = { isOwnStory, showsSound };
   useEffect(() => {
     if (story === undefined) return;
-    setFrozen((current) => freezeStoryActionRail(current, railInputs(story, { isOwnStory, showsSound, translatable: translations.available })));
-  }, [story, isOwnStory, showsSound, translations.available]);
+    setFrozen((current) => freezeStoryActionRail(current, railInputs(story, { isOwnStory, showsSound })));
+  }, [story, isOwnStory, showsSound]);
   /* LA STORY PASSE, LE RAIL RESTE (#25828) : le gel de la story ENTRANTE se
      lit dès le rendu qui la montre. Attendre l'effet laissait une image sans
      rail — démonté puis remonté, il emportait le focus du lecteur d'écran sur
@@ -134,13 +127,8 @@ export function useStoryActionRail(params: {
       ...forwardHandlers,
       ...bookmarkHandlers,
       ...(isOwnStory ? {} : repostHandlers),
-      /* Garde 2 (§ loi 4) : un bouton n'existe que si la loi le dit ET
-         qu'un gestionnaire l'atteint — ici structurellement la MÊME
-         condition que le gel (`translations.available`), mais la tranche 2
-         (hors ligne, `canRequestTranslation`) les dissociera. */
-      ...(translations.available ? { translations: translations.onOpen } : {}),
     };
-  }, [story, isOwnStory, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, bookmarkHandlers, repostHandlers, translations.available, translations.onOpen]);
+  }, [story, isOwnStory, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, bookmarkHandlers, repostHandlers]);
 
   /* LE RAIL EST-IL PEINT ? Une seule réponse, lue par le rail ET par la
      légende qui doit lui laisser la place. */

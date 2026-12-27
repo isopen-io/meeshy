@@ -3,6 +3,7 @@
  * extrait du service (hors budget de taille) pour qu'un champ s'y ajoute sans
  * le grossir.
  */
+import type { Prisma } from '@meeshy/shared/prisma/client';
 import type { AttachmentTranslationTrack } from '@meeshy/shared/types/attachment-audio';
 import type { NotificationContentDetail } from '@meeshy/shared/types/notification-content-detail';
 import type {
@@ -10,6 +11,10 @@ import type {
   NotificationAttachmentSummary,
   PreviewPrismBasis,
 } from './notification-preview';
+import type { RecipientContext } from './recipientContexts';
+
+export const MESSAGE_NOTIFICATION_CONVERSATION_SELECT = { title: true, type: true, avatar: true, encryptionMode: true } as const;
+export type MessageNotificationConversation = Prisma.ConversationGetPayload<{ select: typeof MESSAGE_NOTIFICATION_CONVERSATION_SELECT }>;
 
 /**
  * `voicemail` (#21180) : la pièce est une messagerie ADMISE à la liaison. Absent,
@@ -65,4 +70,8 @@ export type MessageNotificationParams = {
   /** Identité d'acteur déjà résolue — cf. `NotificationActorProfile`. */
   senderProfile?: NotificationActorProfile;
   notificationType?: MessageNotificationType;
+  /** La conversation que l'éventail vient de lire, la même pour tous (#26453). Absente : relue ici. */
+  conversation?: MessageNotificationConversation;
+  /** Langue et préférences du destinataire, lues en lot (#26453). Absentes : relues pour lui seul. */
+  recipientContext?: RecipientContext;
 };

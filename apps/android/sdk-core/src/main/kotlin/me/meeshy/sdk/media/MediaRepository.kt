@@ -4,7 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.DEFAULT_MEDIA_MIME_TYPE
-import me.meeshy.sdk.model.MediaAttachmentWire
+import me.meeshy.sdk.model.MediaUploadResponse
 import me.meeshy.sdk.model.MessageTranscriptionFiche
 import me.meeshy.sdk.model.TranscribeRequest
 import me.meeshy.sdk.model.UploadedMedia
@@ -57,6 +57,13 @@ object MediaUpload {
     }
 }
 
+/** One piece of a shared upload: its octets, what it declares of its birth, and who hears its progress. */
+data class UploadPiece(
+    val item: MediaUploadItem,
+    val provenance: UploadProvenance = UploadProvenance.NONE,
+    val onProgress: ((sent: Long, total: Long) -> Unit)? = null,
+)
+
 /**
  * Uploads media to the gateway (`POST /attachments/upload`) and returns the
  * domain [UploadedMedia] items a composer references by id. Port of iOS
@@ -80,20 +87,30 @@ class MediaRepository @Inject constructor(
         onProgress: ((sent: Long, total: Long) -> Unit)? = null,
     ): NetworkResult<List<UploadedMedia>> {
         if (items.isEmpty()) return NetworkResult.Success(emptyList())
+        return send(items.map { UploadPiece(it, provenance, onProgress) }, conversationId)
+            .map { response -> response.attachments.mapNotNull { it.toUploadedMedia() } }
+    }
+
+    /** Several pieces in ONE request (#26656), each with its own provenance and progress; the answer is rank for rank. */
+    suspend fun uploadTogether(pieces: List<UploadPiece>, conversationId: String?): NetworkResult<List<UploadedMedia?>> =
+        send(pieces, conversationId).map { it.byRank(pieces.size) }
+
+    private suspend fun send(pieces: List<UploadPiece>, conversationId: String?): NetworkResult<MediaUploadResponse> {
         val clean = mutableListOf<Pair<MediaUploadItem, MediaUploadItem>>()
         try {
-            items.forEach { item ->
+            pieces.forEach { (item) ->
                 when (val result = sanitizer.sanitize(item)) {
                     is NetworkResult.Failure -> return result
                     is NetworkResult.Success -> clean += result.data to item
                 }
             }
             val destination = conversationId?.takeIf { it.isNotBlank() }?.let(MediaUpload::destinationPart)
-            val parts = listOfNotNull(destination) + clean.map { (sent, _) -> MediaUpload.formPart(sent, onProgress) } +
-                clean.indices.mapNotNull { MediaUpload.metadataPart(it, provenance) }
+            val parts = listOfNotNull(destination) +
+                clean.zip(pieces) { (sent, _), piece -> MediaUpload.formPart(sent, piece.onProgress) } +
+                pieces.mapIndexedNotNull { rank, piece -> MediaUpload.metadataPart(rank, piece.provenance) }
             val result = apiCall { mediaApi.upload(parts) }
-            if (result is NetworkResult.Success) seed(clean.map { (sent, _) -> sent }, result.data.attachments)
-            return result.map { response -> response.attachments.mapNotNull { it.toUploadedMedia() } }
+            if (result is NetworkResult.Success) seed(clean.map { (sent, _) -> sent }, result.data)
+            return result
         } finally {
             clean.forEach { (sent, original) -> sanitizer.release(sent, original) }
         }
@@ -101,12 +118,11 @@ class MediaRepository @Inject constructor(
 
     /**
      * Les octets envoyés entrent au cache sous l'adresse de LEUR pièce (#13861), lus avant que la copie nettoyée ne
-     * quitte le disque. La réponse ne se rapproche des fichiers que rang pour rang : si elle n'en compte pas autant,
+     * quitte le disque. La réponse ne se rapproche des fichiers que rang pour rang ([MediaUploadResponse.byRank]) :
      * rien ne s'adopte plutôt qu'un fichier sous l'adresse d'un autre.
      */
-    private suspend fun seed(sent: List<MediaUploadItem>, attachments: List<MediaAttachmentWire>) {
-        if (attachments.size != sent.size) return
-        sent.zip(attachments).forEach { (item, wire) -> wire.toUploadedMedia()?.let { seeder.seed(item, it) } }
+    private suspend fun seed(sent: List<MediaUploadItem>, response: MediaUploadResponse) {
+        sent.zip(response.byRank(sent.size)).forEach { (item, uploaded) -> uploaded?.let { seeder.seed(item, it) } }
     }
 
     /**

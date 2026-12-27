@@ -46,6 +46,6 @@ class CallRecordingPresenterTest {
         assertThat(CallRecordingPresenter.noticeRes(CallRecordingNotice.Unavailable("X"))).isEqualTo(R.string.call_recording_unavailable)
         assertThat(CallRecordingPresenter.noticeRes(CallRecordingNotice.Saved)).isEqualTo(R.string.call_recording_saved)
         assertThat(CallRecordingPresenter.noticeRes(CallRecordingNotice.SaveFailed)).isEqualTo(R.string.call_recording_saveFailed)
-        assertThat(CallRecordingPresenter.noticeRes(CallRecordingNotice.EndToEndRefused)).isEqualTo(R.string.call_recording_end_to_end_refused)
+        assertThat(CallRecordingPresenter.noticeRes(CallRecordingNotice.EndToEndRefused)).isEqualTo(R.string.call_recording_refused_e2ee)
     }
 }

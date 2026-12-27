@@ -8,6 +8,7 @@
  * (#20542) supprime les lignes en base et les annonce par ce même service.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { consumeBudget } from '../../utils/redis-budget';
 import { getCacheStore } from '../CacheStore';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { bloodLocationEnabledFor } from './bloodLocationFlag';
@@ -37,10 +38,7 @@ export function bloodLocationDepsOf(params: {
     countProximityEvaluations: async (key, by, ttlSeconds) => {
       const client = getCacheStore().getNativeClient();
       if (!client) throw new Error('blood proximity evaluation counter unavailable');
-      const replies = await client.multi().incrby(key, by).expire(key, ttlSeconds, 'NX').exec();
-      const [error, total] = replies?.[0] ?? [new Error('blood proximity evaluation counter: no reply'), null];
-      if (error || typeof total !== 'number') throw error ?? new Error('blood proximity evaluation counter: unexpected reply');
-      return total;
+      return consumeBudget(client, key, by, ttlSeconds);
     },
   };
 }

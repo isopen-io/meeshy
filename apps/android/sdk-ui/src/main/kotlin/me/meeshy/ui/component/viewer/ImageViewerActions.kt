@@ -57,7 +57,7 @@ public interface ImageViewerActions {
 
     /**
      * « Ajouter au Kernel » de la page (#24445, iOS `KernelKeepMenuEntry` du menu ⋯) : l'adresse EN CLAIR de sa pièce,
-     * jugée par l'hôte ; `null` — le verbe n'existe pas. La visionneuse ajoute que le Kernel est là et la page exportable.
+     * jugée par l'hôte ; `null` — le verbe n'existe pas. La visionneuse ajoute que le Kernel est là et que la page se garde.
      */
     public fun kernelKeepRequest(page: Int): KernelKeepRequest? = null
 }

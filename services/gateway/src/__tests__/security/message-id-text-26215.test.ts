@@ -163,7 +163,7 @@ describe('les décomptes d’un sondage (#26215)', () => {
   const results = { pollId: POLL, messageId: MESSAGE, conversationId: CONV, question: TEXT, options: [] } as never;
   const announce = async (reader: Row, prismaOver: Row = {}) => {
     const emitted: Array<{ rooms: unknown; except: string[]; event: string }> = [];
-    const io: any = { to: (rooms: unknown) => { const except: string[] = []; const target: any = { except: (room: string) => { except.push(room); return target; }, emit: (event: string) => { emitted.push({ rooms, except, event }); } }; return target; } };
+    const io: any = { to: (rooms: unknown) => { const except: string[] = []; const target: any = { except: (room: string | string[]) => { except.push(...[room].flat()); return target; }, emit: (event: string) => { emitted.push({ rooms, except, event }); } }; return target; } };
     const { prisma } = database({ reader, message: hidden() });
     const emitter = pollEmitterFromIO({ message: prisma.message, participant: prisma.participant, conversationShareLink: prisma.conversationShareLink, userMessageDeletion: prisma.userMessageDeletion, messageStatusEntry: prisma.messageStatusEntry, ...prismaOver } as never, io);
     const poll = { conversationId: CONV, messageId: MESSAGE };

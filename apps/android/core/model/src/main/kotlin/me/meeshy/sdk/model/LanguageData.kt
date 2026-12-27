@@ -128,6 +128,15 @@ object LanguageData {
     )
 
     /**
+     * Les langues vers lesquelles Meeshy traduit : toutes, sauf celles que le modèle du serveur n'écrit pas. Miroir de
+     * `getLanguagesWithTranslation` (`packages/shared/utils/languages.ts`, `supportsTranslation`).
+     */
+    val serverTranslationCodes: List<String> = run {
+        val unsupported = setOf("bas", "ksf", "nnh", "dua", "ewo", "byv", "fan")
+        allLanguages.map { it.code }.filterNot { it in unsupported }
+    }
+
+    /**
      * The codes shipped as interface (UI-chrome) languages, in display order. Derived
      * view over [allLanguages] so every language's metadata lives in exactly one place.
      */

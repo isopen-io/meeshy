@@ -4,7 +4,8 @@ import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS } from './feed-pages';
-import type { ApiResult, HttpTransport } from './http';
+import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { rereadsStoriesByDelta, type DeltaStory } from './stories-delta';
 
 /**
  * **LE PORT DU RAIL DE STORIES** (#6080) — motif EXISTANT `loadConversations`
@@ -98,6 +99,9 @@ export type StoryTrayPost = {
   readonly type: string;
   readonly createdAt: string | Date;
   readonly expiresAt?: string | Date;
+  /** L'AUDIENCE (`trayStorySelect.visibility`, servie par la passerelle) — lue par
+   * « Lui envoyer un contenu » pour frapper une story PUBLIQUE seulement (#20245). */
+  readonly visibility?: string | null;
   readonly viewCount?: number;
   readonly isViewedByMe?: boolean;
   readonly author?: StoryTrayAuthor;
@@ -108,6 +112,9 @@ export type StoriesDeps = {
   readonly source: DataSource;
   readonly transport: HttpTransport;
 };
+
+const TRAY_REQUEST: HttpRequest = { method: 'GET', path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`, headers: CANVAS_CAPS_HEADERS };
+const FEED_REQUEST: HttpRequest = { ...TRAY_REQUEST, path: `${socialEndpoints.posts}?scope=stories&limit=50` };
 
 export async function loadStoryTray(
   params: StoriesDeps & { readonly signal?: AbortSignal },
@@ -129,18 +136,21 @@ export async function loadStoryTray(
     return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
   }
   return params.transport.request<readonly StoryTrayPost[]>({
-    method: 'GET',
-    path: `${socialEndpoints.posts}?scope=stories&projection=tray&limit=50`,
-    headers: CANVAS_CAPS_HEADERS,
+    ...TRAY_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
 }
 
-export function storyTrayQueryOptions(deps: StoriesDeps) {
+/** Un corpus déjà tenu ne redemande que ce qui a changé (`stories-delta.ts`) ; les fixtures se relisent entières. */
+const byDelta = <T extends DeltaStory>(deps: StoriesDeps, request: HttpRequest, now?: () => number) =>
+  deps.source === 'fixtures' ? {} : { persister: rereadsStoriesByDelta<T>(deps.transport, request, now) };
+
+export function storyTrayQueryOptions(deps: StoriesDeps, now?: () => number) {
   return {
     queryKey: STORY_TRAY_QUERY_KEY,
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       loadStoryTray({ ...deps, signal }).then(unwrap),
+    ...byDelta<StoryTrayPost>(deps, TRAY_REQUEST, now),
   };
 }
 
@@ -290,17 +300,16 @@ export async function loadStoryFeed(
     return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
   }
   return params.transport.request<readonly StoryFeedPost[]>({
-    method: 'GET',
-    path: `${socialEndpoints.posts}?scope=stories&limit=50`,
-    headers: CANVAS_CAPS_HEADERS,
+    ...FEED_REQUEST,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
   });
 }
 
-export function storyFeedQueryOptions(deps: StoriesDeps) {
+export function storyFeedQueryOptions(deps: StoriesDeps, now?: () => number) {
   return {
     queryKey: STORY_FEED_QUERY_KEY,
     queryFn: ({ signal }: { signal: AbortSignal }) => loadStoryFeed({ ...deps, signal }).then(unwrap),
+    ...byDelta<StoryFeedPost>(deps, FEED_REQUEST, now),
   };
 }
 
@@ -366,32 +375,4 @@ export function storyPostQueryOptions(deps: StoriesDeps & { readonly postId: str
     queryFn: ({ signal }: { signal: AbortSignal }) =>
       loadStoryPost({ ...deps, signal }).then(unwrap),
   };
-}
-
-/**
- * **MARQUER UNE STORY VUE** (#5817, migré #6249) — `POST social.events`
- * (`services/gateway/src/routes/social/events.ts:670-696`, successeur de
- * l'alias déprécié `POST /posts/:postId/view`), corps
- * `{ events: [{ type: 'view', postId, durationMs? }] }` (`SocialEventSchema`,
- * `events.ts:163-171` — `durationMs`, pas `duration` : le nom dit son unité).
- *
- * Le serveur y répond `{ recorded, rejected }`, jamais `{ viewed }` — cette
- * fonction retombe donc sur `{ viewed: true }` en cas de succès, quel que soit
- * le verdict serveur (« ni oracle d'existence ni témoin d'audience », même
- * comportement que l'alias historique) : l'appelant n'attend de cette réponse
- * qu'un accusé, jamais une donnée à afficher.
- */
-export async function markStoryViewed(
-  params: StoriesDeps & { readonly postId: string; readonly durationMs?: number },
-): Promise<ApiResult<{ readonly viewed: boolean }>> {
-  if (__FIXTURES__ && params.source === 'fixtures') {
-    return { ok: true, data: { viewed: true } };
-  }
-  const result = await params.transport.request<{ readonly recorded: number; readonly rejected: number }>({
-    method: 'POST',
-    path: socialEndpoints.events,
-    body: { events: [{ type: 'view', postId: params.postId, ...(params.durationMs === undefined ? {} : { durationMs: params.durationMs }) }] },
-  });
-  if (!result.ok) return result;
-  return { ok: true, data: { viewed: true } };
 }

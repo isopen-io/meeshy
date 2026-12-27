@@ -73,8 +73,6 @@ struct MessageOverlayMenu: View {
     var preferredTranslation: MessageTranslation? = nil
     var mentionDisplayNames: [String: String] = [:]
     var currentUserId: String = ""
-    var userRegionalLanguage: String? = nil
-    var userCustomDestinationLanguage: String? = nil
     /// Callback invoqué quand l'utilisateur tape "Traduire" dans la quick
     /// action bar — ouvre l'écran de détail sur l'onglet Langue côté
     /// ConversationView.
@@ -506,7 +504,7 @@ struct MessageOverlayMenu: View {
             messageId: message.id, updatedAt: message.updatedAt, content: message.content,
             effects: message.unveiledForPreview.effects.flags, reactionCount: message.reactions.count,
             translations: textTranslations, served: preferredTranslation, selection: threadLanguage.selection,
-            transcription: transcription, translatedAudios: translatedAudios, readingMode: threadLanguage.readingMode,
+            translationOffer: threadLanguage.translationOffer, transcription: transcription, translatedAudios: translatedAudios, readingMode: threadLanguage.readingMode,
             senderStoryRing: threadLanguage.senderStoryRing, senderMoodEmoji: threadLanguage.senderMoodEmoji,
             isDark: isDark, isRightToLeft: layoutDirection == .rightToLeft, availableWidth: availableWidth)
     }
@@ -527,10 +525,10 @@ struct MessageOverlayMenu: View {
                 translatedAudios: translatedAudios,
                 preferredAudioLangCode: AudioTrackLanguageResolver.resolve(
                     manualOverride: nil, originalLanguage: message.originalLanguage,
-                    preferredLanguages: ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved,
+                    preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .voice, in: message.conversationId),
                     translatedAudios: translatedAudios),
                 transcription: transcription?.text,
-                userLanguages: (regional: userRegionalLanguage, custom: userCustomDestinationLanguage),
+                translationOffer: threadLanguage.translationOffer,
                 mentionDisplayNames: mentionDisplayNames,
                 currentUserId: currentUserId,
                 senderPresence: PresenceManager.shared.presenceState(forSenderOf: message),
@@ -724,7 +722,8 @@ extension MessageOverlayMenu {
         var readingMode: ConversationReadingMode = .bubbles
         var servedAudioTracks: [String: ServedAudioTrack] = [:]
         var onSetActiveDisplayLanguage: ((String?) -> Void)? = nil
-        var onSetSecondaryLanguage: ((String?) -> Void)? = nil
+        /// Ce que la cellule propose de voir (#26314) ; `nil` : aucune action de traduction.
+        var translationOffer: TranslationOffer? = nil
         /// Ce que la cellule pose AUTOUR du message (#11208) — l'anneau de story
         /// et l'humeur de l'auteur, le dénominateur des accusés : mêmes
         /// sources que `MessageCellInputs`, pour que l'aperçu ne les perde pas.
@@ -732,8 +731,7 @@ extension MessageOverlayMenu {
         var senderMoodEmoji: String? = nil
         var recipientCount: Int = 1
 
-        /// Le fil se lit en rangées plates (Focal, Script) : sa bande de drapeaux
-        /// porte aussi la langue affichée (`FocalRow.focusFlagCodes`, #9838).
+        /// Le fil se lit en rangées plates (Focal, Script).
         var usesFlatRow: Bool { readingMode.usesFlatRow }
     }
 
@@ -757,14 +755,9 @@ extension MessageOverlayMenu {
             isLastSentMessage: true,
             mentionDisplayNames: mentionDisplayNames,
             currentUserId: currentUserId,
-            userLanguages: (
-                regional: userRegionalLanguage,
-                custom: userCustomDestinationLanguage
-            ),
+            translationOffer: threadLanguage.translationOffer,
             activeDisplayLangCode: threadLanguage.selection?.activeDisplayLangCode,
-            secondaryLangCode: threadLanguage.selection?.secondaryLangCode,
-            onSetActiveDisplayLanguage: threadLanguage.onSetActiveDisplayLanguage,
-            onSetSecondaryLanguage: threadLanguage.onSetSecondaryLanguage
+            onSetActiveDisplayLanguage: threadLanguage.onSetActiveDisplayLanguage
         )
         bubble.recipientCount = threadLanguage.recipientCount
         bubble.senderMoodEmoji = threadLanguage.senderMoodEmoji

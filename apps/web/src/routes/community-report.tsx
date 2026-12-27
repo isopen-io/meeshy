@@ -24,12 +24,16 @@ export default function CommunityMoreSheet({
   community,
   language,
   report,
+  keep = null,
   onClose,
   onSettled,
 }: {
   readonly community: Pick<CommunitySummary, 'id' | 'name'>;
   readonly language: InterfaceLanguage;
-  readonly report: (reason: ReportReason) => Promise<CommunityReportOutcome>;
+  /** `null` ⇒ aucune entrée : le créateur ne signale pas la sienne. */
+  readonly report: ((reason: ReportReason) => Promise<CommunityReportOutcome>) | null;
+  /** « Ajouter au Kernel » (#26059) — son lien ; `null` ⇒ aucune entrée. */
+  readonly keep?: { readonly label: string; readonly run: () => void } | null;
   readonly onClose: () => void;
   readonly onSettled: (text: string, tone: AnnouncementTone) => void;
 }) {
@@ -37,7 +41,7 @@ export default function CommunityMoreSheet({
   const [busy, setBusy] = useState(false);
 
   const pick = (reason: ReportReason) => {
-    if (busy) return;
+    if (busy || report === null) return;
     setBusy(true);
     void report(reason).then((outcome) => {
       setBusy(false);
@@ -53,18 +57,34 @@ export default function CommunityMoreSheet({
 
   return (
     <Sheet title={community.name} presentation="bottom" onClose={onClose}>
-      <li>
-        <button
-          type="button"
-          data-community-report-open
-          onClick={() => setReporting(true)}
-          className={`${PRESS_FEEDBACK} flex w-full items-center rounded-chip px-4 text-body focus-visible:outline-2 focus-visible:outline-offset-2`}
-          style={{ minHeight: 44, color: 'var(--color-error)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          {translateMembership(language, 'community.report.open')}
-        </button>
-      </li>
+      {keep === null ? null : (
+        <MoreEntry
+          probe={{ 'data-community-keep': '' }}
+          label={keep.label}
+          onSelect={() => {
+            onClose();
+            keep.run();
+          }}
+        />
+      )}
+      {report === null ? null : <MoreEntry probe={{ 'data-community-report-open': '' }} label={translateMembership(language, 'community.report.open')} onSelect={() => setReporting(true)} destructive />}
     </Sheet>
+  );
+}
+
+function MoreEntry({ label, onSelect, probe, destructive = false }: { readonly label: string; readonly onSelect: () => void; readonly probe: Readonly<Record<`data-${string}`, string>>; readonly destructive?: boolean }) {
+  return (
+    <li>
+      <button
+        type="button"
+        {...probe}
+        onClick={onSelect}
+        className={`${PRESS_FEEDBACK} flex w-full items-center rounded-chip px-4 text-body focus-visible:outline-2 focus-visible:outline-offset-2`}
+        style={{ minHeight: 44, color: destructive ? 'var(--color-error)' : 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        {label}
+      </button>
+    </li>
   );
 }
 

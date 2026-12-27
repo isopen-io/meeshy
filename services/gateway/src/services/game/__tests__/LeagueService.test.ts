@@ -271,3 +271,46 @@ describe('LeagueService.friendsBoard', () => {
     expect((await service(db).friendsBoard(USER, NOW)).entries).toEqual([{ rank: 1, userId: USER, weekPoints: 0, isMe: true }]);
   });
 });
+
+describe('LeagueService.reading — une lecture partagée rend les MÊMES réponses que deux lectures séparées (#26477)', () => {
+  const world = async () => {
+    const db = fakeGameDb();
+    const league = service(db);
+    for (const id of [USER, OTHER, C, D]) {
+      player(db, id);
+      await league.setConsent({ userId: id, consent: true, policyVersion: 'v1', now: NOW });
+      db.leagueMembership.rows.push({ id: `m-${id}`, userId: id, weekKey: WEEK, groupId: 'G1', league: 'jade', settledAt: null });
+      gains(db, id, 40, '2026-10-13');
+      gains(db, id, 7, '2026-10-14');
+      if (id !== USER) befriend(db, USER, id);
+    }
+    db.leagueGroupWeek.rows.push({ id: 'g', groupId: 'G1', weekKey: WEEK, league: 'jade', timezone: 'UTC', snapshotDay: '2026-10-14', snapshot: { [USER]: 50, [OTHER]: 80, [C]: 20, [D]: 10 } });
+    return db;
+  };
+  const row = (db: FakeGameDb, id: string) => db.user.rows.find((u) => u.id === id)!;
+
+  const WORLDS: ReadonlyArray<[string, (db: FakeGameDb) => void, { members: number; friends: number }]> = [
+    ['aucune restriction', () => undefined, { members: 4, friends: 3 }],
+    ['un membre m’a bloqué', (db) => void (row(db, OTHER).blockedUserIds = [USER]), { members: 3, friends: 2 }],
+    ['j’ai bloqué un membre', (db) => void (row(db, USER).blockedUserIds = [OTHER]), { members: 3, friends: 2 }],
+    ['un membre a coupé sa présence', () => void privacy.set(OTHER, { showOnlineStatus: false }), { members: 3, friends: 3 }],
+    ['ma présence est coupée', () => void privacy.set(USER, { showOnlineStatus: false }), { members: 0, friends: 3 }],
+    ['un ami s’est opposé à la ligue Amis', (db) => void db.gameProfile.rows.push({ id: 'p1', userId: OTHER, friendsLeagueOptOutAt: new Date() }), { members: 4, friends: 2 }],
+    ['je me suis opposé à la ligue Amis', (db) => void db.gameProfile.rows.push({ id: 'p2', userId: USER, friendsLeagueOptOutAt: new Date() }), { members: 4, friends: 0 }],
+    ['mon jeu est masqué', (db) => void db.gameProfile.rows.push({ id: 'p3', userId: USER, gameHiddenAt: new Date() }), { members: 0, friends: 0 }],
+    ['je n’ai pas consenti', (db) => void (row(db, USER).publicLeagueConsentAt = null), { members: 0, friends: 3 }],
+  ];
+
+  it.each(WORLDS)('%s', async (_name, restrict, expected) => {
+    const db = await world();
+    restrict(db);
+    const league = service(db);
+    const reading = league.reading(USER, NOW);
+
+    const [placement, friends] = await Promise.all([league.placement(USER, NOW, reading), league.friendsFacts(USER, NOW, reading)]);
+
+    expect(placement).toEqual(await league.placement(USER, NOW));
+    expect(friends).toEqual(await league.friendsFacts(USER, NOW));
+    expect({ members: placement.group?.members.length ?? 0, friends: friends.friendIds.length }).toEqual(expected);
+  });
+});

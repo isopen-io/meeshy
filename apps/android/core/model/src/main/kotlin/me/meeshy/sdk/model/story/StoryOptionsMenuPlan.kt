@@ -4,14 +4,20 @@ package me.meeshy.sdk.model.story
 enum class StoryOptionsMenuEntry {
     Fullscreen,
     Transcript,
+    /** « Traduire » (#26316) : la feuille de traduction des textes de la story. */
+    Translate,
     Share,
     Compose,
     ExportVideo,
+    /** « Ajouter au Kernel » (#24654) : les médias de MA story, juste après son enregistrement. */
+    KeepInKernel,
     Imager,
     Report,
     MakePrivate,
     /** « Désactiver / Réactiver les commentaires » (#16541) : l'auteur, et la modération de la plateforme. */
     ToggleComments,
+    /** « Autoriser à garder dans le Kernel » (#22821) : la coche de MA story. */
+    AllowKeeping,
     Remove,
     Delete,
     Close,
@@ -45,23 +51,27 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             canCompose: Boolean,
             canRemove: Boolean = false,
             canToggleComments: Boolean = false,
+            canKeepInKernel: Boolean = false,
+            canAllowKeeping: Boolean = false,
+            canTranslate: Boolean = false,
         ): StoryOptionsMenuPlan {
-            val reading = if (hasAudioTranscript) {
-                listOf(StoryOptionsMenuEntry.Fullscreen, StoryOptionsMenuEntry.Transcript)
-            } else {
-                listOf(StoryOptionsMenuEntry.Fullscreen)
-            }
+            val reading = listOfNotNull(
+                StoryOptionsMenuEntry.Fullscreen,
+                StoryOptionsMenuEntry.Transcript.takeIf { hasAudioTranscript },
+                StoryOptionsMenuEntry.Translate.takeIf { canTranslate },
+            )
             val close = listOf(StoryOptionsMenuEntry.Close)
             if (!hasStory) return StoryOptionsMenuPlan(listOf(reading, close))
             val making = buildList {
                 add(StoryOptionsMenuEntry.Share)
                 if (canCompose) add(StoryOptionsMenuEntry.Compose)
                 add(StoryOptionsMenuEntry.ExportVideo)
+                if (canKeepInKernel) add(StoryOptionsMenuEntry.KeepInKernel)
                 add(StoryOptionsMenuEntry.Imager)
             }
             val toggle = listOfNotNull(StoryOptionsMenuEntry.ToggleComments.takeIf { canToggleComments })
             val acting = when {
-                isOwnStory -> toggle + StoryOptionsMenuEntry.Delete
+                isOwnStory -> toggle + listOfNotNull(StoryOptionsMenuEntry.AllowKeeping.takeIf { canAllowKeeping }) + StoryOptionsMenuEntry.Delete
                 canRemove -> listOf(StoryOptionsMenuEntry.Report, StoryOptionsMenuEntry.MakePrivate) + toggle + StoryOptionsMenuEntry.Remove
                 else -> toggle + StoryOptionsMenuEntry.Report
             }

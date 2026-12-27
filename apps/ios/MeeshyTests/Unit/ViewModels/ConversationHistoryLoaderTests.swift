@@ -8,13 +8,17 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
     private let conversationId = "000000000000000000000071"
 
-    private func makeLoader(service: MockMessageService = MockMessageService()) throws -> ConversationHistoryLoader {
+    private func makeLoader(
+        service: MockMessageService = MockMessageService(),
+        requestedLanguages: @escaping @MainActor () -> [String]? = { ["fr"] }
+    ) throws -> ConversationHistoryLoader {
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
         return ConversationHistoryLoader(
             conversationId: conversationId,
             messageService: service,
-            persistence: MessagePersistenceActor(dbWriter: pool)
+            persistence: MessagePersistenceActor(dbWriter: pool),
+            requestedLanguages: requestedLanguages
         )
     }
 
@@ -147,6 +151,80 @@ final class ConversationHistoryLoaderTests: XCTestCase {
 
         XCTAssertEqual(collected.count, 103)
         XCTAssertEqual(service.listAfterCallCount, 2)
+    }
+
+    /// #26651 — un trou de cent vingt messages se comble en une passe : la passerelle en sert cinquante au plus.
+    func test_fetchMissedPages_followsHasMore_untilTheHoleIsFilled() async throws {
+        let service = MockMessageService()
+        service.listAfterResults = [
+            response(ids: ids(50, prefix: "00000000000000000001"), hasMore: true, withCursor: true),
+            response(ids: ids(50, prefix: "00000000000000000002"), hasMore: true, withCursor: true),
+            response(ids: ids(20, prefix: "00000000000000000003"), hasMore: false, withCursor: true)
+        ]
+
+        let collected = try await ConversationHistoryLoader.fetchMissedPages(
+            service: service, conversationId: conversationId, after: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(collected.count, 120)
+        XCTAssertEqual(service.listAfterCallCount, 3)
+        XCTAssertEqual(service.lastListAfterLimit, 50)
+    }
+
+    func test_fetchMissedPages_aFullLastPageThatSaysSo_isNotFollowedByAnother() async throws {
+        let service = MockMessageService()
+        service.listAfterResults = [response(ids: ids(50), hasMore: false, withCursor: true)]
+
+        _ = try await ConversationHistoryLoader.fetchMissedPages(
+            service: service, conversationId: conversationId, after: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(service.listAfterCallCount, 1)
+    }
+
+    /// Une passerelle qui ne dit pas `hasMore` : la page vide termine.
+    func test_fetchMissedPages_withoutHasMore_stopsOnTheEmptyPage() async throws {
+        let service = MockMessageService()
+        service.listAfterResults = [response(ids: ids(50))]
+
+        let collected = try await ConversationHistoryLoader.fetchMissedPages(
+            service: service, conversationId: conversationId, after: Date(timeIntervalSince1970: 0)
+        )
+
+        XCTAssertEqual(collected.count, 50)
+        XCTAssertEqual(service.listAfterCallCount, 2)
+    }
+
+    // MARK: - #26651 — les langues du lecteur, et elles seules
+
+    func test_everyWindow_asksForTheReadersLanguages() async throws {
+        let service = MockMessageService()
+        let loader = try makeLoader(service: service, requestedLanguages: { ["de", "fr"] })
+
+        _ = await loader.refreshLatest(warmCache: false, readerPrism: [])
+        _ = try await loader.fetchOlder(before: "c1")
+        _ = try await loader.fetchMissed(after: Date(timeIntervalSince1970: 0), readerPrism: [])
+        _ = await loader.restoreAround(ids: ["000000000000000000000001"], limit: 30, readerPrism: [])
+
+        XCTAssertEqual(service.lastListLanguages, ["de", "fr"])
+        XCTAssertEqual(service.lastListBeforeLanguages, ["de", "fr"])
+        XCTAssertEqual(service.lastListAfterLanguages, ["de", "fr"])
+        XCTAssertEqual(service.lastListAroundLanguages, ["de", "fr"])
+    }
+
+    func test_refreshLatest_afterALanguageChange_redemandsTheTranslationsOnce() async throws {
+        let service = MockMessageService()
+        var languages = ["fr"]
+        let loader = try makeLoader(service: service, requestedLanguages: { languages })
+        _ = await loader.refreshLatest(warmCache: false, readerPrism: [])
+
+        languages = ["es", "fr"]
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+        let afterTheChange = service.lastListIncludeTranslations
+        _ = await loader.refreshLatest(warmCache: true, readerPrism: [])
+
+        XCTAssertEqual(afterTheChange, true, "la fenêtre détenue n'a pas la langue ajoutée")
+        XCTAssertEqual(service.lastListIncludeTranslations, false)
     }
 
     func test_fetchMissedPages_capsAtOneThousand() async throws {

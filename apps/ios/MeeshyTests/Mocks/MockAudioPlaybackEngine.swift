@@ -47,6 +47,12 @@ final class MockAudioPlaybackEngine: AudioPlaybackEngineDriving {
         if autoPlayOnPlayCall { isPlaying = true }
     }
 
+    private(set) var variantCallCount = 0
+    func playVariant(urlString: String) {
+        variantCallCount += 1
+        play(urlString: urlString)
+    }
+
     func playLocal(url: URL) { play(urlString: url.absoluteString) }
 
     func togglePlayPause() {

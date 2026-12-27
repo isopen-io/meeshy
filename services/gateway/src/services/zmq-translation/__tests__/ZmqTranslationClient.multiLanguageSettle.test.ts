@@ -29,6 +29,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { ZmqTranslationClient } from '../ZmqTranslationClient';
+import { keepTranslatorAlive } from './helpers/keepTranslatorAlive';
 
 const MSG_ID = 'msg-multi-1';
 
@@ -41,6 +42,7 @@ type SentMessage = Record<string, any>;
 function buildClient() {
   const sent: SentMessage[] = [];
   const client = new ZmqTranslationClient();
+  keepTranslatorAlive(client);
 
   (client as any).connectionManager = {
     send: jest.fn(async (message: SentMessage) => {

@@ -36,6 +36,7 @@ struct ConversationBodyCovers: ViewModifier {
                 accentColor: accentColor, isDark: isDark,
                 authority: authority, mediaSaveCoordinator: mediaSaveCoordinator,
                 actions: actions))
+            .environment(\.composerPanelTint, Color(hex: accentColor))
     }
 }
 

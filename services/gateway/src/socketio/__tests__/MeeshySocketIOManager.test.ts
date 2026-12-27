@@ -104,7 +104,7 @@ jest.mock('../../services/MaintenanceService', () => ({
 
 let mockStatusServiceInstance: any;
 jest.mock('../../services/StatusService', () => ({
-  StatusService: jest.fn().mockImplementation(() => {
+  statusServiceFor: jest.fn().mockImplementation(() => {
     mockStatusServiceInstance = {
       setPresenceCallback: jest.fn(),
       updateUserOnline: jest.fn().mockResolvedValue(undefined),
@@ -152,7 +152,7 @@ jest.mock('../../services/MentionService', () => ({
     };
     return mockMentionServiceInstance;
   }),
-  resolveUsernamesToIds: (...a: any[]) => mockResolveUsernamesToIds(...a), withoutPendingMessageRequests: async (_p: unknown, _c: unknown, ids: readonly string[]) => [...ids],
+  resolveUsernamesToIds: (...a: any[]) => mockResolveUsernamesToIds(...a), resolveMentionedUsers: async () => [], withoutPendingMessageRequests: async (_p: unknown, _c: unknown, ids: readonly string[]) => [...ids],
 }));
 
 let mockMessagingServiceInstance: any;
@@ -365,7 +365,7 @@ jest.mock('../../services/MessageReadStatusService.js', () => ({
 }));
 
 jest.mock('../../services/PushNotificationService', () => ({
-  PushNotificationService: jest.fn().mockImplementation(() => ({
+  getPushNotificationService: jest.fn(() => ({
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
   })),
 }));
@@ -450,12 +450,13 @@ jest.mock('../../utils/logger-enhanced', () => ({
 
 import { MeeshySocketIOManager } from '../MeeshySocketIOManager';
 import { SERVER_EVENTS, CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { filterMessagePayloadForLanguages as filterMessagePayloadForLanguagesSpy } from '../utils/message-payload-filter';
-import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/utils/last-message-preview';
+import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../services/conversations/last-message-preview';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
 
 import { unreadCountsMeasured } from '../../services/unreadVerdict';
 import { namedMentionMembers } from '../../__tests__/helpers/named-mention-members';
+import { findRawFromFindMany } from '../../__tests__/helpers/block-raw-read';
+import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -477,6 +478,7 @@ function makeTranslationService() {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function makePrisma(): any {
   const fn = () => jest.fn() as any;
+  const readUsers = fn().mockResolvedValue([]);
   return {
     conversation: {
       findUnique: fn(),
@@ -496,7 +498,9 @@ function makePrisma(): any {
     },
     user: {
       findUnique: fn(),
-      findMany: fn().mockResolvedValue([]),
+      findFirst: fn().mockResolvedValue({ id: 'agent-user-1' }),
+      findMany: readUsers,
+      findRaw: findRawFromFindMany(readUsers),
     },
     // La présence se résout désormais sur la RELATION (amitié acceptée), pas
     // sur le partage d'une conversation — directive produit du 2026-08-25.
@@ -516,6 +520,7 @@ function makeSocket(id = 'socket-1', rooms = new Set<string>()) {
   const connHandlers: Record<string, any> = {};
   const socket = {
     id,
+    connected: true,
     rooms,
     on: jest.fn((event: string, handler: any) => {
       handlers[event] = handler;
@@ -544,6 +549,41 @@ function triggerConnection(socket: ReturnType<typeof makeSocket>) {
   }
   return socket._handlers;
 }
+
+type PresenceUserRow = MongoDocument & { id: string };
+
+const presenceUser = (id: string, over: MongoDocument = {}): PresenceUserRow => ({
+  id, username: id, role: 'USER', isActive: true, deletedAt: null, deactivatedAt: null, birthDate: null, blockedUserIds: [], lastActiveAt: null, ...over,
+});
+
+/**
+ * Le monde que lit l'instantané de présence : des LIGNES filtrées par le `where`
+ * reçu, jamais une liste posée d'avance — une lecture trop large se verrait.
+ */
+function seedPresence(prisma: any, world: {
+  viewerId: string; role: string; users: readonly PresenceUserRow[]; guests?: readonly MongoDocument[];
+  friends: readonly string[]; blockedByViewer?: readonly string[]; blockersOfViewer?: readonly string[];
+}): void {
+  const { viewerId, role, blockedByViewer = [], blockersOfViewer = [] } = world;
+  const viewer = presenceUser(viewerId, { role, blockedUserIds: [...blockedByViewer] });
+  const users = [viewer, ...world.users.map((u) => (blockersOfViewer.includes(u.id) ? { ...u, blockedUserIds: [viewerId] } : u))];
+  const read = (rows: readonly MongoDocument[]) => async (args: any) => rows.filter((row) => matchesMongoWhere(row, args.where));
+  prisma.user.findUnique.mockResolvedValue(viewer);
+  prisma.user.findMany.mockImplementation(read(users));
+  prisma.participant.findMany.mockImplementation(read(world.guests ?? []));
+  prisma.friendRequest.findMany.mockImplementation(read(world.friends.map((id) => ({ senderId: id, receiverId: viewerId, status: 'accepted' }))));
+}
+
+function connectForPresence(manager: any, ids: readonly string[], isAnonymous = false): void {
+  for (const id of ids) {
+    manager.connectedUsers.set(id, { id, socketId: `sock-${id}`, isAnonymous, language: 'fr', resolvedLanguages: [] });
+  }
+}
+
+type SnapshotUser = { userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null };
+
+const snapshotsOf = (socket: ReturnType<typeof makeSocket>): SnapshotUser[][] =>
+  (socket.emit as any).mock.calls.filter((c: any) => c[0] === SERVER_EVENTS.PRESENCE_SNAPSHOT).map((c: any) => c[1].users);
 
 /**
  * Recense les rejets de promesse laissés SANS écouteur pendant `body`.
@@ -619,11 +659,11 @@ describe('MeeshySocketIOManager', () => {
   function recordEmitChains(state: ReturnType<typeof getIoState>) {
     const sent: Array<{ rooms: string[]; event: string; payload: any }> = [];
     const chain = (rooms: string[]): any => ({
-      to: (room: string) => chain([...rooms, room]),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
       except: () => chain(rooms),
       emit: (event: string, payload: unknown) => { sent.push({ rooms, event, payload }); },
     });
-    state.to.mockImplementation(((room: string) => chain([room])) as never);
+    state.to.mockImplementation(((room: string | string[]) => chain([room].flat())) as never);
     return {
       roomsFor: (event: string) => sent.filter((s) => s.event === event).flatMap((s) => s.rooms),
       // Le payload est capturé PAR room : `conversation:updated` en construit un
@@ -820,7 +860,7 @@ describe('MeeshySocketIOManager', () => {
       expect(manager.isPresenceOnline('user-A')).toBe(false);
       expect(manager.getPresenceForIds(['user-A', 'user-B'])).toEqual(new Map([['user-A', false], ['user-B', true]]));
       expect(manager.listOnlineAmong(['user-A', 'user-B'])).toEqual(['user-B']);
-      expect((manager as any).isUserConnected('user-A')).toBe(true);
+      expect(manager.getConnectedUsers()).toContain('user-A');
     });
 
     it('getPresenceForIds returns correct map', () => {
@@ -837,14 +877,6 @@ describe('MeeshySocketIOManager', () => {
       const result = manager.listOnlineAmong(['user-A', 'user-Z', 'user-B']);
       expect(result).toEqual(expect.arrayContaining(['user-A', 'user-B']));
       expect(result).not.toContain('user-Z');
-    });
-
-    it('isUserConnected returns true for connected user', () => {
-      expect((manager as any).isUserConnected('user-A')).toBe(true);
-    });
-
-    it('isUserConnected returns false for unknown user', () => {
-      expect((manager as any).isUserConnected('ghost')).toBe(false);
     });
 
     it('getConnectedUsers returns all connected user ids', () => {
@@ -1002,10 +1034,10 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 7. setDeliveryQueue / setAgentClient
+  // 7. setDeliveryQueue
   // -------------------------------------------------------------------------
 
-  describe('setDeliveryQueue / setAgentClient', () => {
+  describe('setDeliveryQueue', () => {
     it('setDeliveryQueue stores the queue on the manager', () => {
       const fakeQueue = { drain: jest.fn(), enqueue: jest.fn() };
       manager.setDeliveryQueue(fakeQueue as any);
@@ -1030,11 +1062,6 @@ describe('MeeshySocketIOManager', () => {
       expect(mockAttachmentReactionHandlerInstance.setDeliveryQueue).toHaveBeenCalledWith(fakeQueue);
     });
 
-    it('setAgentClient stores the client on the manager', () => {
-      const fakeClient = { sendEvent: jest.fn() };
-      manager.setAgentClient(fakeClient as any);
-      expect((manager as any).agentClient).toBe(fakeClient);
-    });
   });
 
   // -------------------------------------------------------------------------
@@ -1069,28 +1096,13 @@ describe('MeeshySocketIOManager', () => {
   // 9. Getters
   // -------------------------------------------------------------------------
 
-  describe('getNotificationService / getSocialEventsHandler / getPresenceBroadcastCallback', () => {
+  describe('getNotificationService / getSocialEventsHandler', () => {
     it('getNotificationService returns the notificationService instance', () => {
       expect(manager.getNotificationService()).toBe(mockNotificationServiceInstance);
     });
 
     it('getSocialEventsHandler returns the socialEventsHandler instance', () => {
       expect(manager.getSocialEventsHandler()).toBe(mockSocialEventsHandlerInstance);
-    });
-
-    it('getPresenceBroadcastCallback returns a callable function', () => {
-      const cb = manager.getPresenceBroadcastCallback();
-      expect(typeof cb).toBe('function');
-    });
-
-    it('getPresenceBroadcastCallback invokes _broadcastUserStatus when called', async () => {
-      mockPrivacyPrefsServiceInstance.getPreferences.mockResolvedValue({
-        showOnlineStatus: false,
-        showLastSeen: false,
-      });
-      const cb = manager.getPresenceBroadcastCallback();
-      // Should not throw
-      await cb('user-1', true, false);
     });
 
     it('getIO returns the underlying io server', () => {
@@ -1149,12 +1161,12 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('routes presence:app-state to authHandler.handleAppState', () => {
-      const socket = makeSocket();
+      const [socket, ack] = [makeSocket(), jest.fn()];
       triggerConnection(socket);
 
-      socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false });
+      socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false }, ack);
 
-      expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false });
+      expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false }, ack);
     });
 
     it('ignores non-pong engine packets', () => {
@@ -1293,15 +1305,6 @@ describe('MeeshySocketIOManager', () => {
       expect(ioState.to).toHaveBeenCalledWith('conversation:c2');
       expect(ioState.except).not.toHaveBeenCalled();
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.TYPING_STOP, { isTyping: false });
-    });
-
-    it('deletes presenceSnapshotCache entry on disconnect', () => {
-      const socket = makeSocket('sock-d4');
-      (manager as any).socketToUser.set('sock-d4', 'user-d4');
-      (manager as any).presenceSnapshotCache.set('user-d4', { users: [], cachedAt: Date.now() });
-      triggerConnection(socket);
-      socket._handlers['disconnect']('io server disconnect');
-      expect((manager as any).presenceSnapshotCache.has('user-d4')).toBe(false);
     });
 
     it('removes socketRateLimits when last socket disconnects', () => {
@@ -2055,7 +2058,7 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('emits TRANSCRIPTION_READY to conversation room', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
 
       await (manager as any)._handleTranscriptionReady(baseTranscription);
@@ -2118,7 +2121,7 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('emits the event to the conversation room', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
 
       await (manager as any)._broadcastTranslationEvent(
@@ -2161,7 +2164,7 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('delegates to _broadcastTranslationEvent when translatedAudio present', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
 
       await (manager as any)._handleAudioTranslationReady({
@@ -2567,17 +2570,6 @@ describe('MeeshySocketIOManager', () => {
 
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.conversation('conv-123456789012'));
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.objectContaining({ id: msg.id }));
-    });
-
-    it('emits to senderSocket when provided', async () => {
-      const msg = makeMessage({ conversationId: 'conv-123456789012' });
-      prisma.conversation.findUnique.mockResolvedValue(null);
-      prisma.participant.findMany.mockResolvedValue([]);
-      const senderSocket = makeSocket('sender-sock');
-
-      await (manager as any)._broadcastNewMessage(msg, 'conv-123456789012', senderSocket);
-
-      expect(senderSocket.emit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.objectContaining({ id: msg.id }));
     });
 
     it('emits MENTION_CREATED to mentioned user room (validatedMentions is String[] of usernames)', async () => {
@@ -3224,7 +3216,7 @@ describe('MeeshySocketIOManager', () => {
         .spyOn(manager as any, '_emitDeliveryForDrainedMessages')
         .mockResolvedValue(undefined);
       await (manager as any)._drainPendingMessages('anon-part-1', true);
-      expect(fakeQueue.drain).toHaveBeenCalledWith('anon-part-1');
+      expect(fakeQueue.drain).toHaveBeenCalledWith('anon-part-1', expect.anything());
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.user('anon-part-1'));
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, { id: 'msg-anon' });
       // La nature du lecteur voyage AVEC la clé : c'est elle qui dit sous quelle
@@ -4596,60 +4588,32 @@ describe('MeeshySocketIOManager', () => {
   // -------------------------------------------------------------------------
 
   describe('_emitPresenceSnapshot', () => {
-    it('uses cache when entry is fresh', async () => {
-      const socket = makeSocket('sock-ps1');
-      const cachedUsers = [{ userId: 'user-x', username: 'x', isOnline: false, lastActiveAt: null }];
-      (manager as any).presenceSnapshotCache.set('user-ps1', { users: cachedUsers, cachedAt: Date.now() });
-      // Suppress the unconditional post-snapshot drains — this test only cares
-      // that the presence snapshot itself served from cache (no DB query).
+    beforeEach(() => {
       jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
       jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
+    });
+
+    // #26459 — le salon global contient tous les comptes : lire les participants de ses salons,
+    // c'était relire la plateforme à chaque connexion.
+    it('ne lit aucun participant pour un lecteur ordinaire, connexion après connexion', async () => {
+      const socket = makeSocket('sock-ps1');
+      seedPresence(prisma, { viewerId: 'user-ps1', role: 'USER', users: [presenceUser('user-x')], friends: ['user-x'] });
 
       await (manager as any)._emitPresenceSnapshot(socket, 'user-ps1', false);
+      await (manager as any)._emitPresenceSnapshot(socket, 'user-ps1', false);
 
-      expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, expect.objectContaining({
-        users: expect.arrayContaining([expect.objectContaining({ userId: 'user-x' })]),
-      }));
-      // Cache hit: the snapshot is served from cache, so the expensive contacts
-      // lookup is skipped. The post-snapshot drains (_emitUnreadCountsSnapshot,
-      // _drainPendingMessages) are mocked out above, so no participant query runs
-      // at all on this path.
+      expect(snapshotsOf(socket).map((users) => users.map((u) => u.userId))).toEqual([['user-x'], ['user-x']]);
       expect(prisma.participant.findMany).not.toHaveBeenCalled();
     });
 
-    it('fetches fresh data when cache is stale', async () => {
+    it('suit une amitié née entre deux connexions : aucun instantané gardé en mémoire', async () => {
       const socket = makeSocket('sock-ps2');
-      // Stale cache entry (2 minutes ago)
-      (manager as any).presenceSnapshotCache.set('user-ps2', {
-        users: [{ userId: 'stale', username: 's', isOnline: false, lastActiveAt: null }],
-        cachedAt: Date.now() - 120_000,
-      });
-      prisma.participant.findMany.mockResolvedValueOnce([{ conversationId: 'conv-x' }]);
-      prisma.participant.findMany.mockResolvedValueOnce([]);
-
+      seedPresence(prisma, { viewerId: 'user-ps2', role: 'USER', users: [presenceUser('user-x')], friends: [] });
+      await (manager as any)._emitPresenceSnapshot(socket, 'user-ps2', false);
+      seedPresence(prisma, { viewerId: 'user-ps2', role: 'USER', users: [presenceUser('user-x')], friends: ['user-x'] });
       await (manager as any)._emitPresenceSnapshot(socket, 'user-ps2', false);
 
-      // With empty contacts, should still emit presence snapshot
-      expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, { users: [] });
-    });
-
-    it('returns early when participantRows is empty', async () => {
-      const socket = makeSocket('sock-ps3');
-      prisma.participant.findMany.mockResolvedValue([]);
-      await (manager as any)._emitPresenceSnapshot(socket, 'user-ps3', false);
-      expect(socket.emit).not.toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, expect.anything());
-    });
-
-    it('uses anonymous participant lookup when isAnonymous=true', async () => {
-      const socket = makeSocket('sock-ps4');
-      prisma.participant.findMany.mockResolvedValueOnce([{ conversationId: 'conv-anon' }]);
-      prisma.participant.findMany.mockResolvedValueOnce([]);
-
-      await (manager as any)._emitPresenceSnapshot(socket, 'anon-id', true);
-
-      expect(prisma.participant.findMany).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({ id: 'anon-id' }),
-      }));
+      expect(snapshotsOf(socket).map((users) => users.length)).toEqual([0, 1]);
     });
 
     // Ce témoin demandait l'inverse (`expect(unreadSpy).not.toHaveBeenCalled()`),
@@ -4662,46 +4626,33 @@ describe('MeeshySocketIOManager', () => {
     // reconnexion.
     it('drains the pending queue AND snapshots the unread counts for an anonymous reader (participant-id key)', async () => {
       const socket = makeSocket('sock-anon-drain');
-      prisma.participant.findMany.mockResolvedValueOnce([{ conversationId: 'conv-anon' }]);
-      prisma.participant.findMany.mockResolvedValueOnce([]);
       const drainSpy = jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
       const unreadSpy = jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
 
       await (manager as any)._emitPresenceSnapshot(socket, 'anon-drain-id', true);
 
-      expect(drainSpy).toHaveBeenCalledWith('anon-drain-id', true);
+      expect(drainSpy).toHaveBeenCalledWith('anon-drain-id', true, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'anon-drain-id', true);
     });
 
-    it('hides isOnline/lastActiveAt for a contact blocked either way with the viewer (privacy parity with GET /users/presence)', async () => {
+    it.each([
+      ['le lecteur a bloqué', { blockedByViewer: ['user-blocked'] }],
+      ['le lecteur est bloqué', { blockersOfViewer: ['user-blocked'] }],
+    ])('hides isOnline/lastActiveAt for a blocked contact — %s (privacy parity with GET /users/presence)', async (_sens, block) => {
       const socket = makeSocket('sock-ps-blocked');
-      const seenAt = new Date('2026-01-01T00:00:00.000Z');
-      const cachedUsers = [
-        { userId: 'user-blocked', username: 'blocked-contact', isOnline: false, lastActiveAt: seenAt },
-        { userId: 'user-normal', username: 'normal-contact', isOnline: false, lastActiveAt: seenAt },
-      ];
-      (manager as any).presenceSnapshotCache.set('user-viewer', { users: cachedUsers, cachedAt: Date.now() });
-      jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
-      jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
-      // The viewer blocked 'user-blocked' (bidirectional block model on User.blockedUserIds).
-      prisma.user.findUnique.mockResolvedValue({ blockedUserIds: ['user-blocked'] });
-      // Depuis le 2026-08-25 le contact « normal » doit être un AMI ACCEPTÉ pour
-      // rester visible : partager une conversation n'autorise plus rien. Les
-      // DEUX sont amis ici — c'est ce qui isole le BLOCAGE comme seule cause du
-      // masquage, au lieu de le confondre avec l'absence de relation.
-      prisma.friendRequest.findMany.mockResolvedValue([
-        { senderId: 'user-blocked', receiverId: 'user-viewer' },
-        { senderId: 'user-normal', receiverId: 'user-viewer' },
-      ]);
+      // Les DEUX sont amis et connectés : seul le BLOCAGE distingue les deux lignes.
+      seedPresence(prisma, {
+        viewerId: 'user-viewer', role: 'USER', users: [presenceUser('user-blocked'), presenceUser('user-normal')],
+        friends: ['user-blocked', 'user-normal'], ...block,
+      });
+      connectForPresence(manager, ['user-blocked', 'user-normal']);
 
       await (manager as any)._emitPresenceSnapshot(socket, 'user-viewer', false);
 
-      expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, {
-        users: [
-          { userId: 'user-blocked', username: 'blocked-contact', isOnline: false, lastActiveAt: null },
-          { userId: 'user-normal', username: 'normal-contact', isOnline: false, lastActiveAt: null },
-        ],
-      });
+      expect(snapshotsOf(socket)).toEqual([[
+        { userId: 'user-blocked', username: 'user-blocked', isOnline: false, lastActiveAt: null },
+        { userId: 'user-normal', username: 'user-normal', isOnline: true, lastActiveAt: null },
+      ]]);
     });
 
     // Témoin de CONFIRMATION (revue F6, 2026-08-26) : l'instantané passe par
@@ -4709,60 +4660,45 @@ describe('MeeshySocketIOManager', () => {
     // privilège. Le lecteur ADMIN est la variante qui porte la preuve — il
     // reçoit FULL pour tout le reste, donc seule la désactivation peut masquer.
     it.each([
-      ['un ADMIN', { role: 'ADMIN', blockedUserIds: [] }, true],
-      ['un AMI', { role: 'USER', blockedUserIds: [] }, false],
-    ])('masque un contact DÉSACTIVÉ même à %s — encore connecté, il ressort hors ligne sans dernière connexion', async (_viewer, viewerRow, seesLastSeen) => {
+      ['un ADMIN', 'ADMIN', true],
+      ['un AMI', 'USER', false],
+    ])('masque un contact DÉSACTIVÉ même à %s — encore connecté, il ressort hors ligne sans dernière connexion', async (_viewer, role, seesLastSeen) => {
       const socket = makeSocket('sock-ps-deactivated');
       const seenAt = new Date(Date.now() - 30_000);
-      (manager as any).presenceSnapshotCache.set('user-viewer', {
-        users: [
-          { userId: 'user-deactivated', username: 'gone', isOnline: false, lastActiveAt: seenAt },
-          { userId: 'user-live', username: 'live', isOnline: false, lastActiveAt: seenAt },
-        ],
-        cachedAt: Date.now(),
+      seedPresence(prisma, {
+        viewerId: 'user-viewer', role, friends: ['user-deactivated', 'user-live'],
+        users: [presenceUser('user-deactivated', { lastActiveAt: seenAt, isActive: false, deactivatedAt: seenAt }), presenceUser('user-live', { lastActiveAt: seenAt })],
       });
       // Les deux sont CONNECTÉS : la désactivation ne révoque pas les sockets.
-      for (const id of ['user-deactivated', 'user-live']) {
-        (manager as any).connectedUsers.set(id, {
-          id, socketId: `sock-${id}`, isAnonymous: false, language: 'fr', resolvedLanguages: [],
-        });
-      }
-      jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
-      jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
-      prisma.user.findUnique.mockResolvedValue(viewerRow);
-      // `user.findMany` sert DEUX questions au résolveur : « lesquels sont
-      // désactivés ? » (`where.id.in`) et « lesquels ont bloqué le lecteur ? »
-      // (`where.blockedUserIds`) — d'où l'aiguillage sur la forme du `where`.
-      prisma.user.findMany.mockImplementation(async (args: any) => {
-        if (args?.where?.blockedUserIds) return [];
-        if (args?.where?.id?.in) {
-          return [
-            { id: 'user-deactivated', isActive: false, deletedAt: null, deactivatedAt: seenAt },
-            { id: 'user-live', isActive: true, deletedAt: null, deactivatedAt: null },
-          ];
-        }
-        return [];
-      });
-      // Les deux sont AMIS du lecteur : seule la désactivation distingue les deux lignes.
-      prisma.friendRequest.findMany.mockResolvedValue([
-        { senderId: 'user-deactivated', receiverId: 'user-viewer' },
-        { senderId: 'user-live', receiverId: 'user-viewer' },
-      ]);
+      connectForPresence(manager, ['user-deactivated', 'user-live']);
 
       await (manager as any)._emitPresenceSnapshot(socket, 'user-viewer', false);
 
-      expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, {
-        users: [
-          { userId: 'user-deactivated', username: 'gone', isOnline: false, lastActiveAt: null },
-          { userId: 'user-live', username: 'live', isOnline: true, lastActiveAt: seesLastSeen ? seenAt : null },
-        ],
-      });
+      expect(snapshotsOf(socket)).toEqual([[
+        { userId: 'user-deactivated', username: 'user-deactivated', isOnline: false, lastActiveAt: null },
+        { userId: 'user-live', username: 'user-live', isOnline: true, lastActiveAt: seesLastSeen ? seenAt : null },
+      ]]);
     });
 
-    it('does not throw on DB error', async () => {
+    it.each(['userRelation', 'friendRequest'])('une lecture de %s en panne n’émet rien et ne lève pas', async (table) => {
       const socket = makeSocket('sock-ps5');
-      prisma.participant.findMany.mockRejectedValue(new Error('DB fail'));
+      seedPresence(prisma, { viewerId: 'user-err', role: 'USER', users: [presenceUser('user-x')], friends: ['user-x'] });
+      prisma[table].findMany.mockRejectedValue(new Error('DB fail'));
       await expect((manager as any)._emitPresenceSnapshot(socket, 'user-err', false)).resolves.not.toThrow();
+      expect(snapshotsOf(socket)).toEqual([]);
+    });
+
+    it('une lecture des blocages en panne n’émet rien : jamais un bloqué montré en ligne', async () => {
+      const socket = makeSocket('sock-ps6');
+      seedPresence(prisma, { viewerId: 'user-err', role: 'USER', users: [presenceUser('user-x')], friends: ['user-x'] });
+      const readUsers = prisma.user.findMany.getMockImplementation();
+      prisma.user.findMany.mockImplementation(async (args: any) => {
+        if (args.where.blockedUserIds) throw new Error('DB fail');
+        return readUsers(args);
+      });
+      connectForPresence(manager, ['user-x']);
+      await (manager as any)._emitPresenceSnapshot(socket, 'user-err', false);
+      expect(snapshotsOf(socket)).toEqual([]);
     });
 
     it('still replays the offline delivery queue when the presence-snapshot build throws (delivery must not depend on the cosmetic snapshot)', async () => {
@@ -4771,13 +4707,14 @@ describe('MeeshySocketIOManager', () => {
       // trigger that redelivers queued messages + their delivered receipts. Gating
       // it behind the snapshot build stranded them until the next clean reconnect.
       const socket = makeSocket('sock-ps-drain-onerror');
-      prisma.participant.findMany.mockRejectedValue(new Error('transient Mongo hiccup'));
+      seedPresence(prisma, { viewerId: 'user-drain-onerror', role: 'USER', users: [], friends: [] });
+      prisma.userRelation.findMany.mockRejectedValue(new Error('transient Mongo hiccup'));
       const drainSpy = jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
       const unreadSpy = jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
 
       await (manager as any)._emitPresenceSnapshot(socket, 'user-drain-onerror', false);
 
-      expect(drainSpy).toHaveBeenCalledWith('user-drain-onerror', false);
+      expect(drainSpy).toHaveBeenCalledWith('user-drain-onerror', false, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'user-drain-onerror', false);
     });
 
@@ -4795,18 +4732,14 @@ describe('MeeshySocketIOManager', () => {
     /**
      * Les deux appels de queue de méthode (`_drainPendingMessages`,
      * `_emitUnreadCountsSnapshot`) sont INCONDITIONNELS : ils suivent le
-     * `try/catch` et ne dépendent ni du cache, ni du nombre de participants, ni
-     * du succès de la construction de l'instantané. Le cache de présence a une
-     * TTL de 60 s, donc le chemin CHAUD est le cas dominant d'une reconnexion
-     * rapide (bascule réseau, retour au premier plan) — celui, précisément, où
-     * une file hors-ligne pleine attend son rejeu.
+     * `try/catch` et ne dépendent ni du nombre d'amis, ni du succès de la
+     * construction de l'instantané. Une reconnexion rapide (bascule réseau,
+     * retour au premier plan) est précisément celle où une file hors-ligne
+     * pleine attend son rejeu.
      */
-    it('drains and snapshots unread counts on a WARM presence cache (the dominant fast-reconnect path)', async () => {
+    it('drains and snapshots unread counts next to a populated snapshot', async () => {
       const socket = makeSocket('sock-ps-warm');
-      (manager as any).presenceSnapshotCache.set('user-warm', {
-        users: [{ userId: 'contact-1', username: 'alice', isOnline: false, lastActiveAt: null }],
-        cachedAt: Date.now(),
-      });
+      seedPresence(prisma, { viewerId: 'user-warm', role: 'USER', users: [presenceUser('contact-1')], friends: ['contact-1'] });
       const drainSpy = jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
       const unreadSpy = jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
 
@@ -4816,42 +4749,41 @@ describe('MeeshySocketIOManager', () => {
         SERVER_EVENTS.PRESENCE_SNAPSHOT,
         expect.objectContaining({ users: expect.any(Array) })
       );
-      expect(drainSpy).toHaveBeenCalledWith('user-warm', false);
+      expect(drainSpy).toHaveBeenCalledWith('user-warm', false, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'user-warm', false);
     });
 
-    // Même chemin chaud, pour la population que le cycle 61 vient de rebrancher.
+    // Même chemin, pour la population que le cycle 61 vient de rebrancher.
     // La clé voyage avec sa nature : un `Participant.id` et `isAnonymous=true`,
     // sans quoi la résolution en aval retombe sur la colonne `userId` et rend
     // zéro ligne.
-    it('drains and snapshots unread counts on a warm cache for an anonymous reader too', async () => {
+    it('drains and snapshots unread counts for an anonymous reader too, whose snapshot is empty', async () => {
       const socket = makeSocket('sock-ps-warm-anon');
-      (manager as any).presenceSnapshotCache.set('anon-part-warm', { users: [], cachedAt: Date.now() });
       const drainSpy = jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
       const unreadSpy = jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
 
       await (manager as any)._emitPresenceSnapshot(socket, 'anon-part-warm', true);
 
-      expect(drainSpy).toHaveBeenCalledWith('anon-part-warm', true);
+      expect(drainSpy).toHaveBeenCalledWith('anon-part-warm', true, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'anon-part-warm', true);
+      expect(snapshotsOf(socket)).toEqual([[]]);
     });
 
-    // Zéro conversation active n'éteint pas la queue de méthode : la file
+    // Zéro ami, zéro conversation n'éteint pas la queue de méthode : la file
     // hors-ligne est indexée par LECTEUR, pas par appartenance courante, et
     // `authorizeDrainedEntries` écarte déjà en amont ce qui n'a plus lieu d'être
-    // rejoué. Un `return` posé dans la branche « pas de participant » couperait
-    // le rejeu d'un lecteur dont la lecture de participants a simplement échoué
-    // à rendre ses lignes.
-    it('drains and snapshots unread counts even when the reader has no active conversation', async () => {
+    // rejoué. L'instantané part VIDE : les trois clients fusionnent, un tableau
+    // vide n'efface rien.
+    it('drains and snapshots unread counts even when the reader has neither friend nor conversation', async () => {
       const socket = makeSocket('sock-ps-noconv');
-      prisma.participant.findMany.mockResolvedValue([]);
+      seedPresence(prisma, { viewerId: 'user-noconv', role: 'USER', users: [presenceUser('user-x')], friends: [] });
       const drainSpy = jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
       const unreadSpy = jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
 
       await (manager as any)._emitPresenceSnapshot(socket, 'user-noconv', false);
 
-      expect(socket.emit).not.toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, expect.anything());
-      expect(drainSpy).toHaveBeenCalledWith('user-noconv', false);
+      expect(snapshotsOf(socket)).toEqual([[]]);
+      expect(drainSpy).toHaveBeenCalledWith('user-noconv', false, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'user-noconv', false);
     });
 
@@ -4870,7 +4802,6 @@ describe('MeeshySocketIOManager', () => {
      */
     it('never lets a rejected drain become an unhandled rejection (detached promise needs its own .catch)', async () => {
       const socket = makeSocket('sock-ps-drain-reject');
-      (manager as any).presenceSnapshotCache.set('user-drain-reject', { users: [], cachedAt: Date.now() });
       jest.spyOn(manager as any, '_drainPendingMessages').mockRejectedValue(new Error('redis down'));
       jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
 
@@ -4885,7 +4816,6 @@ describe('MeeshySocketIOManager', () => {
 
     it('never lets a rejected unread snapshot become an unhandled rejection', async () => {
       const socket = makeSocket('sock-ps-unread-reject');
-      (manager as any).presenceSnapshotCache.set('user-unread-reject', { users: [], cachedAt: Date.now() });
       jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
       jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockRejectedValue(new Error('db error'));
 
@@ -5227,14 +5157,14 @@ describe('MeeshySocketIOManager', () => {
     };
 
     it('_handleAudioTranslationsProgressive emits AUDIO_TRANSLATIONS_PROGRESSIVE', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
       await (manager as any)._handleAudioTranslationsProgressive(audioData);
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.AUDIO_TRANSLATIONS_PROGRESSIVE, expect.objectContaining({ messageId: 'msg-prog-1' }));
     });
 
     it('_handleAudioTranslationsCompleted emits AUDIO_TRANSLATIONS_COMPLETED', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.messageAttachment.findUnique.mockResolvedValue(null);
       await (manager as any)._handleAudioTranslationsCompleted(audioData);
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.AUDIO_TRANSLATIONS_COMPLETED, expect.objectContaining({ messageId: 'msg-prog-1' }));
@@ -5435,179 +5365,65 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 34. _emitPresenceSnapshot - anonymous contacts and deduplication
-  // -------------------------------------------------------------------------
-
-  describe('_emitPresenceSnapshot - anonymous contacts', () => {
-    it('uses participant.id as presenceKey when userId is null', async () => {
-      const socket = makeSocket('sock-anon-contact');
-      prisma.participant.findMany
-        .mockResolvedValueOnce([{ conversationId: 'conv-x' }])
-        .mockResolvedValueOnce([
-          {
-            id: 'anon-part-1',
-            userId: null,
-            displayName: 'Guest',
-            type: 'anonymous',
-            lastActiveAt: new Date(),
-            user: null,
-          },
-        ]);
-      await (manager as any)._emitPresenceSnapshot(socket, 'user-reg', false);
-      expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, expect.objectContaining({
-        users: expect.arrayContaining([expect.objectContaining({ userId: 'anon-part-1' })]),
-      }));
-    });
-
-    it('deduplicates contacts across conversations', async () => {
-      const socket = makeSocket('sock-dedup');
-      const contact = {
-        id: 'part-dup',
-        userId: 'user-dup',
-        displayName: 'Dup User',
-        type: 'registered',
-        lastActiveAt: null,
-        user: { id: 'user-dup', username: 'dup', displayName: 'Dup', lastActiveAt: null },
-      };
-      prisma.participant.findMany
-        .mockResolvedValueOnce([{ conversationId: 'conv-1' }, { conversationId: 'conv-2' }])
-        .mockResolvedValueOnce([contact, contact]);
-      await (manager as any)._emitPresenceSnapshot(socket, 'user-x', false);
-      const emittedCall = socket.emit.mock.calls.find((c: any) => c[0] === SERVER_EVENTS.PRESENCE_SNAPSHOT);
-      expect(emittedCall).toBeDefined();
-      const users = emittedCall[1].users;
-      const dupCount = users.filter((u: any) => u.userId === 'user-dup').length;
-      expect(dupCount).toBe(1);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // 34 bis. _emitPresenceSnapshot — la RELATION, pas la conversation
+  // 34. _emitPresenceSnapshot — la RELATION, pas la conversation
   //
   // Directive produit (2026-08-25) : « personne ne doit savoir ma dernière
   // connexion sur l'application si on n'est pas ami. Les utilisateurs avec le
   // rôle ADMIN et supérieur peuvent constamment avoir l'état de présence. »
   //
-  // La liste des contacts reste dérivée des conversations — c'est la façon la
-  // moins chère de nommer les gens que le client va afficher. Ce n'est plus une
-  // AUTORISATION : chaque entrée traverse `PresenceVisibilityService`. Ces
-  // témoins gardent la différence entre « être dans la liste » et « y être
-  // renseigné ».
+  // Un inconnu n'est plus nommé « hors ligne » : il est absent (#26459). Les
+  // clients fusionnent l'instantané, une absence n'allume donc aucune pastille.
   // -------------------------------------------------------------------------
 
   describe('_emitPresenceSnapshot - visibilité par relation', () => {
     const SEEN_AT = new Date(Date.now() - 30_000);
+    const people = ['user-friend', 'user-stranger', 'user-colleague'];
 
-    function warmSnapshot(viewerKey: string) {
-      (manager as any).presenceSnapshotCache.set(viewerKey, {
-        users: [
-          { userId: 'user-friend', username: 'friend', isOnline: false, lastActiveAt: SEEN_AT },
-          { userId: 'user-stranger', username: 'stranger', isOnline: false, lastActiveAt: SEEN_AT },
-          { userId: 'part-guest', username: 'Guest', isOnline: false, lastActiveAt: SEEN_AT },
-        ],
-        cachedAt: Date.now(),
+    // Tous sont RÉELLEMENT en ligne : le masquage doit SUPPRIMER une information
+    // vraie, pas se contenter de ne pas en inventer une.
+    function seedOnlineWorld(viewerId: string, role: string) {
+      seedPresence(prisma, {
+        viewerId, role, friends: ['user-friend'],
+        users: people.map((id) => presenceUser(id, { lastActiveAt: SEEN_AT, role: id === 'user-colleague' ? 'MODERATOR' : 'USER' })),
+        guests: [{ id: 'part-guest', type: 'anonymous', isActive: true, displayName: 'Guest', lastActiveAt: SEEN_AT }],
       });
-      // Les trois sont RÉELLEMENT en ligne : le masquage doit SUPPRIMER une
-      // information vraie, pas se contenter de ne pas en inventer une.
-      for (const id of ['user-friend', 'user-stranger', 'part-guest']) {
-        (manager as any).connectedUsers.set(id, {
-          id, socketId: `sock-${id}`, isAnonymous: false, language: 'fr', resolvedLanguages: [],
-        });
-      }
+      connectForPresence(manager, people);
+      connectForPresence(manager, ['part-guest'], true);
       jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
       jest.spyOn(manager as any, '_drainPendingMessages').mockResolvedValue(undefined);
     }
 
-    function emittedUsers(socket: ReturnType<typeof makeSocket>) {
-      const call = socket.emit.mock.calls.find((c: any) => c[0] === SERVER_EVENTS.PRESENCE_SNAPSHOT);
-      return call?.[1]?.users as Array<{ userId: string; isOnline: boolean; lastActiveAt: Date | null }>;
-    }
+    const online = (socket: ReturnType<typeof makeSocket>) =>
+      Object.fromEntries((snapshotsOf(socket)[0] ?? []).map((u) => [u.userId, u.isOnline ? u.lastActiveAt : 'hors ligne']));
 
-    it("rend HORS LIGNE, sans dernière connexion, un co-participant qui n'est pas ami", async () => {
-      const socket = makeSocket('sock-vis-stranger');
-      warmSnapshot('user-viewer');
-      prisma.user.findUnique.mockResolvedValue({ role: 'USER', blockedUserIds: [] });
-      prisma.friendRequest.findMany.mockResolvedValue([
-        { senderId: 'user-friend', receiverId: 'user-viewer' },
-      ]);
-
-      await (manager as any)._emitPresenceSnapshot(socket, 'user-viewer', false);
-
-      const users = emittedUsers(socket);
-      expect(users).toContainEqual(
-        expect.objectContaining({ userId: 'user-stranger', isOnline: false, lastActiveAt: null }),
-      );
-      // Un invité de lien n'a pas de compte, donc aucune amitié possible.
-      expect(users).toContainEqual(
-        expect.objectContaining({ userId: 'part-guest', isOnline: false, lastActiveAt: null }),
-      );
-    });
-
-    it('rend en ligne, SANS dernière connexion, un AMI accepté (#13928)', async () => {
+    it("un lecteur ordinaire : son AMI en ligne SANS dernière connexion (#13928), et personne d'autre", async () => {
       const socket = makeSocket('sock-vis-friend');
-      warmSnapshot('user-viewer');
-      prisma.user.findUnique.mockResolvedValue({ role: 'USER', blockedUserIds: [] });
-      prisma.friendRequest.findMany.mockResolvedValue([
-        { senderId: 'user-friend', receiverId: 'user-viewer' },
-      ]);
-
+      seedOnlineWorld('user-viewer', 'USER');
       await (manager as any)._emitPresenceSnapshot(socket, 'user-viewer', false);
-
-      expect(emittedUsers(socket)).toContainEqual(
-        expect.objectContaining({ userId: 'user-friend', isOnline: true, lastActiveAt: null }),
-      );
+      expect(online(socket)).toEqual({ 'user-friend': null });
     });
 
     it('montre TOUT à un lecteur ADMIN, y compris un inconnu et un invité de lien', async () => {
       const socket = makeSocket('sock-vis-admin');
-      warmSnapshot('user-admin-viewer');
-      prisma.user.findUnique.mockResolvedValue({ role: 'ADMIN', blockedUserIds: [] });
+      seedOnlineWorld('user-admin-viewer', 'ADMIN');
+      // Le privilège se lit sur le RÔLE, pas sur une relation : il n'en a aucune.
       prisma.friendRequest.findMany.mockResolvedValue([]);
-
       await (manager as any)._emitPresenceSnapshot(socket, 'user-admin-viewer', false);
-
-      const users = emittedUsers(socket);
-      for (const id of ['user-friend', 'user-stranger', 'part-guest']) {
-        expect(users).toContainEqual(
-          expect.objectContaining({ userId: id, isOnline: true, lastActiveAt: SEEN_AT }),
-        );
-      }
-      // Le privilège se lit sur le RÔLE, pas sur une relation : aucune amitié
-      // n'a eu à être interrogée.
-      expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
+      expect(online(socket)).toEqual({ 'user-friend': SEEN_AT, 'user-stranger': SEEN_AT, 'user-colleague': SEEN_AT, 'part-guest': SEEN_AT });
     });
 
-    it("traite un lecteur MODERATOR comme un utilisateur ordinaire : ses amis, pas les inconnus", async () => {
+    it('un lecteur MODERATOR : ses amis comme tout le monde, ses collègues en détail (#16623), jamais un inconnu', async () => {
       const socket = makeSocket('sock-vis-mod');
-      warmSnapshot('user-mod-viewer');
-      prisma.user.findUnique.mockResolvedValue({ role: 'MODERATOR', blockedUserIds: [] });
-      prisma.friendRequest.findMany.mockResolvedValue([
-        { senderId: 'user-friend', receiverId: 'user-mod-viewer' },
-      ]);
-
+      seedOnlineWorld('user-mod-viewer', 'MODERATOR');
       await (manager as any)._emitPresenceSnapshot(socket, 'user-mod-viewer', false);
-
-      const users = emittedUsers(socket);
-      expect(users).toContainEqual(
-        expect.objectContaining({ userId: 'user-friend', isOnline: true, lastActiveAt: null }),
-      );
-      for (const id of ['user-stranger', 'part-guest']) {
-        expect(users).toContainEqual(
-          expect.objectContaining({ userId: id, isOnline: false, lastActiveAt: null }),
-        );
-      }
+      expect(online(socket)).toEqual({ 'user-friend': null, 'user-colleague': SEEN_AT });
     });
 
     it("ne renseigne RIEN à un lecteur anonyme — il n'a aucune relation", async () => {
       const socket = makeSocket('sock-vis-anon');
-      warmSnapshot('part-anon-viewer');
-      prisma.friendRequest.findMany.mockResolvedValue([]);
-
+      seedOnlineWorld('part-anon-viewer', 'USER');
       await (manager as any)._emitPresenceSnapshot(socket, 'part-anon-viewer', true);
-
-      for (const user of emittedUsers(socket)) {
-        expect(user).toEqual(expect.objectContaining({ isOnline: false, lastActiveAt: null }));
-      }
+      expect(snapshotsOf(socket)).toEqual([[]]);
       // Un lecteur sans compte n'a pas de rôle à relire.
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
@@ -5714,7 +5530,7 @@ describe('MeeshySocketIOManager', () => {
       await manager.handleAgentResponse({
         type: 'agent:response',
         conversationId: 'conv-123456789012',
-        asUserId: 'agent-1',
+        asUserId: 'agent-user-1',
         content: 'Hello @nobody',
         originalLanguage: 'fr',
         mentionedUsernames: ['nobody'],
@@ -6125,7 +5941,7 @@ describe('MeeshySocketIOManager', () => {
 
   describe('_broadcastTranslationEvent - outer catch path', () => {
     it('increments stats.errors when io.to.emit throws', async () => {
-      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012' });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-123456789012', attachments: [{}] });
       prisma.conversation.findUnique.mockResolvedValue(null);
 
       // Make io.to().emit throw
@@ -6364,17 +6180,6 @@ describe('MeeshySocketIOManager', () => {
   // -------------------------------------------------------------------------
 
   describe('_broadcastNewMessage - stats catch warn', () => {
-    it('logs warning when conversationStatsService.updateOnNewMessage rejects', async () => {
-      const { conversationStatsService } = jest.requireMock('../../services/ConversationStatsService') as any;
-      conversationStatsService.updateOnNewMessage.mockRejectedValueOnce(new Error('stats fail'));
-      prisma.conversation.findUnique.mockResolvedValue(null);
-      prisma.participant.findMany.mockResolvedValue([]);
-
-      const msg = makeMessage({ conversationId: 'conv-123456789012' });
-      await expect(manager.broadcastMessage(msg, 'conv-123456789012')).resolves.not.toThrow();
-      // Broadcast should still emit MESSAGE_NEW despite stats failure
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.anything());
-    });
   });
 
   // -------------------------------------------------------------------------
@@ -6606,144 +6411,6 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 74. _emitMessageNewByLanguage - branches coverage
-  // -------------------------------------------------------------------------
-
-  describe('_emitMessageNewByLanguage - comprehensive branches', () => {
-    it('returns early when room has no sockets (line 1306 branch)', () => {
-      ioState.sockets.adapter.rooms.clear();
-      expect(() =>
-        (manager as any)._emitMessageNewByLanguage('conversation:empty-room', { id: 'msg-x', originalLanguage: 'fr', translations: [] })
-      ).not.toThrow();
-    });
-
-    it('falls back to originalLanguage when socketUser not found (line 1308, 1314)', () => {
-      const room = 'conversation:unknown-socket-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-unknown-u']));
-      // No socketToUser mapping → userId undefined → uses originalLanguage
-      (manager as any).socketToUser.delete('sock-unknown-u');
-
-      const payload = { id: 'msg-uk', originalLanguage: 'de', translations: [] };
-      expect(() => (manager as any)._emitMessageNewByLanguage(room, payload)).not.toThrow();
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.anything());
-    });
-
-    it('uses socket user language when resolvedLanguages is empty (line 1316 false-branch)', () => {
-      const room = 'conversation:lang-branch-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-lang-br']));
-      (manager as any).socketToUser.set('sock-lang-br', 'user-lang-br');
-      (manager as any).connectedUsers.set('user-lang-br', {
-        id: 'user-lang-br', socketId: 'sock-lang-br', isAnonymous: false,
-        language: 'es',
-        resolvedLanguages: [],  // empty → falls back to language field
-      });
-
-      const payload = { id: 'msg-lang-br', originalLanguage: 'fr', translations: [] };
-      expect(() => (manager as any)._emitMessageNewByLanguage(room, payload)).not.toThrow();
-    });
-
-    it('broadcasts the full payload to the room excepting local sockets so remote-node recipients still receive message:new', () => {
-      const room = 'conversation:cross-node-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-local-1']));
-      (manager as any).socketToUser.set('sock-local-1', 'user-local-1');
-      (manager as any).connectedUsers.set('user-local-1', {
-        id: 'user-local-1', socketId: 'sock-local-1', isAnonymous: false,
-        language: 'fr', resolvedLanguages: ['fr'],
-      });
-      ioState.except.mockClear();
-      ioState.toEmit.mockClear();
-
-      const payload = { id: 'msg-xn', originalLanguage: 'fr', translations: [] };
-      (manager as any)._emitMessageNewByLanguage(room, payload);
-
-      // Cross-node fan-out: full payload to the room, excepting the LOCAL socket
-      // already served a trimmed copy. Remote-node sockets (not in adapter.rooms)
-      // are thus reached via the adapter-propagated room broadcast.
-      expect(ioState.to).toHaveBeenCalledWith(room);
-      expect(ioState.except).toHaveBeenCalledWith(['sock-local-1']);
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, payload);
-    });
-
-    it('still broadcasts to the room when THIS node has zero local room sockets (sender-only node)', () => {
-      const room = 'conversation:no-local-room';
-      ioState.sockets.adapter.rooms.clear();
-      ioState.except.mockClear();
-      ioState.toEmit.mockClear();
-
-      const payload = { id: 'msg-nolocal', originalLanguage: 'fr', translations: [] };
-      (manager as any)._emitMessageNewByLanguage(room, payload);
-
-      expect(ioState.except).toHaveBeenCalledWith([]);
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, payload);
-    });
-
-    it('accumulates multiple sockets with same language key into same bucket (line 1319)', () => {
-      const room = 'conversation:multi-socket-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-multi-1', 'sock-multi-2']));
-      (manager as any).socketToUser.set('sock-multi-1', 'user-multi-1');
-      (manager as any).socketToUser.set('sock-multi-2', 'user-multi-2');
-      // Both users have same resolved language → same bucket
-      (manager as any).connectedUsers.set('user-multi-1', {
-        id: 'user-multi-1', socketId: 'sock-multi-1', isAnonymous: false,
-        language: 'en', resolvedLanguages: ['en'],
-      });
-      (manager as any).connectedUsers.set('user-multi-2', {
-        id: 'user-multi-2', socketId: 'sock-multi-2', isAnonymous: false,
-        language: 'en', resolvedLanguages: ['en'],
-      });
-
-      const payload = { id: 'msg-multi', originalLanguage: 'fr', translations: [] };
-      expect(() => (manager as any)._emitMessageNewByLanguage(room, payload)).not.toThrow();
-      // Both sockets should be in one bucket → chained emit
-      expect(ioState.to).toHaveBeenCalled();
-    });
-
-    it('normalizes an anonymous pt-BR recipient to the 2-letter pt key (BCP-47 — Prisme)', () => {
-      // Prisme Linguistique: an anonymous participant carries a raw, verbatim
-      // `language` ('pt-BR') and has NO resolvedLanguages. The message stores its
-      // translation under the 2-letter key 'pt'. If the per-language grouping only
-      // lowercases ('pt-br') instead of stripping the region subtag, the trimming
-      // step receives 'pt-br', the stored 'pt' translation never matches, it is
-      // pruned from that recipient's payload, and the reader falls back to the
-      // untranslated original — the exact violation the shared
-      // `groupSocketsByLanguage` helper was built (and unit-tested) to prevent.
-      // The manager MUST delegate to that helper, exactly like MessageHandler does,
-      // rather than re-implement the grouping with a raw `.toLowerCase()`.
-      const room = 'conversation:ptbr-room';
-      ioState.sockets.adapter.rooms.set(room, new Set(['sock-ptbr']));
-      (manager as any).socketToUser.set('sock-ptbr', 'anon-ptbr');
-      (manager as any).connectedUsers.set('anon-ptbr', {
-        id: 'anon-ptbr', socketId: 'sock-ptbr', isAnonymous: true,
-        language: 'pt-BR', resolvedLanguages: [],
-      });
-      (filterMessagePayloadForLanguagesSpy as jest.Mock).mockClear();
-
-      const payload = {
-        id: 'msg-ptbr',
-        originalLanguage: 'fr',
-        content: 'Bonjour',
-        translations: [
-          { targetLanguage: 'pt', translatedContent: 'Olá' },
-          { targetLanguage: 'en', translatedContent: 'Hello' },
-        ],
-      };
-      (manager as any)._emitMessageNewByLanguage(room, payload);
-
-      const languageCalls = (filterMessagePayloadForLanguagesSpy as jest.Mock).mock.calls.map(
-        (c: unknown[]) => c[1] as string[]
-      );
-      expect(languageCalls.length).toBeGreaterThan(0);
-      // The pt-BR recipient's group must request the normalized 'pt' key, never
-      // the region-tagged 'pt-br' (which matches no stored translation).
-      const ptGroup = languageCalls.find((langs) => langs.includes('pt'));
-      expect(ptGroup).toBeDefined();
-      for (const langs of languageCalls) {
-        expect(langs).not.toContain('pt-br');
-      }
-    });
-  });
-
-  // -------------------------------------------------------------------------
   // 75. _handleTranslationRequest unauthenticated (line 800 branch idx 0)
   // -------------------------------------------------------------------------
 
@@ -6933,22 +6600,6 @@ describe('MeeshySocketIOManager', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 83. _broadcastNewMessage - with senderSocket provided
-  // -------------------------------------------------------------------------
-
-  describe('_broadcastNewMessage - senderSocket provided', () => {
-    it('also emits to senderSocket when provided', async () => {
-      prisma.participant.findMany.mockResolvedValue([]);
-      const senderSocket = makeSocket('sock-sender');
-
-      const msg = makeMessage({ conversationId: '507f1f77bcf86cd799439130' });
-      await (manager as any)._broadcastNewMessage(msg, '507f1f77bcf86cd799439130', senderSocket);
-
-      expect(senderSocket.emit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.anything());
-    });
-  });
-
-  // -------------------------------------------------------------------------
   // 84. _broadcastNewMessage - validatedMentions loop coverage
   // -------------------------------------------------------------------------
 
@@ -6960,7 +6611,8 @@ describe('MeeshySocketIOManager', () => {
       // own resolved id ('sender-mention') must be filtered out of the emit set.
       const msg = makeMessage({
         conversationId: '507f1f77bcf86cd799439140',
-        senderId: 'sender-mention',
+        senderId: 'sender-participantId',
+        sender: { id: 'sender-participantId', userId: 'sender-mention' },
         validatedMentions: ['bob', 'sam'],
       });
       mockResolveUsernamesToIds.mockResolvedValueOnce([
@@ -6971,11 +6623,11 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._broadcastNewMessage(msg, '507f1f77bcf86cd799439140');
 
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.user('user-mentioned'));
-      expect(ioState.to).not.toHaveBeenCalledWith(ROOMS.user('sender-mention'));
-      expect(ioState.toEmit).toHaveBeenCalledWith(
-        SERVER_EVENTS.MENTION_CREATED,
-        expect.objectContaining({ mentionedUserId: 'user-mentioned' })
-      );
+      // `message:new` atteint légitimement l'auteur : c'est la mention, elle seule, qui ne le vise pas.
+      const named = (ioState.toEmit.mock.calls as any[])
+        .filter(([event]) => event === SERVER_EVENTS.MENTION_CREATED)
+        .map(([, mention]) => mention.mentionedUserId);
+      expect(named).toEqual(['user-mentioned']);
     });
   });
 
@@ -7418,9 +7070,9 @@ describe('MeeshySocketIOManager', () => {
       expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-recipient', convId, 'msg-away', { messageIds: ['msg-away'] });
       // The emit must target the conversation room AND both participants' user
       // rooms — otherwise the away sender never sees "delivered".
-      expect(ioState.to).toHaveBeenCalledWith(`conversation:${convId}`);
-      expect(ioState.to).toHaveBeenCalledWith(`user:${senderId}`);
-      expect(ioState.to).toHaveBeenCalledWith(`user:${userId}`);
+      expect(ioState.to.mock.calls.flat(2)).toEqual(
+        expect.arrayContaining([`conversation:${convId}`, `user:${senderId}`, `user:${userId}`]),
+      );
       expect(ioState.toEmit).toHaveBeenCalledWith(
         SERVER_EVENTS.READ_STATUS_UPDATED,
         expect.objectContaining({ conversationId: convId, userId, type: 'received' })
@@ -7450,9 +7102,9 @@ describe('MeeshySocketIOManager', () => {
         { messageId: 'msg-anon', conversationId: convId, payload: {}, enqueuedAt: 1 },
       ], false);
 
-      expect(ioState.to).toHaveBeenCalledWith('user:part-anon-sender');
-      expect(ioState.to).toHaveBeenCalledWith(`user:${userId}`);
-      expect(ioState.to).toHaveBeenCalledWith(`conversation:${convId}`);
+      expect(ioState.to.mock.calls.flat(2)).toEqual(
+        expect.arrayContaining(['user:part-anon-sender', `user:${userId}`, `conversation:${convId}`]),
+      );
     });
 
     it('keeps only the latest messageId when same conversationId appears multiple times', async () => {
@@ -8034,12 +7686,12 @@ describe('MeeshySocketIOManager', () => {
   function recordEmitPayloads(state: ReturnType<typeof getIoState>) {
     const sent: Array<{ rooms: string[]; excepted: string[]; event: string; payload: any }> = [];
     const chain = (rooms: string[], excepted: string[]): any => ({
-      to: (room: string) => chain([...rooms, room], excepted),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()], excepted),
       except: (arg: string | string[]) =>
         chain(rooms, [...excepted, ...(Array.isArray(arg) ? arg : [arg])]),
       emit: (event: string, payload: any) => { sent.push({ rooms, excepted, event, payload }); },
     });
-    state.to.mockImplementation(((room: string) => chain([room], [])) as never);
+    state.to.mockImplementation(((room: string | string[]) => chain([room].flat(), [])) as never);
     return {
       forEvent: (event: string) => sent.filter((s) => s.event === event),
       restore: () => { state.to.mockImplementation((() => state.toChain) as never); },

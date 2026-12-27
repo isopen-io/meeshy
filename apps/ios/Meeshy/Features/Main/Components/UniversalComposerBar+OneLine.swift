@@ -7,7 +7,7 @@ extension UniversalComposerBar {
 
     var lineOffer: ComposerOneLineLayout.Offer {
         .init(voice: resolvedShowVoice, effects: wandOffer.offersAnything, emoji: true,
-              mentions: mentionSource != nil, camera: resolvedOnCamera != nil, language: true)
+              mentions: mentionSource != nil, camera: resolvedOnCamera != nil, language: onLanguageChange != nil)
     }
 
     /// Ce qui s'ouvre avec la ligne, donc ce qui appelle la plaque (#25712) ; la bande au-dessus se dit elle-même.

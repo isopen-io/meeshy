@@ -2,8 +2,9 @@ import Foundation
 import MeeshySDK
 
 /// Nomme les personnes des cercles (#13938). Le serveur ne sert que des identifiants : l'annuaire lit d'abord le cache
-/// des amis (déjà sur disque, aucune requête), puis le profil des autres, une fois, et se souvient du résultat pour la
-/// session. Un profil illisible laisse la personne absente — l'écran écrit « Inconnu ».
+/// des amis (déjà sur disque, aucune requête), puis l'identité que la passerelle joint à mes liens — une lecture pour
+/// tout le monde (#26653) — puis le profil de qui reste, une fois, et se souvient du résultat pour la session. Un
+/// profil illisible laisse la personne absente — l'écran écrit « Inconnu ».
 actor CirclePeopleDirectory: CirclePeopleResolving {
     static let shared = CirclePeopleDirectory()
 
@@ -11,10 +12,15 @@ actor CirclePeopleDirectory: CirclePeopleResolving {
     private static let fetchCap = 40
 
     private let users: UserServiceProviding
+    private let identities: RelationIdentitiesProviding
     private var known: [String: CirclePerson] = [:]
 
-    init(users: UserServiceProviding = UserService.shared) {
+    init(
+        users: UserServiceProviding = UserService.shared,
+        identities: RelationIdentitiesProviding = RelationsService.shared
+    ) {
         self.users = users
+        self.identities = identities
     }
 
     func people(for ids: [String]) async -> [String: CirclePerson] {
@@ -22,6 +28,7 @@ actor CirclePeopleDirectory: CirclePeopleResolving {
         let cold = wanted.filter { known[$0] == nil }
         if !cold.isEmpty {
             await seedFromFriends(cold)
+            await seedFromLinks(cold.filter { known[$0] == nil })
             await fetchProfiles(cold.filter { known[$0] == nil })
         }
         return wanted.reduce(into: [String: CirclePerson]()) { result, id in
@@ -34,6 +41,14 @@ actor CirclePeopleDirectory: CirclePeopleResolving {
         guard let cached = await store.loadIgnoringExpiry(for: FriendshipCache.PersistenceKeys.friendsList) else { return }
         for friend in cached.items where ids.contains(friend.id) {
             known[friend.id] = CirclePerson(id: friend.id, name: friend.name, username: friend.username, avatarURL: friend.avatar, ring: friend.avatarRing)
+        }
+    }
+
+    /// Une seule personne à nommer : son profil coûte la même requête, et répond aussi hors de mes liens.
+    private func seedFromLinks(_ ids: [String]) async {
+        guard ids.count > 1, let served = try? await identities.identities() else { return }
+        for identity in served where ids.contains(identity.userId) {
+            known[identity.userId] = CirclePerson(identity: identity)
         }
     }
 
@@ -57,6 +72,11 @@ actor CirclePeopleDirectory: CirclePeopleResolving {
 }
 
 extension CirclePerson {
+    nonisolated init(identity: RelationIdentity) {
+        self.init(id: identity.userId, name: identity.displayName ?? identity.username, username: identity.username,
+                  avatarURL: identity.avatar, ring: identity.avatarRing)
+    }
+
     nonisolated init(user: MeeshyUser) {
         let composed = [user.firstName, user.lastName].compactMap { $0 }.joined(separator: " ")
         let name = user.displayName ?? (composed.isEmpty ? user.username : composed)

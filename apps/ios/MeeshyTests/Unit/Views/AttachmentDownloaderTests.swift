@@ -478,7 +478,7 @@ final class AttachmentDownloadCenterTests: XCTestCase {
     /// moment où il entre à l'écran, doit rejoindre ce téléchargement au lieu
     /// d'en ouvrir un second — et le trouver « prêt » s'il a fini.
     func test_prefetch_aSurfaceMountedLater_joinsThePrefetch() {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let surface = AttachmentDownloader(center: center)
         let video = makeVideo(fileUrl: "https://cdn.example.invalid/v-\(UUID().uuidString).mp4")
 
@@ -489,114 +489,6 @@ final class AttachmentDownloadCenterTests: XCTestCase {
         center.cancel(key: AttachmentDownloadCenter.key(for: video.fileUrl))
     }
 
-    /// Un préchargement est invisible : il ne doit pas faire vibrer le
-    /// téléphone à chaque réel qui défile, ni au départ ni à la fin.
-    func test_prefetch_finishedFromTheCache_neverVibrates() async {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
-        let surface = AttachmentDownloader(center: center)
-        let video = makeVideo(fileUrl: "https://cdn.example.invalid/v-\(UUID().uuidString).mp4")
-        let key = AttachmentDownloadCenter.key(for: video.fileUrl)
-        await CacheCoordinator.shared.video.store(Data([0x00, 0x01, 0x02]), for: key)
-        surface.observe(video)
-        let cached = expectation(description: "préchargement terminé depuis le cache")
-        let subscription = surface.$isCached.first(where: { $0 }).sink { _ in cached.fulfill() }
-
-        center.prefetch(urlString: video.fileUrl, expectedSize: 3, cacheStore: .video)
-
-        await fulfillment(of: [cached], timeout: 5)
-        XCTAssertEqual(haptics, [], "un préchargement ne vibre jamais")
-        subscription.cancel()
-        await CacheCoordinator.shared.video.invalidate(for: key)
-    }
-
-    /// Le témoin du canal : un téléchargement DEMANDÉ garde sa vibration de
-    /// départ — sans quoi le test précédent serait vert par un canal débranché.
-    func test_start_requestedByTheUser_stillVibrates() {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
-        let key = "https://cdn.example.invalid/v-\(UUID().uuidString).mp4"
-
-        center.start(urlString: key, expectedSize: 100, cacheStore: .video, origin: .manual)
-
-        XCTAssertEqual(haptics, [.light])
-        center.cancel(key: AttachmentDownloadCenter.key(for: key))
-    }
-
-    // MARK: - #8573 — seul un téléchargement MANUEL vibre
-
-    /// Un téléchargement AUTOMATIQUE (politique réseau, feed, galerie) ne
-    /// vibre pas au départ : l'utilisateur n'a rien touché.
-    func test_start_automaticOrigin_neverVibratesOnStart() {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
-        let key = "https://cdn.example.invalid/v-\(UUID().uuidString).mp4"
-
-        center.start(urlString: key, expectedSize: 100, cacheStore: .video, origin: .automatic)
-
-        XCTAssertEqual(haptics, [])
-        center.cancel(key: AttachmentDownloadCenter.key(for: key))
-    }
-
-    /// Ni à la fin : un auto-téléchargement servi par le cache termine en silence.
-    func test_start_automaticOriginFinishedFromTheCache_neverVibrates() async {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
-        let surface = AttachmentDownloader(center: center)
-        let video = makeVideo(fileUrl: "https://cdn.example.invalid/v-\(UUID().uuidString).mp4")
-        let key = AttachmentDownloadCenter.key(for: video.fileUrl)
-        await CacheCoordinator.shared.video.store(Data([0x00, 0x01, 0x02]), for: key)
-        let cached = expectation(description: "auto-téléchargement terminé depuis le cache")
-        let subscription = surface.$isCached.first(where: { $0 }).sink { _ in cached.fulfill() }
-
-        surface.start(attachment: video, origin: .automatic, onShare: nil)
-
-        await fulfillment(of: [cached], timeout: 5)
-        XCTAssertEqual(haptics, [], "un téléchargement automatique ne vibre jamais")
-        subscription.cancel()
-        await CacheCoordinator.shared.video.invalidate(for: key)
-    }
-
-    /// Le témoin du canal : le MÊME parcours, demandé par un tap, vibre au
-    /// départ puis à la fin — sans quoi le test précédent serait vert par un
-    /// canal débranché.
-    func test_start_manualOriginFinishedFromTheCache_vibratesOnStartAndSuccess() async {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
-        let surface = AttachmentDownloader(center: center)
-        let video = makeVideo(fileUrl: "https://cdn.example.invalid/v-\(UUID().uuidString).mp4")
-        let key = AttachmentDownloadCenter.key(for: video.fileUrl)
-        await CacheCoordinator.shared.video.store(Data([0x00, 0x01, 0x02]), for: key)
-        let cached = expectation(description: "téléchargement manuel terminé depuis le cache")
-        let subscription = surface.$isCached.first(where: { $0 }).sink { _ in cached.fulfill() }
-
-        surface.start(attachment: video, origin: .manual, onShare: nil)
-
-        await fulfillment(of: [cached], timeout: 5)
-        XCTAssertEqual(haptics, [.light, .success])
-        subscription.cancel()
-        await CacheCoordinator.shared.video.invalidate(for: key)
-    }
-
-    /// Un auto-téléchargement de piste traduite qui échoue ne vibre pas non plus.
-    func test_startTranslatedAudio_automaticOriginFailing_neverVibrates() async {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
-        let surface = AttachmentDownloader(center: center)
-        let url = "https://cdn.example.invalid/a-\(UUID().uuidString).m4a"
-        let failed = expectation(description: "le téléchargement échoue")
-        let subscription = center.events(for: AttachmentDownloadCenter.key(for: url))
-            .filter { $0 == .failed }
-            .first()
-            .sink { _ in failed.fulfill() }
-
-        surface.startTranslatedAudio(url: url, fileSize: 0, origin: .automatic)
-
-        await fulfillment(of: [failed], timeout: 15)
-        XCTAssertEqual(haptics, [], "un échec d'auto-téléchargement ne vibre pas")
-        subscription.cancel()
-    }
-
     // MARK: - #9882 — la fin d'un fichier se SIGNALE, elle ne s'interroge plus
 
     private func waitUntilAwaited(_ key: String, on center: AttachmentDownloadCenter) async {
@@ -604,7 +496,7 @@ final class AttachmentDownloadCenterTests: XCTestCase {
     }
 
     func test_awaitEnd_withNothingInFlight_returnsAtOnce() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
 
         let end = await center.awaitEnd(of: "https://cdn.example.invalid/idle.mp4")
 
@@ -612,7 +504,7 @@ final class AttachmentDownloadCenterTests: XCTestCase {
     }
 
     func test_awaitEnd_wakesOnTheFinish_withoutPolling() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let key = "https://cdn.example.invalid/v-\(UUID().uuidString).mp4"
         center.publish(.progress(.init(downloadedBytes: 0, totalBytes: 100)), for: key)
         let waiter = Task { @MainActor in await center.awaitEnd(of: key) }
@@ -628,7 +520,7 @@ final class AttachmentDownloadCenterTests: XCTestCase {
 
     /// Retirée de la fenêtre ou échouée : l'attente se lève sur toute fin.
     func test_awaitEnd_wakesOnAFailureOrAWithdrawal() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         for end in [AttachmentDownloadCenter.Event.failed, .cancelled] {
             let key = "https://cdn.example.invalid/v-\(UUID().uuidString).mp4"
             center.publish(.progress(.init(downloadedBytes: 0, totalBytes: 100)), for: key)
@@ -645,7 +537,7 @@ final class AttachmentDownloadCenterTests: XCTestCase {
     /// Le balayage suivant annule la passe qui attendait : elle se libère
     /// aussitôt, et le registre ne garde aucune attente orpheline.
     func test_awaitEnd_whenTheWaiterIsCancelled_returnsNil_andForgetsIt() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let key = "https://cdn.example.invalid/v-\(UUID().uuidString).mp4"
         center.publish(.progress(.init(downloadedBytes: 0, totalBytes: 100)), for: key)
         let waiter = Task { @MainActor in await center.awaitEnd(of: key) }

@@ -11,6 +11,7 @@ import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 // ── Module-level mocks ─────────────────────────────────────────────────────
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...(jest.requireActual('../../../../utils/logger-enhanced') as object),
   enhancedLogger: {
     child: jest.fn(() => ({
       info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn(),

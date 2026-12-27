@@ -5,7 +5,7 @@ import * as messagesEndpoints from '@meeshy/shared/api/endpoints/messages';
 import { removalBody } from '@/lib/view/content-removal';
 import type { RowExit } from '@/lib/view/row-exit-motion';
 
-import { CONVERSATIONS_QUERY_KEY, findCachedConversation, patchConversation } from './conversations';
+import { relistConversations, findCachedConversation, patchConversation } from './conversations';
 import type { ApiResult, HttpRequest } from './http';
 import { createLiveGesture, writeLive, type LiveGesture } from './live-cache-journal';
 import { mediaHubConversationKey } from './media-hub-cache';
@@ -178,7 +178,7 @@ export async function performDeleteForEveryone(params: DeleteParams & { readonly
   /* La ligne décrivait un message supprimé : son remplaçant, seul le serveur le
      sait (#11466). Il le pousse par `conversation:updated` ; la liste est relue
      pour le cas où cet évènement se perd — socket coupé, onglet en veille. */
-  if (describedByList && outcome.deleted > 0) void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+  if (describedByList && outcome.deleted > 0) relistConversations(queryClient, { exact: true });
   return { deleted: outcome.deleted, failed: outcome.failed.length, offline: outcome.offline };
 }
 
@@ -315,7 +315,7 @@ export async function performDeleteForMe(params: DeleteParams & { readonly rowEx
 
   /* La ligne de liste décrivait un message masqué : le serveur sert désormais
      l'aperçu personnel de ce lecteur, la liste le relit. */
-  if (describedByList) void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+  if (describedByList) relistConversations(queryClient, { exact: true });
 
   const deleted = Math.min(servedCount(result.data) ?? messages.length, messages.length);
   /* La route de masse ne NOMME pas ce qu'elle a refusé : le fil est relu

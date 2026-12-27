@@ -6,10 +6,9 @@ import type { PostComment } from '@/lib/api/publication-comments';
 import { commentPrism, commentTranslatedLanguages, servedCommentAudio } from './comment-prism';
 
 /**
- * **LE PRISME D'UN COMMENTAIRE, COMME CELUI D'UN MESSAGE** (#16541) — les
- * drapeaux disent les AUTRES langues disponibles, l'original en tête, jamais
- * celle déjà servie ; un vocal sans texte sert sa transcription, et sa piste
- * suit la langue de cette transcription.
+ * **LE PRISME D'UN COMMENTAIRE, COMME CELUI D'UN MESSAGE** (#16541, #26315) —
+ * un vocal sans texte sert sa transcription, et sa piste suit la langue de
+ * cette transcription.
  *
  * Le corpus se lit sur un rang ≠ 1 (leçon 261) : le lecteur préfère
  * `['fr','en']`, et seul l'anglais existe.
@@ -32,40 +31,44 @@ const voice: FeedMedia = {
 };
 
 describe('commentPrism — un commentaire de texte', () => {
-  test('sert le rang 2, et offre le drapeau de l’ORIGINAL — jamais celui déjà servi', () => {
-    const prism = commentPrism({ comment: text(), readerLanguages: READER, displayLanguage: null });
+  test('sert le rang 2 à qui a choisi la traduction automatique', () => {
+    const prism = commentPrism({ comment: text(), displayLanguages: READER, chosen: undefined });
     expect(prism.text.text).toBe('Good morning');
     expect(prism.servedLanguage).toBe('en');
-    expect(prism.band).toEqual(['es']);
   });
 
-  test('explorer l’original le sert, et le drapeau de la traduction prend sa place', () => {
-    const prism = commentPrism({ comment: text(), readerLanguages: READER, displayLanguage: 'es' });
+  test('l’original choisi se lit, malgré le réglage automatique', () => {
+    const prism = commentPrism({ comment: text(), displayLanguages: READER, chosen: 'es' });
     expect(prism.text.text).toBe('Buenos días');
     expect(prism.servedLanguage).toBe('es');
-    expect(prism.band).toEqual(['en']);
   });
 
-  test('un commentaire déjà dans la langue du lecteur n’offre aucun drapeau', () => {
-    expect(commentPrism({ comment: text({ content: 'Bonjour', originalLanguage: 'fr', translations: {} }), readerLanguages: READER, displayLanguage: null }).band).toEqual([]);
+  test('sans réglage automatique, l’original se lit', () => {
+    expect(commentPrism({ comment: text(), displayLanguages: [], chosen: undefined }).text.text).toBe('Buenos días');
+  });
+
+  test('la version choisie l’emporte, même sans réglage automatique', () => {
+    expect(commentPrism({ comment: text(), displayLanguages: [], chosen: 'en' }).text.text).toBe('Good morning');
+  });
+
+  test('une version choisie qui n’existe pas encore laisse l’original', () => {
+    expect(commentPrism({ comment: text(), displayLanguages: READER, chosen: 'de' }).text.text).toBe('Buenos días');
   });
 });
 
 describe('commentPrism — un commentaire VOCAL', () => {
   const vocal = text({ content: '', translations: {}, media: [voice] });
 
-  test('la rangée sert la TRANSCRIPTION traduite, et offre l’original', () => {
+  test('la rangée sert la TRANSCRIPTION traduite', () => {
     expect(commentTranslatedLanguages(vocal)).toEqual(['en']);
-    const prism = commentPrism({ comment: vocal, readerLanguages: READER, displayLanguage: null });
+    const prism = commentPrism({ comment: vocal, displayLanguages: READER, chosen: undefined });
     expect(prism.servedLanguage).toBe('en');
-    expect(prism.band).toEqual(['es']);
   });
 
   test('la piste suit la langue servie — et l’original au geste', () => {
-    const served = commentPrism({ comment: vocal, readerLanguages: READER, displayLanguage: null });
+    const served = commentPrism({ comment: vocal, displayLanguages: READER, chosen: undefined });
     expect(servedCommentAudio({ media: voice, prism: served.prism, fallbackLanguage: 'es' }).url).toBe('/voice-en.m4a');
-    const original = commentPrism({ comment: vocal, readerLanguages: READER, displayLanguage: 'es' });
+    const original = commentPrism({ comment: vocal, displayLanguages: READER, chosen: 'es' });
     expect(servedCommentAudio({ media: voice, prism: original.prism, fallbackLanguage: 'es' }).url).toBe('/voice-es.m4a');
-    expect(original.band).toEqual(['en']);
   });
 });

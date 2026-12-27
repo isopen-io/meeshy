@@ -51,7 +51,7 @@ const PRISMA_SURFACE: Readonly<Record<string, readonly string[]>> = {
   pushToken: ['deleteMany', 'findMany', 'findUnique', 'update'],
   user: ['findFirst', 'findMany', 'findUnique'],
   userConversationPreferences: ['findMany'],
-  userEventSeq: ['findUnique', 'upsert'],
+  userEventSeq: ['findUnique'],
   userPreferences: ['findUnique'],
   userRelation: ['findMany', 'findUnique'],
 };

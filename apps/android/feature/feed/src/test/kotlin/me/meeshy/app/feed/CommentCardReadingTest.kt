@@ -14,6 +14,8 @@ import me.meeshy.sdk.model.card.PostCommentCardComposition
 import me.meeshy.sdk.model.card.PostCommentCardLabels
 import me.meeshy.sdk.model.card.PostCommentCardMediaKind
 import me.meeshy.sdk.model.card.PostCommentCardPart
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -21,6 +23,9 @@ import org.junit.Test
  * texte que la rangée visée AFFICHE, le fil servi par le Prisme, le post tel qu'il est servi, son audience et ses médias.
  */
 class CommentCardReadingTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val labels = PostCommentCardLabels(thread = "Fil de commentaires", folded = { "+$it réponses" })
     private val reader = MeeshyUser(id = "me", username = "moi", displayName = "Moi", systemLanguage = "fr")

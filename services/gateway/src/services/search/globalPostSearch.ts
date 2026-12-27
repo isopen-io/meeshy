@@ -4,7 +4,8 @@ import type { GlobalSearchPagination, GlobalSearchPostType } from '@meeshy/share
 import type { CacheStore } from '../CacheStore';
 import { viewerPostAudience } from '../posts/feedVisibility';
 import { readerSeparatedFrom } from '../posts/separatedReader';
-import { NOT_DELETED, postInclude } from '../posts/postIncludes';
+import { NOT_DELETED } from '../posts/postIncludes';
+import { postListSelect, withTopComments } from '../posts/topComments';
 import { withMentions, type WireReader } from '../posts/postReferences';
 import { withViewerPostState } from '../posts/viewerPostState';
 import { hoistLocationDeep } from '../location/sharedPlace';
@@ -94,8 +95,8 @@ export async function searchPostsForViewer(prisma: PrismaClient, params: GlobalP
   const orderBy = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
   const take = limit + 1;
   const [contentRows, translationRows] = (await Promise.all([
-    prisma.post.findMany({ where: { ...base, content: { contains: needle, mode: 'insensitive' } }, select: postInclude, orderBy, take }),
-    prisma.post.findMany({ where: { ...base, translations: { not: { equals: null } } }, select: postInclude, orderBy, take: TRANSLATION_SCAN_SIZE }),
+    prisma.post.findMany({ where: { ...base, content: { contains: needle, mode: 'insensitive' } }, select: postListSelect, orderBy, take }),
+    prisma.post.findMany({ where: { ...base, translations: { not: { equals: null } } }, select: postListSelect, orderBy, take: TRANSLATION_SCAN_SIZE }),
   ])) as unknown as [PostRow[], PostRow[]];
 
   const bound = newestBound([boundOf(contentRows, take), boundOf(translationRows, TRANSLATION_SCAN_SIZE)]);
@@ -110,7 +111,7 @@ export async function searchPostsForViewer(prisma: PrismaClient, params: GlobalP
   const last = page[page.length - 1];
   const nextCursor = pageFull && last ? encodeCursor(last.createdAt, last.id) : bound ? encodeCursor(bound.createdAt, bound.id) : null;
 
-  const withState = await withViewerPostState(prisma, viewerId, page as never[]);
+  const withState = await withViewerPostState(prisma, viewerId, (await withTopComments(prisma, page)) as never[]);
   return {
     data: withState.map((post) => withMentions(hoistLocationDeep(post), served)),
     pagination: { limit, hasMore: nextCursor !== null, nextCursor },

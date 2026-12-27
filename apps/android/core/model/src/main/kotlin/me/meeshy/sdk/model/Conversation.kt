@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
 import me.meeshy.sdk.lang.resolveLastMessagePreview
+import me.meeshy.sdk.lang.servedPreviewTranslation
 import me.meeshy.sdk.model.preview.ConversationActiveCall
 import me.meeshy.sdk.model.preview.ConversationLastReaction
 import me.meeshy.sdk.model.preview.ConversationPreviewSticker
@@ -169,6 +170,10 @@ fun ApiConversation.resolvedLastMessagePreview(preferredLanguages: List<String>)
         originalLanguage = lastMessageOriginalLanguage,
         preferredLanguages = preferredLanguages,
     )
+
+/** The text [resolvedLastMessagePreview] serves is a translation: the row then carries the translation mark (#26432). */
+fun ApiConversation.isLastMessagePreviewTranslated(preferredLanguages: List<String>): Boolean =
+    servedPreviewTranslation(lastMessageTranslations, lastMessageOriginalLanguage, preferredLanguages) != null
 
 /**
  * The signed-in user's own [MemberRole] within this conversation — looked up
@@ -335,6 +340,8 @@ data class ApiConversationPreferences(
     val customName: String? = null,
     val categoryId: String? = null,
     val mentionsOnly: Boolean = false,
+    /** `inherit` | `original` | `translated` ; absent = comme le réglage du compte (#26314). */
+    val translationDisplay: String? = null,
     val reaction: String? = null,
     val tags: List<String> = emptyList(),
     /** Position de la conversation dans sa catégorie ; `null` = aucun ordre manuel. */

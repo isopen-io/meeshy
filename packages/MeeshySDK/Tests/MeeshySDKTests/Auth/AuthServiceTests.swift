@@ -619,7 +619,7 @@ final class AuthServiceTests: XCTestCase {
         let user = makeUser(id: "me123", username: "currentuser")
         let meData = MeResponseData(user: user)
         let response = APIResponse(success: true, data: meData, error: nil)
-        mock.stub("/auth/me", result: response)
+        mock.stub("/me", result: response)
 
         let result = try await service.me()
 
@@ -627,7 +627,7 @@ final class AuthServiceTests: XCTestCase {
         XCTAssertEqual(result.username, "currentuser")
         XCTAssertEqual(result.email, "test@test.com")
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/auth/me")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/me")
         XCTAssertEqual(mock.lastRequest?.method, "GET")
     }
 
@@ -710,7 +710,7 @@ final class AuthServiceTests: XCTestCase {
     }
 
     func test_hasPassword_readsTheSecuritySummaryOfMe() async throws {
-        mock.stub("/auth/me", result: APIResponse(
+        mock.stub("/me", result: APIResponse(
             success: true,
             data: MeSecurityResponseData(user: .init(security: .init(hasPassword: false))),
             error: nil
@@ -724,7 +724,7 @@ final class AuthServiceTests: XCTestCase {
     }
 
     func test_hasPassword_gatewayWithoutSecuritySummary_isUnknown() async throws {
-        mock.stub("/auth/me", result: APIResponse(
+        mock.stub("/me", result: APIResponse(
             success: true,
             data: MeSecurityResponseData(user: .init(security: nil)),
             error: nil
@@ -736,7 +736,7 @@ final class AuthServiceTests: XCTestCase {
     }
 
     func test_hasSignalKeys_readsTheSecuritySummaryOfMe() async throws {
-        mock.stub("/auth/me", result: APIResponse(
+        mock.stub("/me", result: APIResponse(
             success: true,
             data: MeSecurityResponseData(user: .init(security: .init(hasPassword: true, hasSignalKeys: true))),
             error: nil
@@ -750,7 +750,7 @@ final class AuthServiceTests: XCTestCase {
     }
 
     func test_hasSignalKeys_gatewayWithoutTheField_isUnknown() async throws {
-        mock.stub("/auth/me", result: APIResponse(
+        mock.stub("/me", result: APIResponse(
             success: true,
             data: MeSecurityResponseData(user: .init(security: .init(hasPassword: true))),
             error: nil

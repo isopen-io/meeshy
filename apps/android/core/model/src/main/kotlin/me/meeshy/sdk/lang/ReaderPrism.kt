@@ -35,7 +35,7 @@ object ReaderPrism {
      * hôte ne serait pas rejouable. Voir la surcharge à [current] pour le démarrage à froid.
      */
     fun resolve(prefs: LanguageResolver.ContentLanguagePreferences): List<String> =
-        resolve(
+        (prefs as? DisplayedLanguages)?.languages ?: resolve(
             systemLanguage = prefs.systemLanguage,
             regionalLanguage = prefs.regionalLanguage,
             customDestinationLanguage = prefs.customDestinationLanguage,
@@ -49,7 +49,7 @@ object ReaderPrism {
      * langue quand une traduction existe, l'original sinon.
      */
     fun resolve(prefs: LanguageResolver.ContentLanguagePreferences, current: Locale): List<String> =
-        resolve(
+        (prefs as? DisplayedLanguages)?.languages ?: resolve(
             systemLanguage = prefs.systemLanguage,
             regionalLanguage = prefs.regionalLanguage,
             customDestinationLanguage = prefs.customDestinationLanguage,

@@ -77,6 +77,8 @@ export const syncParticipantSelect = Prisma.validator<Prisma.ParticipantSelect>(
       systemLanguage: true,
       regionalLanguage: true,
       customDestinationLanguage: true,
+      isOnline: true,
+      lastActiveAt: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -134,7 +136,7 @@ export const SYNC_PARTICIPANT_SERVED_FIELDS = [
  * Trois familles s'y lisent, et la troisième est celle qui justifie la carte :
  *
  * - les clés qui portent le nom de leur colonne (`type`, `displayName`,
- *   `avatar`, `isActive`, `lastActiveAt`…) sont absentes de la carte — elles se
+ *   `isActive`…) sont absentes de la carte — elles se
  *   produisent elles-mêmes ;
  * - les clés qui viennent de la JOINTURE `user` la nomment, et la nommer une
  *   fois suffit : demander `username` et `systemLanguage` ensemble n'ouvre la
@@ -160,6 +162,9 @@ export const syncParticipantPlan: ColumnPlan<typeof syncParticipantSelect> = {
     username: ['user', 'displayName'],
     firstName: ['user', 'displayName'],
     lastName: ['user'],
+    // L'activité d'un inscrit vit sur son compte (`participantActivity`, #26479).
+    isOnline: ['isOnline', 'user'],
+    lastActiveAt: ['lastActiveAt', 'user'],
     avatar: ['avatar', 'user'],
     role: ['user'],
     conversationRole: ['role'],

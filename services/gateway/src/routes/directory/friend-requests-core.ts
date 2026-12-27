@@ -12,7 +12,7 @@ import {
   type CursorSort,
 } from '../../utils/cursor-pagination';
 import { parseRequestLevel } from '@meeshy/shared/types/relation';
-import { hasStandingRequest, judgeRelationRequest } from '../../services/relations/relationRequestGate';
+import { StandingRequestError, createUnlessStanding, hasStandingRequest, judgeRelationRequest } from '../../services/relations/relationRequestGate';
 import { targetAcceptsRequests } from '../../services/relations/contactRequestsGate';
 import { CONTACT_REQUESTS_CLOSED } from '@meeshy/shared/utils/relation-request';
 import {
@@ -43,6 +43,9 @@ export type ActionDemande = 'accept' | 'reject' | 'cancel' | 'dismiss';
 export const ACTIONS: readonly ActionDemande[] = ['accept', 'reject', 'cancel', 'dismiss'] as const;
 
 export type DirectionDemande = 'received' | 'sent' | 'any';
+
+/** Un blocage rend la MÊME réponse qu'une demande en suspens (voir `envoyerDemande`). */
+const DEJA_EN_SUSPENS = { refus: { code: 409, message: 'Une demande d\'ami existe deja entre vous' } } as const;
 
 /**
  * ENVOYER une demande — l'UNION des gardes des deux familles, plus le blocage.
@@ -107,20 +110,15 @@ export async function envoyerDemande(
     (receveur.blockedUserIds ?? []).includes(emetteurId) ||
     (emetteur?.blockedUserIds ?? []).includes(receveurId);
 
-  if (bloque) {
-    return { refus: { code: 409, message: 'Une demande d\'ami existe deja entre vous' } };
-  }
+  if (bloque) return DEJA_EN_SUSPENS;
 
   // Une demande EN ATTENTE retient la suivante — et, pour son ÉMETTEUR, une demande
   // REFUSÉE aussi, avec la MÊME réponse : il la lit « en attente » (`servirParties`),
   // une réponse différente dirait le refus (RG-07, audit #13933). Il la retire
   // lui-même (`cancel`) pour redemander, et le cool-down juge alors. Une demande
   // acceptée est l'histoire d'un cran déjà franchi : la loi des crans dit le reste.
-  const existante = await hasStandingRequest(fastify.prisma, { requesterId: emetteurId, otherId: receveurId });
-
-  if (existante) {
-    return { refus: { code: 409, message: 'Une demande d\'ami existe deja entre vous' } };
-  }
+  const paire = { requesterId: emetteurId, otherId: receveurId };
+  if (await hasStandingRequest(fastify.prisma, paire)) return DEJA_EN_SUSPENS;
 
   const jugement = await judgeRelationRequest(fastify.prisma, {
     requesterId: emetteurId, otherId: receveurId, targetLevel: niveau, now: new Date(),
@@ -145,7 +143,7 @@ export async function envoyerDemande(
   const mot = params.message ? SecuritySanitizer.sanitizeText(params.message) : undefined;
   const langueDuMot = mot && mot.trim() !== '' ? detectContentLanguage(mot) : undefined;
 
-  const { result: demande, replayed } = await withMutationVerdict({
+  const ecrite = await withMutationVerdict({
     request,
     fastify,
     userId: emetteurId,
@@ -153,7 +151,7 @@ export async function envoyerDemande(
     // `diverges` — chaque exécution INSÈRE une ligne. Rejouer sur un résultat
     // disparu fabriquerait un doublon, d'où le 410 rendu par la route.
     replayCost: 'diverges',
-    op: () => fastify.prisma.friendRequest.create({
+    op: () => createUnlessStanding(fastify.prisma, paire, (tx) => tx.friendRequest.create({
       data: {
         senderId: emetteurId,
         receiverId: receveurId,
@@ -162,12 +160,18 @@ export async function envoyerDemande(
         targetLevel: niveau,
       },
       include: INCLUDE_PARTIES,
-    }),
+    })),
     onDuplicate: (resultId) => fastify.prisma.friendRequest.findUnique({
       where: { id: resultId },
       include: INCLUDE_PARTIES,
     }),
+  }).catch((error: unknown) => {
+    // Une demande de la même paire est partie pendant celle-ci : la réponse d'une seconde plus tard.
+    if (error instanceof StandingRequestError) return null;
+    throw error;
   });
+  if (ecrite === null) return DEJA_EN_SUSPENS;
+  const { result: demande, replayed } = ecrite;
 
   const notifications = fastify.notificationService;
   if (notifications && !replayed) {

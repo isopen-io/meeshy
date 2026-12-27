@@ -18,6 +18,7 @@ import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { matchesMongoWhere } from '../helpers/mongo-where';
+import { servingRowRelations } from '../helpers/row-relations-double';
 
 const VIEWER = '507f1f77bcf86cd799439001';
 const THIRD = '507f1f77bcf86cd799439003';
@@ -128,7 +129,10 @@ function makePrisma(rows: Row[]) {
       findFirst: jest.fn(async (args: { where: Where }) => table.find((row) => row.id === args.where.id) ?? null),
       count: jest.fn(async () => table.length),
     },
-    participant: { findMany: jest.fn(async () => []) },
+    participant: {
+      findMany: jest.fn(async () => rows.map((row) => ({ conversationId: row.id, role: 'member' }))),
+      findFirst: jest.fn(async (args: { where: Where }) => rows.find((row) => row.id === args.where.conversationId) ?? null),
+    },
     reaction: { findMany: jest.fn(async () => []) },
     callSession: { findMany: jest.fn(async () => []) },
     conversationReadCursor: { findMany: jest.fn(async () => []) },
@@ -148,7 +152,7 @@ async function buildApp(prisma: unknown): Promise<FastifyInstance> {
     };
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma as PrismaClient, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma) as PrismaClient, optionalAuth, optionalAuth);
   await app.ready();
   return app;
 }

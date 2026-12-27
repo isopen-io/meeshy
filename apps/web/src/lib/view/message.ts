@@ -1,7 +1,7 @@
 import { messageTypeFromMimeTypes } from '@meeshy/shared/utils/attachment-message-type';
 import { transcriptTranslationTexts } from '@meeshy/shared/types/attachment-audio';
 
-import { servedTranscript, type Served } from '@/lib/api/prism';
+import { prismFor, served, servedTranscript, type Served } from '@/lib/api/prism';
 import type { Attachment, Message } from '@/lib/api/types';
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 
@@ -231,4 +231,16 @@ export const servedRowLanguage = (params: {
     if (transcript.text !== '') return transcript.language;
   }
   return params.served.language;
+};
+
+/** La langue dans laquelle ce message est montré : son texte, ou la transcription de son vocal. */
+export const servedMessageLanguage = (params: { readonly message: Message; readonly chosen: string | undefined; readonly languages: readonly string[] }): string => {
+  const { message, chosen } = params;
+  const preferredLanguages = prismFor({ readerLanguages: params.languages, displayLanguage: chosen });
+  return servedRowLanguage({
+    served: served({ preferredLanguages, originalLanguage: message.originalLanguage, translations: message.translations, original: message.content }),
+    preferredLanguages,
+    attachments: message.attachments,
+    fallbackLanguage: message.originalLanguage,
+  });
 };

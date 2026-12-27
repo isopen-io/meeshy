@@ -11,25 +11,8 @@ final class FeedSingleMentionGuardTests: XCTestCase {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
     }
 
-    private static let card = "Meeshy/Features/Main/Views/FeedPostCard.swift"
     private static let detail = "Meeshy/Features/Main/Views/PostDetailView.swift"
     private static let detailBar = "Meeshy/Features/Main/Views/PostDetailView+Actions.swift"
-    private static let panel = "Meeshy/Features/Main/Views/FeedPostSecondaryTranslationPanel.swift"
-
-    // MARK: - feed-05 : le panneau secondaire ne redit pas le drapeau de la puce
-
-    func test_secondaryTranslationPanel_namesTheLanguage_withoutRepeatingTheChipFlag() throws {
-        let panel = try source(Self.panel)
-        XCTAssertFalse(panel.contains("display.flag"), "la puce active de l'en-tête montre déjà le drapeau")
-        XCTAssertTrue(panel.contains("Text(display.name)"), "le nom de la langue reste")
-        XCTAssertTrue(panel.contains("\"a11y.post.secondary_translation\""), "le nom accessible dit la langue")
-    }
-
-    func test_feedCard_mountsTheSharedSecondaryPanel_notATwin() throws {
-        let card = try source(Self.card)
-        XCTAssertTrue(card.contains("FeedPostSecondaryTranslationPanel("), "la carte monte le panneau partagé, pas un jumeau inline")
-        XCTAssertFalse(card.contains("\"a11y.feed.post.translation\""), "l'ancien nom accessible ne disait pas la langue")
-    }
 
     // MARK: - feed-06 : l'en-tête des commentaires ne redit pas le nombre de la bulle
 

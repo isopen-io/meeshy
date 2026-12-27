@@ -13,6 +13,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
@@ -58,12 +59,12 @@ function makePrisma(initial: Partial<Row> = {}, options: { readonly staleReads?:
   });
   return {
     state,
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn(async () => row()),
       findMany: jest.fn(async () => []),
       update: jest.fn(async () => row()),
       updateMany,
-    },
+    }),
     conversation: { findUnique: jest.fn(async () => ({ id: 'global-1' })) },
     message: { findMany: jest.fn(async () => []) },
     participant: { findMany: jest.fn(async () => []) },

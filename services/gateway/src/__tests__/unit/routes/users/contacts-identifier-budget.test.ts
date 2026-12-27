@@ -11,6 +11,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -43,10 +44,10 @@ jest.setTimeout(120_000);
 
 function prismaDouble() {
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>(async () => []),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })),
-    },
+    }),
     userContact: {
       upsert: jest.fn<any>(async () => ({})),
       deleteMany: jest.fn<any>(async () => ({ count: 0 })),

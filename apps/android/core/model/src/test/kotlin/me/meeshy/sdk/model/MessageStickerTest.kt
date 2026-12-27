@@ -55,4 +55,29 @@ class MessageStickerTest {
         assertThat(decode("""{"templateId":"pack.mee.coucou","emoji":"👋"}""").templateId).isEqualTo("pack.mee.coucou")
         assertThat(decode("""{"templateId":"mee.mee-coucou"}""").isRenderable).isTrue()
     }
+
+    private val gif = """{"kind":"provider","provider":"klipy","media":"gif","slug":"chat-qui-danse","title":"Chat qui danse","width":320,"height":240}"""
+
+    @Test
+    fun `un message garde la reference du media d un fournisseur, et la re-encode telle quelle`() {
+        val message = Json { ignoreUnknownKeys = true }.decodeFromString(ApiMessage.serializer(), """{"id":"m1","conversationId":"c1","sticker":{"ref":$gif}}""")
+
+        val sticker = message.servedSticker!!
+        assertThat(sticker.providerMedia?.slug).isEqualTo("chat-qui-danse")
+        assertThat(sticker.isRenderable).isFalse()
+        assertThat(decode(json.encodeToString(MessageStickerSerializer, sticker))).isEqualTo(sticker)
+    }
+
+    @Test
+    fun `la reference pliee dans les metadonnees se lit aussi`() {
+        val message = Json { ignoreUnknownKeys = true }.decodeFromString(ApiMessage.serializer(), """{"id":"m1","conversationId":"c1","metadata":{"sticker":{"ref":$gif}}}""")
+
+        assertThat(message.servedSticker?.providerMedia?.title).isEqualTo("Chat qui danse")
+    }
+
+    @Test
+    fun `une reference illisible ne fait pas voyager un sticker vide`() {
+        assertThat(decode("""{"ref":{"kind":"provider","provider":"inconnu","media":"gif","slug":"a","title":"","width":1,"height":1}}""").ifWireWorthy).isNull()
+        assertThat(decode("""{"ref":{"kind":"venu-du-futur"}}""").ifWireWorthy).isNull()
+    }
 }

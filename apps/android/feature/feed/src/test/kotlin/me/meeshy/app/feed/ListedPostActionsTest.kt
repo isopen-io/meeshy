@@ -20,6 +20,8 @@ import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.report.ReportRepository
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -28,6 +30,9 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListedPostActionsTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val posts: PostRepository = mockk(relaxed = true)
     private val reports: ReportRepository = mockk(relaxed = true)
@@ -165,66 +170,16 @@ class ListedPostActionsTest {
         assertThat(s.notice).isNull()
     }
 
-    @Test
-    fun `toucher le drapeau d une langue que la carte porte l y passe, le retoucher rend la main au Prisme`() = runTest {
-        val english = post("p1").copy(
-            content = "Hello",
-            originalLanguage = "en",
-            translations = mapOf("fr" to ApiPostTranslationEntry(text = "Bonjour")),
-        )
-        val s = subject(english, reader = MeeshyUser(id = "me", username = "moi", systemLanguage = "fr"))
-
-        s.actions.onFlagTap("p1", "en")
-        assertThat(s.actions.state.value.languageOverrides).containsExactly("p1", "en")
-        s.actions.onFlagTap("p1", "en")
-        assertThat(s.actions.state.value.languageOverrides).isEmpty()
-    }
-
-    @Test
-    fun `toucher une langue que la carte ne porte pas encore la demande au serveur`() = runTest {
-        val s = subject(post("p1").copy(originalLanguage = "en"), reader = MeeshyUser(id = "me", username = "moi", systemLanguage = "fr"))
-
-        s.actions.onFlagTap("p1", "de")
-
-        coVerify(exactly = 1) { posts.requestTranslation("p1", "de") }
-    }
-
     private val french = MeeshyUser(id = "me", username = "moi", systemLanguage = "fr")
 
     private fun hallo(postId: String) = SocketPostTranslationUpdatedData(postId, "de", ApiPostTranslationEntry(text = "Hallo"))
 
     @Test
-    fun `la traduction demandee arrive dans SA carte, qui passe dans cette langue, et les autres ne bougent pas (#16004)`() = runTest {
-        coEvery { posts.requestTranslation("p1", "de") } returns NetworkResult.Success(Unit)
-        val s = subject(post("p1").copy(originalLanguage = "en"), post("p2"), reader = french)
-        val other = s.post("p2")
-
-        s.actions.onFlagTap("p1", "de")
-        pushed.tryEmit(hallo("p1"))
-
-        assertThat(s.post("p1").translations?.get("de")?.text).isEqualTo("Hallo")
-        assertThat(s.actions.state.value.languageOverrides).containsExactly("p1", "de")
-        assertThat(s.post("p2")).isEqualTo(other)
-    }
-
-    @Test
-    fun `une traduction poussee sans demande se range dans la carte sans en changer la langue`() = runTest {
+    fun `une traduction poussee sans demande se range dans la carte`() = runTest {
         val s = subject(post("p1").copy(originalLanguage = "en"), reader = french)
 
         pushed.tryEmit(hallo("p1"))
 
         assertThat(s.post("p1").translations?.get("de")?.text).isEqualTo("Hallo")
-        assertThat(s.actions.state.value.languageOverrides).isEmpty()
-    }
-
-    @Test
-    fun `une demande refusee par le serveur ne fait pas basculer la carte a une arrivee tardive`() = runTest {
-        coEvery { posts.requestTranslation("p1", "de") } returns refused
-        val s = subject(post("p1").copy(originalLanguage = "en"), reader = french)
-
-        s.actions.onFlagTap("p1", "de")
-        pushed.tryEmit(hallo("p1"))
-
-        assertThat(s.actions.state.value.languageOverrides).isEmpty()
     }
 }

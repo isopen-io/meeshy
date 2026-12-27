@@ -24,6 +24,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CERCLES_FAMILIES, familyId } from '@meeshy/shared/types/achievement-families';
 import { achievementKey } from '@meeshy/shared/types/achievement-catalog';
 import { CerclesAchievements } from '../../../../services/achievements/CerclesAchievements';
+import { gloryTables } from '../../../helpers/glory-tables';
 import { GlobalAchievements } from '../../../../services/achievements/GlobalAchievements';
 import { getSharedNotificationService } from '../../../../services/notifications/notification-service-registry';
 
@@ -86,6 +87,7 @@ function makePrisma(params: {
   });
 
   const prisma = {
+    ...gloryTables(),
     engagementMilestone: {
       create,
       findMany: jest.fn(async () => [...deja].map((milestoneKey) => ({ milestoneKey }))),

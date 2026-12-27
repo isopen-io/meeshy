@@ -17,7 +17,7 @@ class BubbleCallbacksTest {
         assertThat(none.onAudioClick).isNull()
         assertThat(none.onFileClick).isNull()
         assertThat(none.onReplyPreviewClick).isNull()
-        assertThat(none.onFlagTap).isNull()
+        assertThat(none.onShowLanguage).isNull()
     }
 
     @Test
@@ -28,17 +28,17 @@ class BubbleCallbacksTest {
     @Test
     fun `copy changes a single callback and keeps the others`() {
         var longPresses = 0
-        val flags = mutableListOf<String>()
+        val shown = mutableListOf<String?>()
         val base = BubbleCallbacks(onLongPress = { longPresses++ })
 
-        val changed = base.copy(onFlagTap = { flags.add(it) })
+        val changed = base.copy(onShowLanguage = { shown.add(it) })
 
         assertThat(changed.onLongPress).isSameInstanceAs(base.onLongPress)
         assertThat(changed.onReactionClick).isNull()
-        changed.onFlagTap!!.invoke("fr")
+        changed.onShowLanguage!!.invoke("fr")
         changed.onLongPress!!.invoke()
-        assertThat(flags).containsExactly("fr")
+        assertThat(shown).containsExactly("fr")
         assertThat(longPresses).isEqualTo(1)
-        assertThat(base.onFlagTap).isNull()
+        assertThat(base.onShowLanguage).isNull()
     }
 }

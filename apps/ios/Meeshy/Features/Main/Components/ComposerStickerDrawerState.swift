@@ -110,13 +110,23 @@ struct ComposerDrawerSelection: Equatable {
     var searchesEverywhere: Set<ComposerDrawerTab> = []
     /// Ce que les pages ont dit d'elles-mêmes : `false`, rien à y chercher.
     var searchable: [ComposerDrawerTab: Bool] = [:]
+    /// Les onglets dont la page montre en ce moment son propre envoi : le panneau efface le sien.
+    var selfSending: Set<ComposerDrawerTab> = []
     /// La puce de l'onglet Emoji (#22112) ; `nil` : Récents s'il y en a, sinon la première catégorie.
     var emojiFilter: ComposerEmojiShelf.Filter?
     /// Ce que Récents a lu à l'ouverture du panneau : l'ordre de ses sections
     /// ne bouge pas tant que le panneau reste ouvert.
     var recents = ComposerRecentsSnapshot()
-    /// Ce que le panneau sait du Kernel, lu à son ouverture (`ComposerKernelVerdictWatch`, #23181).
+    /// Ce que le panneau sait du Kernel et de mes scènes, lu à son ouverture (`ComposerCapabilityWatch`, #23181, #22601).
     var kernelVerdict: GatewayCapabilityVerdict = .unknown
+    var mediaLibraryVerdict: GatewayCapabilityVerdict = .unknown
+
+    mutating func page(_ tab: ComposerDrawerTab, sendsItself sends: Bool) {
+        guard sends != selfSending.contains(tab) else { return }
+        if sends { selfSending.insert(tab) } else { selfSending.remove(tab) }
+    }
+
+    func sendsItself(_ page: ComposerDrawerTab?) -> Bool { page.map(selfSending.contains) ?? false }
 
     mutating func clearSearch(_ tab: ComposerDrawerTab) {
         searches[tab] = nil
@@ -127,11 +137,12 @@ struct ComposerDrawerSelection: Equatable {
     /// garde ce qu'il a lu.
     static func stickers(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
         ComposerDrawerSelection(tab: .stickers, stickerFilter: .suggested, recents: current.recents,
-                                kernelVerdict: current.kernelVerdict)
+                                kernelVerdict: current.kernelVerdict, mediaLibraryVerdict: current.mediaLibraryVerdict)
     }
 
     /// L'appui long sur l'emoji ou le sticker de la ligne ouvre le panneau d'emojis en grand (#24353, C3, F2).
     static func emojis(keeping current: ComposerDrawerSelection) -> ComposerDrawerSelection {
-        ComposerDrawerSelection(tab: .emoji, recents: current.recents, kernelVerdict: current.kernelVerdict)
+        ComposerDrawerSelection(tab: .emoji, recents: current.recents, kernelVerdict: current.kernelVerdict,
+                                mediaLibraryVerdict: current.mediaLibraryVerdict)
     }
 }

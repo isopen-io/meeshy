@@ -10,7 +10,9 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MessageTranscriptionSegment
 import me.meeshy.sdk.model.TranscriptionSegment
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import me.meeshy.ui.component.bubble.BubbleAudioKaraoke.Phase
+import org.junit.Rule
 import org.junit.Test
 
 private data class KaraokePrefs(override val systemLanguage: String?) : LanguageResolver.ContentLanguagePreferences {
@@ -39,6 +41,9 @@ private fun audioOf(attachment: ApiMessageAttachment, systemLanguage: String = "
     ).audios.single()
 
 class BubbleAudioKaraokeTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     @Test
     fun `nothing is lit while the voice note is not the one being played`() {

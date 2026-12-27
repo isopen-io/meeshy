@@ -152,12 +152,25 @@ export class EngagementQuotas {
    * Purge les seaux de VISITEUR (`visit:<lien>:<empreinte>`) dont la dernière
    * visite dépasse `olderThanMs` (conformité H-6, RGPD art. 5(1)(e)) : une fois la
    * fenêtre de dédoublonnage passée, l'empreinte n'a plus aucune raison d'exister.
-   * Les seaux de COMPTE (`link:`, `day:`, `target:`…) ne sont pas touchés.
+   * Les seaux de COMPTE (`link:`, `target:`…) ne sont pas touchés ; ceux du jour ont
+   * leur propre purge (`purgeDayBuckets`).
    */
   async purgeVisitBuckets(olderThanMs: number, now: Date = new Date()): Promise<number> {
     const result = await this.prisma.engagementQuota.deleteMany({
       where: { bucket: { startsWith: 'visit:' }, updatedAt: { lt: new Date(now.getTime() - olderThanMs) } },
     });
     return result.count;
+  }
+
+  /**
+   * Les compteurs du JOUR — plafonds de points (`day:`) et limites de gestes (`gesture:`) : personne ne les relit une fois
+   * le jour passé. Tous les autres seaux empêchent de créditer deux fois et restent. `apply: false` compte sans effacer.
+   */
+  async purgeDayBuckets({ olderThanMs, apply, now = new Date() }: { readonly olderThanMs: number; readonly apply: boolean; readonly now?: Date }): Promise<number> {
+    const where = {
+      OR: [{ bucket: { startsWith: 'day:' } }, { operationKey: { startsWith: 'gesture:' } }],
+      createdAt: { lt: new Date(now.getTime() - olderThanMs) },
+    };
+    return apply ? (await this.prisma.engagementQuota.deleteMany({ where })).count : this.prisma.engagementQuota.count({ where });
   }
 }

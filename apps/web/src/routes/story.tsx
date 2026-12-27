@@ -3,7 +3,6 @@ import { useStore } from 'zustand/react';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
-import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { CommentsSheetPortal, preloadCommentsSheet } from '@/components/publication-comments-sheet-lazy';
@@ -24,17 +23,15 @@ import { useOnline } from '@/lib/net/online';
 import { storyRailParticipated, usePublicationParticipation } from '@/lib/view/publication-participation';
 import { hasReactedToStory, STORY_DEFAULT_REACTION } from '@/lib/stories/reaction';
 import { ADVANCED_STORY, entryAttribution } from '@/lib/view/content-open';
-import { useLayerPresence } from '@/lib/view/layer-presence';
 import { useStoryTelemetry } from '@/lib/telemetry/story-telemetry';
 import { useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
 import { resolveStoryCaption } from '@/lib/stories/caption';
-import { servedStoryIndicator } from '@/lib/stories/language-availability';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { resolveStoryMediaCaption } from '@/lib/stories/media-caption';
 import { readerCardFraming } from '@/lib/stories/framing';
 
-import { StoryBottomBar, StoryFullscreenExit, StoryPrismToggle, StoryTopBar } from './story-chrome';
+import { StoryBottomBar, StoryFullscreenExit, StoryTopBar } from './story-chrome';
 import { CUBE_FACE_STYLE, StoryCubeFace, StoryCubeShade, storyBackgroundCss, storyCubeNeighbours } from './story-cube-face';
 import { authorLabel, storyViewerIdentity } from './story-identity';
 import { ProgressBars, StoryMediaLayer } from './story-parts';
@@ -69,12 +66,13 @@ import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
+import type { KernelLinkDoor } from '@/lib/view/use-kernel-link-door';
 import { useStoryActionRail, useStoryFocusKeeper } from '@/lib/view/use-story-action-rail';
 import { useStoryBookmark } from '@/lib/view/use-story-bookmark';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
 import { useInterruptionsFreezeStory } from '@/lib/view/use-interruptions-freeze-story';
 import { useStoryHiddenTabPause } from '@/lib/view/use-story-hidden-tab-pause';
-import { useStoryLanguage } from '@/lib/view/use-story-language';
+import { useStoryTranslation } from '@/lib/view/use-story-translation';
 import { useStoryKeyboardShortcuts } from '@/lib/view/use-story-keyboard-shortcuts';
 import { useStoryOwnerRail } from '@/lib/view/use-story-owner-rail';
 import { useStorySend } from '@/lib/view/use-story-send';
@@ -89,7 +87,7 @@ import { useElementSize } from '@/lib/view/use-element-size';
 import { useStoryObjectZoom } from '@/lib/view/use-story-object-zoom';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { leaveDepartureNotice } from '@/lib/view/departure-notice';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useAccountDisplayLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
@@ -99,6 +97,8 @@ import '@/styles/story-reader.css';
 /** L'hôte des scènes v3 (#6899) — chargé À LA DEMANDE, motif D-54 : une story
  * v1 ne paie ni ses lois (image seule, bandes, son de fond), ni le moteur. */
 const StorySceneLayer = lazy(() => import('./story-scene-layer'));
+/** « Voir en … » sous la légende (#26316) — n'est pas du premier média. */
+const ContentTranslation = lazy(() => import('@/components/content-translation').then((module) => ({ default: module.ContentTranslation })));
 /** La loupe du lecteur (#23000) — chargée au premier objet ouvert en grand, et
  * nommée HORS du préfixe `story-` : le motif du chunk `story_reader` compterait
  * sinon un fichier que l'ouverture du lecteur ne charge jamais. */
@@ -169,7 +169,7 @@ export default function StoryScreen() {
      (`requiredAuth`) ne se lit pas : il est VIDE d'office, ce qui arme la
      troisième marche (`useStoryPost`, `GET /posts/:id`) sur la story nommée. */
   const visitor = viewer.id === null || viewer.isAnonymous;
-  const reader = useReaderLanguages();
+  const displayLanguages = useAccountDisplayLanguages();
   const online = useOnline();
   const interfaceLanguage = currentInterfaceLanguage();
   const feed = useStoryFeed({ enabled: !visitor });
@@ -288,15 +288,8 @@ export default function StoryScreen() {
   const firstScene = sceneDocument?.scenes[0];
   const openingRef = useStoryOpening({ storyId: currentStory?.id, opening: firstScene?.opening });
 
-  /* LE CHOIX DE LANGUE DU LECTEUR (#7114, `use-story-language.ts`) — UNE
-     seule valeur remise à TOUT ce qui rend un texte. `canRequestTranslation:
-     false` en tranche 1 (tranche 2 : `viewer.kind === 'registered' && online`). */
-  const language = useStoryLanguage({
-    story: currentStory,
-    document: sceneDocument,
-    readerLanguages: reader.languages,
-    canRequestTranslation: false,
-  });
+  /* LA TRADUCTION DE LA STORY (#26316) — une seule descente remise à TOUT ce qui rend un texte. */
+  const translation = useStoryTranslation({ story: currentStory, scene: playedScene, displayLanguages, hasAccount: !visitor });
   /** La scène a-t-elle un son à couper ? Appris de la couche de scène (chargée
    * à la demande), qui seule connaît le porteur et l'élection de la piste.
    * La réponse porte l'IDENTITÉ de la story qui l'a donnée : une remise à zéro
@@ -415,11 +408,11 @@ export default function StoryScreen() {
     if (currentStory === undefined) return;
     if (visitor || markedRef.current.has(currentStory.id)) return;
     markedRef.current.add(currentStory.id);
-    void markStoryViewedAction(currentStory.id);
+    markStoryViewedAction(currentStory.id);
   }, [currentStory, visitor]);
-  /* L'IMPRESSION, LA DURÉE ET LA SÉANCE DE LA STORY (#10401) — la vue
-     d'ouverture d'un compte part ci-dessus (l'anneau s'éteint tout de suite) ;
-     celle d'un visiteur part ici, sous son jeton. La première story porte la
+  /* L'IMPRESSION, LA VUE ET LA SÉANCE DE LA STORY (#10401) — l'anneau s'éteint
+     ci-dessus, tout de suite ; la vue d'ouverture part ici, dans le lot commun
+     (#26654), pour un compte comme pour un visiteur. La première story porte la
      provenance d'entrée du lecteur, les suivantes l'enchaînement (#10483). */
   const entry = useViewAttribution();
   const [attributionOf] = useState(() => entryAttribution(entry, ADVANCED_STORY));
@@ -429,7 +422,7 @@ export default function StoryScreen() {
     contentType: 'STORY',
     surface: 'story',
     impressionSource: 'story',
-    openView: visitor,
+    openView: true,
     attribution: attributionOf,
   });
   /* LES GESTES DU LECTEUR (#10506) — le tap et la sortie de l'utilisateur ;
@@ -541,7 +534,7 @@ export default function StoryScreen() {
    */
   const moods = useStatusMoods({ enabled: !visitor });
   const exportBranding = useMemo(() => ({ viewerId: viewer.id, mood: moodOfAuthor(moods.data, currentStory?.author?.id) }), [viewer.id, moods.data, currentStory?.author?.id]);
-  const ownerRail = useStoryOwnerRail({ story: currentStory, online, announce, language: interfaceLanguage, preferredLanguages: language.prism, branding: exportBranding });
+  const ownerRail = useStoryOwnerRail({ story: currentStory, online, announce, language: interfaceLanguage, preferredLanguages: translation.languages, branding: exportBranding });
   const viewersOpen = ownerRail.viewers.postId !== null;
   /* « ENVOYER » (#8884) : la feuille d'envoi commune, ouverte avec la story
      regardée ; la story boucle dessous (`engaged` plus bas, #9821). */
@@ -594,9 +587,7 @@ export default function StoryScreen() {
      #7114 ; rationale complète là-bas) : trois bandes, appui posé = pause, le
      relâchement ne reprend pas, le tap suivant reprend sans naviguer ; le
      balayage commun des plein écrans (`swipe`) y est relayé aux mêmes points
-     qu'avant ; `dismissLayer` AVALE le tap qui ferme la barre rapide des
-     langues (« un toucher n'importe où les referme »). Une feuille ouverte
-     (commentaires ou « Vues ») est une couche : un toucher dedans ne reprend
+     qu'avant. Une feuille ouverte (commentaires, « Vues » ou traduction) est une couche : un toucher dedans ne reprend
      ni n'avance la story dessous. */
   /* LA LOUPE (#23000) : un appui long ou un pincement sur un objet posé l'ouvre
      en grand, la story en pause ; fermer rend la lecture. */
@@ -609,13 +600,8 @@ export default function StoryScreen() {
     setChromeHidden,
     onHoldPause: storyTelemetry.noteHoldPause,
     zoomAt: objectZoom.openAt,
-    layerOpen: sheetOpen || objectZoom.open,
+    layerOpen: sheetOpen || translation.isSheetOpen || objectZoom.open,
     swipe: swipe.handlers,
-    dismissLayer: () => {
-      if (!language.barOpen) return false;
-      language.closeBar();
-      return true;
-    },
   });
   /* UNE loi (#8601, `chrome-yields.ts`) : feuille ouverte ou appui long ⇒
      l'en-tête, la légende et le rail cèdent ENSEMBLE ; feuille et média restent. */
@@ -637,8 +623,7 @@ export default function StoryScreen() {
      une flèche tapée pendant que « Vues » est ouverte ne doit pas faire
      avancer la story recouverte (D-91, même loi que la feuille de
      commentaires). */
-  const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || language.barOpen || objectZoom.open;
-  const languageBar = useLayerPresence(language.barOpen ? true : null);
+  const layerOpen = sheetOpen || profilePeekOpen || storySend.sheetOpen || translation.isSheetOpen || objectZoom.open;
   useStoryKeyboardShortcuts({
     advance: userAdvance,
     paused,
@@ -680,13 +665,13 @@ export default function StoryScreen() {
 
   /* LE RAIL D'ACTIONS, CÔTÉ HÔTE — le GEL et les GESTIONNAIRES vivent dans
      `use-story-action-rail.ts` (§ budget, #7114) ; ce lecteur BRANCHE ce
-     qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus.
-     `translations.available` = `language.offersTranslations`. */
+     qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus. */
   /* « Créer avec ce média » (#9953) : au menu « … » seul, sur la story d'autrui, comme iOS (#25787). */
   const onCompose = useMemo(() => {
     const compose = group?.isMine === true ? undefined : storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
     return compose === undefined ? undefined : () => void compose();
   }, [currentStory, group?.isMine, announce, interfaceLanguage]);
+  const [kernel, setKernel] = useState<KernelLinkDoor | null>(null);
   const bookmarkHandlers = useStoryBookmark({ story: currentStory, language: interfaceLanguage, announce });
   const rail = useStoryActionRail({
     story: currentStory,
@@ -701,35 +686,17 @@ export default function StoryScreen() {
     forwardHandlers: storySend.handlers,
     repostHandlers: storyRepost.handlers,
     bookmarkHandlers,
-    translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
 
   const resolvedContent = useMemo(() => {
     if (currentStory === undefined) return null;
     return resolveStoryCaption({
-      preferredLanguages: language.prism,
+      preferredLanguages: translation.languages,
       originalLanguage: currentStory.originalLanguage,
       translations: currentStory.translations,
       content: currentStory.content ?? '',
     });
-  }, [currentStory, language.prism]);
-
-  /* LA PASTILLE DU PRISME (D-99, #7114) — dit la langue SERVIE par l'AUTO
-     (`reader.languages`, jamais le choix courant : sinon la pastille
-     disparaîtrait dès qu'on montre l'original et ne pourrait plus revenir). */
-  const languageIndicator = useMemo(
-    () =>
-      currentStory === undefined
-        ? null
-        : servedStoryIndicator({
-            content: currentStory.content,
-            originalLanguage: currentStory.originalLanguage,
-            translations: currentStory.translations,
-            document: sceneDocument,
-            prism: reader.languages,
-          }),
-    [currentStory, sceneDocument, reader.languages],
-  );
+  }, [currentStory, translation.languages]);
 
   /**
    * **LA LÉGENDE DU MÉDIA** (#6944) — `PostMedia.caption`, un contenu
@@ -749,8 +716,8 @@ export default function StoryScreen() {
   const trackingLinks = useMemo(() => (currentStory === undefined ? [] : trackingLinksOf(currentStory)), [currentStory]);
 
   const resolvedMediaCaption = useMemo(
-    () => resolveStoryMediaCaption({ media, preferredLanguages: language.prism }),
-    [media, language.prism],
+    () => resolveStoryMediaCaption({ media, preferredLanguages: translation.languages }),
+    [media, translation.languages],
   );
 
   /* CACHE-FIRST : le squelette n'apparaît que sur un cache VIDE. Un échec de
@@ -865,7 +832,7 @@ export default function StoryScreen() {
                 story={playedScene?.carrierStory ?? currentStory}
                 document={sceneDocument}
                 sceneIndex={0}
-                preferredLanguages={language.prism}
+                preferredLanguages={translation.languages}
                 framing={readerCardFraming({
                   viewport: sceneSize,
                   safeTop: safeTopSize.height,
@@ -931,24 +898,16 @@ export default function StoryScreen() {
             ownStory={group.isMine}
             onReport={acts.onReport}
             onDelete={acts.onDelete}
-            onOptionsOpenChange={setOptionsOpen}
+            onOptionsOpenChange={(open) => {
+              if (open) void import('@/lib/view/use-kernel-link-door').then(({ kernelLinkDoor }) => kernelLinkDoor()).then(setKernel, () => undefined);
+              setOptionsOpen(open);
+            }}
+            keep={kernel === null || currentStory === undefined ? null : { label: kernel.label, run: () => kernel.keep({ kind: 'post', id: currentStory.id, type: 'STORY' }, identity.name) }}
+            onTranslate={translation.open}
             /* LE CRÉDIT DU SON (#9678, vue `2f`) — lu sur la scène QUI JOUE : celle
                de la source pour une story repartagée sans effets propres. */
             soundDocument={sceneDocument}
             soundControl={soundControl}
-            /* LA PASTILLE DU PRISME (D-99, #7114) — entre l'heure et la croix,
-               comme le fil et les commentaires. */
-            prism={
-              languageIndicator === null ? undefined : (
-                <StoryPrismToggle
-                  servedLanguage={languageIndicator.servedLanguage}
-                  originalLanguage={languageIndicator.originalLanguage}
-                  originalShown={language.choice.kind === 'original'}
-                  language={interfaceLanguage}
-                  onToggle={language.toggleOriginal}
-                />
-              )
-            }
             progress={
               <ProgressBars
                 group={group}
@@ -976,6 +935,7 @@ export default function StoryScreen() {
             held={chromeHeld}
             language={interfaceLanguage}
             showsCaption={hasMedia}
+            translation={translation.content === undefined ? undefined : <Suspense fallback={null}><ContentTranslation key={currentStory.id} content={translation.content} onMedia onSheetOpenChange={translation.setSheetOpen} /></Suspense>}
             content={resolvedContent}
             mediaCaption={resolvedMediaCaption}
             storyId={currentStory.id}
@@ -1006,32 +966,7 @@ export default function StoryScreen() {
                     sound: storySoundMuted,
                     bookmark: currentStory.isBookmarkedByMe === true,
                     react: hasReactedToStory(currentStory, STORY_DEFAULT_REACTION),
-                    translations: language.barOpen,
                   }}
-                  badges={{ translations: language.badgeCode }}
-                  /* LA BARRE RAPIDE DES LANGUES (#7114), ancrée au bouton
-                     « Traductions » (`Sidebar.swift:862-903`), chargée À LA
-                     DEMANDE (D-54 — hors du chunk `story_reader`) ;
-                     `ViewerActionRail` garde l'identité DOM du bouton quand
-                     elle apparaît, et le focus lui revient à la fermeture
-                     (`use-story-language.ts`). */
-                  {...(languageBar.value !== null
-                    ? {
-                        anchored: {
-                          action: 'translations' as const,
-                          node: (
-                            <PublicationLanguageBarLazy
-                              languages={language.available}
-                              active={language.choice.kind === 'original' ? 'original' : (language.prism[0] ?? null)}
-                              language={interfaceLanguage}
-                              onSelect={language.choose}
-                              onClose={language.closeBar}
-                              leaving={languageBar.leaving}
-                            />
-                          ),
-                        },
-                      }
-                    : {})}
                   participated={storyRailParticipated({
                     marks: participationMarks,
                     reacted: (currentStory.currentUserReactions?.length ?? 0) > 0,

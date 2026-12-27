@@ -1,8 +1,11 @@
 package me.meeshy.sdk.call
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.model.ConversationClearance
+import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.call.CallRecordingKind
-import me.meeshy.sdk.model.call.CallRecordingRules
 import me.meeshy.sdk.model.call.CallRecordingSocketEvent
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.session.SessionRepository
@@ -36,21 +39,26 @@ class SessionCallRecordingViewer @Inject constructor(
 }
 
 /**
- * FAIL-CLOSED : le mode de chiffrement de la conversation se relit à la passerelle ; si on ne
- * peut pas le savoir, la demande est refusée plutôt que de risquer un clair dans une conversation chiffrée.
+ * FAIL-CLOSED : le registre d'abord (une conversation vue chiffrée ne redevient pas claire, #12949), sinon le mode
+ * se relit à la passerelle. Ce qui ne se lit pas rend `null`, et la demande est refusée comme en bout en bout.
  */
 @Singleton
 class ConversationCallRecordingEncryptionGate @Inject constructor(
     private val conversations: ConversationApi,
+    private val ledger: EndToEndRegimeLedger,
 ) : CallRecordingEncryptionGate {
-    override suspend fun isEndToEnd(conversationId: String?): Boolean {
-        if (conversationId.isNullOrBlank()) return false
-        return try {
-            CallRecordingRules.isEndToEnd(conversations.getById(conversationId).data?.encryptionMode)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+    override suspend fun isEndToEnd(conversationId: String?): Boolean? {
+        if (conversationId.isNullOrBlank()) return null
+        if (ledger.isSealed(conversationId)) return true
+        val served = try {
+            conversations.getById(conversationId).takeIf { it.success }?.data
+        } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            true
-        }
+            null
+        } ?: return null
+        val sealed = ConversationClearance.ofServed(served.encryptionMode) == ConversationClearance.END_TO_END
+        if (EndToEndRegime.isEndToEnd(served.encryptionMode)) ledger.learn(conversationId)
+        return sealed
     }
 }

@@ -29,7 +29,7 @@ CERO FRICCIÓN
 • Widgets, Siri, compartir desde cualquier app
 
 PRIVADO POR DISEÑO
-• Mensajes directos cifrados de extremo a extremo
+• Cifrado de extremo a extremo, a elegir en cada conversación
 • La transcripción de voz puede hacerse directamente en tu dispositivo
 • Bloquea tus conversaciones sensibles con Face ID
 • Tus datos son tuyos: expórtalos o bórralos cuando quieras. Cero publicidad.

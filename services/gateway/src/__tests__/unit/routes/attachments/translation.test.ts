@@ -204,8 +204,8 @@ describe('POST /attachments/:id/translate — audio translation consent required
   });
 });
 
-describe('POST /attachments/:id/translate — voice cloning consent required', () => {
-  it('returns 403 when generateVoiceClone=true but consent missing', async () => {
+describe('POST /attachments/:id/translate — le clonage suit l\'accord de l\'auteur (#26323)', () => {
+  it('n\'exige pas de celui qui demande son propre accord de clonage', async () => {
     mockGetConsentStatus.mockResolvedValueOnce({
       canTranscribeAudio: true,
       canTranslateAudio: true,
@@ -216,7 +216,7 @@ describe('POST /attachments/:id/translate — voice cloning consent required', (
       method: 'POST', url: `/attachments/${ATTACHMENT_ID}/translate`,
       payload: { targetLanguages: ['fr'], generateVoiceClone: true },
     });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(200);
     await app.close();
   });
 });
@@ -256,11 +256,11 @@ describe('POST /attachments/:id/translate — la route lit UNE SEULE FOIS et pas
       payload: { targetLanguages: ['fr'] },
     });
 
-    expect(prisma.messageAttachment.findUnique).toHaveBeenCalledTimes(1);
-    const call = (prisma.messageAttachment.findUnique as jest.Mock<any>).mock.calls[0][0] as Record<
-      string,
-      unknown
-    >;
+    // La garde des pièces protégées relit les siennes (`protectedPieceOpening`) : une seule lecture de CONTENU.
+    const reads = (prisma.messageAttachment.findUnique as jest.Mock<any>).mock.calls.map(([query]) => query as Record<string, any>);
+    const contentReads = reads.filter((query) => query.select?.mimeType);
+    expect(contentReads).toHaveLength(1);
+    const call = contentReads[0];
     expect(call).not.toHaveProperty('include');
     expect(call.select).toBeDefined();
     // Le select porte à la fois le champ du gate de consentement (`mimeType`)

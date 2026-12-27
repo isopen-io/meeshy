@@ -73,15 +73,7 @@
           "status": "android-only"
         },
         {
-          "androidName": "stories_comments_overlay_show_original",
-          "status": "android-only"
-        },
-        {
           "androidName": "stories_comments_overlay_show_replies",
-          "status": "android-only"
-        },
-        {
-          "androidName": "stories_comments_overlay_show_translated",
           "status": "android-only"
         },
         {

@@ -3943,15 +3943,20 @@ final class ConversationListViewModelTests: XCTestCase {
         XCTAssertEqual(sut.conversations.first?.id, "recent")
     }
 
-    func test_handleForegroundReactivation_triggersDeltaSync() {
+    /// #26647 — un passage inactif → actif n'a coupé aucun socket, et un vrai retour est rattrapé par sa reconnexion.
+    func test_handleForegroundReactivation_readsTheCache_neverTheNetwork() async throws {
         let syncEngine = MockConversationSyncEngine()
-        let exp = expectation(description: "delta sync ran")
-        exp.assertForOverFulfill = false
-        syncEngine.onSyncSinceLastCheckpoint = { exp.fulfill() }
+        let arrivedWhileAway = makeConversation(id: "arrived-while-away", lastMessageAt: Date())
+        try await CacheCoordinator.shared.conversations.save([arrivedWhileAway], for: "list")
         let (sut, _, _, _, _, _, _) = makeSUT(syncEngine: syncEngine)
+
         sut.handleForegroundReactivation()
-        wait(for: [exp], timeout: 2)
-        XCTAssertGreaterThan(syncEngine.syncSinceLastCheckpointCallCount, 0)
+        for _ in 0..<200 where !sut.conversations.contains(where: { $0.id == arrivedWhileAway.id }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+
+        XCTAssertTrue(sut.conversations.contains { $0.id == arrivedWhileAway.id })
+        XCTAssertEqual(syncEngine.syncSinceLastCheckpointCallCount, 0)
     }
 
     // MARK: - conversationsAreInOrder comparator

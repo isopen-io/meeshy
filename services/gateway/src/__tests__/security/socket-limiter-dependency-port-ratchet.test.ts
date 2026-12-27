@@ -93,6 +93,10 @@ const NOMINAUX_GELES: readonly { readonly fichier: string; readonly raison: stri
     fichier: 'socketio/call-client-reports.ts',
     raison: 'relais de passage vers checkSocketRateLimit, cinq gestionnaires',
   },
+  {
+    fichier: 'socketio/call-event-deps.ts',
+    raison: "relais de passage vers checkSocketRateLimit, pour les modules d'événements sortis de CallEventsHandler",
+  },
 ];
 
 describe('#22161 — ce que le type d’une dépendance de limiteur INTERDIT, et à qui', () => {
@@ -159,7 +163,7 @@ describe('#22161 — ce que le type d’une dépendance de limiteur INTERDIT, et
     ).toEqual(['spend', 'destroy']);
   });
 
-  it('RÈGLE 1 — les trois sites NOMINAUX le restent', () => {
+  it('RÈGLE 1 — les sites NOMINAUX gelés le restent', () => {
     const nominaux = portsNominaux(RACINE).map((s) => s.fichier);
     for (const gele of NOMINAUX_GELES) {
       expect(nominaux).toContain(gele.fichier);

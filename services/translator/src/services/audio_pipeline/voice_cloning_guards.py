@@ -16,3 +16,18 @@ def takes_multi_speaker_path(
 ) -> bool:
     """True si l'audio part dans le chemin multi-locuteur (un modèle de voix par locuteur)."""
     return bool(generate_voice_clone and speaker_count is not None and speaker_count > 1 and segments)
+
+
+def voice_owner_is_the_only_or_main_speaker(
+    speaker_count: Optional[int],
+    sender_speaker_id: Optional[str],
+    primary_speaker_id: Optional[str],
+) -> bool:
+    """True si la voix apprise dans l'audio est bien celle de son auteur (#26323).
+
+    Le modèle s'apprend sur le locuteur PRINCIPAL. À plusieurs voix, ce n'est l'auteur que s'il a
+    été reconnu et s'il est ce locuteur : sinon la voix d'une autre personne deviendrait la sienne.
+    """
+    if speaker_count is None or speaker_count <= 1:
+        return True
+    return sender_speaker_id is not None and sender_speaker_id == primary_speaker_id

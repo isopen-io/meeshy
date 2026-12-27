@@ -45,6 +45,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { buildCallSummaryMetadata } from '@meeshy/shared/utils/call-summary';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallService } from '../../../services/CallService';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const CALL_ID = '507f1f77bcf86cd799439022';
 const CONVERSATION_ID = '507f1f77bcf86cd799439033';
@@ -124,7 +125,7 @@ function setup(options: { departed: boolean; statsChanged: boolean; postedAtSumm
     to: jest.fn(() => ({ emit: jest.fn() })),
   };
   const io = { to: jest.fn(() => ({ emit: jest.fn() })) };
-  const handler = new CallEventsHandler(prisma as unknown as PrismaClient, callService);
+  const handler = new CallEventsHandler(...withCallRoster(prisma as unknown as PrismaClient, callService));
   const edited = jest.fn(async (_message: unknown, _conversationId: string) => undefined);
   const created = jest.fn(async (_message: unknown, _conversationId: string) => undefined);
   const measures = jest.fn(async (_message: unknown, _conversationId: string) => undefined);

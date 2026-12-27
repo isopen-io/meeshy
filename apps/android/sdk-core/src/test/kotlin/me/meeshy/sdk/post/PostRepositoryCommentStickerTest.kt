@@ -12,7 +12,6 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.net.api.CreateCommentRequest
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
 
@@ -21,7 +20,7 @@ class PostRepositoryCommentStickerTest {
 
     private val api: PostApi = mockk(relaxed = true)
 
-    private fun repo() = PostRepository(api, mockk<TranslationApi>(relaxed = true), mockk<OutboxRepository>(relaxed = true))
+    private fun repo() = PostRepository(api, mockk<OutboxRepository>(relaxed = true))
 
     private fun captured(): CapturingSlot<CreateCommentRequest> {
         val body = slot<CreateCommentRequest>()

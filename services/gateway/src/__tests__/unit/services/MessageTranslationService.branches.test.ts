@@ -9,7 +9,7 @@
  *  4. processAudioAttachment — consent-service throws Error / non-Error (bypass=false)
  *  5. transcribeAttachment — file not found on disk (existsSync=false)
  *  6. translateAttachment — processAudioAttachment returns null
- *  7. _saveTranslationToDatabase — undefined translatorModel/modelType/confidenceScore fallbacks
+ *  7. storing a translation — undefined translatorModel/modelType/confidenceScore fallbacks
  */
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { EventEmitter } from 'events';
@@ -147,10 +147,6 @@ jest.mock('../../../services/message-translation/EncryptionHelper', () => ({
       encryptionAuthTag: 'tag-1'
     }),
     decryptTranslation: (jest.fn() as MockFn).mockResolvedValue('decrypted-text'),
-    shouldEncryptTranslation: (jest.fn() as MockFn).mockResolvedValue({
-      shouldEncrypt: false,
-      conversationId: null
-    })
   }))
 }));
 
@@ -162,11 +158,13 @@ import {
 } from '../../../services/message-translation/MessageTranslationService';
 import { ConsentValidationService } from '../../../services/ConsentValidationService';
 import { TranslationCache } from '../../../services/message-translation/TranslationCache';
+import { messageFound } from '../../helpers/messageTranslationWrites';
 
 // ---------------------------------------------------------------------------
 // Prisma factory
 // ---------------------------------------------------------------------------
 const createMockPrisma = () => ({
+  $runCommandRaw: jest.fn(async () => messageFound()) as MockFn,
   conversation: {
     findFirst: jest.fn() as MockFn,
     findUnique: jest.fn() as MockFn,
@@ -242,7 +240,6 @@ describe('MessageTranslationService — branch supplement', () => {
     prisma.messageAttachment.update.mockResolvedValue({} as any);
     prisma.messageAttachment.findUnique.mockResolvedValue(null);
     prisma.message.findUnique.mockResolvedValue({ id: 'msg-1', originalLanguage: 'en', translations: {} });
-    prisma.message.update.mockResolvedValue({} as any);
     prisma.userVoiceModel.upsert.mockResolvedValue({} as any);
     prisma.userVoiceModel.findUnique.mockResolvedValue(null);
     prisma.userStats.upsert.mockResolvedValue({} as any);
@@ -405,7 +402,7 @@ describe('MessageTranslationService — branch supplement', () => {
 
       await (svc as any)['_processRetranslationAsync']('msg-1', { targetLanguage: 'fr' });
 
-      expect(prisma.message.update).not.toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
     });
   });
 
@@ -524,15 +521,14 @@ describe('MessageTranslationService — branch supplement', () => {
   });
 
   // =========================================================================
-  // 7. _saveTranslationToDatabase — undefined optional fields fall to defaults
+  // 7. storing a translation — undefined optional fields fall to defaults
   // =========================================================================
-  describe('_saveTranslationToDatabase — fallback values', () => {
+  describe('storing a translation — fallback values', () => {
     it('uses "basic" model info when translatorModel and modelType are both undefined', async () => {
-      // Covers: result.translatorModel || result.modelType || 'basic' → alt#2 (line 2727)
+      // Covers: result.translatorModel || result.modelType || 'basic' → alt#2
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
-      await (svc as any)['_saveTranslationToDatabase']({
+      await (svc as any).translationStore.store({
         messageId: 'msg-1',
         targetLanguage: 'fr',
         translatedText: 'Bonjour',
@@ -548,11 +544,10 @@ describe('MessageTranslationService — branch supplement', () => {
     });
 
     it('falls back to confidence score 0.9 when confidenceScore is undefined', async () => {
-      // Covers: result.confidenceScore || 0.9 → alt#1 (line 2728) when score is falsy
+      // Covers: result.confidenceScore || 0.9 → alt#1 when score is falsy
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
-      await (svc as any)['_saveTranslationToDatabase']({
+      await (svc as any).translationStore.store({
         messageId: 'msg-1',
         targetLanguage: 'fr',
         translatedText: 'Bonjour',
@@ -570,9 +565,8 @@ describe('MessageTranslationService — branch supplement', () => {
     it('falls back to confidence 0.9 when confidenceScore is zero (falsy)', async () => {
       // Additional: 0 is falsy → || 0.9 activates
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
-      await (svc as any)['_saveTranslationToDatabase']({
+      await (svc as any).translationStore.store({
         messageId: 'msg-1',
         targetLanguage: 'fr',
         translatedText: 'Bonjour',
@@ -669,18 +663,15 @@ describe('MessageTranslationService — branch supplement', () => {
   });
 
   // =========================================================================
-  // 10. _handleTranslationCompleted — processedTasks cleanup (size > 500)
+  // 10. _handleTranslationCompleted — processedTasks cleanup
   // =========================================================================
-  describe('_handleTranslationCompleted — processedTasks size > 500 cleanup', () => {
-    it('runs cleanup when processedTasks size exceeds 500 (covers lines 760 + 763 both branches)', async () => {
-      // Covers: line 760 branch#58 alt#0 (size > 500 → TRUE)
-      //         line 763 branch#59 alt#0 (ts < expiry → delete, TRUE)
-      //         line 763 branch#59 alt#1 (ts >= expiry → keep, FALSE)
+  describe('_handleTranslationCompleted — processedTasks cleanup', () => {
+    it('forgets every expired entry and keeps the recent one', async () => {
       const processedTasks = (svc as any)['processedTasks'] as Map<string, number>;
       const ttlMs = (svc as any)['PROCESSED_TASK_TTL_MS'] as number;
       const now = Date.now();
-      const oldTs = now - ttlMs - 5000;  // Expired → will be deleted (branch 763 alt#0)
-      const recentTs = now - 60_000;     // Recent → NOT deleted (branch 763 alt#1)
+      const oldTs = now - ttlMs - 5000;  // Expired → will be deleted
+      const recentTs = now - 60_000;     // Recent → NOT deleted
 
       // Pre-seed 499 expired entries + 1 recent = 500
       for (let i = 0; i < 499; i++) {
@@ -689,11 +680,9 @@ describe('MessageTranslationService — branch supplement', () => {
       processedTasks.set('seed-recent-1_fr', recentTs);
       expect(processedTasks.size).toBe(500);
 
-      // Set up mocks for _saveTranslationToDatabase (called inside handler)
+      // Set up mocks for the translation store (called inside handler)
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
-      // Emit translationCompleted → adds 1 more entry → size=501 → cleanup
       mockZmqClient.emit('translationCompleted', {
         taskId: 'task-cleanup-unique',
         targetLanguage: 'fr',
@@ -709,8 +698,7 @@ describe('MessageTranslationService — branch supplement', () => {
       });
       await flushAsync(8);
 
-      // After cleanup, old entries are deleted; map should be smaller
-      expect(processedTasks.size).toBeLessThan(501);
+      expect([...processedTasks.keys()]).toEqual(['seed-recent-1_fr', 'task-cleanup-unique_fr']);
     });
   });
 
@@ -757,12 +745,12 @@ describe('MessageTranslationService — branch supplement', () => {
       await svc.retranslateMessageAsync('msg-race', { targetLanguage: 'fr' }); // task-edit-B (latest)
 
       // The OLDER task's ZMQ response lands last (out of order).
-      prisma.message.update.mockClear();
+      prisma.$runCommandRaw.mockClear();
       emitCompleted('task-edit-A', 'msg-race', 'stale A');
       await flushAsync(8);
 
-      // Guard drops it before _saveTranslationToDatabase → no DB write.
-      expect(prisma.message.update).not.toHaveBeenCalled();
+      // Guard drops it before the translation store → no DB write.
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
     });
 
     it('persists the translation carried by the latest retranslation task', async () => {
@@ -773,21 +761,21 @@ describe('MessageTranslationService — branch supplement', () => {
 
       // Save step reads then writes the message translations JSON.
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
-      prisma.message.update.mockClear();
+      prisma.$runCommandRaw.mockClear();
       emitCompleted('task-latest', 'msg-race', 'fresh');
       await flushAsync(8);
 
-      expect(prisma.message.update).toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).toHaveBeenCalled();
     });
 
     it('never drops a translation for a message that was never retranslated', async () => {
       // No retranslation registered → guard is inert, the initial translation saves.
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
-      prisma.message.update.mockClear();
+      prisma.$runCommandRaw.mockClear();
       emitCompleted('task-initial', 'msg-plain', 'Bonjour');
       await flushAsync(8);
 
-      expect(prisma.message.update).toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).toHaveBeenCalled();
     });
   });
 
@@ -1445,14 +1433,13 @@ describe('MessageTranslationService — branch supplement', () => {
   });
 
   // =========================================================================
-  // 22. _saveTranslationToDatabase — null message (line 2773,223,1)
+  // 22. storing the translation of a message that no longer exists
   // =========================================================================
-  describe('_saveTranslationToDatabase — message.findUnique returns null', () => {
-    it('uses empty translations {} when message is not found (line 2773 alt#1)', async () => {
-      // Covers: (message?.translations ...) || {} → {} fallback (line 2773,223,1 when message=null)
-      prisma.message.findUnique.mockResolvedValue(null);  // message not found → || {}
+  describe('storing the translation of a message that no longer exists', () => {
+    it('writes nothing and says the message is gone', async () => {
+      prisma.message.findUnique.mockResolvedValue(null);
 
-      await (svc as any)['_saveTranslationToDatabase']({
+      const stored = await (svc as any).translationStore.store({
         messageId: 'msg-not-found-db',
         targetLanguage: 'fr',
         translatedText: 'Bonjour',
@@ -1461,8 +1448,8 @@ describe('MessageTranslationService — branch supplement', () => {
         confidenceScore: 0.9
       });
 
-      // Despite null message, update is still called with the new translation
-      expect(prisma.message.update).toHaveBeenCalled();
+      expect(stored).toEqual({ kind: 'gone' });
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
     });
   });
 
@@ -1580,7 +1567,7 @@ describe('MessageTranslationService — branch supplement', () => {
 
       expect(prisma.message.findUnique).not.toHaveBeenCalled();
       expect(prisma.message.findFirst).not.toHaveBeenCalled();
-      expect(prisma.message.update).not.toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
       expect(ready).toHaveLength(0);
     });
 
@@ -1593,7 +1580,7 @@ describe('MessageTranslationService — branch supplement', () => {
       await flushAsync(8);
 
       expect(prisma.message.findUnique).toHaveBeenCalled();
-      expect(prisma.message.update).toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).toHaveBeenCalled();
       expect(ready).toHaveLength(1);
     });
 

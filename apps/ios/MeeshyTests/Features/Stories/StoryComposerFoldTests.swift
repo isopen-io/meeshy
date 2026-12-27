@@ -232,8 +232,8 @@ final class StoryComposerFoldTests: XCTestCase {
         let caption = try String(contentsOf: views.appendingPathComponent("StoryViewerView+CanvasCaption.swift"), encoding: .utf8)
         XCTAssertTrue(layer.contains("StoryCaptionPlacement.bottomInset("))
         XCTAssertFalse(layer.contains("topInset + 130"), "Sans composeur, le texte ne flotte plus à une hauteur tirée du HAUT de l'écran (#9072).")
-        XCTAssertEqual(caption.components(separatedBy: ".padding(.bottom, captionBottomInset(geometry: geometry))").count - 1, 2,
-                       "La légende ET la transcription se posent sur le composeur.")
+        XCTAssertEqual(caption.components(separatedBy: ".padding(.bottom, captionBottomInset(geometry: geometry)").count - 1, 2,
+                       "La légende ET la transcription se posent sur le composeur ; la marque de traduction n'y ajoute que sa place (#26316).")
         XCTAssertFalse(caption.contains(".padding(.bottom, topInset + 130)"), "Le texte ne se pose plus à une hauteur arbitraire.")
     }
 }

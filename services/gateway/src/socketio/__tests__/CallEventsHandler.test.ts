@@ -157,6 +157,8 @@ jest.mock('@meeshy/shared/prisma/client', () => ({
 import { CallEventsHandler } from '../CallEventsHandler';
 import { logger } from '../../utils/logger';
 import { openCallRingTables } from '../../__tests__/helpers/call-ring-policy-tables';
+import { withLocalRooms } from '../../__tests__/helpers/call-room-io';
+import { withCallRoster } from '../../__tests__/helpers/call-roster-double';
 
 // ─── Factories ───────────────────────────────────────────────────────────────
 
@@ -192,13 +194,12 @@ function makeSocket(overrides: Record<string, any> = {}) {
 function makeIo() {
   const roomEmit = jest.fn<any>();
   const fetchSockets = jest.fn<any>().mockResolvedValue([]);
-  const inChain = { fetchSockets, emit: jest.fn<any>() };
-  return {
+  return withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
-    in: jest.fn<any>().mockReturnValue(inChain),
+    in: jest.fn<any>().mockReturnValue({ fetchSockets, emit: jest.fn<any>() }),
     _roomEmit: roomEmit,
     _fetchSockets: fetchSockets,
-  };
+  });
 }
 
 function makePrisma(overrides: Record<string, any> = {}) {
@@ -240,7 +241,7 @@ function makeCallSession(overrides: Record<string, any> = {}) {
     duration: 120,
     endReason: 'completed',
     metadata: { type: 'video' },
-    participants: [],
+    participants: [], conversation: { type: 'direct' },
     initiator: {
       id: USER_ID,
       username: 'testuser',
@@ -284,8 +285,7 @@ function makeParticipant(overrides: Record<string, any> = {}) {
 
 function buildHandler(prismaOverrides?: Record<string, any>) {
   const prisma = makePrisma(prismaOverrides);
-  const handler = new CallEventsHandler(prisma as any);
-  return { handler, prisma };
+  return { handler: new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockCallServiceGetCallSession })[0] as any), prisma };
 }
 
 function setupWithSocket(prismaOverrides?: Record<string, any>) {
@@ -1859,13 +1859,15 @@ describe('CallEventsHandler', () => {
         ctx.io.in.mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) });
         const pushService = { sendToUser: jest.fn<any>().mockResolvedValue([]) };
         ctx.handler.setPushNotificationService(pushService as any);
-        return { ...ctx, pushService };
+        // La push part à côté de l'accusé : `end` lui laisse le temps de partir.
+        const end = async () => { await ctx.socket._trigger('call:end', validData, jest.fn()); await new Promise(setImmediate); };
+        return { ...ctx, pushService, end };
       };
 
       it('sends a silent call_cancel push to never-joined members only (not endedBy, not joined)', async () => {
-        const { socket, pushService } = cancelSetup('missed');
+        const { end, pushService } = cancelSetup('missed');
 
-        await socket._trigger('call:end', validData, jest.fn());
+        await end();
 
         expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
         expect(pushService.sendToUser).toHaveBeenCalledWith(
@@ -1882,9 +1884,9 @@ describe('CallEventsHandler', () => {
       });
 
       it('sends the cancel push on rejected (other multi-device sockets may still ring)', async () => {
-        const { socket, pushService } = cancelSetup('rejected');
+        const { end, pushService } = cancelSetup('rejected');
 
-        await socket._trigger('call:end', validData, jest.fn());
+        await end();
 
         expect(pushService.sendToUser).toHaveBeenCalledWith(
           expect.objectContaining({ userId: 'ringing-callee-id' })
@@ -1892,9 +1894,9 @@ describe('CallEventsHandler', () => {
       });
 
       it('does NOT send any cancel push when the call was answered (completed)', async () => {
-        const { socket, pushService } = cancelSetup('completed');
+        const { end, pushService } = cancelSetup('completed');
 
-        await socket._trigger('call:end', validData, jest.fn());
+        await end();
 
         expect(pushService.sendToUser).not.toHaveBeenCalled();
       });
@@ -3769,7 +3771,7 @@ describe('CallEventsHandler', () => {
 
   describe('call:end null endReason and error message parsing', () => {
     it('defaults endReason to completed when callSession.endReason is null', async () => {
-      const callSession = makeCallSession({ endReason: null as any, duration: 30 });
+      const callSession = makeCallSession({ status: 'ended', endReason: null as any, duration: 30 });
       mockCallServiceEndCall.mockResolvedValue(callSession);
       // Single active participant (this ender, alone) — makes the authorized
       // ender resolution AND the group-vs-direct check (calling-stack audit

@@ -105,6 +105,14 @@ const declarations = (): Record<string, string | undefined> => ({
   'packages/libsignal-wasm/Cargo.toml (tag libsignal-protocol)': read('packages/libsignal-wasm/Cargo.toml').match(
     /^libsignal-protocol = \{[^}]*tag = "v([^"]+)"/m,
   )?.[1],
+  'packages/libsignal-hpke-wasm/Cargo.toml (version)': read('packages/libsignal-hpke-wasm/Cargo.toml').match(/^version = "([^"]+)"/m)?.[1],
+  ...Object.fromEntries(
+    ['libsignal-core', 'signal-crypto'].map((crate) => [
+      `packages/libsignal-hpke-wasm/Cargo.toml (tag ${crate})`,
+      read('packages/libsignal-hpke-wasm/Cargo.toml').match(new RegExp(`^${crate} = \\{[^}]*tag = "v([^"]+)"`, 'm'))?.[1],
+    ]),
+  ),
+  'apps/web/src/lib/kernel/libsignal-hpke/manifest.json': sealedBy('apps/web/src/lib/kernel/libsignal-hpke/manifest.json'),
   'apps/web/src/lib/e2ee/libsignal/manifest.json': (JSON.parse(read('apps/web/src/lib/e2ee/libsignal/manifest.json')) as { libsignal: string })
     .libsignal,
   'apps/web/src/lib/licences/libsignal-engine.ts': onlyOne(

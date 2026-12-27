@@ -1,0 +1,32 @@
+# L'HPKE de libsignal pour My Kernel sur le web (#25160). Il n'implémente aucune
+# primitive : il expose au navigateur le `seal` et l'`open` de `signal-crypto`,
+# ceux que l'iPhone et Android appellent, compilés vers wasm32. Séparé du pont de
+# messagerie (`packages/libsignal-wasm`) : garder un fichier au Kernel ne doit
+# pas télécharger PQXDH et le Double Ratchet. Une montée de libsignal change
+# `version` ET les deux `tag` ensemble, avec ceux de l'autre pont ; la garde
+# `packages/shared/__tests__/ci/libsignal-version-alignment.test.ts` le vérifie.
+[package]
+name = "meeshy-libsignal-hpke-wasm"
+version = "0.106.2"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+libsignal-core = { git = "https://github.com/signalapp/libsignal", tag = "v0.106.2" }
+signal-crypto = { git = "https://github.com/signalapp/libsignal", tag = "v0.106.2" }
+getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom-0-4 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+rand = "0.9.4"
+wasm-bindgen = "=0.2.130"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+overflow-checks = true

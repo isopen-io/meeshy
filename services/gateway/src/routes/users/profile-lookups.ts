@@ -351,8 +351,6 @@ export async function getUserByEmail(fastify: FastifyInstance) {
     try {
       const email = normalizeEmail(request.params.email);
 
-      fastify.log.info(`[USER_PROFILE] Fetching user profile by email`);
-
       const viewerId = (request as unknown as { user?: { userId?: string } }).user?.userId ?? '';
       const user = await fastify.prisma.user.findFirst({
         where: {
@@ -420,8 +418,6 @@ export async function getUserByIdDedicated(fastify: FastifyInstance) {
         return sendBadRequest(reply, 'Invalid ObjectId format');
       }
 
-      fastify.log.info(`[USER_PROFILE] Fetching user profile by ObjectId: ${id}`);
-
       // `fields` gouverne le `select` Prisma ET la réponse (#4449) — voir
       // `champsDemandes` pour la cause mesurée de son absence jusqu'ici.
       const champs = champsDemandes(request);
@@ -486,8 +482,6 @@ export async function getUserByPhone(fastify: FastifyInstance) {
       if (!normalized || !normalized.isValid) {
         return sendBadRequest(reply, 'Invalid phone number format');
       }
-
-      fastify.log.info(`[USER_PROFILE] Fetching user profile by phone: ${normalized.countryCode}`);
 
       const viewerId = (request as unknown as { user?: { userId?: string } }).user?.userId ?? '';
       const user = await fastify.prisma.user.findFirst({

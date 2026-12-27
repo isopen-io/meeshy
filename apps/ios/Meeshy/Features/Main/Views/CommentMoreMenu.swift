@@ -15,8 +15,9 @@ struct CommentMoreMenu: View {
     let comment: FeedComment
     /// Le texte que la ligne affiche — ce que « Copier » emporte.
     let servedText: String
-    let showOriginal: Bool
     let accentColor: String
+    /// Ouvre la feuille de traduction (#26315) ; `nil` : rien à traduire ici.
+    var onTranslate: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onDelete: (() -> Void)? = nil
     /// #11151 — retire le commentaire d'un autre ; reçoit le motif de la feuille.
@@ -35,6 +36,7 @@ struct CommentMoreMenu: View {
             for: comment,
             viewerId: viewer.id,
             servedText: servedText,
+            translatable: onTranslate != nil,
             editable: onEdit != nil,
             deletable: onDelete != nil,
             removable: onRemove != nil,
@@ -93,6 +95,8 @@ struct CommentMoreMenu: View {
         case .copy:
             UIPasteboard.general.string = servedText
             HapticFeedback.success()
+        case .translate:
+            onTranslate?()
         case .edit:
             onEdit?()
         case .report:
@@ -123,6 +127,7 @@ struct CommentMoreMenu: View {
     static func title(of action: CommentMenuAction) -> String {
         switch action {
         case .copy: return String(localized: "comment.action.copy", defaultValue: "Copier le texte", bundle: .main)
+        case .translate: return String(localized: "action.translate", defaultValue: "Traduire", bundle: .main)
         case .edit: return String(localized: "comment.action.edit", defaultValue: "Modifier", bundle: .main)
         case .report: return String(localized: "comment.action.report", defaultValue: "Signaler", bundle: .main)
         case .delete: return String(localized: "comment.action.delete", defaultValue: "Supprimer", bundle: .main)
@@ -133,6 +138,7 @@ struct CommentMoreMenu: View {
     static func symbol(of action: CommentMenuAction) -> String {
         switch action {
         case .copy: return "doc.on.doc"
+        case .translate: return "translate"
         case .edit: return "pencil"
         case .report: return "flag"
         case .delete: return "trash"

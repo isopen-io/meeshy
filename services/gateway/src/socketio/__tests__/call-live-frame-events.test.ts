@@ -9,6 +9,7 @@ import {
   type CallLiveFrameRecipient,
   type CallLiveFrameSender,
 } from '../call-live-frame-events';
+import { withLocalRooms } from '../../__tests__/helpers/call-room-io';
 
 const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const AT = new Date('2026-10-03T10:00:00.000Z');
@@ -249,7 +250,7 @@ describe('les destinataires dâ€™un cadre en groupe se lisent dans la room de lâ€
       },
     });
     const rooms: string[] = [];
-    const io = {
+    const io = withLocalRooms({
       in: (room: string) => {
         rooms.push(room);
         return {
@@ -259,7 +260,7 @@ describe('les destinataires dâ€™un cadre en groupe se lisent dans la room de lâ€
           ],
         };
       },
-    };
+    });
 
     const recipients = await callRoomRecipients(io as never)(CALL);
     const payload = { callId: CALL, userId: 'alice', frameId: null, at: AT.toISOString() };

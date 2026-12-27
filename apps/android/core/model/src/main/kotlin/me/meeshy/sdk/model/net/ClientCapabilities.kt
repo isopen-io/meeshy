@@ -19,6 +19,12 @@ public enum class ClientCapability(public val wire: String) {
     LIVE_RECEIPTS("live-receipts"),
 
     /**
+     * #9638 — ce binaire lit `updatedAt` sur la ligne de `GET /conversations` : il en tire le point de reprise de sa relecture
+     * différentielle, et garde ce que le direct a écrit pendant la requête (`ConversationCacheSource`).
+     */
+    LIST_DELTA("list-delta"),
+
+    /**
      * #23275 — ce binaire complète une personne réduite à `{ id, identityVersion }` depuis son cache de personnes. Jamais
      * dans [ClientCapabilities.declared] : elle ne part que sur une requête marquée [IdentityRefOptIn], celle d'un appelant
      * qui sait compléter la page, et qui la relit sans elle quand une identité ne se résout pas (#23296).
@@ -38,12 +44,17 @@ public object IdentityRefOptIn
  * dégradation lisible contre un écran vide. [declared] ne liste donc que ce dont l'écran
  * est livré : `ONBOARDING_AGE` et `LINK_DEVICE_BINDING` y entrent le jour où leurs écrans
  * existent, jamais avant. `ONBOARDING_PROFILE` y est : la carte « Montre-toi » est livrée (#17238). `LIVE_RECEIPTS` y est :
- * les accusés voyagent par la socket et la fenêtre se relit en entier après une coupure (#19049).
+ * les accusés voyagent par la socket et la fenêtre se relit en entier après une coupure (#19049). `LIST_DELTA` y est : la liste
+ * se relit par ce qui a changé (#9638).
  */
 public object ClientCapabilities {
     public const val HEADER_NAME: String = "X-Meeshy-Capabilities"
 
-    public val declared: List<ClientCapability> = listOf(ClientCapability.ONBOARDING_PROFILE, ClientCapability.LIVE_RECEIPTS)
+    public val declared: List<ClientCapability> = listOf(
+        ClientCapability.ONBOARDING_PROFILE,
+        ClientCapability.LIVE_RECEIPTS,
+        ClientCapability.LIST_DELTA,
+    )
 
     /** La valeur de l'en-tête, ou `null` quand rien n'est déclaré (l'en-tête est alors omis). */
     public fun headerValue(capabilities: List<ClientCapability> = declared): String? =

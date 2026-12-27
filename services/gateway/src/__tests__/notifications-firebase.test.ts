@@ -136,7 +136,7 @@ describe('Notifications Integration - Avec Firebase', () => {
     };
 
     userSocketsMap = new Map();
-    service.setSocketIO(mockIO as any, userSocketsMap);
+    service.setSocketIO(mockIO as any);
   });
 
   describe('Firebase est disponible', () => {

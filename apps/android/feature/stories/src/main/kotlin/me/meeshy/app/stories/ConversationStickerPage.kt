@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -34,11 +35,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.integrations.KlipySearching
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.ui.component.composer.ComposerStickerPick
 import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
+import me.meeshy.ui.component.composer.LocalComposerStickerReferenceSend
+import me.meeshy.ui.sticker.LocalProviderMedia
 import me.meeshy.ui.sticker.MeeInstantStill
+import me.meeshy.ui.sticker.StickerGifShelf
 import me.meeshy.ui.sticker.StickerPlacementDestination
 import me.meeshy.ui.sticker.StickerSheet
 import me.meeshy.ui.sticker.StickerTemplateArtwork
@@ -72,7 +77,7 @@ class ConversationStickerPainter {
 
 /**
  * Les stickers dans l'onglet du panneau d'ajout (#24440, #14334) : les MÊMES que la scène des stories, avec toutes leurs
- * capacités — Smileys, Mee, Meo, packs, Personnalisés (gabarits, Mes stickers, Instants de Mee) et Boutique. Un choix laisse
+ * capacités — Mee, Meo, packs, Mes stickers, Instants, cadres et Boutique ; les emoji ont leur onglet. Un choix laisse
  * la page ouverte : [painter] peint son image (emoji, gabarit, image fixe du film, sticker de pack, vignette) et le sticker
  * PRÊT remonte par [onPick] avec sa recette `MessageSticker` (iOS `ConversationView+Sticker`). Rien ne se lit avant que la
  * page soit [current] une première fois.
@@ -95,7 +100,7 @@ fun ConversationStickerPage(current: Boolean, painter: ConversationStickerPainte
         }
     }
     StickerSheet(
-        capabilities = rememberStoryStickerCapabilities(kit, imageModel),
+        capabilities = rememberStoryStickerCapabilities(kit, imageModel, rememberConversationGifShelf(kit)),
         usage = kit.entryPoint.stickerUsageStore(),
         destination = destination,
         onDismiss = {},
@@ -103,6 +108,20 @@ fun ConversationStickerPage(current: Boolean, painter: ConversationStickerPainte
         embedded = true,
         search = LocalComposerPanelPageSearch.current,
     )
+}
+
+/** La puce GIF : seulement si la conversation reçoit une référence et si la clé KLIPY d'Android est servie (#22993). */
+@Composable
+private fun rememberConversationGifShelf(kit: StoryStickerKit): StickerGifShelf? {
+    val send = LocalComposerStickerReferenceSend.current
+    val media = LocalProviderMedia.current
+    val offered = send != null && media != null
+    val client by produceState<KlipySearching?>(null, kit, offered) { value = if (offered) kit.entryPoint.klipy().client() else null }
+    val latestSend by rememberUpdatedState(send)
+    return remember(client, media, offered) {
+        val search = client
+        if (search == null || media == null || !offered) null else StickerGifShelf(search, media) { latestSend?.invoke(it) == true }
+    }
 }
 
 /** Peint, l'un après l'autre, les stickers que [painter] tient ; ne monte rien tant qu'il n'y en a pas. */

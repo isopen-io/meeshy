@@ -149,7 +149,7 @@ extension MessageMenuContext {
             keepsWholeMessage: KernelKeptAvailability.shared.verdict() == .served && KernelKeptThread(viewModel: viewModel).offers(message, now: now),
             // Sans coordinateur engagé, ou pour un message qu'il ne traduirait pas (le mien,
             // pas encore déchiffré, paire inconnue du moteur), le geste n'aurait aucun effet.
-            deviceTranslation: DeviceTranslationRequesters.shared.requester(for: viewModel.conversationId)?.offersOnDemand(messageId: message.id) == true
+            deviceTranslation: DeviceTranslationRequesters.shared.requester(for: viewModel.conversationId)?.offersOnDemand(messageId: message.id, to: viewModel.translationDesk.interfaceLanguage) == true
                 ? deviceTranslation.current : .unavailable
         )
         return make(message: message, facts: facts, authority: authority, now: now)

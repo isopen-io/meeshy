@@ -3,25 +3,23 @@ import { useStore } from 'zustand';
 
 import { transcriptTranslationTracks } from '@meeshy/shared/types/attachment-audio';
 
-import { requestAttachmentTranscription, requestAttachmentTranslation } from '@/lib/api/attachment-processing';
+import { requestAttachmentTranscription } from '@/lib/api/attachment-processing';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import {
   TRANSCRIPTION_STAGE,
-  TRANSLATIONS_STAGE,
   failedStagesOf,
   mediaProcessingFailures,
   type MediaProcessingFailuresApi,
 } from '@/lib/api/media-processing-failures';
 import type { Attachment } from '@/lib/api/types';
 
-import { NOTHING_SUPPLIED, translationOffers, withSupplied, type SuppliedAudio } from './audio-on-demand';
+import { withSupplied, type SuppliedTranscription } from './audio-on-demand';
 
 /**
- * TRANSCRIRE ET TRADUIRE DEPUIS LE LECTEUR (#9256) — l'état de la page audio
- * plein écran pour ses deux demandes, miroir d'`AudioFullscreenView` iOS
- * (`requestServerTranscription`, la feuille de traduction et
- * `appendTranslatedAudio`).
+ * TRANSCRIRE DEPUIS LE LECTEUR (#9256) — l'état de la demande, miroir de
+ * `requestServerTranscription` (`AudioFullscreenView` iOS). Une TRADUCTION se
+ * demande par la feuille unique du message (#26318), jamais d'ici.
  *
  * `served` est la pièce ENRICHIE de ce que le lecteur a obtenu — c'est elle,
  * et elle seule, que la page remet à `electAudio` : une descente du Prisme
@@ -29,7 +27,7 @@ import { NOTHING_SUPPLIED, translationOffers, withSupplied, type SuppliedAudio }
  * la pièce porte le résultat, qu'il vienne de la réponse ou du temps réel
  * (`message:attachment-updated`).
  */
-export type AudioOnDemandNotice = 'media.audio.transcribe_failed' | 'media.audio.translate_failed';
+export type AudioOnDemandNotice = 'media.audio.transcribe_failed';
 
 /**
  * LE PLAFOND D'UNE DEMANDE MISE EN FILE (#10629) — la passerelle répond
@@ -49,27 +47,20 @@ export type AudioOnDemand = {
   readonly originalLanguage: string;
   /** Les versions qu'on peut ÉCOUTER : l'original et chaque traduction qui porte une piste. */
   readonly versions: readonly string[];
-  readonly offers: readonly string[];
   readonly transcribing: boolean;
   /** La zone « Transcrire » a un effet : pas de transcription servie, et le serveur lit le vocal. */
   readonly canTranscribe: boolean;
   /** « Retranscrire » a un effet (#21749) : une transcription est servie, et le serveur lit le vocal. */
   readonly canRetranscribe: boolean;
-  readonly pendingLanguages: readonly string[];
-  /** La DERNIÈRE langue demandée dont la version vient d'arriver — la page s'y place. */
-  readonly arrived: string | null;
   readonly notice: AudioOnDemandNotice | null;
   readonly transcribe: () => void;
-  readonly requestTranslation: (language: string) => void;
 };
 
 const TRANSCRIPTION_KEY = '#transcription';
-const NO_LANGUAGES: readonly string[] = [];
 
 export function useAudioOnDemand({
   attachment,
   fallbackLanguage,
-  readerLanguages,
   deps,
   stallAfterMs = ON_DEMAND_STALL_MS,
   transcribable = true,
@@ -77,15 +68,14 @@ export function useAudioOnDemand({
 }: {
   readonly attachment: Attachment;
   readonly fallbackLanguage: string;
-  readonly readerLanguages: readonly string[];
   readonly deps?: ConversationsDeps;
   readonly stallAfterMs?: number;
-  /** Le serveur peut lire ce vocal (#10700) ; faux ⇒ ni « Transcrire » ni « Traduire » ne sont offerts. */
+  /** Le serveur peut lire ce vocal (#10700) ; faux ⇒ « Transcrire » n'est pas offert. */
   readonly transcribable?: boolean;
   /** Les pannes DITES par le temps réel (#18537) — injectable, le défaut est le magasin du processus. */
   readonly failures?: MediaProcessingFailuresApi;
 }): AudioOnDemand {
-  const [supplied, setSupplied] = useState<SuppliedAudio>(NOTHING_SUPPLIED);
+  const [supplied, setSupplied] = useState<SuppliedTranscription>(null);
   /**
    * LA TRANSCRIPTION QU'ON A DEMANDÉ DE REMPLACER (#21749) — `undefined` tant que
    * rien n'est demandé, `null` pour une première transcription, la transcription
@@ -93,7 +83,6 @@ export function useAudioOnDemand({
    * encore celle-là.
    */
   const [transcribeAskedOver, setTranscribeAskedOver] = useState<NonNullable<Attachment['transcription']> | null | undefined>(undefined);
-  const [requested, setRequested] = useState<readonly string[]>([]);
   const [notice, setNotice] = useState<AudioOnDemandNotice | null>(null);
   const [stalled, setStalled] = useState<readonly string[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -110,7 +99,6 @@ export function useAudioOnDemand({
    */
   const failedStages = useStore(failures, (state) => failedStagesOf(state, attachment.id));
   const transcriptionFailed = failedStages.includes(TRANSCRIPTION_STAGE);
-  const translationsFailed = failedStages.includes(TRANSLATIONS_STAGE);
 
   const served = useMemo(() => withSupplied(attachment, supplied), [attachment, supplied]);
   const originalLanguage = served.transcription?.language ?? fallbackLanguage;
@@ -118,7 +106,6 @@ export function useAudioOnDemand({
     () => [...new Set([originalLanguage, ...Object.keys(transcriptTranslationTracks(served.translations))])].filter((code) => code !== ''),
     [originalLanguage, served.translations],
   );
-  const offers = useMemo(() => (transcribable ? translationOffers({ readerLanguages, versions }) : NO_LANGUAGES), [transcribable, readerLanguages, versions]);
   /**
    * L'ATTENTE SE LÈVE SUR DEUX FAITS DISJOINTS, et il faut les tenir tous les
    * deux : une PREUVE de panne (le temps réel, en ~1 s) ou son ABSENCE prolongée
@@ -126,10 +113,8 @@ export function useAudioOnDemand({
    * second parce que le premier existe rendrait le bouton figé pour toujours
    * exactement quand le signal ne peut pas arriver.
    */
-  const pendingLanguages = translationsFailed ? NO_LANGUAGES : requested.filter((code) => !versions.includes(code) && !stalled.includes(code));
   const servedTranscription = served.transcription ?? null;
   const transcribing = transcribeAskedOver !== undefined && servedTranscription === transcribeAskedOver && !stalled.includes(TRANSCRIPTION_KEY) && !transcriptionFailed;
-  const arrived = [...requested].reverse().find((code) => versions.includes(code)) ?? null;
   const transport = deps ?? apiDeps;
 
   /**
@@ -137,15 +122,8 @@ export function useAudioOnDemand({
    * désormais aussi par le temps réel. Le verdict du temps réel PRIME sur l'état
    * local : il est la seule preuve d'une panne SURVENUE APRÈS la mise en file, et
    * un `notice` local nul était l'état nominal d'une demande acceptée.
-   *
-   * La transcription d'abord : sans elle il n'y a rien à traduire, donc c'est
-   * elle que le lecteur doit relancer.
    */
-  const servedNotice: AudioOnDemandNotice | null = transcriptionFailed
-    ? 'media.audio.transcribe_failed'
-    : translationsFailed
-      ? 'media.audio.translate_failed'
-      : notice;
+  const servedNotice: AudioOnDemandNotice | null = transcriptionFailed ? 'media.audio.transcribe_failed' : notice;
 
   const transcribe = (): void => {
     if (transcribing) return;
@@ -162,32 +140,8 @@ export function useAudioOnDemand({
         return;
       }
       const transcription = result.data.transcription;
-      if (transcription !== null && !force) setSupplied((current) => ({ ...current, transcription }));
+      if (transcription !== null && !force) setSupplied(transcription);
       else stallLater(TRANSCRIPTION_KEY);
-    });
-  };
-
-  const requestTranslation = (language: string): void => {
-    if (pendingLanguages.includes(language)) return;
-    setNotice(null);
-    unstall(language);
-    failures.getState().cleared(attachment.id, TRANSLATIONS_STAGE);
-    setRequested((current) => [...current.filter((code) => code !== language), language]);
-    const sourceLanguage = served.transcription?.language;
-    void requestAttachmentTranslation({
-      ...transport,
-      attachmentId: attachment.id,
-      targetLanguage: language,
-      ...(sourceLanguage !== undefined ? { sourceLanguage } : {}),
-    }).then((result) => {
-      if (!result.ok) {
-        setRequested((current) => current.filter((code) => code !== language));
-        setNotice('media.audio.translate_failed');
-        return;
-      }
-      const translation = result.data.translation;
-      if (translation !== null) setSupplied((current) => ({ ...current, translations: { ...current.translations, [language]: translation } }));
-      else stallLater(language);
     });
   };
 
@@ -195,14 +149,10 @@ export function useAudioOnDemand({
     served,
     originalLanguage,
     versions,
-    offers,
     transcribing,
     canTranscribe: transcribable && servedTranscription === null,
     canRetranscribe: transcribable && servedTranscription !== null,
-    pendingLanguages,
-    arrived,
     notice: servedNotice,
     transcribe,
-    requestTranslation,
   };
 }

@@ -23,6 +23,7 @@ import {
 } from './export-security';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { withoutExpiredConnectionTraces } from '../../services/retention/retention-bounds';
+import { exportContacts } from './export-contacts';
 import { exportGame } from './export-game';
 import { exportReadingActivity } from './export-reading';
 import { relationsExportSchema } from './export-relations';
@@ -478,7 +479,9 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
               description:
                 'Rows to skip per list-type section, for the NEXT page of the same `types` list (default 0). ' +
                 'Each section reports its own `<type>Count` (total matching) and `<type>HasMore` — call again with ' +
-                '`offset += limit` while any requested section still has `hasMore: true`.',
+                '`offset += limit` while any requested section still has `hasMore: true`. ' +
+                'messages and contacts ignore `limit` (10000 per page): request `types=messages` with `offset=messagesNextOffset`, ' +
+                'and `types=contacts` with `offset=contactsNextOffset`, until it is null.',
             },
           },
         },
@@ -504,12 +507,16 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
                     nullable: true,
                   },
                   messagesCount: { type: 'integer', nullable: true },
+                  messagesHasMore: { type: 'boolean', nullable: true },
+                  messagesNextOffset: { type: 'integer', nullable: true },
                   contacts: {
                     type: 'array',
                     items: { type: 'object', additionalProperties: true },
                     nullable: true,
                   },
                   contactsCount: { type: 'integer', nullable: true },
+                  contactsHasMore: { type: 'boolean', nullable: true },
+                  contactsNextOffset: { type: 'integer', nullable: true },
                   posts: { type: 'array', items: postExportItemSchema, nullable: true },
                   postsCount: { type: 'integer', nullable: true },
                   postsHasMore: { type: 'boolean', nullable: true },
@@ -607,10 +614,11 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
         });
       }
 
-      const userId = authContext.userId;
+      const userId = authContext.registeredUser.id;
       const query = request.query as { format?: string; types?: string; limit?: string; offset?: string };
       const format = (query.format || 'json') as ExportFormat;
       const requestedTypes = parseTypes(query.types);
+      const page = resolveExportPage(query);
 
       try {
         const exportData: Record<string, unknown> = {
@@ -712,58 +720,20 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
           // #20163 — la section OUVRE le sceau au repos (`exportMessages`) : elle
           // servait un `content` vide pour tout message d'une conversation
           // `server`/`hybrid`, avec un compte juste.
-          const messages = await exportMessages(fastify.prisma, pIds, gatewayKeyring(fastify.prisma));
-
-          exportData.messages = messages;
-          exportData.messagesCount = messages.length;
+          const section = await exportMessages(fastify.prisma, pIds, gatewayKeyring(fastify.prisma), page.offset);
+          exportData.messages = section.items;
+          exportData.messagesCount = section.total;
+          exportData.messagesHasMore = section.hasMore;
+          exportData.messagesNextOffset = section.nextOffset;
         }
 
         if (requestedTypes.includes('contacts')) {
-          const participations = await fastify.prisma.participant.findMany({
-            where: { userId, type: 'user', isActive: true },
-            select: {
-              conversationId: true,
-              role: true,
-              joinedAt: true,
-              conversation: {
-                select: {
-                  id: true,
-                  title: true,
-                  type: true,
-                  createdAt: true,
-                  participants: {
-                    where: { isActive: true },
-                    select: {
-                      userId: true,
-                      displayName: true,
-                      avatar: true,
-                      type: true,
-                    },
-                  },
-                },
-              },
-            },
-          });
-
-          const contacts = participations.map((p) => ({
-            conversationId: p.conversationId,
-            conversationName: p.conversation.title,
-            conversationType: p.conversation.type,
-            role: p.role,
-            joinedAt: p.joinedAt,
-            participants: p.conversation.participants
-              .filter((member) => member.userId !== userId)
-              .map((member) => ({
-                displayName: member.displayName,
-                type: member.type,
-              })),
-          }));
-
-          exportData.contacts = contacts;
-          exportData.contactsCount = contacts.length;
+          const section = await exportContacts(fastify.prisma, userId, page.offset);
+          exportData.contacts = section.items;
+          exportData.contactsCount = section.total;
+          exportData.contactsHasMore = section.hasMore;
+          exportData.contactsNextOffset = section.nextOffset;
         }
-
-        const page = resolveExportPage(query);
 
         if (requestedTypes.includes('posts')) {
           const section = await exportPosts(fastify.prisma, userId, page);

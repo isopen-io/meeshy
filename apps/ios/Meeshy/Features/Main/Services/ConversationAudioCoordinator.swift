@@ -214,7 +214,7 @@ public final class ConversationAudioCoordinator: ObservableObject {
         queue[0] = head.playing(url: urlString, language: language, isTranslated: isTranslated)
         activeTrack = queue[0]
         awaitsTrackStart = true
-        engine.play(urlString: urlString)
+        engine.playVariant(urlString: urlString)
     }
 
     /// Fait SUIVRE la piste active à une bascule de langue (drapeau-toggle),

@@ -1,11 +1,15 @@
 package me.meeshy.app.feed
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.mention.MentionAutocompleteState
 import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerConfiguration
+import me.meeshy.sdk.translation.ComposeLanguageDraft
+import me.meeshy.sdk.translation.ComposeLanguagePrompt.Wording
 import me.meeshy.ui.component.composer.LocalUniversalComposer
 import me.meeshy.ui.component.composer.UniversalComposer
 import me.meeshy.ui.component.composer.UniversalComposerSpec
@@ -41,6 +45,7 @@ class MoodReplyComposerTest {
                         onChange = {},
                         onMentionSelected = {},
                         onSend = { sent += 1 },
+                        language = ComposeLanguageDraft(rememberCoroutineScope(), LanguageIdentifying.Unavailable, Wording.MESSAGE),
                     )
                 }
             }

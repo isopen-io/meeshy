@@ -5,10 +5,13 @@ import { fallRelayDepsOf } from '../../services/fallDetection/fallDeps';
 import { reportFall, respondFall, withdrawFallConsent } from '../../services/fallDetection/fallRelay';
 import { isFallLockBusy } from '../../services/fallDetection/fallStore';
 import { readFallConsentSettings, writeFallConsent } from '../../services/fallDetection/fallSettings';
+import { ensureAlertResendSweep } from '../../socketio/handlers/AlertResendHandler';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, sealedRelationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const consentSchema = {
@@ -23,6 +26,13 @@ const REFUSAL = {
   'consent-required': { status: 403, error: 'Accord requis', code: 'FALL_CONSENT_REQUIRED' },
 } as const;
 
+/** Ce que `GET /me/health/fall/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const fallSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: consentSchema,
+  limiter: sealedRelationLimiter(fastify, 'me:hs1:s', 30),
+  read: ({ prisma, userId }) => readFallConsentSettings(prisma, userId),
+}));
+
 /**
  * La CHUTE DÉTECTÉE côté ÉMETTEUR (#18748, SAN-01) : le rapport de l'iPhone (un instant, aucune
  * autre donnée de santé), « Je vais bien », et l'ACCORD EXPLICITE — jamais actif par défaut, refusé
@@ -31,7 +41,8 @@ const REFUSAL = {
  */
 export default async function healthFallMeRoutes(fastify: FastifyInstance): Promise<void> {
   const reports = sealedRelationLimiter(fastify, 'me:hs1:r', 20);
-  const settingsLimiter = sealedRelationLimiter(fastify, 'me:hs1:s', 30);
+  const served = fallSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => fallRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/health/fall', {
@@ -48,6 +59,7 @@ export default async function healthFallMeRoutes(fastify: FastifyInstance): Prom
     const parsed = fallReportSchema.safeParse(request.body);
     if (!parsed.success) return sendBadRequest(reply, 'Rapport illisible');
     try {
+      ensureAlertResendSweep({ prisma: fastify.prisma, io: relationIoOf(fastify) });
       const outcome = await reportFall(relayOf(), { userId: request.user!.userId, detectedAt: parsed.data.detectedAt });
       if (outcome.kind === 'recorded' || outcome.kind === 'deduplicated') return sendSuccess(reply, { recorded: outcome.kind === 'recorded' });
       const refusal = REFUSAL[outcome.kind];
@@ -91,7 +103,7 @@ export default async function healthFallMeRoutes(fastify: FastifyInstance): Prom
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readFallConsentSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Fall settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

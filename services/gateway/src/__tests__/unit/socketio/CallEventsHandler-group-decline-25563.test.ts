@@ -99,6 +99,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -177,12 +178,12 @@ function makeIo() {
     { id: IDLE_SIBLING, rooms: new Set<string>([IDLE_SIBLING, `user:${CALLER_ID}`, `conversation:group-1`]) },
   ];
   const fetchSockets = jest.fn<any>().mockResolvedValue([]);
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
     in: jest.fn<any>((room: string) => ({
       fetchSockets: room === `user:${CALLER_ID}` ? jest.fn<any>().mockResolvedValue(accountSockets) : fetchSockets,
     })),
-  };
+  });
   return { io, roomEmit, fetchSockets };
 }
 
@@ -248,6 +249,7 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     handler.setupCallEvents(socket as any, io, () => CALLER_ID);
     const ack = jest.fn<any>();
     await handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason }, ack);
+    await new Promise(setImmediate); // la push part à côté de l'accusé
     return { io, roomEmit, pushService, ack };
   };
 

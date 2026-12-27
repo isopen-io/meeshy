@@ -136,6 +136,34 @@
       "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
       "sealed": "AY6439fKEl1iD0UIth9dK9qRb7jbH7DE93q84oBae_9qugZBQbkECvYTK2qtk2D5jJKOgrJLOgV74wAWZBwMzR9iReuoQUv8Is99gic0nC--",
       "dekHex": "e1cc66f00fb2d46fb7d355ca2049388b436e2d0d01273cdf88f9f9823cdb64e6"
+    },
+    {
+      "sealedBy": "ios",
+      "vaultId": "0123456789abcdef01234567",
+      "epoch": 3,
+      "folder": "IMAGE",
+      "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+      "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+      "publicKey": "BfORXUmUm0ELJK5XK6bX_z87LcJo48MtmVXPMfd6Ivto",
+      "info": "meeshy-kernel/deposit-dek/v1",
+      "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "sealed": "AcJHvpf9Pl93R2iJ3gpaNP-7Ctu3Av0y7Ccprm6f4rpFpoY8EipOxmrVJmafpJylw_Bp1i51zdphX_st7-6b8uEWXbCeR9sEHPLnBCQxdKC9",
+      "dekHex": "e1cc66f00fb2d46fb7d355ca2049388b436e2d0d01273cdf88f9f9823cdb64e6"
+    },
+    {
+      "sealedBy": "android",
+      "vaultId": "0123456789abcdef01234567",
+      "epoch": 3,
+      "folder": "IMAGE",
+      "keyId": "17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "clientItemId": "b1c2d3e4-0001-4a5b-8c6d-0123456789ab",
+      "privateKeyHex": "a0f290ab8bdcf270bd3487b76758d8f9d03016da65d3a32817a80b33fce34d68",
+      "publicKey": "BfORXUmUm0ELJK5XK6bX_z87LcJo48MtmVXPMfd6Ivto",
+      "info": "meeshy-kernel/deposit-dek/v1",
+      "aad": "deposit-dek:v1|0123456789abcdef01234567|3|IMAGE|b1c2d3e4-0001-4a5b-8c6d-0123456789ab|17g_d_MjPYNRsT-ZzYC-3rN31pJuuuxvcOLDfIgADVE",
+      "sealed": "AXuyKDxww7QbVhu4DbZqLY5Z71o9uABDo0PQNU0quVRFOz7OFgs1a89CLISGv45qoCv9Md6XBMR2lqBHQwGBmbTTX38o_AWjBSsqyAXs3mF7",
+      "dekHex": "e1cc66f00fb2d46fb7d355ca2049388b436e2d0d01273cdf88f9f9823cdb64e6"
     }
   ],
   "convertedWrap": {

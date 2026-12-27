@@ -23,12 +23,13 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 import { AttachmentService } from '../../../../services/attachments';
+import { designatedPieces } from '../../../helpers/designated-pieces';
 import { differsOrUnset } from '../../../../utils/prisma-unset';
 
 describe('AttachmentService.getConversationAttachments — aucun blob chiffré de bout en bout (#10789)', () => {
   it.each([undefined, 'image'] as const)('écarte les pièces e2ee de la requête (filtre de type : %s)', async (type) => {
     const findMany = jest.fn(async () => []) as jest.Mock<any>;
-    const service = new AttachmentService({ messageAttachment: { findMany } } as unknown as PrismaClient);
+    const service = new AttachmentService({ message: { aggregateRaw: designatedPieces(['p-1']) }, messageAttachment: { findMany } } as unknown as PrismaClient);
 
     await service.getConversationAttachments('507f1f77bcf86cd799439022', { limit: 50, ...(type ? { type } : {}) });
 

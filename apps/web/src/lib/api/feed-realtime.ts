@@ -3,8 +3,8 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { withoutBookmark } from '@/lib/feed/bookmark-membership';
 import { togglePost, withServedCount } from '@/lib/feed/interactions';
 
-import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
-import { mergeServedPost, removeCardPost, replaceCardContent, updateCardPost, writeCardCache } from './card-caches';
+import { BOOKMARKS_QUERY_KEY } from './card-list-keys';
+import { mergeServedPost, removeCardPost, replaceCardContent, updateCardPost, updateCardText, writeCardCache } from './card-caches';
 import { applyServedCommentSetting } from './comment-settings';
 import { FEED_QUERY_KEY } from './feed';
 import { bumpNewPostCount } from './feed-new-count';
@@ -421,7 +421,7 @@ export function applyPostTranslation(queryClient: QueryClient, payload: unknown)
   const delivery = deliveryOf(payload);
   if (delivery === null) return;
 
-  updateCardPost(queryClient, delivery.postId, (post) => {
+  updateCardText(queryClient, delivery.postId, (post) => {
     const translations = mergedTranslations(post.translations, delivery);
     return translations === null ? post : { ...post, translations };
   });
@@ -483,7 +483,8 @@ export function applyMediaAltTranslation(queryClient: QueryClient, payload: unkn
 
 /**
  * `story:*` / `status:updated` (#5652, #16541) — le plateau se relit (une
- * invalidation, jamais une reconstruction locale du corpus, D-14), et le
+ * invalidation, jamais une reconstruction locale du corpus, D-14 ; la lecture
+ * ne demande que ce qui a changé, `stories-delta.ts`), et le
  * réglage des commentaires que porte la publication diffusée se pose partout.
  */
 export function applyStoryChanged(queryClient: QueryClient, payload: unknown): void {

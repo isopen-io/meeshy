@@ -41,6 +41,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const USER_ID = 'user-rater';
@@ -77,7 +78,7 @@ function mount(prisma: PrismaClient, callService: unknown) {
     data: {},
   };
   const io = { to: jest.fn().mockReturnValue({ emit: jest.fn() }) };
-  new CallEventsHandler(prisma, callService as any).setupCallEvents(socket as any, io as any, () => USER_ID);
+  new CallEventsHandler(...withCallRoster(prisma, callService as any)).setupCallEvents(socket as any, io as any, () => USER_ID);
   return { handlers, socket };
 }
 

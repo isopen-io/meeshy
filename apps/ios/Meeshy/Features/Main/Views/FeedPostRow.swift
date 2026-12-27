@@ -43,6 +43,7 @@ nonisolated struct FeedPostRowRenderInputs: Equatable {
     let authorRing: ServedProfileDecorItem?
     let trackedLinkMap: [String: String]
     let commentsDisabled: Bool
+    let allowKeeping: Bool
     let engagement: FeedPostEngagementSnapshot
     let authorStoryRing: StoryRingState
     let authorMoodEmoji: String?
@@ -67,6 +68,7 @@ nonisolated struct FeedPostRowRenderInputs: Equatable {
         authorRing = post.authorRing
         trackedLinkMap = post.trackedLinkMap
         commentsDisabled = post.commentsDisabled
+        allowKeeping = post.allowKeeping
         self.engagement = engagement
         self.authorStoryRing = authorStoryRing
         self.authorMoodEmoji = authorMoodEmoji
@@ -239,9 +241,6 @@ struct FeedPostRow: View {
             },
             onBookmark: { postId in
                 actions.onBookmark(postId)
-            },
-            onSelectLanguage: { postId, language in
-                viewModel.setTranslationOverride(postId: postId, language: language)
             },
             onTapPost: { openTappedPost($0) },
             onTapRepost: { router.openReposted(id: $0, of: post.repost, from: .feed) },

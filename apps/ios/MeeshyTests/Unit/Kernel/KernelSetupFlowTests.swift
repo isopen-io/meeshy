@@ -327,6 +327,15 @@ final class KernelSetupFlowTests: XCTestCase {
         return flow
     }
 
+    /// Une note sur une ligne ne peint pas sa seconde ligne : l'adresse des alertes n'y paraissait nulle part.
+    func test_consent_alertAddress_isInANoteThatShowsItsDetail() throws {
+        let screens = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelSetupScreens.swift"))
+        let notes = screens.components(separatedBy: "MeeshyNote(").dropFirst().map { $0.prefix(260) }
+        let detailed = notes.filter { $0.prefix(while: { $0 != "}" }).contains("detail:") }
+        XCTAssertFalse(detailed.isEmpty)
+        for note in detailed { XCTAssertTrue(note.contains("form: .banner") || note.contains("form: .band"), String(note)) }
+    }
+
     private static func withVideoCode() -> KernelSetupFlow {
         var flow = atCategories()
         flow.toggle(.video)

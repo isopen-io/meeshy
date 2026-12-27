@@ -539,6 +539,10 @@ export const conversationMinimalSchema = {
         "Aperçus traduits du dernier message, restreints aux langues du prisme du lecteur — `{ langue: texte tronqué }`. null si aucune traduction utile (le client affiche alors l'original)."
     },
     createdAt: { type: 'string', format: 'date-time', description: 'Creation timestamp' },
+    // #9638 — le filigrane des lectures différentielles (`?updatedSince=`, `GET /sync`) : sans lui, `fast-json-stringify`
+    // retirait du fil la seule horloge que la requête chargeait déjà, et le delta ne s'allumait jamais. `GET /conversations`
+    // ne le pose que pour un client `list-delta` (`X-Meeshy-Capabilities`) ; la recherche ne le pose pas.
+    updatedAt: { type: 'string', format: 'date-time', description: 'Last change of the conversation row — watermark for updatedSince' },
     unreadCount: { type: 'number', nullable: true, description: 'Unread count' },
     // Le pont ✦ (G-123, tasks/lentille-implementation-contract.md §3.2).
     // ABSENT — jamais `null`, jamais un objet vide — quand `unreadCount === 0`
@@ -723,7 +727,8 @@ export const conversationMinimalSchema = {
           version: { type: 'number', description: 'Monotonic version of the reader preferences (optimistic-concurrency arbiter for user:preferences-updated). Does NOT cover orderInCategory (a reorder never bumps it) nor isArchived of a Global conversation served to a minor (overlaid at read time): for those two, the REST row is authoritative' },
           mentionsOnly: { type: 'boolean', description: 'Only notify for mentions and @everyone' },
           orderInCategory: { type: 'number', nullable: true, description: 'Manual order within the category (null = no manual order)' },
-          clearHistoryBefore: { type: 'string', format: 'date-time', nullable: true, description: 'Messages before this instant are hidden for the reader (clear history); null = nothing hidden' }
+          clearHistoryBefore: { type: 'string', format: 'date-time', nullable: true, description: 'Messages before this instant are hidden for the reader (clear history); null = nothing hidden' },
+          translationDisplay: { type: 'string', enum: ['inherit', 'original', 'translated'], description: 'What this conversation shows by itself: inherit follows the account setting' }
         }
       },
       description: 'User preferences for this conversation'

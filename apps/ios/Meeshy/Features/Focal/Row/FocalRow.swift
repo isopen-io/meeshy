@@ -12,10 +12,9 @@ import MeeshyUI
 /// jamais de `.visualEffect`/`.scaleEffect` conditionnel ici (garde source
 /// `FocalRowSourceGuardTests`).
 ///
-/// **Contrainte dure (§WS-4)** : aucun `@State` de langue — la sélection
-/// active/secondaire vient de `input` (`activeDisplayLangCode`/
-/// `secondaryLangCode`) et repart par `actions.onSetActiveDisplayLanguage`/
-/// `onSetSecondaryLanguage`.
+/// **Contrainte dure (§WS-4)** : aucun `@State` de langue — la langue
+/// choisie vient de `input` (`activeDisplayLangCode`) et repart par
+/// `actions.onSetActiveDisplayLanguage`.
 ///
 /// **Contrainte dure** : tout contrôle interne est un `Button(.plain)` +
 /// `.contentShape(Rectangle())`, jamais `.onTapGesture` seul sur un contrôle
@@ -25,6 +24,7 @@ import MeeshyUI
 /// (même patron que la bulle historique, `mediaWithReplyContainer`).
 struct FocalRow: View {
     @Environment(\.carouselPresentation) private var carouselPresentation
+    @Environment(\.dynamicTypeSize) var typeSize
     @Environment(\.announcesCapture) private var announcesCapture // #9617 — la surface annonce-t-elle sa capture ?
     let input: FocalRowInput
     let actions: FocalRowActions
@@ -96,9 +96,10 @@ struct FocalRow: View {
         // seconde résolution — le composeur lit `content` seul, comme WS-4
         // le prescrit).
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(MessageAccessibilityLabelComposer.compose(content))
+        .accessibilityLabel(Text(MessageAccessibilityLabelComposer.compose(content, locale: .current)))
         .accessibilityValue(expansionAccessibilityValue)
         .accessibilityActions {
+            translationAccessibilityActions
             quotedZoneAccessibilityActions
             expansionAccessibilityActions
         }
@@ -310,9 +311,9 @@ struct FocalRow: View {
 
             failedRetrySection
 
-            // **UNE seule ligne basse**, qui ne porte QUE les drapeaux et les
+            // **UNE seule ligne basse**, qui ne porte QUE l'action de traduction et les
             // réactions (la date et les coches vivent dans `FocalMetaColumn`) : elle
-            // est CONDITIONNELLE. Sans drapeau ni réaction (le cas nominal), aucune
+            // est CONDITIONNELLE. Sans action ni réaction (le cas nominal), aucune
             // ligne n'est réservée — une ligne réservée à une information invisible
             // serait l'essentiel du blanc entre deux messages.
             //
@@ -320,8 +321,8 @@ struct FocalRow: View {
             // (`focusStrip` … `focusStampChip`) : les deux modes disent la même
             // chose au même endroit.
             //
-            // La garde (`translation != nil || showsReactions`) est celle d'origine ;
-            // lui confier la méta la rendrait inconditionnelle.
+            // La garde (une action de traduction, ou des réactions) ne lit pas la
+            // méta : la lui confier la rendrait inconditionnelle.
             //
             // Pas de réserve sous le texte d'un élu sans ligne basse : la bande ne
             // chevauche pas la dernière ligne, elle se pose ENTIÈRE sous le contenu.
@@ -387,7 +388,7 @@ struct FocalRow: View {
     /// drapeaux par groupe.
     private var mountsBottomLine: Bool {
         FocalMetaColumn.mountsBottomLine(
-            hasTranslation: content.translation != nil,
+            hasTranslation: (content.translation?.action ?? .none) != .none,
             isBlurred: content.requiresVeil,
             carriesGroupFlags: input.carriesGroupLanguageFlags,
             hasReactions: mountsReactions
@@ -412,7 +413,7 @@ struct FocalRow: View {
         if content.isPinned {
             BubblePinnedIndicator()
         }
-        if content.isBring { BubbleBringIndicator(isDark: input.isDark).equatable() }
+        MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: input.isDark).equatable()
         if let attribution = content.forwardAttribution {
             BubbleForwardedIndicator(isMe: content.isMe, isDark: input.isDark, attribution: attribution)
         }
@@ -592,7 +593,6 @@ struct FocalRow: View {
                 activeAudioLanguage: input.activeDisplayLangCode,
                 voiceConsentMissing: input.voiceConsentMissing,
                 onPlayAudio: actions.onPlayAudio,
-                onRequestTranslation: actions.onRequestTranslation,
                 onShowTranslationDetail: actions.onShowTranslationDetail,
                 onReplyTap: actions.onReplyTap,
                 onStoryReplyTap: actions.onStoryReplyTap,

@@ -3,14 +3,10 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { dropCardPost, mapCardPosts, type CardPages } from '@/lib/feed/interactions';
 import { servedOverHeld } from '@/lib/feed/viewer-points';
 
-import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
-import { FEED_QUERY_KEY } from './feed';
+import { BOOKMARKS_QUERY_KEY, FEED_QUERY_KEY, REELS_QUERY_ROOT } from './card-list-keys';
 import type { FeedPost } from './feed-pages';
 import { postQueryKey } from './publication-detail';
-/* `./reels-query-key`, jamais `./reels` : ce module est atteint par le chunk
- * `realtime` (via `feed-realtime.ts` et `publication-comments.ts`) — voir le
- * doc-comment de `reels-query-key.ts`. */
-import { REELS_QUERY_ROOT } from './reels-query-key';
+import { rereadWhole } from './whole-reads';
 
 /**
  * **LE REGISTRE DES CAISSES QUI PEIGNENT UNE CARTE DE PUBLICATION** (#7341).
@@ -33,7 +29,7 @@ import { REELS_QUERY_ROOT } from './reels-query-key';
  * registre est atteint par le chunk `realtime` et par le geste, et y tirer
  * `hashtag-posts.ts` ou `author-posts.ts` y porterait leur code réseau. Les
  * ports construisent leur clé DEPUIS ces racines, donc elles ne peuvent pas
- * diverger (même raison de poids que `reels-query-key.ts`).
+ * diverger (même raison de poids que `card-list-keys.ts`).
  */
 export const HASHTAG_QUERY_ROOT = ['hashtag'] as const;
 export const AUTHOR_POSTS_QUERY_ROOT = ['author-posts'] as const;
@@ -202,6 +198,32 @@ export function updateCardPost(queryClient: QueryClient, postId: string, apply: 
   writeCard(queryClient, CARD_LISTS, postId, apply);
 }
 
+/** Les champs de TEXTE qu'une publication et la carte qui la cite portent tous deux. */
+export type CardText = Pick<FeedPost, 'content' | 'originalLanguage' | 'translations' | 'media'>;
+
+/**
+ * LES TRADUCTIONS D'UNE PUBLICATION, PARTOUT OÙ SON TEXTE SE LIT (#26315) — sa
+ * carte, et la carte de chaque republication qui la CITE.
+ */
+export function updateCardText(queryClient: QueryClient, postId: string, apply: (text: CardText) => CardText): void {
+  const update = (post: FeedPost): FeedPost => {
+    if (post.id === postId) {
+      const next = apply(post);
+      return next === post ? post : { ...post, ...next };
+    }
+    const cited = post.repostOf;
+    if (cited == null || cited.id !== postId) return post;
+    const text = { content: cited.content ?? '', originalLanguage: cited.originalLanguage, translations: cited.translations, media: cited.media } as CardText;
+    const next = apply(text);
+    return next === text ? post : { ...post, repostOf: { ...cited, ...next } };
+  };
+  writeLists(queryClient, CARD_LISTS, (data) => mapCardPosts(data, update));
+  queryClient.setQueriesData<FeedPost>(
+    { queryKey: ['posts'], predicate: ({ queryKey }) => queryKey.length === postQueryKey(postId).length },
+    unlessSame((post) => (post === undefined ? post : update(post))),
+  );
+}
+
 /** LE CONTENU que l'auteur a écrit (`post:updated`) — partout, sauf le fil
  * GELÉ des Réels (voir `frozen`). */
 export function replaceCardContent(queryClient: QueryClient, postId: string, apply: (post: FeedPost) => FeedPost): void {
@@ -296,6 +318,6 @@ export function mergeServedPost(incoming: FeedPost, held: FeedPost): FeedPost {
 export function invalidateCardPost(queryClient: QueryClient, postId: string): void {
   cardsOf(queryClient, UNFROZEN_LISTS)
     .filter(([, data]) => holds(data, postId))
-    .forEach(([queryKey]) => void queryClient.invalidateQueries({ queryKey, exact: true }));
+    .forEach(([queryKey]) => void rereadWhole(queryClient, { queryKey, exact: true }));
   void queryClient.invalidateQueries({ queryKey: postQueryKey(postId) });
 }

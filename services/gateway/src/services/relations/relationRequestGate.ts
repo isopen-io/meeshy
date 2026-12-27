@@ -9,9 +9,11 @@
  * réponse — le cool-down de l'émetteur n'est alors plus l'affaire de celui qui
  * répond) et le RITUEL du Sang (même cran, même éligibilité).
  */
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { createHash } from 'node:crypto';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { relationLevelIfAtLeast, relationPairKey, relationRungAfter, type RelationLevel, type RelationRequestLevel } from '@meeshy/shared/types/relation';
 import { evaluateRelationRequest, type RelationRequestRefusalCode } from '@meeshy/shared/utils/relation-request';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { niveauEffectif } from '../friendship';
 import { cooldownUntilOf, type UserRelationRow } from './userRelationWriter';
 import { loadRelationProgress } from './relationProgress';
@@ -89,6 +91,41 @@ export async function hasStandingRequest(
     select: { id: true },
   });
   return standing !== null;
+}
+
+/** Une demande est déjà en suspens dans la paire : rien n'a été écrit. */
+export class StandingRequestError extends Error {
+  constructor() {
+    super('A request already stands between these two people');
+    this.name = 'StandingRequestError';
+  }
+}
+
+/** L'`_id` de la ligne de passage d'une paire, le même dans les deux sens. */
+const passageId = (a: string, b: string): string =>
+  createHash('sha256').update(`friend-request-passage:${[a, b].sort().join(':')}`).digest('hex').slice(0, 24);
+
+/**
+ * Écrit une demande si aucune n'est en suspens AU MOMENT d'écrire (#26473). Deux envois simultanés, du même côté ou
+ * croisés, lisaient tous deux « aucune », et la paire gardait deux demandes.
+ *
+ * La transaction pose puis retire une ligne de passage dont l'`_id` se déduit de la paire. MongoDB annule celle qui la
+ * pose pendant l'autre ; son nouvel essai lit la demande du gagnant. Personne ne voit cette ligne, rien n'en reste.
+ *
+ * @throws StandingRequestError quand la paire porte déjà une demande.
+ */
+export async function createUnlessStanding<T>(
+  prisma: Pick<PrismaClient, '$transaction'>,
+  pair: { readonly requesterId: string; readonly otherId: string },
+  create: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  const id = passageId(pair.requesterId, pair.otherId);
+  return withRetry(() => prisma.$transaction(async (tx) => {
+    await tx.friendRequest.create({ data: { id, senderId: pair.requesterId, receiverId: pair.otherId, status: 'passage' }, select: { id: true } });
+    await tx.friendRequest.delete({ where: { id }, select: { id: true } });
+    if (await hasStandingRequest(tx, pair)) throw new StandingRequestError();
+    return create(tx);
+  }));
 }
 
 export type RaiseOutlook = { readonly canRaise: boolean; readonly raiseBlockedUntil: null };

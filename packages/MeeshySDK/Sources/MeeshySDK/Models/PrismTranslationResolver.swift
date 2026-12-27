@@ -91,7 +91,7 @@ public enum PrismTranslationResolver {
     ) -> PrismCandidate<Value>? {
         guard !candidates.isEmpty else { return nil }
         let canon: (String) -> String = { MeeshyUser.normalizeLanguageForDedup($0) }
-        let preferred = preferredLanguages.filter { !Self.isBlank($0) }.map(canon)
+        let preferred = PrismRank.admissible(preferredLanguages, from: originalLanguage).filter { !Self.isBlank($0) }.map(canon)
         guard !preferred.isEmpty else { return nil }
         let original = originalLanguage.map(canon)
         var byCanonicalKey: [String: PrismCandidate<Value>] = [:]

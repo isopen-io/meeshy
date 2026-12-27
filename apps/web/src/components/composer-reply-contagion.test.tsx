@@ -67,7 +67,6 @@ describe('Composer — la contagion de la citation (#8557)', () => {
           <Composer
             onSend={onSend}
             onDraftChange={onDraftChange}
-            preferred={['fr']}
             {...(next === undefined ? {} : { replyTo, onCancelReply: () => {}, imposedProtection: next })}
           />,
         );

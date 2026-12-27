@@ -3,7 +3,8 @@ import type { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendInternalError } from '../../utils/response';
-import { postInclude, NOT_DELETED } from '../../services/posts/postIncludes';
+import { NOT_DELETED } from '../../services/posts/postIncludes';
+import { postListSelect, withTopComments } from '../../services/posts/topComments';
 import { withoutAudienceList } from '../../services/posts/audienceList';
 import { withMentions } from '../../services/posts/postReferences';
 import { separatedIdsOf, snapshotAuthorNotSeparated } from '../../services/posts/separatedCompanions';
@@ -18,10 +19,9 @@ import { NEARBY_DENSITY_COUNTED_TYPES, nearbyDensityResponseSchema } from '@mees
 import { createSocialDiscoveryRateLimitConfig, checkSharedRateLimit, type SharedRateLimitVerdict } from './socialRateLimit';
 import { getCacheStore } from '../../services/CacheStore';
 import { depreciee } from '../../utils/deprecation';
-import { rankedListingPage } from '../../services/social/listingContext';
+import { sendListingPage } from './listing-response';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { logError } from '../../utils/logger.js';
-import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 
 /**
  * GET /posts/nearby + GET /posts/nearby/density — recherche géospatiale de
@@ -230,16 +230,16 @@ export async function chargerPostsProches(
   }
 
   // Relecture Prisma standard, même enrichissement que le feed
-  // (postInclude + hoistLocationDeep — voir PostFeedService), réordonnée
+  // (postListSelect + hoistLocationDeep — voir PostFeedService), réordonnée
   // selon la distance : `id: { in }` ne garantit AUCUN ordre sur MongoDB.
-  const posts = await prisma.post.findMany({
+  const posts = await withTopComments(prisma, await prisma.post.findMany({
     where: {
       id: { in: orderedIds },
       ...buildPublicDiscoverablePrismaWhere(now),
       ...(separatedIds.length > 0 ? { authorId: { notIn: separatedIds }, AND: [snapshotAuthorNotSeparated(separatedIds)] } : {}),
     },
-    select: postInclude,
-  });
+    select: postListSelect,
+  }));
   const postsById = new Map(posts.map((post) => [post.id, post]));
 
   const data = orderedIds
@@ -271,14 +271,14 @@ async function servedOwnPlacedPosts(
   if (!viewerUserId || own.length === 0) return [];
   const posts = await prisma.post.findMany({
     where: { id: { in: own.map((post) => post.id) }, authorId: viewerUserId, deletedAt: NOT_DELETED },
-    select: postInclude,
+    select: postListSelect,
     take: own.length,
   });
-  const postsById = new Map(posts.map((post) => [post.id, post]));
+  const wanted = q === undefined ? posts : posts.filter((post) => publicationContains(post, q));
+  const postsById = new Map((await withTopComments(prisma, wanted)).map((post) => [post.id, post]));
   return own.flatMap((placed) => {
     const post = postsById.get(placed.id);
     if (!post) return [];
-    if (q !== undefined && !publicationContains(post, q)) return [];
     return [{
       ...withMentions(hoistLocationDeep(post), served),
       geoPoint: ownPlacedGeoPoint(placed),
@@ -355,8 +355,7 @@ export function registerNearbyRoutes(
         wireReaderFromRequest(request as UnifiedAuthRequest),
       );
 
-      const page = rankedListingPage(resultat, 'nearby');
-      return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+      return await sendListingPage({ fastify, request, reply, scope: 'nearby', items: resultat.data, pagination: resultat.pagination });
     } catch (error) {
       logError(fastify.log, '[GET /posts/nearby] Error', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });

@@ -31,6 +31,7 @@ import {
   separationCacheStats,
   DEFAULT_TTL_MS,
 } from '../separatedRooms';
+import { withBlockRawRead } from '../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -45,12 +46,12 @@ const LECTURES_PAR_RESOLUTION = 2;
 /** Personne ne bloque personne : ce lot mesure le REMPLISSAGE, pas la séparation. */
 function fauxPrisma() {
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: any) => {
         const ids: string[] = args?.where?.id?.in ?? [];
         return ids.map(() => ({ blockedUserIds: [] }));
       }),
-    },
+    }),
   } as unknown as PrismaClient;
 }
 

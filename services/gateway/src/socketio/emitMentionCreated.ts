@@ -66,7 +66,7 @@ export interface MentionCreatedParams {
    * Les deux champs restent SÉPARÉS parce qu'ils répondent à deux questions —
    * « qui ne doit pas recevoir » et « qui le client doit nommer » — et parce
    * que le chemin d'ENVOI les sépare déjà : un expéditeur anonyme n'a pas de
-   * `User.id`, et les deux sites annoncent alors son `Participant.id`. Les
+   * `User.id`, et le diffuseur annonce alors son `Participant.id`. Les
    * confondre ferait comparer un `Participant.id` à des `User.id`, la
    * confusion d'espaces d'identifiants que `messageMentions.ts` documente
    * comme ayant déjà coûté une règle — et, dans l'autre sens, annoncer `null`
@@ -142,8 +142,7 @@ export interface MentionCreatedParams {
  * **Les SIX transports y sont depuis #20970.** La version de #20897 disait que
  * « le chemin d'envoi l'émet déjà (`broadcastNewMessage`) » : c'était faux au
  * sens qui compte — le chemin d'envoi émettait son PROPRE bloc, à deux
- * fichiers d'ici (`MessageHandler.broadcastNewMessage`,
- * `MeeshySocketIOManager._broadcastNewMessage`), donc sans la porte des liens
+ * fichiers d'ici, un par transport, donc sans la porte des liens
  * que cette unité venait de poser. Une prose juste par accident est une dette ;
  * celle-là ne l'était même pas par accident, et la convergence l'a rendue vraie
  * plutôt que de la réécrire. Le cliquet `mention-created-emission-sites-20970`

@@ -24,12 +24,11 @@ final class ComposerPanelMotionTests: XCTestCase {
         init(_ detent: ComposerPanelDetent) { self.detent = detent }
     }
 
-    private func motion(_ host: Host, library: ComposerInlineLibrary? = nil) -> ComposerPanelMotion {
+    private func motion(_ host: Host) -> ComposerPanelMotion {
         ComposerPanelMotion(
             stage: ComposerPanelStage(
                 drag: host.drag, detent: Binding(get: { host.detent }, set: { host.detent = $0 }), detents: detents,
-                grown: ComposerGrownTab(title: "", becomesLibrary: library != nil), source: library, selection: [],
-                reduceMotion: true),
+                grownTitle: "", reduceMotion: true),
             cover: nil, onClose: { host.closed += 1 })
     }
 
@@ -54,11 +53,6 @@ final class ComposerPanelMotionTests: XCTestCase {
         let top = detents.ceiling
         XCTAssertNil(Law.launch(height: top - tenPercent + 1, from: .whole, resting: top, in: detents))
         XCTAssertEqual(Law.launch(height: top - tenPercent - 1, from: .whole, resting: top, in: detents), .attachment)
-    }
-
-    func test_warmsUp_beforeTheLaunch_notAtRest() {
-        XCTAssertFalse(Law.warmsUp(height: 336, resting: 336, in: detents))
-        XCTAssertTrue(Law.warmsUp(height: 874 * 0.75 - 80, resting: 437, in: detents))
     }
 
     func test_step_voiceOver_goesWhole_andBackToTheShapeBeforeIt() {
@@ -153,25 +147,41 @@ final class ComposerPanelMotionTests: XCTestCase {
         XCTAssertEqual(height(host), 437)
     }
 
-    // MARK: - La photothèque suit la forme
-
-    func test_library_showsAndLeavesWithTheForm_neverHalfway() {
+    /// Redescendre retrouve la forme d'avant, hauteur du doigt comprise ; le plein écran ne se retient jamais lui-même.
+    func test_remember_keepsTheShapeBeforeWhole_heightIncluded() {
         let host = Host(.medium)
-        let library = ComposerInlineLibrary().serving(limit: 10, receive: { _ in })
-        motion(host, library: library).follow(-200)
-        XCTAssertFalse(host.drag.library.isShown)
-        XCTAssertTrue(host.drag.library.isMounted, "prête avant de paraître")
-        motion(host, library: library).follow(-260)
-        XCTAssertTrue(host.drag.library.isShown)
-        motion(host, library: library).take(.attachment)
-        XCTAssertFalse(host.drag.library.isShown)
-        XCTAssertEqual(host.detent, .medium)
+        motion(host).follow(-53)
+        motion(host).release(-53)
+        host.drag.remember(leaving: host.detent)
+        host.drag.remember(leaving: .whole)
+        XCTAssertNotEqual(host.drag.origin, .whole)
+        XCTAssertEqual(host.drag.originTrack.height(from: host.drag.origin, in: detents), 437 + 53)
     }
 
-    func test_otherTabs_growWithoutTheLibrary() {
+    // MARK: - Une pièce remise à la barre
+
+    /// En plein écran la barre s'est retirée : une pièce qui la rejoint ne se verrait pas. Le panneau reprend sa forme d'avant.
+    func test_revealBar_fromWhole_returnsToTheHeightBeforeIt() {
         let host = Host(.medium)
-        motion(host).follow(-260)
-        XCTAssertEqual(host.detent, .whole)
-        XCTAssertFalse(host.drag.library.isShown)
+        motion(host).follow(-53)
+        motion(host).release(-53)
+        motion(host).take(.whole)
+
+        motion(host).revealBar()
+
+        XCTAssertNotEqual(host.detent, .whole)
+        XCTAssertEqual(height(host), 437 + 53)
+        XCTAssertEqual(detents.barYield(height: height(host)), 0, "la barre et ses vignettes sont entières")
+        XCTAssertEqual(host.closed, 0)
+    }
+
+    func test_revealBar_whenTheBarIsThere_changesNothing() {
+        for detent in [ComposerPanelDetent.compact, .medium, .large] {
+            let host = Host(detent)
+            let before = height(host)
+            motion(host).revealBar()
+            XCTAssertEqual(host.detent, detent)
+            XCTAssertEqual(height(host), before)
+        }
     }
 }

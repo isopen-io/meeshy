@@ -11,6 +11,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { LocationHandler } from '../../../socketio/handlers/LocationHandler';
@@ -34,10 +35,10 @@ function setup(params: { readonly type: string; readonly birthDate: Date | null 
     // sous deux `select`. Le double rend les deux colonnes — un double qui n'en
     // rendrait qu'une ferait échouer la porte de l'autre, et le refus sortirait
     // sous le nom de celle-ci.
-    user: {
+    user: withBlockRawRead({
       findMany: noBlocksUserSurface().findMany,
       findUnique: jest.fn(async () => ({ birthDate: account.birthDate, blockedUserIds: [] as string[] })),
-    },
+    }),
   };
   const user: SocketUser = {
     id: USER_ID,

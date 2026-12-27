@@ -76,6 +76,20 @@ export const attachmentProtectionSelect = Prisma.validator<Prisma.MessageAttachm
 );
 
 /**
+ * #21818 — TOUT ce que la loi du contenu latéral (`mediaSideContentMayTravel`)
+ * lit sur la PIÈCE : sa protection et son chiffrement. Une colonne qui manque se
+ * lit « rien à protéger » : toute lecture qui nourrit la loi part d'ici.
+ *
+ * Distinct d'`attachmentProtectionSelect`, que lisent aussi des projections qui
+ * n'ont que faire du chiffrement et dont l'inventaire partagé ne le porte pas.
+ */
+export const attachmentSideContentSelect = Prisma.validator<Prisma.MessageAttachmentSelect>()({
+  ...protectionFieldsSelect,
+  isEncrypted: true,
+  encryptionMode: true,
+});
+
+/**
  * Render-ready attachment shape.
  *
  * Field set:

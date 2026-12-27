@@ -9,6 +9,8 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, sealedRelationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const consentSchema = {
@@ -23,6 +25,13 @@ const activityErrors = { ...errorResponses, 403: errorResponseSchema, 503: error
 
 const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError;
 
+/** Ce que `GET /me/device/activity/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const activitySettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: consentSchema,
+  limiter: sealedRelationLimiter(fastify, 'me:hs4:s', 30),
+  read: ({ prisma, userId }) => readActivityConsentSettings(prisma, userId),
+}));
+
 /**
  * MES PAS DU JOUR côté ÉMETTEUR (#18750, SAN-04) : le rapport du podomètre (jour local, pas, distance si
  * connue, fuseau — rien d'autre), et l'ACCORD EXPLICITE propre à l'activité, jamais actif par défaut,
@@ -31,7 +40,8 @@ const busy = (error: unknown): boolean => error instanceof ReachabilityBusyError
  */
 export default async function deviceActivityMeRoutes(fastify: FastifyInstance): Promise<void> {
   const reports = sealedRelationLimiter(fastify, 'me:hs4:r', 30);
-  const settingsLimiter = sealedRelationLimiter(fastify, 'me:hs4:s', 30);
+  const served = activitySettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => activityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/device/activity', {
@@ -72,7 +82,7 @@ export default async function deviceActivityMeRoutes(fastify: FastifyInstance): 
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readActivityConsentSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Activity settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

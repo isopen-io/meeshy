@@ -203,6 +203,10 @@ private fun ProfileSheetActionsBinding(
             )
         }
     }
+    val standing = state.standing
+    LaunchedEffect(resolvedId, standing) {
+        if (resolvedId != null && standing != null && !state.isSelf) actionsViewModel.stand(resolvedId, standing)
+    }
     val latest by rememberUpdatedState(environment)
     val haptics = rememberMeeshyHaptics()
     LaunchedEffect(actionsViewModel) {
@@ -235,6 +239,7 @@ private fun ProfileActionsViewModel.callbacks(
     onUnblock = this::unblock,
     onRaise = this::requestRaise,
     onLower = this::lowerCircle,
+    onActionsShown = this::openActions,
     onReport = { if (state.profile != null) onReportChoice() },
     onCall = { isVideo ->
         call(isVideo, state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName)

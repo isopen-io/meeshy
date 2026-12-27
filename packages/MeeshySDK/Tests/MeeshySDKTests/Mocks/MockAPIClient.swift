@@ -147,6 +147,7 @@ final class MockAPIClient: APIClientProviding, @unchecked Sendable {
         let endpoint = legacyPath(for: typedEndpoint)
         recordRequest(endpoint: endpoint, rejectionPolicy: typedEndpoint.rejectionPolicy, method: method, bodyData: body, queryItems: queryItems)
         if let beforeResponse { await beforeResponse(endpoint, queryItems) }
+        if let last = requests.last, let error = errorForRequest?(last) { throw error }
         if let error = endpointErrors[endpoint] { throw error }
         if let error = errorToThrow { throw error }
         return try await stubbed(endpoint, as: T.self)

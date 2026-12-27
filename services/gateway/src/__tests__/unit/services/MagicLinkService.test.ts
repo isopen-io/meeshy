@@ -37,11 +37,9 @@ jest.mock('../../../services/SessionService', () => ({
 import {
   MagicLinkService,
   createMagicLinkService,
-  MagicLinkRequest,
   MagicLinkValidation
 } from '../../../services/MagicLinkService';
 import { RequestContext } from '../../../services/GeoIPService';
-import { matchesMongoWhere } from '../../helpers/mongo-where';
 
 // Mock Prisma Client
 const mockPrisma = {
@@ -73,16 +71,6 @@ const mockRedis = {
   isAvailable: jest.fn() as jest.Mock<any>,
   close: jest.fn() as jest.Mock<any>,
   getNativeClient: jest.fn() as jest.Mock<any>,
-};
-
-// Mock Email Service
-const mockEmailService = {
-  sendMagicLinkEmail: jest.fn() as jest.Mock<any>
-};
-
-// Mock GeoIP Service
-const mockGeoIPService = {
-  lookup: jest.fn() as jest.Mock<any>
 };
 
 // Sample test data
@@ -144,14 +132,6 @@ const mockRequestContext: RequestContext = {
   }
 };
 
-const validMagicLinkRequest: MagicLinkRequest = {
-  email: 'test@example.com',
-  ipAddress: '192.168.1.1',
-  userAgent: 'Mozilla/5.0 Test Browser',
-  deviceFingerprint: 'device-123',
-  rememberDevice: false
-};
-
 const mockMagicLinkToken = {
   id: 'token-123',
   userId: 'user-123',
@@ -194,13 +174,9 @@ describe('MagicLinkService', () => {
     mockRedis.get.mockResolvedValue(null);
     mockRedis.set.mockResolvedValue(undefined);
 
-    mockGeoIPService.lookup.mockResolvedValue(mockGeoData);
-
     mockJwtSign.mockReturnValue('mock-jwt-token');
     mockGenerateSessionToken.mockReturnValue('mock-session-token');
     mockCreateSession.mockResolvedValue(mockSession);
-
-    mockEmailService.sendMagicLinkEmail.mockResolvedValue(undefined);
 
     mockPrisma.securityEvent.create.mockResolvedValue({ id: 'event-1' });
     mockPrisma.magicLinkToken.updateMany.mockResolvedValue({ count: 1 });
@@ -210,255 +186,12 @@ describe('MagicLinkService', () => {
 
     service = new MagicLinkService(
       mockPrisma,
-      mockRedis as any,
-      mockEmailService as any,
-      mockGeoIPService as any
+      mockRedis as any
     );
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
-  });
-
-  // =========================================
-  // requestMagicLink Tests
-  // =========================================
-
-  describe('requestMagicLink', () => {
-    describe('Rate Limiting', () => {
-      it('should return error when rate limit is exceeded', async () => {
-        // In development mode, MAX_REQUESTS_PER_HOUR is 20
-        // We need to simulate the count being >= MAX_REQUESTS_PER_HOUR
-        mockRedis.get.mockResolvedValue('20');
-
-        const result = await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(result.success).toBe(false);
-        expect(result.message).toContain('Too many requests');
-        expect(result.error).toBe('RATE_LIMITED');
-        expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
-      });
-
-      it('should increment rate limit counter on successful request', async () => {
-        mockRedis.get.mockResolvedValue('0');
-        mockPrisma.user.findFirst.mockResolvedValue(null);
-
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(mockRedis.set).toHaveBeenCalledWith(
-          expect.stringContaining('ratelimit:magic-link:email:'),
-          '1',
-          3600
-        );
-      });
-
-      it('should increment existing rate limit counter', async () => {
-        mockRedis.get.mockResolvedValue('5');
-        mockPrisma.user.findFirst.mockResolvedValue(null);
-
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(mockRedis.set).toHaveBeenCalledWith(
-          expect.stringContaining('ratelimit:magic-link:email:'),
-          '6',
-          3600
-        );
-      });
-
-      it('should allow request on rate limit check error', async () => {
-        mockRedis.get.mockRejectedValue(new Error('Redis error'));
-        mockPrisma.user.findFirst.mockResolvedValue(null);
-
-        const result = await service.requestMagicLink(validMagicLinkRequest);
-
-        // Should proceed despite Redis error
-        expect(result.success).toBe(true);
-        expect(mockPrisma.user.findFirst).toHaveBeenCalled();
-      });
-    });
-
-    describe('User Not Found', () => {
-      it('should return success when user is not found (prevents email enumeration)', async () => {
-        mockRedis.get.mockResolvedValue(null);
-        mockPrisma.user.findFirst.mockResolvedValue(null);
-
-        const result = await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(result.success).toBe(true);
-        expect(result.message).toBe('If an account exists, a login link has been sent.');
-        expect(mockPrisma.magicLinkToken.create).not.toHaveBeenCalled();
-        expect(mockEmailService.sendMagicLinkEmail).not.toHaveBeenCalled();
-      });
-
-      it('should normalize email to lowercase', async () => {
-        mockRedis.get.mockResolvedValue(null);
-        mockPrisma.user.findFirst.mockResolvedValue(null);
-
-        await service.requestMagicLink({
-          ...validMagicLinkRequest,
-          email: 'TEST@EXAMPLE.COM'
-        });
-
-        expect(mockPrisma.user.findFirst).toHaveBeenCalledWith({
-          where: {
-            email: { equals: 'test@example.com', mode: 'insensitive' },
-            isActive: true
-          },
-          select: expect.any(Object)
-        });
-      });
-
-      it('should trim email whitespace', async () => {
-        mockRedis.get.mockResolvedValue(null);
-        mockPrisma.user.findFirst.mockResolvedValue(null);
-
-        await service.requestMagicLink({
-          ...validMagicLinkRequest,
-          email: '  test@example.com  '
-        });
-
-        expect(mockPrisma.user.findFirst).toHaveBeenCalledWith({
-          where: {
-            email: { equals: 'test@example.com', mode: 'insensitive' },
-            isActive: true
-          },
-          select: expect.any(Object)
-        });
-      });
-    });
-
-    describe('Successful Magic Link Request', () => {
-      beforeEach(() => {
-        mockRedis.get.mockResolvedValue(null);
-        mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-      });
-
-      /**
-       * Jumelle de la clause de `PasswordResetService.revokeExistingTokens` —
-       * même piège, même jugement : `magicLinkToken.create` ne renseigne pas
-       * `usedAt`, donc la colonne est ABSENTE de tout lien encore cliquable.
-       */
-      it('révoque le lien en attente, dont la colonne usedAt est ABSENTE', async () => {
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        const { where, data } = (mockPrisma.magicLinkToken.updateMany as jest.Mock<any>).mock.calls[0][0];
-
-        expect(matchesMongoWhere({ userId: mockUser.id, isRevoked: false }, where)).toBe(true);
-        expect(data).toEqual({ isRevoked: true, revokedReason: 'NEW_REQUEST' });
-      });
-
-      it('épargne un lien déjà consommé, déjà révoqué, ou d\'un autre compte', async () => {
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        const { where } = (mockPrisma.magicLinkToken.updateMany as jest.Mock<any>).mock.calls[0][0];
-
-        expect(matchesMongoWhere({ userId: mockUser.id, isRevoked: false, usedAt: new Date() }, where)).toBe(false);
-        expect(matchesMongoWhere({ userId: mockUser.id, isRevoked: true }, where)).toBe(false);
-        expect(matchesMongoWhere({ userId: 'someone-else', isRevoked: false }, where)).toBe(false);
-      });
-
-      it('should create a new magic link token with correct data', async () => {
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(mockPrisma.magicLinkToken.create).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            userId: mockUser.id,
-            tokenHash: expect.any(String),
-            expiresAt: expect.any(Date),
-            ipAddress: validMagicLinkRequest.ipAddress,
-            userAgent: validMagicLinkRequest.userAgent,
-            deviceFingerprint: validMagicLinkRequest.deviceFingerprint,
-            geoLocation: 'New York, United States',
-            rememberDevice: false
-          })
-        });
-      });
-
-      // La CHARGE de l'e-mail — son adresse, son nom, son lien, et l'identité
-      // que #6424 y joint — est mesurée par `magic-link-identity.test.ts` :
-      // ce fichier est hors budget de taille (dette héritée #4531), et le
-      // dépôt interdit de l'agrandir. Ici on ne garde que le FAIT de l'envoi.
-      it('should send magic link email', async () => {
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(mockEmailService.sendMagicLinkEmail).toHaveBeenCalledTimes(1);
-      });
-
-      it('should log security event for magic link request', async () => {
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(mockPrisma.securityEvent.create).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            userId: mockUser.id,
-            eventType: 'MAGIC_LINK_REQUESTED',
-            severity: 'LOW',
-            status: 'SUCCESS'
-          })
-        });
-      });
-
-      it('should return success message', async () => {
-        const result = await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(result.success).toBe(true);
-        expect(result.message).toBe('If an account exists, a login link has been sent.');
-      });
-
-      it('should handle missing geo data gracefully', async () => {
-        mockGeoIPService.lookup.mockResolvedValue(null);
-
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(mockPrisma.magicLinkToken.create).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            geoLocation: 'Unknown'
-          })
-        });
-      });
-
-      it('n’écrit jamais de coordonnées, même quand le lieu est connu (#9609)', async () => {
-        await service.requestMagicLink(validMagicLinkRequest);
-
-        const { data } = mockPrisma.magicLinkToken.create.mock.calls[0][0];
-        expect(data).not.toHaveProperty('geoCoordinates');
-      });
-
-      it('should store rememberDevice flag server-side', async () => {
-        await service.requestMagicLink({
-          ...validMagicLinkRequest,
-          rememberDevice: true
-        });
-
-        expect(mockPrisma.magicLinkToken.create).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            rememberDevice: true
-          })
-        });
-      });
-    });
-
-    describe('Error Handling', () => {
-      it('should return success even on internal error (prevents info leakage)', async () => {
-        mockRedis.get.mockResolvedValue(null);
-        mockPrisma.user.findFirst.mockRejectedValue(new Error('Database error'));
-
-        const result = await service.requestMagicLink(validMagicLinkRequest);
-
-        expect(result.success).toBe(true);
-        expect(result.message).toBe('If an account exists, a login link has been sent.');
-      });
-
-      it('should return success even when email sending fails', async () => {
-        mockRedis.get.mockResolvedValue(null);
-        mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-        mockEmailService.sendMagicLinkEmail.mockRejectedValue(new Error('Email failed'));
-
-        const result = await service.requestMagicLink(validMagicLinkRequest);
-
-        // Should catch the error and return success to prevent info leakage
-        expect(result.success).toBe(true);
-      });
-    });
   });
 
   // =========================================
@@ -806,12 +539,6 @@ describe('MagicLinkService', () => {
       expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
     });
 
-    it('should NOT send any email (the digest IS the email)', async () => {
-      await service.issueLoginTokenForUser('user-123');
-
-      expect(mockEmailService.sendMagicLinkEmail).not.toHaveBeenCalled();
-    });
-
     it('should NOT revoke other unused tokens (interactive + digest share one pool)', async () => {
       await service.issueLoginTokenForUser('user-123');
 
@@ -881,9 +608,7 @@ describe('MagicLinkService', () => {
     it('should return an instance of MagicLinkService', () => {
       const instance = createMagicLinkService(
         mockPrisma,
-        mockRedis as any,
-        mockEmailService as any,
-        mockGeoIPService as any
+        mockRedis as any
       );
 
       expect(instance).toBeInstanceOf(MagicLinkService);
@@ -892,9 +617,7 @@ describe('MagicLinkService', () => {
     it('should initialize session service with prisma', () => {
       createMagicLinkService(
         mockPrisma,
-        mockRedis as any,
-        mockEmailService as any,
-        mockGeoIPService as any
+        mockRedis as any
       );
 
       expect(mockInitSessionService).toHaveBeenCalledWith(mockPrisma);
@@ -914,11 +637,9 @@ describe('MagicLinkService - Edge Cases', () => {
 
     mockRedis.get.mockResolvedValue(null);
     mockRedis.set.mockResolvedValue(undefined);
-    mockGeoIPService.lookup.mockResolvedValue(null);
     mockJwtSign.mockReturnValue('mock-jwt-token');
     mockGenerateSessionToken.mockReturnValue('mock-session-token');
     mockCreateSession.mockResolvedValue(mockSession);
-    mockEmailService.sendMagicLinkEmail.mockResolvedValue(undefined);
     mockPrisma.securityEvent.create.mockResolvedValue({ id: 'event-1' });
     mockPrisma.magicLinkToken.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.magicLinkToken.create.mockResolvedValue({ id: 'token-1' });
@@ -926,62 +647,20 @@ describe('MagicLinkService - Edge Cases', () => {
 
     service = new MagicLinkService(
       mockPrisma,
-      mockRedis as any,
-      mockEmailService as any,
-      mockGeoIPService as any
+      mockRedis as any
     );
   });
 
-  it('should handle missing device fingerprint', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-
-    const result = await service.requestMagicLink({
-      ...validMagicLinkRequest,
-      deviceFingerprint: undefined
-    });
-
-    expect(result.success).toBe(true);
-  });
-
-  it('should handle missing rememberDevice flag', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-
-    await service.requestMagicLink({
-      email: 'test@example.com',
-      ipAddress: '192.168.1.1',
-      userAgent: 'Test Browser'
-      // rememberDevice not provided
-    });
-
-    expect(mockPrisma.magicLinkToken.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        rememberDevice: false
-      })
-    });
-  });
-
   it('should handle security event logging failure gracefully', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
+    mockPrisma.magicLinkToken.findUnique.mockResolvedValue(mockMagicLinkToken);
     mockPrisma.securityEvent.create.mockRejectedValue(new Error('Logging failed'));
 
-    // Should not throw, should complete the request
-    const result = await service.requestMagicLink(validMagicLinkRequest);
-
-    // The request continues despite logging failure (wrapped in try-catch)
-    expect(result.success).toBe(true);
-  });
-
-  it('should handle null geo coordinates', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-    mockGeoIPService.lookup.mockResolvedValue({
-      ...mockGeoData,
-      latitude: null,
-      longitude: null
+    const result = await service.validateMagicLink({
+      token: 'valid-raw-token',
+      requestContext: mockRequestContext, confirmed: true
     });
 
-    await service.requestMagicLink(validMagicLinkRequest);
-
-    expect(mockPrisma.magicLinkToken.create.mock.calls[0][0].data).not.toHaveProperty('geoCoordinates');
+    expect(result.success).toBe(true);
   });
 
   it('should handle validation with null geo data in request context', async () => {
@@ -1017,11 +696,9 @@ describe('MagicLinkService - Security Tests', () => {
 
     mockRedis.get.mockResolvedValue(null);
     mockRedis.set.mockResolvedValue(undefined);
-    mockGeoIPService.lookup.mockResolvedValue(mockGeoData);
     mockJwtSign.mockReturnValue('mock-jwt-token');
     mockGenerateSessionToken.mockReturnValue('mock-session-token');
     mockCreateSession.mockResolvedValue(mockSession);
-    mockEmailService.sendMagicLinkEmail.mockResolvedValue(undefined);
     mockPrisma.securityEvent.create.mockResolvedValue({ id: 'event-1' });
     mockPrisma.magicLinkToken.updateMany.mockResolvedValue({ count: 1 });
     mockPrisma.magicLinkToken.create.mockResolvedValue({ id: 'token-1' });
@@ -1029,75 +706,8 @@ describe('MagicLinkService - Security Tests', () => {
 
     service = new MagicLinkService(
       mockPrisma,
-      mockRedis as any,
-      mockEmailService as any,
-      mockGeoIPService as any
+      mockRedis as any
     );
-  });
-
-  it('should not leak whether email exists in response', async () => {
-    // Test with existing user
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-    const existingUserResult = await service.requestMagicLink(validMagicLinkRequest);
-
-    jest.clearAllMocks();
-    mockRedis.get.mockResolvedValue(null);
-    mockRedis.set.mockResolvedValue(undefined);
-
-    // Test with non-existing user
-    mockPrisma.user.findFirst.mockResolvedValue(null);
-    const nonExistingUserResult = await service.requestMagicLink({
-      ...validMagicLinkRequest,
-      email: 'nonexistent@example.com'
-    });
-
-    // Both responses should be identical
-    expect(existingUserResult.success).toBe(nonExistingUserResult.success);
-    expect(existingUserResult.message).toBe(nonExistingUserResult.message);
-  });
-
-  it('should use SHA-256 hashing for token storage', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-
-    await service.requestMagicLink(validMagicLinkRequest);
-
-    // Verify token hash is stored (64 character hex string = SHA-256)
-    expect(mockPrisma.magicLinkToken.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        tokenHash: expect.stringMatching(/^[a-f0-9]{64}$/)
-      })
-    });
-  });
-
-  it('should enforce token expiry of 10 minutes', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-
-    const beforeRequest = Date.now();
-    await service.requestMagicLink(validMagicLinkRequest);
-    const afterRequest = Date.now();
-
-    const createCall = mockPrisma.magicLinkToken.create.mock.calls[0][0];
-    const expiresAt = new Date(createCall.data.expiresAt).getTime();
-
-    // Token should expire in approximately 10 minutes (600000ms)
-    const expectedMinExpiry = beforeRequest + 10 * 60 * 1000;
-    const expectedMaxExpiry = afterRequest + 10 * 60 * 1000;
-
-    expect(expiresAt).toBeGreaterThanOrEqual(expectedMinExpiry - 100);
-    expect(expiresAt).toBeLessThanOrEqual(expectedMaxExpiry + 100);
-  });
-
-  it('should log all security-relevant events', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-
-    await service.requestMagicLink(validMagicLinkRequest);
-
-    expect(mockPrisma.securityEvent.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        eventType: 'MAGIC_LINK_REQUESTED',
-        ipAddress: validMagicLinkRequest.ipAddress
-      })
-    });
   });
 
   it('should prevent token reuse', async () => {
@@ -1118,19 +728,5 @@ describe('MagicLinkService - Security Tests', () => {
         severity: 'MEDIUM'
       })
     });
-  });
-
-  it('should revoke existing tokens when new one is requested', async () => {
-    mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-
-    await service.requestMagicLink(validMagicLinkRequest);
-
-    const { where, data } = (mockPrisma.magicLinkToken.updateMany as jest.Mock<any>).mock.calls[0][0];
-
-    // Un lien encore cliquable n'a PAS de colonne `usedAt` — c'est ce document,
-    // et pas la forme de la clause, qui dit si la révocation atteint sa cible.
-    expect(matchesMongoWhere({ userId: mockUser.id, isRevoked: false }, where)).toBe(true);
-    expect(matchesMongoWhere({ userId: mockUser.id, isRevoked: false, usedAt: new Date() }, where)).toBe(false);
-    expect(data).toEqual({ isRevoked: true, revokedReason: 'NEW_REQUEST' });
   });
 });

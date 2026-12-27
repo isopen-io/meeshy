@@ -31,7 +31,7 @@ public struct LanguageDisplay {
     /// An ordered *view* over `languages` — single source for both the
     /// flag/native-name/color data (`languages`) and the picker's iteration
     /// order — previously copied byte-for-byte across three app-side views
-    /// (`MessageDetailSheet`, `MessageLanguageDetailView`,
+    /// (`MessageDetailSheet`, `MessageTranscriptionDetailView`,
     /// `MessageTranscriptionDetailView`), each with its own duplicate table.
     public static let translationPickerLanguages: [LanguageDisplay] = {
         let orderedCodes = [

@@ -37,7 +37,7 @@
  *
  * `getBlockRelatedUserIds` répond pour UN sujet en deux lectures ; l'appeler
  * par sujet les multiplie. Ici les deux sens se lisent pour TOUS les sujets à
- * la fois (`hasSome` d'un côté, `id: { in }` de l'autre) : **deux lectures,
+ * la fois (l’index des blocages d’un côté, `id: { in }` de l’autre) : **deux lectures,
  * quel que soit le nombre de sujets**.
  *
  * ─── LE CACHE EST PARTAGÉ, ET IL S'INVALIDE ──────────────────────────────
@@ -101,6 +101,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
+import { findBlockersOfAny } from '../utils/blocking';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'separatedRooms' });
@@ -268,10 +269,7 @@ export function createSeparatedRoomsResolver(deps: {
   const read = async (subjects: string[]): Promise<SeparationPairs> => {
     const wanted = new Set(subjects);
     const [blockers, rows] = await Promise.all([
-      deps.prisma.user.findMany({
-        where: { blockedUserIds: { hasSome: subjects } },
-        select: { id: true, blockedUserIds: true },
-      }),
+      findBlockersOfAny(deps.prisma, subjects),
       deps.prisma.user.findMany({ where: { id: { in: subjects } }, select: { id: true, blockedUserIds: true } }),
     ]);
     const pairs = new Map<string, Set<string>>();
@@ -284,14 +282,14 @@ export function createSeparatedRoomsResolver(deps: {
        l'INTERSECTION de sa liste avec ceux qu'on interroge — sa liste entière
        nommerait des comptes dont cette diffusion ne parle pas.
 
-       **Le `where` PROUVE déjà la relation ; la colonne n'en donne que le
-       détail.** `hasSome` garantit que cette ligne a bloqué AU MOINS un sujet,
+       **Le filtre PROUVE déjà la relation ; la colonne n'en donne que le
+       détail.** `$in` garantit que cette ligne a bloqué AU MOINS un sujet,
        quoi que la projection rende. Une intersection vide est donc le signe
        d'une colonne manquante, jamais d'une absence de blocage : on retombe
        alors sur TOUS les sujets interrogés — fail-closed, et `roomsAround`
        (qui ne lit que les CLÉS) rend la même réponse dans les deux cas. */
     for (const row of blockers) {
-      const held = ((row.blockedUserIds ?? []) as string[]).filter((id) => wanted.has(id));
+      const held = row.blockedUserIds.filter((id) => wanted.has(id));
       for (const id of held.length > 0 ? held : subjects) link(row.id, id);
     }
     /* Sens « un sujet a bloqué ce compte » : le sujet est la LIGNE, le lecteur

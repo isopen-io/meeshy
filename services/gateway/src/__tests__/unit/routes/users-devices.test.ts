@@ -6,6 +6,7 @@
  *   GET    /users/:userId/affiliate-token — getAffiliateToken
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 // ─── Module mocks (must be before imports) ────────────────────────────────────
@@ -177,11 +178,11 @@ function makePrisma(overrides: Record<string, any> = {}) {
       update: jest.fn<any>().mockResolvedValue({ ...makeFriendRequest(), status: 'accepted' }),
       delete: jest.fn<any>().mockResolvedValue({}),
     },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>().mockResolvedValue(makeUser()),
       // #13298 — « qui a bloqué l'acteur ? », lu par la clause des listes.
       findMany: jest.fn<any>().mockResolvedValue([]),
-    },
+    }),
     userPreferences: {
       findUnique: jest.fn<any>().mockResolvedValue(null),
     },

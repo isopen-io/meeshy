@@ -177,6 +177,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findUnique: jest.fn<any>().mockResolvedValue(mockUser),
       // « qui m'a bloqué ? » — la requête POSITIVE de `blockedIdsAroundViewer`.
       findMany:   jest.fn<any>().mockResolvedValue([]),
+      findRaw:    jest.fn(async () => []),
       update:     jest.fn<any>().mockResolvedValue(mockUser),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },

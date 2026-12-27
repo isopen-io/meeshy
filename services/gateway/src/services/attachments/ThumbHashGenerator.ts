@@ -3,6 +3,7 @@ import { rgbaToThumbHash } from 'thumbhash'
 import ffmpeg from 'fluent-ffmpeg'
 import { PassThrough } from 'stream'
 import logger from '../../utils/logger.js'
+import { MEDIA_INPUT_OPTIONS } from './media-input'
 
 export class ThumbHashGenerator {
   /**
@@ -63,40 +64,28 @@ export class ThumbHashGenerator {
     return Buffer.from(hash).toString('base64')
   }
 
-  /**
-   * Extract first frame from video using ffmpeg.
-   * Seeks to 0.5s to skip potential black intro frames.
-   * Falls back to frame 0 on error.
-   */
+  /** L'image à une demi-seconde (une intro noire est fréquente), sinon la première. */
   private static extractVideoFrame(videoPath: string): Promise<Buffer> {
+    return this.frameAt(videoPath, 0.5).catch(() => this.frameAt(videoPath, 0))
+  }
+
+  /** Chaque commande écoute ses erreurs : un essai raté est un rejet, pour l'appelant seul. */
+  private static frameAt(videoPath: string, seconds: number): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const chunks: Buffer[] = []
       const stream = new PassThrough()
 
       stream.on('data', (chunk: Buffer) => chunks.push(chunk))
-      stream.on('end', () => resolve(Buffer.concat(chunks)))
+      stream.on('end', () => (chunks.length > 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`no frame at ${seconds}s`))))
       stream.on('error', reject)
 
       ffmpeg(videoPath)
-        .seekInput(0.5)
+        .inputOptions([...MEDIA_INPUT_OPTIONS])
+        .seekInput(seconds)
         .frames(1)
         .outputFormat('image2pipe')
         .outputOptions('-vcodec', 'png')
-        .on('error', () => {
-          // Fallback: try frame 0 if seek fails
-          const fallback: Buffer[] = []
-          const fallbackStream = new PassThrough()
-          fallbackStream.on('data', (c: Buffer) => fallback.push(c))
-          fallbackStream.on('end', () => resolve(Buffer.concat(fallback)))
-          fallbackStream.on('error', reject)
-
-          ffmpeg(videoPath)
-            .seekInput(0)
-            .frames(1)
-            .outputFormat('image2pipe')
-            .outputOptions('-vcodec', 'png')
-            .pipe(fallbackStream, { end: true })
-        })
+        .on('error', reject)
         .pipe(stream, { end: true })
     })
   }

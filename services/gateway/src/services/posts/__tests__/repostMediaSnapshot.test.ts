@@ -34,7 +34,9 @@ function createMockPrisma() {
       create: jest.fn(),
       update: jest.fn(),
     },
+    messageAttachment: { findFirst: jest.fn().mockResolvedValue(null) },
     postMedia: {
+      findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
@@ -177,7 +179,7 @@ describe('repostPost — la ligne média copiée dit-elle la vérité sur ses oc
       makeStory({
         type: PostType.STATUS,
         media: [],
-        audioUrl: '/api/v1/attachments/file/mood.mp3',
+        audioUrl: '/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a01.mp3',
         audioDuration: 4_200,
       }),
     );

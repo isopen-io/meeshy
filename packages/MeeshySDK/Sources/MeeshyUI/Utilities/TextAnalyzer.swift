@@ -92,10 +92,9 @@ public class TextAnalyzer: ObservableObject {
     /// lock the detected language and stop re-analyzing. Until then the
     /// detector keeps re-interpreting the language on every keystroke.
     ///
-    /// Spec (May 2026) : 10 mots. Avant le seuil, on ré-évalue à chaque
-    /// frappe ; au seuil, on fige la langue qui a été détectée à ≥ 86 %
-    /// (cf. `ComposerLanguageResolver.confidenceFloor`). Si rien n'a
-    /// atteint 86 %, la langue reste sur le défaut `fr`.
+    /// La langue lue ici n'étiquette aucun contenu (#26317) : un contenu part
+    /// dans la langue de l'interface, et l'envoi pose la question s'il en
+    /// reconnaît une autre.
     private let wordCountThreshold = TextAnalyzer.languageLockWordCount
 
     /// Au-delà de ce nombre de mots, la langue détectée est figée. La barre de

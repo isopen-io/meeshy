@@ -1,37 +1,27 @@
 package me.meeshy.ui.component.audio
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
-import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
-import me.meeshy.ui.R
-import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
-import me.meeshy.ui.component.fullscreen.FullscreenChromeTone
-import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshySpacing
-import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.ui.component.kit.TranslationActionMark
 
-/** L'étiquette de test du disque « Traduire l'audio ». */
+/** L'étiquette de test du geste de traduction. */
 public const val AUDIO_FULLSCREEN_TRANSLATE_TAG: String = "audioFullscreenTranslate"
 
-/** La ligne des langues existe-t-elle pour [source] ? Des pistes déjà prêtes, ou la possibilité d'en demander — sinon rien (pas de pied vide). */
+/** Le geste de traduction existe-t-il pour [source] ? Sinon aucun pied vide. */
 internal fun audioFullscreenShowsLanguages(source: AudioFullscreenSource, transcripts: AudioFullscreenTranscriptPort?): Boolean =
-    transcripts != null && (source.translatedLanguages.isNotEmpty() || transcripts.offersLanguages(source))
+    transcripts != null && transcripts.translation(source) != TranslationAction.None
 
 /**
- * **Les langues du vocal, au pied du plein écran** (iOS `inlineLanguageFlags`) : le bandeau « Original » + une pastille par piste
- * traduite — la langue jouée remplie de l'accent de la conversation — qui défile à gauche, et à droite, HORS du défilement, le
- * disque « Traduire l'audio » qui ouvre la feuille des langues. Choisir une pastille change la piste jouée ([AudioFullscreenTranscriptPort.selectLanguage])
- * sans quitter la page ni perdre la file — une AUTRE pastille la fait aussi jouer ([onLanguageChosen], iOS `selectLanguage`) ; le bandeau ne décide rien, l'hôte reste maître de la langue. Sans [transcripts], ou
- * s'il n'offre ni pistes ni traduction, la ligne n'existe pas.
+ * **Le geste de traduction, au pied du plein écran** (#26314) : le même que sous la bulle, l'appui long ouvre la feuille.
+ * Montrer une version change la piste jouée sans quitter la page ni perdre la file, et la fait jouer ([onLanguageChosen]) ;
+ * une version demandée, elle, ne part jamais toute seule à son arrivée.
  */
 @Composable
 internal fun AudioFullscreenLanguages(
@@ -42,39 +32,23 @@ internal fun AudioFullscreenLanguages(
     modifier: Modifier = Modifier,
     onLanguageChosen: () -> Unit = {},
 ) {
-    if (transcripts == null) return
-    val canTranslate = remember(source, transcripts) { transcripts.offersLanguages(source) }
-    if (source.translatedLanguages.isEmpty() && !canTranslate) return
-    val selected = if (source.isTranslatedTrack) source.trackLanguage else null
-    val playing = selected ?: AudioLanguageStripLaw.ORIGINAL
-    val pills = rememberAudioLanguagePills(source.translatedLanguages, selected)
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AudioLanguageStrip(
-            pills = pills,
-            accent = accent,
-            isDark = MeeshyTheme.isDark,
-            onSelect = { code ->
+    val action = transcripts?.translation(source) ?: return
+    if (action == TranslationAction.None) return
+    val isReady = (action as? TranslationAction.Translate)?.state.let { it == null || it == TranslationAction.State.READY }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        TranslationActionMark(
+            action = action,
+            onToggle = { language ->
                 onInteraction()
-                if (!code.equals(playing, ignoreCase = true)) onLanguageChosen()
-                transcripts.selectLanguage(source, code)
+                if (isReady) onLanguageChosen()
+                transcripts.showLanguage(source, language)
             },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.semantics { testTag = AUDIO_FULLSCREEN_TRANSLATE_TAG },
+            tint = accent,
+            onExplore = {
+                onInteraction()
+                transcripts.openLanguages(source)
+            },
         )
-        if (canTranslate) {
-            FullscreenChromeButton(
-                icon = MeeshyIcons.Translate,
-                label = stringResource(R.string.audio_fullscreen_language_choose),
-                onClick = {
-                    onInteraction()
-                    transcripts.openLanguages(source)
-                },
-                tone = FullscreenChromeTone.Adaptive,
-                modifier = Modifier.semantics { testTag = AUDIO_FULLSCREEN_TRANSLATE_TAG },
-            )
-        }
     }
 }

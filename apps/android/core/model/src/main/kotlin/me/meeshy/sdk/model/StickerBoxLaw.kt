@@ -39,6 +39,12 @@ object StickerBoxLaw {
      */
     const val EMOJI_LINE_HEIGHT_RATIO: Float = 1.3f
 
+    /** La place d'un média de fournisseur : le plus grand cadre à ses proportions dans le carré [side], connue avant lui. */
+    fun providerBox(width: Int, height: Int, side: Float = SIDE_DP): Size {
+        val longest = maxOf(width, height, 1)
+        return Size(side * maxOf(width, 1) / longest, side * maxOf(height, 1) / longest)
+    }
+
     fun templateBox(side: Float = SIDE_DP): Size = Size(side * TEMPLATE_RATIO, side)
 
     /** Réduit [size] pour tenir dans [box], sans jamais agrandir. */
@@ -55,6 +61,7 @@ object StickerBoxLaw {
                 Size(side, side)
             is StickerRenderSource.Template -> fitted(templateSize ?: templateBox(side), templateBox(side))
             is StickerRenderSource.Emoji -> Size(EMOJI_BOX_DP, EMOJI_BOX_DP)
+            is StickerRenderSource.Provider -> providerBox(source.media.width, source.media.height, side)
         }
 
     /**

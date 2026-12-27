@@ -48,7 +48,6 @@ struct ComposerSuggestedStickerButton: View {
     private func openLiveStickers() {
         guard let onLiveStickers else { return }
         hold.fire()
-        HapticFeedback.medium()
         onLiveStickers()
     }
 

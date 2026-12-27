@@ -7,6 +7,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -35,7 +36,7 @@ function prismaWith(rows: unknown[]) {
   return {
     findMany,
     prisma: {
-      user: { findMany, count: jest.fn<any>(async () => rows.length), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) },
+      user: withBlockRawRead({ findMany, count: jest.fn<any>(async () => rows.length), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) }),
       userPreferences: { findMany: jest.fn<any>(async () => []) },
       userPreference: { findMany: jest.fn<any>(async () => []) },
     },

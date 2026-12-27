@@ -19,44 +19,27 @@ final class ComposerWholeGalleryTests: XCTestCase {
     /// #26142 : tirer la poignée jusqu'en haut agrandit l'onglet qu'on regarde, jamais un autre.
     func test_grownTab_isTheOneOnScreen_forEveryTab() {
         for tab in [ComposerDrawerTab.gallery, .meeshy, .stickers, .poll, .location, .contact, .kernel] {
-            XCTAssertEqual(grown(tab).title, tab.label)
+            XCTAssertEqual(grown(tab), tab.label)
         }
-        XCTAssertEqual(grown(nil).title, ComposerDrawerTab.gallery.label, "sans choix, l'onglet d'ouverture")
+        XCTAssertEqual(grown(nil), ComposerDrawerTab.gallery.label, "sans choix, l'onglet d'ouverture")
     }
 
-    /// #26142 : la Galerie devient la photothèque d'Apple, et elle seule ; sans hôte qui la serve, la grille grandit.
-    func test_grownTab_becomesTheAppleLibrary_onlyFromTheGallery() {
-        XCTAssertTrue(grown(.gallery).becomesLibrary)
-        XCTAssertTrue(grown(nil).becomesLibrary)
-        for tab in [ComposerDrawerTab.meeshy, .stickers, .poll, .location, .contact, .kernel] {
-            XCTAssertFalse(grown(tab).becomesLibrary, "\(tab)")
-        }
-        XCTAssertFalse(grown(.gallery, library: false).becomesLibrary, "sans photothèque câblée")
-        XCTAssertFalse(grown(.gallery, served: false).becomesLibrary, "un hôte qui ne reçoit pas le choix")
-    }
-
-    private func grown(_ tab: ComposerDrawerTab?, library: Bool = true, served: Bool = true) -> ComposerGrownTab {
-        .of(chosen: tab, seed: .profileQuick, offer: offer(recents: true, library: library), servesLibrary: served)
+    private func grown(_ tab: ComposerDrawerTab?) -> String {
+        ComposerWholeGallery.grownTitle(chosen: tab, seed: .profileQuick, offer: offer(recents: true))
     }
 
     func test_handle_speaksTheGrownTab_notTheGallery() {
         XCTAssertEqual(ComposerPanelGrabHandle.spokenDetent(.whole, tabTitle: ComposerDrawerTab.kernel.label), ComposerDrawerTab.kernel.label)
     }
 
-    func test_filters_underTheAppleLibrary_onlyTheGalleryLosesItsOwn() {
-        let served: [ComposerDrawerTab: Int] = [.gallery: 1, .meeshy: 2, .stickers: 3]
-        XCTAssertEqual(ComposerWholeGallery.filters(served, underLibrary: true), [.meeshy: 2, .stickers: 3])
-        XCTAssertEqual(ComposerWholeGallery.filters(served, underLibrary: false), served)
-    }
-
     /// #26178 : les filtres tiennent lieu de titre ; seul un onglet qui n'en a pas garde son nom.
     func test_title_whole_onlyForATabWithoutFilters() {
-        func title(_ tab: ComposerDrawerTab, whole: Bool = true, library: Bool = false, filters: Bool = false) -> String? {
-            ComposerWholeGallery.title(of: tab, whole: whole, underLibrary: library, hasFilters: filters)
+        func title(_ tab: ComposerDrawerTab, whole: Bool = true, filters: Bool = false) -> String? {
+            ComposerWholeGallery.title(of: tab, whole: whole, hasFilters: filters)
         }
         XCTAssertEqual(title(.poll), ComposerDrawerTab.poll.label)
         XCTAssertNil(title(.poll, whole: false))
-        XCTAssertNil(title(.gallery, library: true), "le choix Photos / Collections d'Apple est le titre")
+        XCTAssertNil(title(.gallery, filters: true), "ses puces lui tiennent lieu de titre")
         XCTAssertNil(title(.stickers, filters: true))
         XCTAssertNil(title(.kernel), "les puces du Kernel sont dans sa page")
     }

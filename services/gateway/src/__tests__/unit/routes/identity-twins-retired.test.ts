@@ -60,7 +60,6 @@ const mockValidateMagicLink = jest.fn() as jest.Mock<any>;
 
 jest.mock('../../../services/MagicLinkService', () => ({
   MagicLinkService: jest.fn().mockImplementation(() => ({
-    requestMagicLink: jest.fn(),
     validateMagicLink: (...args: unknown[]) => mockValidateMagicLink(...args),
   })),
 }));

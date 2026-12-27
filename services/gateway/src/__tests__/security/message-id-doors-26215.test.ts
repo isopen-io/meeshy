@@ -38,9 +38,8 @@ const OWN_UNDO = 'ne défait que la ligne du lecteur, et rend la même réponse 
 const SHAPE: Exempt = { exempt: 'une FORME : la porte qui la valide est déclarée avec sa route ou son événement' };
 const AROUND: Guarded = { law: 'applyHistoryFloor', at: 'routes/conversations/messages-cursor-window.ts' };
 const THREAD_FILTER: Exempt = { exempt: 'un filtre : la page ne sert que des réponses au-dessus du plancher, sans le message désigné ni sa citation' };
-const reply = (from: string): Guarded => ({ law: 'openedByHistory', at: 'services/messaging/attachmentReplySnapshot.ts#admitAttachmentReply', via: 'admitAttachmentReply', from });
+const reply = (from: string): Guarded => ({ law: 'openedByHistory', at: 'services/messaging/attachmentReplyAdmission.ts#admitAttachmentReply', via: 'admitAttachmentReply', from });
 const SERVICE = 'services/messaging/MessagingService.ts';
-const REST_SEND = 'routes/conversations/messages-send.ts';
 const FORWARD: Guarded = { law: 'loadMessageReadableByParticipant', at: 'services/messaging/forwardAdmission.ts', via: 'admitMessageForward', from: SERVICE };
 const OWN_COPY: Exempt = { exempt: 'seul l’AUTEUR recopie ses pièces (`copyAttachmentsFromMessage`) ; tout autre cas rend le même refus' };
 const translation = (from: string): Guarded => ({ law: 'loadMessageReadableByReader', at: 'services/messaging/translationReadGate.ts#readerMayTranslateMessage', via: 'readerMayTranslateMessage', from });
@@ -53,9 +52,9 @@ const PIECE_BYTES: Guarded = { law: 'loadHistoryFloor', at: 'services/attachment
 const PIECE_DETAIL: Guarded = { law: 'loadHistoryFloor', at: 'routes/attachments/metadata.ts#attachmentDetailReader', via: 'attachmentDetailReader' };
 const VOICE_TRANSLATION: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice/translation.ts#ensureVoiceAttachmentAccessible' };
 const OWN_UPLOAD: Exempt = { exempt: 'une pièce que l’appelant a lui-même téléversée ; toute autre rend la réponse d’une pièce inconnue' };
-const REPLIED_PIECE = reply(REST_SEND);
+const REPLIED_PIECE = reply(SERVICE);
 const PAGE_CURSOR: Exempt = { exempt: 'un curseur, qui ne sert pas ce qu’il désigne ; pas encore résolu dans les bornes de sa page : #26252' };
-const VOICE_ANALYSIS: Exempt = { exempt: 'pas encore alignée sur les droits du message : #26234' };
+const VOICE_ANALYSIS: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice-analysis.ts#lookupVoice', via: 'lookupVoice' };
 /** Modifier et supprimer : le plancher se juge dans l'admission partagée, avant tout rôle ; sa date y est un champ exigé. */
 const EDIT: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageEditAdmission.ts#readLiveMembership', via: 'admitMessageEdit' };
 const DELETE: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageDeleteAdmission.ts#admitMessageDelete', via: 'admitMessageDelete' };
@@ -127,7 +126,7 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/conversations/messages-list.ts request.replyToId': THREAD_FILTER,
   'routes/conversations/messages-send.ts SendMessageBodySchema.copyAttachmentsFromMessageId': OWN_COPY,
   'routes/conversations/messages-send.ts SendMessageBodySchema.forwardedFromId': FORWARD,
-  'routes/conversations/messages-send.ts SendMessageBodySchema.replyToId': reply(REST_SEND),
+  'routes/conversations/messages-send.ts SendMessageBodySchema.replyToId': reply(SERVICE),
   'routes/conversations/receipts-contracts.ts ReadStatusesAliasQuery.messageIds': RECEIPTS,
   'routes/conversations/receipts-contracts.ts ReceiptsQuery.messageIds': RECEIPTS,
   'routes/conversations/shared-translations.ts request.messageIds': { law: 'readerMayReadMessages', at: 'routes/conversations/shared-translations.ts' },
@@ -136,7 +135,7 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/conversations/types.ts SendMessageBody.copyAttachmentsFromMessageId': OWN_COPY,
   'routes/conversations/types.ts SendMessageBody.forwardedAttachmentIds': FORWARD,
   'routes/conversations/types.ts SendMessageBody.forwardedFromId': FORWARD,
-  'routes/conversations/types.ts SendMessageBody.replyToId': reply(REST_SEND),
+  'routes/conversations/types.ts SendMessageBody.replyToId': reply(SERVICE),
   'routes/me/starred-messages.ts StarParamsRequest.messageId': SHAPE,
   'routes/reactions.ts AddReactionBody.messageId': { law: 'messageOpenedByHistory', at: 'routes/reactions.ts' },
   'routes/reactions.ts request.messageId': { law: 'messageOpenedByHistory', at: 'routes/reactions.ts' },
@@ -146,7 +145,7 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/translation.ts TranslateRequestSchema.message_id': translation('routes/translation.ts'),
   'routes/translation.ts TranslateRequest.messageId': translation('routes/translation.ts'),
   'routes/user-deletions.ts request.messageIds': { law: 'idsOpenedByHistory', at: 'routes/user-deletions.ts#messagesBulkDeleteForMeHandler' },
-  'routes/voice-analysis.ts AnalyzeAttachmentsBatchBody.messageId': { exempt: 'rendu tel quel à l’appelant : aucun message n’est lu' },
+  'routes/voice-analysis.ts AnalyzeAttachmentsBatchBody.messageId': { exempt: 'accepté puis ignoré : le message est celui de la pièce' },
   'validation/mentions-schemas.ts MessageIdParamSchema.messageId': SHAPE,
   'validation/message-read-status-schemas.ts DeliveryReceiptParamsSchema.messageId': SHAPE,
   'validation/message-read-status-schemas.ts MessageIdParamSchema.messageId': SHAPE,
@@ -154,7 +153,6 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'validation/messages-schemas.ts MarkReadBodySchema.caughtUpToMessageId': RECEIPTS,
   'validation/messages-schemas.ts MarkReadBodySchema.messageIds': RECEIPTS,
   'validation/messages-schemas.ts MessageParamsSchema.messageId': SHAPE,
-  'validation/notification-schemas.ts CreateNotificationSchema.messageId': { exempt: 'schéma qu’aucune route n’emploie' },
   'validation/socket-event-schemas.ts SocketAttachmentReactionAddSchema.messageId': SHAPE,
   'validation/socket-event-schemas.ts SocketAttachmentReactionRemoveSchema.messageId': SHAPE,
   'validation/socket-event-schemas.ts SocketMessageDeleteSchema.messageId': SHAPE,

@@ -52,7 +52,7 @@ describe('NotificationService — marquage par contexte en 1 requête (iter 35 F
     service = new NotificationService(prisma);
 
     mockIO = { to: jest.fn().mockReturnThis(), emit: jest.fn() };
-    service.setSocketIO(mockIO, new Map());
+    service.setSocketIO(mockIO);
     prisma.notification.count.mockResolvedValue(0);
   });
 

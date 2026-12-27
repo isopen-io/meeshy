@@ -72,6 +72,7 @@ import type { OfficialStickerPackShelf } from '../stickers/StickerPackRevisions'
 import { MEESHY_PUBLISHER, claimedPublisherSlug, type PackPublisherRef } from '@meeshy/shared/types/pack-publisher';
 import { isUniqueViolation } from './PackCatalog';
 import { NEUTRAL_PUBLISHER, defaultPackPublishers, withPublishers, type PackPublishers, type PublicationRefusal } from './PackPublishers';
+import { isRetiredStickerPack } from './retiredStickerPacks';
 import type { StickerPackAssetStore, StickerPackFileReader } from './stickerPackAssets';
 import { STICKER_PACK_INCLUDE, stickerPackDetail, type StickerItemRow, type StickerPackRow } from './stickerPackSpec';
 
@@ -267,7 +268,7 @@ export class PackSubmissions {
     const validation = this.spec.validateManifest(input);
     if ('problems' in validation) return { kind: 'invalid', problems: validation.problems };
     const { manifest } = validation;
-    if (this.heldByMeeshy(manifest.slug)) return { kind: 'invalid', problems: [{ path: 'slug', code: 'reserved-slug' }] };
+    if (this.heldByMeeshy(manifest.slug) || isRetiredStickerPack(manifest.slug)) return { kind: 'invalid', problems: [{ path: 'slug', code: 'reserved-slug' }] };
     const films = manifest.items.flatMap((item) => (item.film === undefined ? [] : [item.film]));
     if (films.length > 0 && !this.spec.acceptsFilms()) return { kind: 'films-closed' };
     if ((manifest.combinations ?? []).length > 0 && !this.spec.acceptsCombinations()) return { kind: 'combinations-closed' };

@@ -39,8 +39,6 @@ final class ConversationStateStore: ObservableObject {
     @Published var messageTranslations: [String: [MessageTranslation]] = [:]
     @Published var messageTranscriptions: [String: MessageTranscription] = [:]
     @Published var messageTranslatedAudios: [String: [MessageTranslatedAudio]] = [:]
-    @Published var activeTranslationOverrides: [String: MessageTranslation?] = [:]
-    @Published var activeAudioLanguageOverrides: [String: String?] = [:]
     
     @Published var preferredLanguageRevision: Int = 0
     @Published var activeLiveLocations: [ActiveLiveLocation] = []

@@ -8,6 +8,7 @@
  * @jest-environment node
  */
 
+import { Server } from 'socket.io';
 import type { ReadStatusUpdatedEventData } from '@meeshy/shared/types/socketio-events';
 import {
   emitToConversationParticipants,
@@ -24,6 +25,9 @@ function makeEmitter() {
   });
   return { io: { to } as never, to, except, emit };
 }
+
+/** Les rooms adressées, que l'appel les donne une par une ou en un tableau. */
+const roomsOf = (to: jest.Mock): string[] => to.mock.calls.flatMap((call) => [call[0] as string | string[]].flat());
 
 const conversationId = 'c_1';
 
@@ -66,7 +70,7 @@ describe('emitToConversationParticipants', () => {
       payload: makeReadStatusPayload(),
     });
 
-    expect(to.mock.calls.map((c) => c[0])).toEqual([
+    expect(roomsOf(to)).toEqual([
       'conversation:c_1',
       'user:u_registered',
       'user:p_anonymous',
@@ -108,11 +112,50 @@ describe('emitToConversationParticipants', () => {
       payload: makeReadStatusPayload(),
     });
 
-    expect(to.mock.calls.map((c) => c[0])).toEqual([
+    expect(roomsOf(to)).toEqual([
       'conversation:c_1',
       'user:u_dup',
       'user:p_3',
     ]);
+  });
+
+  /**
+   * socket.io recopie TOUTES les rooms déjà nommées à chaque `.to()` : une
+   * chaîne de N maillons coûte N² (25 ms à 1 000 membres, boucle bloquée).
+   */
+  it('names a whole group in ONE call, never one link per member', () => {
+    const { io, to, except } = makeEmitter();
+    const participants = Array.from({ length: 1000 }, (_, i) => ({ id: `p_${i}`, userId: `u_${i}` }));
+
+    emitToConversationParticipants({
+      io,
+      conversationId,
+      participants,
+      event: 'read-status:updated',
+      payload: makeReadStatusPayload(),
+      exceptRooms: ['user:u_1', 'user:u_2'],
+    });
+
+    expect([to.mock.calls.length, except.mock.calls.length]).toEqual([1, 1]);
+    expect(roomsOf(to)).toHaveLength(999);
+  });
+
+  it('reaches the same rooms on a real socket.io server, and never everyone', () => {
+    const server = new Server();
+    const broadcast = jest.spyOn(server.of('/').adapter, 'broadcast').mockImplementation(() => undefined);
+
+    emitToConversationParticipants({
+      io: server as never,
+      conversationId,
+      participants: [{ id: 'p_1', userId: 'u_1' }, { id: 'p_2', userId: null }, { id: 'p_3', userId: 'u_3' }],
+      event: 'read-status:updated',
+      payload: makeReadStatusPayload(),
+      exceptRooms: ['user:u_3'],
+    });
+
+    const [, options] = broadcast.mock.calls[0];
+    expect([...options.rooms]).toEqual(['conversation:c_1', 'user:u_1', 'user:p_2']);
+    expect([...(options.except ?? [])]).toEqual(['user:u_3']);
   });
 
   it('returns the rooms it reached so callers can log them', () => {
@@ -140,7 +183,7 @@ describe('emitToConversationParticipants', () => {
       payload: makeReadStatusPayload(),
     });
 
-    expect(to).toHaveBeenCalledWith('conversation:c_1');
+    expect(to).toHaveBeenCalledWith(['conversation:c_1']);
     expect(emit).toHaveBeenCalledTimes(1);
   });
 
@@ -171,13 +214,13 @@ describe('emitToConversationParticipants', () => {
         exceptRooms: ['user:u_actor'],
       });
 
-      expect(to.mock.calls.map((c) => c[0])).toEqual([
+      expect(roomsOf(to)).toEqual([
         'conversation:c_1',
         'user:u_peer',
       ]);
       // Chaîner la room de conversation sans l'exclusion laisserait l'acteur
       // recevoir la copie destinée aux pairs dès qu'il a le fil ouvert.
-      expect(except).toHaveBeenCalledWith('user:u_actor');
+      expect(except).toHaveBeenCalledWith(['user:u_actor']);
     });
 
     it('excludes the actor even when they are the only participant left in the room', () => {
@@ -193,8 +236,8 @@ describe('emitToConversationParticipants', () => {
       });
 
       expect(rooms).toEqual(['conversation:c_1']);
-      expect(to.mock.calls.map((c) => c[0])).toEqual(['conversation:c_1']);
-      expect(except).toHaveBeenCalledWith('user:p_actor');
+      expect(roomsOf(to)).toEqual(['conversation:c_1']);
+      expect(except).toHaveBeenCalledWith(['user:p_actor']);
       expect(emit).toHaveBeenCalledTimes(1);
     });
 

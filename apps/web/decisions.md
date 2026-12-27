@@ -6736,3 +6736,110 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **Rien n'est marqué lu tant qu'on épie**, y compris quand l'aperçu se ferme sur le Résumé — ce chemin marquait. Envoyer ou réagir (`peek-engagement.ts`) met fin à l'épiage : la frontière part à l'instant, comme `ConversationReadGate` sur iOS. Défiler, écouter, ouvrir une image n'y mettent pas fin.
 - **Les phrases sont un module à la demande** (`interface-catalogs/peeking-texts.ts`), chargé au premier épiage servi : le catalogue commun est à son plafond.
 - **Écarté** : `aria-live` (la liste parlerait toute seule) et une marque à 24 px (sous le plancher de `resolveAvatarAdornments`).
+
+## D-281 — On voit qui épie en touchant 👀 : l'en-tête et la liste ouvrent une modale, et le journal des épiages ne vit qu'en mémoire (2026-12-24, #26295 ; complète D-280)
+
+- **Le journal se dérive de l'état montré** (`lib/api/peek-journal.ts`) : `peekingStore` l'écrit dans le même changement que ses épieurs, donc il ne peut pas les contredire. Aucun événement, aucune requête, rien sur l'appareil. 50 épiages par conversation, 200 conversations, la moins récemment touchée part.
+- **Couper n'est pas arrêter, et n'est pas changer de compte.** `cut()` sert à la coupure ET à la connexion refaite pour un jeton renouvelé (même compte) : l'épiage se ferme, et la même ligne reprend sous 45 s. `clear()` efface tout, et seul le changement d'identité l'appelle (`identity-scoped-stores.ts`).
+- **La cible est le frère de l'avatar** (`AvatarPeekTarget`, 44 px centrés sur le signe) : l'avatar est déjà un lien ou un bouton. Les listes de choix ne la posent pas, 👀 y reste un signe. Dans la liste, elle est hors du parcours `Tab` et s'atteint aux flèches (#11227).
+- **La modale est montée par le chrome différé** (`peekers-sheet-mount.tsx`), pas par la ligne qui l'ouvre : une liste virtualisée peut démonter sa ligne. 👀 peut partir pendant la lecture : `Sheet.restoreFocusTo` accepte une fonction, et le focus revient alors à l'avatar.
+- **Un épieur que la conversation ne nomme pas** (la passerelle n'y sert que cinq participants) se cherche dans la liste des membres, à l'ouverture de la modale seulement, quatre pages au plus ; au-delà, « Quelqu'un ». Un visiteur sans compte ne la demande pas (#10205).
+- **Écart avec la planche** : la croix reste au début de l'en-tête, comme toutes les feuilles du web, et la note dit « cet appareil », le web n'étant pas toujours un téléphone.
+
+## D-282 — Les stickers ont UNE boutique sur le web, et elle lit le catalogue Meeshy (2026-12-24, #26352 ; décision porteur du même jour, suite de #25264)
+
+**Contexte.** Deux boutiques de stickers coexistaient. Le segment « Stickers » des réglages et l'onglet « Boutique » de la feuille lisaient `GET /sticker-packs`, la boutique historique figée à l'octet : trois packs intégrés et les packs des tiers, jamais les packs officiels versionnés (#23246). Sous la liste, « Plus dans la boutique » renvoyait à la vitrine unique, seule à les montrer. Un lien `?pack=<slug>` vers un pack officiel ne trouvait rien.
+
+- **Une seule vue, `StickerShop`**, aux deux portes. Son adaptateur lit `loadStickerShop` (`lib/api/sticker-packs.ts`) : le rayon `sticker` de `GET /packs/shop`. `GET /sticker-packs` n'est relue que face à un serveur qui ne connaît pas la vitrine (404). Une panne reste une panne.
+- **Les clés de cache ne changent pas** (`['me','sticker-packs','catalogue']`) : `StickerShopPack` est le résumé d'avant plus deux champs additifs (`removable`, `origin`), donc un cache déjà écrit se montre tout de suite et se relit en silence.
+- **Un pack inclus est dit « Inclus ».** La passerelle refuse de retirer Mee, Meo et Mee & Meo (409) ; l'ancienne liste offrait « Retirer » puis défaisait le geste. La démonstration suit la même loi.
+- **Un pack officiel installé n'a pas d'onglet dans la feuille.** `GET /sticker-packs/installed` ne le sert pas et la feuille ne lit pas les manifestes de version (#23221) : l'adaptateur n'écrit donc pas la liste des installés pour lui, un onglet vide mentirait. L'état d'installation, lui, est enregistré et se relit.
+- **Un geste périme la vitrine unique** (`['me','packs','shop']`), qui liste aussi les stickers ; elle périmait déjà cette boutique-ci.
+- **Liens.** `?domaine=sticker` et `?pack=<slug>` ouvrent le segment « Stickers ». « Plus dans la boutique » et sa clé `stickerPacks.shopMore` quittent le dépôt.
+
+**Ce que ce lot ne fait pas.** Les exemples d'un pack (`GET /publishers/:slug/shops`) ne sont pas dessinés : mesuré sur l'index du dépôt, 47 des 65 packs officiels en rayon n'ont que des films `.lottie` parmi leurs sept premiers stickers (422 exemples sur 455), et le plafond des films vivants (3 à 8 selon l'appareil) ne tient pas une liste. Il y faut une image fixe par sticker. Les mots restent « Installer » et « Retirer » ; iOS dit « Télécharger » et « Supprimer ».
+
+**Gardes.** `lib/api/sticker-packs-shop.test.ts`, `components/composer-sticker-shop-catalogue.test.tsx`, `components/composer-sticker-sheet.test.tsx`, `routes/settings-packs.test.tsx`.
+
+## D-283 — My Kernel s'ouvre sur le web, et rien de ce qu'il montre ne quitte la mémoire de l'onglet (2026-12-25, #21489, garanties de #24420)
+
+**Pourquoi.** Un élément gardé sur un iPhone s'ouvre sur le web, et l'inverse. Un navigateur n'a ni Secure Enclave ni fenêtre protégée : ce qu'on ne sait pas y garder en sécurité, on ne l'y garde pas.
+
+**Ce qui est décidé.**
+- **Mêmes formats que les apps.** OPAQUE (RFC 9807, `@serenity-kit/opaque` 1.1.0, la version de la passerelle), étirement Argon2id `memory-constrained`, HKDF-SHA256 et AES-256-GCM par WebCrypto. Les vecteurs croisés d'iOS et d'Android sont rejoués par `lib/kernel/kernel-crypto.test.ts`. Le moteur OPAQUE vit dans un Worker chargé au premier code, jamais au premier rendu.
+- **En mémoire seulement.** Clés, noms et contenus ne touchent ni IndexedDB, ni Cache Storage, ni `localStorage`, ni le cache de requêtes ; `/me/kernel` est exclu du cache du service worker. Quitter l'écran, masquer l'onglet, fermer la page, se déconnecter ou changer de compte efface tout et révoque la session serveur. Ce qui revient après est jeté.
+- **La file d'ajout survit au verrouillage.** Sur un téléphone, choisir un fichier masque l'onglet, donc referme le coffre. Elle ne tient que des références à des fichiers de l'appareil et la clé qui les scellera, jamais un contenu sorti du Kernel. Chaque fichier porte le compte qui l'a remis, relevé au geste : un changement de compte vide la file, coffre ouvert ou non.
+- **Un coffre ne parle que pour son compte.** Il a son propre transport ; le compte changé, il est retiré et ne se rouvre plus. Seul ce qui conclut (révoquer, finir une ouverture) part encore, sous le crédential qui l'a commencé.
+- **Un code envoyé va à son terme**, même si on sort pendant le calcul : l'ouverture se finit ou se déclare fausse, sa session est révoquée sans rien adopter, puis le Worker se ferme. Le code reste donc en mémoire du Worker le temps de ce calcul. La page tuée pendant ce calcul laisse une ouverture interrompue : rien ne peut l'éviter.
+- **Un SVG n'a volontairement pas d'aperçu**, comme tout ce qui n'est ni image matricielle, ni vidéo, ni son : c'est un document actif, et une adresse `blob:` a l'origine de l'app. Il se garde entier et se télécharge sous son nom.
+- **Un document sans aperçu se télécharge**, au geste de la personne et averti qu'il sort du Kernel : la CSP interdit les cadres, donc le lecteur PDF du navigateur.
+- **« Ajouter au Kernel » (#22603)** suit « Enregistrer » partout où il est offert, par la même loi de sortie, et seulement devant une passerelle connue pour servir le Kernel à un compte inscrit (`lib/kernel/kernel-offer.ts`). La feuille descend le média en mémoire, demande le code, range, et dit où. La fermer avant la fin renonce ; un autre compte la ferme. Toute porte remet ses octets à la file d'ajout, avec le compte relevé au geste.
+
+**Ce que ce lot ne couvre pas.** Un serveur web compromis sert un client compromis ; une réponse d'ouverture altérée mais bien formée ne se distingue pas d'un code faux ; une passerelle qui n'a jamais répondu à un essai de code peut le prétendre absent ; une extension ou un appareil infecté lit ce que l'onglet lit ; le ramasse-miettes peut garder des copies d'une clé ou d'un code, et le navigateur paginer un gros contenu sur le disque. Une revue cryptographique externe reste nécessaire.
+
+**Gardes.** `lib/kernel/*.test.ts`, `components/kernel/*.test.tsx`, `lib/i18n-kernel.test.ts`.
+
+## D-284 — Ajouter au Kernel sans code sur le web : l'épingle vit dans `localStorage`, et sans elle le code est demandé (2026-12-25, #25160)
+
+**Pourquoi.** L'iPhone et Android rangent un média sans taper le code (#25158, `docs/superpowers/specs/2026-12-24-kernel-depot-sans-code-design.md`). Le web fait de même, avec les mêmes octets, les mêmes routes et la même porte serveur : si la passerelle n'annonce pas `deposit.available`, rien ne change à l'écran ni sur le fil, sauf l'en-tête qui dit ce client capable de lire un dépôt.
+
+**Ce qui est décidé.**
+- **HPKE vient de libsignal**, comme sur les deux apps : `packages/libsignal-hpke-wasm` compile `signal-crypto` 0.106.2 (RFC 9180, mode base, DHKEM X25519, HKDF-SHA256, AES-256-GCM). Un module à part du pont du fil : garder une photo ne télécharge ni PQXDH ni Double Ratchet, et le plafond du pont ne bouge pas. Le reste (AES-GCM, SHA-256) est WebCrypto.
+- **L'épingle vit dans `localStorage`, une clé par compte** : l'identifiant et l'époque du coffre, la clé PUBLIQUE prouvée de chaque dossier, la mémoire du réglage. Rien n'y est secret ; c'est son intégrité qui compte. Un trousseau n'existe pas ici, et la chiffrer sous une clé WebCrypto non extractible serait un faux réconfort : ce qui peut écrire dans ce stockage (un script de la même origine, une extension, l'appareil) peut aussi se servir de cette clé. Chaque ouverture avec le code rejoue la preuve et récrit l'épingle.
+- **Une clé ne s'épingle que prouvée** : la clé privée servie s'ouvre sous la clé du dossier, sa clé publique est recalculée et comparée. Une clé qui rate la preuve n'est jamais remplacée en silence : ce dossier reste sur le code.
+- **Le statut se relit à chaque ajout**, trois secondes au plus. Les apps le gardent trente secondes ; une requête de plus vaut mieux ici qu'un état périmé à invalider.
+- **« Demander le code à chaque ajout » vaut pour CHAQUE garde.** Le réglage actif, une garde ne partage plus le coffre de l'onglet : elle a le sien, qui naît fermé, comme sur iPhone (un modèle par garde). Un lot en route ou un écran ouvert ne la dispensent donc pas du code, et elle ne les interrompt pas. Refermer le premier lot, comme le fait l'écran du Kernel, a été écarté : le même geste aurait coupé un envoi que l'utilisateur avait déjà payé de son code. Rien n'attend non plus la fin des clés de dépôt : le coffre se referme aussitôt.
+- **Un seul endroit sait ce qui est en route ou à reprendre** (`kernel-leftover.ts`), pour le compte de l'onglet et par identifiant de média. Un média en route ne repart pas : le second geste le dit, sans rien envoyer. Refaire le geste sur un média que le reliquat tient reprend cet élément-là. Un média gardé AVEC succès n'y est plus : le redemander en garde un second, comme avant.
+- **Le reliquat garde l'élément dont l'envoi a commencé**, avec ou sans le code, son contenu et sa clé compris, en mémoire de l'onglet : une validation dont la réponse s'est perdue a pu le garder, et un autre élément le doublerait. Une réponse 5xx mène toujours au code, mais l'élément va d'abord au reliquat, et fermer la feuille le dit. Tous les autres se relisent. « Écarter » arrête la reprise en cours ; une validation déjà partie garde son élément, et le dit. Une validation au code qui aboutit après la fin de son lot (verrou, onglet masqué) solde l'entrée du reliquat.
+- **Un téléchargement figé s'arrête** : soixante secondes sans un octet, et le média va au reliquat. Jamais un délai total. L'envoi n'en a pas : `fetch` ne dit rien des octets qui montent, et borner une part entière couperait un envoi lent.
+- **Le réglage se relit dans l'épingle à chaque garde** : l'ajout sans code et les autres onglets l'y durcissent sans passer par le coffre ouvert. Un Kernel ouvert à l'écran relit son statut puis ses dossiers après un ajout fait par un autre chemin.
+- **Un lot entamé dit ce qui manque.** Un lot en partie gardé puis renvoyé au code met son reste au reliquat et dit « N sur M ».
+
+**Ce qu'un effacement du stockage implique.** Navigation privée, « effacer les données du site », éviction par le navigateur : l'épingle manque, donc le code est demandé une fois, et l'ouverture en refait une. Stockage bloqué : le code est demandé à chaque ajout. Rien n'est perdu ni déchiffrable. Une chose l'est : la mémoire de « Demander le code à chaque ajout ». Le serveur l'applique toujours et le réglage scellé revient à la première ouverture ; mais un navigateur effacé ne peut plus voir qu'un serveur malveillant lui en sert une version ancienne. La déconnexion et le retrait du compte effacent l'épingle ; changer de compte la garde.
+
+**Ce qui est refusé, et mène à la feuille du code.** Pas d'épingle ; une clé, un coffre ou une époque servis qui ne sont pas ceux de l'épingle ; un statut illisible, sans `deposit`, en pause ; le réglage qui exige le code, sur parole du serveur ou de la mémoire ; un élément déjà commencé avec le code. Les quatre dossiers des médias seulement : le web n'a pas encore les messages gardés.
+
+**Pas de reprise après l'onglet.** Reprendre un ajout après un rechargement demanderait d'écrire sur le disque le média en clair ou sa clé. Un ajout coupé se reprend dans l'onglet, même sceau ; l'onglet fermé, la passerelle balaie la ligne à l'échéance du jeton.
+
+**Ce que ce lot ne couvre pas.** Tout ce que D-283 excepte, et : le mode base n'authentifie pas qui dépose (le détail dit « Ajouté sans code ») ; X25519 n'est pas post-quantique, d'où la remise sous la clé du dossier à chaque ouverture ; la mémoire du module WASM ne s'efface pas de façon garantie. Une revue cryptographique externe reste nécessaire.
+
+**Gardes.** `lib/kernel/kernel-deposit*.test.ts`, `components/kernel/kernel-deposit*.test.tsx`, `packages/shared/fixtures/kernel-deposit.vectors.json`.
+
+## D-285 — Ce que la connexion temps réel tient ne se relit pas : une vague au retour, un filet de cinq minutes (2026-12-27, #26643, #26645, #26647, #26648, #26649, #26650, #26651, #26657)
+
+**Pourquoi.** L'audit des appels réseau a mesuré des lectures dont la réponse était déjà là : trois par famille au retour, dix sondages d'appel en cinq minutes de repos, sept relectures du compteur de la cloche. Chacune venait d'un filet posé sans regarder si la connexion tenait.
+
+**Ce qui est décidé.**
+- **Une seule autorité dit si le temps réel tient** (`return-rereads.ts`, alimentée par `live-coverage.ts`). Connecté, les relectures automatiques des familles de `CATCH_UP_FAMILIES` s'effacent, au focus comme au retour du réseau. La reconnexion les relit une fois. Coupé, tout part comme avant.
+- **Un filet reste toujours.** Une expiration ou une purge ne s'annonce pas : passé cinq minutes (`LIVE_NET_MS`), la lecture suivante repart. Une famille ne perd sa relecture que si elle garde un événement, une reprise de connexion et ce filet.
+- **Un onglet qui revient fait prouver la connexion, il ne la recycle plus.** `presence:app-state` attend son accusé deux secondes. Sans accusé, ou refusé, la connexion se refait.
+- **WebSocket d'abord, le long-polling en repli**, sur erreur ou après cinq secondes : un proxy qui laisse pendre la montée ne lève aucune erreur.
+- **Attendre un évènement ne se paie jamais d'un vide.** La relecture du compteur attend 2,5 s celui que la passerelle pousse ; la première lecture, sans nombre à l'écran, part tout de suite.
+- **L'entrée ne lit que des booléens** (`lib/view/pill-armed.ts`) : la file d'envoi et le magasin de frappe arrivent après la première peinture et arment eux-mêmes la pastille. C'est ce qui a payé la loi de reprise, qui doit, elle, vivre dans le socle.
+- **Une clé absente n'est pas un « non ».** `activeCall`, `viewerEngagement` ou le compteur poussé manquent chez une passerelle d'avant : l'ancienne lecture part alors.
+- **Seul le confirmé dispense d'écrire.** L'accusé de lecture se tait quand la passerelle a déjà confirmé cette frontière, jamais sur l'état optimiste.
+- **Une passerelle absente (429, 502, 503, 504) se rappelle à 5, 10 puis 20 s, avec gigue** (`query-retry.ts`), jamais avant son `Retry-After`. Une première lecture attend donc jusqu'à cinquante secondes avant de dire l'erreur ; une relecture de fond, dont l'écran montre déjà le cache, laisse la reconnexion la relancer.
+
+**Ce qui est refusé.**
+- **`?languages=` sur les fenêtres de messages.** La feuille de traduction liste les langues DÉJÀ traduites, et un invité ou un contenu protégé ne peut lire que celles-là. Une fenêtre réduite aux langues du lecteur les ferait disparaître. Il faudrait que la passerelle serve la liste des langues sans leurs textes.
+- **La capacité `live-receipts`.** Elle interdit le cache HTTP du navigateur, donc la seule copie hors ligne d'un fil chiffré (seau du service worker), et oblige à tenir l'ETag à la main avec une lecture entière après chaque reprise. Elle n'économise aucune requête : des octets, sur le seul fil rouvert dont rien d'autre n'a bougé.
+
+**Gardes.** `live-coverage.test.ts`, `active-call-probes.test.tsx`, `notifications-counts-freshness.test.ts`, `receipts-already-read.test.ts`, `query-retry.test.ts`, `socket-io-transport.test.ts`, `conversations-reread.test.ts`.
+
+## D-286 — Une donnée se relit quand elle peut avoir changé : réponses groupées, tête de liste, delta (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26659)
+
+**Pourquoi.** L'audit des appels réseau a compté, pour un compte sans aucun proche, quatorze lectures d'états de proches à chaque connexion ; dix réglages en dix requêtes ; trois pages du fil relues l'une après l'autre au retour ; cinquante stories complètes à chaque ouverture du lecteur.
+
+**Ce qui est décidé.**
+- **Une réponse groupée remplace le TRANSPORT, pas les lecteurs** (`aggregated-reads.ts`). Chaque panneau garde sa route, son décodeur et sa clé ; un bloc absent relit sa route unitaire, une passerelle d'avant les relit toutes.
+- **Aucun lien au plancher, aucun état demandé** (`relation-states.ts`). L'équipe en est exemptée d'après son rôle, et `relation:level-raised` relance. Une lecture de liens en échec ou tronquée laisse tout partir : un SOS ne se manque pas.
+- **Une liste chronologique ne relit que sa tête** (`head-reread.ts`). Une ligne NOMMÉE à corriger (« aimer » refusé, traduction demandée) relit la liste entière, parce qu'elle peut vivre à n'importe quelle page (`rereadWhole`).
+- **Les stories se relisent par delta** (`stories-delta.ts`), ce qui précise D-14 : `story:*` périme toujours le plateau, c'est la LECTURE qui ne demande que ce qui a changé. Une vue ne date pas la story, une audience retirée ne s'annonce pas : lecture entière au lancement, toutes les cinq minutes, toutes les minutes quand une de MES stories est en ligne, et au tirer-pour-rafraîchir.
+- **Les mesures d'audience partent en un lot par fenêtre courte**, vidé quand l'onglet se cache, borné à deux cents événements et au quota de `keepalive`.
+
+**Ce qui est refusé.**
+- **Ne plus relire une publication ouverte depuis le fil.** La carte ne porte pas ses mentions silencieuses, les compteurs d'un auteur qu'on ne suit pas n'ont aucun événement, et cette lecture est la seule à dire qu'elle a été retirée.
+- **La tête seule pour les enregistrées et les hashtags.** Leurs curseurs suivent la date d'enregistrement et un rang : la tête n'y dit rien de la suite.
+- **Les aperçus de réponses avec les commentaires.** Le web ne lit une réponse qu'au dépli : les demander alourdirait une page sans épargner de requête.
+
+**Gardes.** `relation-states.test.ts`, `my-device-settings.test.ts`, `launch-rereads.test.ts`, `pending-requests-together.test.ts`, `social-events-lot.test.ts`, `story-view-lot.test.ts`, `head-reread.test.ts`, `stories-delta.test.ts`, `feed-request-id.test.ts`. Le compte réel se mesure avec `scripts/mesure-reseau/`.

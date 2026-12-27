@@ -10,8 +10,6 @@ class StoryReaderSurfaceRulesTest {
 
     @Test fun `chaque surface suffit seule`() {
         val r = StoryReaderSurfaceRules
-        assertThat(r.hasActiveReaderFeature(showLanguageOptions = true)).isTrue()
-        assertThat(r.hasActiveReaderFeature(showFullLanguagePicker = true)).isTrue()
         assertThat(r.hasActiveReaderFeature(showEmojiStrip = true)).isTrue()
         assertThat(r.hasActiveReaderFeature(showFullEmojiPicker = true)).isTrue()
         assertThat(r.hasActiveReaderFeature(showCommentsOverlay = true)).isTrue()

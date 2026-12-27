@@ -1,5 +1,5 @@
 import type { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
-import type { MobileTranscription } from '../../routes/posts/types';
+import type { MobileTranscription } from './mobile-transcription';
 import { attachmentTranscriptionFromMobile } from './mobile-transcription';
 import { claimableMediaWhere, describeClaimShortfall } from './mediaOwnership';
 

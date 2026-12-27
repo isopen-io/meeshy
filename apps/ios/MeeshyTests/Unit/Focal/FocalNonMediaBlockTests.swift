@@ -88,14 +88,14 @@ final class FocalNonMediaBlockTests: XCTestCase {
 
     /// Preuve autonome, sans instancier de View : reproduit littéralement
     /// l'expression de `FocalRow.textBlock`
-    /// (`content.translation?.preferredContent ?? content.text?.raw ?? ""`)
+    /// (`content.text?.raw ?? ""`)
     /// pour un message « lieu seul ». `hasTextOrNonMediaContent` est VRAI
     /// alors que le texte effectif est VIDE — la rangée blanche du rapport
     /// utilisateur du 2026-08-17, raison d'être du gate.
     func test_locationOnly_hadTextOrNonMediaContentTrue_butEffectiveTextWasEmpty() {
         let content = makeContent(location: makePlace())
         XCTAssertTrue(content.hasTextOrNonMediaContent, "hasTextOrNonMediaContent doit rester vrai (lieu = contenu)")
-        let oldTextBlockValue = content.translation?.preferredContent ?? content.text?.raw ?? ""
+        let oldTextBlockValue = content.text?.raw ?? ""
         XCTAssertEqual(oldTextBlockValue, "", "avant le gate, textBlock rendait une chaîne vide pour un message lieu seul")
     }
 
@@ -103,7 +103,7 @@ final class FocalNonMediaBlockTests: XCTestCase {
     func test_fileOnly_hadTextOrNonMediaContentTrue_butEffectiveTextWasEmpty() {
         let content = makeContent(attachments: .nonMedia([fileAttachment()]))
         XCTAssertTrue(content.hasTextOrNonMediaContent)
-        let oldTextBlockValue = content.translation?.preferredContent ?? content.text?.raw ?? ""
+        let oldTextBlockValue = content.text?.raw ?? ""
         XCTAssertEqual(oldTextBlockValue, "")
     }
 

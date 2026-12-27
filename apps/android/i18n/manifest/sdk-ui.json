@@ -289,12 +289,6 @@
           "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "call.captions.translated",
-          "androidName": "bubble_translated",
-          "status": "adopted"
-        },
-        {
           "catalog": "ui",
           "iosKey": "%@ — %@",
           "androidName": "connection_a11y_with_user",
@@ -467,10 +461,6 @@
           "iosKey": "call.video.showControls",
           "androidName": "fullscreen_show_controls",
           "status": "adopted"
-        },
-        {
-          "androidName": "language_strip_select",
-          "status": "android-only"
         },
         {
           "androidName": "live_location_remaining",

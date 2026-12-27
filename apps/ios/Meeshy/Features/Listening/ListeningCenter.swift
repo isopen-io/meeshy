@@ -46,6 +46,7 @@ final class ListeningCenter: ObservableObject {
         changedEvents: AnyPublisher<NowPlayingChanged, Never> = NowPlayingEvents.changed,
         clearedEvents: AnyPublisher<NowPlayingCleared, Never> = NowPlayingEvents.cleared,
         connected: AnyPublisher<Bool, Never>,
+        opened: AnyPublisher<Void, Never> = Empty<Void, Never>().eraseToAnyPublisher(),
         now: @escaping () -> Date = { Date() }
     ) {
         self.viewerId = viewerId
@@ -61,6 +62,9 @@ final class ListeningCenter: ObservableObject {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)

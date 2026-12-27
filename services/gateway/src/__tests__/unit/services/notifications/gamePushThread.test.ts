@@ -56,7 +56,7 @@ const harness = (rows: Record<string, Record<string, unknown>> = {}) => {
     },
   });
   const service = new NotificationService(prisma as never);
-  service.setSocketIO({ to: jest.fn().mockReturnThis(), in: jest.fn().mockReturnThis(), fetchSockets: jest.fn(async () => []), emit: jest.fn() } as never, new Map());
+  service.setSocketIO({ to: jest.fn().mockReturnThis(), in: jest.fn().mockReturnThis(), fetchSockets: jest.fn(async () => []), emit: jest.fn() } as never);
   service.setPushNotificationService({
     sendToUser: async (options: { payload: PushNotificationPayload }) => {
       pushed.push(options.payload);

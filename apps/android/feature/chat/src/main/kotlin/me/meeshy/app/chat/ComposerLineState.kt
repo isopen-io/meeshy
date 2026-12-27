@@ -34,13 +34,15 @@ internal fun rememberComposerLine(
     offer: ComposerOneLineLayout.Offer,
     editing: Boolean,
     recording: Boolean = false,
+    /** Un vocal est joint : sa langue se choisit même sans texte. */
+    audioAttached: Boolean = false,
 ): ComposerLine {
     var previous by remember { mutableStateOf(ComposerLineStage.SHORT) }
     val stage = remember(text, previous) { ComposerOneLineLayout.stage(text, previous) }
     SideEffect { if (stage != previous) previous = stage }
     val words = remember(text) { ComposerToolbarLaw.wordCount(text) }
     val hasText = text.isNotBlank()
-    return remember(stage, fieldFocused, words, hasText, editing, offer, recording) {
+    return remember(stage, fieldFocused, words, hasText, editing, offer, recording, audioAttached) {
         val context = ComposerOneLineLayout.Context(
             stage = stage,
             fieldFocused = fieldFocused,
@@ -49,6 +51,7 @@ internal fun rememberComposerLine(
             editing = editing,
             offer = offer,
             recording = recording,
+            audioAttached = audioAttached,
         )
         ComposerLine(ComposerOneLineLayout.placement(context), offer)
     }

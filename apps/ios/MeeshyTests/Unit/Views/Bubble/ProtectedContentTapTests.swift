@@ -163,6 +163,21 @@ final class ProtectedContentTapTests: XCTestCase {
         XCTAssertTrue(reveal.contains("onOpenProtected(media)"), reveal)
     }
 
+    /// #26446 — le voile du message levé, la case floutée d'une bulle l'est aussi : un geste, pas deux.
+    /// La loi garde la vue unique voilée (`FocalMediaProtection`, #8537).
+    func test_wiring_bubbleGridCell_readsTheMessageReveal() throws {
+        let file = "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift"
+        let host = try body(of: "fileprivate func makeGridCell(", in: file)
+        XCTAssertTrue(host.contains("messageRevealed: blurController.isRevealed"), host)
+        let revealed = try body(of: "private var isRevealed: Bool", in: file)
+        XCTAssertTrue(revealed.contains("FocalMediaProtection.state(for: attachment"), revealed)
+        XCTAssertTrue(revealed.contains("messageRevealed: messageRevealed"), revealed)
+        for (blurred, viewOnce, expected) in [(true, false, FocalMediaProtectionState.none), (true, true, .blurred(isViewOnce: true))] {
+            XCTAssertEqual(FocalMediaProtection.state(for: photo(id: "p", isBlurred: blurred, isViewOnce: viewOnce),
+                                                      isRevealed: false, messageRevealed: true), expected)
+        }
+    }
+
     func test_wiring_focalProtectedContent_neverOpensOnTheFirstTap() throws {
         let affordance = try body(of: "private var revealAffordance: some View",
                                   in: "Meeshy/Features/Focal/Row/FocalProtectedContent.swift")
@@ -459,8 +474,10 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
         XCTAssertTrue(try code("River/Core/RiverConversationMapping.swift")
             .contains("capturesBlocked:message.exitOffer.capture.shieldsCapture(),"),
                       "la Rivière ne pose aucun accusé de lecture par bulle : elle n'annonce pas, la flamme y reste noire")
-        XCTAssertTrue(try code("Main/Models/Message.swift")
-            .contains("!ContentCaptureVisibility.renderedVerdict(for:$0).shieldsCapture(surfaceAnnounces:surfaceAnnounces)"))
+        let message = try code("Main/Models/Message.swift")
+        XCTAssertTrue(message.contains("shields:ContentCaptureVisibility.renderedVerdict(for:$0).shieldsCapture(surfaceAnnounces:surfaceAnnounces)"))
+        XCTAssertTrue(message.contains(".allExcept(Set(judged.filter{!$0.shields}.flatMap(\\.pieces)).subtracting(shielded))"),
+                      "une pièce que deux copies portent reste noire dès que l'une la protège (#26446)")
     }
 
     // MARK: - #9617 — annoncé OU noir, jamais capturé en silence
@@ -630,7 +647,6 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
     private static let wrappedBy: [String: String] = [
         "Main/Views/Bubble/BubbleStandardLayout.swift": "Main/Views/ThemedMessageBubble.swift",
         "Main/Views/Bubble/BubbleStandardLayout+TextBubble.swift": "Main/Views/ThemedMessageBubble.swift",
-        "Main/Components/MessageDetail/MessageLanguageDetailView.swift": "Main/Components/MessageMoreSheet.swift",
     ]
 
     func test_noRawMessageText_escapesTheShield() throws {

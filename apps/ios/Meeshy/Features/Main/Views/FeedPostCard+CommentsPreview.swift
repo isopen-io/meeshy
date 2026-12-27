@@ -113,37 +113,21 @@ extension FeedPostCard {
                 ) }
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                    // Author name + language flags
+                    // Author name + translation mark
                     HStack(spacing: MeeshySpacing.xs) {
                         Text(comment.author)
                             .font(.footnote.weight(.semibold))
                             .foregroundColor(theme.accentText(comment.authorColor))
 
-                        if let origLang = comment.originalLanguage, comment.translatedContent != nil {
+                        if let origLang = CommentVeilRules.translatedFrom(comment) {
                             MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
 
-                            let userLangs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                            let userLangs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
                             let targetLang = comment.servedLanguage(preferredLanguages: userLangs)?.lowercased() ?? userLangs.first?.lowercased() ?? "fr"
-                            // Ces trois glyphes ne disent qu'UNE chose : « ce
-                            // commentaire a été traduit, de là vers ici ». Lus un
-                            // par un, VoiceOver annonçait deux PAYS — « drapeau du
-                            // Royaume-Uni, drapeau de la France ». Ils s'annoncent
-                            // donc en une phrase, et une seule. La paire n'est PAS
-                            // interactive ici (l'aperçu ouvre le commentaire) :
-                            // pas de `LanguageFlagChip`, qui est un contrôle.
-                            HStack(spacing: MeeshySpacing.xs) {
-                                Text(LanguageFlagChip.flag(for: origLang))
-                                    .font(.caption2)
-                                Text(LanguageFlagChip.flag(for: targetLang))
-                                    .font(.caption2)
-                                Image(systemName: "translate")
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(MeeshyColors.indigo400)
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(
-                                LanguageFlagChip.translationSummary(from: origLang, to: targetLang)
-                            )
+                            // L'aperçu ouvre le commentaire : la marque dit seulement qu'il est traduit, en une phrase.
+                            MeeshyTranslationMark(sourceLanguageName: nil, density: .icon, tint: theme.textMuted)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(LanguageFlagChip.translationSummary(from: origLang, to: targetLang))
                         }
                     }
 
@@ -154,7 +138,7 @@ extension FeedPostCard {
                         // Content (Prisme Linguistique) — masqué pour un commentaire
                         // média-seul (displayContent vide) : évite une ligne fantôme.
                         if !comment.displayContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(comment.displayContent)
+                            Text(comment.displayContent).modifier(SpokenLanguage(SpokenVersion(comment: comment).language))
                                 .font(.footnote)
                                 .foregroundStyle(theme.textPrimary)
                                 .lineLimit(2)

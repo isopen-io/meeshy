@@ -2,6 +2,7 @@ import { promises as fs, constants as fsConstants } from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import type { MediaStorage, MediaDuplicateResult, MediaDuplicatePlan } from './storage/MediaStorage';
+import { confinedMediaPath } from './attachments/mediaFileConfinement';
 import { storageKeyFromMediaUrl } from './attachments/mediaStorageKey';
 import { SNAPSHOTS_STORAGE_ROOT } from './attachments/mediaUrlNormalization';
 import { eraseMirroredCopy } from './storage/objects/mirroredErasure';
@@ -62,10 +63,9 @@ export class MediaService implements MediaStorage {
   async duplicateMedia(originalUrl: string): Promise<MediaDuplicateResult> {
     const relativePath = this.relativePathFromUrl(originalUrl);
     if (relativePath === null) {
-      throw new Error(`MediaService.duplicateMedia: cannot parse URL "${originalUrl}"`);
+      throw new Error(`MediaService.duplicateMedia: cannot parse URL`);
     }
 
-    const srcPath = path.join(this.uploadBasePath, relativePath);
     const ext = path.extname(relativePath);
 
     // Make the snapshot directory once outside the retry loop.
@@ -86,7 +86,7 @@ export class MediaService implements MediaStorage {
         // Note : `fsConstants.COPYFILE_FICLONE` is undefined on macOS in
         // Node — coalesce to 0 so we don't OR `undefined` with EXCL and
         // silently drop the EXCL guard.
-        await this.copyStored(srcPath, destPath);
+        await this.copyStored(relativePath, destPath);
 
         const stat = await fs.stat(destPath);
         // #4324 — ce qui se PERSISTE est la clé de stockage, pas une adresse : ni
@@ -127,7 +127,8 @@ export class MediaService implements MediaStorage {
     const relativePath = this.relativePathFromUrl(fileUrl);
     if (relativePath === null) return;
 
-    const fullPath = path.join(this.uploadBasePath, relativePath);
+    const fullPath = await confinedMediaPath(this.uploadBasePath, relativePath);
+    if (fullPath === null) return;
     await fs.unlink(fullPath).catch(() => {});
     await eraseMirroredCopy(fullPath, this.uploadBasePath);
   }
@@ -152,10 +153,9 @@ export class MediaService implements MediaStorage {
   planDuplicate(originalUrl: string): MediaDuplicatePlan {
     const relativePath = this.relativePathFromUrl(originalUrl);
     if (relativePath === null) {
-      throw new Error(`MediaService.planDuplicate: cannot parse URL "${originalUrl}"`);
+      throw new Error(`MediaService.planDuplicate: cannot parse URL`);
     }
 
-    const srcPath = path.join(this.uploadBasePath, relativePath);
     const ext = path.extname(relativePath);
     const newFileName = `snapshot_${uuidv4()}${ext}`;
     const newRelativePath = path.join(SNAPSHOTS_STORAGE_ROOT, newFileName);
@@ -179,7 +179,7 @@ export class MediaService implements MediaStorage {
       // Note : `fsConstants.COPYFILE_FICLONE` is undefined on macOS in
       // Node — bitwise OR with undefined yields the EXCL flag alone, which
       // is acceptable (just no reflink optimization on dev).
-      await this.copyStored(srcPath, destPath);
+      await this.copyStored(relativePath, destPath);
       const stat = await fs.stat(destPath);
       return {
         fileUrl: newFileUrl,
@@ -203,7 +203,9 @@ export class MediaService implements MediaStorage {
    * telle quelle. Une pièce scellée illisible fait échouer la copie, jamais
    * une copie du chiffré.
    */
-  private async copyStored(srcPath: string, destPath: string): Promise<void> {
+  private async copyStored(sourceKey: string, destPath: string): Promise<void> {
+    const srcPath = await confinedMediaPath(this.uploadBasePath, sourceKey);
+    if (srcPath === null) throw Object.assign(new Error('MediaService: source file not found'), { code: 'ENOENT' });
     const access = processAtRestFileAccess();
     const key = storageKeyOfPath(srcPath, this.uploadBasePath);
     const sealed = key !== null && ((access !== null && (await access.store.find(key)) !== null) || (access === null && isSealedStorageKey(key)));

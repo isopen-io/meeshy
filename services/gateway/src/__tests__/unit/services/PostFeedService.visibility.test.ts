@@ -1,3 +1,4 @@
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
 
@@ -11,10 +12,10 @@ import { PostFeedService } from '../../../services/PostFeedService';
  */
 function makeMockPrisma(overrides: Record<string, any> = {}) {
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    }),
     post: { findMany: jest.fn().mockResolvedValue([]) },
     postView: { findMany: jest.fn().mockResolvedValue([]) },
     postReaction: { findMany: jest.fn().mockResolvedValue([]) },

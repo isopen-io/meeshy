@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { getCacheStore } from '../CacheStore';
 import { NOT_DELETED } from './postIncludes';
 
 /**
@@ -40,6 +41,25 @@ export const EMPTY_SOUND_STATS: SoundStats = { postCount: 0, playCount: 0 };
  * coûte, pas après.
  */
 export const USAGE_SCAN_WARN_THRESHOLD = 5000;
+
+/**
+ * Les compteurs d'un son se gardent une minute (#26475) : le balayage de ses
+ * usages grandit avec son succès et se répétait à chaque ouverture du
+ * sélecteur. Ils ne portent que des publications publiques, donc les mêmes
+ * nombres pour tous les lecteurs.
+ */
+const SOUND_STATS_TTL_SECONDS = 60;
+const cacheKeyOf = (soundId: string) => `sound:stats:${soundId}`;
+
+const parseStats = (raw: string | null): SoundStats | null => {
+  if (!raw) return null;
+  try {
+    const { postCount, playCount } = JSON.parse(raw) as Partial<SoundStats>;
+    return typeof postCount === 'number' && typeof playCount === 'number' ? { postCount, playCount } : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Repli pur : (lignes d'usage, vues des publications visibles) → compteurs.
@@ -86,9 +106,9 @@ export function foldSoundStats(
 }
 
 /**
- * Charge les compteurs d'une PAGE de sons en deux requêtes, quelle que soit la
- * taille de la page — `soundId` et `id` sont indexés. Le faire son par son
- * ferait un N+1 sur chaque défilement du sélecteur.
+ * Charge les compteurs d'une PAGE de sons en deux requêtes au plus, quelle que
+ * soit la taille de la page — `soundId` et `id` sont indexés. Le faire son par
+ * son ferait un N+1 sur chaque défilement du sélecteur.
  *
  * Ne lève jamais. Ces compteurs décorent une liste dont la charge utile est
  * ailleurs : les perdre doit coûter deux nombres, pas la liste entière. Avaler
@@ -104,15 +124,33 @@ export async function loadSoundStats(
   const unique = [...new Set(soundIds)].filter((id) => !!id);
   if (unique.length === 0) return new Map();
 
+  const store = getCacheStore();
+  const kept = await Promise.all(unique.map((id) => store.get(cacheKeyOf(id)).then(parseStats, () => null)));
+  const known = new Map(unique.flatMap((id, index) => (kept[index] ? [[id, kept[index]] as const] : [])));
+  const missing = unique.filter((id) => !known.has(id));
+  if (missing.length === 0) return known;
+
+  const computed = await computeSoundStats(prisma, missing);
+  if (computed === null) return known;
+  await Promise.all(missing.map((id) =>
+    store.set(cacheKeyOf(id), JSON.stringify(computed.get(id) ?? EMPTY_SOUND_STATS), SOUND_STATS_TTL_SECONDS).catch(() => undefined)));
+  return new Map([...known, ...computed]);
+}
+
+/** Les deux lectures ; `null` si la base a échoué : un échec ne se garde pas. */
+async function computeSoundStats(
+  prisma: PrismaClient,
+  soundIds: ReadonlyArray<string>,
+): Promise<Map<string, SoundStats> | null> {
   try {
     const usages = await prisma.soundUsage.findMany({
-      where: { soundId: { in: unique } },
+      where: { soundId: { in: [...soundIds] } },
       select: { soundId: true, postId: true },
     });
     if (usages.length === 0) return new Map();
     if (usages.length >= USAGE_SCAN_WARN_THRESHOLD) {
       enhancedLogger.warn(
-        `[soundStats] balayage de ${usages.length} usages pour ${unique.length} sons — au-delà de ce volume, passer les compteurs en dénormalisé`,
+        `[soundStats] balayage de ${usages.length} usages pour ${soundIds.length} sons — au-delà de ce volume, passer les compteurs en dénormalisé`,
       );
     }
 
@@ -135,6 +173,6 @@ export async function loadSoundStats(
     enhancedLogger.error(
       `[soundStats] compteurs indisponibles, la liste part sans eux: ${error instanceof Error ? error.message : String(error)}`,
     );
-    return new Map();
+    return null;
   }
 }

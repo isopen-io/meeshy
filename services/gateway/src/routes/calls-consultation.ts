@@ -11,7 +11,8 @@ import { createValidationMiddleware } from '../middleware/validation.js';
 import { ROUTE_RATE_LIMITS } from '../middleware/rate-limit.js';
 import { logger } from '../utils/logger.js';
 import { AUTH_ERROR_CODES } from '../utils/auth-error-codes.js';
-import { sendSuccess, sendError, sendNotFound, sendUnauthorized, sendInternalError } from '../utils/response.js';
+import { sendSuccess, sendNotFound, sendUnauthorized, sendInternalError } from '../utils/response.js';
+import { sendCallError } from './call-error-reply';
 import { toCallSessionResponse } from '../utils/call-session-response.js';
 import { validatePagination } from '../utils/pagination.js';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
@@ -117,15 +118,7 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
     } catch (error: any) {
       logger.error('❌ REST: Error getting call', error);
 
-      const errorMessage = error.message || 'Failed to get call';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND' ? 404 : 400;
-
-      return sendError(reply, statusCode, errorCode, { message });
+      return sendCallError(reply, error, 'Failed to get call');
     }
   });
 
@@ -261,23 +254,8 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
 
       return sendSuccess(reply, transcript);
     } catch (error: any) {
-      const errorMessage = error.message || 'Failed to get call transcript';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND'
-        ? 404
-        : errorCode === 'NOT_A_PARTICIPANT'
-          ? 403
-          : 400;
-
-      if (statusCode === 400) {
-        logger.error('❌ REST: Error getting call transcript', error);
-      }
-
-      return sendError(reply, statusCode, errorCode, { message });
+      logger.error('❌ REST: Error getting call transcript', error);
+      return sendCallError(reply, error, 'Failed to get call transcript', { NOT_A_PARTICIPANT: 403 });
     }
   });
 
@@ -394,13 +372,19 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
       description: 'Retrieve the currently active call for the authenticated user. Used for crash recovery — when the app restarts, it can check if the user was in an active call.',
       tags: ['calls'],
       summary: 'Get active call for current user (crash recovery)',
+      querystring: {
+        type: 'object',
+        properties: {
+          absence: { type: 'string', description: '`ok` (#10136): no active call is answered 200 with `data: null` instead of 404 `NO_ACTIVE_CALL`. Any other value, or none, keeps the 404.' }
+        }
+      },
       response: {
         200: {
-          description: 'Active call retrieved successfully',
+          description: 'Active call retrieved successfully; `data` is null only with `absence=ok`',
           type: 'object',
           properties: {
             success: { type: 'boolean', example: true },
-            data: callSessionSchema
+            data: { ...callSessionSchema, nullable: true }
           }
         },
         404: {
@@ -462,7 +446,8 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
 
       // #24466 — une ligne de SONNERIE seule (#24453) n'est pas un appel à reprendre : les apps relancées le rejoignent seules.
       if (!activeCall || holdsOnlyRingJoinLines(activeCall.participants, userId)) {
-        return sendNotFound(reply, 'NO_ACTIVE_CALL');
+        const absenceIsAnswer = (request.query as { absence?: string } | undefined)?.absence === 'ok';
+        return absenceIsAnswer ? sendSuccess(reply, null) : sendNotFound(reply, 'NO_ACTIVE_CALL');
       }
 
       return sendSuccess(reply, toCallSessionResponse(activeCall));

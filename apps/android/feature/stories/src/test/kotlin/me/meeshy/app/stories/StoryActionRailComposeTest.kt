@@ -34,7 +34,6 @@ class StoryActionRailComposeTest {
 
     private val viewerPlan = StoryRailPlan.resolve(
         isOwnStory = false,
-        hasTranslatableContent = true,
         canReply = true,
         canCompose = true,
         commentCount = 3,
@@ -55,14 +54,11 @@ class StoryActionRailComposeTest {
                         plan = plan,
                         reactionCount = 0,
                         hasReacted = false,
-                        languageBadgeCode = null,
                         heartBouncePulse = 0,
                         onTapHeart = {},
-                        onTapLanguage = {},
                         onTapReply = {},
                         onScrubEvent = {},
                         onHeartBounds = {},
-                        onLanguageBounds = {},
                         emphasis = emphasis,
                         taps = taps,
                         counts = counts,
@@ -82,7 +78,7 @@ class StoryActionRailComposeTest {
     fun `a tall screen keeps the normal spacing and every button is at least 48 dp`() {
         show(900.dp)
         assertThat(gapBetweenReactAndReply().value).isAtLeast(12f)
-        listOf("Sound", "React", "Reply", "Send", "Repost", "Comments", "Translations").forEach { label ->
+        listOf("Sound", "React", "Reply", "Send", "Repost", "Comments").forEach { label ->
             val bounds = compose.onNodeWithContentDescription(label).getUnclippedBoundsInRoot()
             assertThat(bounds.height.value).isAtLeast(48f)
             assertThat(bounds.width.value).isAtLeast(48f)
@@ -98,14 +94,14 @@ class StoryActionRailComposeTest {
     @Test
     fun `a very short screen scrolls, the last button stays out of the box instead of being squeezed`() {
         show(300.dp)
-        val last = compose.onNodeWithContentDescription("Translations").getUnclippedBoundsInRoot()
+        val last = compose.onNodeWithContentDescription("Comments").getUnclippedBoundsInRoot()
         assertThat(last.bottom.value).isGreaterThan(300f)
         assertThat(last.height.value).isAtLeast(48f)
     }
 
     @Test
     fun `the plan decides which buttons exist, none is invented`() {
-        show(900.dp, plan = StoryRailPlan.resolve(isOwnStory = true, hasTranslatableContent = false))
+        show(900.dp, plan = StoryRailPlan.resolve(isOwnStory = true))
         val nodes = compose.onAllNodesWithContentDescription("React").fetchSemanticsNodes()
         assertThat(nodes).isEmpty()
         assertThat(compose.onAllNodesWithContentDescription("Views").fetchSemanticsNodes()).hasSize(1)
@@ -135,7 +131,7 @@ class StoryActionRailComposeTest {
         compose.onNodeWithContentDescription("Picture it").performClick()
 
         assertThat(imaged).isEqualTo(1)
-        assertThat(StoryRailPlan.resolve(isOwnStory = true, hasTranslatableContent = false).showsImager).isTrue()
+        assertThat(StoryRailPlan.resolve(isOwnStory = true).showsImager).isTrue()
         assertThat(viewerPlan.showsImager).isTrue()
     }
 

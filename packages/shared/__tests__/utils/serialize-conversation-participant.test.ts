@@ -25,8 +25,9 @@ const registeredRow = () => ({
   role: 'admin',
   language: 'fr',
   isActive: true,
-  isOnline: true,
-  lastActiveAt: SEEN,
+  // La ligne d'un inscrit garde l'état de son arrivée : son activité vit sur son compte (#26479).
+  isOnline: false,
+  lastActiveAt: JOINED,
   joinedAt: JOINED,
   permissions: {
     canSendMessages: true,
@@ -44,6 +45,8 @@ const registeredRow = () => ({
     systemLanguage: 'fr',
     regionalLanguage: 'en',
     customDestinationLanguage: 'es',
+    isOnline: true,
+    lastActiveAt: SEEN,
     createdAt: USER_CREATED,
     updatedAt: USER_UPDATED,
   },

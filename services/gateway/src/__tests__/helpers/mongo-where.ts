@@ -174,6 +174,10 @@ function matchesFieldFilter(row: MongoDocument, key: string, filter: MongoDocume
     }
     if (operator === 'gt' || operator === 'lt' || operator === 'gte' || operator === 'lte') {
       const value = row[key];
+      // `null` EXPLICITE se range AVANT toute valeur (ordre BSON) : `lt` et `lte`
+      // l'apparient, `gt` et `gte` non ; une clé absente n'apparie rien. Mesuré
+      // sur MongoDB 8 pour les dates, les nombres et les chaînes (#26469).
+      if (value === null && has(row, key) && operand !== null) return operator === 'lt' || operator === 'lte';
       if (value instanceof Date && operand instanceof Date) {
         return compareDates[operator](value.getTime(), operand.getTime());
       }

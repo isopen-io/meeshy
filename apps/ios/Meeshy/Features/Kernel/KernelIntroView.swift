@@ -67,6 +67,7 @@ struct KernelIntroPageView: View {
     let page: KernelIntroPage
     let isCurrent: Bool
     let alertsByMail: Bool
+    @Environment(\.kernelHoldsKept) private var holdsKept
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
 
@@ -92,7 +93,7 @@ struct KernelIntroPageView: View {
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
                     .foregroundStyle(MeeshyColors.textPrimary(isDark: scheme == .dark))
                     .accessibilityAddTraits(.isHeader)
-                Text(KernelIntroCopy.body(page, alertsByMail: alertsByMail))
+                Text(KernelIntroCopy.body(page, alertsByMail: alertsByMail, keepsMessages: holdsKept))
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize))
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
             }
@@ -110,7 +111,7 @@ struct KernelIntroPageView: View {
                 .font(MeeshyFont.relative(MeeshyFont.displaySize, weight: .bold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: scheme == .dark))
                 .accessibilityAddTraits(.isHeader)
-            Text(KernelIntroCopy.body(page, alertsByMail: alertsByMail))
+            Text(KernelIntroCopy.body(page, alertsByMail: alertsByMail, keepsMessages: holdsKept))
                 .font(MeeshyFont.relative(MeeshyFont.headlineSize))
                 .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
             if page == .adding, height >= KernelIntroLayout.roomyHeight { KernelIntroKinds() }
@@ -124,7 +125,8 @@ struct KernelIntroPageView: View {
     }
 
     private func sceneHeight(in height: CGFloat) -> CGFloat {
-        KernelIntroLayout.sceneHeight(in: height, isAccessibilitySize: typeSize.isAccessibilitySize, hasKinds: page == .adding)
+        KernelIntroLayout.sceneHeight(in: height, isAccessibilitySize: typeSize.isAccessibilitySize,
+                                      kindsRows: page == .adding ? (holdsKept ? 2 : 1) : 0)
     }
 
     @ViewBuilder private var scene: some View {
@@ -144,18 +146,22 @@ struct KernelIntroPageView: View {
 nonisolated enum KernelIntroLayout {
     static let readingWidth: CGFloat = 520
     static let roomyHeight: CGFloat = 480
+    static let kindsRowHeight: CGFloat = 76
 
     static func isCompact(height: CGFloat, isAccessibilitySize: Bool) -> Bool { height < 300 && !isAccessibilitySize }
 
-    static func sceneHeight(in height: CGFloat, isAccessibilitySize: Bool, hasKinds: Bool) -> CGFloat {
+    /// La seconde rangée de sortes prend sa place à la scène.
+    static func sceneHeight(in height: CGFloat, isAccessibilitySize: Bool, kindsRows: Int) -> CGFloat {
         guard !isAccessibilitySize else { return 170 }
-        let share = height * (hasKinds && height >= roomyHeight ? 0.44 : 0.52)
+        let rows = height >= roomyHeight ? kindsRows : 0
+        let share = height * (rows > 0 ? 0.44 : 0.52) - CGFloat(max(0, rows - 1)) * kindsRowHeight
         return min(max(share, 130), 380)
     }
 }
 
-/// Les quatre sortes de contenu, telles que le Kernel les range.
+/// Les sortes de contenu, telles que le Kernel les range.
 private struct KernelIntroKinds: View {
+    @Environment(\.kernelHoldsKept) private var holdsKept
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
 
@@ -163,20 +169,32 @@ private struct KernelIntroKinds: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.sm))
             : AnyLayout(HStackLayout(alignment: .top, spacing: MeeshySpacing.sm))
-        layout {
-            ForEach(KernelCategory.allCases) { category in
-                VStack(spacing: MeeshySpacing.xsPlus) {
-                    MeeshyMedallion(systemImage: KernelCategoryLabel.icon(category), tint: KernelCategoryLabel.tint(category),
-                                    shape: .squircle, size: .s44, label: nil)
-                    Text(KernelCategoryLabel.title(category))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                        .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
+        VStack(spacing: MeeshySpacing.sm) {
+            layout {
+                ForEach(KernelCategory.allCases) { category in
+                    kind(KernelCategoryLabel.title(category), icon: KernelCategoryLabel.icon(category), tint: KernelCategoryLabel.tint(category))
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
+            }
+            if holdsKept {
+                layout {
+                    ForEach(KernelKeptShelf.Folder.allCases, id: \.self) { folder in
+                        kind(KernelIntroCopy.kept(folder), icon: KernelKeptLabel.icon(folder), tint: KernelKeptLabel.tint(folder))
+                    }
+                }
             }
         }
         .padding(.top, MeeshySpacing.xs)
+    }
+
+    private func kind(_ title: String, icon: String, tint: Color) -> some View {
+        VStack(spacing: MeeshySpacing.xsPlus) {
+            MeeshyMedallion(systemImage: icon, tint: tint, shape: .squircle, size: .s44, label: nil)
+            Text(title)
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                .foregroundStyle(MeeshyColors.textSecondary(isDark: scheme == .dark))
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 }
 

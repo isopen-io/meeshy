@@ -18,7 +18,7 @@ sealed class ProfileFailure {
 sealed class ProfileLoadEvent {
     /** Ce que le cache garde, peint sans attendre le réseau. */
     data class CacheRead(val profile: MeeshyUser?, val stats: UserStats?) : ProfileLoadEvent()
-    data class ProfileSynced(val fresh: MeeshyUser) : ProfileLoadEvent()
+    data class ProfileSynced(val fresh: MeeshyUser, val standing: ProfileStanding = ProfileStanding()) : ProfileLoadEvent()
     data class ProfileFailed(val failure: ProfileFailure) : ProfileLoadEvent()
     data class StatsSynced(val fresh: UserStats) : ProfileLoadEvent()
     data object StatsFailed : ProfileLoadEvent()
@@ -37,6 +37,8 @@ data class ProfileLoadState(
     val isLoadingStats: Boolean = false,
     val isBlockedByTarget: Boolean = false,
     val profileLoadFailed: Boolean = false,
+    /** Où j'en suis avec cette personne (#26653) ; `null` tant que la passerelle n'a pas servi la fiche. */
+    val standing: ProfileStanding? = null,
 )
 
 object ProfileLoadReducer {
@@ -55,7 +57,7 @@ object ProfileLoadReducer {
             )
         }
         is ProfileLoadEvent.ProfileSynced ->
-            state.copy(profile = event.fresh, profileLoadFailed = false, isLoadingProfile = false)
+            state.copy(profile = event.fresh, profileLoadFailed = false, isLoadingProfile = false, standing = event.standing)
         is ProfileLoadEvent.ProfileFailed -> failed(state, event.failure)
         is ProfileLoadEvent.StatsSynced ->
             if (state.isBlockedByTarget) state.copy(isLoadingStats = false)
@@ -77,5 +79,5 @@ object ProfileLoadReducer {
     }
 
     private fun blocked(state: ProfileLoadState): ProfileLoadState =
-        state.copy(isBlockedByTarget = true, profile = null, stats = null)
+        state.copy(isBlockedByTarget = true, profile = null, stats = null, standing = null)
 }

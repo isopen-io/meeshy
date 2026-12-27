@@ -106,5 +106,68 @@
       "dit": ""
     }
   ],
-  "note_voix": "Ce qui se dit après le nom : l'attente, la valeur, puis la pastille par son libellé quand l'hôte en donne un, telle qu'elle se voit sinon ; un libellé sans pastille ne se dit pas (#19646)."
+  "note_voix": "Ce qui se dit après le nom : l'attente, la valeur, puis la pastille par son libellé quand l'hôte en donne un, telle qu'elle se voit sinon ; un libellé sans pastille ne se dit pas (#19646).",
+  "dense": {
+    "taille": 36,
+    "glyphe": 18,
+    "disqueDuVerre": 36,
+    "cible": {
+      "largeur": 44,
+      "hauteur": 56
+    },
+    "libelle": {
+      "taille": 11,
+      "ecart": 4,
+      "lignes": 1,
+      "reductionMin": 0.8
+    },
+    "valeur": {
+      "hauteur": 16,
+      "ecart": 4
+    },
+    "pastille": 18,
+    "colonneMin": 52,
+    "colonneMinGrandePolice": 76
+  },
+  "note_dense": "La taille dense (36) sert les fiches serrées, celles de la carte (#26589, directive #24074 : petits dessins, cible intacte). Elle ne se choisit jamais par la largeur : l'hôte la demande. Le disque est celui de K02 à 36, sans mise à l'échelle ; le mot tient sur une ligne et rapetisse jusqu'à 80 % avant de se couper.",
+  "rangees": [
+    {
+      "largeur": 340,
+      "nombre": 5,
+      "taille": 36,
+      "colonnes": 5,
+      "rangees": [
+        5
+      ]
+    },
+    {
+      "largeur": 340,
+      "nombre": 3,
+      "taille": 36,
+      "colonnes": 3,
+      "rangees": [
+        3
+      ]
+    },
+    {
+      "largeur": 200,
+      "nombre": 5,
+      "taille": 36,
+      "colonnes": 3,
+      "rangees": [
+        3,
+        2
+      ]
+    },
+    {
+      "largeur": 390,
+      "nombre": 2,
+      "taille": 60,
+      "colonnes": 2,
+      "rangees": [
+        2
+      ]
+    }
+  ],
+  "note_rangees": "Une rangée (`row`) : autant de colonnes que d'actions tant qu'elles tiennent à leur colonne minimale ; au-delà, la grille passe à la ligne sans laisser une action seule. C'est la rangée d'actions d'une fiche."
 }

@@ -41,7 +41,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     },
     conversation: { findUnique: jest.fn() },
     message: { findUnique: jest.fn() },
-    userConversationPreferences: { findMany: jest.fn().mockResolvedValue([]) },
+    userConversationPreferences: { findUnique: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
   };
   return { PrismaClient: jest.fn(() => mockPrisma) };
 });
@@ -94,7 +94,7 @@ describe('NotificationService — push de message', () => {
     jest.clearAllMocks();
     prisma = new PrismaClient();
     service = new NotificationService(prisma as any);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
     sendToUser = jest.fn().mockResolvedValue(undefined);
     service.setPushNotificationService({ sendToUser } as any);
 

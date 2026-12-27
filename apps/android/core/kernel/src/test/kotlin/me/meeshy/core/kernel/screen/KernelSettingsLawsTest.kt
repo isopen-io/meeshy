@@ -16,6 +16,7 @@ class KernelSettingsLawsTest {
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.ChangeCode)).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.OwnCode(KernelCategory.VIDEO))).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.Journal)).isEqualTo(KernelSettingsPage.Main)
+        assertThat(KernelSettingsLaw.back(KernelSettingsPage.Intro)).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.Main)).isNull()
     }
 
@@ -40,8 +41,8 @@ class KernelSettingsLawsTest {
         val full = KernelAttemptRow(kind = "unlock", success = false, at = "2026-12-13T10:00:00.000Z", device = "Pixel 9", location = "Lyon, FR", ip = "81.2.x.x")
         val bare = KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-13T10:00:00.000Z", device = " ", location = null, ip = "81.2.x.x")
 
-        assertThat(KernelSettingsLaw.attemptDetail(full)).isEqualTo("Lyon, FR · 81.2.x.x · Pixel 9")
-        assertThat(KernelSettingsLaw.attemptDetail(bare)).isEqualTo("81.2.x.x")
+        assertThat(KernelJournalLaw.place(full)).isEqualTo("Lyon, FR · 81.2.x.x · Pixel 9")
+        assertThat(KernelJournalLaw.place(bare)).isEqualTo("81.2.x.x")
     }
 
     @Test

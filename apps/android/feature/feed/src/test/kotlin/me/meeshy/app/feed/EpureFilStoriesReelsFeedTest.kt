@@ -108,7 +108,6 @@ class FeedEpureStatesTest {
         authorAvatarUrl = null,
         createdAtIso = null,
         content = "",
-        isTranslated = false,
         previewImageUrl = null,
         extraMediaCount = 0,
         likeCount = likes,

@@ -319,12 +319,6 @@
           "status": "android-only"
         },
         {
-          "catalog": "ui",
-          "iosKey": "userIdentity.translation.available",
-          "androidName": "feed_translated",
-          "status": "adopted"
-        },
-        {
           "androidName": "feed_unbookmark",
           "status": "android-only"
         },

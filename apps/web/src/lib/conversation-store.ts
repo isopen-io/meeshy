@@ -45,7 +45,7 @@ export type PreferenceKey = keyof ConversationPreferencePatch;
 
 export type OverrideKey = 'isPinned' | 'isMuted' | 'isArchived' | 'unreadCount' | PreferenceKey;
 
-const PREFERENCE_KEYS: readonly PreferenceKey[] = ['reaction', 'categoryId', 'customName'];
+const PREFERENCE_KEYS: readonly PreferenceKey[] = ['reaction', 'categoryId', 'customName', 'translationDisplay'];
 
 const isPreferenceKey = (key: OverrideKey): key is PreferenceKey => (PREFERENCE_KEYS as readonly OverrideKey[]).includes(key);
 

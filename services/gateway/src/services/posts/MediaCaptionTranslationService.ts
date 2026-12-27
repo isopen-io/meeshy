@@ -20,6 +20,7 @@
  * (`translationTargetId`/`translationTargetNamespace`, zmq-helpers.ts).
  */
 
+import { isVeiled, stillTheTranslatedText } from './translationArrival';
 import type { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
 import type { ZmqTranslationClient } from '../zmq-translation/ZmqTranslationClient';
 import type { TranslationCompletedEvent } from '../zmq-translation/types';
@@ -196,6 +197,28 @@ export class MediaCaptionTranslationService {
     };
 
     try {
+      const media = await this.prisma.postMedia.findUnique({
+        where: { id: mediaId },
+        select: { postId: true, commentId: true },
+      });
+      if (!media) return;
+
+      // Un média de commentaire n'a pas de `postId` direct — le POST qui porte
+      // la visibilité (donc l'audience de diffusion) est celui du commentaire.
+      // L'auteur du commentaire tait la diffusion chez qui en est séparé (#20216).
+      const comment = media.commentId
+        ? await this.prisma.postComment.findUnique({ where: { id: media.commentId }, select: { postId: true, authorId: true, deletedAt: true, effectFlags: true } })
+        : null;
+      if (comment && (comment.deletedAt || isVeiled(comment.effectFlags))) return;
+      const postId = media.postId ?? comment?.postId;
+      if (!postId) return;
+
+      const post = await this.prisma.post.findUnique({
+        where: { id: postId },
+        select: { authorId: true, visibility: true, visibilityUserIds: true, deletedAt: true },
+      });
+      if (!post || post.deletedAt) return;
+
       // Mise à jour en PIPELINE (#6558). L'invalidation pose `captionTranslations`
       // à null ; un `$set` pointé (`captionTranslations.<langue>`) sur un null
       // est refusé par MongoDB, qui le rend dans `writeErrors` d'une réponse
@@ -208,7 +231,7 @@ export class MediaCaptionTranslationService {
       }).$runCommandRaw({
         update: 'PostMedia',
         updates: [{
-          q: { _id: { $oid: mediaId } },
+          q: { _id: { $oid: mediaId }, ...stillTheTranslatedText('caption', event.sourceText) },
           u: [{
             $set: {
               captionTranslations: {
@@ -223,6 +246,10 @@ export class MediaCaptionTranslationService {
       });
 
       const writeErrors = result?.writeErrors ?? [];
+      if (writeErrors.length === 0 && result?.n === 0 && event.sourceText !== undefined) {
+        log.info('MediaCaptionTranslation: caption changed or gone, not persisted', { mediaId, targetLanguage });
+        return;
+      }
       if (writeErrors.length > 0 || (result?.n ?? 0) === 0) {
         log.error('MediaCaptionTranslation: persist refused', new Error('captionTranslations not written'), {
           mediaId, targetLanguage, matched: result?.n ?? 0, writeErrors,
@@ -231,27 +258,6 @@ export class MediaCaptionTranslationService {
       }
 
       log.info('MediaCaptionTranslation: persisted', { mediaId, targetLanguage });
-
-      const media = await this.prisma.postMedia.findUnique({
-        where: { id: mediaId },
-        select: { postId: true, commentId: true },
-      });
-      if (!media) return;
-
-      // Un média de commentaire n'a pas de `postId` direct — le POST qui porte
-      // la visibilité (donc l'audience de diffusion) est celui du commentaire.
-      // L'auteur du commentaire tait la diffusion chez qui en est séparé (#20216).
-      const comment = media.commentId
-        ? await this.prisma.postComment.findUnique({ where: { id: media.commentId }, select: { postId: true, authorId: true } })
-        : null;
-      const postId = media.postId ?? comment?.postId;
-      if (!postId) return;
-
-      const post = await this.prisma.post.findUnique({
-        where: { id: postId },
-        select: { authorId: true, visibility: true, visibilityUserIds: true },
-      });
-      if (!post) return;
 
       this.socialEvents.broadcastMediaCaptionTranslationUpdated({
         mediaId,

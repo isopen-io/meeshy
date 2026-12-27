@@ -77,6 +77,7 @@ private struct CommentAttachmentTile: View {
     let onRemove: () -> Void
 
     @State private var thumbnail: UIImage?
+    @Environment(\.kernelPieceKeep) private var pieceKeep
 
     var body: some View {
         ComposerAttachmentTile(
@@ -92,6 +93,7 @@ private struct CommentAttachmentTile: View {
             onRemove: onRemove
         )
         .contextMenu {
+            KernelKeepMenuButton(action: pieceKeep.action(for: attachment.kernelFile))
             Button(role: .destructive, action: onRemove) {
                 Label(
                     String(localized: "conversation.view.composer.delete_attachment", defaultValue: "Supprimer \(attachment.name)", bundle: .main),
@@ -331,6 +333,7 @@ struct CommentMediaView: View {
         // Aucune découpe (#26102) : la carte du lecteur est déjà arrondie.
         .frame(maxWidth: 320)
         .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.md))
+        .modifier(SocialVoiceTranslated(voice: voice, place: .post(postId: gallery?.voiceTranscriptionPostId ?? commentId, commentId: commentId), tint: Color(hex: accentColor)))
     }
 
     /// « Transcrire » sur une voix pas encore transcrite (#24200). Le post est
@@ -360,19 +363,6 @@ struct CommentMediaView: View {
 
     // MARK: - Fullscreen
 
-    /// **Aucune bascule de langue ici, et ce n'est PAS un oubli** (#4934).
-    ///
-    /// Le plein écran d'un média de POST offre les langues de son porteur ; un
-    /// commentaire n'en offre aucune, parce que `FeedComment` ne transporte pas
-    /// de carte de traductions — il porte le texte d'ORIGINE et le texte SERVI,
-    /// sans jamais dire dans quelle langue ce dernier est écrit. Nommer la
-    /// seconde langue demanderait de la deviner, et un drapeau sans nom sûr est
-    /// un drapeau qui ment.
-    ///
-    /// La galerie retombe donc sur `captionMap` et ne peint aucune rangée — le
-    /// comportement juste. `SocialCarrierText.from(comment:)` porte la raison en
-    /// entier.
-
     /// Galerie de CE média seul — repli quand l'hôte n'a pas déclaré la liste des
     /// commentaires (`.commentMediaGallery(_:)`), ou quand ce média n'y figure
     /// pas encore (commentaire tout juste envoyé, média arrivé par
@@ -381,7 +371,7 @@ struct CommentMediaView: View {
         let attachment = media.toMessageAttachment()
         let caption = CommentMediaGallery.caption(
             of: media, carrierText: carrierText,
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         )
         return CommentMediaGallerySnapshot(
             attachments: [attachment],

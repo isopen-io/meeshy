@@ -42,6 +42,8 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../helpers/block-raw-read';
+import { answeringRankings } from '../helpers/ranked-rows';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -186,7 +188,7 @@ function doubleStats() {
       findMany: jest.fn(() => Promise.resolve([])),
     },
     friendRequest: { count: jest.fn(() => Promise.resolve(3)) },
-    user: { findUnique: jest.fn(() => Promise.resolve({ createdAt: new Date("2024-01-01") })), findMany: jest.fn(() => Promise.resolve([])) },
+    user: withBlockRawRead({ findUnique: jest.fn(() => Promise.resolve({ createdAt: new Date("2024-01-01") })), findMany: jest.fn(() => Promise.resolve([])) }),
     post: {
       count: jest.fn(() => Promise.resolve(5)),
       findMany: jest.fn(() => Promise.resolve(messagesEnBase())),
@@ -420,7 +422,7 @@ describe('GET /admin/messages/stats — budget de lignes lues', () => {
           count: jest.fn(() => Promise.resolve(1234)),
           groupBy: jest.fn(() => Promise.resolve([{ messageType: 'text', _count: { id: 1234 } }])),
           findMany: jest.fn(() => Promise.resolve(messagesEnBase())),
-          aggregateRaw: jest.fn(() => Promise.resolve([{ daily: [], length: [] }])),
+          aggregateRaw: jest.fn(answeringRankings(async () => [{ daily: [], length: [] }])),
         },
         participant: { findMany: jest.fn(() => Promise.resolve([])) },
         reaction: { count: jest.fn(() => Promise.resolve(0)) },

@@ -354,6 +354,15 @@ export function meeshyPwa(outcome: BuildOutcome): PluginOption {
            la rend instantanée au démarrage suivant. L'ancien seau est purgé à
            l'activation (`public/sw-retired-caches.js`). */
         {
+          /* CE QUE LA PAGE LIT SANS COPIE (`cache: 'no-store'`, #26059) :
+             ce qu'on ouvre depuis My Kernel ne s'écrit pas ici, et ne se
+             sert pas d'un ancien passage. Avant tout seau : le routeur
+             retient la première route qui matche. Autonome — Workbox le
+             stringifie ; `check-sw-api-cache.mjs` le fait décider. */
+          urlPattern: ({ request }) => request.cache === 'no-store',
+          handler: 'NetworkOnly',
+        },
+        {
           /* LES MÉDIAS D'ABORD, ET L'ORDRE EST LA MOITIÉ DU CORRECTIF
              (#6973) : le routeur de Workbox retient la PREMIÈRE route
              qui matche. Mesuré sur `dist/sw.js` du 2026-09-18, ce seau

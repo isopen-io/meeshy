@@ -75,6 +75,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants — three-way group call: CALLER (answering PARTY B's earlier
@@ -144,10 +145,10 @@ function makeIo(targetSocketIds: string[] = ['socket-caller-1']) {
   const fetchSockets = jest.fn<any>().mockResolvedValue(
     targetSocketIds.map((id) => ({ id, leave: jest.fn() }))
   );
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets }),
-  };
+  });
   return { io, roomEmit, fetchSockets };
 }
 

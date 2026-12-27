@@ -403,15 +403,12 @@ struct MeeshyComposerHost: View {
 
 
 
-    /// **La langue DÉCLARÉE du document.** Semée sur
-    /// `DefaultComposerLanguage.resolve()` — le point de DÉPART du brouillon
-    /// qui RESTE la constante « fr » — mais ÉCRITE par l'auteur via
-    /// `documentLanguageCapsule` plutôt que rappelée telle quelle à l'envoi.
-    /// C'est le canal de la porte : sans
-    /// lui, un « Hello everyone » composé ici partirait étiqueté français, et le
-    /// Prisme le traduirait FR→EN sur un texte déjà anglais, sans que l'auteur
-    /// ait aucun moyen de corriger.
+    /// **La langue DÉCLARÉE du document** : celle de l'interface de l'auteur
+    /// (`DefaultComposerLanguage`), qu'il change par `documentLanguageCapsule`.
+    /// Une autre langue reconnue dans ses mots se signale à la publication
+    /// (`ComposerHostLanguage`), elle ne s'applique jamais en silence (#26317).
     @State var documentLanguage = DefaultComposerLanguage.resolve()
+    @State var publicationLanguage = ComposerPublicationLanguage()
 
 
     /// **L'ingestion de fichiers LOCAUX.** Trois sélecteurs, un état
@@ -673,17 +670,14 @@ struct MeeshyComposerHost: View {
     @State var soundExtractionChoice: Bool?
     @State var sceneLayout = ComposerSceneLayoutState()
     @State var commentsDisabledChoice = false
+    /// La permission de garder le RENDU dans un Kernel (#22821), éteinte par défaut.
+    @State var allowKeepingChoice = false
 
     /// La sauvegarde automatique de la création en cours.
     @StateObject var autosave = ComposerAutosaveController()
 
     /// Le brouillon de « Mes stories » repris, ou l'édition d'une story (#15629).
     @StateObject var storedDraft = ComposerStoredDraftKeeper()
-
-    /// **La section description est-elle DÉPLIÉE ?** Repliée par
-    /// défaut (une barre compacte qui ne mange pas le canvas) ; un tap la
-    /// déplie sur un champ lié au CONTENU partagé (`documentText`). Vit dans le
-    /// MEUBLE, comme tout état de chrome de la scène.
 
     /// **La POSITION posée sur le brouillon.** Vit dans le MEUBLE, comme
     /// `documentLocalMedia` juste au-dessus : `ComposerDocumentDraft.location`

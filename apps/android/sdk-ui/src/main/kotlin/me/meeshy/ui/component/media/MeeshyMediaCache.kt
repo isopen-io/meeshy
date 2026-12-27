@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSink
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSourceInputStream
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
@@ -19,6 +20,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import me.meeshy.sdk.media.CachedMedia
 import me.meeshy.sdk.media.CachedSpanProbe
 import me.meeshy.sdk.media.LocalMediaFileResolver
 import me.meeshy.sdk.media.MediaCacheDirs
@@ -152,6 +154,31 @@ public class MeeshyMediaCache private constructor(context: Context) : CachedSpan
             false
         }
     }
+
+    /**
+     * La ressource ENTIÈRE de [url], lue du disque seul (#24642) : le fichier rangé à l'accusé d'un envoi, sinon les
+     * tronçons. Aucune source réseau n'est branchée et rien n'est écrit ; tant que la lecture n'est pas fermée, un bail
+     * tient la ressource à l'abri de l'éviction. `null` : elle n'est pas là, ou pas en entier.
+     */
+    public fun openCached(category: MediaCacheCategory, url: String): CachedMedia? {
+        wholeFiles.fileFor(category, url)?.let { return CachedMedia(it.inputStream(), it.length()) }
+        val release = lease(url)
+        val key = MeeshyMediaCacheKey.of(url)
+        if (!isFullyCached(category, key)) {
+            release()
+            return null
+        }
+        val length = ContentMetadata.getContentLength(cacheFor(category).getContentMetadata(key))
+        val stream = DataSourceInputStream(offlineSourceFactory(category).createDataSource(), DataSpec(Uri.parse(url)))
+        return CachedMedia(stream, length, release)
+    }
+
+    private fun offlineSourceFactory(category: MediaCacheCategory): DataSource.Factory =
+        CacheDataSource.Factory()
+            .setCache(cacheFor(category))
+            .setCacheKeyFactory(MeeshyMediaCacheKey)
+            .setUpstreamDataSourceFactory(null)
+            .setCacheWriteDataSinkFactory(null)
 
     public fun exporter(category: MediaCacheCategory): MediaFileExporter =
         MediaFileExporter(dataSourceFactory(category))

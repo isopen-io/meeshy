@@ -43,6 +43,7 @@ const replyOf: Record<string, string> = { reponse: 'flamme', 'petite-reponse': '
 function buildPrisma() {
   const byId = new Map([flamme, reponse, petiteReponse].map((r) => [r.id, r]));
   const message = {
+    findRaw: jest.fn(async () => [{ _id: { $oid: flamme.id } }]),
     findMany: jest.fn(async ({ where }: any) => {
       if (where?.replyToId?.in) {
         return [...byId.values()]

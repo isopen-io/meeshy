@@ -12,10 +12,6 @@ import me.meeshy.sdk.model.MessageTranslationMerge
 import me.meeshy.sdk.model.TranscriptionSegment
 import me.meeshy.sdk.model.TranslationOverlay
 import me.meeshy.sdk.model.translation.ServerTranslationAdmission
-import me.meeshy.sdk.net.NetworkResult
-import me.meeshy.sdk.net.api.TranslateRequest
-import me.meeshy.sdk.net.api.TranslationApi
-import me.meeshy.sdk.net.apiCall
 
 /**
  * What the Prisme adds to an already-cached message: text translations, audio transcriptions
@@ -30,7 +26,6 @@ import me.meeshy.sdk.net.apiCall
  */
 internal class MessageEnrichmentWriter(
     private val updater: CachedMessageUpdater,
-    private val translationApi: TranslationApi,
     /** Les lignes dédiées (uniques par message et langue) : sans elles, la charge du message porte l'enrichissement. */
     private val layer: TranslationLayer? = null,
     private val clock: CacheClock? = null,
@@ -201,77 +196,6 @@ internal class MessageEnrichmentWriter(
                 segments,
             ) ?: message
         }
-    }
-
-    /**
-     * On-demand translation (Prisme, pull side): the viewer tapped a configured
-     * language the message has no content for yet. Blocking-translates the
-     * message's original text into [targetLanguage] and upserts the result into
-     * the cache via [MessageTranslationMerge] so the open bubble can switch to it
-     * — the same live re-render path as an inbound `message:translation`.
-     *
-     * Returns `true` only when a non-blank translation was actually stored. Inert
-     * (`false`, nothing stored) when the message is unknown, deleted, has no source
-     * text, the target is blank, the network call fails, the translator returns a
-     * blank string, or the translation already matches what is cached (idempotent).
-     */
-    suspend fun requestTranslation(messageId: String, targetLanguage: String): Boolean {
-        val target = targetLanguage.trim()
-        if (target.isEmpty()) return false
-        val message = updater.find(messageId) ?: return false
-        if (message.deletedAt != null) return false
-        if (!ServerTranslationAdmission.admits(message, conversationEncryptionMode = null)) return false
-        val source = message.content
-        if (source.isBlank()) return false
-        val rows = layer?.takeUnless { TranslationOverlay.refuses(message) }
-        if (rows != null) {
-            rows.ensureLoaded(listOf(message.id))
-            val held = rows.project(LocalMessage(message)).message.translations
-            if (held.any { it.targetLanguage.equals(target, ignoreCase = true) && it.translatedContent.isNotBlank() }) return false
-        }
-
-        val ticket = updater.ticket()
-        val translated = when (
-            val result = apiCall {
-                translationApi.translate(
-                    TranslateRequest(
-                        text = source,
-                        sourceLanguage = message.originalLanguage?.trim().orEmpty(),
-                        targetLanguage = target,
-                    ),
-                )
-            }
-        ) {
-            is NetworkResult.Success -> result.data.translatedText
-            is NetworkResult.Failure -> return false
-        }
-        if (translated.isBlank()) return false
-
-        if (rows != null) {
-            var persisted = false
-            updater.enrich(ticket, messageId) { canonical, current ->
-                if (!dedicated(current) || current.content != source) return@enrich false
-                persisted = rows.saveText(
-                    canonical,
-                    StoredTextTranslation(canonical, target, translated, current.originalLanguage?.trim().orEmpty()),
-                    now(),
-                )
-                persisted
-            }
-            return persisted
-        }
-        var stored = false
-        updater.update(ticket, messageId, requireSynced = false) { current ->
-            if (!admitted(current) || current.content != source) return@update current
-            val merged = MessageTranslationMerge.mergeTranslation(current, target, translated)
-            if (merged != null) {
-                stored = true
-                merged
-            } else {
-                current
-            }
-        }
-        return stored
     }
 
     private suspend fun persistTranslation(

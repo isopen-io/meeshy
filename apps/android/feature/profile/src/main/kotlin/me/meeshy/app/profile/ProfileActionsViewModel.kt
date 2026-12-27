@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,18 +24,19 @@ import me.meeshy.sdk.friend.BlockRepository
 import me.meeshy.sdk.friend.ConnectionActionController
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.friend.UserRelationshipResolver
-import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.friend.ConnectionActionRender
 import me.meeshy.sdk.model.friend.ConnectionFeedback
 import me.meeshy.sdk.model.friend.FriendshipStatus
 import me.meeshy.sdk.model.profile.ProfileActionPlan
 import me.meeshy.sdk.model.profile.ProfileCallRequest
 import me.meeshy.sdk.model.profile.ProfileConnection
+import me.meeshy.sdk.model.profile.ProfileStanding
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.relation.CirclePersonSetting
 import me.meeshy.sdk.model.relation.ProfileCircle
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
+import me.meeshy.sdk.model.relation.requestedLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.relation.CirclesGateway
 import me.meeshy.sdk.report.ReportRepository
@@ -130,6 +132,10 @@ class ProfileActionsViewModel @Inject constructor(
 
     private val raiseCmids = mutableMapOf<String, String>()
     private var circleJob: Job? = null
+    private var paintJob: Job? = null
+
+    /** La personne dont le lien entier a déjà été lu depuis que les actions la visent. */
+    private var detailedFor: String? = null
     private var lowerJob: Job? = null
 
     init {
@@ -141,35 +147,85 @@ class ProfileActionsViewModel @Inject constructor(
         viewModelScope.launch { blockActions.failures.collect { receiveBlockFailure(it) } }
     }
 
-    /** Points the actions at the resolved person; idempotent for the same id. */
+    /**
+     * Points the actions at the resolved person; idempotent for the same id. Nothing is requested here: the caches paint, the
+     * profile itself then says where I stand ([stand]), and the Actions face reads what it alone shows ([openActions]) — #26653.
+     */
     fun bind(userId: String, isAnonymous: Boolean, callsAvailable: Boolean = false) {
         if (userId.isBlank()) return
         val next = Target(userId, isAnonymous, callsAvailable)
         if (target.value == next) return
         target.value = next
+        detailedFor = null
         rederive(next)
-        if (blockCache.blockedCount == 0) refreshBlocklist()
-        if (!isAnonymous) loadCircle(userId)
+        if (!isAnonymous) paintCachedCircle(userId)
+    }
+
+    /** Le cercle gardé sur le disque de « Mes cercles », sans requête ; ce qui est déjà peint gagne. */
+    private fun paintCachedCircle(userId: String) {
+        circleJob?.cancel()
+        circleJob = null
+        paintJob?.cancel()
+        paintJob = viewModelScope.launch {
+            val cached = cachedCircle(userId)
+            if (_state.value.circle == null) applyCircle(userId, cached)
+        }
+    }
+
+    private suspend fun cachedCircle(userId: String): ProfileCircle? =
+        ProfileCircle.of(userId, quietly { circles.cachedLinks() }.orEmpty(), emptyList())
+
+    /**
+     * Où j'en suis avec [userId], servi avec sa fiche : mon blocage, le cercle commun et le niveau des outils. Ce que la
+     * passerelle ne sert pas (plus ancienne) se lit comme avant.
+     */
+    fun stand(userId: String, standing: ProfileStanding) {
+        val bound = target.value?.takeIf { it.userId == userId } ?: return
+        when (standing.blockedByViewer) {
+            null -> if (blockCache.blockedCount == 0) refreshBlocklist()
+            true -> if (!blockCache.isBlocked(userId)) blockCache.setBlocked(userId, true)
+            false -> Unit
+        }
+        if (bound.isAnonymous) return
+        val served = standing.circle ?: return openActions()
+        paintJob?.cancel()
+        paintJob = viewModelScope.launch {
+            val cached = cachedCircle(userId)
+            if (lowerJob?.isActive == true) return@launch
+            applyCircle(userId, ProfileCircle.served(userId, served, _state.value.circle ?: cached), served.toolLevel)
+        }
     }
 
     /**
-     * Le cercle commun, cache d'abord (le même disque que « Mes cercles »), puis `GET /relations` ; enfin le cran que je lui
-     * ai déjà demandé. Une panne garde ce qui est peint ; rien n'est inventé.
+     * La face Actions, ou « Notre cercle », s'ouvre : la progression, le droit de monter et le cran déjà demandé, que la
+     * fiche ne porte pas. Une lecture par personne et par ouverture.
+     */
+    fun openActions() {
+        val bound = target.value?.takeUnless { it.isAnonymous || it.userId == detailedFor } ?: return
+        detailedFor = bound.userId
+        loadCircle(bound.userId)
+    }
+
+    /**
+     * Le lien entier (`GET /relations/:userId`) et le cran que je lui ai déjà demandé, ensemble. Une passerelle qui n'en sert
+     * que le niveau fait relire `GET /relations`. Une panne garde ce qui est peint ; rien n'est inventé.
      */
     private fun loadCircle(userId: String) {
         circleJob?.cancel()
         circleJob = viewModelScope.launch {
-            val cached = quietly { circles.cachedLinks() }.orEmpty()
-            applyCircle(userId, ProfileCircle.of(userId, cached, emptyList()))
-            val served = (quietly { circles.refreshLinks() } as? NetworkResult.Success)?.data ?: cached
-            val sent = quietly { circles.pendingRequests(FriendRequestDirection.Sent) }.orEmpty()
-            val pendingNow = _state.value.circle?.pending
+            val asked = async { quietly { circles.pendingRequestTo(userId) } }
             val gate = quietly { circles.raiseGate(userId) }
-            val blocked = gate?.blocks(System.currentTimeMillis()) ?: false
-            val fresh = ProfileCircle.of(userId, served, sent)
+            val links = gate?.link?.let(::listOf) ?: (quietly { circles.refreshLinks() } as? NetworkResult.Success)?.data
+            val request = asked.await()
+            paintJob?.join()
+            val shown = _state.value.circle.takeIf { _state.value.userId == userId }
+            val fresh = if (links == null) shown else ProfileCircle.of(userId, links, emptyList())
             applyCircle(
                 userId,
-                fresh?.copy(pending = fresh.pending ?: pendingNow, raiseBlocked = blocked),
+                fresh?.copy(
+                    pending = request?.requestedLevel ?: shown?.pending,
+                    raiseBlocked = gate?.blocks(System.currentTimeMillis()) ?: false,
+                ),
                 gate?.accessLevel ?: _state.value.toolLevel,
             )
         }

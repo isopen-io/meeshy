@@ -13,8 +13,6 @@
     <string name="stories_comments_overlay_editing">Editing comment</string>
     <string name="stories_comments_overlay_like">Like</string>
     <string name="stories_comments_overlay_unlike">Unlike</string>
-    <string name="stories_comments_overlay_show_original">Show original</string>
-    <string name="stories_comments_overlay_show_translated">Show translation</string>
     <string name="stories_comments_overlay_show_replies">View replies</string>
     <string name="stories_comments_overlay_hide_replies">Hide replies</string>
     <string name="stories_comments_overlay_more_replies">Load more replies</string>

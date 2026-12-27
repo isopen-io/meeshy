@@ -316,6 +316,7 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
         fastify.prisma.communityMember.deleteMany({ where: { communityId: id } }),
         fastify.prisma.userCommunityPreferences.deleteMany({ where: { communityId: id } }),
         fastify.prisma.conversationShare.deleteMany({ where: { communityId: id } }),
+        fastify.prisma.communityJoinRequest.deleteMany({ where: { communityId: id } }),
         fastify.prisma.community.delete({ where: { id } })
       ]);
 

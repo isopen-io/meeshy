@@ -104,8 +104,9 @@ struct MessageStickerArtwork: View {
     private var artwork: some View {
         switch source {
         case .reference(let ref):
-            // LA vue d'un sticker par sa référence (#23147) : cache d'abord, sans indicateur d'attente — le
-            // texte alternatif tient la place. Le mouvement de décoration reste celui du message (`animation`).
+            // LA vue d'un sticker par sa référence (#23147) : ce qui a déjà été lu se peint à la première image,
+            // sinon la place reste réservée, sans indicateur d'attente ni texte alternatif (#26351). Le mouvement
+            // de décoration reste celui du message (`animation`).
             StickerRefView(ref: ref, prism: sticker.readerPrism, labels: .app)
                 .equatable()
                 .frame(width: side, height: side)
@@ -153,11 +154,14 @@ struct MessageStickerArtwork: View {
         case .filmed(let templateId, let picture):
             // Le FILM porte son propre mouvement, comme un Mee : un sticker du
             // catalogue ou d'un pack n'a aucune `StickerAnimation` au fil.
+            // Sans image jointe, l'image de repos déjà rendue sur l'appareil tient la place avant l'emoji (#26351).
             CatalogueStickerArtwork(templateId: templateId, side: side, animates: animates) {
                 if let picture {
                     pictureArtwork(picture)
                 } else {
-                    emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
+                    CatalogueRestStill(templateId: templateId) {
+                        emojiArtwork(BubbleSticker.RenderSource.fallbackEmoji(for: sticker))
+                    }
                 }
             }
             // La plaque d'un Instant du catalogue (#23220) : ce que l'auteur a écrit, par-dessus le film.

@@ -22,7 +22,7 @@ describe('la spécification de liste', () => {
   test('chaque statut offert est écrit quelque part par la passerelle', () => {
     const gateway = fileURLToPath(new URL('../../../../../services/gateway/src', import.meta.url));
     const sources = ['routes/admin/broadcasts.ts', 'jobs/broadcast-sender.ts', 'jobs/broadcast-inapp-sender.ts'].map((path) => readFileSync(`${gateway}/${path}`, 'utf8')).join('\n');
-    for (const status of BROADCAST_STATUSES) expect(sources).toMatch(new RegExp(`status: '${status}'`));
+    for (const status of BROADCAST_STATUSES) expect(sources).toMatch(new RegExp(`status: (?:\\w+ \\? '\\w+' : |\\w+ \\? )?'${status}'`));
   });
 
   test('aucun tri n’est offert : une seule clé, celle que la passerelle applique', () => {

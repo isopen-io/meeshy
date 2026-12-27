@@ -85,7 +85,6 @@ const render = (message: Message): string =>
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
     />,
   );
 

@@ -157,7 +157,8 @@ export function carrierMessageStillServesBytes(
  * détail les bornes de la liste, PLUS le cycle de vie ; la liste restait en
  * retard d'une borne sur ce qui s'était aligné sur elle.
  *
- * `null` — l'échéance jamais écrite — passe, comme dans l'autre forme. Une
+ * L'échéance `null` OU ABSENTE passe, comme dans l'autre forme : l'envoi d'un
+ * message ordinaire n'écrit pas `viewOnceBurnAt`, et la galerie le perdait. Une
  * échéance illisible n'est pas représentable ici : la base compare des dates,
  * là où `deadlinePassed` doit se méfier d'une chaîne.
  */
@@ -166,7 +167,7 @@ export function carrierMessageStillServesWhere(now: Date): Prisma.MessageWhereIn
     deletedAt: null,
     AND: [
       ...CARRIER_DEADLINE_COLUMNS.map((column) => ({
-        OR: [{ [column]: null }, { [column]: { gt: now } }],
+        OR: [...unsetOrNull(column).OR, { [column]: { gt: now } }],
       })),
       unsetOrNull('viewOnceBurnedAt'),
     ],

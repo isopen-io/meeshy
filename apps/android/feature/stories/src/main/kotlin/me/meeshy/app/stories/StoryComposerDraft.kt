@@ -61,6 +61,8 @@ data class StoryComposerDraft(
     val allowSoundExtraction: Boolean? = null,
     /** La publication naît commentaires fermés (#16541) ; `false` : ouverts, le défaut du serveur. */
     val commentsDisabled: Boolean = false,
+    /** L'auteur laisse garder le rendu dans le Kernel d'un autre (#22821) ; `false` : refusé, le défaut. */
+    val allowKeeping: Boolean = false,
     /** Les sons de la slide : le fond (emprunté à l'étagère ou capté) et les pistes de premier plan. */
     val audio: List<StoryAudioPlayerObject> = emptyList(),
     val frame: SceneFrame = SceneFrame(),
@@ -175,8 +177,12 @@ data class StoryComposerDraft(
             allowSoundExtraction = allowSoundExtraction,
             mobileTranscription = transcription,
             commentsDisabled = commentsDisabled.takeIf { it },
+            allowKeeping = keepingAllowed.takeIf { it },
         )
     }
+
+    /** Une republication suit la permission de l'original : elle ne déclare jamais la sienne. */
+    val keepingAllowed: Boolean get() = allowKeeping && repostOfId.isNullOrBlank()
 
     private fun storyEffects(originalLanguage: String): StoryEffects? {
         val textObjects = publishableTextElements.map { it.toTextObject(originalLanguage) }

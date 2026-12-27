@@ -25,6 +25,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 import { AttachmentReactionService } from '../../../services/AttachmentReactionService';
 import { AttachmentReactionHandler } from '../../../socketio/handlers/AttachmentReactionHandler';
 import { E2eeSignalChannelRequiredError } from '../../../services/e2ee/e2ee-signal-channel';
+import { storedRows } from '../../helpers/stored-rows';
 
 const SOCKET_ID = 'socket-13802';
 const USER_ID = '507f1f77bcf86cd799439010';
@@ -48,6 +49,7 @@ function attachmentReactionPrisma(encryptionMode: string | null) {
     attachmentReaction: {
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findMany: jest.fn<any>().mockResolvedValue([{ emoji: EMOJI }]),
+      groupBy: jest.fn<any>().mockImplementation(storedRows([{ attachmentId: ATTACHMENT_ID, emoji: EMOJI }]).groupBy),
       count: jest.fn<any>().mockResolvedValue(0),
       upsert: jest.fn<any>().mockResolvedValue({}),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),

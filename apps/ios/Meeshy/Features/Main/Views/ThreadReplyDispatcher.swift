@@ -24,19 +24,21 @@ struct ThreadReplyDispatcher {
     let offlineQueue: any OfflineMessageQueueing
     let isOnline: @MainActor () -> Bool
 
-    func dispatch(text: String, clientMessageId: String) async throws -> Outcome {
+    func dispatch(text: String, language: String = DefaultComposerLanguage.resolve(), clientMessageId: String) async throws -> Outcome {
         if requiresSeal() {
-            return Self.outcome(of: await sendThroughConversation(sealedReply(text)))
+            return Self.outcome(of: await sendThroughConversation(sealedReply(text, language: language)))
         }
         guard isOnline() else {
             try await offlineQueue.enqueue(OfflineQueueItem(
-                conversationId: conversationId, content: text, clientMessageId: clientMessageId, replyToId: parentMessageId
+                conversationId: conversationId, content: text, clientMessageId: clientMessageId,
+                originalLanguage: language, replyToId: parentMessageId
             ))
             return .queued
         }
         _ = try await messageService.send(
             conversationId: conversationId,
-            request: SendMessageRequest(content: text, replyToId: parentMessageId, clientMessageId: clientMessageId)
+            request: SendMessageRequest(content: text, originalLanguage: language, replyToId: parentMessageId,
+                                        clientMessageId: clientMessageId)
         )
         return .sent
     }
@@ -47,22 +49,24 @@ struct ThreadReplyDispatcher {
     /// transport, pour la bulle optimiste.
     func submit(
         _ text: String,
+        language: String = DefaultComposerLanguage.resolve(),
         composition: ComposedMessageSubmitter,
         posing: (String) -> Void = { _ in }
     ) async throws -> Outcome? {
         try await composition.submit(text) { clientMessageId in
             posing(clientMessageId)
-            return try await dispatch(text: text, clientMessageId: clientMessageId)
+            return try await dispatch(text: text, language: language, clientMessageId: clientMessageId)
         }
     }
 
     /// Sans `reusedClientMessageId` : la conversation pose sa propre bulle.
-    private func sealedReply(_ text: String) -> OutgoingMessage {
+    private func sealedReply(_ text: String, language: String) -> OutgoingMessage {
         OutgoingMessage(
             conversationId: ConversationID(conversationId),
             content: text,
             relation: .reply(to: MessageID(parentMessageId), citing: nil),
-            attachments: OutgoingAttachments(ids: nil, previews: nil)
+            attachments: OutgoingAttachments(ids: nil, previews: nil),
+            originalLanguage: language
         )
     }
 

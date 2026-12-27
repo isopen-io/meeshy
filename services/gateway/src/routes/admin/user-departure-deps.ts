@@ -8,7 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import type { UserManagementServiceDeps } from '../../services/admin/user-management.service';
 import { forgetTeamCircles } from '../../services/relations/relationCaches';
 import { revokeTeamSharesOf } from '../../services/relations/teamShareGrant';
-import { deviceStateRelaysOf } from '../../services/battery/batteryDeps';
+import { deviceStateRelaysOf } from '../../services/deviceState/deviceStateRelays';
 import { nowPlayingRelayDepsOf } from '../../services/nowPlaying/nowPlayingDeps';
 import { endSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { accountExitDepsOf, prepareAccountExit } from '../../services/relations/accountExitLive';

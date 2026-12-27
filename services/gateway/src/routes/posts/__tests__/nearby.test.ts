@@ -14,6 +14,7 @@
  *  - cellSizeKm calé sur un des tiers de grille
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerNearbyRoutes } from '../nearby';
@@ -32,7 +33,7 @@ async function buildApp(prisma: unknown, userId = 'user-abc', options: { conditi
   const app = Fastify();
   if (options.conditionalGet) app.addHook('onSend', conditionalGetOnSend);
   // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
-  const user = { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) };
+  const user = withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) });
   registerNearbyRoutes(app, { user, ...(prisma as object) } as unknown as import('@meeshy/shared/prisma/client').PrismaClient, auth(userId));
   await app.ready();
   return app;
@@ -97,7 +98,7 @@ describe('GET /posts/nearby', () => {
   it('test_nearby_queriesPublicVisibilityOnly_evenWithHugeRadius', async () => {
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     const findMany = jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([]);
-    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=1000`,
     });
 
@@ -142,7 +143,7 @@ describe('GET /posts/nearby', () => {
       { id: 'bbbbbbbbbbbbbbbbbbbbbbbb', content: 'far post', type: 'POST' },
       { id: 'aaaaaaaaaaaaaaaaaaaaaaaa', content: 'near post', type: 'POST' },
     ]);
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
     });
 
@@ -163,7 +164,7 @@ describe('GET /posts/nearby', () => {
       const ids = (args as { where: { id: { in: string[] } } }).where.id.in;
       return ids.map((id) => ({ id, content: 'x', type: 'POST' }));
     });
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5&limit=20`,
     });
 
@@ -180,7 +181,7 @@ describe('GET /posts/nearby', () => {
   it('test_nearby_noResults_returnsEmptyWithoutQueryingPosts', async () => {
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     const findMany = jest.fn();
-    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    const res = await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
     });
     expect(res.statusCode).toBe(200);
@@ -201,7 +202,7 @@ describe('GET /posts/nearby', () => {
       cursor: { firstBatch: [{ _id: oid('aaaaaaaaaaaaaaaaaaaaaaaa'), distanceMeters: 10 }] },
     });
     const findMany = jest.fn<(args: unknown) => Promise<unknown[]>>().mockResolvedValue([]);
-    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany } })).inject({
+    await (await buildApp({ $runCommandRaw: runCommandRaw, post: { findMany, aggregateRaw: jest.fn(async () => []) } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
     });
 
@@ -266,7 +267,7 @@ describe('GET /posts/nearby/density', () => {
     const res = await densite([
       { cellLat: 48.86, cellLng: 2.35, count: 12, post: 7, reel: 4, story: 1 },
       { cellLat: 48.87, cellLng: 2.36, count: 3, post: 0, reel: 3, story: 0 },
-    ], { post: { findMany } });
+    ], { post: { findMany, aggregateRaw: jest.fn(async () => []) } });
 
     expect(res.statusCode).toBe(200);
     expect(res.json().data).toEqual([
@@ -386,10 +387,10 @@ describe('GET /posts/nearby/density', () => {
   it('test_nearbyDensity_readerWithBlockedAuthors_excludesThemInGeoNearQuery', async () => {
     const bloque = 'aaaaaaaaaaaaaaaaaaaaaaaa';
     const bloqueur = 'bbbbbbbbbbbbbbbbbbbbbbbb';
-    const user = {
+    const user = withBlockRawRead({
       findUnique: jest.fn(async () => ({ blockedUserIds: [bloque, 'pas-un-objectid'] })),
       findMany: jest.fn(async () => [{ id: bloqueur }]),
-    };
+    });
     const { runCommandRaw } = await densiteCommande({ user });
 
     const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
@@ -412,7 +413,7 @@ describe('GET /posts/nearby/density', () => {
 
   /** On ne sert pas une carte sans savoir ce qu'elle doit taire. */
   it('test_nearbyDensity_blockLookupFails_returns500WithoutQuerying', async () => {
-    const user = { findUnique: jest.fn(async () => { throw new Error('annuaire indisponible'); }), findMany: jest.fn(async () => []) };
+    const user = withBlockRawRead({ findUnique: jest.fn(async () => { throw new Error('annuaire indisponible'); }), findMany: jest.fn(async () => []) });
     const runCommandRaw = jest.fn();
     const res = await (await buildApp({ $runCommandRaw: runCommandRaw, user })).inject({ method: 'GET', url: DENSITY_URL });
 
@@ -433,7 +434,7 @@ describe('GET /posts/nearby/density', () => {
 
   /** `/posts/nearby` (la liste) ne reçoit AUCUN filtre d'auteur dans `$geoNear` : son filtre reste à la relecture. */
   it('test_nearby_listGeoNearQuery_isUntouchedByTheDensityBlockFilter', async () => {
-    const user = { findUnique: jest.fn(async () => ({ blockedUserIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] })), findMany: jest.fn(async () => []) };
+    const user = withBlockRawRead({ findUnique: jest.fn(async () => ({ blockedUserIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] })), findMany: jest.fn(async () => []) });
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     await (await buildApp({ $runCommandRaw: runCommandRaw, user, post: { findMany: jest.fn() } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,

@@ -44,7 +44,7 @@ class StoryRepostTrayTest {
     fun tearDown() = db.close()
 
     private fun repository() = StoryRepository(
-        api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()), mockk(relaxed = true),
+        api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()),
     )
 
     private suspend fun seed(post: ApiPost) =

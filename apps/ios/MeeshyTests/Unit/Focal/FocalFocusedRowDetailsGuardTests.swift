@@ -155,25 +155,23 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     }
 
     /// 2026-08-21 : le message en focus porte sur sa bordure basse les
-    /// drapeaux disponibles, l'icône de traduction, le (+) emoji et ses
-    /// réactions ; ses coches (haut-droite) ouvrent les détails de lecture.
+    /// (+) emoji, l'action de traduction (#26314) et ses réactions ; ses coches (haut-droite) ouvrent les détails de lecture.
     func test_focusedRow_hasTheBottomStrip_andTappableChecks() throws {
         let row = try normalizedRowUnit()
         XCTAssertTrue(row.contains("focusStrip Spacer(minLength: 4) focusStampChip"), "la bande est une superposition sous le contenu, la date à sa droite")
         XCTAssertTrue(row.contains(".offset(y: span.stripTop)"), "#8506/#8537 : la bande entière sous le contenu GROSSI, dans le cadre")
-        XCTAssertTrue(row.contains("actions.onSetActiveDisplayLanguage?(content.messageId, code)"), "un drapeau = afficher cette langue")
-        XCTAssertTrue(row.contains("actions.onShowTranslationDetail?(content.messageId)"), "l'icône de traduction du mode bulle")
+        XCTAssertTrue(row.contains("onToggle: { actions.onSetActiveDisplayLanguage?(content.messageId, $0) }"), "l'action vise CE message")
+        XCTAssertTrue(row.contains("onExplore: actions.onShowTranslationDetail.map"), "l'appui long ouvre la feuille")
         XCTAssertTrue(row.contains("actions.onOpenReactPicker?(content.messageId)"), "le (+) emoji, toujours")
         XCTAssertTrue(row.contains("onShowReadStatus: actions.onShowReadStatus.map"), "les coches ouvrent les détails de lecture")
         _ = try normalized("Meeshy/Features/Focal/Row/FocalMetaRow.swift")
-        // Ordre (#25759) : (+) → traduction → drapeaux → réactions.
+        // Ordre (#25759) : (+) → traduction → réactions.
         let strip = try XCTUnwrap(row.range(of: "private var focusStrip: some View {"))
         let tail = row[strip.lowerBound...]
-        let iTranslate = try XCTUnwrap(tail.range(of: "\"translate\"")).lowerBound
-        let iFlags = try XCTUnwrap(tail.range(of: "FocalRow.focusFlagCodes(")).lowerBound
+        let iTranslate = try XCTUnwrap(tail.range(of: "TranslationActionMark(")).lowerBound
         let iPlus = try XCTUnwrap(tail.range(of: "AddReactionGlyph()")).lowerBound
         let iReactions = try XCTUnwrap(tail.range(of: "focusReactionChip(reaction)")).lowerBound
-        XCTAssertTrue(iPlus < iTranslate && iTranslate < iFlags && iFlags < iReactions, "ordre : (+), traduction, drapeaux, réactions")
+        XCTAssertTrue(iPlus < iTranslate && iTranslate < iReactions, "ordre : (+), traduction, réactions")
         XCTAssertTrue(row.contains("focusChip(filled: mine)"), "fond PLEIN quand j'ai réagi")
         XCTAssertTrue(row.contains(".fill(filled ? focusAccent : MeeshyColors.backgroundSecondary(isDark: input.isDark))"), "une seule coquille de chip")
         let controller = try normalizedController()
@@ -181,19 +179,6 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         XCTAssertTrue(controller.contains("cell.layer.zPosition = isFocusedCell ? 1 : 0"))
         let meta = try normalized("Meeshy/Features/Focal/Row/FocalMetaRow.swift")
         XCTAssertTrue(meta.contains("Button(action: onShowReadStatus)"), "les coches du bas sont un bouton quand la rangée sait ouvrir les détails")
-    }
-
-    func test_focusFlagCodes_putTheOriginalFirst_thenAvailable_thenTheDisplayedOne_neverRepeated() {
-        XCTAssertEqual(
-            FocalRow.focusFlagCodes(originalLangCode: "en", availableFlags: ["fr", "EN", "es"],
-                                    activeLangCode: "fr", limit: FocalMetrics.FocusStrip.flagLimitMagnified),
-            ["en", "fr", "es"]
-        )
-        XCTAssertEqual(
-            FocalRow.focusFlagCodes(originalLangCode: "fr", availableFlags: [],
-                                    activeLangCode: "en", limit: FocalMetrics.FocusStrip.flagLimitMagnified),
-            ["fr", "en"]
-        )
     }
 
     /// L'heure permanente a suivi la date : elle vit dans la méta du bas, et
@@ -445,44 +430,6 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
 
     // MARK: - Directive 2026-08-24 (seconde passe)
 
-    /// **Trois drapeaux sans magnificence, cinq avec.** Une rangée ordinaire
-    /// n'en montrait qu'UN : un message disponible en six langues ne laissait
-    /// rien paraître tant qu'il n'était pas élu.
-    func test_flagCodes_areCappedAtThreePlain_andFiveMagnified() {
-        let many = ["fr", "es", "de", "it", "pt", "ar"]
-        XCTAssertEqual(
-            FocalRow.focusFlagCodes(originalLangCode: "en", availableFlags: many, activeLangCode: "en",
-                                    limit: FocalMetrics.FocusStrip.flagLimitPlain).count,
-            3
-        )
-        XCTAssertEqual(
-            FocalRow.focusFlagCodes(originalLangCode: "en", availableFlags: many, activeLangCode: "en",
-                                    limit: FocalMetrics.FocusStrip.flagLimitMagnified).count,
-            5
-        )
-        XCTAssertEqual(FocalMetrics.FocusStrip.flagLimitPlain, 3)
-        XCTAssertEqual(FocalMetrics.FocusStrip.flagLimitMagnified, 5)
-    }
-
-    /// La coupe ne perd JAMAIS le drapeau affiché : un état actif dont le
-    /// témoin a disparu serait pire que pas de témoin du tout.
-    func test_theActiveFlag_survivesTheCap_evenWhenItRanksLast() {
-        let codes = FocalRow.focusFlagCodes(
-            originalLangCode: "en", availableFlags: ["fr", "es", "de", "it"], activeLangCode: "ar", limit: 3)
-        XCTAssertEqual(codes.count, 3)
-        XCTAssertTrue(codes.contains("ar"), "la langue affichée reste montrée")
-        XCTAssertEqual(codes.first, "ar", "et elle passe en tête de la coupe")
-    }
-
-    /// Sous le plafond, rien ne bouge : l'ordre porte le sens — l'original
-    /// d'abord, puis les traductions.
-    func test_belowTheCap_theOrderIsUntouched() {
-        XCTAssertEqual(
-            FocalRow.focusFlagCodes(originalLangCode: "en", availableFlags: ["fr"], activeLangCode: "fr", limit: 5),
-            ["en", "fr"]
-        )
-    }
-
     /// **Tant que la magnificence n'est pas armée, le fil défile comme en
     /// Script** : ni réduction, ni compaction, ni élection. J'avais d'abord
     /// retardé la seule élection en laissant le relief s'appliquer — c'était
@@ -523,13 +470,13 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
     /// *parce que* c'est elle qui portait désormais la méta. La méta passée en
     /// colonne, la ligne redevient ce qu'elle dit être — drapeaux et réactions,
     /// et rien quand il n'y en a pas.
-    func test_theBottomLine_carriesFlagsAndReactions_theMetaHavingLeftForTheColumn() throws {
+    func test_theBottomLine_carriesTheTranslationActionAndReactions_theMetaHavingLeftForTheColumn() throws {
         let row = try normalizedRowUnit()
         let line = try XCTUnwrap(row.range(of: "var flagAndReactionsRow: some View {"))
         let body = String(row[line.lowerBound...].prefix(1800))
-        let iFlags = try XCTUnwrap(body.range(of: "plainLanguageFlags(")).lowerBound
+        let iAction = try XCTUnwrap(body.range(of: "TranslationActionMark(")).lowerBound
         let iReactions = try XCTUnwrap(body.range(of: "BubbleReactionsOverlay(")).lowerBound
-        XCTAssertTrue(iFlags < iReactions, "drapeaux d'abord")
+        XCTAssertTrue(iAction < iReactions, "l'action de traduction d'abord")
         // Ce que la ligne ne porte PLUS. Sans cette contre-épreuve, un retour
         // en arrière rendrait la méta à la ligne basse sans qu'aucune garde ne
         // tombe : les deux dispositions compilent.
@@ -550,7 +497,7 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         // La règle est éprouvée ailleurs (`FocalMetaColumnTests`) et n'est pas
         // réécrite ici — c'est ce qui la rend interrogeable sans monter de vue.
         XCTAssertTrue(
-            row.contains("FocalMetaColumn.mountsBottomLine( hasTranslation: content.translation != nil,"),
+            row.contains("FocalMetaColumn.mountsBottomLine( hasTranslation: (content.translation?.action ?? .none) != .none,"),
             "la condition délègue à la règle éprouvée, jamais un `if` réécrit sur place"
         )
     }

@@ -70,8 +70,9 @@ final class LivingSummaryCatchUpWiringTests: XCTestCase {
         "guard old == .summary, new != .summary else { return } " +
         "onLeaveSummary() }"
 
+    /// Un Résumé sans rien à résumer ne s'est jamais montré : en sortir ne rattrape rien (#26569).
     private static let hostHandsTheCatchUp =
-        "onLeaveSummary: { viewModel.markCaughtUpFromSummaryOrRiver() }"
+        "onLeaveSummary: { if !LivingSummaryAssembly.hasNothingToSummarize(viewModel.messages) { viewModel.markCaughtUpFromSummaryOrRiver() } }"
 
     func test_conversationView_marksCaughtUpFromSummaryOrRiver_whenLeavingSummaryMode() throws {
         let code = try stageCode()

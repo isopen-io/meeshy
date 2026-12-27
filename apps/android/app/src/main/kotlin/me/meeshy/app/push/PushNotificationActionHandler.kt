@@ -10,8 +10,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.KeptReplyDraft
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.push.PushNotificationActions
@@ -110,7 +110,7 @@ class PushNotificationActionHandler @Inject constructor(
             messageRepository.sendOptimistic(
                 conversationId = conversationId,
                 content = content,
-                originalLanguage = user.systemLanguage ?: LanguageResolver.FALLBACK_LANGUAGE,
+                originalLanguage = ComposerLanguage.current(),
                 sender = user,
                 replyToId = replyToId,
             )

@@ -79,6 +79,7 @@ export function resolveStoryCaption(params: {
     originalLanguage: params.originalLanguage,
     translations: buildPostTranslationRecord(params.translations),
     original: params.content,
+    kind: 'story',
   });
   const text = captionFor({
     content: params.content,

@@ -25,14 +25,27 @@ export type ScreenshotEndRelay = {
   }) => void;
 };
 
+/** Un départ sans « fin d'enregistrement » laisse l'enregistrement ouvert : passé ce délai, il est oublié. */
+const RECORDING_MEMORY_MS = 12 * 60 * 60 * 1000;
+
 export function createScreenshotEndRelay(ttlMs: number = CALL_SCREENSHOT_ALERT_TTL_MS): ScreenshotEndRelay {
-  const openRecordings = new Set<string>();
+  const openRecordings = new Map<string, number>();
+  const isStillRecording = (since: number | undefined, now: number): boolean => since !== undefined && now - since <= RECORDING_MEMORY_MS;
+  // Rangés du plus ancien au plus récent : le premier encore tenu arrête le ménage.
+  const dropAbandoned = (now: number): void => {
+    for (const [openKey, since] of openRecordings) {
+      if (isStillRecording(since, now)) return;
+      openRecordings.delete(openKey);
+    }
+  };
   return {
     observe: ({ callId, participantId, kind, isCapturing, emitEnd }) => {
       const key = `${callId}:${participantId}`;
       if (kind === 'recording') {
-        if (isCapturing) openRecordings.add(key);
-        else openRecordings.delete(key);
+        openRecordings.delete(key);
+        if (!isCapturing) return;
+        dropAbandoned(Date.now());
+        openRecordings.set(key, Date.now());
         return;
       }
       if (!isCapturing) return;
@@ -41,7 +54,7 @@ export function createScreenshotEndRelay(ttlMs: number = CALL_SCREENSHOT_ALERT_T
         afterMs: ttlMs,
         logger,
         run: () => {
-          if (openRecordings.has(key)) return;
+          if (isStillRecording(openRecordings.get(key), Date.now())) return;
           emitEnd();
         },
       }).unref();

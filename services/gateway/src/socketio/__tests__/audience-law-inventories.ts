@@ -115,25 +115,21 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     'des verdicts de blocage interrogés — donc ferait PASSER un envoi que le blocage doit arrêter. ' +
     "Un blocage survit au bannissement : il lie deux COMPTES, pas deux appartenances. Le site était " +
     'juste par accident avant #20091 ; il est désormais juste par décision.',
-  'routes/conversations/messages-send.ts#0':
-    "Le gate de BLOCAGE d'un tête-à-tête : la liste sert à interroger les verdicts de blocage des " +
-    "pairs, pour REFUSER l'envoi. Resserrer retirerait un pair banni-mais-actif des verdicts " +
-    "interrogés, donc ferait PASSER un envoi que le blocage doit arrêter — un blocage lie deux " +
-    'COMPTES, pas deux appartenances (même raison que `signal-conversation-admission.ts#0`). **L\'ADMISSION de ' +
-    "cette même route, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
-    'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
-    "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
   // Rang 0 depuis #21006, et c'est la clé qui a bougé, pas la lecture : le lot a
   // EXTRAIT la remise automatique du handler (`socketio/autoDeliveryReceipt.ts`),
   // or son audience était la requête de rang 0 de ce fichier. La clé étant
   // `fichier#rang-de-la-requête`, **un lot qui DÉPLACE une requête reclasse
   // l'inventaire exactement comme un lot qui change le discriminant** — ce que
   // le `CLAUDE.md` dit du second vaut du premier.
-  // #26050 — la même lecture, sortie de `MessageHandler.ts` avec la porte qu'elle sert.
+  // #26466 — une seule lecture pour les deux transports de l'envoi (REST et socket), et pour un tête-à-tête seulement.
   'utils/direct-message-block.ts#0':
-    '`_isDirectMessageBlocked` est le JUMEAU socket du précédent, au mot près, et prend la même ' +
-    'réponse pour la même raison. Les deux transports du même geste portent la même décision — un ' +
-    "commentaire ne documente que l'exemplaire qu'il touche (cycle 85).",
+    "Le gate de BLOCAGE d'un tête-à-tête : la liste sert à interroger les verdicts de blocage des " +
+    "pairs, pour REFUSER l'envoi. Resserrer retirerait un pair banni-mais-actif des verdicts " +
+    "interrogés, donc ferait PASSER un envoi que le blocage doit arrêter — un blocage lie deux " +
+    'COMPTES, pas deux appartenances (même raison que `signal-conversation-admission.ts#0`). **L\'ADMISSION de ' +
+    "la route REST, elle, est un défaut OUVERT** : elle n'appelle pas `canAccessConversation` et " +
+    'admet sur `isActive` nu (I5 de #20091, suivi #20093). Deux lectures, deux sens : ne pas ' +
+    "confondre l'entrée de ce refus avec le laissez-passer qu'il faut fermer.",
   'services/conversations/announceStartedGroup.ts#0':
     "DEUX questions dans une requête, et le dépôt n'offre pas de second chemin pour la première : le " +
     "créateur ne se reconnaît qu'au `role` de sa LIGNE de participation (`Conversation` ne porte " +
@@ -317,7 +313,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/conversationCard.ts#0': 'mesure-effectif-servi',
   'services/conversationCard.ts#1': 'mesure-effectif-servi',
   'services/world/worldConversation.ts#0': 'mesure-effectif-servi',
-  'services/ConversationStatsService.ts#0': 'mesure-effectif-servi',
   'services/conversations/ensureGlobalConversationMembership.ts#0': 'mesure-effectif-servi',
   'services/notifications/fanout/member-joined.ts#0': 'mesure-effectif-servi',
   'services/messaging/viewOnceAudience.ts#0': 'mesure-denominateur-destructif',
@@ -325,7 +320,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/achievements/CerclesAchievements.ts#0': 'mesure-jeu-et-priorite',
   'services/game/MessageGameSignals.ts#0': 'mesure-jeu-et-priorite',
   'services/game/MessageGameSignals.ts#1': 'mesure-jeu-et-priorite',
-  'routes/admin/system-rankings.ts#0': 'mesure-jeu-et-priorite',
   'services/reports/reportPriority.ts#0': 'mesure-jeu-et-priorite',
   'services/game/GameAbuseGuard.ts#0': 'refus-dont-une-frontiere-echoue-ouvert',
   'services/calls/callConversationRebranch.ts#0': 'ni-audience-ni-refus',
@@ -344,11 +338,12 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'routes/communities/core.ts#1': 'apercu-de-membres-servi',
   'routes/conversations/core-selects.ts#0': 'apercu-de-membres-servi',
   'routes/conversations/core-selects.ts#1': 'apercu-de-membres-servi',
-  'routes/conversations/search.ts#0': 'apercu-de-membres-servi',
-  'routes/conversations/search.ts#1': 'apercu-de-membres-servi',
   'routes/conversations/utils/active-member-count.ts#0': 'apercu-de-membres-servi',
-  'routes/me/export.ts#0': 'apercu-de-membres-servi',
-  'routes/users/preferences.ts#0': 'apercu-de-membres-servi',
+  // #26456 — les cinq premiers membres et l'effectif de la recherche (ses deux
+  // lectures `#0`, `#1`), et ceux de la liste, se lisent désormais ici : même clause.
+  'routes/conversations/utils/list-rows.ts#0': 'apercu-de-membres-servi',
+  'routes/conversations/utils/list-rows.ts#1': 'apercu-de-membres-servi',
+  'routes/me/export-contacts.ts#0': 'apercu-de-membres-servi',
   'services/search/globalMessageSearch.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistoryList.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistorySearch.ts#0': 'apercu-de-membres-servi',
@@ -365,7 +360,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/messaging/messageReadStatusSheet.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/readStatusSummaries.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/messagePostSaveEffects.ts#0': 'mesure-jeu-et-priorite',
-  'services/relations/messageInteractions.ts#0': 'mesure-jeu-et-priorite',
   'routes/conversations/participant-removal.ts#1': 'effectif-et-depart',
   // #20183 — décalée d'un rang pour la même raison : la porte de FABRICATION
   // (rang 0) épelle désormais la loi et entre au relevé.

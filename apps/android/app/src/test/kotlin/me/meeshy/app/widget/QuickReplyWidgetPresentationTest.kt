@@ -196,7 +196,7 @@ class QuickReplyWidgetPresentationTest {
             conversations = listOf(english),
             currentUserId = "me",
             previewLabels = labels,
-            preferredLanguages = listOf("fr", "en"),
+            preferredLanguages = { listOf("fr", "en") },
         )
 
         assertThat(presentation?.preview).isEqualTo("Bonjour")

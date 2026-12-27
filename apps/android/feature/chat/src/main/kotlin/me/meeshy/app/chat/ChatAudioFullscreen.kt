@@ -2,10 +2,8 @@ package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -172,7 +170,10 @@ internal fun ChatAudioFullscreen(
     onDismissDownload: () -> Unit = {},
     onRetryDownload: () -> Unit = {},
     actions: me.meeshy.ui.component.audio.AudioFullscreenActionPort? = null,
-    languages: ChatAudioFullscreenLanguages? = null,
+    onShowLanguage: (messageId: String, language: String?) -> Unit = { _, _ -> },
+    onTranslate: (messageId: String) -> Unit = {},
+    /** La feuille de traduction, peinte DANS la fenêtre du plein écran. */
+    translationSheet: @Composable () -> Unit = {},
     transcription: AudioFullscreenViewModel = hiltViewModel(),
 ) {
     val player = voice?.fullscreenPlayer()
@@ -184,16 +185,14 @@ internal fun ChatAudioFullscreen(
         return
     }
     val pageIds = remember(sources) { sources.map { it.id }.toSet() }
-    var languagesOf by remember { mutableStateOf<String?>(null) }
     val latestThread by rememberUpdatedState(thread)
-    val transcripts = remember(transcription, languages, conversationIsEndToEnd) {
+    val transcripts = remember(transcription, conversationIsEndToEnd, onShowLanguage, onTranslate) {
         ChatAudioFullscreenTranscripts(
             transcription = transcription,
-            languages = languages,
             isEndToEnd = conversationIsEndToEnd,
-            readerLanguages = transcription::readerLanguages,
             thread = { latestThread },
-            onOpenLanguages = { source -> languagesOf = source.carrierId },
+            onShowLanguage = onShowLanguage,
+            onTranslate = onTranslate,
         )
     }
     ViewerDialog(onDismissRequest = onDismiss, properties = viewerDialogProperties(secure = false)) {
@@ -211,18 +210,7 @@ internal fun ChatAudioFullscreen(
                 actions = actions,
                 transcripts = transcripts,
             )
-            languagesOf?.let { messageId ->
-                val input = remember(messageId, thread, languages) { transcripts.sheetInput(messageId) }
-                if (input != null && languages != null) {
-                    AudioTranslationSheet(
-                        input = input,
-                        accentColor = accent,
-                        onPlayTrack = languages.onAudioLanguage,
-                        onOpenConsent = null,
-                        onDismiss = { languagesOf = null },
-                    )
-                }
-            }
+            translationSheet()
             FileAttachmentDownloadBanner(
                 download = download?.takeIf { it.attachmentId in pageIds },
                 onDismiss = onDismissDownload,

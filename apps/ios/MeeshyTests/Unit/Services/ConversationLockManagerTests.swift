@@ -237,6 +237,23 @@ final class ConversationLockManagerTests: XCTestCase {
         )
     }
 
+    /// Les verrous tels que l'onglet Meeshy les lit (#26286) : inconnus, tout se cache ; lus, seules les verrouillées.
+    func test_contentLocks_unknownHidesEverything_knownHidesTheLockedOnly() throws {
+        let protectedData = ProtectedData(available: false)
+        let fixture = try makeLaunchFixture()
+        let sut = makeLaunchedManager(fixture, protectedData: protectedData)
+        XCTAssertFalse(sut.contentLocks.isKnown)
+        XCTAssertTrue(sut.contentLocks.hides("ouverte"))
+
+        fixture.standard.set(["coffre"], forKey: lockedIdsKey)
+        let known = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true)).contentLocks
+        XCTAssertTrue(known.isKnown)
+        XCTAssertTrue(known.hides("coffre"))
+        XCTAssertFalse(known.hides("ouverte"))
+        XCTAssertTrue(known.hides(nil), "sans conversation dite, on ne sait pas : caché")
+        XCTAssertFalse(ConversationContentLocks(isKnown: true, ids: []).hides(nil))
+    }
+
     /// Avant le premier déverrouillage, `.standard` se lit VIDE (PushKit, VoIP
     /// réveillent l'app en arrière-plan). Le gestionnaire ne réécrit alors ni
     /// la liste ni le miroir : écrire `[]` aurait effacé les verrous pour

@@ -99,7 +99,7 @@ const ETATS = [
   {
     nom: 'lien expiré — le bandeau remplace tout',
     chemin: `/chat/${EXPIRE}`,
-    pret: '[role="alert"]',
+    pret: '[role="alert"]:not(.sr-only)',
     primaire: 'a[href="/chats"]',
     absent: '[data-guest-form]',
   },

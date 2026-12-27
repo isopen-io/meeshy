@@ -60,6 +60,8 @@ struct ConversationSourceView: View {
         /// Servis depuis #22448 ; absents d'une passerelle plus ancienne.
         let senderName: String?
         let conversationTitle: String?
+        /// La conversation d'où il vient : ce que le verrou juge (#26286).
+        var conversationId: String? = nil
 
         /// Le fichier se lit par son identifiant : l'adresse nue de sa clé refuse un fichier scellé au repos (#13100).
         var fileAddress: String { AttachmentsEndpoint.byAttachmentId(attachmentId: id).path }
@@ -110,12 +112,12 @@ struct ConversationSourceView: View {
     private func keepAction(_ item: Item, offered: Bool) -> (() -> Void)? {
         guard offered else { return nil }
         return {
+            guard model.mayTake(item) else { return }
             Task {
                 await kernelKeep.keepInKernel(fetching: {
-                    let name = item.originalName ?? item.id
-                    guard let url = await SourceFiles.download(item.fileAddress, name: name, mimeType: item.mimeType) else { return nil }
-                    return KernelLocalFile(url: url, name: name, mimeType: item.mimeType)
-                }, discard: SourceFiles.discard)
+                    guard let url = await SourceFiles.download(item.fileAddress, name: item.originalName ?? item.id, mimeType: item.mimeType) else { return nil }
+                    return item.kernelFile(at: url)
+                }, piece: item.id, discard: SourceFiles.discard)
             }
         }
     }
@@ -197,6 +199,8 @@ struct ConversationSourceView: View {
         case .busy:
             return
         case .join:
+            guard model.mayTake(item) else { return }
+            if let provenance = item.provenance { pieces?.onTakeFile?(key, provenance) }
             await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
                                       mimeType: item.mimeType, key: pieces == nil ? nil : key, state: $join, onPick: onPick)
         }

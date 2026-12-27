@@ -2,9 +2,6 @@
  * Le câblage du relais de la batterie (#14147), sur le modèle de `nowPlayingDeps.ts` : le cache
  * partagé du processus résolu à l'usage, l'horloge, la porte d'émission, le contexte « en
  * conversation », le push dédié, le téléphone suivi et le réveil silencieux du relevé.
- * Les routes qui changent un lien, un consentement ou un blocage rejouent la projection de la
- * paire par {@link refreshBatteryAfter} — batterie ET téléphone injoignable (#18737) : un échec
- * n'arrête jamais le geste.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { BATTERY_NOTIFICATION_TYPE, BATTERY_PULL_PUSH_TYPE } from '@meeshy/shared/types/battery';
@@ -19,38 +16,12 @@ import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
 import type { BatteryAskDeps } from './batteryAsk';
 import { batteryAskNotifierOf } from './batteryAskPush';
+import { memberSetsOf, type SetClient } from './batteryMemberSets';
 import type { BatteryPullDeps } from './batteryPull';
-import { captureBatteryAccess, refreshBatteryBetween, refreshBatteryReaders, type BatteryPairAccess, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
+import { refreshBatteryReaders, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
 import type { BatteryCache } from './batteryStore';
-import { phoneReachabilityRelayDepsOf } from '../phoneReachability/phoneReachabilityDeps';
 import { sharedBatteryGrantsAmong } from '../sharedLocation/sharedLocationBattery';
 import { lazySharedLocationCache } from '../sharedLocation/sharedLocationLazyCache';
-import { capturePhoneReachabilityAccess, refreshPhoneReachabilityBetween } from '../phoneReachability/phoneReachabilityRelay';
-import { inactivityRelayDepsOf } from '../inactivityCheck/inactivityDeps';
-import { refreshInactivityBetween } from '../inactivityCheck/inactivityRelay';
-import { phoneCallRelayDepsOf } from '../phoneCall/phoneCallDeps';
-import { refreshPhoneCallBetween } from '../phoneCall/phoneCallRelay';
-import { refreshLocalTimeBetween } from '../localTime/localTimeRelay';
-import { localTimeRelayDepsOf } from '../localTime/localTimeDeps';
-import { refreshSleepBetween } from '../sleep/sleepRelay';
-import { sleepRelayDepsOf } from '../sleep/sleepDeps';
-import { refreshUnwellBetween } from '../unwell/unwellRelay';
-import { unwellRelayDepsOf } from '../unwell/unwellDeps';
-import { refreshCallAvailabilityBetween } from '../callAvailability/callAvailabilityRelay';
-import { callAvailabilityRelayDepsOf } from '../callAvailability/callAvailabilityDeps';
-import { refreshActivityBetween } from '../activity/activityRelay';
-import { activityRelayDepsOf } from '../activity/activityDeps';
-import { refreshMotionBetween } from '../motion/motionRelay';
-import { motionRelayDepsOf } from '../motion/motionDeps';
-import { refreshBloodDistanceBetween } from '../bloodDistance/bloodDistanceRelay';
-import { bloodDistanceDepsOf } from '../bloodDistance/bloodDistanceDeps';
-import { fallRelayDepsOf } from '../fallDetection/fallDeps';
-import { refreshFallBetween } from '../fallDetection/fallRelay';
-
-/** Sans Redis (développement, panne), l'ensemble des émetteurs surveillés vit dans le processus. */
-const localSets = new Map<string, Set<string>>();
-
-type SetClient = { sadd(key: string, member: string): Promise<unknown>; srem(key: string, member: string): Promise<unknown>; smembers(key: string): Promise<string[]> };
 
 const nativeSets = (): SetClient | null => {
   const store = getCacheStore() as Partial<ReturnType<typeof getCacheStore>>;
@@ -63,20 +34,7 @@ const lazyCache: BatteryCache = {
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
   setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),
-  addMember: async (key, member) => {
-    const redis = nativeSets();
-    if (redis === null) localSets.set(key, new Set([...(localSets.get(key) ?? []), member]));
-    else await redis.sadd(key, member);
-  },
-  removeMember: async (key, member) => {
-    const redis = nativeSets();
-    if (redis === null) localSets.get(key)?.delete(member);
-    else await redis.srem(key, member);
-  },
-  members: async (key) => {
-    const redis = nativeSets();
-    return redis === null ? [...(localSets.get(key) ?? [])] : redis.smembers(key);
-  },
+  ...memberSetsOf(nativeSets),
 };
 
 const MOBILE_PLATFORMS: ReadonlySet<string> = new Set(['ios', 'android']);
@@ -208,111 +166,13 @@ export function batteryAskDepsOf(params: { readonly prisma: PrismaClient; readon
 }
 
 /**
- * Les relais de l'ÉTAT DU TÉLÉPHONE d'un compte — batterie (#14147) et injoignabilité (#18737) —
- * pour les gestes qui les rejouent ensemble (fin d'un rôle d'équipe, `revokeTeamSharesOf`).
- */
-export function deviceStateRelaysOf(params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined }) {
-  return { battery: batteryRelayDepsOf(params), phoneReachability: phoneReachabilityRelayDepsOf(params), inactivity: inactivityRelayDepsOf(params), phoneCall: phoneCallRelayDepsOf(params), fall: fallRelayDepsOf(params), localTime: localTimeRelayDepsOf(params), sleep: sleepRelayDepsOf(params), motion: motionRelayDepsOf(params), bloodDistance: bloodDistanceDepsOf(params), unwell: unwellRelayDepsOf(params), activity: activityRelayDepsOf(params), callAvailability: callAvailabilityRelayDepsOf(params) };
-}
-
-type RefreshParams = { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void };
-
-/**
- * Ce que la paire voit de l'ÉTAT DU TÉLÉPHONE de l'autre, AVANT un changement : la batterie, et
- * l'injoignabilité du téléphone (#18737), dont les clés portent le préfixe `phone:`. Les routes qui
- * changent un lien, un consentement ou un blocage n'appellent qu'un couple capture / rafraîchissement.
- */
-const PHONE_PREFIX = 'phone:';
-
-/** À appeler AVANT une baisse, un blocage ou un retrait ; une lecture ratée rend une capture vide. */
-export async function captureBatteryBefore(params: RefreshParams, pair: { readonly userA: string; readonly userB: string }): Promise<BatteryPairAccess> {
-  const guarded = async (capture: () => Promise<BatteryPairAccess>): Promise<BatteryPairAccess> => {
-    try {
-      return await capture();
-    } catch (error) {
-      params.report(error);
-      return new Map<string, boolean>();
-    }
-  };
-  const [battery, phone] = await Promise.all([
-    guarded(() => captureBatteryAccess(batteryRelayDepsOf(params), pair)),
-    guarded(() => capturePhoneReachabilityAccess(phoneReachabilityRelayDepsOf(params), pair)),
-  ]);
-  return new Map([...battery, ...[...phone].map(([key, seen]) => [`${PHONE_PREFIX}${key}`, seen] as const)]);
-}
-
-export async function refreshBatteryAfter(
-  params: RefreshParams,
-  pair: { readonly userA: string; readonly userB: string; readonly before?: BatteryPairAccess },
-): Promise<void> {
-  const before = pair.before ?? new Map<string, boolean>();
-  const battery = new Map([...before].filter(([key]) => !key.startsWith(PHONE_PREFIX)));
-  const phone = new Map([...before].filter(([key]) => key.startsWith(PHONE_PREFIX)).map(([key, seen]) => [key.slice(PHONE_PREFIX.length), seen] as const));
-  try {
-    await refreshBatteryBetween(batteryRelayDepsOf(params), { userA: pair.userA, userB: pair.userB, before: battery });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshPhoneReachabilityBetween(phoneReachabilityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB, before: phone });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshInactivityBetween(inactivityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshPhoneCallBetween(phoneCallRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshFallBetween(fallRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }  try {
-    await refreshLocalTimeBetween(localTimeRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshSleepBetween(sleepRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshMotionBetween(motionRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshBloodDistanceBetween(bloodDistanceDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshUnwellBetween(unwellRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshActivityBetween(activityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-  try {
-    await refreshCallAvailabilityBetween(callAvailabilityRelayDepsOf(params), { userA: pair.userA, userB: pair.userB });
-  } catch (error) {
-    params.report(error);
-  }
-}
-
-/**
  * Le partage de position qui accorde ou retire sa batterie (#19204) rejoue, pour les lecteurs
  * touchés, la batterie de la paire — en une prise du verrou de l'émetteur (#21003, {@link refreshBatteryReaders}).
  */
-export async function refreshBatteryForReaders(params: RefreshParams, emitterId: string, readerIds: readonly string[]): Promise<void> {
+export async function refreshBatteryForReaders(
+  params: { readonly prisma: PrismaClient; readonly io: ServerEmitIO | undefined; readonly report: (error: unknown) => void },
+  emitterId: string,
+  readerIds: readonly string[],
+): Promise<void> {
   await refreshBatteryReaders(batteryRelayDepsOf(params), { emitterId, readerIds, report: params.report });
 }

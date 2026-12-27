@@ -44,6 +44,12 @@ internal fun ViewerBar(
     }
 }
 
+/** « Ajouter au Kernel » d'une fiche (#24616, G2), après ses sorties ; [onKeep] `null` : la loi du porteur le retient. */
+@Composable
+internal fun KeepInKernelBarButton(accent: Color, onKeep: (() -> Unit)?) {
+    if (onKeep != null) BarButton(MeeshyIcons.Lock, stringResource(R.string.chat_action_keep_in_kernel), accent, onKeep)
+}
+
 /** Un bouton de barre : cible de 48 dp, rôle bouton, description lue par TalkBack. */
 @Composable
 internal fun BarButton(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {

@@ -182,6 +182,7 @@ const makePrisma = (): any => ({
   message: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),
+    aggregateRaw: jest.fn().mockResolvedValue([]),
     update: jest.fn().mockResolvedValue({
       id: MSG_ID,
       content: 'hello',
@@ -218,10 +219,6 @@ const makePrisma = (): any => ({
   },
   reaction: {
     findMany: jest.fn().mockResolvedValue([]),
-    // #4165 : `GET /conversations/:id/reactions` compte le VRAI total à part
-    // de la page (`.count()`), en plus du `.findMany` déjà mocké — sans ce
-    // double, un test Prisma réel appellerait une méthode inexistante.
-    count: jest.fn().mockResolvedValue(0),
   },
   user: {
     findUnique: jest.fn().mockResolvedValue(null),
@@ -2042,6 +2039,10 @@ describe('registerMessagesAdvancedRoutes', () => {
 
   describe('GET /conversations/:id/reactions', () => {
     const getReactionsHandler = (f: any) => getHandler(f, 'GET', '/conversations/:id/reactions');
+    const reactionPage = (ids: readonly string[], total: number) =>
+      prisma.message.aggregateRaw.mockResolvedValue([{ page: ids.map((id) => ({ _id: { $oid: id } })), total: [{ rows: total }] }]);
+    /** Le compte et la page partent des messages que ce filtre retient. */
+    const countedMessages = () => prisma.message.aggregateRaw.mock.calls[0][0].pipeline[0].$match;
 
     it('returns 404 when conversation not found', async () => {
       mockResolveConversationId.mockResolvedValue(null);
@@ -2072,9 +2073,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       // #4165 — `hasMore` est un champ NEUF (critère 2 : de quoi demander la
       // suite maintenant que la route rend une PAGE). `total` reste le vrai
-      // compte de la conversation, servi par `.count()` — mocké à 0 ci-dessus
-      // dans le double global (`prisma.reaction.count`), cohérent avec la
-      // page vide.
+      // compte de la conversation, cohérent avec la page vide.
       expect(mockSendSuccess).toHaveBeenCalledWith(reply, {
         reactions: [],
         total: 0,
@@ -2083,11 +2082,10 @@ describe('registerMessagesAdvancedRoutes', () => {
     });
 
     it('groups reactions by messageId and emoji', async () => {
-      // #4165 — `total` est désormais le VRAI compte de la conversation
-      // (`.count()`), plus le `.findMany` borné : les trois lignes ci-dessous
-      // sont une PAGE, le total peut différer de sa longueur. Ici les deux
-      // coïncident (3 lignes, 3 au total) pour garder ce test simple.
-      prisma.reaction.count.mockResolvedValue(3);
+      // #4165 — `total` est le VRAI compte de la conversation : les trois lignes
+      // ci-dessous sont une PAGE, le total peut différer de sa longueur. Ici les
+      // deux coïncident (3 lignes, 3 au total) pour garder ce test simple.
+      reactionPage(['r1', 'r2', 'r3'], 3);
       prisma.reaction.findMany.mockResolvedValue([
         {
           messageId: MSG_ID,
@@ -2144,6 +2142,7 @@ describe('registerMessagesAdvancedRoutes', () => {
     });
 
     it('calls sendInternalError on DB error', async () => {
+      reactionPage(['r1'], 1);
       prisma.reaction.findMany.mockRejectedValue(new Error('DB fail'));
       const req = makeRequest({ params: { id: CONV_ID } });
       const reply = makeReply();
@@ -2167,7 +2166,7 @@ describe('registerMessagesAdvancedRoutes', () => {
         prisma.participant.findFirst.mockResolvedValue({
           role: 'member', joinedAt: FLOOR, shareLinkId: null, permissions: { canViewHistory: false },
         });
-        prisma.reaction.findMany.mockResolvedValue([]);
+        reactionPage(['r1'], 1);
 
         await getReactionsHandler(fastify)(makeRequest({ params: { id: CONV_ID } }), makeReply());
 
@@ -2176,11 +2175,12 @@ describe('registerMessagesAdvancedRoutes', () => {
           deletedAt: null,
           createdAt: { gte: FLOOR },
         });
+        expect(countedMessages().createdAt).toEqual({ $gte: { $date: FLOOR.toISOString() } });
       });
 
       it('ne borne rien pour un lecteur sans plancher — la requête reste identique', async () => {
         prisma.participant.findFirst.mockResolvedValue(null);
-        prisma.reaction.findMany.mockResolvedValue([]);
+        reactionPage(['r1'], 1);
 
         await getReactionsHandler(fastify)(makeRequest({ params: { id: CONV_ID } }), makeReply());
 
@@ -2188,6 +2188,7 @@ describe('registerMessagesAdvancedRoutes', () => {
           conversationId: CONV_ID,
           deletedAt: null,
         });
+        expect(countedMessages().createdAt).toBeUndefined();
       });
     });
   });

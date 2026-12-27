@@ -46,13 +46,11 @@ function emitToRooms<E extends ServerEventName>(
   event: E,
   payload: ServerEventPayload<E>,
 ): void {
-  const [firstRoom, ...otherRooms] = rooms;
-  if (!firstRoom) return;
-  let emitter = io.to(firstRoom);
-  for (const room of otherRooms) emitter = emitter.to(room);
+  // Un tableau vide adresserait TOUT LE MONDE, pas personne.
+  if (rooms.length === 0) return;
   // Même porte que `emitToConversationParticipants` : `emitServerEvent` lie
   // l'événement et son payload par le contrat partagé jusqu'au fil.
-  emitServerEvent(emitter, event, payload);
+  emitServerEvent(io.to([...rooms]), event, payload);
 }
 
 /**

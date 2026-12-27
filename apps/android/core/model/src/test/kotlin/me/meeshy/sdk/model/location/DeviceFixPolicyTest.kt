@@ -67,4 +67,11 @@ class DeviceFixPolicyTest {
         val silence = DeviceFixPolicy.STREAM_GPS_SILENCE_MILLIS
         assertThat(DeviceFixPolicy.streamKeeps(fromGps = false, lastGpsAtMillis = 10_000, nowMillis = 10_000 + silence)).isTrue()
     }
+
+    @Test
+    fun `une position plus vieille que la borne demandee n'est jamais servie`() {
+        val old = fix(accuracy = 5.0, ageMillis = 300_001)
+        assertThat(DeviceFixPolicy.latest(listOf(old), maxAgeMillis = 300_000)).isNull()
+        assertThat(DeviceFixPolicy.latest(listOf(old, fix(accuracy = 80.0, ageMillis = 300_000)), maxAgeMillis = 300_000)).isNotNull()
+    }
 }

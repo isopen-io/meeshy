@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { PostAudioService } from '../../services/posts/PostAudioService';
 import { admitCommentThread } from '../../services/posts/commentThreadGate';
+import { voiceCloningAllowedFor } from '../../services/voice-cloning-gate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendInternalError } from '../../utils/response';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
@@ -55,9 +56,11 @@ function audioService(): PostAudioService | null {
   }
 }
 
-function hasTranslatedTracks(translations: unknown): boolean {
-  const map = record(translations);
-  return map !== null && Object.keys(map).length > 0;
+type CommentTracks = { readonly any: boolean; readonly cloned: boolean };
+
+function translatedTracks(translations: unknown): CommentTracks {
+  const tracks = Object.values(record(translations) ?? {}).map(record);
+  return { any: tracks.length > 0, cloned: tracks.some((track) => track?.cloned === true) };
 }
 
 /**
@@ -107,7 +110,10 @@ export function registerCommentVoiceRoutes(
       }
 
       const transcribed = storedTranscriptionAsMobile(voice.transcription);
-      if (transcribed && hasTranslatedTracks(voice.translations) && !parsed.data.force) {
+      const tracks = translatedTracks(voice.translations);
+      // #26323 — une piste clonée ne se ressert plus dès que l'auteur a retiré son accord.
+      const servable = tracks.any && (!tracks.cloned || await voiceCloningAllowedFor(prisma, [thread.authorId]));
+      if (transcribed && servable && !parsed.data.force) {
         return sendSuccess(reply, { status: 'completed', mediaId: voice.id });
       }
 

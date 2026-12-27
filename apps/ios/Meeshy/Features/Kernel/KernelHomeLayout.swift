@@ -16,12 +16,20 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     case music
     /// Les messages gardés (#26055) : un dossier à part, sans code propre.
     case messages
+    /// Les liens des publications gardées (#26059), dans le même dossier que les messages.
+    case publications
+    /// Les liens des communautés gardées (#26059).
+    case communities
     case settings
 
     /// Ce qui défile : les puces qui filtrent.
     static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
-    /// « Conversations » n'est là que si ce serveur sait en garder, et jamais quand on choisit une pièce à envoyer.
-    static func scrolling(servesMessages: Bool) -> [KernelHomeChip] { servesMessages ? scrolling + [.messages] : scrolling }
+    /// « Conversations », « Publications » et « Communautés » ne sont là que si ce serveur sait en garder. Quand on choisit une pièce à
+    /// envoyer, elles se lisent seulement. Elles suivent « Récents » : au bout de la rangée, elles resteraient hors de
+    /// l'écran à l'ouverture.
+    static func scrolling(servesMessages: Bool) -> [KernelHomeChip] {
+        servesMessages ? [.recents, .messages, .publications, .communities] + scrolling.dropFirst() : scrolling
+    }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
     /// Le Kernel s'ouvre sur ses Récents.
@@ -30,6 +38,9 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
     var filters: Bool { self != .settings }
 
+    /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part, sans recherche.
+    var isKept: Bool { [.messages, .publications, .communities].contains(self) }
+
     /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
     var folder: KernelCategory? {
         switch self {
@@ -37,7 +48,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
         case .videos: return .video
         case .documents: return .document
         case .music: return .audio
-        case .recents, .messages, .settings: return nil
+        case .recents, .messages, .publications, .communities, .settings: return nil
         }
     }
 }
@@ -77,28 +88,44 @@ nonisolated enum KernelFeed {
 
 /// La sélection multiple (#23821) : un appui long l'ouvre en cochant la vignette
 /// tenue, un toucher coche ou décoche, « Annuler » la referme. L'ordre des
-/// coches est l'ordre d'envoi.
+/// coches est l'ordre d'envoi, et le numéro de chaque pastille (#22931).
 nonisolated struct KernelSelection: Equatable, Sendable {
     private(set) var ids: [String] = []
     private(set) var isActive = false
+    /// Combien le panneau en prend encore (`composerPanelSelectionCap`) ; `nil` sans plafond, pour gérer.
+    var cap: Int?
 
-    mutating func begin(with id: String) {
+    /// `false` quand l'élément n'entre pas : le panneau n'a plus de place.
+    @discardableResult
+    mutating func begin(with id: String) -> Bool {
+        guard isActive || cap != 0 else { return false }
         isActive = true
-        if !ids.contains(id) { ids.append(id) }
+        return ids.contains(id) || toggle(id)
     }
 
-    mutating func toggle(_ id: String) {
-        guard isActive else { return }
-        if let index = ids.firstIndex(of: id) {
-            ids.remove(at: index)
-        } else {
-            ids.append(id)
-        }
+    /// `false` quand rien ne change : hors sélection, ou plafond atteint. La loi est celle du panneau (K56).
+    @discardableResult
+    mutating func toggle(_ id: String) -> Bool {
+        guard isActive, let next = panel.toggled(id).selection else { return false }
+        ids = next.picked
+        return true
     }
+
+    /// Le rang de l'élément dans l'ordre des coches ; `nil` s'il n'est pas coché.
+    func number(of id: String) -> Int? { panel.number(of: id) }
+
+    private var panel: MeeshyAddPanelSelection<String> { MeeshyAddPanelSelection(picked: ids, cap: cap) }
 
     mutating func end() {
         isActive = false
         ids = []
+    }
+
+    /// Ce qu'une action n'a pas pu faire reste coché ; une sélection commencée entre-temps ne bouge pas.
+    mutating func resume(with left: [String]) {
+        guard !isActive, !left.isEmpty else { return }
+        isActive = true
+        ids = left
     }
 
     func contains(_ id: String) -> Bool { ids.contains(id) }
@@ -106,6 +133,19 @@ nonisolated struct KernelSelection: Equatable, Sendable {
     /// Les éléments cochés encore présents, dans l'ordre des coches.
     func picked<Entry>(from entries: [Entry], id: (Entry) -> String) -> [Entry] {
         ids.compactMap { wanted in entries.first { id($0) == wanted } }
+    }
+}
+
+/// Supprimer un lot (#23821) : rend ce qui reste, dans l'ordre ; `lastError` dit pourquoi. Quitter le Kernel arrête tout.
+enum KernelBatchDeletion {
+    @MainActor static func run(_ picked: [KernelEntry], in model: KernelVaultModel) async -> [KernelEntry] {
+        let startedAt = model.epoch
+        var left: [KernelEntry] = []
+        for entry in picked {
+            guard model.epoch == startedAt else { left.append(entry); continue }
+            if await !model.deletes(entry) { left.append(entry) }
+        }
+        return left
     }
 }
 

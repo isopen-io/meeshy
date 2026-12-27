@@ -33,9 +33,9 @@ final class WandImagerVocabularyTests: XCTestCase {
 
     func test_storyRail_publishedStory_offersImagerToEveryReader() {
         let own = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: true,
-                                              hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+                                              hasAudibleSound: false, commentCount: 0)
         let other = StoryActionRailPlan.resolve(isOwnStory: false, canReply: true, isPublicStory: true,
-                                                hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+                                                hasAudibleSound: false, commentCount: 0)
 
         XCTAssertTrue(own.showsImager)
         XCTAssertTrue(other.showsImager)
@@ -43,7 +43,7 @@ final class WandImagerVocabularyTests: XCTestCase {
 
     func test_storyRail_pendingStory_offersNoImager() {
         let pending = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: true,
-                                                  hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false,
+                                                  hasAudibleSound: false, commentCount: 0,
                                                   isPending: true)
 
         XCTAssertFalse(pending.showsImager)

@@ -3,9 +3,13 @@ package me.meeshy.sdk.lang
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class AttachmentTranscriptPrismTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String? = null,

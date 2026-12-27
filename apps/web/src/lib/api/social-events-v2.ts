@@ -7,7 +7,8 @@ import {
 } from '@meeshy/shared/types/social-events-v2';
 
 import type { ApiResult, Credential, HttpRequest, HttpTransport } from './http';
-import { eventsBody, type EnvelopeStamp } from './social-events';
+import { ACCOUNT_LANE, eventsBody, type EnvelopeStamp } from './social-events';
+import { LOT_BYTES, cutLot, type Cargo, type LotCompanion } from './social-events-lot';
 
 /** La sortie de page part en `keepalive`, par lots plus courts (64 Kio). */
 export type FlushOptions = { readonly keepalive?: boolean };
@@ -34,6 +35,8 @@ import {
  *   accepté ne part plus, un type échantillonné n'est gardé que si le tirage
  *   de la session d'application tombe sous son taux — tiré UNE fois par
  *   session, une session est entière ou absente.
+ * - Une fois l'annonce reçue, le lot de comptage de la même identité emporte
+ *   cette file ({@link LotCompanion}, #26654) ; ce qui reste part ici.
  * - Cadence : au plus toutes les 10 s, ou dès 50 événements, plus un envoi à
  *   la sortie de page (keepalive, ≤ 100).
  */
@@ -44,10 +47,13 @@ const BATCH_CAP = SOCIAL_EVENTS_V2_BATCH_CAP;
 const KEEPALIVE_CAP = 100;
 const PENDING_CAP = 500;
 
-export type SocialEventsV2Recorder = {
+/** `snapshot` et `restore` gardent la file d'un COMPTE d'une page à l'autre, comme celle du comptage (#10519). */
+export type SocialEventsV2Recorder = LotCompanion & {
   readonly record: (event: SocialEventV2Input) => void;
   readonly flush: (options?: FlushOptions) => Promise<void>;
   readonly pending: () => number;
+  readonly snapshot: () => readonly SocialEventV2[];
+  readonly restore: (events: readonly SocialEventV2Input[]) => void;
 };
 
 export type SocialEventsV2Deps = {
@@ -61,6 +67,8 @@ export type SocialEventsV2Deps = {
   /** Le tirage d'échantillonnage, dans [0, 1[ — relu à chaque nouvelle session d'application. */
   readonly random: () => number;
   readonly timeoutMs?: number;
+  /** Le vidage du comptage : à l'échéance de cette file, il part d'abord et l'emporte. */
+  readonly countingFirst?: () => Promise<void>;
 };
 
 type Identity = Pick<HttpRequest, 'credential' | 'headers'> & { readonly visitor: boolean };
@@ -101,6 +109,7 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
   let draw: { readonly session: string; readonly value: number } | null = null;
   let scheduled = false;
   let flushing = false;
+  let mixingRefused = false;
 
   const pending = (): number => [...lanes.values()].reduce((total, lane) => total + lane.queue.length, 0);
 
@@ -118,7 +127,7 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
 
   function laneFor(type: SocialEventV2Type): { readonly key: string; readonly identity: Identity } | null {
     const credential = deps.credential();
-    if (credential?.kind === 'registered') return { key: 'account', identity: { visitor: false } };
+    if (credential?.kind === 'registered') return { key: ACCOUNT_LANE, identity: { visitor: false } };
     if (!VISITOR_V2_TYPES.has(type)) return null;
     if (credential !== null && credential.kind === 'anonymous') {
       return { key: `guest:${credential.sessionToken}`, identity: { credential, visitor: true } };
@@ -135,6 +144,42 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
     }, SOCIAL_EVENTS_V2_FLUSH_MS);
   }
 
+  const bounded = (events: readonly SocialEventV2[]): readonly SocialEventV2[] =>
+    events.length > PENDING_CAP ? events.slice(events.length - PENDING_CAP) : events;
+
+  /** Un lot quitte sa file à l'envoi et y revient si la panne est passagère : ce qui est en vol ne se garde ni ne se double. */
+  function shipped(lane: Lane, room: { readonly events: number; readonly bytes: number }): readonly SocialEventV2[] {
+    const batch = cutLot(lane.queue, room);
+    lane.queue = lane.queue.slice(batch.length);
+    return batch;
+  }
+
+  const putBack = (lane: Lane, batch: readonly SocialEventV2[]): void => {
+    if (deps.now() >= sleepUntil) lane.queue = bounded([...batch, ...lane.queue]);
+  };
+
+  function answered(data: unknown): void {
+    accepts = acceptsOf(data) ?? accepts;
+    sampling = samplingOf(data, sampling);
+  }
+
+  const together = (): boolean => accepts !== null && !mixingRefused;
+
+  function take(key: string, room: { readonly events: number; readonly bytes: number }): Cargo {
+    const lane = lanes.get(key);
+    if (lane === undefined || lane.queue.length === 0 || room.events <= 0 || room.bytes <= 0) return { events: [], settle: () => undefined };
+    const batch = shipped(lane, room);
+    return { events: batch, settle: (outcome) => (outcome === 'retry' ? putBack(lane, batch) : undefined) };
+  }
+
+  function restore(events: readonly SocialEventV2Input[]): void {
+    if (events.length === 0) return;
+    const lane = lanes.get(ACCOUNT_LANE) ?? { identity: { visitor: false }, queue: [] };
+    lane.queue = bounded([...events.map((event) => ({ ...deps.stamp(), ...event }) as SocialEventV2), ...lane.queue]);
+    lanes.set(ACCOUNT_LANE, lane);
+    arm();
+  }
+
   function record(input: SocialEventV2Input): void {
     if (deps.now() < sleepUntil) return;
     if (accepts !== null && !accepts.has(input.type)) return;
@@ -144,8 +189,7 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
     const lane = lanes.get(target.key) ?? { identity: target.identity, queue: [] };
     /* Un événement DÉJÀ estampillé (la file du service worker, #10507) garde
        son eventId et son heure : le rejeu reste reconnaissable. */
-    const next = [...lane.queue, { ...deps.stamp(), ...input } as SocialEventV2];
-    lane.queue = next.length > PENDING_CAP ? next.slice(next.length - PENDING_CAP) : next;
+    lane.queue = bounded([...lane.queue, { ...deps.stamp(), ...input } as SocialEventV2]);
     lanes.set(target.key, lane);
     if (pending() >= SOCIAL_EVENTS_V2_COUNT_TRIGGER) {
       void flush();
@@ -188,20 +232,19 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
   }
 
   async function flushLane(lane: Lane, options: FlushOptions): Promise<void> {
-    const cap = options.keepalive === true ? KEEPALIVE_CAP : BATCH_CAP;
+    const events = options.keepalive === true ? KEEPALIVE_CAP : BATCH_CAP;
     while (lane.queue.length > 0) {
-      const batch = lane.queue.slice(0, cap);
+      const batch = shipped(lane, { events, bytes: LOT_BYTES });
       const { verdict, data } = await send(lane, batch, options);
-      if (verdict === 'retry') return;
+      if (verdict === 'retry') {
+        putBack(lane, batch);
+        return;
+      }
       if (verdict === 'refused') {
         sleep();
         return;
       }
-      if (verdict === 'sent') {
-        accepts = acceptsOf(data) ?? accepts;
-        sampling = samplingOf(data, sampling);
-      }
-      lane.queue = lane.queue.slice(batch.length);
+      if (verdict === 'sent') answered(data);
     }
   }
 
@@ -209,11 +252,24 @@ export function createSocialEventsV2Recorder(deps: SocialEventsV2Deps): SocialEv
     if (flushing) return;
     flushing = true;
     try {
+      if (options.keepalive !== true && together()) await deps.countingFirst?.();
       for (const lane of lanes.values()) await flushLane(lane, options);
     } finally {
       flushing = false;
     }
   }
 
-  return { record, flush, pending };
+  return {
+    record,
+    flush,
+    pending,
+    together,
+    answered,
+    refused: () => {
+      mixingRefused = true;
+    },
+    take,
+    snapshot: () => lanes.get(ACCOUNT_LANE)?.queue ?? [],
+    restore,
+  };
 }

@@ -86,6 +86,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 import { matchesNegation } from '../../helpers/mongo-where';
+import { translatedCandidates } from '../../helpers/translated-candidates';
 
 // ─── Le jeu de messages ───────────────────────────────────────────────────────
 
@@ -318,6 +319,8 @@ type Options = {
   readonly shareLink?: { readonly allowViewHistory: boolean; readonly expiresAt: Date | null } | null;
   /** Jeu de lignes alternatif, pour les témoins qui font varier une colonne. */
   readonly jeu?: readonly Fixture[];
+  /** Reçoit chaque lecture de messages, telle que la route l'écrit. */
+  readonly surLecture?: (args: any) => void;
 };
 
 function buildApp(options: Options = {}): FastifyInstance {
@@ -327,9 +330,11 @@ function buildApp(options: Options = {}): FastifyInstance {
 
   const lignes0 = options.jeu ?? JEU;
   const findMany = jest.fn(async (args: any) => {
+    options.surLecture?.(args);
     const lignes = lignes0.filter((r) => correspond(r, args?.where));
-    const champ = args?.orderBy?.pinnedAt ? 'pinnedAt' : 'createdAt';
-    const sens = (args?.orderBy?.[champ] ?? 'desc') === 'asc' ? 1 : -1;
+    const ordre: any = Object.assign({}, ...[args?.orderBy ?? []].flat());
+    const champ = ordre.pinnedAt ? 'pinnedAt' : 'createdAt';
+    const sens = (ordre[champ] ?? 'desc') === 'asc' ? 1 : -1;
     const triees = [...lignes].sort((a, b) => sens * ((a[champ] as Date).getTime() - (b[champ] as Date).getTime()));
     const depuis = triees.slice(args?.skip ?? 0);
     const page = args?.take ? depuis.slice(0, args.take) : depuis;
@@ -359,6 +364,7 @@ function buildApp(options: Options = {}): FastifyInstance {
     },
     message: {
       findMany,
+      aggregateRaw: jest.fn(translatedCandidates(lignes0)),
       count: jest.fn(async (args: any) => lignes0.filter((r) => correspond(r, args?.where)).length),
       findFirst: jest.fn(async (args: any) => {
         const trouve = lignes0.find((r) => correspond(r, args?.where));
@@ -697,6 +703,35 @@ describe('#8098 — `view=media&kinds=` : l\'index couvre TOUT ce qui s\'est éc
   it('`q` sur `view=search` garde son sens : le terme cherché, sans genre', async () => {
     const { corps } = await lire(`/conversations/${CONV_ID}/messages?view=search&q=protocole`, { jeu: JEU_INDEX });
     expect(ids(corps)).toEqual([M.faussePiste]);
+  });
+});
+
+describe('#26457 — la recherche ne nomme à la base que la page demandée', () => {
+  const DOUZE = Array.from({ length: 12 }, (_, n) =>
+    ligne(`507f1f77bcf86cd7994396${String(n).padStart(2, '0')}`, new Date(Date.UTC(2026, 7, 20, 10, n)), null));
+  const DU_PLUS_RECENT = DOUZE.map((r) => String(r.id)).reverse();
+  const chercher = async (parametres: string) => {
+    const lectures: any[] = [];
+    const { corps } = await lire(`/conversations/${CONV_ID}/messages?view=search&q=cible&limit=3&${parametres}`, { jeu: DOUZE, surLecture: (args) => lectures.push(args) });
+    const nommes = lectures.filter((args) => args.where?.conversationId && Array.isArray(args.where.id?.in)).map((args) => args.where.id.in.length);
+    return { corps, nommes };
+  };
+
+  it.each([[0, true], [4, true], [8, true], [9, false], [11, false], [40, false]])('la page de rang %i', async (rang, encore) => {
+    const { corps, nommes } = await chercher(`offset=${rang}`);
+
+    expect(ids(corps)).toEqual(DU_PLUS_RECENT.slice(rang, rang + 3));
+    expect(corps.cursorPagination.hasMore).toBe(encore);
+    expect(Math.max(...nommes)).toBeLessThanOrEqual(4);
+  });
+
+  it('sous un curseur ou une reprise vers l’avant, `offset` ne déplace pas la page', async () => {
+    const sousCurseur = await chercher(`offset=5&before=${DU_PLUS_RECENT[3]}`);
+    const versLAvant = await chercher(`offset=20&after=2026-08-20T10:01:00.000Z`);
+
+    expect(ids(sousCurseur.corps)).toEqual(DU_PLUS_RECENT.slice(4, 7));
+    expect(ids(versLAvant.corps)).toEqual(['602', '603', '604'].map((fin) => `507f1f77bcf86cd799439${fin}`));
+    expect(Math.max(...sousCurseur.nommes, ...versLAvant.nommes)).toBeLessThanOrEqual(4);
   });
 });
 

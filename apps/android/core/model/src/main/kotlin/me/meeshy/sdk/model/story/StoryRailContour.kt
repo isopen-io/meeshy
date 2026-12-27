@@ -27,7 +27,7 @@ data class StoryViewerParticipation(
 }
 
 /** Les actions du rail qui portent un contour (iOS `StoryRailEmphasisAction`). */
-enum class StoryRailEmphasisAction { SOUND, REACT, FORWARD, REPOST, COMMENTS, TRANSLATIONS }
+enum class StoryRailEmphasisAction { SOUND, REACT, FORWARD, REPOST, COMMENTS }
 
 /**
  * Le contour d'une action du rail (iOS `StoryRailContour`) : [LIVE] = l'état est ouvert (indigo400), [PARTICIPATED] = le
@@ -42,7 +42,6 @@ enum class StoryRailContour {
         val soundOn: Boolean = false,
         val reactionBarOpen: Boolean = false,
         val commentsOpen: Boolean = false,
-        val languagesOpen: Boolean = false,
     )
 
     companion object {
@@ -53,7 +52,6 @@ enum class StoryRailContour {
                 StoryRailEmphasisAction.FORWARD -> if (participation.hasSent) PARTICIPATED else NONE
                 StoryRailEmphasisAction.REPOST -> if (participation.hasReposted) PARTICIPATED else NONE
                 StoryRailEmphasisAction.COMMENTS -> participated(participation.hasCommented, live.commentsOpen)
-                StoryRailEmphasisAction.TRANSLATIONS -> if (live.languagesOpen) LIVE else NONE
             }
 
         private fun participated(done: Boolean, isLive: Boolean): StoryRailContour =

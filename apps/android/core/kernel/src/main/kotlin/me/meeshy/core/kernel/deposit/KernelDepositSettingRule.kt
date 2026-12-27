@@ -19,6 +19,13 @@ internal object KernelDepositSettingRule {
         return if (served.requiresCode) verdict.copy(memory = verdict.memory.copy(requiresCode = true)) else verdict
     }
 
+    /** La version d'un nouveau réglage : au-dessus de tout ce que l'appareil connaît ; au plafond, la passerelle la refuse. */
+    fun nextVersion(memory: KernelDepositMemory, served: Int): Int = minOf(maxOf(memory.version, served), Int.MAX_VALUE - 1) + 1
+
+    /** Ce que [verdict] pose, à moins que la mémoire n'ait changé depuis [judged] : la plus récente reste, durcie s'il le faut. */
+    fun settled(current: KernelDepositMemory, judged: KernelDepositMemory, verdict: KernelDepositMemory): KernelDepositMemory =
+        if (current == judged) verdict else current.copy(requiresCode = current.requiresCode || verdict.requiresCode)
+
     private fun judged(memory: KernelDepositMemory, served: KernelDepositServedSetting, vault: KernelDepositVault, masterKey: ByteArray): KernelDepositSettingVerdict {
         val known = memory.seal?.let { KernelDepositSetting.open(it, masterKey) }
         val offered = served.seal?.let { KernelDepositSetting.open(it, masterKey) }?.takeIf { it.vault == vault }

@@ -115,6 +115,22 @@ describe('SettingsPacksScreen', () => {
     at('/');
   });
 
+  test('?domaine=sticker ouvre la boutique des stickers elle-même, pas une seconde liste de stickers (#26352)', async () => {
+    at('/settings?volet=packs&domaine=sticker');
+    try {
+      const host = await mounter.mount(
+        <QueryClientProvider client={appQueryClient}>
+          <SettingsPacksScreen language="fr" />
+        </QueryClientProvider>,
+      );
+      expect(host.querySelector('[data-packs-segment="stickers"]')?.getAttribute('aria-checked')).toBe('true');
+      expect(host.querySelector('[data-unified-shop]')).toBe(null);
+      await until(() => host.querySelectorAll('[data-sticker-shop] [data-pack-shop="sticker"] [data-shop-pack]').length === 3);
+    } finally {
+      at('/');
+    }
+  });
+
   test('un domaine inconnu ne casse rien : la page s’ouvre comme avant, sur les stickers', async () => {
     at('/settings?volet=packs&domaine=inconnu');
     try {

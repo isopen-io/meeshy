@@ -19,7 +19,7 @@ import { isMemberCreator } from '@meeshy/shared/types/role-types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { announceConversationNew } from './obsoleteCapability';
-import { participationEstVivante } from '../../routes/conversations/utils/access-control';
+import { participationEstVivante } from '@meeshy/shared/utils/participation-vivante';
 
 const logger = enhancedLogger.child({ module: 'AnnounceStartedGroup' });
 

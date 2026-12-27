@@ -13,6 +13,7 @@ import {
   type StickerPackSubmissionRules,
   type StickerPackSummary,
 } from '@meeshy/shared/types/sticker-pack';
+import * as packsEndpoints from '@meeshy/shared/api/endpoints/packs';
 import * as stickerPacksEndpoints from '@meeshy/shared/api/endpoints/sticker-packs';
 import { isStickerPackAssetRef } from '@meeshy/shared/types/sticker-pack-asset';
 import { parseStickerPackAliases, type StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
@@ -125,6 +126,32 @@ export function decodePackDetail(raw: unknown): StickerPackDetail | null {
   };
 }
 
+/**
+ * Un pack tel que LA BOUTIQUE le montre (#26352) : le résumé d'un pack de
+ * stickers, et ce que la vitrine unique en dit de plus. Les deux champs sont
+ * additifs — absents d'un ancien serveur et d'un cache écrit avant ce lot.
+ */
+export type StickerShopPack = StickerPackSummary & {
+  /** `false` : pack inclus, que le serveur refuse de retirer. Absent : un intégré est inclus, les autres se retirent. */
+  readonly removable?: boolean;
+  /**
+   * Un pack officiel VERSIONNÉ (#23246). Son contenu vit dans le manifeste de sa version, jamais dans
+   * `GET /sticker-packs/installed` : installé, il n'a pas d'onglet à remplir dans la feuille (#23221).
+   */
+  readonly origin?: 'official';
+};
+
+const WireShopExtras = z.object({ removable: z.optional(z.boolean()), origin: z.optional(z.string()) });
+
+export function decodeStickerShopPack(raw: unknown): StickerShopPack | null {
+  const pack = decodePackSummary(raw);
+  if (pack === null) return null;
+  const extras = WireShopExtras.safeParse(raw);
+  if (!extras.success) return pack;
+  const { removable, origin } = extras.data;
+  return { ...pack, ...(removable === undefined ? {} : { removable }), ...(origin === 'official' ? { origin } : {}) };
+}
+
 /** Le domaine `sticker` du port générique — adresses `/sticker-packs` et formes inchangées à l'octet. */
 export const stickerPackPort: PackPort<StickerPackSummary, StickerPackDetail, StickerPackDetail> = {
   catalogue: stickerPacksEndpoints.root,
@@ -191,6 +218,28 @@ export async function loadPackCatalogue(deps: Deps): Promise<ApiResult<readonly 
     return { ok: true, data: BUILTIN_STICKER_PACKS.map((pack) => builtinPackDetail(pack.slug, fixtureInstalled(pack.slug))!) };
   }
   return loadCatalogueOf(stickerPackPort, deps);
+}
+
+const WireShop = z.object({ domains: z.array(z.object({ domain: z.string(), packs: z.array(z.unknown()) })) });
+
+/** Le rayon `sticker` de la vitrine unique — la même adresse que `loadShop` filtrée sur ce domaine. */
+const STICKER_SHOP_PATH = `${packsEndpoints.shop}?domains=sticker`;
+
+/**
+ * **LA BOUTIQUE DE STICKERS** (#26352) — le catalogue Meeshy complet : les
+ * intégrés, les packs officiels versionnés et ceux des tiers, tels que la
+ * vitrine unique les sert (`GET /packs/shop`, rayon `sticker`). La boutique
+ * historique (`GET /sticker-packs`, figée à l'octet) ne sert jamais les
+ * officiels : elle n'est relue que face à un serveur qui ne connaît pas la
+ * vitrine (404). Une panne reste une panne, jamais une boutique vide.
+ */
+export async function loadStickerShop(deps: Deps): Promise<ApiResult<readonly StickerShopPack[]>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return loadPackCatalogue(deps);
+  const result = await deps.transport.request<unknown>({ method: 'GET', path: STICKER_SHOP_PATH, ...signalOf(deps) });
+  if (!result.ok) return result.status === 404 ? loadPackCatalogue(deps) : result;
+  const shop = WireShop.safeParse(result.data);
+  if (!shop.success) return { ok: false, status: 0, error: 'Invalid sticker shop', code: 'DECODE' };
+  return { ok: true, data: shop.data.domains.filter((entry) => entry.domain === 'sticker').flatMap((entry) => listOf(entry.packs, decodeStickerShopPack)) };
 }
 
 export async function loadPack(deps: Deps, slug: string): Promise<ApiResult<StickerPackDetail>> {

@@ -13,6 +13,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostFeedService } from '../../../../services/PostFeedService';
 
@@ -39,10 +40,10 @@ const status = (id: string, authorId: string) => ({
 function prismaServing(rows: readonly unknown[], blocks: { readonly blockedByViewer: readonly string[]; readonly blockers: readonly string[] }) {
   return {
     post: { findMany: jest.fn<any>(async () => rows) },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [...blocks.blockedByViewer] })),
       findMany: jest.fn<any>(async () => blocks.blockers.map((id) => ({ id }))),
-    },
+    }),
   };
 }
 

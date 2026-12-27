@@ -22,6 +22,7 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.feedback.HapticKind
 import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
 import me.meeshy.sdk.theme.accentColorPalette
+import me.meeshy.ui.component.ConversationPeekersSheet
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.haptics.MeeshyHaptics
@@ -111,6 +112,11 @@ internal fun ConversationListDialogHost(
         is ConversationListDialog.Report -> ConversationReportSheet(
             accent = controller.accentOf(current.conversationId),
             onSubmit = controller::submitReport,
+            onDismiss = controller::dismiss,
+        )
+        is ConversationListDialog.Peekers -> ConversationPeekersSheet(
+            subject = current.subject,
+            accent = controller.accentOf(current.conversationId),
             onDismiss = controller::dismiss,
         )
         is ConversationListDialog.Info -> Unit

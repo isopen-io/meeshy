@@ -53,15 +53,15 @@ type Opts = {
 };
 
 function createMockPrisma(opts: Opts) {
-  const conversationFindUnique = jest.fn(async () => ({
-    type: opts.conversationType,
-    participants: [{ userId: SENDER_ID }, { userId: OTHER_ID }],
-  }));
+  const conversationFindUnique = jest.fn(async () => ({ type: opts.conversationType }));
   const userFindFirst = jest.fn(async () => (opts.blockedBetween ? { id: OTHER_ID } : null));
 
   const prisma = {
     conversation: { findUnique: conversationFindUnique, findFirst: jest.fn(async () => ({ id: CONV_ID })) },
-    participant: { findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID })) },
+    participant: {
+      findFirst: jest.fn(async () => ({ id: PARTICIPANT_ID })),
+      findMany: jest.fn(async () => [{ userId: SENDER_ID }, { userId: OTHER_ID }]),
+    },
     user: { findFirst: userFindFirst },
   } as unknown as PrismaClient;
 

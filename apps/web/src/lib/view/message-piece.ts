@@ -94,13 +94,14 @@ export function soleSaveablePieceOf(message: ProtectableMessage & Pick<Message, 
   return mediaPageOffers({ attachment: sole, message, capabilities: SAVE_ONLY, now }).save ? sole : null;
 }
 
-export type PieceActionId = 'pieceReply' | 'pieceSave' | 'pieceForward' | 'pieceDelete' | 'wholeMessage';
+export type PieceActionId = 'pieceReply' | 'pieceSave' | 'pieceKeep' | 'pieceForward' | 'pieceDelete' | 'wholeMessage';
 
-export type PieceMenuGlyph = 'arrowUUpLeft' | 'downloadSimple' | 'arrowBendUpRight' | 'trash' | 'chatText';
+export type PieceMenuGlyph = 'arrowUUpLeft' | 'downloadSimple' | 'lockSimple' | 'arrowBendUpRight' | 'trash' | 'chatText';
 
 const PIECE_LABEL_KEYS = {
   pieceReply: 'message.piece.reply',
   pieceSave: 'message.piece.save',
+  pieceKeep: 'message.menu.keep',
   pieceForward: 'message.piece.forward',
   pieceDelete: 'message.piece.delete',
   wholeMessage: 'message.piece.whole',
@@ -125,11 +126,12 @@ const item = (id: PieceActionId, glyph: PieceMenuGlyph): PieceMenuItem => ({ id,
  * qu'à l'auteur (`pieceDeletable`, sur le verdict de la loi partagée), seule
  * personne que la passerelle autorise hors administration.
  */
-export function pieceMenuItems(input: { readonly offers: MediaPageOffers; readonly deletable: boolean }): readonly PieceMenuItem[] {
-  const { offers, deletable } = input;
+export function pieceMenuItems(input: { readonly offers: MediaPageOffers; readonly deletable: boolean; /** Le Kernel est servi à ce lecteur (#22603) : ce qui s'enregistre s'y garde. */ readonly keeps?: boolean }): readonly PieceMenuItem[] {
+  const { offers, deletable, keeps = false } = input;
   return [
     ...(offers.reply ? [item('pieceReply', 'arrowUUpLeft')] : []),
     ...(offers.save ? [item('pieceSave', 'downloadSimple')] : []),
+    ...(offers.save && keeps ? [item('pieceKeep', 'lockSimple')] : []),
     ...(offers.share ? [item('pieceForward', 'arrowBendUpRight')] : []),
     ...(deletable ? [item('pieceDelete', 'trash')] : []),
     item('wholeMessage', 'chatText'),

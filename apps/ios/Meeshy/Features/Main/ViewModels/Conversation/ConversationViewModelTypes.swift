@@ -1,35 +1,6 @@
 import Foundation
 import MeeshySDK
 
-struct ConversationTranslationRequestFailure: Equatable {
-    enum Kind { case text, audio }
-    let messageId: String
-    let language: String
-    let kind: Kind
-    let message: String
-    /// Un refus de CONSENTEMENT : la vue Langue le rend touchable (#16418).
-    var consentGap: VoiceSetupGap? = nil
-}
-
-extension ConversationTranslationRequestFailure {
-    /// Le refus d'une traduction SERVEUR en E2EE (#11214) : la feuille quitte
-    /// son état « en cours » et dit pourquoi.
-    static func serverRefused(messageId: String, language: String, kind: Kind) -> Self {
-        Self(messageId: messageId, language: language, kind: kind, message: ServerTranslationAdmission.refusalMessage)
-    }
-
-    /// L'échec d'une traduction AUDIO à la demande : un refus de consentement
-    /// garde le texte de la passerelle et dit ce qui manque.
-    static func audio(messageId: String, language: String, error: Error) -> Self {
-        let consent = error as? AttachmentConsentError
-        return Self(
-            messageId: messageId, language: language, kind: .audio,
-            message: consent?.message ?? error.localizedDescription,
-            consentGap: consent.map { VoiceSetupGap(consentCode: $0.code) }
-        )
-    }
-}
-
 /// **Aucun texte clair ne part vers la traduction SERVEUR d'un message que le
 /// serveur ne lit pas** (#11214, fail-closed). La conversation ET le message le
 /// disent (`DeviceTranslationEligibility.serverReadsMessage`) ; un régime
@@ -63,7 +34,6 @@ enum ServerTranslationAdmission {
 
 struct ConversationBubbleLanguageSelection: Equatable {
     var activeDisplayLangCode: String?
-    var secondaryLangCode: String?
 }
 
 struct ConversationMediaSenderInfo {

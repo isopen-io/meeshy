@@ -54,7 +54,6 @@ const contenu = (o: Partial<ContentUnfurlSource> = {}): ContentUnfurlSource => (
   expiresAt: null,
   content: 'Coucher de soleil.',
   originalLanguage: 'fr',
-  translations: null,
   moodEmoji: null,
   repostOfId: null,
   repostOf: null,

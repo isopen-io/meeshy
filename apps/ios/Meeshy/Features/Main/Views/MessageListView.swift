@@ -185,9 +185,6 @@ struct MessageListView: UIViewControllerRepresentable {
     var onMediaTap: ((MessageAttachment) -> Void)?
     /// Consume a view-once message; the bubble flips to the consumed state.
     var onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
-    /// Request an on-demand translation of a specific message into a target
-    /// language (issues a socket `translation:request`).
-    var onRequestTranslation: ((String, String) -> Void)?
     /// La distance que le fil a RÉELLEMENT parcourue pour `contentNudge`.
     var onContentNudged: ((CGFloat) -> Void)? = nil
     @Environment(\.meeshyRouter) private var meeshyRouter
@@ -405,7 +402,6 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onFocalShareFile = onFocalShareFile
         vc.onMediaTap = onMediaTap
         vc.onConsumeViewOnce = onConsumeViewOnce
-        vc.onRequestTranslation = onRequestTranslation
         vc.onCallBack = { [weak conversationViewModel] summary in
             conversationViewModel?.callBack(for: summary)
         }

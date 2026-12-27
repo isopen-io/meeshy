@@ -224,6 +224,12 @@ public struct ApplicationPreferences: Codable, Equatable, Sendable {
     public var voiceCloningConsentAt: String?
     public var voiceCloningEnabledAt: String?
 
+    /// Traduire automatiquement (#26314) : `translated`, `original`, ou `nil` tant que la personne n'a rien choisi.
+    /// Gardé BRUT : une valeur inconnue se lit « original » et ne se réécrit pas.
+    public var translationDisplay: String?
+    /// La langue d'interface au moment du réglage.
+    public var translationLanguage: String?
+
     public var extras: [String: CodableValue]
 
     public static let defaults = ApplicationPreferences(
@@ -245,8 +251,10 @@ public struct ApplicationPreferences: Codable, Equatable, Sendable {
         dataProcessingConsentAt: String? = nil, voiceDataConsentAt: String? = nil,
         voiceProfileConsentAt: String? = nil, voiceCloningConsentAt: String? = nil,
         voiceCloningEnabledAt: String? = nil,
+        translationDisplay: String? = nil, translationLanguage: String? = nil,
         extras: [String: CodableValue] = [:]
     ) {
+        self.translationDisplay = translationDisplay; self.translationLanguage = translationLanguage
         self.theme = theme; self.accentColor = accentColor; self.interfaceLanguage = interfaceLanguage
         self.fontSize = fontSize; self.fontFamily = fontFamily; self.lineHeight = lineHeight
         self.compactMode = compactMode; self.sidebarPosition = sidebarPosition; self.showAvatars = showAvatars
@@ -267,6 +275,7 @@ public struct ApplicationPreferences: Codable, Equatable, Sendable {
         case tutorialsCompleted, betaFeaturesEnabled, telemetryEnabled
         case dataProcessingConsentAt, voiceDataConsentAt, voiceProfileConsentAt
         case voiceCloningConsentAt, voiceCloningEnabledAt
+        case translationDisplay, translationLanguage
         case extras
     }
 
@@ -294,6 +303,8 @@ public struct ApplicationPreferences: Codable, Equatable, Sendable {
         voiceProfileConsentAt = try c.decodeIfPresent(String.self, forKey: .voiceProfileConsentAt)
         voiceCloningConsentAt = try c.decodeIfPresent(String.self, forKey: .voiceCloningConsentAt)
         voiceCloningEnabledAt = try c.decodeIfPresent(String.self, forKey: .voiceCloningEnabledAt)
+        translationDisplay = try c.decodeIfPresent(String.self, forKey: .translationDisplay)
+        translationLanguage = try c.decodeIfPresent(String.self, forKey: .translationLanguage)
         extras = try c.decodeIfPresent([String: CodableValue].self, forKey: .extras) ?? [:]
     }
 
@@ -319,6 +330,8 @@ public struct ApplicationPreferences: Codable, Equatable, Sendable {
         try c.encode(tutorialsCompleted, forKey: .tutorialsCompleted)
         try c.encode(betaFeaturesEnabled, forKey: .betaFeaturesEnabled)
         try c.encode(telemetryEnabled, forKey: .telemetryEnabled)
+        try c.encodeIfPresent(translationDisplay, forKey: .translationDisplay)
+        try c.encodeIfPresent(translationLanguage, forKey: .translationLanguage)
         try c.encode(extras, forKey: .extras)
     }
 }

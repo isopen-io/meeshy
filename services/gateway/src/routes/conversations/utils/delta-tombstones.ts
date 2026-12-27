@@ -61,11 +61,16 @@ export interface LoadConversationTombstonesParams {
   readonly userId: string | null | undefined;
   /** Borne STRICTE, alignée sur celle du delta lui-même (`updatedAt > since`). */
   readonly since: Date;
+  /**
+   * Le lecteur siège-t-il ENCORE dans cette conversation ? Une ancienne participation close n'annonce alors aucune
+   * sortie : la page delta sert peut-être la même ligne, et le client retire ce qui est annoncé sorti (#26643).
+   */
+  readonly isLivingMember?: (conversationId: string) => boolean;
 }
 
 export async function loadConversationTombstones(
   prisma: PrismaClient,
-  { userId, since }: LoadConversationTombstonesParams
+  { userId, since, isLivingMember = () => false }: LoadConversationTombstonesParams
 ): Promise<ConversationTombstones> {
   if (!userId) return NO_TOMBSTONES;
 
@@ -95,12 +100,13 @@ export async function loadConversationTombstones(
       deletedForMe.length > CONVERSATION_TOMBSTONE_LIMIT ||
       leftOrBanned.length > CONVERSATION_TOMBSTONE_LIMIT;
 
-    const ids = new Set<string>();
-    for (const row of closed.slice(0, CONVERSATION_TOMBSTONE_LIMIT)) ids.add(row.id);
-    for (const row of deletedForMe.slice(0, CONVERSATION_TOMBSTONE_LIMIT)) ids.add(row.conversationId);
-    for (const row of leftOrBanned.slice(0, CONVERSATION_TOMBSTONE_LIMIT)) ids.add(row.conversationId);
+    // Une conversation FERMÉE sort de la liste même pour qui y siège encore.
+    const departed = [
+      ...deletedForMe.slice(0, CONVERSATION_TOMBSTONE_LIMIT),
+      ...leftOrBanned.slice(0, CONVERSATION_TOMBSTONE_LIMIT),
+    ].map((row) => row.conversationId).filter((id) => !isLivingMember(id));
 
-    return { ids: [...ids], truncated };
+    return { ids: [...new Set([...closed.slice(0, CONVERSATION_TOMBSTONE_LIMIT).map((row) => row.id), ...departed])], truncated };
   } catch (error) {
     logger.warn('[deltaTombstones] lookup failed, asking the client to reconcile in full', {
       error: error instanceof Error ? error.message : String(error),

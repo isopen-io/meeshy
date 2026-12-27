@@ -35,23 +35,19 @@ const rows: readonly Row[] = [
   ...OFFLINE.map((userId) => ({ userId, online: false })),
 ];
 
-type MemberWhere = { userId?: string | { not: string }; isActive?: boolean; user?: unknown };
+type MemberWhere = { userId?: string | { not: string }; isActive?: boolean };
+type AccountFilter = { _id: { $in: ReadonlyArray<{ $oid: string }> }; $or?: unknown };
 const others = (where: MemberWhere) =>
   rows.filter((row) => typeof where.userId !== 'object' || row.userId !== where.userId.not);
 
 const fakePrisma = ({ isPrivate, countFails = false }: { isPrivate: boolean; countFails?: boolean }) => {
-  const count = jest.fn(async ({ where }: { where: MemberWhere }) => {
+  const findMany = jest.fn(async ({ where }: { where: MemberWhere }) => others(where).map(({ userId }) => ({ userId })));
+  const count = jest.fn(async ({ filter }: { filter: AccountFilter }) => {
     if (countFails) throw new Error('mongo down');
-    return others(where).length;
+    return rows
+      .filter((row) => filter._id.$in.some(({ $oid }) => $oid === row.userId) && (!filter.$or || row.online))
+      .map((row) => ({ _id: { $oid: row.userId }, isOnline: row.online, lastActiveAt: { $date: new Date().toISOString() } }));
   });
-  const findMany = jest.fn(async ({ where }: { where: MemberWhere }) =>
-    others(where)
-      .filter((row) => row.online)
-      .map((row) => ({
-        userId: row.userId,
-        user: { isOnline: true, lastActiveAt: new Date(), isActive: true, deactivatedAt: null, deletedAt: null },
-      })),
-  );
   const findFirst = jest.fn(async (args: { where: { id?: string; isActive?: boolean } }) => {
     if (args.where.id !== 'comm-1') return null;
     return {
@@ -71,8 +67,8 @@ const fakePrisma = ({ isPrivate, countFails = false }: { isPrivate: boolean; cou
   return {
     prisma: {
       community: { findFirst },
-      communityMember: { count, findMany },
-      user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
+      communityMember: { findMany },
+      user: { findRaw: count, findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
       conversation: {},
     },
     count,

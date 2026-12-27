@@ -61,6 +61,8 @@ import userDeletionsRoutes from '../../../routes/user-deletions';
 type Emission = { room: string; event: string; payload: unknown };
 
 type PrismaOverrides = {
+  /** Les conversations dont le lecteur est encore membre ; absent : toutes. */
+  memberOf?: readonly string[];
   msgFindMany?: Array<{ id: string; conversationId: string }>;
   msgDeletionFindUnique?: { message: { conversationId: string } } | null;
 };
@@ -73,12 +75,10 @@ async function buildApp(
 
   app.decorate('prisma', {
     participant: {
-      findFirst: jest.fn(async () => ({
-        id: 'part-1',
-        userId: USER_ID,
-        conversationId: CONV_ID,
-        isActive: true,
-      })),
+      findFirst: jest.fn(async ({ where }: { where: { conversationId: string } }) =>
+        over.memberOf && !over.memberOf.includes(where.conversationId)
+          ? null
+          : { id: 'part-1', userId: USER_ID, conversationId: CONV_ID, isActive: true }),
       // Lu par le rafraîchissement de la ligne de liste
       // (`personalPreviewRefresh` → `emitConversationPreviewUpdate`). Sans ce
       // double, l'émetteur d'aperçu — canal best-effort qui avale ses propres
@@ -197,6 +197,33 @@ describe('les routes de masquage personnel diffusent aux AUTRES appareils', () =
       { messageId: MSG_ID, conversationId: CONV_ID },
       { messageId: MSG_ID_2, conversationId: OTHER_CONV_ID },
     ]);
+
+    await app.close();
+  });
+
+  it('un lot ne masque que les messages des conversations du lecteur, sans joindre leurs membres (#26457)', async () => {
+    const app = await buildApp(emissions, {
+      memberOf: [CONV_ID],
+      msgFindMany: [
+        { id: MSG_ID, conversationId: CONV_ID },
+        { id: MSG_ID_2, conversationId: OTHER_CONV_ID },
+      ],
+    });
+
+    const res = await app.inject({
+      method: 'DELETE',
+      url: '/api/messages/bulk/delete-for-me',
+      headers: AUTH,
+      payload: { messageIds: [MSG_ID, MSG_ID_2] },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual(expect.objectContaining({ deletedCount: 1, requestedCount: 2 }));
+    expect((hidingEmissions(emissions)[0]?.payload as { messages: unknown[] }).messages).toEqual([
+      { messageId: MSG_ID, conversationId: CONV_ID },
+    ]);
+    // Une jointure sur `conversation.participants` se refait pour CHAQUE message du lot.
+    const { message } = (app as unknown as { prisma: { message: { findMany: jest.Mock } } }).prisma;
+    expect((message.findMany.mock.calls[0]?.[0] as { where: unknown }).where).toEqual({ id: { in: [MSG_ID, MSG_ID_2] } });
 
     await app.close();
   });

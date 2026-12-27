@@ -20,6 +20,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -84,10 +85,10 @@ async function buildApp(rows: Demande[]): Promise<{
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
   app.decorate('prisma', {
-    user: {
+    user: withBlockRawRead({
       findMany: async () => [],
       findUnique: async () => ({ blockedUserIds: [] }),
-    },
+    }),
     friendRequest: {
       findMany: async (args: any) => {
         if (args?.where?.status === 'accepted') return [];

@@ -154,9 +154,14 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         XCTAssertEqual(AvatarBadgeCorner.bottomTrailing.alignment, .bottomTrailing)
     }
 
-    func test_mirror_flipsAnHorizontalOffsetInRightToLeftOnly() {
-        XCTAssertEqual(AvatarBadgeMirror.sign(.leftToRight), 1)
-        XCTAssertEqual(AvatarBadgeMirror.sign(.rightToLeft), -1)
+    /// Le décalage se dit en début et fin de ligne, que SwiftUI mire ; la boîte garde la taille de l'empreinte.
+    func test_shift_movesTowardsTheTrailingEdge_withoutResizingTheBox() {
+        let insets = AvatarBadgeShift.insets(x: 12, y: -8)
+
+        XCTAssertEqual(insets.leading, 12)
+        XCTAssertEqual(insets.trailing, -12)
+        XCTAssertEqual(insets.top, -8)
+        XCTAssertEqual(insets.bottom, 8)
     }
 
     // MARK: - Les seuils

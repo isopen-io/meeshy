@@ -105,4 +105,34 @@ final class LivingSummaryViewModelTests: XCTestCase {
         XCTAssertNil(vm.agentSummary)
         XCTAssertFalse(vm.isRefreshingAgent)
     }
+
+    // MARK: - Les avis (« X vient d'arriver ») ne se résument pas (#26569)
+
+    private func message(_ index: Int, notice: Bool) -> MeeshyMessage {
+        let date = Date(timeIntervalSince1970: 1_700_000_000 + Double(index) * 60)
+        return MeeshyMessage(id: "m\(index)", conversationId: "c1", senderId: notice ? "newcomer\(index)" : "awa", content: "texte",
+                             messageSource: notice ? .system : .user, createdAt: date, updatedAt: date)
+    }
+
+    private func summary(of messages: [MeeshyMessage]) -> LivingSummaryViewModel {
+        LivingSummaryAssembly.makeViewModel(LivingSummaryAssembly.Input(
+            messages: messages, viewerId: "me", viewerUsername: nil, windowCoversUnread: true, analysisProvider: nil,
+            conversationId: "c1", calendar: .current, locale: Locale(identifier: "fr_FR"), now: Date()
+        ))
+    }
+
+    func test_assembly_noticesAmongMessages_headerAndEpisodesCountTheSameMessages() {
+        let digest = summary(of: (0..<12).map { message($0, notice: $0.isMultiple(of: 2)) }).digest
+
+        XCTAssertEqual(digest.messageCount, 6)
+        XCTAssertEqual(digest.episodes.map(\.messageIds.count).reduce(0, +), 6)
+    }
+
+    func test_nothingToSummarize_onlyWhenEveryLoadedMessageIsANotice() {
+        let notices = (0..<5).map { message($0, notice: true) }
+
+        XCTAssertTrue(LivingSummaryAssembly.hasNothingToSummarize(notices))
+        XCTAssertFalse(LivingSummaryAssembly.hasNothingToSummarize(notices + [message(5, notice: false)]))
+        XCTAssertFalse(LivingSummaryAssembly.hasNothingToSummarize([]), "les messages ne sont pas encore là")
+    }
 }

@@ -122,11 +122,12 @@ private fun CommentImagesViewer(opening: CommentMediaOpening.Images, onDismiss: 
     val context = LocalContext.current
     val savedMessage = stringResource(R.string.feed_media_saved)
     val saveFailedMessage = stringResource(R.string.feed_media_save_failed)
+    val pieces = remember(opening) { opening.pieces.filter { it.url != null } }
     MeeshyImageViewer(
-        imageUrls = opening.pieces.mapNotNull { it.url },
+        imageUrls = pieces.mapNotNull { it.url },
         initialIndex = opening.startIndex,
         onDismiss = onDismiss,
-        thumbnailUrls = opening.pieces.map { it.thumbnailUrl },
+        thumbnailUrls = pieces.map { it.thumbnailUrl },
         onImageSaved = { result ->
             if (!result.isAlreadyInPhone) Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
         },

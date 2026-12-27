@@ -15,7 +15,7 @@ import { creditSource } from '../../services/posts/postEngagementCredits';
 import { admitCommentHome, commentEventAudience, commentThreadOf, threadAudience } from '../../services/posts/commentHome';
 import { notifyCommentAdded } from './commentAddedNotifications';
 import { DailyGestureGate, mayCredit } from '../../services/engagement/DailyGestureGate';
-import { CreateCommentSchema, UpdateCommentSchema, FeedQuerySchema, LikeSchema, PostParams, CommentParams, UnlikeSchema, TranslatePostSchema } from './types';
+import { CreateCommentSchema, UpdateCommentSchema, CommentsQuerySchema, FeedQuerySchema, LikeSchema, PostParams, CommentParams, UnlikeSchema, TranslatePostSchema } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
@@ -29,6 +29,9 @@ import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
+import { servedCommentPage } from './comment-page';
+import { replyPreviewBudget } from './reply-preview-budget';
+import { readReplyPreviews } from '../../services/posts/commentReplyPreviews';
 import { stickerFromMetadata } from '../../services/stickers/messageSticker';
 import { commentCreationRefusal } from './commentCreationRefusals';
 import { admitCommentSticker, commentStickerWrite } from '../../services/posts/commentStickerAdmission';
@@ -79,6 +82,7 @@ export function registerCommentRoutes(
   const mentionService = new MentionService(prisma);
   const engagementService = new EngagementService(prisma);
   const gestureGate = new DailyGestureGate(prisma);
+  const repliesWithin = replyPreviewBudget(fastify);
 
   // GET /posts/:postId/comments — Top-level comments, cursor-paginated
   fastify.get('/posts/:postId/comments', {
@@ -86,7 +90,7 @@ export function registerCommentRoutes(
   }, async (request: FastifyRequest<{ Params: PostParams }>, reply: FastifyReply) => {
     try {
       const { postId } = request.params;
-      const query = FeedQuerySchema.safeParse(request.query);
+      const query = CommentsQuerySchema.safeParse(request.query);
       // Une requête malformée est REFUSÉE, jamais remplacée par des défauts
       // (#4339, dette nommée par `no-silent-query-fallback-guard`). Le repli
       // silencieux rendait la première page à qui demandait `?limit=abc` ou
@@ -95,7 +99,7 @@ export function registerCommentRoutes(
       if (!query.success) {
         return sendBadRequest(reply, 'Invalid query parameters', { code: 'VALIDATION_ERROR' });
       }
-      const { cursor, limit } = query.data;
+      const { cursor, limit, replies } = query.data;
 
       const authContext = (request as UnifiedAuthRequest).authContext;
       const currentUserId = authContext.type === 'user' && !authContext.isAnonymous ? authContext.userId : undefined;
@@ -114,17 +118,12 @@ export function registerCommentRoutes(
 
       const result = await commentService.getComments(commentThreadOf(target), cursor, limit, currentUserId);
 
-      const mentionedUsers = await servedCommentMentions(prisma, result.items);
+      const perRoot = await repliesWithin(request, replies);
+      const previews = await readReplyPreviews(prisma, result.items, { perRoot, readerId: currentUserId });
+      const { data, mentionedUsers } = await servedCommentPage(prisma, result.items, previews);
 
       reply.header('Cache-Control', 'private, no-cache');
-      // #6578 — la citation d'un média : l'ancre FIGÉE hissée en top-level, et
-      // le média RELU. Une requête pour toute la page, aucune quand personne ne
-      // cite.
-      const servis = await serveCitedPostMedia(
-        prisma,
-        result.items.map((c) => hoistCommentCarriers(c as unknown as Record<string, unknown>)),
-      );
-      return await sendSurfaceSuccess(fastify, request, reply, 'comments', servis, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'comments', data, {
         pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
         meta: { mentionedUsers },
       });
@@ -166,16 +165,12 @@ export function registerCommentRoutes(
 
       const result = await commentService.getReplies(commentId, cursor, limit, currentUserId);
 
-      const replyMentionedUsers = await servedCommentMentions(prisma, result.items);
+      const { data, mentionedUsers } = await servedCommentPage(prisma, result.items);
 
       reply.header('Cache-Control', 'private, no-cache');
-      const reponsesServies = await serveCitedPostMedia(
-        prisma,
-        result.items.map((r) => hoistCommentCarriers(r as unknown as Record<string, unknown>)),
-      );
-      return await sendSurfaceSuccess(fastify, request, reply, 'comments', reponsesServies, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'comments', data, {
         pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
-        meta: { mentionedUsers: replyMentionedUsers },
+        meta: { mentionedUsers },
       });
     } catch (error) {
       enhancedLogger.error('[GET comments/:commentId/replies]', error);
@@ -385,6 +380,7 @@ export function registerCommentRoutes(
             targetPostId,
             written.content,
             (comment as any).originalLanguage,
+            (comment as { effectFlags?: number }).effectFlags,
           ).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: translate comment failed', { err }));
         } catch {
           // PostTranslationService not initialized — skip silently
@@ -575,6 +571,7 @@ export function registerCommentRoutes(
             comment.postId,
             sanitizedContent,
             (comment as { originalLanguage?: string | null }).originalLanguage ?? undefined,
+            (comment as { effectFlags?: number }).effectFlags,
           ).catch((err) => enhancedLogger.warn('[PATCH /posts/:postId/comments/:commentId]: translate comment failed', { err }));
         } catch {
           // PostTranslationService not initialized — skip silently
@@ -817,7 +814,7 @@ export function registerCommentRoutes(
       void retractReactionNotifications(
         prisma,
         {
-          subject: { kind: 'comment', id: commentId },
+          subject: { kind: 'comment', id: commentId, recipientId: result.authorId },
           actorId: authContext.registeredUser.id,
           emoji: result.removedEmoji ?? emoji ?? '',
         },

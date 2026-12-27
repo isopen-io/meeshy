@@ -160,7 +160,9 @@ describe('applyVideoWatermark — fluent-ffmpeg doublé (aucun binaire supposé)
   function fakeFfmpegFactory(onSave: (savedPath: string) => void | Promise<void>) {
     return jest.fn((_input: string) => {
       const command: any = {
+        inputOptions: jest.fn(() => command),
         videoFilters: jest.fn(() => command),
+        toFormat: jest.fn(() => command),
         outputOptions: jest.fn(() => command),
         on: jest.fn((event: string, handler: (...args: unknown[]) => void) => {
           if (event === 'end') command.__end = handler;
@@ -227,7 +229,9 @@ describe('applyVideoWatermark — fluent-ffmpeg doublé (aucun binaire supposé)
     const destPath = path.join(uploadBasePath, 'watermarked', 'clip3.mp4');
     const factory = jest.fn((_input: string) => {
       const command: any = {
+        inputOptions: jest.fn(() => command),
         videoFilters: jest.fn(() => command),
+        toFormat: jest.fn(() => command),
         outputOptions: jest.fn(() => command),
         on: jest.fn((event: string, handler: (...args: unknown[]) => void) => {
           if (event === 'error') command.__error = handler;

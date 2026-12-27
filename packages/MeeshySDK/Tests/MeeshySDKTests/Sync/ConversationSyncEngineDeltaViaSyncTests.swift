@@ -12,6 +12,8 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
     final class MockSyncDeltaClient: SyncDeltaClientProviding, @unchecked Sendable {
         enum Scripte { case muet, inchange, delta(json: String, validateur: String?) }
         var scripte: Scripte = .muet
+        /// Ce qui se passe pendant que la requête est en vol.
+        var pendantLaRequete: (@Sendable () async -> Void)?
         private(set) var demandes: [SyncDeltaRequest] = []
         private(set) var creances: [SyncDeltaCredential] = []
 
@@ -22,6 +24,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         ) async -> SyncDeltaOutcome<Row> {
             demandes.append(demande)
             creances.append(creance)
+            await pendantLaRequete?()
             switch scripte {
             case .muet: return .muet
             case .inchange: return .inchange
@@ -37,6 +40,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
     private var mockAPI: MockAPIClient!
     private var mockSync: MockSyncDeltaClient!
     private var mockService: MockConversationService!
+    private var mockSocket: MockMessageSocket!
     private var engine: ConversationSyncEngine!
 
     override func setUp() {
@@ -45,11 +49,12 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         mockAPI.authToken = "jeton-de-test"
         mockSync = MockSyncDeltaClient()
         mockService = MockConversationService()
+        mockSocket = MockMessageSocket()
         engine = ConversationSyncEngine(
             cache: .shared,
             conversationService: mockService,
             messageService: MockMessageService(),
-            messageSocket: MockMessageSocket(),
+            messageSocket: mockSocket,
             socialSocket: MockSocialSocket(),
             api: mockAPI,
             syncDelta: mockSync
@@ -198,6 +203,73 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         let cached = await CacheCoordinator.shared.conversations.load(for: "list").snapshot() ?? []
         XCTAssertEqual(cached.first(where: { $0.id == "c1" })?.title, riche.title)
         XCTAssertEqual(mockAPI.requestCount, 0)
+    }
+
+    // MARK: - La revalidation (#26643)
+
+    /// Un sondage à vide revient en 304 sans corps — à condition de présenter
+    /// l'`ETag` du delta précédent. Le filigrane est celui que ce delta a laissé.
+    private func deuxDeltas(
+        premier json: String,
+        entre: () async -> Void = {}
+    ) async -> [SyncDeltaRequest] {
+        let avant = engine.lastSyncTimestamp
+        defer { engine.lastSyncTimestamp = avant }
+        engine.lastSyncTimestamp = Date(timeIntervalSince1970: 1_788_000_000)
+        mockSync.scripte = .delta(json: json, validateur: "\"v1\"")
+        await engine.syncSinceLastCheckpoint()
+        await entre()
+        mockSync.scripte = .inchange
+        engine.requestReconnectCatchUp()
+        await engine.syncSinceLastCheckpoint()
+        return mockSync.demandes
+    }
+
+    func test_deltaAppliqueEnEntier_leSuivantPresenteSonValidateur() async {
+        _ = await semeLeCache()
+
+        let demandes = await deuxDeltas(premier: deltaJSON())
+
+        XCTAssertEqual(demandes.map(\.validateur), [nil, "\"v1\""])
+        XCTAssertEqual(demandes.last?.since, "2026-09-04T12:00:00.000Z")
+    }
+
+    /// Une page coupée laisse la fenêtre ouverte : revalidée en 304, elle ne
+    /// serait plus jamais relue.
+    func test_deltaCoupe_leSuivantNePresenteAucunValidateur() async {
+        _ = await semeLeCache()
+
+        let demandes = await deuxDeltas(premier: deltaJSON(hasMore: true))
+
+        XCTAssertTrue(demandes.allSatisfy { $0.validateur == nil })
+    }
+
+    /// La réhydratation riche a échoué : la même fenêtre doit revenir en 200.
+    func test_rehydratationEnEchec_leSuivantNePresenteAucunValidateur() async {
+        await CacheCoordinator.shared.conversations.invalidate(for: "list")
+        let perimee = MeeshyConversation(
+            id: "c1", identifier: "equipe-lagos", type: .group,
+            lastMessageAt: WireDate.date(from: "2026-09-04T08:00:00.000Z")!
+        )
+        try? await CacheCoordinator.shared.conversations.save([perimee], for: "list")
+        mockAPI.stubError("/conversations", error: URLError(.networkConnectionLost))
+
+        let demandes = await deuxDeltas(premier: deltaJSON())
+
+        XCTAssertEqual(demandes.count, 2)
+        XCTAssertTrue(demandes.allSatisfy { $0.validateur == nil })
+    }
+
+    /// Un filigrane reculé redemande une fenêtre plus large : l'`ETag` de
+    /// l'ancienne ne dit rien d'elle.
+    func test_filigraneRecule_perimeLeValidateur() async {
+        _ = await semeLeCache()
+
+        let demandes = await deuxDeltas(premier: deltaJSON()) {
+            engine.lastSyncTimestamp = Date(timeIntervalSince1970: 1_788_100_000)
+        }
+
+        XCTAssertEqual(demandes.map(\.validateur), [nil, nil])
     }
 
     // MARK: - Les dates du fil (#6609)
@@ -357,6 +429,38 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         await engine.syncSinceLastCheckpoint()
         XCTAssertEqual(mockSync.demandes.count, 2, "la reconnexion relit, anti-rafale ou non")
         XCTAssertFalse(engine.hasReconnectCatchUpPending)
+    }
+
+    /// #26657 : un delta refusé n'est pas rejoué en silence, la reconnexion ou le retour dans l'app le relance.
+    func test_delta_runsAsABackgroundCatchUp() async {
+        _ = await semeLeCache()
+        let seen = Locked<[Bool]>([])
+        mockSync.scripte = .inchange
+        mockSync.pendantLaRequete = { seen.mutate { $0.append(BackgroundCatchUp.isRunning) } }
+
+        await engine.syncSinceLastCheckpoint()
+
+        XCTAssertEqual(seen.read { $0 }, [true])
+    }
+
+    // MARK: - La ligne de la liste fait-elle foi ? (#26649)
+
+    func test_listIsCurrent_needsAnOpenSocketAndADeltaSinceTheLastCut() async {
+        _ = await semeLeCache()
+        mockSync.scripte = .inchange
+        XCTAssertFalse(engine.listIsCurrent, "aucun delta encore")
+
+        await engine.syncSinceLastCheckpoint()
+        XCTAssertFalse(engine.listIsCurrent, "le socket est coupé : rien ne tient la ligne à jour")
+
+        mockSocket.isConnected = true
+        XCTAssertTrue(engine.listIsCurrent)
+
+        engine.requestReconnectCatchUp()
+        XCTAssertFalse(engine.listIsCurrent, "le socket revient d'une coupure : la liste date d'avant elle")
+
+        await engine.syncSinceLastCheckpoint()
+        XCTAssertTrue(engine.listIsCurrent)
     }
 
     // MARK: - La fusion, à l'unité

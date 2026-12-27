@@ -260,7 +260,8 @@ describe('GET /admin/monitoring — ce qu’il sert', () => {
 
     expect(data.database).toEqual({ status: 'down', latencyMs: null });
     expect(data.redis).toEqual({ status: 'down', latencyMs: null });
-    expect(res.body).not.toMatch(/ECONNREFUSED|db\.interne|secret|27017/);
+    // Le port se cherche AVEC ses deux-points : une mémoire de 2701799424 octets contient « 27017 ».
+    expect(res.body).not.toMatch(/ECONNREFUSED|mongodb|db\.interne|secret|:27017/);
     await app.close();
   });
 

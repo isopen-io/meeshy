@@ -67,7 +67,7 @@ describe('E2E: /me/preferences/categories', () => {
     it('should return all categories with pagination', async () => {
       const mockCategories = [
         {
-          id: 'cat-1',
+          id: '68b000000000000000000001',
           userId,
           name: 'Work',
           color: '#3B82F6',
@@ -78,7 +78,7 @@ describe('E2E: /me/preferences/categories', () => {
           updatedAt: new Date()
         },
         {
-          id: 'cat-2',
+          id: '68b000000000000000000002',
           userId,
           name: 'Personal',
           color: '#10B981',
@@ -131,7 +131,7 @@ describe('E2E: /me/preferences/categories', () => {
   describe('GET /me/preferences/categories/:categoryId', () => {
     it('should return a specific category', async () => {
       const mockCategory = {
-        id: 'cat-1',
+        id: '68b000000000000000000001',
         userId,
         name: 'Work',
         color: '#3B82F6',
@@ -146,14 +146,14 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/me/preferences/categories/cat-1'
+        url: '/me/preferences/categories/68b000000000000000000001'
       });
 
       expect(response.statusCode).toBe(200);
       const body = JSON.parse(response.body);
       expect(body.success).toBe(true);
       expect(body.data.name).toBe('Work');
-      expect(body.data.id).toBe('cat-1');
+      expect(body.data.id).toBe('68b000000000000000000001');
     });
 
     it('should return 404 for non-existent category', async () => {
@@ -161,7 +161,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/me/preferences/categories/non-existent'
+        url: '/me/preferences/categories/68b0000000000000000000ee'
       });
 
       expect(response.statusCode).toBe(404);
@@ -269,7 +269,7 @@ describe('E2E: /me/preferences/categories', () => {
   describe('PATCH /me/preferences/categories/:categoryId', () => {
     it('should update category fields', async () => {
       const existingCategory = {
-        id: 'cat-1',
+        id: '68b000000000000000000001',
         userId,
         name: 'Work',
         color: '#3B82F6',
@@ -291,7 +291,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/me/preferences/categories/cat-1',
+        url: '/me/preferences/categories/68b000000000000000000001',
         payload: {
           name: 'Work Projects',
           color: '#10B981'
@@ -310,7 +310,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/me/preferences/categories/non-existent',
+        url: '/me/preferences/categories/68b0000000000000000000ee',
         payload: {
           name: 'Updated'
         }
@@ -326,7 +326,7 @@ describe('E2E: /me/preferences/categories', () => {
   describe('DELETE /me/preferences/categories/:categoryId', () => {
     it('should delete category and detach conversations', async () => {
       const existingCategory = {
-        id: 'cat-1',
+        id: '68b000000000000000000001',
         userId,
         name: 'Work',
         color: '#3B82F6',
@@ -343,7 +343,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'DELETE',
-        url: '/me/preferences/categories/cat-1'
+        url: '/me/preferences/categories/68b000000000000000000001'
       });
 
       expect(response.statusCode).toBe(200);
@@ -354,11 +354,11 @@ describe('E2E: /me/preferences/categories', () => {
       // The detach looks for attached conversations on the model that carries
       // `categoryId`, then the category itself is removed.
       expect(mockPrisma.userConversationPreferences.findMany).toHaveBeenCalledWith({
-        where: { userId, categoryId: 'cat-1' },
+        where: { userId, categoryId: '68b000000000000000000001' },
         select: { conversationId: true }
       });
       expect(mockPrisma.userConversationCategory.delete).toHaveBeenCalledWith({
-        where: { id: 'cat-1' }
+        where: { id: '68b000000000000000000001' }
       });
     });
 
@@ -367,7 +367,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'DELETE',
-        url: '/me/preferences/categories/non-existent'
+        url: '/me/preferences/categories/68b0000000000000000000ee'
       });
 
       expect(response.statusCode).toBe(404);
@@ -386,9 +386,9 @@ describe('E2E: /me/preferences/categories', () => {
         url: '/me/preferences/categories/reorder',
         payload: {
           updates: [
-            { categoryId: 'cat-1', order: 2 },
-            { categoryId: 'cat-2', order: 0 },
-            { categoryId: 'cat-3', order: 1 }
+            { categoryId: '68b000000000000000000001', order: 2 },
+            { categoryId: '68b000000000000000000002', order: 0 },
+            { categoryId: '68b000000000000000000003', order: 1 }
           ]
         }
       });
@@ -423,7 +423,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/me/preferences/categories/other-user-category'
+        url: '/me/preferences/categories/68b0000000000000000000ff'
       });
 
       // Should return 404 (not found) rather than revealing existence
@@ -444,7 +444,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'PATCH',
-        url: '/me/preferences/categories/other-user-category',
+        url: '/me/preferences/categories/68b0000000000000000000ff',
         payload: { name: 'Hacked' }
       });
 
@@ -456,7 +456,7 @@ describe('E2E: /me/preferences/categories', () => {
 
       const response = await app.inject({
         method: 'DELETE',
-        url: '/me/preferences/categories/other-user-category'
+        url: '/me/preferences/categories/68b0000000000000000000ff'
       });
 
       expect(response.statusCode).toBe(404);

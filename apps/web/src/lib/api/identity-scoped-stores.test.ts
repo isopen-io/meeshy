@@ -6,11 +6,16 @@ import { conversationStore } from '../conversation-store';
 import { inAppBannerStore, offerInAppBanner } from '../notifications/in-app-banner';
 import { conversationPreviewStore, openConversationPreview } from '../notifications/conversation-preview';
 import type { NotificationRecord } from '../notifications/record';
+import { previewUrlCacheSizeForTests, previewUrlFor } from '../send/attachment-preview-url';
 import { localMessageOf } from '../send/local-message';
 import { createOutboxStore } from '../send/outbox-store';
 
+import { openPeekersSheet, peekersSheetStore } from '../view/peekers-request';
+
+import { peekingStore } from './conversation-peeking';
 import { watchIdentityScopedStores } from './identity-scoped-stores';
 import { createSessionStore, type SessionStoreApi } from './session';
+import type { Conversation } from './types';
 import { createTypingStore } from './typing-store';
 
 /**
@@ -51,9 +56,18 @@ afterEach(() => {
   conversationStore.setState({ overrides: {} });
   inAppBannerStore.setState({ current: null });
   conversationPreviewStore.setState({ conversationId: null });
+  peekingStore.getState().clear();
 });
 
 describe('A → B : les magasins en mémoire se vident', () => {
+  test('les adresses `blob:` des pièces d’A sont révoquées, un envoi en échec compris', () => {
+    const { session, unwatch } = appAsA();
+    previewUrlFor('piece-a', new File(['clair'], 'passeport.jpg'));
+    signIn(session, 'b');
+    expect(previewUrlCacheSizeForTests()).toBe(0);
+    unwatch();
+  });
+
   test('l’envoi en échec d’A (et son texte) disparaît de l’outbox', () => {
     const { session, outbox, unwatch } = appAsA();
 
@@ -78,6 +92,32 @@ describe('A → B : les magasins en mémoire se vident', () => {
     signIn(session, 'b');
 
     expect(typing.getState().byConversation).toEqual({});
+    unwatch();
+  });
+
+  test('le journal des épiages d’A et sa modale disparaissent, à la déconnexion comme au changement de compte', () => {
+    const { session, unwatch } = appAsA();
+    const conversation = { id: 'c-1' } as unknown as Conversation;
+    for (const leave of [() => session.getState().clearSession(), () => signIn(session, 'b')]) {
+      peekingStore.getState().replace('c-1', ['bob']);
+      openPeekersSheet({ conversation, viewerId: 'a', opener: null });
+
+      leave();
+
+      expect(peekingStore.getState().journal.size).toBe(0);
+      expect(peekingStore.getState().byConversation).toEqual({});
+      expect(peekersSheetStore.getState().request).toBeNull();
+    }
+    unwatch();
+  });
+
+  test('même compte, jeton renouvelé ⇒ le journal des épiages reste', () => {
+    const { session, unwatch } = appAsA();
+    peekingStore.getState().replace('c-1', ['bob']);
+
+    signIn(session, 'a');
+
+    expect(peekingStore.getState().journal.size).toBe(1);
     unwatch();
   });
 

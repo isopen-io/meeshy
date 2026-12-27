@@ -1,6 +1,8 @@
 package me.meeshy.app.conversations
 
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.call.LocalReturnToActiveCall
 import androidx.compose.animation.core.animateFloatAsState
@@ -42,6 +44,7 @@ import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities
 import me.meeshy.sdk.model.currentUserRole
 import me.meeshy.sdk.model.isMeaningful
+import me.meeshy.sdk.model.isLastMessagePreviewTranslated
 import me.meeshy.sdk.model.resolvedLastMessagePreview
 import me.meeshy.ui.component.ReportsConversationPeeking
 import me.meeshy.ui.component.conversationPeekSpoken
@@ -86,6 +89,7 @@ internal fun ConversationRowContainer(
     val previewLabels = lastMessagePreviewLabels()
     val draftLine = draftPreview(model.draft, previewLabels)
     val typingLine = typingPreview(model.typingDisplayName, stringResource(R.string.conversations_preview_typing))
+    val displayedLanguages = ReaderPrism.displayed(model.currentUserPrefs, ContentKind.MESSAGE, conversation.id)
     val rowPreview = conversationRowPreview(
         call = RowCallLine.of(
             call = conversation.activeCall,
@@ -103,9 +107,8 @@ internal fun ConversationRowContainer(
             nowMillis = model.nowMillis,
             // Prisme Linguistique: la rangée sert la même traduction que l'aperçu appui long;
             // des préférences absentes (session non hydratée) donnent le prisme vide, donc l'original.
-            resolvedContent = conversation.resolvedLastMessagePreview(
-                model.currentUserPrefs?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty(),
-            ),
+            resolvedContent = conversation.resolvedLastMessagePreview(displayedLanguages),
+            isTranslated = conversation.isLastMessagePreviewTranslated(displayedLanguages),
         ),
     )
     val line2 = ConversationRowPrecedence.line2(hasTyping = typingLine != null, hasDraft = draftLine != null)
@@ -188,6 +191,7 @@ internal fun ConversationRowContainer(
                 joinInTheCall = inTheCall,
                 engagement = engagement,
                 avatarGestures = avatarGestures,
+                onPeekTap = actions.onPeekTap,
             )
             if (model.isSelected) {
                 Box(
@@ -271,7 +275,7 @@ private fun rowAccessibilityLabel(
     spokenPoints: String? = model.spokenPoints,
 ): String {
     val unread = model.conversation.unreadCount
-    val spokenPreview = ConversationRowAccessibility.spokenPreview(rowPreview)
+    val spokenPreview = ConversationRowAccessibility.spokenPreview(rowPreview, translated = stringResource(UiR.string.kit_translation_mark_translated))
     return ConversationRowAccessibility.label(
         title = stringResource(R.string.accessibility_conversation_with, title),
         preview = spokenPreview.takeIf { it.isNotBlank() }

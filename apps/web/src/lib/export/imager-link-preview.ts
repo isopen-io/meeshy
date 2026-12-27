@@ -133,7 +133,7 @@ async function pixelsOfBlob(blob: Blob): Promise<Pixels | null> {
 }
 
 async function browserDeps(): Promise<LinkPreviewDeps> {
-  const [{ apiDeps }, { appQueryClient }, content, { contentCardModelOf }, { fetchCardMediaBlob }, { currentReaderLanguages }, { currentInterfaceLanguage }, { translateExportCard }] = await Promise.all([
+  const [{ apiDeps }, { appQueryClient }, content, { contentCardModelOf }, { fetchCardMediaBlob }, { exportedLanguagesOf }, { currentInterfaceLanguage }, { translateExportCard }] = await Promise.all([
     import('@/lib/api/deps'),
     import('@/lib/api/query-client'),
     import('@/lib/api/content-card'),
@@ -148,7 +148,7 @@ async function browserDeps(): Promise<LinkPreviewDeps> {
     postIdOfToken: async (token) => (await appQueryClient.fetchQuery(content.contentLinkTargetQueryOptions(apiDeps, token)))?.postId ?? null,
     post: async (postId) => (await appQueryClient.fetchQuery(content.contentPostQueryOptions({ ...apiDeps, postId, queryClient: appQueryClient }))) ?? null,
     faceOf: (post) => {
-      const model = contentCardModelOf(post, { preferredLanguages: currentReaderLanguages(), now: new Date(), linkType: null, language });
+      const model = contentCardModelOf(post, { preferredLanguages: exportedLanguagesOf(`post:${post.id}`), now: new Date(), linkType: null, language });
       const kind = cardKindOf({ support: model.type, supportPainted: true, comment: false }) ?? 'post';
       return { content: linkContentOf(model, translateExportCard(language, `export.card.kind.${kind}`)), imageUrl: model.media?.src ?? null, avatarUrl: model.author.avatarSrc ?? null };
     },

@@ -1,28 +1,21 @@
 package me.meeshy.sdk.conversation
 
 import kotlinx.coroutines.CompletableDeferred
-import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.chat.HeldMessageWindow
 import me.meeshy.sdk.model.chat.PrefetchCandidate
 
 internal fun candidate(id: String, last: String = "m-$id") = PrefetchCandidate(id, last, 1_000L)
 
-internal fun apiMessage(id: String, conversationId: String) = ApiMessage(
-    id = id,
-    conversationId = conversationId,
-    content = "hello",
-    createdAt = "2026-10-01T10:00:00.000Z",
-)
-
-internal class FakePrefetchSource(
+internal class FakePrefetchReader(
     private val failing: Set<String> = emptySet(),
     var gate: CompletableDeferred<Unit>? = null,
-) : MessagePrefetchPageSource {
+    private val onRead: (String) -> Unit = {},
+) : MessagePrefetchReader {
     val requested = mutableListOf<String>()
     var concurrent = 0
     var maxConcurrent = 0
 
-    override suspend fun fetchLatestPage(conversationId: String, limit: Int): List<ApiMessage>? {
+    override suspend fun preload(conversationId: String) {
         requested += conversationId
         concurrent++
         maxConcurrent = maxOf(maxConcurrent, concurrent)
@@ -31,22 +24,18 @@ internal class FakePrefetchSource(
         } finally {
             concurrent--
         }
-        return if (conversationId in failing) null else listOf(apiMessage("srv-$conversationId", conversationId))
+        if (conversationId in failing) throw MessageSyncException("hors ligne")
+        onRead(conversationId)
     }
 }
 
-internal class FakePrefetchStore(
-    private val held: Map<String, HeldMessageWindow> = emptyMap(),
-) : MessagePrefetchStore {
-    val persisted = mutableListOf<String>()
-    var onPersist: () -> Unit = {}
+/** Ce que Room tient de chaque fil ; [hold] y range une fenêtre, comme le fait la lecture d'ouverture. */
+internal class FakePrefetchStore(held: Map<String, HeldMessageWindow> = emptyMap()) : MessagePrefetchStore {
+    private val held = held.toMutableMap()
 
-    override suspend fun heldWindow(conversationId: String, limit: Int) =
-        held[conversationId] ?: HeldMessageWindow.EMPTY
-
-    override suspend fun persist(page: List<ApiMessage>, conversationId: String): Boolean {
-        onPersist()
-        persisted += conversationId
-        return true
+    fun hold(conversationId: String, window: HeldMessageWindow) {
+        held[conversationId] = window
     }
+
+    override suspend fun heldWindow(conversationId: String, limit: Int) = held[conversationId] ?: HeldMessageWindow.EMPTY
 }

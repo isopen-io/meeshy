@@ -916,6 +916,4 @@ export async function passwordResetRoutes(fastify: FastifyInstance) {
       return sendInternalError(reply, 'internal_error');
     }
   });
-
-  fastify.log.info('[PasswordReset] Routes registered successfully (including phone reset)');
 }

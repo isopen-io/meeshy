@@ -119,7 +119,7 @@ describe('NotificationService — le fan-out du fil suit l’audience ACTUELLE d
 
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
 
     prisma.userPreferences.findUnique.mockImplementation(authorEntourageFriend);
     prisma.user.findUnique.mockResolvedValue({

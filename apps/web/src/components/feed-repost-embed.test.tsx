@@ -123,26 +123,20 @@ describe('FeedPostCard — la publication citée d’un repost simple', () => {
     expect(thumbnail?.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
     const open = container.querySelector('a[data-feed-repost-embed-open]');
     expect(open?.getAttribute('href')).toContain('post-repost-original');
-    expect(embed?.querySelector('[data-prism-indicator]')).not.toBeNull();
+    expect(container.querySelector('[data-content-translation="post-repost-original"] button')).not.toBeNull();
     expect(embed?.querySelector('[data-feed-repost-embed-more]')).toBeNull();
   });
 
-  /**
-   * D-99 — une surface de contenu SANS pastille de Prisme est un défaut : le
-   * corps cité, résolu par le MÊME Prisme que le corps extérieur, l'annonce
-   * exactement comme lui — un `<span>` (jamais un bouton, l'exploration de
-   * l'original restant hors tranche).
-   */
-  test('D-99 — le corps cité TRADUIT porte la pastille du Prisme, en `<span>` jamais un bouton', () => {
-    mount(post({ repostOf: { id: 'o1', type: 'POST', content: 'Bonjour', originalLanguage: 'en', translations: { fr: { text: 'Bonjour' } }, author: { id: 'u1' } } }));
-    const pastille = container.querySelector('[data-feed-repost-embed] [data-prism-indicator]');
-    expect(pastille).not.toBeNull();
-    expect(pastille?.tagName).toBe('SPAN');
+  test('le corps cité s’ouvre dans la langue du lecteur, par une action posée HORS du lien de la carte', () => {
+    mount(post({ repostOf: { id: 'o1', type: 'POST', content: 'Good morning', originalLanguage: 'en', translations: { fr: { text: 'Bonjour' } }, author: { id: 'u1' } } }));
+    const action = container.querySelector<HTMLButtonElement>('[data-content-translation="o1"] button');
+    expect(action?.textContent).toBe('Voir en français');
+    expect(action?.closest('a')).toBeNull();
   });
 
-  test('D-99 — un corps cité dans sa langue d’origine ne porte AUCUNE pastille', () => {
+  test('un corps cité que le lecteur sait lire ne porte AUCUNE action', () => {
     mount(post({ repostOf: { id: 'o2', type: 'POST', content: 'Bonjour', originalLanguage: 'fr', author: { id: 'u1' } } }));
-    expect(container.querySelector('[data-feed-repost-embed] [data-prism-indicator]')).toBeNull();
+    expect(container.querySelector('[data-content-translation="o2"] button')).toBeNull();
   });
 
   /** G8 — la porte de la carte CITÉE se nomme distinctement de la porte de la

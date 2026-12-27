@@ -61,12 +61,32 @@ fun CommentLikeState.aggregated(commentId: String, viewerHeart: Boolean?): Comme
 
 /**
  * La première page lue (ou le disque servi) posée sur le fil SANS écraser une ligne optimiste ni un écho socket arrivé
- * pendant la lecture : voir [CommentSheetRules.mergeFetched]. Le curseur de pagination avance avec la page.
+ * pendant la lecture : voir [CommentSheetRules.mergeFetched].
+ *
+ * Les pages suivantes déjà chargées RESTENT derrière elle, avec leur curseur (#26661) : la page ne dit rien des lignes
+ * plus anciennes que sa dernière. Seule une page complète ([more] faux) les retire, le fil servi étant alors entier.
  */
-fun CommentThreadState.mergedFirstPage(page: List<ApiPostComment>, nextCursor: String?, more: Boolean): CommentThreadState =
-    copy(
-        comments = CommentSheetRules.mergeFetched(comments, page),
-        cursor = nextCursor,
-        hasMore = more,
+fun CommentThreadState.mergedFirstPage(page: List<ApiPostComment>, nextCursor: String?, more: Boolean): CommentThreadState {
+    val pageIds = page.mapTo(HashSet()) { it.id }
+    val lastShared = comments.indexOfLast { it.id in pageIds }
+    val deeper = if (lastShared < 0) emptyList() else comments.drop(lastShared + 1)
+    val head = CommentSheetRules.mergeFetched(comments.dropLast(deeper.size), page)
+    val keepsDeeper = more && deeper.isNotEmpty() && (!hasMore || canLoadMore)
+    return copy(
+        comments = if (keepsDeeper) head + deeper else head,
+        cursor = if (keepsDeeper) cursor else nextCursor,
+        hasMore = if (keepsDeeper) hasMore else more,
         hasLoaded = true,
     )
+}
+
+/**
+ * Les lignes de [served] (le disque) que la première [page] aurait dû porter et ne porte plus : supprimées entre-temps.
+ * Une page sans aucune ligne commune a laissé un trou derrière elle : tout le fil gardé s'en va, « Voir plus » le relira.
+ */
+fun vanishedFromFirstPage(served: List<ApiPostComment>, page: List<ApiPostComment>, more: Boolean): Set<String> {
+    val pageIds = page.mapTo(HashSet()) { it.id }
+    val lastShared = served.indexOfLast { it.id in pageIds }
+    val covered = if (more && lastShared >= 0) served.take(lastShared + 1) else served
+    return covered.filter { it.id !in pageIds }.mapTo(HashSet()) { it.id }
+}

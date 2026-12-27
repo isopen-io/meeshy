@@ -269,7 +269,8 @@ extension StickerPickerView {
 
     private func nothingFound(_ search: StickerFlatHostSearch, isElsewhere: Bool) -> some View {
         let nothing = search.nothing(isElsewhere)
-        return MeeshyStateBlock(kind: .empty, title: nothing.title, primary: nothing.action, art: .none, tint: accent,
+        let exit: MeeshyStateBlockAction = nothing.action
+        return MeeshyStateBlock(kind: .empty, title: nothing.title, primary: exit, art: .none, tint: accent,
                                 announces: false, systemImage: "magnifyingglass")
             .padding(.vertical, MeeshySpacing.lg)
     }

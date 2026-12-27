@@ -49,7 +49,6 @@ struct FeedPostCard: View {
     var onRepost: ((String) -> Void)? = nil
     var onQuote: ((String) -> Void)? = nil
     var onBookmark: ((String) -> Void)? = nil
-    var onSelectLanguage: ((String, String) -> Void)? = nil // (postId, language)
     var onTapPost: ((FeedPost) -> Void)? = nil
     var onTapRepost: ((String) -> Void)? = nil
     /// Fired when the user taps "voir plus" to expand the truncated text. Lets a
@@ -91,14 +90,13 @@ struct FeedPostCard: View {
         get { commentsReplyTargetCell.wrappedValue }
         nonmutating set { commentsReplyTargetCell = Indirect(wrappedValue: newValue) }
     }
-    @State var showTranslationSheet = false
+    /// La langue choisie sur ce post, ses demandes et sa feuille (#26315).
+    @StateObject var translation = SocialTranslation()
     /// La feuille « Vues » de l'auteur — qui a vu, et ce que chacun a fait (#9727).
     @State var showViewersSheet = false
     @State var selectedProfileUser: ProfileSheetUser?
     @State var audioFullscreen: AudioFullscreenSource?
     @State var chosenAudioLanguages: [String: String] = [:]
-    @State var secondaryLangCode: String? = nil
-    @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     /// La scène par laquelle on ENTRE en plein écran — posée par le doigt sur
     /// une tuile de mosaïque ou une page de carrousel.
@@ -185,6 +183,16 @@ struct FeedPostCard: View {
         BackgroundSoundBadge.announcement(for: post)
     }
 
+    /// Le texte servi, replié ou entier, lu dans sa langue (#26430).
+    private func postText(_ text: String) -> some View {
+        MessageTextRenderer.render(text, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
+            .modifier(SpokenLanguage(translation.version(of: translatable).language))
+            .lineLimit(nil)
+            .tint(postLinkTint)
+            .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
+            .accessibilityAction { onTapPost?(post) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Main content
@@ -200,63 +208,16 @@ struct FeedPostCard: View {
                     // sur le texte non-lien (priorité au lien = défaut SwiftUI).
                     // Post « position seule » : le texte part EN OVERLAY sur la
                     // carte (`FeedPostLocationMapCard` plus bas) — le bloc texte
-                    // standard serait un doublon.
+                    // standard serait un doublon, et son pied suit cette carte.
                     let truncation = truncatedContent
-                    if isLocationOnlyPost {
-                        EmptyView()
-                    } else if isTextExpanded {
-                        MessageTextRenderer.render(effectiveContent, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
-                            .lineLimit(nil)
-                            .tint(postLinkTint)
-                            .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
-                            .accessibilityAction { onTapPost?(post) }
-
-                        Text(String(localized: "feed.post.see_less", defaultValue: "voir moins", bundle: .main))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(theme.textMuted)
-                            .onTapGesture {
-                                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = false }
-                            }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHint(String(localized: "a11y.feed.post.see_less.hint", defaultValue: "Réduit le texte", bundle: .main))
-                    } else {
-                        MessageTextRenderer.render(truncation.text + (truncation.isTruncated ? "..." : ""), color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
-                            .lineLimit(nil)
-                            .tint(postLinkTint)
-                            .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
-                            .accessibilityAction { onTapPost?(post) }
-
-                        if truncation.isTruncated {
-                            Text(String(localized: "feed.post.see_more", defaultValue: "voir plus", bundle: .main))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundColor(theme.textMuted)
-                                // Hauteur de layout compacte (24pt) : l'ancien minHeight 44
-                                // creusait ~14pt de vide au-dessus et en dessous du libellé
-                                // avant la rangée d'actions (même correctif que le « Voir
-                                // plus » des bulles). Cible tactile 44pt HIG via
-                                // un contentShape étendu UNIQUEMENT vers le bas
-                                // (`DownwardExtendedTapShape`, +20pt) — vers le texte du post
-                                // au-dessus, jamais.
-                                .frame(minHeight: 24)
-                                .contentShape(DownwardExtendedTapShape(extraBottom: 20))
-                                .textSelection(.disabled)
-                                .highPriorityGesture(
-                                    TapGesture()
-                                        .onEnded {
-                                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = true }
-                                            onSeeMore?()
-                                        }
-                                )
-                                .accessibilityIdentifier("feed.post.see_more")
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityHint(String(localized: "a11y.feed.post.see_more.hint", defaultValue: "Affiche le texte complet", bundle: .main))
+                    if !isLocationOnlyPost {
+                        if isTextExpanded {
+                            postText(effectiveContent)
+                        } else {
+                            postText(truncation.text + (truncation.isTruncated ? "..." : ""))
                         }
-                    }
 
-                    if let content = secondaryContent, let code = secondaryLangCode {
-                        FeedPostSecondaryTranslationPanel(
-                            content: content, code: code, textFont: .footnote, horizontalInset: 0
-                        )
+                        textFoot(isFoldable: PostTextFoot.foldsOnCard(isTruncated: truncation.isTruncated, isExpanded: isTextExpanded))
                     }
 
                 }
@@ -309,7 +270,7 @@ struct FeedPostCard: View {
                         document: cardSceneDocument,
                         accentColor: accentColor,
                         preferredContentLanguages:
-                            ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                         // **L'index VOYAGE** : la tuile touchée ouvre SA scène.
                         onTapScene: { index in
                             if cardSceneOpensFullscreen { openSceneFullscreen(at: index) }
@@ -375,7 +336,7 @@ struct FeedPostCard: View {
                     StoryRepostSurface(
                         coordinator: reelAutoplay,
                         post: post,
-                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
                         onTap: { post.repost.map { onTapRepost?($0.id) } })
                 } else if isReelRepost {
                     // Repost-of-REEL: a reel's content lives in media/caption, never
@@ -421,6 +382,7 @@ struct FeedPostCard: View {
                             FeedPostLocationMapCard(
                                 place: place,
                                 overlayText: effectiveContent.isEmpty ? nil : effectiveContent,
+                                overlayLanguage: translation.version(of: translatable).language,
                                 onOpen: { fullscreenPlace = BubbleFullscreenPlace(place: place) }
                             )
                         } else {
@@ -430,6 +392,8 @@ struct FeedPostCard: View {
                         }
                     }
                     .modifier(SeeNearbyContextMenu(place: place, onSeeNearby: onSeeNearby))
+
+                    if isLocationOnlyPost { textFoot(isFoldable: false) }
                 }
 
                 // Actions bar (not inside the tap target)
@@ -482,24 +446,7 @@ struct FeedPostCard: View {
         .sheet(isPresented: $showCommentsSheet, onDismiss: { commentsReplyTarget = nil }) {
             CommentsSheetView(post: post, accentColor: accentColor, initialReplyTarget: commentsReplyTarget)
         }
-        .sheet(isPresented: $showTranslationSheet) {
-            PostTranslationSheet(
-                post: post,
-                onSelectLanguage: { language in
-                    let langLower = language.lowercased()
-                    let isOriginal = langLower == post.originalLanguage?.lowercased()
-                    let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
-                    if hasTranslation {
-                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-                            activeDisplayLangCode = langLower
-                            secondaryLangCode = nil
-                        }
-                    } else {
-                        onSelectLanguage?(post.id, language)
-                    }
-                }
-            )
-        }
+        .modifier(SocialTranslated(content: translatable, translation: translation))
         .profileCover(item: $selectedProfileUser) { user in
             let mood = moodLookup?(user.userId ?? "")
             let isPostAuthor = user.userId == post.authorId
@@ -531,13 +478,13 @@ struct FeedPostCard: View {
             startMediaId: fullscreenMediaId,
             startSceneIndex: fullscreenSceneIndex,
             accentColor: accentColor,
-            preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+            preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post),
             zoomSourceID: SceneZoomTransition.destinationID(postId: post.id, hasScene: cardSceneDocument != nil,
                                                             startMediaId: fullscreenMediaId)
         )
         .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
         .modifier(MediaZoomScope())
-        .mediaSaveFlow(mediaSaveCoordinator)
+        .mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)
         #if DEBUG
         .onAppear { VitrineRendu.shared.signaler(.fil) }
         #endif
@@ -553,6 +500,20 @@ struct FeedPostCard: View {
     var imagerAction: (() -> Void)? { PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator) }
     var imagerQuickAction: (() -> Void)? {
         MessageCardExportMenu.hasDefaultFormat ? PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator, quick: true) : nil
+    }
+
+    /// **Le pied du texte** (#26425) : « voir plus » ou « voir moins » quand il se replie, puis la marque de
+    /// traduction, sur une même ligne. C'est la seule marque de la carte : l'en-tête ne la porte plus.
+    private func textFoot(isFoldable: Bool) -> some View {
+        PostTextFootLine(isFoldable: isFoldable, showsTranslation: translation.offersMark(for: translatable)) {
+            FeedPostTextFold(isExpanded: isTextExpanded, color: theme.textMuted) {
+                let expands = !isTextExpanded
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = expands }
+                if expands { onSeeMore?() }
+            }
+        } mark: {
+            SocialTranslationMark(content: translatable, translation: translation, tint: theme.textMuted)
+        }
     }
 
     // MARK: - Media Preview (FeedPostCard+Media.swift)
@@ -587,7 +548,7 @@ extension FeedPostCard: Equatable {
             && Self.translatableSignature(of: lhs.post) == Self.translatableSignature(of: rhs.post)
             && lhs.authorMoodEmoji == rhs.authorMoodEmoji
             && lhs.authorStoryRing == rhs.authorStoryRing
-            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
+            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
     }
 }
 

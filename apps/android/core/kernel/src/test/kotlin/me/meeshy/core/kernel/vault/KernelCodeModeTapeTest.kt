@@ -11,19 +11,24 @@ import me.meeshy.core.kernel.kept.KernelKeptComposition
 import me.meeshy.core.kernel.kept.KernelKeptDraft
 import me.meeshy.core.kernel.kept.keptMessage
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelOpenings
 import me.meeshy.core.kernel.service.KernelService
 import org.junit.Test
 
 /**
  * LA BANDE TÉMOIN DU MODE CODE (#25158, § 9.3) : ce que l'appareil demandait à la passerelle pour un ajout AVANT qu'on
  * puisse ajouter sans code, enregistré sur le parcours d'alors. Le réglage « Demander le code à chaque ajout » doit la
- * rejouer à la requête près. Ces listes ne se remettent pas à jour pour faire passer un lot.
+ * rejouer à la requête près. Ces listes ne se remettent pas à jour pour faire passer un lot. Un seul ordre a changé
+ * depuis, dans les deux modes : l'état se lit avant chaque code, et plus après (#26547).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class KernelCodeModeTapeTest {
 
+    /** Une seule app lancée pour tout le parcours : ce que dit la première ouverture (#22782) a ses témoins dans `KernelOpeningsTest`. */
+    private val openings = KernelOpenings()
+
     private fun TestScope.vault(gateway: KernelWireGateway): KernelVault =
-        KernelVault(KernelService(gateway), FakeOpaque(), scope = this as CoroutineScope, clock = { NOW }, crypto = UnconfinedTestDispatcher(testScheduler))
+        KernelVault(KernelService(gateway, openings = openings), FakeOpaque(), scope = this as CoroutineScope, clock = { NOW }, crypto = UnconfinedTestDispatcher(testScheduler))
 
     /** Le même parcours, réglage activé, sur une passerelle qui sert l'ajout sans code. */
     private suspend fun TestScope.codeOnAdd(ownCode: KernelCategory? = null): KernelWireGateway = gateway(ownCode).also { gateway ->
@@ -145,14 +150,14 @@ class KernelCodeModeTapeTest {
         const val LOCK = "POST me/kernel/lock session {}"
         val OPENING = listOf(
             STATUS,
+            STATUS,
             "POST me/kernel/unlock/start {target,startLoginRequest}",
             "POST me/kernel/unlock/finish {loginId,finishLoginRequest}",
-            STATUS,
         )
         val OPENING_FOLDER = listOf(
+            STATUS,
             "POST me/kernel/unlock/start session {target,startLoginRequest}",
             "POST me/kernel/unlock/finish session {loginId,finishLoginRequest}",
-            STATUS,
         )
 
         fun part(id: String) = "PUT me/kernel/items/$id/parts/0 session <octets>"

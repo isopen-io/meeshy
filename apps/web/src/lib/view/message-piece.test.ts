@@ -250,3 +250,17 @@ describe('soleSaveablePieceOf — « Enregistrer » au menu d’un message à UN
     expect(soleSaveablePieceOf({ ...lot(1), attachments: [piece('a-1', 'image/jpeg', { fileUrl: '' })] }, NOW)).toBeNull();
   });
 });
+
+describe('« Ajouter au Kernel » (#22603)', () => {
+  const offers = { save: true, react: true, reply: true, compose: false, share: true };
+  const idsOf = (offered: typeof offers, keeps: boolean) => pieceMenuItems({ offers: offered, deletable: false, keeps }).map(({ id }) => id);
+
+  test('juste après « Enregistrer », quand la passerelle sert le Kernel à ce compte', () => {
+    expect(idsOf(offers, true)).toEqual(['pieceReply', 'pieceSave', 'pieceKeep', 'pieceForward', 'wholeMessage']);
+    expect(idsOf(offers, false)).not.toContain('pieceKeep');
+  });
+
+  test('jamais sur une pièce que la loi de sortie retient', () => {
+    expect(idsOf({ ...offers, save: false }, true)).not.toContain('pieceKeep');
+  });
+});

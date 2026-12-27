@@ -127,6 +127,9 @@ internal class ComposerPanelSizeState {
 
     val isWhole: Boolean get() = cover() >= 1f
 
+    /** Le panneau est posé en grand, ou plus haut (iOS `panelDetent >= .large`) ; une fenêtre trop courte n'a pas de grande hauteur. */
+    val isLarge: Boolean by derivedStateOf { detents?.let { it.nearest(restingDp(it)) >= ComposerPanelDetent.LARGE } == true }
+
     fun measured(served: ComposerPanelDetents) {
         if (detents != served) detents = served
     }

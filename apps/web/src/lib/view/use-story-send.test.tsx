@@ -16,9 +16,11 @@ import { useStorySend, type StorySend } from './use-story-send';
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-beforeAll(() => {
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  // Chargée au premier geste : sur une machine lente, la feuille s'ouvrirait APRÈS le témoin et retiendrait les stories des fichiers suivants.
+  await import('@/lib/stories/send-request');
 });
 
 afterAll(async () => {

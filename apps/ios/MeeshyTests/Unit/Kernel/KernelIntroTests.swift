@@ -89,12 +89,60 @@ final class KernelIntroTests: XCTestCase {
     }
 
     func test_theMailIsPromised_onlyToSomeoneWhoHasAnAddress() {
-        XCTAssertNotEqual(KernelIntroCopy.body(.defense, alertsByMail: true), KernelIntroCopy.body(.defense, alertsByMail: false))
-        XCTAssertEqual(KernelIntroCopy.body(.privacy, alertsByMail: true), KernelIntroCopy.body(.privacy, alertsByMail: false))
+        let said: (KernelIntroPage, Bool) -> String = { KernelIntroCopy.body($0, alertsByMail: $1, keepsMessages: true) }
+        XCTAssertNotEqual(said(.defense, true), said(.defense, false))
+        XCTAssertEqual(said(.privacy, true), said(.privacy, false))
     }
 
     func test_adding_namesTheRealGesture() {
-        XCTAssertTrue(KernelIntroCopy.body(.adding, alertsByMail: true).contains(MessageActionVerb.keepInKernel.label))
+        for keeps in [false, true] {
+            XCTAssertTrue(KernelIntroCopy.body(.adding, alertsByMail: true, keepsMessages: keeps).contains(MessageActionVerb.keepInKernel.label))
+        }
+    }
+
+    // MARK: - Messages, publications et communautés (#26060, #26081)
+
+    /// La même question au serveur décide de tout : la première phrase ne nomme que ce qu'il sait garder.
+    func test_presentation_ofTheKernel_namesOnlyWhatTheServerKeeps() async throws {
+        let sentence = { KernelIntroCopy.body(.purpose, alertsByMail: false, keepsMessages: $0) }
+        XCTAssertNotEqual(sentence(true), sentence(false))
+        for keeps in [false, true] {
+            let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.bareStatus("NONE", keeps: keeps)), opaque: MockKernelOpaque(),
+                                         backgroundTasks: RecordingBackgroundTasks(), keptAvailability: KernelKeptVaultTests.availability())
+            await model.refresh()
+            let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}))
+            defer { screen.dismount() }
+            for _ in 0..<100 where !screen.says(sentence(keeps)) { try await Task.sleep(for: .milliseconds(50)) }
+
+            XCTAssertTrue(screen.says(sentence(keeps)), "\(keeps)")
+            XCTAssertFalse(screen.says(sentence(!keeps)), "\(keeps)")
+        }
+    }
+
+    /// Une conversation entière ne se garde pas encore : la page dit « Messages ». Chaque sorte tient à l'écran.
+    func test_adding_showsMessagesPublicationsAndCommunities_onlyWhenKept() throws {
+        let size = CGSize(width: 402, height: 650)
+        let kept = [KernelIntroCopy.kept(.conversations), KernelBookmarkCopy.folder, KernelBookmarkCopy.communities]
+        for keeps in [false, true] {
+            let screen = RenderedScreen(KernelIntroPageView(page: .adding, isCurrent: true, alertsByMail: false)
+                .environment(\.kernelHoldsKept, keeps).environment(\.meeshyForceReduceMotion, true), size: size, hostSafeArea: false)
+            defer { screen.dismount() }
+
+            XCTAssertNotNil(screen.frame(labeled: KernelCategoryLabel.title(.document)))
+            for title in kept {
+                let frame = screen.frame(labeled: title)
+                XCTAssertEqual(frame != nil, keeps, title)
+                XCTAssertTrue(frame.map { CGRect(origin: .zero, size: size).contains($0) } ?? true, title)
+            }
+            XCTAssertNil(screen.frame(labeled: KernelKeptCopy.folder))
+        }
+    }
+
+    func test_sceneHeight_theSecondRowOfKinds_shrinksTheScene_neverTheText() {
+        let height = { KernelIntroLayout.sceneHeight(in: $0, isAccessibilitySize: false, kindsRows: $1) }
+        XCTAssertEqual(height(650, 1) - height(650, 2), KernelIntroLayout.kindsRowHeight, accuracy: 0.01)
+        XCTAssertEqual(height(400, 1), height(400, 2), "trop bas, la page ne montre aucune rangée")
+        XCTAssertEqual(height(480, 2), 135.2, accuracy: 0.01)
     }
 
     // MARK: - Les scènes
@@ -128,6 +176,9 @@ final class KernelIntroTests: XCTestCase {
         XCTAssertTrue(strong.contains(KernelSetupCopy.ruleLength), "la longueur minimale reste dite")
         XCTAssertTrue(KernelSetupCopy.kindSpoken(.digits).contains(KernelSetupCopy.digitsDetail))
         XCTAssertGreaterThan(KernelCodeKind.alphanumeric.sampleStrength, KernelCodeKind.digits.sampleStrength)
+        for kind in [KernelCodeKind.alphanumeric, .digits] {
+            XCTAssertFalse(KernelSetupCopy.kindSpoken(kind).contains(".."), "une phrase finie ne prend pas un second point")
+        }
     }
 
     /// Les deux choix se voient d'un coup d'œil, petit iPhone compris.

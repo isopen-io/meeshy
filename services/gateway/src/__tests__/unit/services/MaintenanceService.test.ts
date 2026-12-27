@@ -152,6 +152,9 @@ function makePrisma(overrides: {
     communityJoinRequest: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    translationRequest: {
+      deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     friendRequest: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
@@ -536,7 +539,7 @@ describe('cleanupExpiredData', () => {
     // #10440 — la suppression relit l'échéance : un lien prolongé entre la
     // lecture et la suppression reste.
     expect(prisma.conversationShareLink.deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: ['link-expired'] }, expiresAt: { lt: expect.any(Date) } },
+      where: { id: { in: ['link-expired'] }, expiresAt: { not: null, lt: expect.any(Date) } },
     });
   });
 

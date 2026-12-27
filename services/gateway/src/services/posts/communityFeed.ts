@@ -2,13 +2,14 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PostType } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 
-import { decodeCursor, encodeCursor } from '../../routes/posts/types';
+import { decodeCursor, encodeCursor } from '../../utils/keyset-cursor';
 import { separatedIdsOf, snapshotAuthorNotSeparated } from './separatedCompanions';
 import { readerSeparatedFrom } from './separatedReader';
 import { hoistLocationDeep } from '../location/sharedPlace';
 import { isActiveCommunityMember } from './communityVisibility';
-import { NOT_DELETED, postInclude } from './postIncludes';
+import { NOT_DELETED } from './postIncludes';
 import { withMentions, type WireReader } from './postReferences';
+import { postListSelect, withTopComments } from './topComments';
 import { withViewerPostState } from './viewerPostState';
 
 /**
@@ -91,7 +92,7 @@ export async function loadCommunityFeed(
           }
         : {}),
     },
-    select: postInclude,
+    select: postListSelect,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: params.limit + 1,
   });
@@ -101,7 +102,7 @@ export async function loadCommunityFeed(
   const last = items[items.length - 1];
   const nextCursor = hasMore && last !== undefined ? encodeCursor(last.createdAt, last.id) : null;
 
-  const withState = await withViewerPostState(prisma, params.viewerUserId, items);
+  const withState = await withViewerPostState(prisma, params.viewerUserId, await withTopComments(prisma, items));
 
   return {
     items: withState.map((post) => withMentions(hoistLocationDeep(post), served)),

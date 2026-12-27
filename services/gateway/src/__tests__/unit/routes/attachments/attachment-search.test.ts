@@ -24,6 +24,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 }));
 
 import { registerAttachmentSearchRoutes } from '../../../../routes/attachments/search';
+import { designatedPieces } from '../../../helpers/designated-pieces';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const CONV_A = '507f1f77bcf86cd799439021';
@@ -75,6 +76,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       ]),
       ...participant,
     },
+    message: { aggregateRaw: jest.fn<any>(designatedPieces([ATT_1])) },
     messageAttachment: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       findMany: jest.fn<any>().mockResolvedValue([baseRow()]),
@@ -319,10 +321,10 @@ describe('GET /attachments/search — plancher d\'historique (#5170 critère 2)'
 });
 
 describe('GET /attachments/search — pagination par curseur', () => {
-  it('résout le curseur SANS le `where` courant et filtre `createdAt < cursor`', async () => {
+  it('résout le curseur SANS le `where` courant et ne désigne que des pièces plus anciennes', async () => {
     const prisma = makePrisma({
       messageAttachment: {
-        findFirst: jest.fn<any>().mockResolvedValue({ createdAt: new Date('2026-08-10T00:00:00.000Z') }),
+        findFirst: jest.fn<any>().mockResolvedValue({ id: ATT_2, createdAt: new Date('2026-08-10T00:00:00.000Z') }),
         findMany: jest.fn<any>().mockResolvedValue([baseRow()]),
       },
     });
@@ -332,8 +334,10 @@ describe('GET /attachments/search — pagination par curseur', () => {
       expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: ATT_2 } })
       );
-      const call = prisma.messageAttachment.findMany.mock.calls[0][0];
-      expect(call.where.createdAt).toEqual({ lt: new Date('2026-08-10T00:00:00.000Z') });
+      const at = { $date: '2026-08-10T00:00:00.000Z' };
+      expect(JSON.stringify(prisma.message.aggregateRaw.mock.calls[0][0].pipeline)).toContain(
+        JSON.stringify({ $or: [{ createdAt: { $lt: at } }, { createdAt: at, _id: { $lt: { $oid: ATT_2 } } }] })
+      );
     } finally {
       await app.close();
     }

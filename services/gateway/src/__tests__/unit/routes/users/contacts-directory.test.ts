@@ -4,6 +4,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -75,10 +76,10 @@ function makePrisma(options: { users?: any[]; entries?: any[]; total?: number } 
     // préférences de confidentialité ; aucun document ⇒ personne ne se cache.
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>().mockResolvedValue(users),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    }),
     userContact: {
       upsert: jest.fn<any>().mockImplementation(async (args: any) => args),
       findMany: jest.fn<any>().mockResolvedValue(entries),

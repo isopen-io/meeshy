@@ -32,7 +32,7 @@ final class WidgetPresenceContractTests: XCTestCase {
         let sut = WidgetDataManager(
             suiteName: suite,
             stagingDirectories: [],
-            preferredContentLanguages: { [] },
+            preferredContentLanguages: { _ in [] },
             presenceState: presence
         )
         return (sut, defaults)

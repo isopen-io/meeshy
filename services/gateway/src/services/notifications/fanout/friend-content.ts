@@ -9,6 +9,7 @@ import { postSynthesis, textSynthesis } from '../content-synthesis';
 import { resolvePostMedia } from '../post-media-thumbnail';
 import { mentionReceivers, resolveChosenAudience, resolveEntourage } from './entourage';
 import type { FanoutDependencies } from './dependencies';
+import { settleFanOut } from '../notificationFanOutBudget';
 
 export type FriendContentFanoutParams = {
   postId: string;
@@ -177,14 +178,14 @@ export async function createFriendContentNotificationsBatch(
     avatar: author.avatar,
   };
 
-  const tasks: Array<Promise<unknown>> = [];
+  const tasks: Array<() => Promise<unknown>> = [];
 
   for (const recipientId of uniqueRecipientIds) {
     const fLang = langs.get(recipientId) ?? 'fr';
     // #14318 — le contenu publié se dit par sa SYNTHÈSE (texte puis média).
     const excerpt = textSynthesis(fLang, params.excerpt);
     const synthesis = postSynthesis(fLang, { text: params.excerpt, mediaType: mediaType === 'text' ? null : mediaType });
-    tasks.push(
+    tasks.push(() =>
       deps.createNotification({
         userId: recipientId,
         type: notificationType,
@@ -223,5 +224,5 @@ export async function createFriendContentNotificationsBatch(
 
   // createNotification ne rejette jamais (catch interne + log du userId
   // exact) : attendre les tasks suffit, pas de gestion rejected ici.
-  await Promise.allSettled(tasks);
+  await settleFanOut(tasks);
 }

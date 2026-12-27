@@ -100,13 +100,9 @@ export async function resolveSystemLanguageVariants(
   canonicalCodes: readonly string[],
 ): Promise<string[]> {
   const wanted = new Set(canonicalCodes.map(normalizeLanguageForDedup));
-  const distinct = await prisma.user.findMany({
-    distinct: ['systemLanguage'],
-    where: { systemLanguage: { not: null } },
-    select: { systemLanguage: true },
-  });
-  return distinct
-    .map(d => d.systemLanguage)
+  const written = await prisma.user.groupBy({ by: ['systemLanguage'] });
+  return written
+    .map(({ systemLanguage }) => systemLanguage)
     .filter((value): value is string => Boolean(value) && wanted.has(normalizeLanguageForDedup(value)));
 }
 

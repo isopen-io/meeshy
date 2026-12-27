@@ -24,20 +24,25 @@ public sealed interface ScenePhase {
         if (keepsServed && items.isNotEmpty()) this else Failed(isOffline)
 }
 
-/** `servedQuery` : la recherche à laquelle `phase` RÉPOND (vide : toutes) ; la vue ne refiltre jamais cette réponse. */
+/**
+ * `servedQuery` : la recherche à laquelle `phase` RÉPOND (vide : toutes) ; la vue ne refiltre jamais cette réponse.
+ * `isServed` : ce serveur connaît la route ; sinon ses puces n'existent pas.
+ */
 public data class SceneSourceState(
     val phase: ScenePhase = ScenePhase.Loading,
     val kinds: List<SceneKind> = emptyList(),
     val query: String = "",
     val servedQuery: String = "",
     val hasMore: Boolean = false,
+    val isServed: Boolean = true,
 )
 
 /**
  * **Mes scènes, lues pour une puce** (miroir de `SceneSourceModel` d'iOS, #22448, #23119, #23181) — la source
  * « Scènes » (`GET /me/media-library`). Le cache d'abord ; la relecture garde ce qui est servi ; une réponse ne
  * s'écrit QUE pour les genres et la recherche encore montrés — un « Réessayer » lancé sur une puce quittée ne
- * peint jamais la suivante. Les pages suivantes se lisent au bout de la liste.
+ * peint jamais la suivante. Les pages suivantes se lisent au bout de la liste. Un serveur sans la route se retient
+ * ([SceneLibraryMemory], #22603).
  *
  * Confinée au fil de son hôte (le `viewModelScope` principal), comme le modèle iOS l'est au `MainActor`.
  */
@@ -45,9 +50,10 @@ public class SceneSource(
     private val scenes: KernelSceneMediaProviding,
     private val cache: SceneMediaCache,
     private val owner: () -> String?,
+    private val memory: SceneLibraryMemory = InMemorySceneLibraryMemory(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private val mutable = MutableStateFlow(SceneSourceState())
+    private val mutable = MutableStateFlow(SceneSourceState(isServed = !memory.isAbsent()))
     public val state: StateFlow<SceneSourceState> = mutable.asStateFlow()
 
     private var cursors: Map<SceneKind, String> = emptyMap()
@@ -129,9 +135,13 @@ public class SceneSource(
             ScenePhase.Loaded(firstPages(requested, needle, collected))
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: SceneLibraryAbsent) {
+            learn(absent = true)
+            return
         } catch (error: Exception) {
             previous.failing(isOffline = error is IOException, keepsServed = needle == mutable.value.servedQuery)
         }
+        if (outcome is ScenePhase.Loaded) learn(absent = false)
         val shown = if (outcome is ScenePhase.Loaded) {
             ScenePhase.Loaded(ScenePages.merge(outcome.items, hasMore = collected.isNotEmpty(), cached = if (needle.isEmpty()) cached else emptyList()))
         } else {
@@ -168,6 +178,11 @@ public class SceneSource(
         if (served.isEmpty()) results.firstOrNull()?.exceptionOrNull()?.let { throw it }
         served.forEach { (kind, page) -> ScenePages.followingCursor(null, page.nextCursor, page.items.size)?.let { cursors[kind] = it } }
         return served.flatMap { (_, page) -> page.items }
+    }
+
+    private fun learn(absent: Boolean) {
+        memory.learn(absent)
+        mutable.update { it.copy(isServed = !absent) }
     }
 
     private fun stillShowing(kinds: List<SceneKind>, needle: String): Boolean =

@@ -25,15 +25,14 @@ import me.meeshy.sdk.model.relation.ListeningEntry
 import me.meeshy.sdk.model.relation.ListeningEvent
 import me.meeshy.sdk.model.relation.ListeningRoster
 import me.meeshy.sdk.model.relation.NowPlayingServed
+import me.meeshy.sdk.model.relation.NowPlayingSnapshotWire
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.model.relation.served
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.RelationsApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.NowPlayingSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Ce que l'interface lit des écoutes de mes Proches et de mes Sangs. */
 interface ListeningStore {
@@ -72,14 +71,17 @@ class ListeningRepository internal constructor(
     constructor(
         api: RelationsApi,
         sockets: NowPlayingSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         ListeningSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.nowPlaying() } as? NetworkResult.Success)?.data?.items?.mapNotNull { it.served() } },
+            connected = states.catchUps(RelativeStateKind.NOW_PLAYING),
+            snapshot = {
+                states.read(RelativeStateKind.NOW_PLAYING, NowPlayingSnapshotWire.serializer()) { api.nowPlaying() }
+                    ?.items?.mapNotNull { it.served() }
+            },
             viewerId = { sessionRepository.currentUserId },
             now = System::currentTimeMillis,
         ),

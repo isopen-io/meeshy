@@ -27,6 +27,7 @@ import path from 'path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { guardedInterval } from '../utils/guarded-timer.js';
+import { oneAtATime } from '../utils/one-at-a-time.js';
 import { AT_REST_TEMPORARY_DIR, atRestFileSealingEnabled, processAtRestFileAccess } from '../services/attachments/atRest/atRestFiles';
 import { readerFileUrlSignerFromEnv } from '../services/attachments/readerFileSignature';
 import { sealLockRedis } from '../services/attachments/atRest/atRestFileAccessFor';
@@ -151,7 +152,8 @@ export async function runAtRestFileSweep(prisma: PrismaClient, now: Date = new D
   }
 }
 
-export function startAtRestFileSweep(prisma: PrismaClient): { stop(): void } {
+/** Un rattrapage de 48 h de pièces peut durer plus de dix minutes : le suivant l'attend. */
+export function startAtRestFileSweep(prisma: PrismaClient, sweep: typeof runAtRestFileSweep = runAtRestFileSweep): { stop(): void } {
   // Relu tant qu'il manque (Redis absent au démarrage) : posé plus tard, il
   // n'en est que plus prudent.
   const activation: { at: Date | null } = { at: null };
@@ -159,15 +161,15 @@ export function startAtRestFileSweep(prisma: PrismaClient): { stop(): void } {
   void atRestActivation(marker(), new Date())
     .then((at) => { activation.at = activation.at ?? at; })
     .catch(() => undefined);
-  const timer = guardedInterval({
+  const run = oneAtATime({
     name: 'at-rest-file-sweep',
-    everyMs: AT_REST_SWEEP_EVERY_MS,
     logger,
     run: async () => {
       activation.at = activation.at ?? (await atRestActivation(marker(), new Date()));
-      await runAtRestFileSweep(prisma, new Date(), activation.at);
+      await sweep(prisma, new Date(), activation.at);
     },
   });
+  const timer = guardedInterval({ name: 'at-rest-file-sweep', everyMs: AT_REST_SWEEP_EVERY_MS, logger, run });
   timer.unref?.();
   return { stop: () => clearInterval(timer) };
 }

@@ -223,6 +223,7 @@ final class MessageOverlayFlatRowMemo {
         let translations: [MessageTranslation]
         let served: MessageTranslation?
         let selection: ConversationViewModel.BubbleLanguageSelection?
+        var translationOffer: TranslationOffer? = nil
         let transcription: MessageTranscription?
         let translatedAudios: [MessageTranslatedAudio]
         let readingMode: ConversationReadingMode

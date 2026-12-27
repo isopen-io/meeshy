@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
-import { commitCallEnd } from '../endCallRetry';
+import { commitCallEnd, isTransientWriteConflict, nextStaleRead } from '../endCallRetry';
 
 type Current = { readonly status: 'active' | 'ended' };
 type WriteResult = 'written' | 'version-conflict';
@@ -76,6 +76,16 @@ describe('commitCallEnd', () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it('rend l’appel relu, à redécider, quand la version a bougé sans que l’appel soit terminé (#26465)', async () => {
+    const write = makeWrite(['version-conflict']);
+    const readCurrent = makeRead([{ status: 'active' }]);
+
+    const outcome = await run(write, readCurrent);
+
+    expect(outcome).toEqual({ kind: 'stale', current: { status: 'active' } });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it('borne les tentatives à trois et remonte le conflit qui persiste', async () => {
     const write = makeWrite([p2034(), p2034(), p2034(), 'written']);
     const readCurrent = makeRead([]);
@@ -100,5 +110,23 @@ describe('commitCallEnd', () => {
 
     await expect(run(write, readCurrent)).rejects.toThrow('boom');
     expect(readCurrent).not.toHaveBeenCalled();
+  });
+});
+
+describe('nextStaleRead', () => {
+  it('compte trois relectures, puis remonte le conflit', () => {
+    expect(nextStaleRead()).toBe(1);
+    expect(nextStaleRead(1)).toBe(2);
+    expect(nextStaleRead(2)).toBe(3);
+    expect(() => nextStaleRead(3)).toThrow(/^CALL_STATE_CONFLICT: /);
+  });
+});
+
+describe('isTransientWriteConflict', () => {
+  it('ne reconnaît que le conflit d’écriture annulé par la base', () => {
+    expect(isTransientWriteConflict(p2034())).toBe(true);
+    expect(isTransientWriteConflict(Object.assign(new Error('not found'), { code: 'P2025' }))).toBe(false);
+    expect(isTransientWriteConflict(new Error('boom'))).toBe(false);
+    expect(isTransientWriteConflict(null)).toBe(false);
   });
 });

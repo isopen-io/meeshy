@@ -275,6 +275,45 @@ class SessionRepositoryTest {
     }
 
     @Test
+    fun `une relecture qui echoue n arme pas la fenetre d une minute`() = runTest {
+        var calls = 0
+        val served = FakeAuthApi(ApiResponse(success = true, data = MeEnvelope(user("u9"))))
+        val api = object : AuthApi by served {
+            override suspend fun me(): ApiResponse<MeEnvelope> {
+                calls++
+                return if (calls == 1) throw java.io.IOException("hors ligne") else served.me()
+            }
+        }
+        val repo = SessionRepository(api, InMemoryTokenStore(jwt = "jwt")).apply { nowMillis = { 1_000_000L } }
+
+        repo.revalidateIfStale()
+        repo.revalidateIfStale()
+        repo.revalidateIfStale()
+
+        assertThat(calls).isEqualTo(2)
+        assertThat(repo.currentUserId).isEqualTo("u9")
+    }
+
+    @Test
+    fun `le compte suivant ne trouve pas la fenetre du precedent`() = runTest {
+        var calls = 0
+        val served = FakeAuthApi(ApiResponse(success = true, data = MeEnvelope(user("u9"))))
+        val api = object : AuthApi by served {
+            override suspend fun me(): ApiResponse<MeEnvelope> {
+                calls++
+                return served.me()
+            }
+        }
+        val repo = SessionRepository(api, InMemoryTokenStore(jwt = "jwt")).apply { nowMillis = { 1_000_000L } }
+        repo.revalidateIfStale()
+
+        repo.adopt(user("u10"))
+        repo.revalidateIfStale()
+
+        assertThat(calls).isEqualTo(2)
+    }
+
+    @Test
     fun `une reponse tardive d une session remplacee est ecartee`() = runTest {
         lateinit var repo: SessionRepository
         val delegate = FakeAuthApi(ApiResponse(success = true, data = MeEnvelope(user("old"))))

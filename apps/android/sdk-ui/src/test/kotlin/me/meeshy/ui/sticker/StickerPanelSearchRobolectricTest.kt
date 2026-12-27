@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -13,9 +15,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import com.google.common.truth.Truth.assertThat
-import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
-import me.meeshy.sdk.model.sticker.MeeStickerCatalog
+import java.time.Instant
 import me.meeshy.sdk.model.sticker.StickerPackItemSummary
 import me.meeshy.sdk.model.sticker.StickerPackState
 import me.meeshy.sdk.model.sticker.StickerPackSummary
@@ -66,8 +68,9 @@ class StickerPanelSearchRobolectricTest {
             installedPacks = listOf(mee, fruits),
             isReadingPacks = reading,
             hasMee = true,
-            packContent = { slug -> MeeStickerCatalog.cast(slug)?.let { MeeStickerPackPage(it) } ?: StickerPackItemsPage(fruits, imageModel = { it }) },
-            custom = { Text("CUSTOM") },
+            posesPacks = true,
+            packImage = { it },
+            construction = StickerConstruction(library = null, openedAt = Instant.parse("2026-10-30T12:05:00Z"), instants = true),
             shop = {
                 StickerPackShopPage(
                     packs = listOf(StickerPackSummary(slug = "chats", name = "Chats", author = "Ada"), StickerPackSummary(slug = "fleurs", name = "Fleurs", author = "Bob")),
@@ -88,6 +91,12 @@ class StickerPanelSearchRobolectricTest {
         compose.waitForIdle()
     }
 
+    private fun shop() {
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("More stickers"))
+        compose.onNodeWithText("More stickers").performClick()
+        compose.waitForIdle()
+    }
+
     private fun write(words: String) {
         text = words
         compose.waitUntil(5_000) { compose.waitForIdle(); !shown("READING", substring = true) }
@@ -97,17 +106,16 @@ class StickerPanelSearchRobolectricTest {
         compose.onAllNodes(hasText(words, substring = substring)).fetchSemanticsNodes().isNotEmpty()
 
     @Test
-    fun `dans le panneau la feuille n'a ni champ ni onglet Recherche, et s'ouvre sur le premier pack`() {
+    fun `dans le panneau la vue n'a pas de champ à elle, et s'ouvre sur les stickers normaux`() {
         show()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
-        compose.onNodeWithContentDescription("Search").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Normal").assertIsSelected()
         compose.onNodeWithContentDescription("Coucou").assertIsDisplayed()
     }
 
     @Test
-    fun `le texte garde les stickers du pack choisi, sans accent ni casse, et un tap pose le bon`() {
+    fun `le texte garde les stickers de la puce, sans accent ni casse, et un tap pose le bon`() {
         show()
-        tab("Fruits")
         write("DOREE")
         compose.onNodeWithContentDescription("Poire").assertDoesNotExist()
         compose.onNodeWithContentDescription("Pomme dorée").assertIsDisplayed().performClick()
@@ -115,36 +123,34 @@ class StickerPanelSearchRobolectricTest {
     }
 
     @Test
-    fun `trouvé dans un autre pack, il propose de chercher partout, et aucun onglet n'est alors choisi`() {
+    fun `trouvé sous une autre puce, il propose de chercher partout, et aucune puce n'est alors choisie`() {
         show()
-        tab("Fruits")
+        tab("Instant")
         write("coucou")
-        compose.onNodeWithText("ELSEWHERE:Fruits").assertIsDisplayed()
+        compose.onNodeWithText("ELSEWHERE:Instant").assertIsDisplayed()
         everywhere = true
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Coucou").assertIsDisplayed()
         compose.onNode(isSelected()).assertDoesNotExist()
 
-        tab("Fruits")
+        tab("Instant")
         assertThat(everywhere).isFalse()
-        compose.onNodeWithText("ELSEWHERE:Fruits").assertIsDisplayed()
+        compose.onNodeWithText("ELSEWHERE:Instant").assertIsDisplayed()
     }
 
     @Test
     fun `rien nulle part se dit une fois les packs lus`() {
         show()
-        tab("Fruits")
         write("zzqxw")
-        compose.onNodeWithText("NOTHING:Fruits").assertIsDisplayed()
+        compose.onNodeWithText("NOTHING:Normal").assertIsDisplayed()
     }
 
     @Test
     fun `des packs qui se lisent encore ne concluent pas`() {
         show(reading = true)
-        tab("Fruits")
         text = "zzqxw"
         compose.waitForIdle()
-        compose.onNodeWithText("READING:Fruits").assertIsDisplayed()
+        compose.onNodeWithText("READING:Normal").assertIsDisplayed()
     }
 
     @Test
@@ -160,7 +166,7 @@ class StickerPanelSearchRobolectricTest {
     @Test
     fun `la Boutique filtre ses packs, par leur nom ou leur auteur`() {
         show()
-        tab("Shop")
+        shop()
         write("bob")
         compose.onNodeWithText("Fleurs").assertIsDisplayed()
         assertThat(shown("Chats")).isFalse()
@@ -169,11 +175,10 @@ class StickerPanelSearchRobolectricTest {
     }
 
     @Test
-    fun `Personnalisés n'a rien à chercher, le texte y propose le reste de l'onglet`() {
+    fun `les Instants se cherchent sous leur puce, par leur nom`() {
         show()
-        tab("Custom")
-        compose.onNodeWithText("CUSTOM").assertIsDisplayed()
-        write("coucou")
-        compose.onNodeWithText("ELSEWHERE:Custom").assertIsDisplayed()
+        tab("Instant")
+        write("bonjour")
+        compose.onNodeWithContentDescription("Bonjour").assertIsDisplayed()
     }
 }

@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.lang.followingTranslationDisplay
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.TypingNames
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.ApiMessage
@@ -38,10 +40,7 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.OpenConversationRegistry
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.ComposeLanguageDefault
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.NetworkConditionMonitor
 import me.meeshy.sdk.mention.MentionContacts
@@ -57,6 +56,7 @@ import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.call.HeaderCallEntry
 import me.meeshy.sdk.model.report.ReportReason
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 import me.meeshy.app.chat.piece.PieceCapabilities
 import me.meeshy.app.chat.piece.PieceOverlayModel
 import me.meeshy.sdk.net.MeeshyConfig
@@ -76,7 +76,6 @@ import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.collectArrived
-import me.meeshy.ui.component.bubble.BubbleContent
 
 /**
  * The conversation screen's ViewModel: it owns the single [ChatUiState] and the lifecycle
@@ -104,7 +103,7 @@ class ChatViewModel @Inject constructor(
     private val config: MeeshyConfig,
     private val clock: CacheClock,
     draftStore: ConversationDraftStore,
-    private val activeCallRepository: ActiveCallRepository,
+    activeCallRepository: ActiveCallRepository,
     private val reportRepository: ReportRepository,
     mediaUploadQueue: MediaUploadQueue,
     mentionSearch: MentionSearch,
@@ -125,8 +124,7 @@ class ChatViewModel @Inject constructor(
     private val openConversations: OpenConversationRegistry,
     reactionRows: me.meeshy.sdk.reaction.ReactionRowStore? = null,
     private val pendingPreviews: me.meeshy.sdk.media.PendingMediaPreviewing = me.meeshy.sdk.media.PendingMediaPreviewing.None,
-    translationsFetcher: me.meeshy.sdk.conversation.MessageTranslationsFetcher? = null,
-    audioTranslationTracker: me.meeshy.sdk.attachment.AudioTranslationRequestTracker? = null,
+    translationServices: ChatTranslationServices? = null,
     /** #21923 — la conversation et la dernière fenêtre déjà décodées : la première image du fil, sans attendre. */
     private val openingMemory: me.meeshy.sdk.conversation.ConversationOpeningMemory = me.meeshy.sdk.conversation.ConversationOpeningMemory(),
     /**
@@ -135,6 +133,9 @@ class ChatViewModel @Inject constructor(
      */
     @me.meeshy.core.common.DefaultDispatcher
     private val projectionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
+    regimeLedger: me.meeshy.sdk.e2ee.EndToEndRegimeLedger = me.meeshy.sdk.e2ee.EndToEndRegimeLedger.None,
+    /** La ligne du fil ne vaut réponse que socket ouverte (#26649) ; absente (témoins), l'appel en cours se demande toujours. */
+    socketManager: me.meeshy.sdk.socket.SocketManager? = null,
 ) : ViewModel() {
 
     private val conversationId: String = checkNotNull(savedStateHandle[CONVERSATION_ID_ARG]) {
@@ -234,8 +235,9 @@ class ChatViewModel @Inject constructor(
         languageIdentifier = languageIdentifier,
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
+        clearance = { regimeLedger.clearance(conversationId, _state.value.encryptionMode) },
         pendingPreviews = pendingPreviews,
-        readMentionOpenness = { id -> conversationRepository.getById(id).getOrNull()?.openCommunity },
+        readMentionOpenness = { id -> conversationRepository.isInOpenCommunity(id).getOrNull() },
     )
 
     private val reactions = ChatReactionController(
@@ -254,7 +256,7 @@ class ChatViewModel @Inject constructor(
     )
     private val sealedGestures get() = controllers.find<ChatSealedGesturesController>()
 
-    private val translation = ChatTranslationController(
+    internal val translation = ChatTranslationController(
         scope = viewModelScope,
         state = screenState,
         messages = latestMessages,
@@ -262,9 +264,7 @@ class ChatViewModel @Inject constructor(
         sessionRepository = sessionRepository,
         messageSocketManager = messageSocketManager,
         conversationId = conversationId,
-        requestAttachmentTranslation = audioTranslationTracker?.asExplorerRequest(),
-        fetchTranslations = translationsFetcher?.asExplorerFetch(),
-        audioPendingKeys = audioTranslationTracker?.pendingKeys ?: kotlinx.coroutines.flow.flowOf(emptySet()),
+        services = translationServices,
     )
 
     private val replyJump = ChatReplyJumpController(screenState)
@@ -281,6 +281,14 @@ class ChatViewModel @Inject constructor(
         workManager = workManager,
         outOfThread = outOfThreadSendGate,
         blockedUserIds = { blockCache.currentBlockedIds },
+    )
+
+    private val activeCall = ChatActiveCallController(
+        scope = viewModelScope,
+        state = screenState,
+        rows = conversationRepository.conversationStream(conversationId),
+        isRealtimeConnected = { socketManager?.isConnected == true },
+        probe = { activeCallRepository.activeCallFor(conversationId) },
     )
 
     private val fileDownload = ChatFileDownloadController(
@@ -327,7 +335,7 @@ class ChatViewModel @Inject constructor(
 
         viewModelScope.launch { composer.loadComposerPermissions() }
 
-        refreshActiveCall()
+        activeCall.start()
 
         viewModelScope.launch { composer.restoreStoredDraft() }
 
@@ -378,39 +386,37 @@ class ChatViewModel @Inject constructor(
                         },
                     ).onEach { result -> result.windowOrNull()?.let { openingMemory.rememberWindow(conversationId, it) } },
                 ).coalesced(listGate, enriched = ChatUpdateCoalescer::enrichedIds),
-                sessionRepository.currentUser,
+                sessionRepository.currentUser.followingTranslationDisplay(),
                 reactions.ownReactions,
-                translation.showingOriginal,
+                translation.reading,
                 recipientCount,
-            ) { result, user, own, originals, recipients ->
-                BubbleInputs(result, user, own, originals, recipients)
+            ) { result, user, own, reading, recipients ->
+                BubbleInputs(result, user, own, reading, recipients)
             }
                 .combine(locallyHiddenStore.hidden) { inputs, hidden -> inputs to hidden }
                 .combine(starredStore.starred) { (inputs, hidden), starred ->
                     Triple(inputs, hidden, starred.ids)
                 }
-                .combine(translation.activeLanguageOverride) { triple, overrides -> triple to overrides }
                 .combine(
                     privacyPreferencesStore.preferences
                         .map { it.showReadReceipts }
                         .distinctUntilChanged(),
-                ) { pair, showReadReceipts -> pair to showReadReceipts }
+                ) { triple, showReadReceipts -> triple to showReadReceipts }
                 .combine(
                     networkConditionMonitor.condition
                         .map { it == NetworkCondition.OFFLINE }
                         .distinctUntilChanged(),
                 ) { data, isOffline -> data to isOffline }
                 .map { (data, isOffline) ->
-                    val (pair, showReadReceipts) = data
-                    val (triple, overrides) = pair
+                    val (triple, showReadReceipts) = data
                     val (inputs, hidden, starredIds) = triple
-                    val (result, user, own, originals, recipients) = inputs
+                    val (result, user, own, reading, recipients) = inputs
                     ProjectedWindow(
                         result = result,
                         ownReactions = own,
                         bubbles = result.projectBubbles(
-                            user, own, originals, config.apiBaseUrl, recipients, hidden, starredIds,
-                            overrides, showReadReceipts, isOffline, bubbleMemo,
+                            user, own, config.apiBaseUrl, recipients, hidden, starredIds,
+                            reading, showReadReceipts, isOffline, bubbleMemo,
                         ),
                         showReadReceipts = showReadReceipts,
                         isOffline = isOffline,
@@ -583,9 +589,8 @@ class ChatViewModel @Inject constructor(
         window = latestMessages.value.map { it.message },
         ownUserId = sessionRepository.currentUser.value?.id,
         unreadCount = unread, arrived = arrived, endToEnd = _state.value.isEndToEnd,
-        prism = sessionRepository.currentUser.value?.let { ReaderPrism.resolve(it, java.util.Locale.getDefault()) }.orEmpty(),
-        overrides = translation.activeLanguageOverride.value,
-        showingOriginal = translation.showingOriginal.value,
+        prism = translation.displayedPrism(),
+        chosen = translation.chosenLanguages(),
     )
 
     private fun mayAcknowledge(unread: Int, arrived: ApiMessage?): Boolean =
@@ -610,24 +615,18 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Re-probe the server for a still-active call in this conversation. Called
-     * on init and by the screen when it resumes (returning from the call, an
-     * app relaunch) so the « Rejoindre » pill reflects the server truth: it
-     * appears when a call the local session lost is still live, and clears once
-     * the call is over. The probe never breaks the screen — a failure degrades
-     * to `null` (see [ActiveCallRepository]).
-     */
     /** L'auteur que les cadres de la retouche écrivent (#12734), lu de la session à l'ouverture. */
     fun selfAuthor(): ComposerLookPerson? =
         sessionRepository.currentUser.value?.let { user -> ComposerLookPerson.author(user.id, user.displayName, user.username) }
 
-    fun refreshActiveCall() {
-        viewModelScope.launch {
-            val active = activeCallRepository.activeCallFor(conversationId)
-            _state.update { it.copy(activeCall = active) }
-        }
-    }
+    /** Demande l'appel en cours à la passerelle (une carte « en cours » qu'elle n'a pas confirmée). Voir [ChatActiveCallController]. */
+    fun refreshActiveCall() = activeCall.refresh()
+
+    /** L'écran revient au premier plan : l'appel en cours ne se redemande que si la ligne ne peut pas répondre. */
+    fun onScreenResumed() = activeCall.onResumed()
+
+    /** « Rejoindre » vient de trouver l'appel fini. */
+    fun onActiveCallEnded() = activeCall.ended()
 
     private fun removeTypingUser(userId: String) {
         _state.update { s -> s.copy(typingParticipants = TypingParticipants.stopped(s.typingParticipants, userId)) }
@@ -636,6 +635,7 @@ class ChatViewModel @Inject constructor(
     override fun onCleared() {
         composer.release()
         controllers.detachAll()
+        translation.stop()
         openConversations.close(conversationId)
         super.onCleared()
     }
@@ -658,6 +658,10 @@ class ChatViewModel @Inject constructor(
     /** Overrides the composer's source language from the language picker. */
     fun onComposerLanguagePicked(code: String) = composer.onComposerLanguagePicked(code)
 
+    fun answerLanguageQuestion(code: String) = composer.answerLanguageQuestion(code)
+
+    fun dismissLanguageQuestion() = composer.dismissLanguageQuestion()
+
     /** Insert the picked candidate's handle into the draft and dismiss the suggestion panel. */
     fun onMentionSelected(candidate: MentionCandidate) = composer.onMentionSelected(candidate)
 
@@ -672,6 +676,9 @@ class ChatViewModel @Inject constructor(
     /** Un sticker part d'un geste, bulle optimiste d'abord (#14334). */
     fun sendSticker(pick: me.meeshy.ui.component.composer.ComposerStickerPick) =
         composer.sendSticker(pick.file, pick.mimeType, pick.sticker, pick.width, pick.height)
+
+    /** Un GIF ou un sticker de fournisseur part par sa référence (#22993) ; `false` : rien n'est parti. */
+    fun sendStickerReference(media: ProviderMediaRef): Boolean = composer.sendStickerReference(media)
 
     /** Present the composer's message-effects picker sheet. */
     fun openEffectsPicker() = composer.openEffectsPicker()
@@ -731,28 +738,6 @@ class ChatViewModel @Inject constructor(
 
     /** Dismiss the who-reacted sheet. */
     fun closeReactionDetails() = reactions.closeDetails()
-
-    // --- Prisme (translation gestures) ---------------------------------------------------
-
-    fun toggleShowOriginal(messageId: String) = translation.toggleShowOriginal(messageId)
-
-    /** Tap on a Prisme language-flag chip: switch the bubble's displayed language, or revert. */
-    fun onFlagTap(messageId: String, code: String) = translation.onFlagTap(messageId, code)
-    fun onGroupFlagTap(messageId: String, memberIds: List<String>, code: String) = translation.onGroupFlagTap(messageId, memberIds, code)
-
-    fun selectAudioLanguage(messageId: String, code: String) = translation.selectAudioLanguage(messageId, code)
-
-    /** Open the per-message language explorer (long-press → "Explore languages"). */
-    fun openLanguageExplorer(messageId: String) = translation.openLanguageExplorer(messageId)
-
-    fun dismissLanguageExplorer() = translation.dismissLanguageExplorer()
-
-    /** Retranslate a language from the explorer — force a fresh translation. */
-    fun onExplorerRetranslate(messageId: String, code: String) =
-        translation.onExplorerRetranslate(messageId, code)
-
-    /** Toucher une ligne de l'explorateur : sélectionner, ou demander la voix par pièce / le texte. */
-    fun onExplorerRowTap(messageId: String, code: String) = translation.onExplorerRowTap(messageId, code)
 
     // --- Reply jump, pins ----------------------------------------------------------------
 
@@ -915,13 +900,8 @@ class ChatViewModel @Inject constructor(
     /** L'app quitte le premier plan : le brouillon est mis à l'abri. */
     fun flushDraft() = composer.flushDraft()
 
-    /** Le clavier actif ne sert la langue de composition que si aucune langue de contenu n'est configurée. */
-    fun seedComposerLanguageFromKeyboard(keyboardLanguageTag: String?) {
-        val user = sessionRepository.currentUser.value ?: return
-        if (ComposeLanguageDefault.of(user, null) != null) return
-        val code = ComposeLanguageDefault.of(user, keyboardLanguageTag) ?: return
-        _state.update { it.copy(composerLanguageSeed = code) }
-    }
+    /** L'interface a pu changer de langue pendant que l'écran était ouvert. */
+    fun refreshComposerLanguage() = _state.update { it.copy(composerLanguageSeed = ComposerLanguage.current()) }
 
     fun openSearch() {
         _state.update { it.copy(search = it.search.activated()) }
@@ -1178,9 +1158,9 @@ class ChatViewModel @Inject constructor(
         latestMessages.value = window
         _state.update {
             it.applyResult(
-                CacheResult.Stale(window, ageMillis = 0), sessionRepository.currentUser.value, emptyMap(), emptySet(),
+                CacheResult.Stale(window, ageMillis = 0), sessionRepository.currentUser.value, emptyMap(),
                 config.apiBaseUrl, recipientCount.value, locallyHiddenStore.hidden.value, starredStore.starred.value.ids,
-                emptyMap(), privacyPreferencesStore.preferences.value.showReadReceipts,
+                translation.currentReading(), privacyPreferencesStore.preferences.value.showReadReceipts,
                 networkConditionMonitor.condition.value == NetworkCondition.OFFLINE, bubbleMemo,
             )
         }

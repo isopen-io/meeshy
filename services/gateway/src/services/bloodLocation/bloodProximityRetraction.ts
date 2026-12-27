@@ -85,7 +85,7 @@ export function bloodProximityRetractorOf(prisma: Pick<PrismaClient, 'notificati
 /** Les alertes échues : leur ligne part, sans annonce (la lecture les masque déjà). Rend combien. */
 export async function purgeExpiredBloodProximityNotices(prisma: Pick<PrismaClient, 'notification'>, now: Date): Promise<number> {
   const { count } = await prisma.notification.deleteMany({
-    where: { type: BLOOD_PROXIMITY_NOTIFICATION_TYPE, expiresAt: { lt: now } },
+    where: { type: BLOOD_PROXIMITY_NOTIFICATION_TYPE, expiresAt: { not: null, lt: now } },
   });
   return count;
 }

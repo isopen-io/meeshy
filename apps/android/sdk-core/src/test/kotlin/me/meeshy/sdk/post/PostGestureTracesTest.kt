@@ -22,7 +22,7 @@ class PostGestureTracesTest {
         coEvery { enqueue(any(), any()) } answers { firstArg<OutboxMutation>().also { queued += it }.cmid }
         coEvery { stateOf(any()) } returns OutboxState.PENDING
     }
-    private val repository = PostRepository(api, mockk(relaxed = true), outbox)
+    private val repository = PostRepository(api, outbox)
 
     private suspend fun seed(post: ApiPost) {
         coEvery { api.getFeed(null, any()) } returns

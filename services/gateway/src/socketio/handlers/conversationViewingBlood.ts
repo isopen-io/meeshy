@@ -90,6 +90,13 @@ export class BloodViewings {
     return [...(this.bySocket.get(socketId)?.conversationIds ?? [])];
   }
 
+  /** Les sockets locales de ce compte qui regardent cette conversation dans CE registre. */
+  socketIdsFor(conversationId: string, userId: string): string[] {
+    return [...this.bySocket.entries()]
+      .filter(([, holder]) => holder.userId === userId && holder.conversationIds.has(conversationId))
+      .map(([socketId]) => socketId);
+  }
+
   async open(socketId: string, userId: string, conversationId: string): Promise<void> {
     const before = [...(this.bySocket.get(socketId)?.conversationIds ?? [])];
     if (!before.includes(conversationId)) {

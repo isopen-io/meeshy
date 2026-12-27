@@ -22,6 +22,7 @@ import type { PrismaClient, PostVisibility } from '@meeshy/shared/prisma/client'
 import { resolveMessageReadVerdict } from '../attachments/attachmentReadVerdict';
 import { ADMITTED_FILE_READER_WHERE } from '../attachments/fileReaderAdmission';
 import { canUserConsumePost, type PostAclPrisma } from '../posts/postVisibility';
+import { NOT_DELETED } from '../posts/softDelete';
 import type { StickerReader } from './stickerFileSignature';
 import type { StickerCitationReads } from './UserStickerCitations';
 
@@ -105,7 +106,7 @@ async function readsACitingPost(
     commentIds.length === 0
       ? new Map<string, string>()
       : new Map(
-          (await prisma.postComment.findMany({ where: { id: { in: commentIds }, deletedAt: null }, select: { id: true, postId: true } })).map(
+          (await prisma.postComment.findMany({ where: { id: { in: commentIds }, deletedAt: NOT_DELETED }, select: { id: true, postId: true } })).map(
             (comment) => [comment.id, comment.postId] as const,
           ),
         );

@@ -20,7 +20,6 @@ import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.MeeshyConfig
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -29,8 +28,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Un commentaire part toujours avec une langue (#14502) : la pastille, sinon la détection, sinon ce que la pastille
- * affiche. Historique (#12484) :
+ * Un commentaire part toujours avec la langue que sa pastille affiche (#14502), celle de l'interface sauf choix ou réponse de
+ * l'auteur (#26317). Historique (#12484) :
  * « Commentaire test » sans langue déclarée laissait la passerelle le deviner, et il revenait
  * traduit à son propre auteur (« Commence à tester »).
  */
@@ -56,9 +55,9 @@ class CommentOriginalLanguageTest {
         every { socialSocket.commentReactionAdded } returns MutableSharedFlow()
         every { socialSocket.commentReactionRemoved } returns MutableSharedFlow()
         every { socialSocket.commentTranslationUpdated } returns MutableSharedFlow()
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(ApiPostComment(id = "c1", content = "hi", author = ApiAuthor(id = "u1", username = "u1"))))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage("p1", null, any()) } returns
+            servedPage(listOf(ApiPostComment(id = "c1", content = "hi", author = ApiAuthor(id = "u1", username = "u1"))))
+        coEvery { repository.replyPage("p1", "c1", null, any()) } returns servedPage(emptyList())
         return PostCommentsViewModel(
             repository, session, socialSocket, MeeshyConfig(), mockk<MentionSearch>(relaxed = true),
             SavedStateHandle(mapOf("postId" to "p1")), identifier,
@@ -81,7 +80,7 @@ class CommentOriginalLanguageTest {
     }
 
     @Test
-    fun `a comment the identifier cannot read leaves with the reader's language shown on the pill (#14502)`() = runTest {
+    fun `a comment the identifier cannot read leaves with the interface language shown on the pill (#14502)`() = runTest {
         val vm = viewModel(LanguageIdentifying.Unavailable)
 
         vm.onDraftChange("ok")
@@ -120,14 +119,27 @@ class CommentOriginalLanguageTest {
     }
 
     @Test
-    fun `a comment clearly in another language keeps that language`() = runTest {
+    fun `a comment clearly in another language waits for the author's answer`() = runTest {
         val vm = viewModel(LanguageIdentifying { LanguageIdentification("en", 0.95) })
-
         vm.onDraftChange("Hello there my dear friend")
-        vm.submit()
 
+        vm.submit()
+        coVerify(exactly = 0) { repository.addComment(any(), any(), any(), any(), any(), any()) }
+
+        vm.answerLanguageQuestion("en")
         coVerify(exactly = 1) {
             repository.addComment("p1", "Hello there my dear friend", null, null, null, "en")
         }
+    }
+
+    @Test
+    fun `closing the question sends nothing and keeps the words`() = runTest {
+        val vm = viewModel(LanguageIdentifying { LanguageIdentification("en", 0.95) })
+        vm.onDraftChange("Hello there my dear friend")
+        vm.submit()
+
+        vm.dismissLanguageQuestion()
+
+        coVerify(exactly = 0) { repository.addComment(any(), any(), any(), any(), any(), any()) }
     }
 }

@@ -91,9 +91,6 @@ internal fun StoryViewerTopBar(
                     .padding(start = MeeshySpacing.xs),
             )
             StoryAwaitingSpinner(awaiting = awaitingStart, modifier = Modifier.padding(end = MeeshySpacing.sm))
-            if (slide?.isTranslated == true) {
-                TranslatedBadge()
-            }
             if (state.currentStoryId != null) {
                 StoryOptionsMenu(
                     state, chrome, videoExport, actions,

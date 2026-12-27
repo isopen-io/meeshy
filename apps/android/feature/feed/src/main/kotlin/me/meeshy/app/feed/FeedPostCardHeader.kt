@@ -121,6 +121,8 @@ internal fun FeedPostCardHeader(
             viewerRole = post.viewerRole,
             commentsDisabled = post.commentsDisabled,
             onToggleComments = onToggleComments,
+            kernelMark = post.kernelMark,
+            keeping = post.keeping,
         )
     }
 }

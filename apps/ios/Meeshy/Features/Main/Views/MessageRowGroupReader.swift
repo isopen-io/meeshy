@@ -1,9 +1,9 @@
 import Foundation
 import MeeshySDK
 
-/// Ce que le fil sait d'un groupe de rangées en Script et en Focal, lu sur la fenêtre AFFICHÉE (même source
-/// que `isFirstInGroup`) : les ids du groupe qu'un choix de langue touche (#24663) et le bloc que coiffe la
-/// ligne de l'auteur (#24913). Les règles pures sont dans `MessageGroupRules`.
+/// Ce que le fil sait d'un groupe de rangées, lu sur la fenêtre AFFICHÉE (même source que `isFirstInGroup`) : les
+/// ids du groupe qu'un choix de langue touche, en bulles comme en rangées plates (#24663, #26424), et le bloc que
+/// coiffe la ligne de l'auteur en Script et en Focal (#24913). Les règles pures sont dans `MessageGroupRules`.
 @MainActor
 struct MessageRowGroupReader {
     let prep: MessageListSnapshotPrep?
@@ -14,10 +14,29 @@ struct MessageRowGroupReader {
     /// Ids de MESSAGE (`serverId ?? localId`, clé de `bubbleLanguageSelections`), du dernier au plus ancien, du
     /// groupe qui se termine à `messageId` : le choix de langue du porteur vaut pour tout le groupe (#24663).
     func messageIds(inGroupEndingAt messageId: String) -> [String] {
-        let localId = prep?.serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
-        let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)
+        let window = MessageRowGrouping.displayedWindow(of: localId(of: messageId), prep: prep, store: store)
         guard let lastIndex = window.index else { return [messageId] }
         return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
+    }
+
+    /// Le toucher de la marque d'une suite, posé sur son porteur (bulle ou rangée plate) : chaque membre prend la
+    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424). Une marque qui dit la demande
+    /// d'un autre membre n'agit que sur lui (#26433).
+    func showLanguage(_ language: String?, inGroupEndingAt messageId: String) {
+        if let mark = suiteMark(borneBy: localId(of: messageId)) {
+            viewModel?.showLanguage(language, for: mark.about)
+        } else {
+            viewModel?.showLanguage(language, inGroup: messageIds(inGroupEndingAt: messageId))
+        }
+    }
+
+    /// La marque de la suite que porte cette rangée, quand elle parle d'un AUTRE de ses membres.
+    func suiteMark(borneBy localId: String) -> TranslationSuite.Mark? {
+        MessageGroupFlagCarrier.mark(borneBy: localId, prep: prep, store: store, viewModel: viewModel, currentUserId: currentUserId)
+    }
+
+    private func localId(of messageId: String) -> String {
+        prep?.serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
     }
 
     /// Le nombre de messages du bloc qui commence à cette rangée, elle comprise.

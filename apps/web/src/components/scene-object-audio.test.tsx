@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes, type RendrePrototype } from '@/test-support/prototype-patch';
 import { protectedMediaDeps, type ProtectedMediaDeps } from '@/lib/api/protected-media';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import { parseCanvasDocument, type CanvasObject } from '@/lib/canvas/document';
@@ -30,18 +31,25 @@ import { SceneObjectAudio, defaultAudioMediaDeps } from './scene-object-audio';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 let playCalls = 0;
+let rendreMedia: RendrePrototype = () => undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  window.HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
-    playCalls += 1;
-    return Promise.resolve();
-  };
-  window.HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {};
+  const proto = window.HTMLMediaElement.prototype;
+  rendreMedia = patchPrototypes([
+    [proto, 'play', {
+      value: function play(this: HTMLMediaElement) {
+        playCalls += 1;
+        return Promise.resolve();
+      },
+    }],
+    [proto, 'pause', { value: function pause(this: HTMLMediaElement) {} }],
+  ]);
 });
 
 afterAll(async () => {
+  rendreMedia();
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();

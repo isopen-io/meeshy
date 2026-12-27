@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,31 +38,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.ReactionAnimationGate
 import me.meeshy.sdk.model.reading.focal.FocalFocusChipsLaw
-import me.meeshy.sdk.model.reading.focal.FocalMetrics
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.R
 import me.meeshy.ui.component.bubble.FlatRowMetrics
 import me.meeshy.ui.component.bubble.ReactionEntry
 import me.meeshy.ui.component.bubble.reactionComet
+import me.meeshy.ui.component.kit.TranslationActionMark
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Un drapeau de la bande : la langue [code], son glyphe, son nom, et s'il est la langue servie. */
-@Immutable
-internal data class FocalFlag(
-    val code: String,
-    val glyph: String,
-    val description: String,
-    val isActive: Boolean,
-)
-
 /** Ce que la bande de puces de l'élu montre (iOS `electedStrip`) ; les rappels vivent à côté. */
 @Immutable
 internal data class FocalChipsBandState(
-    /** Le message a plusieurs langues : la puce de détails et les drapeaux se posent. */
-    val translatable: Boolean,
-    val flags: List<FocalFlag>,
+    /** Le geste de traduction du message ; [TranslationAction.None] n'en pose aucun. */
+    val translation: TranslationAction,
     val reactions: List<ReactionEntry>,
     /** La date complète de l'élu (`FocalFocusTimestamp`). */
     val timestampLabel: String,
@@ -74,7 +64,7 @@ internal data class FocalChipsBandState(
 @Immutable
 internal data class FocalChipsBandActions(
     val onTranslationDetail: (() -> Unit)? = null,
-    val onFlagTap: ((String) -> Unit)? = null,
+    val onShowLanguage: ((String?) -> Unit)? = null,
     val onAddReaction: (() -> Unit)? = null,
     /** Tap sur une réaction : basculer la mienne. */
     val onReactionToggle: ((String) -> Unit)? = null,
@@ -120,7 +110,6 @@ internal fun Modifier.focalChipPress(onTap: (() -> Unit)?, onLongPress: (() -> U
 internal fun FocusChip(
     accent: Color,
     modifier: Modifier = Modifier,
-    isActive: Boolean = false,
     filled: Boolean = false,
     height: Dp = ElectedMetrics.chipHeight,
     onClick: (() -> Unit)? = null,
@@ -128,7 +117,7 @@ internal fun FocusChip(
     content: @Composable () -> Unit,
 ) {
     val dark = MeeshyTheme.isDark
-    val wash = FocalFocusChipsLaw.fillOpacity(isDark = dark, isActive = isActive)
+    val wash = FocalFocusChipsLaw.fillOpacity(isDark = dark)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -143,9 +132,8 @@ internal fun FocusChip(
 }
 
 /**
- * La bande basse de l'élu, dans CET ordre (directive iOS 2026-08-22) : détails de traduction,
- * drapeaux (cinq au plus, la langue servie toujours visible et pleine), (+) réaction, réactions
- * (pleines si j'ai réagi) ; à droite la date complète et la coche ([status]), qui ouvrent les
+ * La bande basse de l'élu, dans CET ordre (directive iOS 2026-08-22) : (+) réaction, geste de traduction (l'appui long
+ * ouvre la feuille), réactions (pleines si j'ai réagi) ; à droite la date complète et la coche ([status]), qui ouvrent les
  * détails du message. Haptiques : légère au tap, moyenne à l'appui long.
  */
 @Composable
@@ -159,14 +147,6 @@ internal fun FocalChipsBand(
     val dark = MeeshyTheme.isDark
     val metaTint = if (dark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
     val haptics = rememberMeeshyHaptics()
-    val shown = remember(state.flags) {
-        val keep = FocalFocusChipsLaw.flagWindow(
-            codes = state.flags.map { it.code },
-            activeCode = state.flags.firstOrNull { it.isActive }?.code,
-            limit = FocalMetrics.FocusStrip.FLAG_LIMIT_MAGNIFIED,
-        )
-        keep.mapNotNull { code -> state.flags.firstOrNull { it.code.equals(code, ignoreCase = true) } }
-    }
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -181,22 +161,15 @@ internal fun FocalChipsBand(
             ) {
                 Icon(MeeshyIcons.AddReaction, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
             }
-            if (state.translatable) {
-                val label = stringResource(R.string.focal_focus_translation_detail)
-                FocusChip(
-                    accent = accent,
-                    onClick = actions.onTranslationDetail?.let { go -> { haptics.light(); go() } },
-                    modifier = Modifier.semantics { contentDescription = label },
-                ) {
-                    Icon(MeeshyIcons.TranslateBubble, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
-                }
-                shown.forEach { flag ->
-                    FocusChip(
-                        accent = accent,
-                        isActive = flag.isActive,
-                        onClick = actions.onFlagTap?.let { tap -> { haptics.light(); tap(flag.code) } },
-                        modifier = Modifier.semantics { contentDescription = flag.description },
-                    ) { Text(text = flag.glyph, fontSize = 12.sp) }
+            val onShowLanguage = actions.onShowLanguage
+            if (state.translation != TranslationAction.None && onShowLanguage != null) {
+                FocusChip(accent = accent) {
+                    TranslationActionMark(
+                        action = state.translation,
+                        onToggle = { language -> haptics.light(); onShowLanguage(language) },
+                        tint = accent,
+                        onExplore = actions.onTranslationDetail?.let { go -> { haptics.medium(); go() } },
+                    )
                 }
             }
             state.reactions.forEach { reaction -> key(reaction.emoji) {

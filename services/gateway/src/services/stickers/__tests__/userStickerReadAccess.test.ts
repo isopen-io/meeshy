@@ -19,6 +19,7 @@ jest.mock('../../posts/postVisibility', () => ({ canUserConsumePost: (...args: u
 import { mayReadUserSticker, STICKER_READ_MESSAGE_PROBES, STICKER_READ_POST_PROBES } from '../userStickerReadAccess';
 import type { StickerCitationsOfRow } from '../UserStickerCitations';
 import type { StickerReader } from '../stickerFileSignature';
+import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 
 const OWNER = '65f0c0ffee0000000000a11c';
 const BOB = '65f0c0ffee0000000000b0b0';
@@ -38,7 +39,9 @@ type World = {
   readonly cited?: StickerCitationsOfRow;
   readonly memberOf?: readonly string[];
   readonly posts?: readonly Record<string, unknown>[];
+  /** Un commentaire vivant n'a AUCUNE clé `deletedAt` : ses créateurs ne l'écrivent pas. */
   readonly liveComments?: readonly string[];
+  readonly deletedComments?: readonly string[];
   readonly commentPost?: string;
 };
 
@@ -47,7 +50,11 @@ function world(seed: World = {}) {
     (seed.memberOf ?? []).filter((id) => args.where.conversationId.in.includes(id)).map((conversationId) => ({ conversationId })),
   );
   const postFindMany = jest.fn(async (args: { where: { id: { in: string[] } } }) => (seed.posts ?? []).filter((row) => args.where.id.in.includes(String(row.id))));
-  const commentFindMany = jest.fn(async () => (seed.liveComments ?? []).map((id) => ({ id, postId: seed.commentPost ?? POST })));
+  const comments: readonly MongoDocument[] = [
+    ...(seed.liveComments ?? []).map((id) => ({ id, postId: seed.commentPost ?? POST })),
+    ...(seed.deletedComments ?? []).map((id) => ({ id, postId: seed.commentPost ?? POST, deletedAt: NOW })),
+  ];
+  const commentFindMany = jest.fn(async (args: { where: MongoDocument }) => comments.filter((row) => matchesMongoWhere(row, args.where)));
   const prisma = { participant: { findMany: participantFindMany }, post: { findMany: postFindMany }, postComment: { findMany: commentFindMany } };
   const readersOf = jest.fn(async () => seed.cited ?? { messages: [], posts: [] });
   const read = (reader: StickerReader, sticker: Record<string, unknown> = {}, ownerStillKeepsIt = true) =>
@@ -163,7 +170,7 @@ describe('mayReadUserSticker — une publication qui le cite', () => {
     canUserConsumePost.mockResolvedValue(true);
     const cited = { messages: [], posts: [{ postId: POST, commentId: COMMENT }] };
 
-    expect(await world({ cited, posts: [post()], liveComments: [] }).read(bob)).toBe(false);
+    expect(await world({ cited, posts: [post()], deletedComments: [COMMENT] }).read(bob)).toBe(false);
     expect(await world({ cited, posts: [post()], liveComments: [COMMENT] }).read(bob)).toBe(true);
   });
 

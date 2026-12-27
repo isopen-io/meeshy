@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { TALKIE_JOIN_WINDOW_MS, TALKIE_MAX_DURATION_MS } from '@meeshy/shared/types/talkie-constants';
+
 import type { SocketClient } from '@/lib/net/socket';
 
 import type { TalkieSink } from './talkie-player';
@@ -81,6 +83,35 @@ describe('l’intention venue de la notification', () => {
     intents.remember({ talkieId: TALKIE_ID, audioUrl: null });
     clock = TALKIE_WAKE_TTL_MS + 1;
     expect(intents.take()).toBeNull();
+  });
+
+  test('le TTL du réveil se dérive de la durée maximale et de la fenêtre de rattrapage : 15 s + 60 s', () => {
+    expect(TALKIE_WAKE_TTL_MS).toBe(TALKIE_MAX_DURATION_MS + TALKIE_JOIN_WINDOW_MS);
+    expect(TALKIE_WAKE_TTL_MS).toBe(75_000);
+  });
+
+  test('à l’échéance exacte de 75 s l’intention est encore prise, une milliseconde après elle est perdue', () => {
+    let clock = 0;
+    const intents = createTalkieWakeIntents({ now: () => clock });
+    intents.remember({ talkieId: TALKIE_ID, audioUrl: null });
+    clock = 75_000;
+    expect(intents.take()).toEqual({ talkieId: TALKIE_ID, audioUrl: null });
+
+    let later = 0;
+    const expired = createTalkieWakeIntents({ now: () => later });
+    expired.remember({ talkieId: TALKIE_ID, audioUrl: null });
+    later = 75_001;
+    expect(expired.take()).toBeNull();
+  });
+
+  test('passé 75 s, la socket vivante ne part plus en rattrapage', () => {
+    let clock = 0;
+    const intents = createTalkieWakeIntents({ now: () => clock });
+    intents.remember({ talkieId: TALKIE_ID, audioUrl: null });
+    clock = 75_001;
+    const { socket, emitted } = fakeSocket();
+    bindTalkieWake({ socket, sink: fakeSink().sink, intents });
+    expect(emitted).toEqual([]);
   });
 });
 

@@ -50,7 +50,7 @@ import { adminViewer } from './oversight-viewer';
 import { namePreviewSchema } from './conversation-name-preview';
 
 /** Les genres de cible que le journal nomme — la liste FERMÉE du filtre `entity`. */
-const AUDIT_ENTITIES = [
+export const AUDIT_ENTITIES = [
   'User',
   'Conversation',
   'ConversationShareLink',
@@ -63,6 +63,16 @@ const AUDIT_ENTITIES = [
   'AgentLlmConfig',
   'Agent',
   'EngagementScaleConfig',
+  'TranslationDisplayConfig',
+  'Message',
+  'Comment',
+  'Sound',
+  'Participant',
+  'GameSeason',
+  'LensPack',
+  'PackRegistryEntry',
+  'PartnerProfile',
+  'Server',
 ] as const;
 
 const DEFAULT_LIMIT = 30;

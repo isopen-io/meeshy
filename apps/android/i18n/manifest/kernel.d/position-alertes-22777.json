@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.alertPosition",
+          "androidName": "kernel_settings_alertPosition",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "feed.nearby.empty.denied.title",
+          "androidName": "kernel_alertPosition_denied",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

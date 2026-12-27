@@ -99,7 +99,7 @@ describe("categoriesRoutes — le hook d'authentification ne se pose plus deux f
   it('DELETE /:categoryId ne déclenche le middleware d\'auth qu\'UNE seule fois', async () => {
     const app = await buildParentChildApp();
 
-    await app.inject({ method: 'DELETE', url: '/some-id' });
+    await app.inject({ method: 'DELETE', url: '/507f1f77bcf86cd7994390ff' });
 
     expect(mockSharedAuthMiddleware).toHaveBeenCalledTimes(1);
     await app.close();

@@ -12,6 +12,7 @@
 import { INACTIVITY_CHECK_CONFIG } from '@meeshy/shared/types/inactivity-check';
 import type { InactivityCheckRecord, InactivityPhase } from '@meeshy/shared/utils/inactivity-check';
 import { openSecret, sealSecret } from '../../utils/secret-at-rest';
+import { owedTo, parseOwed, type OwedAlert } from '../relations/alertResend';
 import { withCacheLock, type ReachabilityCache } from '../phoneReachability/phoneReachabilityStore';
 
 export type InactivityCache = ReachabilityCache;
@@ -23,6 +24,8 @@ export type StoredInactivity = InactivityCheckRecord & {
   readonly alertedTo: readonly string[];
   /** Ceux parmi `alertedTo` à qui l'alerte a VRAIMENT été émise : eux seuls reçoivent « va bien ». */
   readonly deliveredTo?: readonly string[];
+  /** Ceux à qui l'alerte annoncée est encore due : sa notification n'est pas partie, ou l'envoi s'est arrêté en route (#26472). */
+  readonly owed?: readonly OwedAlert[];
 };
 
 const id = (userId: string): string => userId.toLowerCase();
@@ -37,6 +40,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null);
 const phase = (value: unknown): InactivityPhase => (PHASES as readonly unknown[]).includes(value) ? (value as InactivityPhase) : 'idle';
 
+const texts = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((v): v is string => text(v) !== null) : []);
+
+/** Un état rangé avant ce suivi ne dit pas à qui l'alerte est due : elle l'est à tous si elle n'a encore atteint personne. */
+function owedOf(value: Record<string, unknown>): readonly OwedAlert[] {
+  if (Array.isArray(value.owed)) return value.owed.map(parseOwed).filter((entry): entry is OwedAlert => entry !== null);
+  const alertedAt = text(value.alertedAt);
+  return phase(value.phase) === 'alerted' && alertedAt !== null && texts(value.deliveredTo).length === 0 ? owedTo(texts(value.alertedTo), alertedAt) : [];
+}
+
 function parse(raw: string): StoredInactivity | null {
   const value: unknown = JSON.parse(raw);
   if (!isRecord(value)) return null;
@@ -45,8 +57,9 @@ function parse(raw: string): StoredInactivity | null {
     phase: phase(value.phase),
     askedAt: text(value.askedAt),
     alertedAt: text(value.alertedAt),
-    alertedTo: Array.isArray(value.alertedTo) ? value.alertedTo.filter((v): v is string => text(v) !== null) : [],
-    deliveredTo: Array.isArray(value.deliveredTo) ? value.deliveredTo.filter((v): v is string => text(v) !== null) : [],
+    alertedTo: texts(value.alertedTo),
+    deliveredTo: texts(value.deliveredTo),
+    owed: owedOf(value),
   };
 }
 

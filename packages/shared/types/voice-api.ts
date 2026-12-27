@@ -18,6 +18,8 @@ interface VoiceTranslateOptions {
   targetLanguages: string[];
   sourceLanguage?: string;
   generateVoiceClone: boolean;
+  /** Compte de l'AUTEUR de la voix quand il n'est pas le demandeur : c'est sous lui que le translator la modélise (#26323). */
+  originalSenderId?: string;
   webhookUrl?: string;
   priority?: number;
   callbackMetadata?: Record<string, unknown>;
@@ -40,6 +42,8 @@ export interface VoiceTranslateRequest extends VoiceTranslateOptions {
 
 export interface VoiceTranslateAsyncRequest extends VoiceTranslateOptions {
   type: 'voice_translate_async';
+  /** La pièce que chaque texte traduit complète avant sa voix ; la passerelle seule la désigne (#26330). */
+  announcesTo?: { messageId: string; attachmentId: string };
 }
 
 export interface VoiceAnalyzeRequest {
@@ -695,10 +699,8 @@ export interface AudioTranslationOptions {
   sourceLanguage?: string;
   generateVoiceClone?: boolean;
   saveToDatabase?: boolean;
-  // Voice cloning options for forwarded messages
+  /** Le compte à qui est la voix : le translator tient son profil, l'empreinte ne voyage pas avec la demande. */
   originalSenderId?: string;
-  existingVoiceProfile?: VoiceProfileData;
-  useOriginalVoice?: boolean;
   /**
    * Transcription existante (optimisation performance)
    * Si fournie, évite de refaire la transcription Whisper (~15-30s économisées)
@@ -716,25 +718,6 @@ export interface AudioTranslationOptions {
    * Si non spécifiés, les paramètres sont auto-calculés basés sur l'analyse vocale.
    */
   voiceCloneParams?: VoiceCloneParams;
-}
-
-/**
- * Données d'un profil vocal (pour le clonage)
- */
-export interface VoiceProfileData {
-  profileId: string;
-  userId: string;
-  embedding: string; // Base64 encoded
-  qualityScore: number;
-  fingerprint?: Record<string, unknown>;
-  voiceCharacteristics?: Record<string, unknown>;
-  version: number;
-  audioCount: number;
-  totalDurationMs: number;
-  // Conditionals Chatterbox pour multi-speaker TTS
-  chatterbox_conditionals_base64?: string; // Base64 encoded bytes
-  reference_audio_id?: string;
-  reference_audio_url?: string;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

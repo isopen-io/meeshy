@@ -88,6 +88,7 @@ function buildDefaultPrisma() {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findMany: jest.fn<any>().mockResolvedValue([]), // resolveConversationEntry — vide = primo-arrivant
+      count: jest.fn<any>().mockResolvedValue(0), // les invités présents par ce lien
       create: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: PART_ID, avatar: null, ...data })),
       update: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: PART_ID, avatar: null, ...data })),
     },
@@ -319,8 +320,9 @@ describe('POST /conversations/join/:linkId — maxUses (#4353, TDD : ce bloc tom
 
   it('409 LINK_EXHAUSTED quand `maxConcurrentUsers` est atteint — côté INSCRIT', async () => {
     (app as any).prisma.conversationShareLink.findFirst.mockResolvedValueOnce({
-      ...mockShareLink, maxConcurrentUsers: 5, currentConcurrentUsers: 5,
+      ...mockShareLink, maxConcurrentUsers: 5,
     });
+    (app as any).prisma.participant.count.mockResolvedValueOnce(5);
     const res = await postJoin(app);
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toBe('LINK_EXHAUSTED');
@@ -397,10 +399,14 @@ describe('POST /conversations/join/:linkId — requireAccount et allowedIpRanges
     expect(res.json().error).toBe('REGION_NOT_ALLOWED');
   });
 
-  it("n'est jamais bloqué par `allowedCountries` — critère 5 de #4167, retiré de la loi", async () => {
+  it("403 COUNTRY_NOT_ALLOWED quand aucun pays ne peut être lu pour l'IP — fail-closed (#19503)", async () => {
+    // #4167 avait retiré le champ de la loi (critère 5) ; #19503 le réapplique
+    // sur la base GeoIP locale. L'IP de `inject` (boucle locale) ne rend aucun
+    // pays : une restriction demandée refuse, jamais d'admission silencieuse.
     (app as any).prisma.conversationShareLink.findFirst.mockResolvedValueOnce({ ...mockShareLink, allowedCountries: ['US'] });
     const res = await postJoin(app);
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('COUNTRY_NOT_ALLOWED');
   });
 });
 

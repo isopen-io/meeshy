@@ -108,6 +108,7 @@ function makeWorld(conversation: MongoDocument, members: Member[] = [ANALYST_ALI
       findMany: jest.fn(async ({ where }: { where: { userId: { in: string[] } } }) => where.userId.in.map((userId) => ({ userId }))),
     },
     participant: {
+      findMany: jest.fn(async () => []),
       findFirst: jest.fn(async ({ where }: { where: { userId: string } }) =>
         where.userId === ALICE ? { id: ALICE_PARTICIPANT, displayName: 'Alice' } : null),
     },

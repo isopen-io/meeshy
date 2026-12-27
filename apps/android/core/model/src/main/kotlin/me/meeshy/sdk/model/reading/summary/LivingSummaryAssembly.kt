@@ -50,7 +50,8 @@ object LivingSummaryAssembly {
     const val FALLBACK_COLOR_HEX = "#31B6BA"
 
     fun assemble(input: LivingSummaryInput): LivingSummary {
-        val episodes = EpisodeSegmenter.segment(input.messages.map(::episodeInput), input.zone)
+        // Les épisodes comptent les mêmes messages que l'en-tête : ceux que quelqu'un a écrits (#26569).
+        val episodes = EpisodeSegmenter.segment(input.messages.filterNot { it.isSystem }.map(::episodeInput), input.zone)
         val participants = deriveParticipants(input)
         val digest = DeterministicDigestBuilder.build(
             messages = input.messages.map { digestInput(it, input.viewerUsername) },

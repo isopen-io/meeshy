@@ -41,10 +41,10 @@ describe('réaction à un message', () => {
         count: jest.fn(async () => 0),
         groupBy: jest.fn(async () => []),
         findMany: jest.fn(async () => []),
-        upsert: jest.fn(async () => ({ id: 'r1', messageId: MESSAGE_ID, participantId: PARTICIPANT_ID, emoji: '❤️', createdAt: new Date('2026-10-31T10:00:00Z'), updatedAt: new Date() })),
+        create: jest.fn(async () => ({ id: 'r1', messageId: MESSAGE_ID, participantId: PARTICIPANT_ID, emoji: '❤️', createdAt: new Date('2026-10-31T10:00:00Z'), updatedAt: new Date() })),
       },
       conversation: { update: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
-      $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+      $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
     };
     return { store, prisma };
   };
@@ -82,8 +82,7 @@ describe('réaction à un post', () => {
         create: jest.fn(async ({ data }: { data: { emoji: string } }) => ({ id: 'r1', postId: POST_ID, userId: ME, emoji: data.emoji, createdAt: new Date('2026-10-31T10:00:00Z'), updatedAt: new Date() })),
         groupBy: jest.fn(async () => []),
       },
-      $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-        fn({ post: { findUnique: jest.fn(async () => ({ id: POST_ID })), update: jest.fn() }, postReaction: { groupBy: jest.fn(async () => []) } })),
+      $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
     };
     const service = new PostReactionService(prisma as never);
 
@@ -108,8 +107,7 @@ describe('réaction à un post', () => {
         create: jest.fn(async () => ({ id: 'r1', postId: POST_ID, userId: ME, emoji: '🎉', createdAt: new Date(), updatedAt: new Date() })),
         groupBy: jest.fn(async () => []),
       },
-      $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-        fn({ post: { findUnique: jest.fn(async () => ({ id: POST_ID })), update: jest.fn() }, postReaction: { groupBy: jest.fn(async () => []) } })),
+      $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
     };
     await new PostReactionService(prisma as never).addReaction({ postId: POST_ID, userId: ME, emoji: '🎉' });
     await settle();
@@ -126,15 +124,15 @@ describe('réaction à un commentaire', () => {
       ...store.prisma,
       postComment: {
         findFirst: jest.fn(async () => ({ id: 'c1', postId: 'p1', authorId: AUTHOR })),
-        update: jest.fn(async () => ({ id: 'c1', postId: 'p1', authorId: AUTHOR, content: 'x', likeCount: 1, reactionSummary: {} })),
+        findUnique: jest.fn(async () => ({ id: 'c1', postId: 'p1', authorId: AUTHOR, content: 'x', likeCount: 1, reactionSummary: {} })),
       },
       commentReaction: {
         findFirst: jest.fn(async () => (present ? { id: 'r0' } : null)),
         count: jest.fn(async () => 0),
-        upsert: jest.fn(async () => ({ id: 'r1' })),
-        groupBy: jest.fn(async () => []),
+        create: jest.fn(async () => ({ id: 'r1' })),
         deleteMany: jest.fn(async () => ({ count: 0 })),
       },
+      $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
     };
     const service = new PostCommentService(prisma as never);
     await service.likeComment('c1', ME, '👍');
@@ -158,8 +156,7 @@ describe('réaction à un commentaire', () => {
         create: jest.fn(async () => ({ id: 'r1', commentId: 'c1', userId: ME, emoji: '👍', createdAt: new Date('2026-10-31T10:00:00Z'), updatedAt: new Date() })),
         groupBy: jest.fn(async () => []),
       },
-      $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
-        fn({ postComment: { findUnique: jest.fn(async () => ({ id: 'c1' })), update: jest.fn() }, commentReaction: { groupBy: jest.fn(async () => []) } })),
+      $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
     };
     await new CommentReactionService(prisma as never).addReaction({ commentId: '507f1f77bcf86cd799439011', userId: ME, emoji: '👍' });
     await settle();

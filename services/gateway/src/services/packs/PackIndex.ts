@@ -23,10 +23,10 @@
  * `generate:glory-frames` ; celui des cadres de capture depuis le LC (#10169),
  * produit par `scripts/generate-capture-frame-packs.ts`.
  *
- * Le registre d'EXEMPLES (`packages/shared/design/packs/samples/glory-frame.json`,
- * demande porteur du 2026-10-11) n'est lu que sous `PACK_SAMPLES=1`, valeur
- * EXACTE : absente, vide ou autre ⇒ jamais lu, donc jamais servi. Le staging
- * la pose ; la production, jamais.
+ * Aucun registre d'EXEMPLES n'est lu (#26352, décision porteur du 2026-12-24) :
+ * les fichiers de `packages/shared/design/packs/samples/` ne sont plus que des
+ * jeux d'essai des suites, que ni ce module ni aucune variable d'environnement
+ * n'ouvre — leurs fichiers ne sont donc dans aucune liste blanche.
  *
  * La liste blanche porte aussi les fichiers qu'un CONTRAT de pack référence
  * (vignettes, masques, couches et passes de ses cadres) : chaque contrat est lu une fois, au
@@ -207,12 +207,8 @@ const REGISTRY_FILES = [
   'appearance/banner-frames/packs.json',
   'sticker-packs/packs.json',
 ] as const;
-const SAMPLE_REGISTRY_FILES = ['packs/samples/glory-frame.json', 'packs/samples/wallpaper.json'] as const;
 const RETAINED_FILE = 'packs/retained.json';
 const STICKER_RETAINED_FILE = 'sticker-packs/retained.json';
-
-/** Les exemples ne se lisent que sous `PACK_SAMPLES=1`, valeur exacte (fail-closed). */
-export const packSamplesEnabled = (env: NodeJS.ProcessEnv): boolean => env.PACK_SAMPLES === '1';
 
 /** Où chercher `packages/shared/design` : la variable d'environnement d'abord, puis le dépôt vu depuis la passerelle. */
 export function packDesignDirCandidates(cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): readonly string[] {
@@ -322,17 +318,12 @@ function contractFiles(assetsDir: string, entry: PackIndexEntry): ContractFiles 
 
 /**
  * Lit les registres une fois, au démarrage. Aucun dossier de design trouvé ⇒
- * registres vides. Le registre d'exemples ne se lit que sous `PACK_SAMPLES=1`.
+ * registres vides. Seuls les fichiers de `REGISTRY_FILES` sont lus.
  */
-export function loadPackIndex(
-  candidates: readonly string[] = packDesignDirCandidates(),
-  env: NodeJS.ProcessEnv = process.env,
-  assetsDir: string = resolvePackAssetsDir(),
-): PackIndex {
+export function loadPackIndex(candidates: readonly string[] = packDesignDirCandidates(), assetsDir: string = resolvePackAssetsDir()): PackIndex {
   const dir = candidates.find((candidate) => existsSync(candidate));
   if (dir === undefined) return EMPTY_PACK_INDEX;
-  const files = packSamplesEnabled(env) ? [...REGISTRY_FILES, ...SAMPLE_REGISTRY_FILES] : REGISTRY_FILES;
-  const registries = files.map((file) => readJson(join(dir, file)));
+  const registries = REGISTRY_FILES.map((file) => readJson(join(dir, file)));
   const retained = readJson(join(dir, RETAINED_FILE));
   const stickerRetained = readJson(join(dir, STICKER_RETAINED_FILE));
   const contracts = new Map<string, ContractFiles>();

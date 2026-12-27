@@ -111,4 +111,14 @@ class MessageConsumptionTest {
 
         assertThat(recorder.erased).containsExactly(listOf("m1"))
     }
+
+    @Test
+    fun `an erasure that fails is said, and queues nothing`() = runTest {
+        val failing = MessageConsumption(outbox, {}, { error("vault locked") }, {}, backgroundScope)
+
+        assertThat(failing.consumeViewOnceNow("c1", "m1")).isFalse()
+        assertThat(failing.forgetViewOnce("m1").await()).isFalse()
+        assertThat(outbox.observeAll().first()).isEmpty()
+        assertThat(sut(Recorder()).consumeViewOnceNow("c1", "m1")).isTrue()
+    }
 }

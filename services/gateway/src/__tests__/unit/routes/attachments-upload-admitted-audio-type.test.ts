@@ -94,7 +94,7 @@ describe('POST /attachments/upload — le type admis est celui du média (#9693)
   beforeAll(async () => {
     app = await buildApp();
     mockValidateFile.mockReturnValue({ valid: true });
-    mockUploadMultiple.mockResolvedValue([]);
+    mockUploadMultiple.mockResolvedValue({ uploaded: [{ id: 'att-0' }], failed: [] });
   });
   afterAll(async () => { await app.close(); });
 

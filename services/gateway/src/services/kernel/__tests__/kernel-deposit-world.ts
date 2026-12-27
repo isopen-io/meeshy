@@ -49,6 +49,15 @@ export function memoryStore() {
       };
       return { release, started };
     },
+    /** Ce qui se passe pendant que la prochaine part est cherchée. */
+    duringNextHead(meanwhile: () => Promise<unknown>) {
+      const { head } = store;
+      store.head = async (key: string) => {
+        store.head = head;
+        await meanwhile();
+        return head(key);
+      };
+    },
     async write(key: string, object: ObjectBody) { files.set(key, object.body as Buffer); },
     async head(key: string) { return files.has(key) ? { size: files.get(key)!.length, etag: 'e', lastModified: null, contentType: null } : null; },
     async read(key: string) { return files.has(key) ? Readable.from(files.get(key)!) : null; },
@@ -64,9 +73,10 @@ type WorldOptions = Partial<KernelRoutesOptions> & { readonly prisma?: any; read
 /** Les deux jeux de routes, montés comme en production ; `x-user` nomme le compte. */
 export async function kernelApp({ prisma, redis = null, notificationService, ...options }: WorldOptions & { readonly store: MediaObjectStore }) {
   const states: Array<{ userId: string; reason: string; epoch: number; origin?: string }> = [];
+  const events: Array<Parameters<KernelSideEffects['recordSecurityEvent']>[0]> = [];
   const effects: KernelSideEffects = {
     async sendAlert() {},
-    async recordSecurityEvent() {},
+    async recordSecurityEvent(event) { events.push(event); },
     emitState(userId, reason, epoch, origin) { states.push({ userId, reason, epoch, ...(origin ? { origin } : {}) }); },
     async removeBlobs(keys) { for (const key of keys) await options.store.remove(key); },
   };
@@ -82,7 +92,7 @@ export async function kernelApp({ prisma, redis = null, notificationService, ...
   const routes = { opaque: {} as KernelOpaqueServer, effects, depositsEnabled: () => true, ...options };
   await app.register(kernelMeRoutes, routes);
   await app.register(kernelDepositMeRoutes, routes);
-  return { app, states };
+  return { app, states, events };
 }
 
 type CallOptions = { readonly user?: string; readonly session?: string | null; readonly token?: string; readonly deposits?: boolean; readonly body?: unknown };
@@ -118,11 +128,22 @@ export const itemBody = (clientItemId: string, change: Record<string, unknown> =
   clientItemId, category: 'IMAGE', encryptedManifest: 'bWFuaWZlc3Rl', wrappedDek: sealedKey(`dek-${clientItemId}`), cipherSize: 28, partCount: 1, ...change,
 });
 
+/** Les gestes d'un appareil, par la passerelle que `call` atteint. */
+function deviceOn(call: ReturnType<typeof caller>) {
+  return {
+    start: (clientItemId: string, change: Record<string, unknown> = {}) => call('POST', '/kernel/deposits', { body: depositBody(clientItemId, change) }),
+    part: (id: string, token: string, bytes: Buffer = Buffer.from('chiffre'), n = 0, user = ME) => call('PUT', `/kernel/deposits/${id}/parts/${n}`, { token, body: bytes, user }),
+    commit: (id: string, token: string, user = ME) => call('POST', `/kernel/deposits/${id}/commit`, { token, user }),
+    abandon: (id: string, token: string, user = ME) => call('DELETE', `/kernel/deposits/${id}`, { token, user }),
+    withCode: (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, deposits = true) => call(method, url, { session: SESSION, deposits, body }),
+  };
+}
+
 export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { readonly store?: ReturnType<typeof memoryStore>; readonly provisioned?: readonly KernelFolder[] } = {}) {
   const prisma: KernelTestPrisma = options.prisma ?? fakeKernelPrisma();
   const store = options.store ?? memoryStore();
   let clock = new Date('2026-12-24T12:00:00Z');
-  const { app, states } = await kernelApp({ now: () => clock, ...options, prisma, store });
+  const { app, states, events } = await kernelApp({ now: () => clock, ...options, prisma, store });
   const vault = await prisma.kernelVault.create({ data: { userId: ME, state: 'ACTIVE', epoch: EPOCH, opaqueRecord: 'r', wrappedMasterKey: sealedKey('mk') } });
   const provisioned = options.provisioned ?? KERNEL_FOLDERS;
   for (const folder of KERNEL_FOLDERS) {
@@ -143,11 +164,7 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
   const setVault = (data: Record<string, unknown>) => prisma.kernelVault.update({ where: { id: vault.id }, data });
   const setKey = (category: string, data: Record<string, unknown>) => prisma.kernelCategoryKey.updateMany({ where: { vaultId: vault.id, category }, data });
 
-  const start = (clientItemId: string, change: Record<string, unknown> = {}) => call('POST', '/kernel/deposits', { body: depositBody(clientItemId, change) });
-  const part = (id: string, token: string, bytes: Buffer = Buffer.from('chiffre'), n = 0, user = ME) =>
-    call('PUT', `/kernel/deposits/${id}/parts/${n}`, { token, body: bytes, user });
-  const commit = (id: string, token: string, user = ME) => call('POST', `/kernel/deposits/${id}/commit`, { token, user });
-  const abandon = (id: string, token: string, user = ME) => call('DELETE', `/kernel/deposits/${id}`, { token, user });
+  const { start, part, commit, abandon, withCode } = deviceOn(call);
   /** Un dépôt gardé d'un bout à l'autre. */
   const deposit = async (clientItemId: string, bytes = Buffer.from('chiffre'), change: Record<string, unknown> = {}) => {
     const { data } = await start(clientItemId, change);
@@ -156,7 +173,6 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
     expect(kept.data).toEqual({ id: data.id, state: 'DEPOSITED' });
     return data.id as string;
   };
-  const withCode = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, body?: unknown, deposits = true) => call(method, url, { session: SESSION, deposits, body });
   /** Le parcours du code, tel que les appareils le jouent aujourd'hui. Rend l'état final et ce qui se relit. */
   const addWithCode = async (clientItemId: string, bytes: Buffer = Buffer.from('par le code'), change: Record<string, unknown> = {}) => {
     const created = await withCode('POST', '/kernel/items', itemBody(clientItemId, change));
@@ -167,10 +183,12 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
   const reread = async (id: string, n = 0) => (await withCode('GET', `/kernel/items/${id}/parts/${n}`)).raw.toString();
 
   return {
-    app, prisma, store, states, vaultId: vault.id as string, call, row, vaultRow, setVault, setKey,
+    app, prisma, store, states, events, vaultId: vault.id as string, call, row, vaultRow, setVault, setKey,
     start, part, commit, abandon, deposit, withCode, addWithCode, reread,
     advance: (ms: number) => { clock = new Date(clock.getTime() + ms); },
     now: () => clock,
     items: () => prisma.kernelItem.findMany({}) as Promise<Array<Record<string, any>>>,
+    /** Une autre passerelle, sur la même base et le même stockage. */
+    otherGateway: async () => deviceOn(caller((await kernelApp({ now: () => clock, ...options, prisma, store })).app)),
   };
 }

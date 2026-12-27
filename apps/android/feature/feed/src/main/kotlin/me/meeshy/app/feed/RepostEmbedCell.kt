@@ -19,15 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,15 +37,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.feature.feed.R
-import me.meeshy.sdk.model.LanguageData
-import me.meeshy.sdk.model.RepostLanguageFlag
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
@@ -99,11 +93,12 @@ fun RepostEmbedCell(
         sceneRenderer(scene, embed.authorName, live, open, Modifier.fillMaxWidth().sceneZoom(sceneId?.let(SceneZoomPolicy::sourceKey)).sceneFrame(sceneId))
         return
     }
+    val translation = rememberSocialTranslation(embed.texts)
+    val read = remember(embed, translation) { embed.reading(translation) }
     if (embed.isReel && embed.reelCover != null) {
-        ReelRepostEmbedCell(embed = embed, containingPostId = sceneId, onOpen = { (onOpenReel ?: onOpen)(embed.id) })
+        ReelRepostEmbedCell(embed = read, translation = translation, containingPostId = sceneId, onOpen = { (onOpenReel ?: onOpen)(embed.id) })
         return
     }
-    var secondaryCode by rememberSaveable(embed.id) { mutableStateOf<String?>(null) }
     val unknownAuthor = stringResource(R.string.feed_unknown_author)
     val header = stringResource(
         if (embed.isQuote) R.string.feed_repost_quoted else R.string.feed_repost_reposted,
@@ -167,22 +162,9 @@ fun RepostEmbedCell(
                     )
                 }
             }
-            if (embed.languageFlags.isNotEmpty()) {
-                RepostLanguageFlags(
-                    flags = embed.languageFlags.map { it.copy(isActive = it.code == secondaryCode) },
-                    onToggle = { code -> secondaryCode = code.takeUnless { it == secondaryCode } },
-                )
-            } else if (embed.isTranslated) {
-                Icon(
-                    imageVector = Icons.Filled.Translate,
-                    contentDescription = stringResource(R.string.feed_translated),
-                    tint = MeeshyTheme.tokens.textSecondary,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
         }
 
-        if (embed.moodEmoji != null || embed.content.isNotBlank()) {
+        if (embed.moodEmoji != null || read.content.isNotBlank()) {
             Spacer(Modifier.height(MeeshySpacing.sm))
             Row(
                 verticalAlignment = Alignment.Top,
@@ -194,9 +176,9 @@ fun RepostEmbedCell(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                if (embed.content.isNotBlank()) {
+                if (read.content.isNotBlank()) {
                     Text(
-                        text = embed.content,
+                        text = read.content,
                         style = MaterialTheme.typography.bodySmall,
                         color = MeeshyTheme.tokens.textPrimary,
                         maxLines = 4,
@@ -207,20 +189,9 @@ fun RepostEmbedCell(
             }
         }
 
-        secondaryCode?.let { code -> embed.languageTexts[code] }?.let { text ->
+        if (translation?.hasAction == true) {
             Spacer(Modifier.height(MeeshySpacing.xs))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MeeshyTheme.tokens.textSecondary,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MeeshyRadius.sm))
-                    .background(MeeshyPalette.Indigo500.copy(alpha = 0.08f))
-                    .padding(MeeshySpacing.sm),
-            )
+            SocialTranslationMark(translation)
         }
 
         embed.previewImageUrl?.let { url ->
@@ -346,28 +317,6 @@ private fun UnavailableRepostCell(embed: RepostEmbedPresentation) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MeeshyTheme.tokens.textSecondary,
             )
-        }
-    }
-}
-
-/** Les drapeaux du post CITÉ : un toucher ouvre (ou ferme) le panneau secondaire de l'embed, sans toucher au post extérieur. */
-@Composable
-private fun RepostLanguageFlags(flags: List<RepostLanguageFlag>, onToggle: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs), verticalAlignment = Alignment.CenterVertically) {
-        flags.forEach { flag ->
-            val name = LanguageData.info(flag.code)?.name ?: flag.code
-            val label = stringResource(R.string.feed_repost_show_language, name)
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(MeeshyRadius.sm))
-                    .background(if (flag.isActive) MeeshyPalette.Indigo500.copy(alpha = 0.18f) else Color.Transparent)
-                    .clickable(role = Role.Button) { onToggle(flag.code) }
-                    .semantics { contentDescription = label; selected = flag.isActive },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = flag.flag, style = MaterialTheme.typography.bodyMedium)
-            }
         }
     }
 }

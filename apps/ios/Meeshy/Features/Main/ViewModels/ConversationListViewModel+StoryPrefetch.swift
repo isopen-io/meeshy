@@ -52,7 +52,7 @@ extension ConversationListViewModel {
                 }
 
                 // Précharger images par lots de 8
-                let imageStore = await CacheCoordinator.shared.images
+                let imageStore = CacheCoordinator.shared.images
                 let uniqueImageURLs = Array(Set(imageURLs))
                 for chunk in stride(from: 0, to: uniqueImageURLs.count, by: 8) {
                     guard !Task.isCancelled else { return }

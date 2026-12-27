@@ -11,6 +11,7 @@ import { describe, it, expect } from '@jest/globals';
 import { DIRECT_PAIR_ERROR_CODES, E2EE_ERROR_CODES } from '@meeshy/shared/types/e2ee-directory';
 import { returningMemberRefusalFor, type ReturningConversationRow } from '../newMemberAdmission';
 import { SERVER_BLIND_REGIME_FILTER, SERVER_READABLE_REGIME_FILTER } from '../encryptionRegime';
+import { participationsOf, type DirectDoc } from '../../../__tests__/helpers/direct-pair-world';
 import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
 
 const A = '64b000000000000000000a01';
@@ -33,14 +34,17 @@ function world(params: {
   const conversationWheres: Where[] = [];
   const prisma = {
     participant: {
-      findMany: async () => params.activeMembers.map((userId) => ({ userId })),
+      findMany: async ({ where }: { where: Where }) =>
+        where.conversationId === C1
+          ? params.activeMembers.map((userId) => ({ userId, conversationId: C1 }))
+          : [C1, ...(params.blindOthers ?? []), ...(params.readableOthers ?? [])].map((conversationId) => ({ userId: where.userId, conversationId })),
     },
     conversation: {
       findMany: async ({ where }: { where: Where }) => {
         conversationWheres.push(where);
         if (contains(where, SERVER_BLIND_REGIME_FILTER)) return (params.blindOthers ?? []).map((id) => ({ id }));
         if (contains(where, SERVER_READABLE_REGIME_FILTER)) return (params.readableOthers ?? []).map((id) => ({ id }));
-        return [];
+        return (where.id as { readonly in: readonly string[] }).in.map((id) => ({ id }));
       },
     },
   };
@@ -76,7 +80,7 @@ describe('#23563 — revenir dans un tête-à-tête LISIBLE garde la règle « u
     const where = conversationWheres.find((w) => contains(w, SERVER_READABLE_REGIME_FILTER));
     expect(where).toBeDefined();
     const text = JSON.stringify(where);
-    expect(text).toContain(JSON.stringify({ not: C1 }));
+    expect(where?.id).toEqual({ in: [C2] });
     expect(text).toContain(A);
     expect(text).toContain(B);
     expect(text).toContain('deletedAt');
@@ -142,7 +146,10 @@ describe('#23563 — l’autre fil lisible se juge sur les documents, pas sur le
 
   function evaluatedWorld(conversations: readonly MongoDocument[]) {
     const prisma = {
-      participant: { findMany: async () => [{ userId: A }] },
+      participant: {
+        findMany: async (args: { where: MongoDocument }) =>
+          args.where.conversationId === C1 ? [{ userId: A }] : participationsOf(conversations as readonly DirectDoc[])(args),
+      },
       conversation: {
         findMany: async ({ where, take }: { where: MongoDocument; take?: number }) =>
           conversations.filter((row) => matchesMongoWhere(row, where)).slice(0, take ?? Infinity).map((row) => ({ id: row.id })),

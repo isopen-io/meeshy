@@ -184,9 +184,8 @@ export class ConsentValidationService {
     const canTranslateText = textTranslationEnabled && hasDataProcessingConsent;
     const canTranslateAudio = audioTranslationEnabled && canTranscribeAudio && canTranslateText;
     const canGenerateTranslatedAudio = translatedAudioGenerationEnabled && canTranslateAudio;
-    // #17309 — le clonage vocal (donnée biométrique) n'est ouvert qu'à 18 ans
-    // révolus, date limite calculée au calendrier. Fail-closed : sans date de
-    // naissance, pas de clonage, quel que soit le consentement accordé.
+    // Le clonage vocal (donnée biométrique) suit l'accord de la personne. L'âge
+    // n'est pas demandé (#26323) ; une date déclarée de moins de 18 ans ferme (#17309).
     const canUseVoiceCloning =
       !!voiceCloningEnabledAt && hasVoiceCloningConsent && isVoiceCloningAgeAdmitted(user.birthDate, new Date());
 

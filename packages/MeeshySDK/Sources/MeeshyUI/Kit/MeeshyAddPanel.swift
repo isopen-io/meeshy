@@ -6,15 +6,40 @@ import SwiftUI
 public struct MeeshyAddPanelVerb {
     public let title: String
     public let isEnabled: Bool
+    /// `false` : le verbe s'efface et GARDE sa place, quand la page montre un instant le sien ; rien ne saute dessous.
+    public let isShown: Bool
     /// L'identifiant d'accessibilité du bouton (recette, XCUITest).
     public let identifier: String?
+    /// L'action qui se tient à côté du verbe, plus discrète ; `nil`, le verbe seul.
+    public let companion: Companion?
     public let perform: () -> Void
 
-    public init(title: String, isEnabled: Bool = true, identifier: String? = nil, perform: @escaping () -> Void) {
+    public init(title: String, isEnabled: Bool = true, isShown: Bool = true, identifier: String? = nil, companion: Companion? = nil,
+                perform: @escaping () -> Void) {
         self.title = title
         self.isEnabled = isEnabled
+        self.isShown = isShown
         self.identifier = identifier
+        self.companion = companion
         self.perform = perform
+    }
+
+    /// Un second geste sur la même sélection : son mot court, son glyphe et ce qu'en dit VoiceOver.
+    public struct Companion {
+        public let title: String
+        public let systemImage: String
+        public let accessibilityLabel: String
+        public let identifier: String?
+        public let perform: () -> Void
+
+        public init(title: String, systemImage: String, accessibilityLabel: String, identifier: String? = nil,
+                    perform: @escaping () -> Void) {
+            self.title = title
+            self.systemImage = systemImage
+            self.accessibilityLabel = accessibilityLabel
+            self.identifier = identifier
+            self.perform = perform
+        }
     }
 }
 
@@ -225,9 +250,18 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
                         .accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: MeeshySpacing.sm)
+                if showsVerb, let companion = verb?.companion {
+                    MeeshyButton(companion.title, systemImage: companion.systemImage, kind: .tinted, size: .s36,
+                                 tint: tint, action: companion.perform)
+                        .accessibilityLabel(companion.accessibilityLabel)
+                        .accessibilityIdentifier(companion.identifier ?? "")
+                        .transition(.opacity)
+                }
                 if showsVerb, let verb {
                     MeeshyButton(verb.title, kind: .primary, size: .s36, tint: tint, action: verb.perform)
-                        .disabled(!verb.isEnabled)
+                        .disabled(!verb.isEnabled || !verb.isShown)
+                        .opacity(verb.isShown ? 1 : 0)
+                        .accessibilityHidden(!verb.isShown)
                         .accessibilityIdentifier(verb.identifier ?? "")
                         // Clavier matériel : Retour valide, le champ n'ayant plus le focus.
                         .keyboardShortcut(.defaultAction)

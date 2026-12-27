@@ -54,13 +54,13 @@ describe('broadcastConversationUpdated', () => {
   function fauxIO() {
     const emissions: Array<{ rooms: string[]; event: string; payload: Record<string, unknown> }> = [];
     const chain = (rooms: string[]) => ({
-      to: (room: string) => chain([...rooms, room]),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
       emit: (event: string, payload: Record<string, unknown>) => {
         emissions.push({ rooms, event, payload });
         return true;
       },
     });
-    return { io: { to: (room: string) => chain([room]) }, emissions };
+    return { io: { to: (room: string | string[]) => chain([room].flat()) }, emissions };
   }
 
   // `bannedAt` est OBLIGATOIRE dans la signature depuis #20103 : un champ non
@@ -117,13 +117,13 @@ describe("#20103 — ce que `conversation:updated` PORTE décide de son audience
   function fauxIO() {
     const emissions: Array<{ rooms: string[]; event: string; payload: Record<string, unknown> }> = [];
     const chain = (rooms: string[]) => ({
-      to: (room: string) => chain([...rooms, room]),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
       emit: (event: string, payload: Record<string, unknown>) => {
         emissions.push({ rooms, event, payload });
         return true;
       },
     });
-    return { io: { to: (room: string) => chain([room]) }, emissions };
+    return { io: { to: (room: string | string[]) => chain([room].flat()) }, emissions };
   }
 
   it("ne sert pas le nouveau titre à un membre actif-et-BANNI", () => {

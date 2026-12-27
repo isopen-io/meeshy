@@ -117,13 +117,11 @@ function mount(lot: Message, library: readonly StickerDefinition[]): { api: () =
           <MessageMenu
             target={target}
             items={data.items}
-            choices={data.choices}
             subjectLabel={data.subjectLabel}
             onClose={() => {}}
             onReact={() => {}}
             onExpandReactions={() => {}}
             onAction={(id) => chosen.push(id)}
-            onPickLanguage={() => {}}
           />
         )}
       </div>

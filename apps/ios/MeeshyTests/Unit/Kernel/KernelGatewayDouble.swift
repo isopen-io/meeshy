@@ -17,6 +17,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     struct Item {
         let id: String
+        let rank: Int
         let clientItemId: String
         let folder: String
         let isDeposit: Bool
@@ -36,7 +37,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private let lock = NSLock()
     private var recorded: [String] = []
-    private var faults: [String: [Fault]] = [:]
+    private var faults: [String: [Fault?]] = [:]
     private var acts: [String: @Sendable () -> Void] = [:]
     private var stored: [Item] = []
     private var born = 0
@@ -48,25 +49,46 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var wrappedKeptKey: String?
     private var pairs: [String: KernelDepositPair] = [:]
     private var exports = [KernelGatewayDouble.code: Data((0..<64).map { UInt8($0) }), KernelGatewayDouble.ownCode: Data(repeating: 9, count: 64)]
-    private let ownCodes: Set<KernelCategory>
+    private var ownCodes: Set<KernelCategory>
     private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
     private var available = true
+    private var pageSize = Int.max
+    private var turns = 0
+    private var alertPosition: Bool?
+    private var attempts: [[String: Any]] = []
+    private var isCreated: Bool
+    private let givesObjectIds: Bool
+    /// Les codes faux de suite, comptés pour TOUS les appareils, et ce qu'ils ont déclenché.
+    private var ledger: (failures: Int, lockedUntil: Date?, isErased: Bool) = (0, nil, false)
 
-    init(ownCodes: Set<KernelCategory> = []) { self.ownCodes = ownCodes }
+    /// `isCreated: false` : aucun Kernel encore, un appareil le crée. `givesObjectIds` : des identifiants comme les vrais, que la loi des
+    /// doublons exige.
+    init(ownCodes: Set<KernelCategory> = [], isCreated: Bool = true, givesObjectIds: Bool = false) {
+        self.ownCodes = ownCodes
+        self.isCreated = isCreated
+        self.givesObjectIds = givesObjectIds
+    }
 
     // MARK: - Lire et régler
 
     /// Les requêtes reçues depuis `forgetTape`, dans l'ordre : méthode et adresse.
     var tape: [String] { lock.withLock { recorded } }
     /// Celles d'un ajout sans code.
-    var depositCalls: [String] { tape.filter { $0.contains(" /me/kernel/deposits") && !$0.contains("unconverted") && !$0.contains("convert") } }
+    var depositCalls: [String] { tape.filter { $0.contains(" /me/kernel/deposits") && !$0.hasSuffix("convert") && !$0.hasSuffix("unconverted") } }
     var items: [Item] { lock.withLock { stored } }
     var depositPairs: [String: KernelDepositPair] { lock.withLock { pairs } }
     func forgetTape() { lock.withLock { recorded = [] } }
+    /// Les fichiers partent, les lignes restent servies.
+    func dropParts() { lock.withLock { for index in stored.indices { stored[index].parts = [:] } } }
 
-    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1) {
+    /// `after` : les premiers appels passent.
+    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0) {
+        lock.withLock { faults[call, default: []] += Array(repeating: nil, count: after) }
         add(Fault(status: status, code: code, isDone: false), to: call, times: times)
     }
+
+    /// La liste d'un dossier, `size` lignes à la fois. `turning` : la dernière page renvoie à la première, `turning` fois.
+    func page(by size: Int, turning: Int = 0) { lock.withLock { (pageSize, turns) = (size, turning) } }
 
     /// Le réseau tombe. `afterActing` : la réponse seule s'est perdue.
     func cut(_ call: String, afterActing: Bool = false, times: Int = 1) {
@@ -81,6 +103,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     func turnOff() { lock.withLock { available = false } }
+    func turnOn() { lock.withLock { available = true } }
 
     /// Un autre appareil a activé le réglage.
     func requireCode() throws {
@@ -105,6 +128,19 @@ final class KernelGatewayDouble: @unchecked Sendable {
             (wrappedKeptKey, pairs, stored, setting) = (nil, [:], [], (false, nil, 0))
         }
     }
+
+    /// Une passerelle qui sait mettre la position dans ses alertes.
+    func serveAlertPosition(_ enabled: Bool) { lock.withLock { alertPosition = enabled } }
+    var alertPositionConsent: Bool? { lock.withLock { alertPosition } }
+    /// La position jointe à chaque fin d'essai, dans l'ordre ; `nil` : le champ n'y est pas.
+    var attemptPositions: [[String: Double]?] { lock.withLock { attempts.map { $0["position"] as? [String: Double] } } }
+
+    /// Des codes faux comptés depuis un autre appareil ; au dixième, le Kernel s'efface.
+    func countFailures(_ failures: Int, lockedUntil: Date? = nil) {
+        lock.withLock { ledger = (failures, lockedUntil, failures >= KernelAttemptPolicy.destroyAt) }
+    }
+    var failures: Int { lock.withLock { ledger.failures } }
+    var isErased: Bool { lock.withLock { ledger.isErased } }
 
     // MARK: - Se brancher
 
@@ -144,7 +180,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     /// `/me/kernel/items/i1/parts/0` → `/me/kernel/items/:id/parts/:n`.
     private static func shape(_ path: String) -> String {
-        path.replacingOccurrences(of: "/i[0-9]+", with: "/:id", options: .regularExpression)
+        path.replacingOccurrences(of: "/(i[0-9]+|[0-9a-f]{24})(?=/|$)", with: "/:id", options: .regularExpression)
             .replacingOccurrences(of: "/parts/[0-9]+", with: "/parts/:n", options: .regularExpression)
     }
 
@@ -163,7 +199,16 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let steps = path.split(separator: "/").map(String.init)
         switch (method, steps.dropFirst(2).first, steps.count) {
         case ("GET", nil, _): return Self.ok(status)
+        case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"], folders: json["categories"])
+        case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
+        case ("POST", "code", _) where steps[3] == "finish":
+            if json["mode"] as? String == "INHERITED", let folder = (json["target"] as? String).flatMap(KernelCategory.init(rawValue:)) { ownCodes.remove(folder) }
+            return Self.ok(status)
+        case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
+        case ("PUT", "alert-position", _):
+            alertPosition = json["enabled"] as? Bool
+            return Self.ok(status)
         case ("POST", "folders", _):
             wrappedKeptKey = wrappedKeptKey ?? (json["wrappedKey"] as? String)
             return Self.ok(#"{"wrappedKey":"\#(wrappedKeptKey ?? "")"}"#)
@@ -177,14 +222,17 @@ final class KernelGatewayDouble: @unchecked Sendable {
     // MARK: - L'état et l'ouverture
 
     private var status: String {
+        guard isCreated else { return #"{"state":"NONE","supportedFolders":["KEPT"]}"# }
+        guard !ledger.isErased else { return #"{"state":"DESTROYED","reason":"FAILURES","supportedFolders":["KEPT"]}"# }
         let categories = KernelCategory.allCases.map {
             #"{"category":"\#($0.rawValue)","mode":"\#(ownCodes.contains($0) ? "OWN_CODE" : "INHERITED")","itemCount":\#(count(in: $0.rawValue))}"#
         }
         let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
+        let plan = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures)
         return """
-        {"state":"ACTIVE","vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
-         "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"supportedFolders":["KEPT"],
+        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,\(tries),
+         "nextConsequence":"\(plan.consequence.rawValue)","nextPauseMs":\(plan.lockFor * 1_000),"supportedFolders":["KEPT"],
          "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}],
          "categories":[\(categories.joined(separator: ","))],
          "deposit":{"available":\(available),"requiresCode":\(setting.requiresCode),"settingVersion":\(setting.version),
@@ -192,15 +240,51 @@ final class KernelGatewayDouble: @unchecked Sendable {
         """
     }
 
+    /// Le compte tel que l'état et un code refusé le disent.
+    private var tries: String {
+        let until = ledger.lockedUntil.map { #","lockedUntil":"\#($0.ISO8601Format())""# } ?? ""
+        let left = KernelAttemptPolicy.attemptsBeforeNextConsequence(failures: ledger.failures).attempts
+        let isLast = !ledger.isErased && KernelAttemptPolicy.nextFailureDestroys(failures: ledger.failures)
+        return #""consecutiveFailures":\#(ledger.failures),"attemptsBeforeNextConsequence":\#(left),"nextFailureDestroys":\#(isLast)\#(until)"#
+    }
+
     private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
+
+    /// Rend les clés de dossier telles que reçues, comme la passerelle (#26438).
+    private static func trial(_ wrapped: Any?, folders: Any? = nil) -> (Int, Data) {
+        let received = folders.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.map { #","categories":\#(String(decoding: $0, as: UTF8.self))"# } ?? ""
+        return ok(#"{"wrappedKey":"\#(wrapped as? String ?? "")","loginResponse":"r","trialToken":"t","expiresAt":"2099-01-01T00:00:00.000Z"\#(received)}"#)
+    }
+
+    private func setUp(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
+        guard step == "finish" else { return Self.ok(#"{"registrationResponse":"r","epoch":\#(epoch)}"#) }
+        let export = try XCTUnwrap(exports[Self.code])
+        masterKey = try KernelCrypto.unwrapMasterKey(XCTUnwrap(json["wrappedMasterKey"] as? String), kek: KernelCrypto.kek(exportKey: export, target: "VAULT"))
+        for entry in json["categories"] as? [[String: String]] ?? [] {
+            let folder = try XCTUnwrap(entry["category"])
+            folderKeys[folder] = try KernelCrypto.unwrapCategoryKey(XCTUnwrap(entry["wrappedKey"]), with: masterKey, category: folder)
+        }
+        isCreated = true
+        return Self.ok(try grant(for: "VAULT"))
+    }
 
     private func unlock(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
         let target = json["target"] as? String ?? json["loginId"] as? String ?? ""
+        if step != "start" { attempts.append(json) }
         switch step {
         case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
-        case "finish": return Self.ok(try grant(for: target))
-        default: return Self.refusal(403, "KERNEL_WRONG_CODE")
+        case "finish":
+            ledger = (0, nil, false)
+            return Self.ok(try grant(for: target))
+        default: return wrongCode()
         }
+    }
+
+    private func wrongCode() -> (Int, Data) {
+        let next = ledger.failures + 1, outcome = KernelAttemptPolicy.outcome(afterFailures: next)
+        let until = outcome.lockFor > 0 ? Date(timeIntervalSince1970: (Date().timeIntervalSince1970 + outcome.lockFor).rounded()) : nil
+        ledger = (next, until, outcome.destroy)
+        return (403, Data(#"{"success":false,"error":"non","code":"KERNEL_WRONG_CODE","destroyed":\#(outcome.destroy),\#(tries)}"#.utf8))
     }
 
     private func grant(for target: String) throws -> String {
@@ -281,7 +365,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private func newItem(_ json: [String: Any], folder: String, isDeposit: Bool) -> Item {
         born += 1
-        return Item(id: "i\(born)", clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
+        return Item(id: givesObjectIds ? String(format: "%024x", born) : "i\(born)", rank: born, clientItemId: json["clientItemId"] as? String ?? "", folder: folder, isDeposit: isDeposit,
                     manifest: json["encryptedManifest"] as? String ?? "", partCount: json["partCount"] as? Int ?? 1,
                     createdAt: "2026-12-24T10:\(String(format: "%02d", born % 60)):00.000Z")
     }
@@ -306,7 +390,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         guard steps.count > 3 else {
             if method == "POST" { return create(json) }
             let folder = query.components(separatedBy: "category=").last?.components(separatedBy: "&").first
-            return Self.ok("[" + stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }.map(row).joined(separator: ",") + "]")
+            return list(stored.reversed().filter { $0.folder == folder && $0.state != "PENDING" }, query)
         }
         guard let index = stored.firstIndex(where: { $0.id == steps[3] }) else {
             return (400, Data(#"{"success":false,"error":"non","code":"KERNEL_INVALID_INPUT","reason":"not-found"}"#.utf8))
@@ -314,12 +398,25 @@ final class KernelGatewayDouble: @unchecked Sendable {
         switch (method, steps.count) {
         case ("DELETE", _): stored.remove(at: index)
         case ("GET", 4): return Self.ok(row(stored[index]))
-        case ("GET", _): return (200, try XCTUnwrap(stored[index].parts[Int(steps[5]) ?? 0]))
+        case ("GET", _):
+            guard let part = stored[index].parts[Int(steps[5]) ?? 0] else { return Self.refusal(404, "KERNEL_NOT_FOUND") }
+            return (200, part)
         case _ where stored[index].isDeposit: return Self.refusal(400, "KERNEL_INVALID_INPUT")
         case ("PUT", _): stored[index].parts[Int(steps[5]) ?? 0] = body
         default: stored[index].state = "COMMITTED"
         }
         return Self.ok("{}")
+    }
+
+    /// La suite part de la dernière ligne servie, comme sur la vraie : ce qui part entre deux pages n'en décale aucune.
+    private func list(_ items: [Item], _ query: String) -> (Int, Data) {
+        let after = query.components(separatedBy: "cursor=").dropFirst().first.flatMap { Int($0.prefix(while: \.isNumber)) } ?? 0
+        let left = after == 0 ? items : items.filter { $0.rank < after }
+        let page = left.prefix(pageSize)
+        let rows = page.map(row).joined(separator: ",")
+        let isLast = left.count <= pageSize
+        if isLast, turns > 0 { turns -= 1 } else if isLast { return Self.ok("[\(rows)]") }
+        return (200, Data(#"{"success":true,"data":[\#(rows)],"pagination":{"nextCursor":"\#(isLast ? 0 : page.last?.rank ?? 0)"}}"#.utf8))
     }
 
     private func create(_ json: [String: Any]) -> (Int, Data) {
@@ -352,7 +449,7 @@ struct KernelCodeDouble: KernelOpaqueClient {
     let gateway: KernelGatewayDouble
 
     func startRegistration(code: String) async throws -> (state: String, request: String) { (code, "q") }
-    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String) { ("record", "") }
+    func finishRegistration(code: String, state: String, response: String) async throws -> (record: String, exportKey: String) { ("record", gateway.export(for: code)?.base64URLEncodedKernel() ?? "") }
     func startLogin(code: String) async throws -> (state: String, request: String) { (code, "q") }
     func finishLogin(code: String, state: String, response: String) async throws -> (finishRequest: String, exportKey: String)? {
         gateway.export(for: code).map { ("finish", $0.base64URLEncodedKernel()) }

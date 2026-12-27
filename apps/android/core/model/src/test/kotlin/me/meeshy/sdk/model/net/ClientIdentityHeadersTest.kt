@@ -60,13 +60,23 @@ class ClientIdentityHeadersTest {
 
     @Test
     fun `ce binaire ne declare que les capacites dont l ecran est livre`() {
-        assertThat(ClientCapabilities.declared).containsExactly(ClientCapability.ONBOARDING_PROFILE, ClientCapability.LIVE_RECEIPTS)
-        assertThat(ClientCapabilities.headerValue()).isEqualTo("onboarding-profile,live-receipts")
+        assertThat(ClientCapabilities.declared).containsExactly(
+            ClientCapability.ONBOARDING_PROFILE,
+            ClientCapability.LIVE_RECEIPTS,
+            ClientCapability.LIST_DELTA,
+        )
+        assertThat(ClientCapabilities.headerValue()).isEqualTo("onboarding-profile,live-receipts,list-delta")
     }
 
     /** #19049 — le jeton du contrat partagé (`LIVE_RECEIPTS_CAPABILITY`, `@meeshy/shared/types/live-receipts`), mot pour mot. */
     @Test
     fun `la capacite des accuses en direct porte le jeton du contrat de la passerelle`() {
         assertThat(ClientCapability.LIVE_RECEIPTS.wire).isEqualTo("live-receipts")
+    }
+
+    /** #9638 — sans ce jeton, la passerelle tait `updatedAt` sur la ligne de liste (`utils/client-capabilities.ts`). */
+    @Test
+    fun `la capacite de la relecture differentielle porte le jeton du contrat de la passerelle`() {
+        assertThat(ClientCapability.LIST_DELTA.wire).isEqualTo("list-delta")
     }
 }

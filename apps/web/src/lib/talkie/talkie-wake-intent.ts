@@ -1,5 +1,5 @@
 import { TALKIE_CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
-import { TALKIE_MAX_TOTAL_BYTES } from '@meeshy/shared/types/talkie-constants';
+import { TALKIE_JOIN_WINDOW_MS, TALKIE_MAX_DURATION_MS, TALKIE_MAX_TOTAL_BYTES } from '@meeshy/shared/types/talkie-constants';
 
 import { apiConfig } from '@/lib/api/config';
 import type { SocketClient } from '@/lib/net/socket';
@@ -34,8 +34,8 @@ export const TALKIE_PARAM = 'talkie';
 export const TALKIE_WAKE_MESSAGE = 'TALKIE_WAKE';
 /** Le nom client → serveur du rattrapage (contrat de #17142). */
 export const TALKIE_JOIN_EVENT = TALKIE_CLIENT_EVENTS.TALKIE_JOIN;
-/** 30 s de prise de parole + 60 s de rattrapage servi. */
-export const TALKIE_WAKE_TTL_MS = 90_000;
+/** 15 s de prise de parole + 60 s de rattrapage servi. */
+export const TALKIE_WAKE_TTL_MS = TALKIE_MAX_DURATION_MS + TALKIE_JOIN_WINDOW_MS;
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
 

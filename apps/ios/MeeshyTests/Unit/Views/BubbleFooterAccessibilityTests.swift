@@ -29,21 +29,27 @@ final class BubbleFooterAccessibilityTests: XCTestCase {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    func test_footerFlagPill_delegatesToTheSingleFlagChip() throws {
+    /// #26314 — les drapeaux sous les messages ont laissé la place à la marque de traduction. Les deux moitiés
+    /// restent gardées : le pied DÉLÈGUE à la marque partagée, et la marque DIT son verbe (« Voir en français »,
+    /// « Voir l'original ») à VoiceOver, qui apprend ainsi quelle version est affichée.
+    func test_footer_delegatesToTheSingleTranslationMark() throws {
         let source = try appSource("Meeshy/Features/Main/Views/Bubble/BubbleFooter.swift")
-        guard let range = source.range(of: "private func footerFlagPill(") else {
-            XCTFail("BubbleFooter.swift must define the footerFlagPill() builder"); return
-        }
-        let body = String(source[range.lowerBound...])
         XCTAssertTrue(
-            body.contains("LanguageFlagChip(") && body.contains("metrics: .compact"),
-            "Le pied de bulle doit servir la puce partagée en registre `.compact` — "
-            + "réécrire le drapeau sur place recrée la neuvième table."
+            source.contains("TranslationActionMark("),
+            "Le pied de bulle doit servir la marque partagée — réécrire l'action sur place recrée une table de plus."
         )
         XCTAssertTrue(
-            body.contains("isActive: flag.isActive"),
-            "L'état actif doit être TRANSMIS à la puce : sans lui, la puce annonce "
-            + "toujours la même chose et le soulignement ment."
+            source.contains("action: model.translation"),
+            "L'action résolue doit être TRANSMISE à la marque : sans elle, la marque annonce toujours la même chose."
+        )
+        XCTAssertFalse(source.contains("LanguageFlagChip("), "Aucune rangée de drapeaux ne revient à côté de la marque.")
+    }
+
+    func test_theMark_saysItsVerbToVoiceOver() throws {
+        let mark = try appSource("../../packages/MeeshySDK/Sources/MeeshyUI/Kit/MeeshyTranslationMark.swift")
+        XCTAssertTrue(
+            mark.contains(".accessibilityLabel(label ?? words(mode))"),
+            "La version affichée ne doit pas tenir qu'à un glyphe (WCAG 1.4.1) : la marque porte son verbe en libellé."
         )
     }
 

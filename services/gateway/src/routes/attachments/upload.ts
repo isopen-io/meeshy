@@ -23,7 +23,9 @@ import {
   messageAttachmentSchema,
   errorResponseSchema,
 } from '@meeshy/shared/types/api-schemas';
+import { MAX_DIRECT_UPLOAD_FILES } from '@meeshy/shared/types/attachment';
 import type { UploadedFile, UploadTextBody } from './types';
+import { typedErrorResponse } from '../../errors/custom-errors';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import {
   classifyAnonymousAttachment,
@@ -42,7 +44,7 @@ import {
 import { historyReaderFromAuthContext } from '../../services/historyFloor';
 import { messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
 import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
-import { discardFilePart, isFileSizeOverflow, judgeUploadDestination, UPLOAD_DESTINATION_FIELD, type UploadDestinationVerdict } from './uploadDestination';
+import { discardFilePart, isFileSizeOverflow, isTooManyFiles, judgeUploadDestination, UPLOAD_DESTINATION_FIELD, type UploadDestinationVerdict } from './uploadDestination';
 import { createUploadQuota, type UploadQuota, type UploadQuotaRedis } from '../../services/attachments/upload-quota';
 import { dailyQuotaRefusal, uploaderRole, uploadLimitPolicyFromEnv } from '../../services/attachments/upload-admission';
 import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
@@ -121,6 +123,17 @@ export async function registerUploadRoutes(
                   attachments: {
                     type: 'array',
                     items: messageAttachmentSchema
+                  },
+                  // Présent seulement quand une pièce de l'envoi n'a pas été gardée.
+                  failed: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        index: { type: 'integer', description: 'Zero-based rank of the piece in the request' },
+                        code: { type: 'string' }
+                      }
+                    }
                   }
                 }
               }
@@ -150,7 +163,7 @@ export async function registerUploadRoutes(
           // contenu réel, ou dont la taille dépasse la limite de sa
           // catégorie, est un refus de DEMANDE : jamais un 500.
           413: {
-            description: 'A file exceeds the size limit for its category',
+            description: 'A file exceeds the size limit for its category, or the request carries too many files',
             ...errorResponseSchema
           },
           415: {
@@ -298,7 +311,7 @@ export async function registerUploadRoutes(
         // #6604 — même famille que #6557 : un refus de DEMANDE (type non
         // admis, taille excessive) ne doit ni disparaître en silence
         // (`uploadMultiple` avale les erreurs PAR FICHIER pour rester
-        // résilient à un échec de traitement isolé — ce n'est pas le même
+        // résilient à un échec de traitement isolé, et les rend dans `failed` — ce n'est pas le même
         // contrat qu'un refus D'ADMISSION, qui doit être vu par l'appelant)
         // ni dégénérer en 500 générique si une exception nue s'échappait
         // ailleurs. Validé AVANT tout octet écrit, pour tous les fichiers du
@@ -325,19 +338,31 @@ export async function registerUploadRoutes(
           return sendError(reply, quotaRefusal.status, quotaRefusal.message, { code: quotaRefusal.code });
         }
 
-        const results = await attachmentService.uploadMultiple(
+        const { uploaded, failed } = await attachmentService.uploadMultiple(
           files,
           userId,
           isAnonymous,
           undefined,
           metadataMap.size > 0 ? metadataMap : undefined
         );
-        await uploadQuota.record({ userId, bytes: incomingBytes });
-        // #21184 — un enregistrement au-delà de son plafond est tracé, jamais refusé.
-        results.forEach((result) => traceCaptureOverLimit(result, captureClientFacts(request.headers)));
+        // Aucune pièce gardée : c'est un échec, jamais un succès vide.
+        if (uploaded.length === 0) throw failed[0]?.error;
 
-        return sendSuccess(reply, { attachments: results });
-      } catch (error: any) {
+        const lost = new Set(failed.map(({ index }) => index));
+        await uploadQuota.record({ userId, bytes: files.reduce((total, file, index) => (lost.has(index) ? total : total + file.size), 0) });
+        // #21184 — un enregistrement au-delà de son plafond est tracé, jamais refusé.
+        uploaded.forEach((result) => traceCaptureOverLimit(result, captureClientFacts(request.headers)));
+
+        return sendSuccess(reply, {
+          attachments: uploaded,
+          ...(failed.length > 0 && { failed: failed.map(({ index, error }) => ({ index, code: typedErrorResponse(error)?.code ?? 'PROCESSING_FAILED' })) }),
+        });
+      } catch (error) {
+        if (isTooManyFiles(error) || isFileSizeOverflow(error)) {
+          return sendPayloadTooLarge(reply, isTooManyFiles(error) ? `At most ${MAX_DIRECT_UPLOAD_FILES} files per request` : 'File too large');
+        }
+        const refusal = typedErrorResponse(error);
+        if (refusal) return sendError(reply, refusal.statusCode, refusal.message, { code: refusal.code });
         logger.error('Error uploading files', error as Error);
         return sendInternalError(reply, 'Error uploading files');
       }

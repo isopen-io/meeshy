@@ -70,6 +70,13 @@ public struct E2EEAttachmentPointer: Codable, Equatable, Sendable {
     public let thumbHash: String?
     public let transcript: Transcript?
     public let thumbnail: Thumbnail?
+    /// Ce que l'auteur impose à la pièce (#26446). `nil` : un client antérieur ne
+    /// l'a pas dit, et la pièce se lit sans pouvoir sortir.
+    public private(set) var protection: E2EEAttachmentProtection?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, scheme, key, digest, size, contentType, fileName, kind, width, height, durationMs, thumbHash, transcript, thumbnail, protection
+    }
 
     public init(
         id: String,
@@ -85,7 +92,8 @@ public struct E2EEAttachmentPointer: Codable, Equatable, Sendable {
         durationMs: Int? = nil,
         thumbHash: String? = nil,
         transcript: Transcript? = nil,
-        thumbnail: Thumbnail? = nil
+        thumbnail: Thumbnail? = nil,
+        protection: E2EEAttachmentProtection? = nil
     ) {
         self.id = id
         self.scheme = scheme
@@ -101,6 +109,36 @@ public struct E2EEAttachmentPointer: Codable, Equatable, Sendable {
         self.thumbHash = thumbHash
         self.transcript = transcript
         self.thumbnail = thumbnail
+        self.protection = protection
+    }
+
+    /// Une protection hors contrat se lit INCONNUE : elle ne fait jamais tomber la pièce (#9223).
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try fields.decode(String.self, forKey: .id),
+            scheme: try fields.decode(String.self, forKey: .scheme),
+            key: try fields.decode(Data.self, forKey: .key),
+            digest: try fields.decode(Data.self, forKey: .digest),
+            size: try fields.decode(Int.self, forKey: .size),
+            contentType: try fields.decode(String.self, forKey: .contentType),
+            fileName: try fields.decodeIfPresent(String.self, forKey: .fileName),
+            kind: try fields.decode(Kind.self, forKey: .kind),
+            width: try fields.decodeIfPresent(Int.self, forKey: .width),
+            height: try fields.decodeIfPresent(Int.self, forKey: .height),
+            durationMs: try fields.decodeIfPresent(Int.self, forKey: .durationMs),
+            thumbHash: try fields.decodeIfPresent(String.self, forKey: .thumbHash),
+            transcript: try fields.decodeIfPresent(Transcript.self, forKey: .transcript),
+            thumbnail: try fields.decodeIfPresent(Thumbnail.self, forKey: .thumbnail),
+            protection: try? fields.decode(E2EEAttachmentProtection.self, forKey: .protection)
+        )
+    }
+
+    /// Le même pointeur, portant la protection de l'envoi qui le scelle.
+    public func carrying(_ protection: E2EEAttachmentProtection) -> E2EEAttachmentPointer {
+        var pointer = self
+        pointer.protection = protection
+        return pointer
     }
 
     /// Cet appareil sait-il rouvrir ce blob ? Un `scheme` connu, une taille dans

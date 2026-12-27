@@ -7,7 +7,7 @@ import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
-import { messageMenuItems, translationChoices } from '@/lib/view/message-actions';
+import { messageMenuItems } from '@/lib/view/message-actions';
 import { pieceMenuItems, type PieceActionId } from '@/lib/view/message-piece';
 import { piecePositionLabel } from '@/lib/view/use-piece-menu';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -84,13 +84,11 @@ function Harness({ journal, start }: { readonly journal: Journal; readonly start
         <MessageMenu
           target={target}
           items={items}
-          choices={translationChoices({ message: { originalLanguage: 'fr', translations: [] }, preferredLanguages: ['fr'], servedLanguage: 'fr' })}
           subjectLabel="Actions du message"
           onClose={() => setTarget(null)}
           onReact={() => {}}
           onExpandReactions={() => {}}
           onAction={() => {}}
-          onPickLanguage={() => {}}
           {...(pieceMode
             ? {
                 piece: {

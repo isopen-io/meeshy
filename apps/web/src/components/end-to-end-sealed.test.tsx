@@ -57,7 +57,6 @@ const bubble = (message: Message, revealable = true) =>
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       revealable={revealable}
     />,
   );
@@ -71,7 +70,6 @@ const row = (message: Message, revealable = true) =>
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       revealable={revealable}
     />,
   );

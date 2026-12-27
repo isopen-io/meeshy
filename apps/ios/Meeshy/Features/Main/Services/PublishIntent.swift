@@ -195,6 +195,17 @@ nonisolated struct PublishIntent: Equatable, Sendable {
     /// porte jamais.
     let communityId: String?
 
+    /// **Permission de garder le RENDU dans un Kernel** (#22821) — un geste qui ne l'offre pas la laisse
+    /// `nil` : refus, la clé reste hors du corps.
+    private(set) var allowKeeping: Bool? = nil
+
+    /// L'intention du meuble, avec la permission que son ⋯ tient.
+    func allowingKeeping(_ allowed: Bool) -> PublishIntent {
+        var intent = self
+        intent.allowKeeping = allowed ? true : nil
+        return intent
+    }
+
     private init(
         clientMutationId: String,
         type: String,

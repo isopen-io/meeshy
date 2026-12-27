@@ -1,10 +1,14 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 
-import { CONVERSATIONS_QUERY_KEY, conversationsInfiniteOptions, refreshConversations } from './conversations';
+import { deferred } from '@/test-support/live-relecture';
+import { liveQueryClient } from '@/test-support/live-query-client';
+
+import { CONVERSATIONS_QUERY_KEY, conversationsInfiniteOptions, patchConversation, refreshConversations } from './conversations';
 import { DELTA_WATERMARK_LAG_MS, FULL_RECONCILE_INTERVAL_MS } from './conversations-delta';
 import type { ConversationsInfiniteData } from './conversations-pages';
 import { createHttpTransport } from './http';
+import { applyConversationGone } from './realtime-conversation-gone';
 
 type Row = { readonly id: string; readonly title: string; readonly updatedAt: string };
 
@@ -184,5 +188,64 @@ describe('rafraîchir une Lentille de trois pages (#6261)', () => {
 
     expect(calls).toEqual([{ before: '', updatedSince: null, limit: '30' }]);
     expect(cached(queryClient).pages).toHaveLength(1);
+  });
+});
+
+/**
+ * #26643 — la passerelle sert enfin `updatedAt` : le delta s'active pour tout le
+ * monde, et ce que le temps réel a écrit PENDANT la requête doit y survivre.
+ */
+describe('un delta en vol ne défait pas ce que le temps réel vient d’écrire (#26643)', () => {
+  async function deltaInFlight(delta: () => unknown) {
+    const answer = deferred<void>();
+    const clock = { now: Date.parse(T_LATEST) };
+    const calls: Call[] = [];
+    const impl = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://x');
+      const call = { before: url.searchParams.get('before') ?? '', updatedSince: url.searchParams.get('updatedSince'), limit: url.searchParams.get('limit') };
+      calls.push(call);
+      if (call.updatedSince === null) return new Response(JSON.stringify(THREE_PAGES[call.before as keyof typeof THREE_PAGES]), { status: 200 });
+      await answer.promise;
+      return new Response(JSON.stringify(delta()), { status: 200 });
+    }) as typeof fetch;
+    const deps = { source: 'gateway' as const, transport: createHttpTransport({ base: '', fetchImpl: impl }), now: () => clock.now };
+    const queryClient = liveQueryClient();
+    await queryClient.fetchInfiniteQuery({ ...conversationsInfiniteOptions(deps), pages: 3 });
+    calls.length = 0;
+    return { queryClient, calls, inFlight: refetch(queryClient), answer };
+  }
+
+  const served = (queryClient: QueryClient, id: string) => cached(queryClient).pages.flatMap((page) => page.conversations).find((c) => c.id === id);
+
+  test('un aperçu plus ancien servi par le delta ne se repose pas sur le message arrivé entre-temps (#9637)', async () => {
+    const { queryClient, inFlight, answer } = await deltaInFlight(() => deltaBody([row('c-45', '2026-10-01T12:05:00.000Z', 'ancien')]));
+
+    patchConversation(queryClient, 'c-45', (c) => ({ ...c, title: 'neuf' }));
+    answer.resolve();
+    await inFlight;
+
+    expect(served(queryClient, 'c-45')?.title).toBe('neuf');
+  });
+
+  test('une ligne que le delta ne sert pas garde le changement RELATIF écrit pendant la requête', async () => {
+    const { queryClient, inFlight, answer } = await deltaInFlight(() => deltaBody([]));
+    const before = served(queryClient, 'c-45')?.memberCount ?? 0;
+
+    patchConversation(queryClient, 'c-45', (c) => ({ ...c, memberCount: (c.memberCount ?? 0) + 1 }), { relative: true });
+    answer.resolve();
+    await inFlight;
+
+    expect(served(queryClient, 'c-45')?.memberCount).toBe(before + 1);
+  });
+
+  test('une conversation quittée pendant la requête ne revient pas, et celle que le delta déclare quittée sort', async () => {
+    const { queryClient, inFlight, answer } = await deltaInFlight(() => deltaBody([], { deleted: ['c-61'] }));
+
+    applyConversationGone(queryClient, 'c-45');
+    answer.resolve();
+    await inFlight;
+
+    expect(flat(cached(queryClient))).not.toContain('c-45');
+    expect(flat(cached(queryClient))).not.toContain('c-61');
   });
 });

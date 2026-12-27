@@ -13,14 +13,17 @@ import { transcriptionOffered } from '@/lib/view/audio-on-demand';
 import { attachmentSendRequest, mediaPageOffers, type MediaViewerCapabilities } from '@/lib/view/viewer-page-offers';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 import { isMineOf } from '@/lib/view/message';
+import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { mediaOffersWithin, messageActionsOf } from '@/lib/view/message-action-scope';
 import { ThreadMediaContext } from '@/lib/view/thread-media-context';
 import { threadMediaEntriesOf } from '@/lib/view/thread-media-list';
+import { readMessage } from '@/lib/view/message-translation';
 import { useMediaHubIndex } from '@/lib/view/use-media-hub-index';
 
 import { carrierOfMessage } from './media-hub-viewer-host';
 import MediaViewer from './media-viewer';
 import { revealedAttachment } from './view-once-opened';
+import { ViewerMessageTranslation } from './viewer-message-translation';
 
 /**
  * LA VISIONNEUSE CONVERSATION-ENTIÈRE, OUVERTE DEPUIS LE FIL (#6303) — chunk
@@ -79,6 +82,7 @@ export default function ThreadMediaViewer({
   readonly onReplyToMedia: (messageId: string, attachmentId: string) => void;
 }) {
   const thread = useContext(ThreadMediaContext);
+  const chosenOn = useStandingLanguageOf();
   const index = useMediaHubIndex({ deps: deps ?? apiDeps, conversationId: opened.conversationId, kind, term: null });
   const indexMessages = index.query.data;
   const entries = useMemo(
@@ -121,7 +125,14 @@ export default function ThreadMediaViewer({
         onClose={onClose}
         languages={languages}
         fallbackLanguage={fallbackLanguage}
-        {...(displayLanguage !== undefined ? { displayLanguage } : {})}
+        displayLanguageAt={(at) => {
+          const message = entries[at]?.message;
+          return message === undefined ? undefined : (chosenOn(readMessage(message)) ?? (message.id === opened.id ? displayLanguage : undefined));
+        }}
+        audioTranslationAt={(at) => {
+          const message = entries[at]?.message;
+          return message === undefined || (openedIsQuote && message.id === opened.id) ? null : <ViewerMessageTranslation message={message} languages={languages} />;
+        }}
         fallbackLanguageAt={(at) => entries[at]?.message.originalLanguage}
         carrierAt={(at) => {
           const message = entries[at]?.message;

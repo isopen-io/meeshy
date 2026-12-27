@@ -27,6 +27,7 @@ import jwt from 'jsonwebtoken';
 
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: {
     auth: {},
     headers: {}
@@ -107,6 +108,7 @@ describe('AuthHandler — la session nommée par le JWT (`sid`) doit être valid
 
   it('authentifie normalement quand la session nommée est valide et non expirée', async () => {
     const mockSocket = createMockSocket({
+      connected: true,
       handshake: { auth: { token: 'valid-jwt-token' } }
     });
 
@@ -126,6 +128,7 @@ describe('AuthHandler — la session nommée par le JWT (`sid`) doit être valid
 
   it('refuse la connexion quand la session nommée par `sid` est introuvable/révoquée/expirée', async () => {
     const mockSocket = createMockSocket({
+      connected: true,
       handshake: { auth: { token: 'valid-jwt-token' } }
     });
 
@@ -146,6 +149,7 @@ describe('AuthHandler — la session nommée par le JWT (`sid`) doit être valid
 
   it("refuse, sans lire `UserSession`, un JWT qui ne porte aucun `sid` : le butoir de #4264 est fermé (#10493)", async () => {
     const mockSocket = createMockSocket({
+      connected: true,
       handshake: { auth: { token: 'valid-jwt-token' } }
     });
 

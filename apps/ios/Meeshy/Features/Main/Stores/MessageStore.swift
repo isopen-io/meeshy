@@ -687,6 +687,11 @@ public final class MessageStore: ObservableObject {
         windowReadsForTesting += 1
         #endif
 
+        // Les stickers par référence que la première fenêtre cite se lisent
+        // d'avance, avant le tour de boucle : leurs lignes les trouvent en
+        // mémoire à leur première image (#26351).
+        StickerRefWarmUp.warm(citedBy: records)
+
         // Yield off the current SwiftUI view update cycle so the caller's
         // subsequent `apply` (which mutates @Published) lands on a fresh
         // tick. Mirrors `refreshFromDB`'s yieldToRunLoop guard.

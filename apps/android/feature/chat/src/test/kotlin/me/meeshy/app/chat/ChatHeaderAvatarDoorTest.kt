@@ -62,6 +62,21 @@ class ChatHeaderAvatarDoorTest {
         assertThat(state.peerUsername).isNull()
         assertThat(state.otherConversationsUnread).isEqualTo(4)
     }
+
+    @Test
+    fun `l'en-tete sait nommer qui epie avec les membres deja servis`() {
+        val group = ApiConversation(
+            id = "g",
+            type = "group",
+            title = "Équipe",
+            participants = listOf(ApiParticipant(id = "p1", userId = "u1", displayName = "Awa")),
+        )
+        val subject = requireNotNull(ChatHeaderController.headerStateOf(group, totalUnread = 0, readerId = "me").peekSubject)
+        assertThat(subject.conversationId).isEqualTo("g")
+        assertThat(subject.name).isEqualTo("Équipe")
+        assertThat(subject.peerUserId).isNull()
+        assertThat(subject.nameOf("u1")).isEqualTo("Awa")
+    }
 }
 
 class ChatHeaderEncryptionBadgeTest {

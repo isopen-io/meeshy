@@ -25,7 +25,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
  * union discriminée : `tsconfig.json` du gateway porte `strictNullChecks:
  * false`, sous lequel le contrôle de flux ne narrows PAS une union sur son
  * discriminant (même patron que `AttachmentReplyAdmission`, dans
- * `attachmentReplySnapshot.ts`, pour la même raison).
+ * `attachmentReplyAdmission.ts`, pour la même raison).
  */
 export type MessageAttachmentAdmission = {
   readonly ok: boolean;

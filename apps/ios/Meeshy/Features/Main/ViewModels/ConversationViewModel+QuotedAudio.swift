@@ -35,7 +35,7 @@ extension ConversationViewModel {
         }
         return QuotedAudioResolver.outOfWindow(
             reference, conversationId: conversationId,
-            readerLanguages: ConversationLanguagePreferences(user: authManager.currentUser).resolved
+            readerLanguages: displayedLanguages
         )
     }
 

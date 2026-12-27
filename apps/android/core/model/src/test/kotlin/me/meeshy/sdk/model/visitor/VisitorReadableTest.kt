@@ -6,9 +6,14 @@ import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.ApiPostTranslationEntry
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class VisitorReadableTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
+
     private fun post(
         content: String? = "Hello",
         language: String? = "en",

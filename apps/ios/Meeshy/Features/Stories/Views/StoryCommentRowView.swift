@@ -10,13 +10,13 @@ import MeeshyUI
 // MARK: - Story Comment Row View
 //
 // Modern bubble-style row used by the story viewer comments overlay.
-// - The author's accent sliver on the leading edge, then the three tiers of
-//   `CommentRowAnatomy` (#24936): author and « … », the text, the actions.
-// - The language flags switch between original and translation; the translate
-//   icon opens the comment's translation sheet.
+// - The author's accent sliver on the leading edge, then the tiers of
+//   `CommentRowAnatomy` (#24936, #26425): author and « … », the text, the
+//   translation mark, the actions.
+// - « Voir en français » sits at the foot of the text and switches between
+//   original and translation; a long press opens the comment's translation sheet.
 struct StoryCommentRowView: View, Equatable {
     let comment: FeedComment
-    let readerLanguages: [String]
     /// Les quatre réactions de la ligne (#24713), telles que le registre les rend.
     let reactions: CommentReactionTally
     let onReply: () -> Void
@@ -35,9 +35,8 @@ struct StoryCommentRowView: View, Equatable {
     var onRemove: ((String) -> Void)? = nil
     /// Les commentaires de la story sont fermés : « Modifier » quitte le menu (#16930).
     var commentsClosed: Bool = false
-    /// Demande la traduction vers la langue choisie dans la feuille des
-    /// traductions (#24936) ; `nil` : l'icône traduire ne s'offre pas.
-    var onRequestTranslation: ((String) -> Void)? = nil
+    /// La story commentée : c'est par elle que ce commentaire se traduit (#26315).
+    var translationStoryId: String? = nil
     /// Ouvre la fiche de l'auteur, quand sa story n'est pas à voir (#24911).
     var onViewProfile: (() -> Void)? = nil
     /// Lieu du commentaire ouvert plein écran (tap sur le sticker).
@@ -46,9 +45,7 @@ struct StoryCommentRowView: View, Equatable {
     @State private var isEditing = false
     @State private var draft = ""
     @FocusState private var editorFocused: Bool
-    /// La langue choisie dans la feuille des traductions ; `nil` : le Prisme.
-    @State private var chosenLanguage: String?
-    @State private var translationSheetOpen = false
+    @StateObject private var translation = SocialTranslation()
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.comment.id == rhs.comment.id &&
@@ -59,13 +56,12 @@ struct StoryCommentRowView: View, Equatable {
         lhs.comment.trackedLinkMap == rhs.comment.trackedLinkMap &&
         lhs.comment.translatedContent == rhs.comment.translatedContent &&
         lhs.comment.translations?.mapValues(\.text) == rhs.comment.translations?.mapValues(\.text) &&
-        (lhs.onRequestTranslation == nil) == (rhs.onRequestTranslation == nil) &&
+        lhs.translationStoryId == rhs.translationStoryId &&
         (lhs.onViewProfile == nil) == (rhs.onViewProfile == nil) &&
         lhs.comment.media.first?.id == rhs.comment.media.first?.id &&
         lhs.comment.media.first?.transcription?.text == rhs.comment.media.first?.transcription?.text &&
         lhs.comment.media.first?.translatedAudios.count == rhs.comment.media.first?.translatedAudios.count &&
         lhs.comment.stickerRef == rhs.comment.stickerRef &&
-        lhs.readerLanguages == rhs.readerLanguages &&
         // #8709 — le menu « … » : l'éligibilité à l'édition et l'arbre
         // qu'« Imager » emporte font partie de ce que la ligne montre.
         (lhs.onCommitEdit == nil) == (rhs.onCommitEdit == nil) &&
@@ -87,18 +83,32 @@ struct StoryCommentRowView: View, Equatable {
     @Environment(\.meeshyMoodEmojiResolver) private var moodEmojiResolver
     @Environment(\.meeshyStoryRingResolver) private var storyRingResolver
     @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
-    @State private var showOriginal: Bool = false
 
     private var displayContent: String {
-        CommentTranslationChoice.text(of: comment, chosen: chosenLanguage, showOriginal: showOriginal)
+        translatable.map { translation.text(of: $0) } ?? comment.displayContent
+    }
+
+    private var translatable: TranslatableContent? {
+        translationStoryId.map { TranslatableContent(comment: comment, in: .story(storyId: $0, commentId: comment.id)) }
+    }
+
+    private var readingLanguage: String? {
+        (translatable.map { translation.version(of: $0) } ?? SpokenVersion(comment: comment)).language
+    }
+
+    /// La version affichée quand ce n'est pas l'original — ce qu'« Imager » emporte.
+    private var servedTranslation: String? {
+        guard let translatable, translation.displayedLanguage(of: translatable) != nil else { return nil }
+        return displayContent
     }
 
     private var bubbleColor: Color { Color(hex: comment.authorColor) }
 
-    /// Flat row sans box : le liseré coloré de l'auteur à gauche, puis les trois
-    /// étages de `CommentRowAnatomy` (#24936) — l'auteur, le texte juste sous
-    /// l'avatar à un pas du liseré, les actions. Les rows sont séparées par un
-    /// `Divider()` côté `StoryCommentsOverlayView.commentsList`.
+    /// Flat row sans box : le liseré coloré de l'auteur à gauche, puis les
+    /// étages de `CommentRowAnatomy` (#24936, #26425) — l'auteur, le texte juste
+    /// sous l'avatar à un pas du liseré, la marque de traduction au pied de ce
+    /// texte, les actions. Les rows sont séparées par un `Divider()` côté
+    /// `StoryCommentsOverlayView.commentsList`.
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             Capsule(style: .continuous)
@@ -108,10 +118,11 @@ struct StoryCommentRowView: View, Equatable {
                 .padding(.vertical, MeeshySpacing.xxs)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                ForEach(CommentRowAnatomy.tiers, id: \.self) { tier in
+                ForEach(CommentRowAnatomy.tiers(showsTranslation: showsTranslationMark), id: \.self) { tier in
                     switch tier {
                     case .identity: headerRow
                     case .body: bodyTier
+                    case .translation: translationTier
                     case .actions: actionRow
                     }
                 }
@@ -126,18 +137,7 @@ struct StoryCommentRowView: View, Equatable {
         .padding(.trailing, MeeshySpacing.md)
         .modifier(PlaceZoomCover(item: $rowFullscreenPlace, accentColor: comment.authorColor, senderName: comment.author))
         .modifier(MediaZoomScope())
-        .sheet(isPresented: $translationSheetOpen) {
-            CommentTranslationSheet(
-                comment: comment, readerLanguages: readerLanguages,
-                onSelect: { language in
-                    meeshyWithMotion(.flip, reduceMotion: reduceMotion) {
-                        chosenLanguage = language
-                        showOriginal = false
-                    }
-                },
-                onRequest: { onRequestTranslation?($0) }
-            )
-        }
+        .modifier(SocialTranslated(content: translatable, translation: translation, surface: .dark))
     }
 
     /// Le CORPS — texte + média — porte les effets du commentaire, voile du
@@ -195,8 +195,8 @@ struct StoryCommentRowView: View, Equatable {
     }
 
     private var translationOpener: (() -> Void)? {
-        guard onRequestTranslation != nil, CommentTranslationChoice.offersSheet(comment) else { return nil }
-        return { translationSheetOpen = true }
+        guard let translatable, translation.offersSheet(for: translatable) else { return nil }
+        return { translation.isSheetOpen = true }
     }
 
     private var headerRow: some View {
@@ -216,19 +216,12 @@ struct StoryCommentRowView: View, Equatable {
             default: EmptyView()
             }
         } meta: {
-            CommentMetaLine(
-                comment: comment, readerLanguages: readerLanguages,
-                showOriginal: $showOriginal, chosenLanguage: $chosenLanguage, metrics: .overlay,
-                separatorFont: MeeshyFont.relative(MeeshyFont.captionSize),
-                separatorColor: overlayColor.opacity(MeeshyOpacity.strong),
-                time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                    .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp)),
-                onOpenTranslations: translationOpener
-            )
+            Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                .font(MeeshyFont.relative(MeeshyFont.captionSize))
+                .foregroundColor(overlayColor.opacity(MeeshyOpacity.heavy))
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp))
         }
         // Halo lisibilité (cf. StoryActionButton sidebar) — l'en-tête reste net
         // sur n'importe quel fond de story, clair comme foncé. Pas de box.
@@ -242,8 +235,8 @@ struct StoryCommentRowView: View, Equatable {
         CommentMoreMenu(
             comment: comment,
             servedText: displayContent,
-            showOriginal: showOriginal,
             accentColor: comment.authorColor,
+            onTranslate: translationOpener,
             onEdit: onCommitEdit == nil ? nil : { beginEditing() }, onRemove: onRemove, commentsClosed: commentsClosed,
             glyphSize: 13,
             glyphColor: tint
@@ -271,15 +264,36 @@ struct StoryCommentRowView: View, Equatable {
             usesRelativeFont: true,
             trackedLinks: comment.trackedLinkMap
         )
+            .modifier(SpokenLanguage(readingLanguage))
             .tint(textColor)
             .lineLimit(Self.maxLines)
             .multilineTextAlignment(.leading)
-            .meeshyMotion(.flip, value: showOriginal)
+            .meeshyMotion(.flip, value: translation.chosen)
             // Halo renforcé sur le corps du commentaire — c'est le texte le plus
             // long, donc le plus exposé à un fond clair/chargé. Le sens du halo
             // suit `colorScheme` : noir pour détacher un texte clair d'un fond
             // clair, blanc pour détacher un texte sombre d'un fond sombre/chargé.
             .storyOverlayLegible(strong: true, isLightText: colorScheme == .dark)
+    }
+
+    /// Pendant la modification, le texte n'est plus à l'écran : la marque n'a rien à traduire sous l'éditeur.
+    private var showsTranslationMark: Bool {
+        !isEditing && translation.offersMark(for: translatable)
+    }
+
+    /// « Voir en français » ou « Voir l'original », au pied du texte et avant Répondre (#26425) : l'encre et le halo
+    /// du reste de la rangée ; l'appui long ouvre la feuille de traduction. Les réactions, juste dessous, ne
+    /// prennent pas le toucher de son verbe.
+    private var translationTier: some View {
+        translatable.map {
+            SocialTranslationMark(
+                content: $0, translation: translation,
+                tint: Self.legibleOverlayColor(for: colorScheme).opacity(MeeshyOpacity.intense),
+                statusInk: Self.legibleOverlayColor(for: colorScheme)
+            )
+        }
+        .storyOverlayLegible(isLightText: colorScheme == .dark)
+        .padding(.bottom, CommentReactionBar.clearanceAbove)
     }
 
     /// Les quatre réactions à gauche (#24713) — la mienne à l'accent de
@@ -307,7 +321,7 @@ struct StoryCommentRowView: View, Equatable {
                 .accessibilityLabel(String(localized: "story.viewer.reply", defaultValue: "Répondre", bundle: .main))
             case .imager:
                 CommentImagerButton(
-                    target: CommentImagerTarget(comment: comment, showOriginal: showOriginal, accentColor: comment.authorColor,
+                    target: CommentImagerTarget(comment: comment.showing(servedTranslation), showOriginal: servedTranslation == nil, accentColor: comment.authorColor,
                                                 root: root, loadedReplies: loadedReplies, story: story),
                     glyphSize: 13,
                     tint: tint

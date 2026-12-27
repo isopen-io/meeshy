@@ -22,7 +22,7 @@ class FeedGenerationGuardTest {
     private class RecordingDisk : FeedDiskCache {
         val writes = mutableListOf<List<ApiPost>>()
         override suspend fun read() = null
-        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) {
+        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) {
             writes += posts
         }
     }
@@ -30,7 +30,7 @@ class FeedGenerationGuardTest {
     private val api: PostApi = mockk(relaxed = true)
     private val outbox: OutboxRepository = mockk(relaxed = true)
     private val disk = RecordingDisk()
-    private val repository = PostRepository(api, mockk(relaxed = true), outbox, feedDisk = disk)
+    private val repository = PostRepository(api, outbox, feedDisk = disk)
 
     private fun post(id: String, minute: Int, liked: Boolean = false, likes: Int = 0) = ApiPost(
         id = id,

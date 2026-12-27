@@ -67,9 +67,12 @@ final class CommentThreadViewModel: ObservableObject {
         didSet {
             topLevelRoots = roots.filter { $0.parentId == nil }
             rootsTouched = true
+            StickerRefWarmUp.warm(in: roots)
         }
     }
-    @Published var replies: [String: [FeedComment]] = [:]
+    @Published var replies: [String: [FeedComment]] = [:] {
+        didSet { StickerRefWarmUp.warm(in: replies.values.flatMap { $0 }) }
+    }
     @Published var expandedThreads: Set<String> = []
     @Published private(set) var loadingReplies: Set<String> = []
     @Published var repliesHasMore: [String: Bool] = [:]
@@ -81,6 +84,8 @@ final class CommentThreadViewModel: ObservableObject {
     @Published var rootsInFlight: CommentThreadEntity?
     var rootsNextCursor: String?
     var rootsTouched = false
+    /// Which reply threads the surface only holds the beginning of (#26655).
+    var replyPreviews = CommentReplyPreviews()
 
     /// Derived from `roots`, written only by its `didSet`: `roots`' own
     /// `willSet` already published the change.
@@ -105,7 +110,7 @@ final class CommentThreadViewModel: ObservableObject {
         embedded: [FeedComment] = [],
         postService: PostServiceProviding = PostService.shared,
         preferredLanguages: @escaping @MainActor () -> [String] = {
-            ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         },
         store: CommentThreadStore = .cache,
         transport: CommentSendTransport = .live
@@ -118,6 +123,7 @@ final class CommentThreadViewModel: ObservableObject {
         self.transport = transport
         self.roots = embedded
         self.rootsTouched = false
+        StickerRefWarmUp.warm(in: embedded)
     }
 
     /// The roots once anything wrote them, `nil` while only the embedded rows
@@ -151,6 +157,7 @@ final class CommentThreadViewModel: ObservableObject {
         loadingReplies = []
         repliesHasMore = [:]
         repliesNextCursor = [:]
+        replyPreviews = CommentReplyPreviews()
         rootsHasMore = nil
         rootsNextCursor = nil
         rootsInFlight = nil
@@ -164,7 +171,10 @@ final class CommentThreadViewModel: ObservableObject {
             return
         }
         expandedThreads.insert(commentId)
-        guard entity.isLive || replies[commentId] == nil else { return }
+        guard entity.isLive || replies[commentId] == nil else {
+            if replyPreviews.unfinished.contains(commentId) { await loadMoreReplies(commentId: commentId) }
+            return
+        }
         await loadReplies(commentId: commentId)
     }
 
@@ -206,7 +216,7 @@ final class CommentThreadViewModel: ObservableObject {
             onRepliesLoaded(unique)
             await persist(commentId)
         } catch {
-            repliesHasMore[commentId] = false
+            repliesHasMore[commentId] = replyPreviews.unfinished.contains(commentId)
         }
     }
 
@@ -227,6 +237,7 @@ final class CommentThreadViewModel: ObservableObject {
     }
 
     private func record(_ pagination: CursorPagination?, for commentId: String) {
+        replyPreviews.wasRead(commentId)
         repliesNextCursor[commentId] = pagination?.nextCursor
         repliesHasMore[commentId] = pagination?.hasMore ?? false
     }

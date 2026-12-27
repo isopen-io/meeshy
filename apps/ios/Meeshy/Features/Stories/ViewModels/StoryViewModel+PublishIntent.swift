@@ -56,7 +56,7 @@ enum StoryPublishIntentWriter {
         composerMediaTexts: ComposerMediaTexts = .none,
         allowSoundExtraction: Bool? = nil,
         /// « Aussi en réel » (#9476) — persisté : un rejeu sans lui publierait la story seule.
-        alsoAsReel: Bool = false,
+        alsoAsReel: Bool = false, allowKeeping: Bool? = nil,
         /// Appelé quand un média ne peut VRAIMENT pas être écrit (#10495). Le
         /// chemin hors ligne y garde la composition et nomme le média ; le
         /// chemin en ligne n'en passe pas : son envoi continue depuis la
@@ -144,7 +144,7 @@ enum StoryPublishIntentWriter {
             mediaCaptionPayload: composerMediaTexts.payload(.caption),
             allowSoundExtractionPayload: allowSoundExtraction,
             targetTypePayload: targetType.rawValue,
-            alsoAsReelPayload: alsoAsReel ? true : nil
+            alsoAsReelPayload: alsoAsReel ? true : nil, allowKeepingPayload: allowKeeping
         )
         _ = await StoryPublishQueue.shared.enqueue(item)
         return (queueId: item.id, tempStoryId: tempStoryId)

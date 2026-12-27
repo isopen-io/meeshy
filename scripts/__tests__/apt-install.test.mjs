@@ -39,6 +39,8 @@ const sandbox = ({ updateExit = 0, installFailuresBeforeSuccess = 0 } = {}) => {
   mkdirSync(bin);
   const journal = join(root, 'journal');
   writeFileSync(journal, '');
+  const miroirs = join(root, 'apt-mirrors.txt');
+  writeFileSync(miroirs, 'http://premier/ubuntu/\tpriority:1\nhttps://deuxieme/ubuntu/\tpriority:2\n');
 
   executable(join(bin, 'sudo'), '#!/bin/sh\nexec "$@"\n');
   executable(join(bin, 'sleep'), '#!/bin/sh\nexit 0\n');
@@ -66,8 +68,9 @@ const sandbox = ({ updateExit = 0, installFailuresBeforeSuccess = 0 } = {}) => {
     run: (...args) =>
       spawnSync('bash', [SCRIPT, ...args], {
         encoding: 'utf8',
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APT_MIRROR_LIST: miroirs },
       }),
+    miroirs: () => readFileSync(miroirs, 'utf8').match(/premier|deuxieme/g),
     lignes: () => readFileSync(journal, 'utf8').trim().split('\n').filter(Boolean),
   };
 };
@@ -100,6 +103,20 @@ test("un install qui ne réussit qu'à la deuxième tentative rend quand même l
 
   assert.equal(status, 0);
   assert.equal(appels(bac.lignes(), 'install').length, 2);
+});
+
+test('une tentative ratée passe au miroir suivant, et le dernier reste toujours', () => {
+  const jamais = sandbox();
+  jamais.run('ffmpeg');
+  assert.deepEqual(jamais.miroirs(), ['premier', 'deuxieme'], 'une install qui réussit ne touche à rien');
+
+  const uneFois = sandbox({ installFailuresBeforeSuccess: 1 });
+  assert.equal(uneFois.run('ffmpeg').status, 0);
+  assert.deepEqual(uneFois.miroirs(), ['deuxieme']);
+
+  const toujours = sandbox({ installFailuresBeforeSuccess: 99 });
+  toujours.run('ffmpeg');
+  assert.deepEqual(toujours.miroirs(), ['deuxieme']);
 });
 
 test("les options de tête vont à l'install, jamais au rafraîchissement, et ne sont pas prises pour des paquets", () => {

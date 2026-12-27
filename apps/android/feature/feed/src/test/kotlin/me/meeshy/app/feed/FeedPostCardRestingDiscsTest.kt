@@ -25,7 +25,7 @@ class FeedPostCardRestingDiscsTest {
         compose.setContentBesideRestingDiscs {
             PostCard(
                 post = feedPostPresentation(),
-                onLike = {}, onBookmark = {}, onFlagTap = {}, onClick = {}, onOpenPost = {}, onImageTap = {},
+                onLike = {}, onBookmark = {}, onClick = {}, onOpenPost = {}, onImageTap = {},
             )
         }
         val (_, rightDisc) = compose.restingDiscBounds()

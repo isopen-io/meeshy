@@ -22,6 +22,7 @@ export const outboxDurability: OutboxDurability = createOutboxDurability({
   outbox: outboxStore,
   records: idbDeviceRecords(),
   activeViewer,
+  threads: appQueryClient,
   deps: () => ({ ...apiDeps, queryClient: appQueryClient, outbox: outboxStore, online: isOnline(), transfer: sendTransfer }),
 });
 

@@ -26,6 +26,18 @@ function isUncommittedTransaction(error: unknown): boolean {
   return typeof code === 'string' && UNCOMMITTED_TRANSACTION_CODES.has(code);
 }
 
+class AdmissionReadFailed extends Error {
+  constructor(readonly cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = 'AdmissionReadFailed';
+  }
+}
+
+/** Une lecture d'admission tombée en panne (`.catch`) : rien n'est encore écrit, ce n'est pas un refus (#26466). */
+export const admissionReadFailed = (cause: unknown): never => {
+  throw new AdmissionReadFailed(cause);
+};
+
 /**
  * #19786 — la famille a DEUX membres, pas un, et le second est arrivé par
  * l'autre bout : la GÉNÉRATION de la clé au repos échoue avant qu'une seule
@@ -38,5 +50,6 @@ function isUncommittedTransaction(error: unknown): boolean {
  */
 export function isRetryableMessageWrite(error: unknown): boolean {
   // #26064 — le régime n'a pas pu être relu après l'écriture : la ligne a été EFFACÉE, le même envoi aboutira.
-  return isConversationKeyGenerationFailed(error) || isUncommittedTransaction(error) || isWrittenRegimeUnreadable(error);
+  return isConversationKeyGenerationFailed(error) || isUncommittedTransaction(error) || isWrittenRegimeUnreadable(error)
+    || error instanceof AdmissionReadFailed;
 }

@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+@testable import Meeshy
 import XCTest
 
 nonisolated(unsafe) private let emptyPaginatedPosts: PaginatedAPIResponse<[APIPost]> = JSONStub.decode("""
@@ -225,6 +226,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var lastRemoveBookmarkPostId: String?
 
     var getPostResult: Result<APIPost, Error> = .success(stubPost)
+    /// Le temps que mettent `getPost` et `getComments` : annulés pendant ce temps, ils lèvent comme une vraie requête.
+    var readDelay: Duration?
     var getPostCallCount = 0
     var lastGetPostId: String?
 
@@ -238,6 +241,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var lastGetCommentsPostId: String?
     var lastGetCommentsCursor: String?
     var lastGetCommentsLimit: Int?
+    /// Les réponses demandées par racine (#26655) ; `nil` tant que personne n'en demande.
+    var lastGetCommentsReplies: Int?
     /// File de pages pour les tests multi-pages (chasse paginée d'un
     /// commentaire notifié) : consommée en priorité, une entrée par appel.
     var getCommentsResultsQueue: [Result<PaginatedAPIResponse<[APIPostComment]>, Error>] = []
@@ -662,13 +667,39 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         return try createWithTypeResult.get()
     }
 
-    func requestTranslation(postId: String, targetLanguage: String) async throws {}
-
-    func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws {}
-
     func setCommentsDisabled(postId: String, disabled: Bool) async throws -> Bool {
         setCommentsDisabledCalls.append((postId, disabled))
         return try setCommentsDisabledResult?.get() ?? disabled
+    }
+
+    /// #22821 — la permission de garder le rendu, à l'édition et à la création.
+    var setAllowKeepingCalls: [(postId: String, allowed: Bool)] = []
+    var setAllowKeepingResult: Result<Bool, Error>?
+    /// Ce que la réponse attend avant d'arriver : un témoin y retient la première pour la rendre en dernier.
+    var beforeSetAllowKeepingAnswers: (@Sendable (Bool) async -> Void)?
+    var createCanvasAllowKeeping: [Bool?] = []
+
+    func setAllowKeeping(postId: String, allowed: Bool) async throws -> Bool {
+        setAllowKeepingCalls.append((postId, allowed))
+        await beforeSetAllowKeepingAnswers?(allowed)
+        return try setAllowKeepingResult?.get() ?? allowed
+    }
+
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?,
+                          visibility: String, visibilityUserIds: [String]?, originalLanguage: String?,
+                          mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?,
+                          allowSoundExtraction: Bool?, mediaAlt: [String: String]?,
+                          mediaCaption: [String: String]?, alsoAsReel: Bool?,
+                          clientMutationId: String?, originPosition: PostOriginPosition?,
+                          allowKeeping: Bool?) async throws -> APIPost {
+        createCanvasAllowKeeping.append(allowKeeping)
+        return try await createCanvasPost(type: type, content: content, storyEffects: storyEffects,
+                                          visibility: visibility, visibilityUserIds: visibilityUserIds,
+                                          originalLanguage: originalLanguage, mediaIds: mediaIds,
+                                          repostOfId: repostOfId, mentions: mentions,
+                                          allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                          mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                          clientMutationId: clientMutationId, originPosition: originPosition)
     }
 
     func pinPost(postId: String) async throws {}
@@ -780,6 +811,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     func getPost(postId: String) async throws -> APIPost {
         getPostCallCount += 1
         lastGetPostId = postId
+        if let readDelay { try await Task.sleep(for: readDelay) }
         return try getPostResult.get()
     }
 
@@ -788,10 +820,16 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = postId
         lastGetCommentsCursor = cursor
         lastGetCommentsLimit = limit
+        if let readDelay { try await Task.sleep(for: readDelay) }
         if !getCommentsResultsQueue.isEmpty {
             return try getCommentsResultsQueue.removeFirst().get()
         }
         return try getCommentsResult.get()
+    }
+
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        lastGetCommentsReplies = replies
+        return try await getComments(postId: postId, cursor: cursor, limit: limit)
     }
 
     func recordSocialEventsV2(body: Data, credential: SocialEventsCredential) async throws -> SocialEventsV2Receipt {
@@ -954,6 +992,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = nil
         lastGetCommentsCursor = nil
         lastGetCommentsLimit = nil
+        lastGetCommentsReplies = nil
 
         recordSocialEventsCallCount = 0
         recordedSocialEventBatches = []
@@ -963,5 +1002,17 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         recordSocialEventsResultsQueue = []
         recordedSocialEventsV2Bodies = []
         recordSocialEventsV2Result = .success(SocialEventsV2Receipt(recorded: 0, rejected: 0))
+    }
+}
+
+/// Une surface qui dépose dans la file d'audience, vue du service : un dépôt,
+/// un lot. Le regroupement lui-même est prouvé par `AudienceEventsQueueTests`.
+extension MockPostService: AudienceEventsRecording {
+    @MainActor func record(_ events: [SocialEvent]) {
+        let now = Date()
+        recordSocialEventsCallCount += 1
+        recordedSocialEventBatches.append(events)
+        recordedStampedSocialEventBatches.append(events.map { StampedSocialEvent.stamping($0, at: now) })
+        recordedSocialEventsCredentials.append(.account)
     }
 }

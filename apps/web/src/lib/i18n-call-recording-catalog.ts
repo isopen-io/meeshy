@@ -8,9 +8,12 @@
  * atteint son plafond (`budgets.json` › `interface_catalogs`) : il ne porte que
  * les deux libellés du bouton, visible avant toute demande.
  *
- * Aucun repli : une clé absente d'une langue est une erreur de compilation
- * (`satisfies CallRecordingCatalog`) et un témoin rouge
- * (`i18n-call-recording-catalog.test.ts`) ; un catalogue lu avant d'être chargé lève.
+ * Aucun repli sur une clé absente d'une langue : c'est une erreur de
+ * compilation (`satisfies CallRecordingCatalog`) et un témoin rouge
+ * (`i18n-call-recording-catalog.test.ts`). Une langue pas encore chargée
+ * (l'interface a changé pendant l'appel) sert une langue DÉJÀ chargée et
+ * charge la demandée, comme le catalogue des contrôles ; rien de chargé
+ * du tout lève.
  */
 import type FrenchCallRecording from './interface-catalogs/catalog-call-recording-fr';
 import type { InterfaceLanguage } from './interface-language';
@@ -77,10 +80,11 @@ export function translateCallRecording(
   key: CallRecordingCatalogKey,
   params?: Readonly<Record<string, string>>,
 ): string {
-  const catalog = loaded.get(language);
+  const catalog = loaded.get(language) ?? loaded.values().next().value;
   if (catalog === undefined) {
     throw new Error(`Catalogue de l'enregistrement d'appel « ${language} » lu avant d'être chargé (loadCallRecordingCatalog).`);
   }
+  if (!loaded.has(language)) void loadCallRecordingCatalog(language).catch(() => undefined);
   const text = catalog[key];
   if (params === undefined) return text;
   return text.replace(PLACEHOLDER, (whole, name: string) => params[name] ?? whole);

@@ -378,11 +378,9 @@ final class ReelFeedAutoplayCoordinatorTests: XCTestCase {
 
     /// Le pager plein écran ne gardait chauds que ses deux voisins (#7625),
     /// en dur. La fenêtre suit désormais l'usage (`ReelPreloadWindow`, N±2 à
-    /// N±10) ; ce qui en SORT rend son téléchargement automatique — en
-    /// silence : l'utilisateur n'a rien demandé, rien ne doit vibrer.
-    func test_retire_cancelsSilentlyTheDownloadOfAReelThatLeftTheWindow() {
-        var haptics: [AttachmentDownloadCenter.Haptic] = []
-        let center = AttachmentDownloadCenter(haptics: { haptics.append($0) })
+    /// N±10) ; ce qui en SORT rend son téléchargement automatique.
+    func test_retire_cancelsTheDownloadOfAReelThatLeftTheWindow() {
+        let center = AttachmentDownloadCenter()
         let urls = (0..<6).map { "https://cdn.example.invalid/reel-\($0)-\(UUID().uuidString).mp4" }
         let reels = urls.map { makeVideoReel(url: $0) }
         center.prefetch(urlString: urls[5], expectedSize: 1000, cacheStore: .video)
@@ -395,14 +393,13 @@ final class ReelFeedAutoplayCoordinatorTests: XCTestCase {
                      "N+5 est hors de la fenêtre N±2 : son téléchargement doit s'arrêter")
         XCTAssertNotNil(center.progress(for: AttachmentDownloadCenter.key(for: urls[2])),
                         "N+2 est dans la fenêtre : il continue")
-        XCTAssertEqual(haptics, [], "un préchargement annulé ne vibre pas")
         center.cancel(key: AttachmentDownloadCenter.key(for: urls[2]))
     }
 
     /// Un téléchargement lancé d'un TAP appartient à l'utilisateur : la
     /// fenêtre ne l'annule jamais.
     func test_cancelPrefetch_neverCancelsAManualDownload() {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = "https://cdn.example.invalid/manual-\(UUID().uuidString).mp4"
         center.start(urlString: url, expectedSize: 1000, cacheStore: .video, origin: .manual)
 
@@ -419,7 +416,7 @@ final class ReelFeedAutoplayCoordinatorTests: XCTestCase {
     /// téléchargement. Le préchauffage pose donc le fichier dans le registre
     /// partagé, là où la surface le rejoindra.
     func test_prepare_reelVideo_startsItsDiskDownloadInTheSharedRegistry() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = "https://cdn.example.invalid/reel-\(UUID().uuidString).mp4"
         let post = makeVideoReel(url: url)
 
@@ -431,7 +428,7 @@ final class ReelFeedAutoplayCoordinatorTests: XCTestCase {
     }
 
     func test_prepare_reelWithoutVideo_downloadsNothing() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = "https://cdn.example.invalid/photo-\(UUID().uuidString).jpg"
         let post = makeVideoReel(url: url, mime: "image/jpeg")
 

@@ -3,11 +3,12 @@ package me.meeshy.app.chat
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
 
-/** Ce que le fil sait du mode de lecture de SA conversation : l'état résolu et les deux écritures. */
+/** Ce que le fil sait du mode de lecture de SA conversation : l'état résolu et ses écritures. */
 interface ThreadReadingModeSource {
     val state: StateFlow<ReadingModeUiState?>
     fun select(mode: ConversationReadingMode)
     fun resetToAuto()
+    fun leaveEmptySummary()
 }
 
 /**
@@ -23,6 +24,8 @@ internal class ThreadReadingModeViewModel(private val source: ThreadReadingModeS
     fun select(mode: ConversationReadingMode) = source.select(mode)
 
     fun resetToAuto() = source.resetToAuto()
+
+    fun leaveEmptySummary() = source.leaveEmptySummary()
 
     /** Le tap de la puce : passe à la vue suivante du cycle ; `false` quand il n'y a rien vers quoi cycler. */
     fun cycle(): Boolean {

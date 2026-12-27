@@ -44,17 +44,18 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.app.feed.rememberSocialTranslation
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryComment
-import me.meeshy.sdk.model.reactionTally
 import me.meeshy.sdk.model.StoryCommentMenuPolicy
 import me.meeshy.sdk.model.StoryCommentToggle
 import me.meeshy.sdk.model.StoryCommentsZone
-import me.meeshy.sdk.model.displayedText
+import me.meeshy.sdk.model.reactionTally
+import me.meeshy.ui.component.LocalMediaBaseUrl
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
-import me.meeshy.ui.icons.MeeshyIcons
 
 /** Ce que l'overlay demande à son hôte, hors rangée ; une instance stable par overlay. */
 internal class StoryCommentsOverlayActions(
@@ -212,13 +213,15 @@ private fun StoryCommentThreadBlock(state: StoryCommentsUiState, root: StoryComm
 
 @Composable
 private fun StoryOverlayRow(state: StoryCommentsUiState, comment: StoryComment, actions: StoryCommentsOverlayActions) {
-    val showOriginal = comment.id in state.showingOriginal
-    val menu = remember(comment.id, comment.content, comment.effectFlags, state.viewerId, state.viewerRole, state.commentsClosed, showOriginal) {
+    val base = LocalMediaBaseUrl.current
+    val row = rememberSocialTranslation(remember(comment, state.storyId, base) { state.storyId?.let { StoryTexts.of(comment, it, base) } })
+    val text = comment.readText(row)
+    val menu = remember(comment.id, text, comment.effectFlags, state.viewerId, state.viewerRole, state.commentsClosed) {
         StoryCommentMenuPolicy.actions(
             authorId = comment.authorId,
             viewerId = state.viewerId,
             platformRole = state.viewerRole,
-            servedText = comment.displayedText(showOriginal),
+            servedText = text,
             effectFlags = comment.effectFlags,
             commentsClosed = state.commentsClosed,
         )
@@ -227,11 +230,10 @@ private fun StoryOverlayRow(state: StoryCommentsUiState, comment: StoryComment, 
     val reactions = remember(comment.id, comment.reactions, comment.myReactions, inFlight) { comment.reactionTally(inFlight) }
     StoryCommentRow(
         comment = comment,
-        showOriginal = showOriginal,
+        row = row,
         menu = menu,
         callbacks = actions.row,
         reactions = reactions,
-        readerLanguages = state.readerLanguages,
     )
 }
 

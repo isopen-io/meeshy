@@ -25,6 +25,7 @@ import {
   applyPersonalHistoryHiding
 } from '../../services/personalHistoryFilter';
 import { MESSAGE_PROTECTION_SELECT, mapMessageProtectionFields } from './messages-list-query';
+import { messagesWithTranslatedTerm } from './messages-list-translated-term';
 import { validatePagination } from '../../utils/pagination';
 import {
   messageSchema,
@@ -74,6 +75,9 @@ const ANNONCE_RECHERCHE: AdresseDepreciee = {
 const REFUS_DE_RECHERCHE: MessagesDeRefusDAcces = {
   sansSession: 'Authentication required to search this conversation'
 };
+
+/** Les traductions trouvées d'une page : au-delà du besoin, car la mort de ce qu'elles citent en retire ensuite. */
+const TRANSLATED_MATCHES = 100;
 
 /**
  * Enregistre la route de recherche de messages dans une conversation.
@@ -251,8 +255,8 @@ export function registerMessageSearchRoute(
         hiding: personalSearchHiding
       });
 
-      // Search content AND translations in parallel
-      const [contentMatches, translationCandidates] = await withOrphanedSenderRepair(
+      // Le contenu et les traductions, cherchés en parallèle dans tout le fil (#26457).
+      const [contentMatches, translationMatches] = await withOrphanedSenderRepair(
         { prisma, conversationIds: [conversationId] },
         () =>
           Promise.all([
@@ -262,36 +266,23 @@ export function registerMessageSearchRoute(
               orderBy: { createdAt: 'desc' },
               take: searchLimit + 1
             }),
-            prisma.message.findMany({
+            messagesWithTranslatedTerm(prisma, {
+              conversationId,
+              base: applyHistoryFloor({ conversationId, deletedAt: null, ...(cursor ? { createdAt: whereClause.createdAt } : {}) }, searchFloor),
+              hiding: searchHiding,
+              term: queryLower,
+              wanted: TRANSLATED_MATCHES
+            }).then((found) => found.length === 0 ? [] : prisma.message.findMany({
               where: applyPersonalHistoryHiding(
-                applyHistoryFloor(
-                  {
-                    conversationId,
-                    deletedAt: null,
-                    NOT: { content: { contains: queryLower, mode: 'insensitive' } },
-                    translations: { not: { equals: null } },
-                    ...(cursor ? { createdAt: whereClause.createdAt } : {})
-                  },
-                  searchFloor
-                ),
+                applyHistoryFloor({ conversationId, deletedAt: null, id: { in: found.map((message) => message.id) } }, searchFloor),
                 searchHiding
               ),
               select: messageSelect,
               orderBy: { createdAt: 'desc' },
-              take: 200
-            })
+              take: TRANSLATED_MATCHES
+            }))
           ])
       );
-
-      const translationMatches = translationCandidates.filter((msg: any) => {
-        if (!msg.translations || typeof msg.translations !== 'object') return false;
-        return Object.values(msg.translations).some((t: any) => {
-          // #12822 — une traduction chiffrée au repos est du base64 : elle ne se cherche pas.
-          if (t?.isEncrypted === true) return false;
-          const text = typeof t === 'string' ? t : t?.text || t?.content || '';
-          return text.toLowerCase().includes(queryLower);
-        });
-      });
 
       // Merge and deduplicate results
       const ordinaryContentMatches = contentMatches.filter(appearsInSearch);

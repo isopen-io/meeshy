@@ -374,11 +374,6 @@ export function getUserId(request: FastifyRequest): string | null {
   return user?.userId ?? null;
 }
 
-export function isAdmin(request: FastifyRequest): boolean {
-  const user = request.user;
-  return user?.role === 'admin';
-}
-
 /**
  * L'attachement audio servi par les routes de voix.
  *

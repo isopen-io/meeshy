@@ -5,6 +5,7 @@ import { getCacheStore, type CacheStore } from '../services/CacheStore';
 import { buildCallSilentPush, type CallSilentPush } from '../services/call-push-mirroring';
 import { logger } from '../utils/logger';
 import type { CallAlreadyAnsweredEvent } from '@meeshy/shared/types/video-call';
+import { clusterRoomSockets, type ClusterRoomRead } from './call-room-sockets';
 import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 
 const MAX_REMEMBERED = 2000;
@@ -167,18 +168,23 @@ export function createCallDeviceHolders(
     mark(unsynced, key);
   };
 
-  const socketsIn = async (claim: CallDeviceSeat, room: string): Promise<ReadonlyArray<ListedSocket> | null> => {
+  /** Bornée : Redis muet, ce nœud répond de ses propres sockets (#26465). */
+  const listing = async (claim: CallDeviceSeat, room: string): Promise<ClusterRoomRead<ListedSocket> | null> => {
     try {
-      return await claim.io.in(room).fetchSockets();
+      return await clusterRoomSockets(claim.io, room);
     } catch (error) {
       warn('📞 #25742 — socket listing failed', claim, error);
       return null;
     }
   };
 
+  const socketsIn = async (claim: CallDeviceSeat, room: string): Promise<ReadonlyArray<ListedSocket> | null> =>
+    (await listing(claim, room))?.sockets ?? null;
+
+  /** Une liste non prouvée ne désigne personne : `losesTo` juge alors sur la date de connexion. */
   const losersOf = async (claim: CallDeviceClaim): Promise<ReadonlyArray<string> | null> => {
-    const sockets = await socketsIn(claim, ROOMS.user(claim.userId));
-    return sockets && sockets.map((s) => s.id).filter((id) => id !== claim.socketId);
+    const read = await listing(claim, ROOMS.user(claim.userId));
+    return read?.proven ? read.sockets.map((s) => s.id).filter((id) => id !== claim.socketId) : null;
   };
 
   /**

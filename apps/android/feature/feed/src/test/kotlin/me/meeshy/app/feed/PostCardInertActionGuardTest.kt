@@ -41,7 +41,6 @@ class PostCardInertActionGuardTest {
                     post = feedPostPresentation(),
                     onLike = {},
                     onBookmark = {},
-                    onFlagTap = {},
                     onClick = {},
                     onOpenPost = {},
                     onImageTap = {},

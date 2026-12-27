@@ -34,12 +34,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "story.viewer.action.translations",
-          "androidName": "stories_action_translations",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "call.control.addPeople.caption",
           "androidName": "stories_add",
           "status": "adopted"
@@ -581,12 +575,6 @@
         {
           "androidName": "stories_reposted_from",
           "status": "android-only"
-        },
-        {
-          "catalog": "ui",
-          "iosKey": "userIdentity.translation.available",
-          "androidName": "stories_translated",
-          "status": "adopted"
         },
         {
           "catalog": "app",

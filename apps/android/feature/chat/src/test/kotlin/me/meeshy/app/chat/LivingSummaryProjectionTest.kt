@@ -80,6 +80,22 @@ class LivingSummaryProjectionTest {
     }
 
     @Test
+    fun `arrival notices are counted neither by the header nor by the episodes`() {
+        val bubbles = (0 until 12).map { bubble("m$it", at = "2026-10-27T10:%02d:00Z".format(it)).copy(isSystem = it % 2 == 0) }
+        val digest = assemble(*bubbles.toTypedArray()).digest
+        assertThat(digest.messageCount).isEqualTo(6)
+        assertThat(digest.episodes.sumOf { it.messageIds.size }).isEqualTo(6)
+    }
+
+    @Test
+    fun `there is nothing to summarize when every loaded message is a notice`() {
+        val notice = bubble("n1").copy(isSystem = true)
+        assertThat(LivingSummaryProjection.hasNothingToSummarize(listOf(notice))).isTrue()
+        assertThat(LivingSummaryProjection.hasNothingToSummarize(listOf(notice, bubble("m1")))).isFalse()
+        assertThat(LivingSummaryProjection.hasNothingToSummarize(emptyList())).isFalse()
+    }
+
+    @Test
     fun `a window that does not reach back to the unread says it is partial`() {
         assertThat(assemble(bubble("m1"), complete = false).digest.isComplete).isFalse()
         assertThat(assemble(bubble("m1"), complete = true).digest.isComplete).isTrue()

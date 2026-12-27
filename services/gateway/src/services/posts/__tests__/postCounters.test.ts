@@ -10,6 +10,7 @@
  * écrit encore par `{ increment }`.
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { incrementPostCounters, postCounterIncrementCommand } from '../postCounters';
@@ -137,7 +138,7 @@ describe('les sites d\'appel réels comptent un post antérieur aux colonnes', (
          ENTIER est refusé (fermé sur l'échec). */
       /* `findFirst` EN PLUS depuis #20720 : la voie de la RÉFÉRENCE lit le
          blocage par paire (`isBlockedBetween`), pas par ensemble. */
-      user: { findMany: async () => [], findUnique: async () => ({ blockedUserIds: [] }), findFirst: async () => null },
+      user: withBlockRawRead({ findMany: async () => [], findUnique: async () => ({ blockedUserIds: [] }), findFirst: async () => null }),
       $runCommandRaw: store.runCommandRaw,
     } as unknown as PrismaClient;
     const deps = { fastify: {}, prisma, postService: {} } as unknown as SocialEventsDeps;

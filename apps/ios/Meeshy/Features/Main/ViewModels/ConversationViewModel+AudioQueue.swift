@@ -108,7 +108,7 @@ extension ConversationViewModel {
     /// Pistes traduites d'un attachement — MÊME source que `allAudioItems`
     /// (par-attachement d'abord, repli par-message filtré), jamais une
     /// troisième résolution.
-    private func translatedAudioTracks(for attachment: MessageAttachment, messageId: String) -> [MessageTranslatedAudio] {
+    func translatedAudioTracks(for attachment: MessageAttachment, messageId: String) -> [MessageTranslatedAudio] {
         startupDependencies.encryptedEra.servedTranslatedAudios(of: attachment, messageId: messageId, in: self)
     }
 
@@ -128,7 +128,7 @@ extension ConversationViewModel {
             of: attachment,
             manualOverride: bubbleLanguageSelections[message.id]?.activeDisplayLangCode,
             originalLanguage: trackOriginLanguage(for: attachment, message: message),
-            preferredLanguages: ConversationLanguagePreferences(user: authManager.currentUser).resolved,
+            preferredLanguages: displayedLanguages,
             translatedAudios: translatedAudioTracks(for: attachment, messageId: message.id),
             originalTranscript: transcript?.text ?? attachment.transcription?.text
         )

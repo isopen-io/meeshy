@@ -154,7 +154,8 @@ const LIGNE_SCELLEE_SANS_CONVERSATION: MongoDocument = {
 
 const base = (rows: readonly MongoDocument[]) => {
   const table = findManyIn(rows);
-  return { prisma: { message: { findMany: jest.fn(table.findMany) } } as never, calls: table.calls };
+  const count = async ({ where }: { readonly where?: MongoDocument }) => (await findManyIn(rows).findMany({ where })).length;
+  return { prisma: { message: { findMany: jest.fn(table.findMany), count } } as never, calls: table.calls };
 };
 
 describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () => {
@@ -162,7 +163,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring, demandes } = trousseauOuvrant();
     const { prisma } = base([LIGNE_SCELLEE]);
 
-    const [servi] = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: [servi] } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servi?.content).toBe(CLAIR);
     expect(demandes).toEqual(['507f1f77bcf86cd799439011:k-1']);
@@ -172,7 +173,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring } = trousseauOuvrant();
     const { prisma } = base([LIGNE_SCELLEE]);
 
-    const [servi] = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: [servi] } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servi).not.toHaveProperty('encryptedContent');
     expect(servi).not.toHaveProperty('encryptionMetadata');
@@ -182,7 +183,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring } = trousseauOuvrant();
     const { prisma } = base([LIGNE_E2EE, LIGNE_SCELLEE_SANS_CONVERSATION]);
 
-    const servis = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: servis } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servis).toHaveLength(2);
     for (const servi of servis) {
@@ -195,7 +196,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring } = trousseauOuvrant();
     const { prisma } = base([LIGNE_SCELLEE]);
 
-    const [servi] = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: [servi] } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servi?.encryptionMode).toBe('server');
     expect(servi?.isEncrypted).toBe(false);
@@ -204,7 +205,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
   it('un sceau que le coffre n’ouvre PAS sort étiqueté scellé, jamais en silence', async () => {
     const { prisma } = base([LIGNE_SCELLEE]);
 
-    const [servi] = await exportMessages(prisma, ['u-1'], trousseauMuet());
+    const { items: [servi] } = await exportMessages(prisma, ['u-1'], trousseauMuet(), 0);
 
     expect(servi?.content).toBe('');
     expect(servi?.isEncrypted).toBe(true);
@@ -215,7 +216,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring, demandes } = trousseauOuvrant();
     const { prisma } = base([LIGNE_E2EE]);
 
-    const [servi] = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: [servi] } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servi?.encryptionMode).toBe('e2ee');
     expect(servi?.content).toBe('');
@@ -226,7 +227,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring, demandes } = trousseauOuvrant();
     const { prisma } = base([LIGNE_CLAIRE]);
 
-    const [servi] = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: [servi] } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servi?.content).toBe('Bonjour');
     expect(demandes).toEqual([]);
@@ -236,7 +237,7 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const { keyring } = trousseauOuvrant();
     const { prisma, calls } = base([LIGNE_SCELLEE]);
 
-    await exportMessages(prisma, ['u-1'], keyring);
+    await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(calls[0]?.select).toMatchObject({
       conversationId: true,
@@ -253,9 +254,44 @@ describe("l'export RGPD ouvre le sceau au repos de ses messages (#20163)", () =>
     const autrui = { ...LIGNE_CLAIRE, id: 'm-autrui', senderId: 'u-2' };
     const { prisma, calls } = base([LIGNE_CLAIRE, supprime, autrui]);
 
-    const servis = await exportMessages(prisma, ['u-1'], keyring);
+    const { items: servis } = await exportMessages(prisma, ['u-1'], keyring, 0);
 
     expect(servis.map((row) => row.id)).toEqual(['m-clair']);
     expect(calls[0]?.take).toBe(MESSAGES_LIMIT);
+  });
+});
+
+describe("l'export RGPD rend TOUS les messages, une page à la fois (#26460)", () => {
+  it('suivre `nextOffset` rend chaque message une seule fois, même quand plusieurs portent la même date', async () => {
+    const { keyring } = trousseauOuvrant();
+    const total = MESSAGES_LIMIT + 7;
+    const rows = Array.from({ length: total }, (_, index) => ({ ...LIGNE_CLAIRE, id: `m-${String(index).padStart(6, '0')}` }));
+    const { prisma, calls } = base(rows);
+
+    const first = await exportMessages(prisma, ['u-1'], keyring, 0);
+    const last = await exportMessages(prisma, ['u-1'], keyring, first.nextOffset ?? 0);
+
+    expect([first.total, first.hasMore, first.nextOffset]).toEqual([total, true, MESSAGES_LIMIT]);
+    expect([last.total, last.hasMore, last.nextOffset]).toEqual([total, false, null]);
+    expect(new Set([...first.items, ...last.items].map((row) => row.id)).size).toBe(total);
+    expect(calls[0]?.orderBy).toEqual([{ createdAt: 'desc' }, { id: 'desc' }]);
+  });
+
+  it('le total ne compte ni les messages retirés ni ceux d’un autre', async () => {
+    const { keyring } = trousseauOuvrant();
+    const { prisma } = base([
+      LIGNE_CLAIRE,
+      { ...LIGNE_CLAIRE, id: 'm-supprime', deletedAt: new Date('2026-11-04T10:00:00Z') },
+      { ...LIGNE_CLAIRE, id: 'm-autrui', senderId: 'u-2' },
+    ]);
+
+    expect(await exportMessages(prisma, ['u-1'], keyring, 0)).toMatchObject({ total: 1, hasMore: false, nextOffset: null });
+  });
+
+  it('une page vide clôt l’export, même si le total compté au même instant en promet encore', async () => {
+    const { keyring } = trousseauOuvrant();
+    const prisma = { message: { findMany: async () => [], count: async () => 12 } } as never;
+
+    expect(await exportMessages(prisma, ['u-1'], keyring, 10)).toMatchObject({ items: [], total: 12, hasMore: false, nextOffset: null });
   });
 });

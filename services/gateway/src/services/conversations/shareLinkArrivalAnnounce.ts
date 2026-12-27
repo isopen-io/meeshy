@@ -12,7 +12,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MemberRole } from '@meeshy/shared/types/role-types';
 import { actorHasMinimumRole } from '@meeshy/shared/utils/conversation-authority';
-import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import type { LinkActivityRelay } from '../../socketio/linkActivityEvents';
 
 const MANAGER_ROLES = [MemberRole.CREATOR, MemberRole.ADMIN, MemberRole.MODERATOR].flatMap((role) => [

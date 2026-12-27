@@ -27,8 +27,10 @@ export class SettledTranscriptions {
     if (!taskId) return;
 
     const now = Date.now();
+    this.settled.delete(taskId);
     for (const [id, settledAt] of this.settled) {
-      if (now - settledAt > SETTLED_TRANSCRIPTION_TTL_MS) this.settled.delete(id);
+      if (now - settledAt <= SETTLED_TRANSCRIPTION_TTL_MS) break;
+      this.settled.delete(id);
     }
 
     this.settled.set(taskId, now);

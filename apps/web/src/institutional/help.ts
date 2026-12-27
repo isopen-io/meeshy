@@ -137,7 +137,7 @@ export const PAGE_HELP: ContentPage = {
           cards: [
             {
               title: 'Chiffrement de bout en bout',
-              body: 'Les conversations privées sont chiffrées. Les traductions sont calculées sur nos serveurs, jamais envoyées à un service tiers.',
+              body: 'Il se choisit par conversation, définitivement. Traduction sur nos serveurs ou votre appareil, jamais chez un tiers.',
             },
             {
               title: 'Message éphémère',

@@ -80,8 +80,8 @@ describe('GET /admin/monitoring — la présence vient du service de statut viva
     const before = (await app.inject({ method: 'GET', url: '/monitoring' })).json().data.presenceUpdates;
     expect(before).toEqual({ totalRequests: 0, throttledRequests: 0, throttleRate: 0, successfulUpdates: 0, failedUpdates: 0 });
 
-    await status.updateUserLastActive('507f1f77bcf86cd799439021');
-    await status.updateUserLastActive('507f1f77bcf86cd799439021');
+    await status.updateUserLastSeen('507f1f77bcf86cd799439021');
+    await status.updateUserLastSeen('507f1f77bcf86cd799439021');
 
     const after = (await app.inject({ method: 'GET', url: '/monitoring' })).json().data.presenceUpdates;
     expect(after).not.toBeNull();

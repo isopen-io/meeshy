@@ -224,18 +224,13 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // retire le second : `GET /trends` ramenait `select: { createdAt }` sur 7
   // jours pour un histogramme heure/jour-de-semaine — deux repliements MODULO,
   // donc un second `$facet` (`$hour`/`$dayOfWeek`), pas un `count` par tranche
-  // contigue. Le SEUL restant est la relecture des participants expediteurs de
-  // `/stats` : depuis l'audit du 2026-10-04 le top 10 se prend APRES le repli
-  // par compte, la relecture est donc bornee par les expediteurs de la periode
-  // (un par participant ayant ecrit), plus par un `take: 10`.
-  'admin/messages.ts': 1,
+  // contigue. Le dernier (les participants expediteurs de `/stats`) est parti avec
+  // `ranking-pipelines.ts` : la base ramene a la personne et coupe a dix (#26481).
   'admin/posts.ts': 1,
-  // 13 → 11 + 3 (audit 2026-10-04) : les résolutions de personnes d'un
-  // classement (comptes, invités, repli participant → compte) vivent dans
-  // `ranking-people.ts` ; l'unique site neuf est la lecture des INVITÉS,
-  // bornée par les identifiants déjà classés.
-  'admin/ranking-people.ts': 3,
-  'admin/system-rankings.ts': 11,
+  // 11 + 3 → 2 + 2 (#26481) : `ranking-pipelines.ts` compte, trie et coupe en base. Restent les fiches des seuls
+  // identifiants classés, cent au plus : comptes, invités, conversations, messages.
+  'admin/ranking-people.ts': 2,
+  'admin/system-rankings.ts': 2,
   'auth/register.ts': 1,
   'communities/membership.ts': 1,
   'community-preferences.ts': 1,
@@ -253,7 +248,7 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // à l'origine, 1 depuis #5760 — la reconciliation d'appartenance de
   // communauté est passée dans `services/conversations/communityMembershipSync.ts`,
   // hors du périmètre balayé ici) et core-list.ts (3 à l'origine, 2 depuis
-  // #7198 — voir ci-dessous).
+  // #7198, 0 depuis #26660 — voir ci-dessous).
   'conversations/core-detail.ts': 3,
   'conversations/core-lifecycle.ts': 1,
   // 3 -> 2 : le troisieme n'a pas ete SUPPRIME, il a ete DEPLACE puis BORNE.
@@ -269,7 +264,9 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // extrait n'entre donc PAS dans cet inventaire, et la dette du depot
   // descend d'un site. Temoin de la borne :
   // `__tests__/routes/conversations.read-boundary.test.ts`.
-  'conversations/core-list.ts': 2,
+  // 2 -> 1, #26660 : la ligne de liste se compose dans `utils/list-row-*.ts`, que `/sync` partage. La lecture des
+  // participations du lecteur y a suivi ; la seconde, qui relisait les mêmes lignes pour les grands groupes, a disparu.
+  'conversations/utils/list-row-reader.ts': 1,
   // #16948 — la sortie d'un INVITÉ de lien, CINQUIÈME porte de fin
   // d'appartenance, relit les participants RESTANTS pour nommer leurs rooms et
   // annoncer l'effectif ABSOLU : même éventail, même raison que
@@ -343,22 +340,14 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // total du depot est inchange ; seule la CLE change, parce que ce cliquet est
   // indexe par FICHIER. Ne pas lire cette ligne comme une nouvelle dette.
   'links/utils/share-link-mint.ts': 2,
-  // #20129 — passe de 2 a 1, et ce n'est PAS une dette remboursee : la lecture
-  // des sieges du compte a DEMENAGE dans `services/participants/accountParticipantIds.ts`
-  // (producteur unique, que trois sites reecrivaient). Elle y est toujours non
-  // bornee, et ce cliquet ne balaie que `routes/` — le total du depot est
-  // inchange, seule la PORTEE de l'instrument a change. Le balayage de fond qui
-  // ne peut pas se permettre une liste entiere pagine, lui (`accountSeatIdBatches`).
-  'me/export.ts': 1,
+  // `me/export.ts` n'en porte plus : `contacts` se lit par pages (#26460), et les sieges du compte se lisent dans
+  // `services/participants/accountParticipantIds.ts` (#20129), que ce cliquet ne balaie pas.
   'posts/hashtag.ts': 1,
   // `posts/interactions.ts` a perdu le sien en meme temps que ses routes : il
-  // vit desormais dans `posts/impressions.ts`, inchange. `postConsumptionGate`
-  // en ajoute UN, et c'est un ajout assume : il remplace N `findFirst`
-  // sequentiels par UNE passe. Il n'a ni take ni skip parce que sa borne est
-  // AILLEURS — la clause `id: { in: distinctIds }` sur un lot que le schema de
-  // `/posts/impressions/batch` plafonne a 100. Une borne transitive reste une
-  // borne ; ce cliquet compte les take/skip, il ne sait pas les lire.
-  'posts/postConsumptionGate.ts': 1,
+  // vit desormais dans `posts/impressions.ts`, inchange. Celui de
+  // `postConsumptionGate` — une passe bornee par `id: { in: distinctIds }`, sur
+  // un lot que le schema de `/posts/impressions/batch` plafonne a 100 — a suivi
+  // le module dans `services/posts/` (#26558), que ce cliquet ne balaie pas.
   'posts/nearby.ts': 1,
   'push-tokens.ts': 1,
   'sync/membership.ts': 1,

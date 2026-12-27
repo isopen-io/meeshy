@@ -11,6 +11,10 @@ class PostDetailViewModel: ObservableObject {
     nonisolated deinit {}
     @Published var post: FeedPost?
     @Published var isLoading = false
+    /// Un premier chargement a rendu son verdict. Avant lui, « indisponible » serait un mensonge : la feuille montait sur un
+    /// refus le temps de lire le cache.
+    @Published private var hasAnswered = false
+    var isAwaitingPost: Bool { isLoading || !hasAnswered }
     @Published var loadFailure: ContentFetchFailure?
     @Published var replyingTo: FeedComment? = nil
 
@@ -60,6 +64,7 @@ class PostDetailViewModel: ObservableObject {
     private let languageProvider: LanguageProviding
     let offlineQueue: OfflineQueueing
     private let openSources: DetailOpenSourceProviding
+    private let audience: any AudienceEventsRecording
     /// Les posts dont l'ouverture est déjà comptée par CETTE instance (#10483) :
     /// le `.task` du détail se relance au retour d'un écran poussé.
     private var countedOpenPostIds: Set<String> = []
@@ -75,9 +80,11 @@ class PostDetailViewModel: ObservableObject {
         languageProvider: LanguageProviding = AuthManagerLanguageProvider(),
         offlineQueue: OfflineQueueing = OfflineQueue.shared,
         socialSocket: any SocialSocketProviding = SocialSocketManager.shared,
-        openSources: DetailOpenSourceProviding = DetailOpenSources.shared
+        openSources: DetailOpenSourceProviding = DetailOpenSources.shared,
+        audience: any AudienceEventsRecording = AudienceEventsQueue.shared
     ) {
         self.openSources = openSources
+        self.audience = audience
         self.postService = postService
         self.languageProvider = languageProvider
         self.offlineQueue = offlineQueue
@@ -100,13 +107,7 @@ class PostDetailViewModel: ObservableObject {
     /// Settings, the loaded post's `translatedContent` flips without a
     /// re-fetch (the `translations` dict carries every available language).
     private func observePreferredLanguageChanges() {
-        AuthManager.shared.currentUserPublisher
-            .removeDuplicates { old, new in
-                old?.systemLanguage == new?.systemLanguage
-                && old?.regionalLanguage == new?.regionalLanguage
-                && old?.customDestinationLanguage == new?.customDestinationLanguage
-            }
-            .dropFirst()
+        DisplayedLanguagesChange.publisher()
             .sink { [weak self] _ in
                 guard let self else { return }
                 let langs = self.preferredLanguages
@@ -141,7 +142,18 @@ class PostDetailViewModel: ObservableObject {
         commentThreadModel.repliesFor(commentId)
     }
 
+    /// Un chargement commencé va au bout : la vue qui l'a demandé peut être démontée puis remontée pendant que sa feuille
+    /// monte, et son annulation se disait « Impossible de charger » alors que le serveur répondait (#26059).
+    private func outlivingItsView(_ load: @escaping @MainActor () async -> Void) async {
+        await Task { await load() }.value
+    }
+
     func loadPost(_ postId: String) async {
+        await outlivingItsView { await self.readPost(postId) }
+    }
+
+    private func readPost(_ postId: String) async {
+        defer { if !hasAnswered { hasAnswered = true } }
         // Drain any post the NSE prefetched for a tapped social notification into
         // the feed cache BEFORE reading it, so a cold-start open renders from
         // local data instead of a blank state (mirror of
@@ -193,13 +205,10 @@ class PostDetailViewModel: ObservableObject {
         // de la vue, inconnues de lui, sont retirées sans refus. `viewCount` est
         // le TOTAL des vues : chaque ouverture en compte une, sous la même garde
         // que l'impression, et porte par où elle est venue.
-        _ = try? await postService.recordSocialEvents(
-            [
-                .impression(postId: postId, source: entry.detailImpressionSource, surface: .detail),
-                .view(postId: postId, durationMs: nil, surface: .detail, entry: entry),
-            ],
-            credential: .account
-        )
+        audience.record([
+            .impression(postId: postId, source: entry.detailImpressionSource, surface: .detail),
+            .view(postId: postId, durationMs: nil, surface: .detail, entry: entry),
+        ])
     }
 
     private static func traceLabel(_ result: CacheResult<[FeedPost]>) -> String {
@@ -233,9 +242,14 @@ class PostDetailViewModel: ObservableObject {
         }
     }
 
-    func loadComments(_ postId: String) async {
+    /// `carried` : les commentaires que la carte portait déjà, montrés d'emblée quand rien n'est en cache (#26655).
+    func loadComments(_ postId: String, carried: [FeedComment] = []) async {
+        await outlivingItsView { await self.readComments(postId, carried: carried) }
+    }
+
+    private func readComments(_ postId: String, carried: [FeedComment]) async {
         guard !ClientMutationId.isValid(postId) else { return }
-        let outcome = await onThread(postId).loadRoots()
+        let outcome = await onThread(postId).loadRoots(carried: carried)
         guard outcome != .skipped else { return }
         if outcome == .failed { warnIfNoComments() }
         schedulePreloadReplyPreviews(postId: postId)

@@ -97,7 +97,7 @@ describe('announceNotificationsReproduced — qui re-sonne (#18910)', () => {
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
     io = { to: jest.fn<any>().mockReturnThis(), emit: jest.fn<any>() };
-    service.setSocketIO(io as never, new Map());
+    service.setSocketIO(io as never);
     sendToUser = jest.fn<any>().mockResolvedValue([{ success: true, tokenId: 'token-1' }]);
     service.setPushNotificationService({ sendToUser } as never);
     prisma.notification.count.mockResolvedValue(0);

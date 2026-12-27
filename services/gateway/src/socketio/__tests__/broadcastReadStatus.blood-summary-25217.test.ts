@@ -51,19 +51,19 @@ type Emission = {
 
 function makeIo() {
   const emissions: Emission[] = [];
-  const open = (first: string) => {
-    const to = [first];
+  const open = (first: string | string[]) => {
+    const to = [first].flat();
     const except: string[] = [];
     const chain = {
-      to: (room: string) => (to.push(room), chain),
-      except: (room: string) => (except.push(room), chain),
+      to: (room: string | string[]) => (to.push(...[room].flat()), chain),
+      except: (room: string | string[]) => (except.push(...[room].flat()), chain),
       emit: (event: string, payload: { summary?: Summary }) => (
         emissions.push({ event, to: [...to], except: [...except], summary: payload?.summary }), true
       ),
     };
     return chain;
   };
-  return { emissions, io: { to: (room: string) => open(room) } };
+  return { emissions, io: { to: (room: string | string[]) => open(room) } };
 }
 
 const reaches = (emission: Emission, room: string) =>

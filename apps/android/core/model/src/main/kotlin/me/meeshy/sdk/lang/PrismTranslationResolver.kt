@@ -80,7 +80,7 @@ object PrismTranslationResolver {
     ): PrismCandidate<V>? {
         if (candidates.isEmpty()) return null
 
-        val preferred = preferredLanguages
+        val preferred = PrismRank.admissible(preferredLanguages, originalLanguage)
             .filter { it.isNotBlank() }
             .map(LanguageCodeNormalizer::normalizeForDedup)
         if (preferred.isEmpty()) return null

@@ -27,9 +27,11 @@ import me.meeshy.sdk.model.settings.SettingsHubRow
 import me.meeshy.sdk.model.settings.SettingsHubRowId
 import me.meeshy.ui.component.LanguagePickerDialog
 import me.meeshy.ui.component.LanguagePickerOption
+import me.meeshy.ui.component.settings.SettingsSwitchRow
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
+import java.util.Locale
 
 /** Apparence (iOS bloc `.appearance`) : thème, langue de l'interface, Boutique. La langue régionale vit dans les Langues du Profil. */
 @Composable
@@ -58,11 +60,25 @@ internal fun SettingsAppearanceSection(
                     selected = state.interfaceLanguage,
                     onSelect = viewModel::setInterfaceLanguage,
                 )
+                SettingsHubRowId.AUTO_TRANSLATION -> SettingsSwitchRow(
+                    icon = MeeshyIcons.Translate,
+                    title = stringResource(R.string.settings_auto_translation, nativeLanguageName(state.contentLanguage)),
+                    color = tint,
+                    checked = state.translatesAutomatically,
+                    onCheckedChange = viewModel::setAutomaticTranslation,
+                    subtitle = stringResource(R.string.settings_auto_translation_info),
+                )
                 SettingsHubRowId.PACKS -> SettingsChevronRow(MeeshyIcons.Shopping, stringResource(R.string.settings_packs_title), tint, onOpenShop)
                 else -> Unit
             }
         }
     }
+}
+
+/** Le nom d'une langue dans cette langue même : « français », « English ». */
+private fun nativeLanguageName(code: String): String {
+    val locale = Locale.forLanguageTag(code)
+    return locale.getDisplayLanguage(locale).ifBlank { code }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

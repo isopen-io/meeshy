@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { communityConversationsQueryKey } from '@/lib/api/communities';
 import { appQueryClient } from '@/lib/api/query-client';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { communityFixture, setupCommunityScreenTests, tick } from '@/test-support/community-screen-harness';
 import type { RoutedReply } from '@/test-support/routed-transport';
 
@@ -72,5 +74,21 @@ describe('le signalement part avec son motif, et son issue se dit', () => {
     await mounter.click(await waitFor(document, '[data-community-report-open]'));
     await waitFor(document, '[data-report-reason]');
     expect(document.body.textContent).toContain('Pourquoi signalez-vous cette communauté ?');
+  });
+});
+
+describe('« Ajouter au Kernel » garde le lien de la communauté (#26059)', () => {
+  test('devant une passerelle qui prend les liens, « Plus » s’offre aussi au créateur, sans « Signaler »', async () => {
+    const { prepare, keepsLinks } = kernelOffer;
+    Object.assign(kernelOffer, { prepare: async () => undefined, keepsLinks: () => true });
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const { host } = await mountAt({ url: '/communities/m-club', community: communityFixture(), ready: '[data-community-more]', seed });
+      await mounter.click(host.querySelector<HTMLElement>('[data-community-more]'));
+      expect((await waitFor(document, '[data-community-keep]'))?.textContent).toBe('Ajouter au Kernel');
+      expect(document.querySelector('[data-community-report-open]')).toBeNull();
+    } finally {
+      Object.assign(kernelOffer, { prepare, keepsLinks });
+    }
   });
 });

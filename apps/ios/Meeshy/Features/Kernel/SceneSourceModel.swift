@@ -137,8 +137,6 @@ final class SceneSourceModel: ObservableObject {
     @Published private(set) var servedQuery = ""
     /// Un genre montré a encore une page à lire.
     @Published private(set) var hasMore = false
-    /// Les scènes que l'appui long offre au Kernel, indexées par publication (K4 · D).
-    private(set) var keepable: [String: MeeshySpaceSection] = [:]
     private(set) var kinds: [KernelService.SceneKind] = []
     /// La recherche demandée ; vide, toutes les publications.
     private(set) var query = ""
@@ -148,6 +146,7 @@ final class SceneSourceModel: ObservableObject {
     private let cache: SceneMediaCache
     private let owner: () -> String?
     private let now: () -> Date
+    private let isOffered: () -> Bool
 
     init(page: @escaping PageFetch = { kind, query, cursor in
             let served = try await KernelService.shared.sceneMedia(kind: kind, cursor: cursor, query: query)
@@ -155,11 +154,13 @@ final class SceneSourceModel: ObservableObject {
          },
          cache: SceneMediaCache = .shared,
          owner: @escaping () -> String? = { AuthManager.shared.currentUser?.id },
-         now: @escaping () -> Date = { Date() }) {
+         now: @escaping () -> Date = { Date() },
+         isOffered: @escaping () -> Bool = { GatewayCapabilityMemory.shared.isOffered(.mediaLibrary) }) {
         self.page = page
         self.cache = cache
         self.owner = owner
         self.now = now
+        self.isOffered = isOffered
     }
 
     /// Une source sans pages : la première est la seule.
@@ -249,13 +250,14 @@ final class SceneSourceModel: ObservableObject {
         let page = page
         let collected = SceneCursorBox()
         // Une page d'une AUTRE recherche ne reste pas sous une relecture en échec : on la croirait sa réponse.
-        guard let next = await SourcesFetch.outcome(previous: phase, keepsServed: needle == servedQuery, {
+        guard var next = await SourcesFetch.outcome(previous: phase, keepsServed: needle == servedQuery, {
             try await MeeshySpaceScenes.load(kinds: requested) { kind in
                 let served = try await page(kind, needle.isEmpty ? nil : needle, nil)
                 await collected.note(kind, ScenePages.followingCursor(requested: nil, served: served.1, pageCount: served.0.count))
                 return served.0
             }
         }) else { return }
+        if case .failed = next, !isOffered() { next = .absent }
         let nextCursors = await collected.cursors
         let shown = Self.merging(next, cached: needle.isEmpty ? cached : [], hasMore: !nextCursors.isEmpty)
         let keeps = needle.isEmpty && { if case .loaded = shown { return true } else { return false } }()
@@ -279,7 +281,6 @@ final class SceneSourceModel: ObservableObject {
     private func apply(_ next: SourcesPhase<KernelService.SceneMedia>, answering needle: String? = nil) {
         if let needle, case .loaded = next { servedQuery = needle }
         let grouped = MeeshySpaceSections.months(next.items)
-        keepable = PublicationKernelKeep.keepableScenes(grouped)
         phase = next
         months = grouped
     }

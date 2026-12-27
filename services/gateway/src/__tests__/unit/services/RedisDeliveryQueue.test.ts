@@ -234,21 +234,24 @@ describe('RedisDeliveryQueue (Redis-backed paths)', () => {
 
     await queue.enqueue('user-r', entry);
 
-    // #16706 — DEUX clés : la file, puis l'index inverse du message. Les deux
-    // ARGV de queue déclarent « cette entrée porte du texte » et nomment le
-    // membre à indexer (la clé de file du lecteur).
+    // TROIS clés : la file, l'index inverse du message (#16706) et l'index
+    // d'identités de la file (#26458). Les ARGV de queue déclarent « cette entrée
+    // porte du texte », nomment le membre à indexer (la clé de file du lecteur)
+    // et disent l'identité telle qu'elle se lit dans une entrée sérialisée.
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('RPUSH'),
-      2,
+      3,
       'delivery:queue:user-r',
       'delivery:msg-queues:redis-msg-1',
+      'delivery:identities:user-r',
       JSON.stringify(entry),
       entry.messageId,
       String(DELIVERY_QUEUE_TTL_SECONDS),
       'new',
       String(DELIVERY_QUEUE_MAX_PER_USER),
       '1',
-      'user-r'
+      'user-r',
+      '"redis-msg-1"'
     );
   });
 
@@ -271,7 +274,7 @@ describe('RedisDeliveryQueue (Redis-backed paths)', () => {
 
     const drained = await queue.drain('user-r');
 
-    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 1, 'delivery:queue:user-r');
+    expect(redis.eval).toHaveBeenCalledWith(expect.any(String), 2, 'delivery:queue:user-r', 'delivery:identities:user-r');
     expect(drained).toHaveLength(1);
     expect(drained[0].messageId).toBe('drain-redis');
   });
@@ -445,8 +448,8 @@ describe('RedisDeliveryQueue (Redis-backed paths)', () => {
     // one is never in the ARGV list, and the whole key is never DEL'd.
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LREM'),
-      1,
-      'delivery:queue:user-r',
+      2,
+      'delivery:queue:user-r', 'delivery:identities:user-r',
       JSON.stringify(stale),
     );
     expect(redis.del).not.toHaveBeenCalled();
@@ -496,8 +499,8 @@ describe('RedisDeliveryQueue (Redis-backed paths)', () => {
     expect(removed).toBe(1);
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LREM'),
-      1,
-      'delivery:queue:user-undated',
+      2,
+      'delivery:queue:user-undated', 'delivery:identities:user-undated',
       broken,
     );
   });
@@ -532,8 +535,8 @@ describe('RedisDeliveryQueue (Redis-backed paths)', () => {
     expect(removed).toBe(1);
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LREM'),
-      1,
-      'delivery:queue:user-r',
+      2,
+      'delivery:queue:user-r', 'delivery:identities:user-r',
       JSON.stringify(stale),
     );
     expect(redis.del).not.toHaveBeenCalled();
@@ -630,17 +633,12 @@ describe('RedisDeliveryQueue (memory capacity limits)', () => {
 // Redis-slice capacity bound.
 //
 // The memory slice above has been capped since it was written; its Redis twin
-// — the one that actually holds every offline backlog — was not. That gap is
-// not just a memory concern: ENQUEUE_DEDUP_LUA reads the WHOLE list and
-// cjson-decodes every entry on EVERY enqueue, inside Redis's single thread, so
-// the cost of queueing one event for an absent participant grew with the number
-// of events already queued for them.
+// — the one that actually holds every offline backlog — was not.
 //
-// No Lua-capable Redis double exists in this repo (`makeMockRedis` stubs
-// `eval`), so the Redis slice is asserted at the two places it IS observable
-// from TypeScript: the arguments the script receives, and the script's own
-// text. Both are real contracts — the cap has to reach the script, and the
-// script has to bound the list with it.
+// `makeMockRedis` stubs `eval`, so here the Redis slice is asserted where it IS
+// observable from TypeScript: the arguments the script receives, and its text.
+// What the script DOES — order, bound, cost — is asserted on a real server by
+// `deliveryQueueEnqueue.real-redis-26458.test.ts`.
 // ---------------------------------------------------------------------------
 
 describe('RedisDeliveryQueue (Redis capacity bound)', () => {
@@ -663,9 +661,11 @@ describe('RedisDeliveryQueue (Redis capacity bound)', () => {
     await queue.enqueue('user-bound', makePayload({ messageId: 'bounded' }));
 
     const script = enqueueScript(redis);
-    // Negative start + -1 end == "keep the last N", i.e. evict the oldest
-    // arrivals from the head. A positive-range trim would keep the oldest.
-    expect(script).toMatch(/LTRIM'?,?\s*KEYS\[1\],\s*-tonumber\(ARGV\[5\]\),\s*-1/);
+    // Evict from the HEAD, as many as exceed the cap: the oldest arrivals. An
+    // RPOP would evict the entry just pushed.
+    expect(script).toMatch(/cap = [^\n]*tonumber\(ARGV\[5\]\)/);
+    expect(script).toMatch(/for i = 1, len - cap do\s+[^\n]*'LPOP', KEYS\[1\]/);
+    expect(script).not.toContain('RPOP');
   });
 
   test('enqueue script — supersede moves the entry to the TAIL instead of rewriting its slot', async () => {
@@ -692,12 +692,11 @@ describe('RedisDeliveryQueue (Redis capacity bound)', () => {
     await queue.enqueue('user-bound', makePayload({ messageId: 'bounded' }));
 
     const script = enqueueScript(redis);
-    // The scan reads the whole list; the trim is what keeps "the whole list"
-    // from being 48 hours of a busy conversation. Both must be present in the
-    // same script for the cost of one enqueue to stay independent of the
-    // backlog already queued for that user.
+    // Since #26458 the scan only runs when the identity index names a twin, or
+    // when the index has to be rebuilt; the trim is what keeps "the whole list"
+    // from being 48 hours of a busy conversation. Both stay in the same script.
     expect(script).toContain('LRANGE');
-    expect(script).toContain('LTRIM');
+    expect(script).toContain('LPOP');
   });
 });
 
@@ -820,9 +819,10 @@ describe('RedisDeliveryQueue (Redis path)', () => {
 
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('RPUSH'),
-      2,
+      3,
       expect.stringContaining('user-redis'),
       expect.stringContaining('delivery:msg-queues:'),
+      'delivery:identities:user-redis',
       JSON.stringify(entry),
       entry.messageId,
       String(DELIVERY_QUEUE_TTL_SECONDS),
@@ -830,6 +830,7 @@ describe('RedisDeliveryQueue (Redis path)', () => {
       String(DELIVERY_QUEUE_MAX_PER_USER),
       '1',
       'user-redis',
+      '"r-1"',
     );
     // memory fallback was NOT used
     expect(await queue.size('user-redis')).toBe(0);
@@ -846,8 +847,9 @@ describe('RedisDeliveryQueue (Redis path)', () => {
     expect(result[0].messageId).toBe('drain-1');
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LRANGE'),
-      1,
+      2,
       expect.stringContaining('user-drain'),
+      'delivery:identities:user-drain',
     );
   });
 
@@ -926,8 +928,8 @@ describe('RedisDeliveryQueue (Redis path)', () => {
     expect(removed).toBe(1);
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LREM'),
-      1,
-      'delivery:queue:u1',
+      2,
+      'delivery:queue:u1', 'delivery:identities:u1',
       JSON.stringify(old),
     );
     expect(redis.del).not.toHaveBeenCalled();
@@ -964,8 +966,8 @@ describe('RedisDeliveryQueue (Redis path)', () => {
     expect(removed).toBe(1);
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LREM'),
-      1,
-      'delivery:queue:u-all-old',
+      2,
+      'delivery:queue:u-all-old', 'delivery:identities:u-all-old',
       JSON.stringify(old),
     );
     expect(redis.del).not.toHaveBeenCalled();
@@ -1334,9 +1336,9 @@ describe('RedisDeliveryQueue (Redis dedup via eval, eventType-aware)', () => {
     // DISCRIMINE : `new` et `edited` portent du texte, `deleted` annonce la mort
     // du message et n'en porte pas. C'est le même cadrage que la garde de
     // vivacité du drain, lu à l'enfilage.
-    expect(redis.eval).toHaveBeenNthCalledWith(1, expect.any(String), 2, expect.any(String), expect.any(String), expect.any(String), 'm1', expect.any(String), 'new', expect.any(String), '1', 'user-evt');
-    expect(redis.eval).toHaveBeenNthCalledWith(2, expect.any(String), 2, expect.any(String), expect.any(String), expect.any(String), 'm1', expect.any(String), 'edited', expect.any(String), '1', 'user-evt');
-    expect(redis.eval).toHaveBeenNthCalledWith(3, expect.any(String), 2, expect.any(String), expect.any(String), expect.any(String), 'm1', expect.any(String), 'deleted', expect.any(String), '0', 'user-evt');
+    expect(redis.eval).toHaveBeenNthCalledWith(1, expect.any(String), 3, expect.any(String), expect.any(String), 'delivery:identities:user-evt', expect.any(String), 'm1', expect.any(String), 'new', expect.any(String), '1', 'user-evt', '\"m1\"');
+    expect(redis.eval).toHaveBeenNthCalledWith(2, expect.any(String), 3, expect.any(String), expect.any(String), 'delivery:identities:user-evt', expect.any(String), 'm1', expect.any(String), 'edited', expect.any(String), '1', 'user-evt', '\"m1\"');
+    expect(redis.eval).toHaveBeenNthCalledWith(3, expect.any(String), 3, expect.any(String), expect.any(String), 'delivery:identities:user-evt', expect.any(String), 'm1', expect.any(String), 'deleted', expect.any(String), '0', 'user-evt', '\"m1\"');
   });
 
   test('enqueue passes dedupKey (not messageId) as ARGV[2] when the entry sets one', async () => {
@@ -1350,9 +1352,9 @@ describe('RedisDeliveryQueue (Redis dedup via eval, eventType-aware)', () => {
     }));
 
     expect(redis.eval).toHaveBeenCalledWith(
-      expect.any(String), 2, expect.any(String), expect.any(String),
+      expect.any(String), 3, expect.any(String), expect.any(String), 'delivery:identities:user-evt',
       expect.any(String), 'msg-reacted:participant-a:👍', expect.any(String), 'reaction-added',
-      expect.any(String), '0', 'user-evt'
+      expect.any(String), '0', 'user-evt', '"msg-reacted:participant-a:👍"'
     );
   });
 });
@@ -1490,8 +1492,8 @@ describe('RedisDeliveryQueue (malformed JSON resilience)', () => {
     expect(removed).toBe(1);
     expect(redis.eval).toHaveBeenCalledWith(
       expect.stringContaining('LREM'),
-      1,
-      'delivery:queue:u1',
+      2,
+      'delivery:queue:u1', 'delivery:identities:u1',
       '{bad-json',
     );
     expect(redis.del).not.toHaveBeenCalled();

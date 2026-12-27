@@ -27,6 +27,7 @@ import { bindPostEngagement } from './publication-engagement';
 import { bindProfileDecorSync } from '../profile-decor/equip';
 import { bindPackInstallationSync } from '../packs/installation-sync';
 import { bindStickerLibrarySync } from '../stickers/library-sync';
+import { bindStickerRefWarmUp } from '../stickers/warm-sticker-refs';
 import { bindGameStateSync } from './game-state-live';
 import { bindPreferencesLiveLazily } from './preferences-live';
 
@@ -46,7 +47,6 @@ import { sendAttachmentReaction } from './attachment-reaction-socket';
 import { setTypingEmitter } from './typing-emit';
 import { keepRealtimeConnection } from './realtime-identity';
 import { leaveThreadOfGoneConversation } from './realtime-conversation-gone';
-import { relaunchConversationList } from './realtime-thread-catch-up';
 import { appProfileActionDeps } from './profile-action-deps';
 import { followServedProfile } from './served-profile-session';
 import { sessionStore } from './session';
@@ -137,11 +137,11 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   }
   const unbridge = callsAvailable() ? bridgeCallEvents(next.socket, { queryClient: appQueryClient }) : () => undefined;
   /* `presence:app-state` (B8) : la passerelle choisit la sonnerie socket ou la poussée selon que l'onglet est visible.
-     Un onglet réveillé d'un long sommeil rouvre sa connexion et relit la liste (#10573). */
+     Un onglet réveillé d'un long sommeil fait prouver sa connexion, ou la rouvre (#10573, #26647). */
   const unwatch =
     typeof document === 'undefined'
       ? () => undefined
-      : bindAppStatePresence({ socket: next.socket, visibility: documentVisibility(document), onWake: () => relaunchConversationList(appQueryClient) });
+      : bindAppStatePresence({ socket: next.socket, visibility: documentVisibility(document), returns: next.returns });
   /* « est dans la conversation » (#8892) : l'écran de fil s'annonce, les pairs annoncés portent le point primaire. */
   const unview = typeof document === 'undefined' ? () => undefined : bindConversationViewing({ socket: next.socket, visibility: documentVisibility(document), store: viewingStore, viewerId: currentViewerId });
   /* 👀 (#26258) : l'aperçu s'annonce, et chaque liste montre qui épie une conversation tant qu'il dure. */
@@ -154,6 +154,8 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   const undecor = bindProfileDecorSync({ socket: next.socket, queryClient: appQueryClient });
   /* `sticker:library-updated` (#16515) : un sticker ajouté, remonté ou retiré sur un autre de mes appareils. */
   const unstickers = bindStickerLibrarySync({ socket: next.socket, queryClient: appQueryClient });
+  /* `message:new` (#26350) : le sticker qu'un message porte par référence se lit dès son arrivée. */
+  const unwarm = bindStickerRefWarmUp({ socket: next.socket });
   /* `pack:installation-updated` (#20354) : un pack acheté, GAGNÉ ou retiré sur un autre de mes appareils.
      Un pack gagné n'a aucun geste local qui l'annonce — sans cet écouteur, le navigateur ne pouvait RIEN en savoir. */
   const unpacks = bindPackInstallationSync({ socket: next.socket, queryClient: appQueryClient });
@@ -194,6 +196,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unengagePosts();
     undecor();
     unstickers();
+    unwarm();
     unpacks();
     ungame();
     unpreferences();

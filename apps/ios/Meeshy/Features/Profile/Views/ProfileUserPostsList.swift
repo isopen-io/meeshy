@@ -378,11 +378,6 @@ struct ProfileUserPostsList: View {
             onRepost: { id in Task { await viewModel.toggleRepost(id) } },
             onQuote: quote(post),
             onBookmark: { id in Task { await viewModel.toggleBookmark(id) } },
-            onSelectLanguage: { postId, language in
-                // Tap on a flag whose translation isn't loaded yet → request it.
-                // The result arrives via the social socket and patches the card.
-                Task { await viewModel.requestTranslation(postId: postId, language: language) }
-            },
             onTapPost: { tapped in openPost(tapped) },
             onTapRepost: { openReposted($0, of: post) },
             onDelete: isOwnPost ? { id in Task { await viewModel.deletePost(id) } } : nil,

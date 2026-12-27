@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Les réponses suggérées au-dessus du compositeur (#22909) : le nom du groupe, et le geste d’une puce (lu « appuyer deux fois pour … »). -->
+    <string name="chat_suggested_replies_a11y_label">Respostas sugeridas</string>
+    <string name="chat_suggested_replies_a11y_hint">Escrever na sua mensagem</string>
+</resources>

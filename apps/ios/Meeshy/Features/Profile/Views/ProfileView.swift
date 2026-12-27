@@ -28,7 +28,7 @@ struct ProfileView: View {
     @State var regionalLanguage = ""
     @State var customDestinationLanguage = ""
     /// Ma voix publique et la traduction automatique, en brouillon jusqu'à « Enregistrer » (#19512).
-    @State var editSettings = ProfileEditSettings(voicePublic: false, autoTranslate: nil)
+    @State var editSettings = ProfileEditSettings(voicePublic: false)
     /// « ai-je des clés de chiffrement ? » — la dernière réponse connue d'abord, puis la passerelle (#19512).
     @State private var hasSignalKeys: Bool?
     @State private var voiceManagerShown = false
@@ -548,6 +548,7 @@ struct ProfileView: View {
         if !isEditing, let userId = user?.id {
             ProfilePublicationsSection(userId: userId, accentColor: accentColor)
                 .meeshyCascade(rank: 7)
+            MeeshySpaceDoor(tint: Color(hex: accentColor)).meeshyCascade(rank: 8)
         }
     }
 
@@ -710,8 +711,7 @@ struct ProfileView: View {
     private var languagesSection: some View {
         ProfilePrismLanguagesSection(
             system: $systemLanguage, regional: $regionalLanguage, custom: $customDestinationLanguage,
-            autoTranslate: editSettings.autoTranslate, accentColor: accentColor,
-            onAutoTranslate: { editSettings.autoTranslate = $0 })
+            accentColor: accentColor)
     }
 
     // MARK: - Activity Section

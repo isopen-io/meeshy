@@ -23,6 +23,7 @@ jest.mock('../../../services/ZmqSingleton', () => ({
 }));
 
 import { MessageTranslationService } from '../../../services/message-translation/MessageTranslationService';
+import { messageFound } from '../../helpers/messageTranslationWrites';
 import { EncryptionService } from '../../../services/EncryptionService';
 
 const MASTER = Buffer.alloc(32, 5).toString('base64');
@@ -43,6 +44,7 @@ const keys = new Map<string, Row>();
 const state: { row: Row } = { row: {} };
 
 const prisma = {
+  $runCommandRaw: jest.fn(async () => messageFound()),
   message: {
     findFirst: jest.fn(async () => ({ ...state.row })),
     findUnique: jest.fn(async () => ({ ...state.row })),
@@ -173,13 +175,13 @@ describe('E1 — le translator apprend qu’un texte est chiffré au repos (ni c
 describe('E2 — une traduction dont le régime ne se relit pas ne se range JAMAIS en clair', () => {
   const TRANSLATED = 'the meeting moves to Thursday, room 4471';
 
-  it('la relecture du message échoue : message.update ne reçoit aucun texte', async () => {
+  it('la relecture du message échoue : rien ne s écrit', async () => {
     state.row = await sealedRow('server');
     const service = new MessageTranslationService(prisma);
     await service.initialize();
-    const update = prisma.message.update as unknown as jest.Mock;
+    const write = prisma.$runCommandRaw as unknown as jest.Mock;
     const findUnique = prisma.message.findUnique as unknown as jest.Mock;
-    update.mockClear();
+    write.mockClear();
     findUnique.mockImplementation(async (args: unknown) => {
       const select = (args as { select?: Record<string, unknown> }).select ?? {};
       if ('encryptionMode' in select && !('encryptedContent' in select)) throw new Error('mongo down');
@@ -193,6 +195,6 @@ describe('E2 — une traduction dont le régime ne se relit pas ne se range JAMA
     await settle();
     findUnique.mockImplementation(async () => ({ ...state.row }));
 
-    expect(JSON.stringify(update.mock.calls)).not.toContain(TRANSLATED);
+    expect(write).not.toHaveBeenCalled();
   });
 });

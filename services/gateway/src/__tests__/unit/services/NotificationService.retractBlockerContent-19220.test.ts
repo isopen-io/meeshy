@@ -103,7 +103,7 @@ describe('NotificationService.retractNotificationsFromActor — le contenu du bl
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
     io = { to: jest.fn<any>().mockReturnThis(), emit: jest.fn<any>() };
-    service.setSocketIO(io as never, new Map());
+    service.setSocketIO(io as never);
 
     rows = [
       rowOf('01', B, 'story_thread_reply', C, { 'context.postId': STORY_OF_A }),

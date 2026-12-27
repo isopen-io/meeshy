@@ -15,23 +15,22 @@ final class ComposerOneLineLayoutTests: XCTestCase {
                                   audioAttached: audioAttached, hasText: hasText ?? focused, editing: editing, aboveAddRoom: room, offer: offer))
     }
 
-    /// #26168 — un seul fond sous le titre, les filtres et les images : plus clair en haut, jamais opaque.
-    func test_plateVeil_panelOpen_thickensDownwardAndNeverTurnsOpaque() {
-        let open = ComposerPlateLaw.veil(panelOpen: true).map(\.opacity)
-        XCTAssertGreaterThan(open.first ?? 0, 0)
-        XCTAssertEqual(open, open.sorted())
-        XCTAssertLessThan(open.first ?? 1, open.last ?? 0)
-        XCTAssertLessThan(open.last ?? 1, 1)
-        XCTAssertTrue(ComposerPlateLaw.veil(panelOpen: false).allSatisfy { $0.opacity == 0 })
+    /// #26168 — un seul fond sous le titre, les filtres et les images : plus clair en haut, et assez léger pour que
+    /// les couleurs du fil passent (« trop mat », porteur, 2026-12-24).
+    func test_panelVeil_thickensDownwardAndStaysLight() {
+        let veil = ComposerPlateLaw.panelVeil.map(\.opacity)
+        XCTAssertEqual(veil, veil.sorted())
+        XCTAssertLessThan(veil.first ?? 1, veil.last ?? 0)
+        XCTAssertLessThanOrEqual(veil.last ?? 1, MeeshyOpacity.light)
     }
 
-    /// Retour porteur du 2026-12-24 : translucide ou opaque, jamais transparent. Le flou cache les mots et les formes ;
-    /// le voile seul, sur un verre clair, laissait lire le fil.
-    func test_plateGround_panelOpen_blursTheThreadInsteadOfShowingIt() throws {
-        XCTAssertTrue(ComposerPlateLaw.blurs(panelOpen: true))
-        XCTAssertFalse(ComposerPlateLaw.blurs(panelOpen: false))
+    /// Retour porteur du 2026-12-24 : translucide ou opaque, jamais transparent. Une seule matière porte le flou ;
+    /// le rendu est lu sur ses pixels par `ComposerPlateRenderTests`.
+    func test_plateGround_panelOpen_isOneBlurredMaterial() throws {
         let plate = try source("ComposerPlate.swift")
-        XCTAssertTrue(plate.contains("if ComposerPlateLaw.blurs(panelOpen: served.panelOpen) { shape.fill(.ultraThinMaterial) }"))
+        let ground = try XCTUnwrap(plate.components(separatedBy: "if served.panelOpen {").dropFirst().first?.components(separatedBy: "} else {").first)
+        XCTAssertTrue(ground.contains("shape.fill(.ultraThinMaterial)"))
+        XCTAssertFalse(ground.contains("meeshyGlass"), "deux matières empilées rendent une plaque mate")
         XCTAssertFalse(plate.contains(".meeshyGlassClear("), "le verre clair ne givre pas ce qu'il couvre")
     }
 
@@ -64,6 +63,13 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_placement_withFocusBeyondTenWords_languagePillLeaves() {
         XCTAssertEqual(place(stage: .long, focused: true, words: 10).fieldEnd, .language, "Dix mots : encore là.")
         XCTAssertEqual(place(stage: .long, focused: true, words: 11).fieldEnd, .none, "A4 : au-delà de 10 mots.")
+    }
+
+    /// #26317 — sans texte ni son, la langue n'a rien à dire ; un vocal joint suffit à la montrer.
+    func test_placement_languagePill_needsATextOrAVoice() {
+        XCTAssertEqual(place(focused: true, hasText: false).fieldEnd, .none)
+        XCTAssertEqual(place(audioAttached: true, hasText: false).fieldEnd, .language)
+        XCTAssertEqual(place(recording: true, audioAttached: true).fieldEnd, .none)
     }
 
     /// H1 — la pastille part au seuil même où le détecteur fige la langue : un seul nombre.

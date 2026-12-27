@@ -11,11 +11,15 @@ object RecentMediaCachingWindow {
     const val ROWS_AFTER = 4
 
     fun ids(around: String, ids: List<String>, columns: Int): List<String> {
-        val index = ids.indexOf(around)
-        if (index < 0) return emptyList()
-        val lower = (index - ROWS_BEFORE * columns).coerceAtLeast(0)
-        val upper = (index + (ROWS_AFTER + 1) * columns).coerceAtMost(ids.size)
-        return ids.subList(lower, upper)
+        return around(ids.indexOf(around), ids, columns)
+    }
+
+    /** La même fenêtre par le rang : une pellicule de 30 000 médias n'est lue qu'autour de lui. */
+    fun <T> around(rank: Int, media: List<T>, columns: Int): List<T> {
+        if (rank !in media.indices) return emptyList()
+        val lower = (rank - ROWS_BEFORE * columns).coerceAtLeast(0)
+        val upper = (rank + (ROWS_AFTER + 1) * columns).coerceAtMost(media.size)
+        return media.subList(lower, upper).toList()
     }
 
     fun delta(from: List<String>, to: List<String>): Delta {

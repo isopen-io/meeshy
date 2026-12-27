@@ -91,7 +91,7 @@ describe('#19211, #19212 — le remplacement d’une bannière réécrite se jug
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
     io = { to: jest.fn<any>().mockReturnThis(), emit: jest.fn<any>() };
-    service.setSocketIO(io as never, new Map());
+    service.setSocketIO(io as never);
     sendToUser = jest.fn<any>(async (options: any) => {
       order.push(options.payload.data.type === 'notification_revoked' ? 'revocation' : 'alert');
       return [{ success: true, tokenId: 'token-1' }];

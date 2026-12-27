@@ -1,4 +1,19 @@
-import type { MobileTranscription } from '../../routes/posts/types';
+import { z } from 'zod';
+
+export const MobileTranscriptionSchema = z.object({
+  text: z.string(),
+  language: z.string(),
+  confidence: z.number().optional(),
+  duration_ms: z.number().int().optional(),
+  segments: z.array(z.object({
+    text: z.string(),
+    start: z.number().optional(),
+    end: z.number().optional(),
+    speaker_id: z.string().optional(),
+  })).optional(),
+});
+
+export type MobileTranscription = z.infer<typeof MobileTranscriptionSchema>;
 
 /**
  * **LA GRAPHIE DU FIL N'EST PAS LA GRAPHIE DU MAGASIN** — audit de cohérence
@@ -7,7 +22,7 @@ import type { MobileTranscription } from '../../routes/posts/types';
  * ## Le défaut
  *
  * `POST /posts` et `POST /posts/:id/comments` acceptent une transcription faite
- * SUR L'APPAREIL (`MobileTranscriptionSchema`, `routes/posts/types.ts`). Sa
+ * SUR L'APPAREIL (`MobileTranscriptionSchema`, ci-dessus). Sa
  * graphie est celle de Speech d'Apple, que le SDK recopie telle quelle :
  * `duration_ms`, `segments[].start` / `.end` en **secondes**, `speaker_id`.
  *

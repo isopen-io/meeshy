@@ -65,6 +65,7 @@ class SettingsViewModelRegionalLanguageTest {
             interfaceLanguageStore = InMemoryInterfaceLanguageStore(),
             workManager = workManager,
             applicationSync = mockk(relaxed = true),
+            translationDisplay = mockk(relaxed = true),
         )
     }
 
@@ -158,6 +159,7 @@ class SettingsViewModelRegionalLanguageTest {
             interfaceLanguageStore = InMemoryInterfaceLanguageStore(),
             workManager = mockk(relaxed = true),
             applicationSync = mockk(relaxed = true),
+            translationDisplay = mockk(relaxed = true),
         )
         advanceUntilIdle()
 

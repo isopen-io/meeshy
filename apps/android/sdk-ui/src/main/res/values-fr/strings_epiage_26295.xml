@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- « Qui épie ? » (#26295) : la ligne de l'en-tête, puis la feuille que 👀 ouvre. -->
+    <string name="conversation_peek_line_two">%1$s et %2$s épient la conversation</string>
+    <plurals name="conversation_peek_line_count">
+        <item quantity="one">%1$d personne épie</item>
+        <item quantity="many">%1$d personnes épient</item>
+        <item quantity="other">%1$d personnes épient</item>
+    </plurals>
+    <!-- La feuille d'un groupe : le nombre s'écrit en grand, `_rest` est ce qui le suit ; TalkBack lit la phrase entière. -->
+    <plurals name="conversation_peek_sheet_count">
+        <item quantity="one">%1$d personne épie en ce moment</item>
+        <item quantity="many">%1$d personnes épient en ce moment</item>
+        <item quantity="other">%1$d personnes épient en ce moment</item>
+    </plurals>
+    <plurals name="conversation_peek_sheet_count_rest">
+        <item quantity="one">personne épie en ce moment</item>
+        <item quantity="many">personnes épient en ce moment</item>
+        <item quantity="other">personnes épient en ce moment</item>
+    </plurals>
+    <string name="conversation_peek_sheet_nobody">Personne n\'épie en ce moment</string>
+    <string name="conversation_peek_sheet_unknown_member">Un membre</string>
+    <!-- La feuille d'une conversation privée. -->
+    <string name="conversation_peek_sheet_peer_now">%1$s épie en ce moment</string>
+    <string name="conversation_peek_sheet_peer_gone">%1$s n\'épie plus</string>
+    <string name="conversation_peek_sheet_started">A commencé</string>
+    <string name="conversation_peek_sheet_stopped">A arrêté</string>
+    <string name="conversation_peek_sheet_ongoing">En cours</string>
+    <string name="conversation_peek_sheet_kept_here">Gardé sur ce téléphone seulement, effacé quand tu quittes Meeshy.</string>
+</resources>

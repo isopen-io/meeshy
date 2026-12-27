@@ -107,7 +107,7 @@ import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivant
 import {
   readEphemeralReaderResolution,
   type EphemeralReaderResolution,
-} from '../../routes/conversations/ephemeralReaderDeadlines';
+} from './ephemeralReaderDeadlines';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, type HistoryFloorJoin, type HistoryReader } from '../historyFloor';
 import { loadPersonalHistoryHiding, readPersonalHistoryHiding, type PersonalHistoryHiding } from '../personalHistoryFilter';
 import { shareLinkHasExpired } from '../shareLinkReadGate';

@@ -51,7 +51,7 @@ final class NSEPendingPostConsumer {
         // fil (avec ET sans fractions de seconde — `WireDate`).
         let decoder = MeeshyCoders.decoder(.api)
 
-        let langs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        let langs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
 
         let fm = FileManager.default
         var merged = 0

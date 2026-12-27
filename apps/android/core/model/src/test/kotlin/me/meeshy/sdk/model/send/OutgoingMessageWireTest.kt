@@ -9,6 +9,8 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.QuotedAttachmentSend
 import me.meeshy.sdk.model.SharedPlace
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import org.junit.Test
 
 class OutgoingMessageWireTest {
@@ -30,6 +32,17 @@ class OutgoingMessageWireTest {
         assertThat(request.content).isEqualTo("salut")
         val body = json.parseToJsonElement(json.encodeToString(request)).jsonObject
         assertThat(body["attachmentReplyTo"]!!.jsonObject["attachmentId"].toString()).isEqualTo("\"a1\"")
+    }
+
+    @Test
+    fun `un sticker par sa reference suffit a un envoi, un sticker sans rien ne suffit pas`() {
+        val gif = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!
+        val sent = OutgoingMessage("c1", "", messageType = MessageSticker.MESSAGE_TYPE, sticker = MessageSticker.of(gif))
+        assertThat(sent.isSendable).isTrue()
+        assertThat(sent.copy(sticker = MessageSticker(emoji = "🔥")).isSendable).isFalse()
+        val body = json.parseToJsonElement(json.encodeToString(sent.wireRequest(context()))).jsonObject
+        assertThat(body["messageType"].toString()).isEqualTo("\"sticker\"")
+        assertThat(body["sticker"]!!.jsonObject.keys).containsExactly("ref")
     }
 
     @Test

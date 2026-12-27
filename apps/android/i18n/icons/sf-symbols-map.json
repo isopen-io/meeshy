@@ -1893,6 +1893,12 @@
    "reason": "Icons.Filled.Stop; variante .fill rendue en Filled"
   },
   {
+   "symbol": "storefront",
+   "status": "mapped",
+   "role": "Storefront",
+   "reason": "Icons.Filled.Storefront ; symbole iOS servi par une table (ProfileAddressGlyph.shop), hors du motif littéral de l'extracteur"
+  },
+  {
    "symbol": "sun.max",
    "status": "mapped",
    "role": "Brightness",
@@ -3372,6 +3378,10 @@
    "directional": false
   },
   "Language": {
+   "origin": "material",
+   "directional": false
+  },
+  "Storefront": {
    "origin": "material",
    "directional": false
   },

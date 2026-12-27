@@ -65,7 +65,8 @@ internal val ROW_AVATAR_MIN_TARGET = 48.dp
  * Le coin haut côté début porte le téléphone injoignable du pair (#18737) ou, quand il répond, sa batterie pendant un
  * épisode servi (#14147) : l'un OU l'autre, posé dans la couche de badges de l'atome, à la taille et au débord que la
  * loi des ornements donne à l'empreinte de 44 dp. Le bas côté début est au niveau de cercle (#20178), le bas côté fin à
- * la présence, le haut côté fin à 👀 quand quelqu'un épie la conversation ([isPeeked], #26259).
+ * la présence, le haut côté fin à 👀 quand quelqu'un épie la conversation ([isPeeked], #26259). Avec [onPeekTap],
+ * 👀 est à son tour un bouton, nommé [peekSpoken] (#26295) ; sans lui, la ligne seule le dit.
  */
 @Composable
 internal fun ConversationRowAvatar(
@@ -82,6 +83,8 @@ internal fun ConversationRowAvatar(
     decorRing: ServedProfileDecorItem? = null,
     gestures: ConversationRowAvatarGestures? = null,
     isPeeked: Boolean = false,
+    peekSpoken: String? = null,
+    onPeekTap: (() -> Unit)? = null,
 ) {
     val presence = ConversationRowPrecedence.presence(rememberPresence(peerUserId), isTyping)
     val circle = rememberAvatarCircle(peerUserId)
@@ -123,7 +126,7 @@ internal fun ConversationRowAvatar(
                 modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing, circle) } ?: Modifier,
                 badges = {
                     AvatarDeviceCorner(userId = peerUserId, name = name)
-                    AvatarPeekBadge(isPeeked)
+                    AvatarPeekBadge(isPeeked, peekSpoken.takeIf { onPeekTap != null }, onPeekTap)
                 },
             )
             LastSeenTooltip(lastSeen.tip)

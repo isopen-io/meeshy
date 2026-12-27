@@ -43,6 +43,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CallService } from '../../../services/CallService';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = '507f1f77bcf86cd799439021';
 const CONV_ID = '507f1f77bcf86cd799439022';
@@ -126,10 +127,10 @@ async function leave(world: ReturnType<typeof makeWorld>, userId: string) {
     rooms: new Set<string>([`socket-${userId}`, `call:${CALL_ID}`]),
     data: {},
   };
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn<any>() }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]), socketsLeave: jest.fn<any>() }),
-  };
+  });
   const prisma = world.prisma as unknown as PrismaClient;
   const handler = new CallEventsHandler(prisma, new CallService(prisma));
   const missed = jest.spyOn(handler, 'handleMissedCall').mockResolvedValue(undefined);

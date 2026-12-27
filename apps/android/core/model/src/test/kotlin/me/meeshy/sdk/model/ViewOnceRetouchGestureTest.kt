@@ -11,6 +11,24 @@ import org.junit.Test
 class ViewOnceRetouchGestureTest {
 
     @Test
+    fun `a reading in progress survives a recreation, and nothing else (#26446)`() {
+        assertThat(BlurRevealLifecycle.stageToKeep(ViewOnceStage.Revealed, isRecreating = true)).isEqualTo(ViewOnceStage.Revealed)
+        assertThat(BlurRevealLifecycle.stageToKeep(ViewOnceStage.Revealed, isRecreating = false)).isEqualTo(ViewOnceStage.Sealed)
+        listOf(true, false).forEach { recreating ->
+            assertThat(BlurRevealLifecycle.stageToKeep(ViewOnceStage.Opened, recreating)).isEqualTo(ViewOnceStage.Opened)
+        }
+    }
+
+    @Test
+    fun `leaving burns a revealed text, re-seals the author's own, and asks nothing for the rest (#26446)`() {
+        assertThat(BlurRevealLifecycle.leave(ViewOnceStage.Revealed) { true }).isEqualTo(ViewOnceStage.Opened)
+        assertThat(BlurRevealLifecycle.leave(ViewOnceStage.Revealed) { false }).isEqualTo(ViewOnceStage.Sealed)
+        listOf(ViewOnceStage.Sealed, ViewOnceStage.Opened).forEach { stage ->
+            assertThat(BlurRevealLifecycle.leave(stage) { error("nothing to consume") }).isEqualTo(stage)
+        }
+    }
+
+    @Test
     fun `no gesture is laid on a message that is not view once`() {
         ViewOnceStage.entries.forEach { stage ->
             assertThat(BlurRevealLifecycle.retouchGestureActive(isViewOnce = false, stage = stage)).isFalse()

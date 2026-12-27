@@ -25,7 +25,7 @@
 // never fire. Therefore this comparison must include EVERY input that can
 // change the rendered output without bumping `message.updatedAt`. Granular
 // sub-view Equatables (BubbleBackground, BubbleQuotedReply,
-// BubbleExpandableText, BubbleReactionsOverlay, BubbleSecondaryContent, …)
+// BubbleExpandableText, BubbleReactionsOverlay, …)
 // provide secondary invalidation only AFTER body re-runs. Inputs that piggy-
 // back on `updatedAt` bumps (content, isEdited, pinnedAt, expiresAt, etc.)
 // are intentionally NOT compared here — `updatedAt` covers them.
@@ -185,7 +185,6 @@ struct ThemedMessageBubble: View {
     var onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)? = nil
     /// BUG2 A' — réaction par-image (attachmentId, emoji).
     var onReactToAttachment: ((String, String) -> Void)? = nil
-    var onRequestTranslation: ((String, String) -> Void)? = nil
     var onShowTranslationDetail: ((String) -> Void)? = nil
     /// Phase 5 wiring (audio playback persistence): forwarded to
     /// `AudioBubbleRouter` so a tap on the play button of an audio bubble
@@ -228,7 +227,8 @@ struct ThemedMessageBubble: View {
     var hasEditHistory: Bool = false
     var activeVideoURL: String? = nil
     var currentUserId: String = ""
-    var userLanguages: (regional: String?, custom: String?) = (nil, nil)
+    /// Ce que la personne lit et ce que l'écran a le droit de demander ; `nil` : aucune action de traduction.
+    var translationOffer: TranslationOffer? = nil
 
     // MARK: - Language selection (VM-owned when wired, local @State fallback)
     //
@@ -243,9 +243,14 @@ struct ThemedMessageBubble: View {
     // the callbacks (overlay copies, onboarding demos, previews) fall back to
     // a local @State so their flag taps keep working.
     var activeDisplayLangCode: String? = nil
-    var secondaryLangCode: String? = nil
     var onSetActiveDisplayLanguage: ((String?) -> Void)? = nil
-    var onSetSecondaryLanguage: ((String?) -> Void)? = nil
+    /// **Une suite porte UNE marque de traduction** (#26424) : le fil dit si cette bulle est son porteur, le DERNIER
+    /// message traduisible (`MessageGroupFlagCarrier`). Hors du fil (menu d'appui long, aperçus), elle porte la sienne.
+    var carriesGroupLanguageFlags: Bool = true
+    /// La marque de la suite, quand elle dit la demande d'un AUTRE de ses membres (#26433) ; `nil` : elle dit l'action de cette bulle.
+    var suiteMark: TranslationSuite.Mark? = nil
+    /// Le toucher de la marque dans le fil : la langue vaut pour toute la suite du porteur ; `nil` rend l'original.
+    var onSetActiveDisplayLanguageForGroup: ((String?) -> Void)? = nil
 
     /// Tap on the sender avatar/name → open this user's profile. Replaces the
     /// former `@EnvironmentObject Router` dependency, which made EVERY visible
@@ -268,13 +273,22 @@ struct ThemedMessageBubble: View {
     var standalone: Bool = false
 
     @State private var localActiveDisplayLangCode: String? = nil
-    @State private var localSecondaryLangCode: String? = nil
 
     private var resolvedActiveDisplayLangCode: String? {
         onSetActiveDisplayLanguage != nil ? activeDisplayLangCode : localActiveDisplayLangCode
     }
-    private var resolvedSecondaryLangCode: String? {
-        onSetSecondaryLanguage != nil ? secondaryLangCode : localSecondaryLangCode
+
+    /// L'offre que cette bulle montre à son pied : celle du porteur de la suite, aucune pour ses autres membres, qui
+    /// suivent son toucher (#26424).
+    static func carriedOffer(_ offer: TranslationOffer?, carriesGroupFlags: Bool) -> TranslationOffer? {
+        carriesGroupFlags ? offer : nil
+    }
+
+    /// La langue à montrer ; `nil` : l'original. Dans le fil, le toucher vaut pour la suite ; ailleurs, pour ce message.
+    private func showLanguage(_ language: String?) {
+        if let onSetActiveDisplayLanguageForGroup { return onSetActiveDisplayLanguageForGroup(language) }
+        if let onSetActiveDisplayLanguage { return onSetActiveDisplayLanguage(language) }
+        localActiveDisplayLangCode = language ?? message.originalLanguage
     }
 
     // MARK: - State (forwarded as bindings to BubbleStandardLayout)
@@ -313,17 +327,13 @@ struct ThemedMessageBubble: View {
             translations: textTranslations,
             preferredTranslation: preferredTranslation,
             translatedAudios: translatedAudios,
-            userLanguages: userLanguages,
-            secondaryLangCode: resolvedSecondaryLangCode,
+            translationOffer: Self.carriedOffer(translationOffer, carriesGroupFlags: carriesGroupLanguageFlags), suiteMark: suiteMark,
             activeDisplayLangCode: resolvedActiveDisplayLangCode,
-            // Repli AUDIO du Prisme — même loi que le VM et AudioMediaView
-            // (`AudioTrackLanguageResolver`, lecture directe d'AuthManager
-            // comme `resolvedPreferredTranscriptionLanguage`). Sans lui, le
-            // drapeau-toggle d'un vocal sans traduction texte reste inerte.
+            // Sans version affichée fournie, la même loi que la voix du fil (`AudioTrackLanguageResolver`).
             preferredAudioLangCode: preferredAudioLangCode ?? AudioTrackLanguageResolver.resolve(
                 manualOverride: nil,
                 originalLanguage: message.originalLanguage,
-                preferredLanguages: ConversationLanguagePreferences(user: AuthManager.shared.currentUser).resolved,
+                preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .voice, in: message.conversationId),
                 translatedAudios: translatedAudios
             ),
             currentUserId: currentUserId,
@@ -519,7 +529,6 @@ struct ThemedMessageBubble: View {
             highlightSearchTerm: highlightSearchTerm,
             activeVideoURL: activeVideoURL,
             currentUserId: currentUserId,
-            userLanguages: userLanguages,
             onViewStory: onViewStory,
             onAddReaction: onAddReaction,
             onToggleReaction: onToggleReaction,
@@ -534,32 +543,12 @@ struct ThemedMessageBubble: View {
             onQuotedMediaTap: onQuotedMediaTap,
             onConsumeViewOnce: onConsumeViewOnce,
             onReactToAttachment: onReactToAttachment,
-            onRequestTranslation: onRequestTranslation,
             onShowTranslationDetail: onShowTranslationDetail,
             onPlayAudio: onPlayAudio,
             onScrollToMessage: onScrollToMessage,
             conversationName: conversationName,
             audioQueueTailProvider: audioQueueTailProvider,
-            activeDisplayLangCode: Binding(
-                get: { resolvedActiveDisplayLangCode },
-                set: { newValue in
-                    if let onSetActiveDisplayLanguage {
-                        onSetActiveDisplayLanguage(newValue)
-                    } else {
-                        localActiveDisplayLangCode = newValue
-                    }
-                }
-            ),
-            secondaryLangCode: Binding(
-                get: { resolvedSecondaryLangCode },
-                set: { newValue in
-                    if let onSetSecondaryLanguage {
-                        onSetSecondaryLanguage(newValue)
-                    } else {
-                        localSecondaryLangCode = newValue
-                    }
-                }
-            ),
+            activeDisplayLangCode: Binding(get: { resolvedActiveDisplayLangCode }, set: { showLanguage($0) }),
             selectedProfileUser: $selectedProfileUser,
             showShareSheet: $showShareSheet,
             shareURL: $shareURL,
@@ -714,15 +703,15 @@ extension ThemedMessageBubble: @MainActor Equatable {
         lhs.senderStoryRingState == rhs.senderStoryRingState &&
         // Group state — recomputed by parent on neighbor changes
         lhs.isLastInGroup == rhs.isLastInGroup &&
+        lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags &&
+        lhs.suiteMark == rhs.suiteMark &&
         lhs.showAvatar == rhs.showAvatar &&
         // User-level prefs — flipped from settings without touching the message
-        lhs.userLanguages.regional == rhs.userLanguages.regional &&
-        lhs.userLanguages.custom == rhs.userLanguages.custom &&
+        lhs.translationOffer == rhs.translationOffer &&
         lhs.activeAudioLanguage == rhs.activeAudioLanguage &&
         // Flag-strip selection — VM-owned inputs (lifted out of @State so the
         // Equatable gate SEES them: a flag tap changes these and must re-render)
         lhs.activeDisplayLangCode == rhs.activeDisplayLangCode &&
-        lhs.secondaryLangCode == rhs.secondaryLangCode &&
         lhs.voiceConsentMissing == rhs.voiceConsentMissing &&
         lhs.standalone == rhs.standalone &&
         // Mentions — `mentionDisplayNames` populates lazily as the mentioned

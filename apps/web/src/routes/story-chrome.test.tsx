@@ -83,7 +83,6 @@ const railSon = (muted: boolean, onToggle: () => void) => (
       canReply: false,
       hasAudibleSound: true,
       commentCount: 0,
-      hasTranslatableContent: false,
     })}
     language="fr"
     handlers={{ sound: onToggle }}
@@ -147,7 +146,6 @@ const fullPlan = resolveStoryActionRailPlan({
   canReply: true,
   hasAudibleSound: false,
   commentCount: 2,
-  hasTranslatableContent: false,
 });
 
 const identity = { name: 'Amie Deux', initials: 'AD', profileUsername: 'amie2', time: { iso: '2026-09-30T08:00:00.000Z', label: '2 h' } } as const;
@@ -356,6 +354,15 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(keys).toEqual(['share', 'save']);
   });
 
+  test('« Ajouter au Kernel » suit « Enregistrer », et garde le lien (#26059)', () => {
+    let kept = 0;
+    const el = mount(topBar({ onSave: () => undefined, onImager: () => undefined, keep: { label: 'Ajouter au Kernel', run: () => (kept += 1) } }));
+    click(el.querySelector('[data-story-options]'));
+    expect(Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'))).toEqual(['save', 'keep', 'imager']);
+    click(el.querySelector('[data-viewer-menu-item="keep"]'));
+    expect(kept).toBe(1);
+  });
+
   test('« Enregistrer » du menu porte le tracé « télécharger », pas « archiver » (revue #7116)', () => {
     const el = mount(topBar({ onSave: () => undefined }));
     click(el.querySelector('[data-story-options]'));
@@ -443,6 +450,11 @@ describe('la barre basse de la story : légende, rail, « Répondre… »', () =
     expect(capsule?.textContent).toContain('Écrire un commentaire');
     click(capsule);
     expect(calls).toEqual(['reply']);
+  });
+
+  test('la marque de traduction reçoit le toucher dans une barre qui le laisse passer (#26316)', () => {
+    const el = mount(bottomBar({ showsCaption: false, translation: <button type="button">Voir en français</button> }));
+    expect(el.querySelector('[data-story-translation]')?.className).toContain('pointer-events-auto');
   });
 
   test('loi 4 — la story d’autrui seule offre la réponse : sans rappel, aucune capsule', () => {

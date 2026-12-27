@@ -15,8 +15,16 @@
         name="shared-media"
         path="shared-media/" />
     <!-- Composer "Transférer" : the MP4 baked from the scene, handed to the system share sheet
-         (SceneExportCoordinator). Swept at the next export. -->
+         (SceneExportCoordinator). One folder per run, swept at launch and with the account. -->
     <cache-path
         name="scene-exports"
         path="scene-exports/" />
+    <!-- Composer pieces waiting to be sent, and the copy of a file already shared on Meeshy: read back
+         by the Kernel through their address, never handed to another app (#23874). -->
+    <cache-path
+        name="composer-pending"
+        path="composer-pending/" />
+    <cache-path
+        name="composer-files"
+        path="composer-files/" />
 </paths>

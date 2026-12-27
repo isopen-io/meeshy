@@ -7,6 +7,7 @@ import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { loosePieceLeaves, mediaLeaves, type ExitMessage } from './content-exit';
 import { forwardRefusalOf, sharePieceOf } from './forward';
 import { kindOf } from './message';
+import { pieceProtectionIsKnown } from './piece-protection';
 import { quotedIsProtected } from './quoted-protection';
 
 /**
@@ -28,8 +29,9 @@ import { quotedIsProtected } from './quoted-protection';
  *     Créer font quitter Meeshy à la pièce : la loi de sortie les retire à
  *     tout contenu qui disparaît (`mediaLeaves`, `content-exit.ts`), jugée sur
  *     le message ENTIER — la pièce ordinaire d'un message dont une autre pièce
- *     est à vue unique ne sort pas. Réagir et Répondre ne sortent rien : ils
- *     restent.
+ *     est à vue unique ne sort pas. De bout en bout, la protection servie ne
+ *     fait pas foi (`pieceProtectionIsKnown`). Réagir et Répondre ne sortent
+ *     rien : ils restent.
  *  3. **L'hôte sait-il faire l'action ?** Loi 4 — un contrôle existe s'il a un
  *     effet : chaque capacité est déclarée par l'hôte (le fil sait répondre,
  *     l'écran des médias non ; un hôte sans porte de fichier ne sait pas
@@ -54,7 +56,7 @@ export const NO_MEDIA_OFFERS: MediaPageOffers = { save: false, react: false, rep
 
 const isLocalSend = (id: string): boolean => id.startsWith('cid_');
 
-export type ProtectableMessage = ExitMessage & Pick<Message, 'id'>;
+export type ProtectableMessage = ExitMessage & Pick<Message, 'id'> & { readonly conversationId?: string };
 
 export function mediaPageOffers(params: {
   readonly attachment: Attachment;
@@ -68,7 +70,7 @@ export function mediaPageOffers(params: {
   if (quotedIsProtected(message) || quotedIsProtected(attachment) || isLocalSend(message.id)) return NO_MEDIA_OFFERS;
   const kind = kindOf(attachment);
   const visual = kind === 'image' || kind === 'video';
-  const leaves = attachment.fileUrl !== '' && mediaLeaves({ message, piece: attachment, now, source: params.quoted === true ? 'quote' : 'message' });
+  const leaves = attachment.fileUrl !== '' && pieceProtectionIsKnown(message) && mediaLeaves({ message, piece: attachment, now, source: params.quoted === true ? 'quote' : 'message' });
   return {
     save: capabilities.save && leaves,
     react: capabilities.react,

@@ -200,7 +200,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         var h = Hasher()
         h.combine(lastMessagePreview)
         h.combine(userState.unreadCount)
-        h.combine(userState.appearance?.accent)
+        h.combine(userState.appearance?.accent); h.combine(userState.translationDisplay)
         h.combine(lastMessageAt)
         h.combine(lastMessageSenderName)
         h.combine(lastMessageAttachmentCount)
@@ -461,6 +461,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         case isLocked, hasDraft, draftPreview
         // Le fond et l'accent personnels (#10631) : le cache disque les garde, le premier rendu hors ligne aussi.
         case appearance
+        case translationDisplay
     }
 
     public init(from decoder: Decoder) throws {
@@ -553,7 +554,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
             clearHistoryBefore: try c.decodeIfPresent(Date.self, forKey: .clearHistoryBefore),
             customName: try c.decodeIfPresent(String.self, forKey: .customName),
             reaction: try c.decodeIfPresent(String.self, forKey: .reaction),
-            appearance: try? c.decodeIfPresent(ConversationAppearance.self, forKey: .appearance),
+            appearance: try? c.decodeIfPresent(ConversationAppearance.self, forKey: .appearance), translationDisplay: try? c.decodeIfPresent(String.self, forKey: .translationDisplay),
             tags: try c.decodeIfPresent([String].self, forKey: .userStateTags) ?? [],
             sectionId: try c.decodeIfPresent(String.self, forKey: .sectionId),
             orderInCategory: try c.decodeIfPresent(Int.self, forKey: .orderInCategory),
@@ -649,7 +650,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         try c.encode(userState.isLocked, forKey: .isLocked)
         try c.encode(userState.hasDraft, forKey: .hasDraft)
         try c.encodeIfPresent(userState.draftPreview, forKey: .draftPreview)
-        try c.encodeIfPresent(userState.appearance, forKey: .appearance)
+        try c.encodeIfPresent(userState.appearance, forKey: .appearance); try c.encodeIfPresent(userState.translationDisplay, forKey: .translationDisplay)
     }
 
     /// L'interlocuteur d'une directe se lit, s'écrit et se replie D'UN BLOC

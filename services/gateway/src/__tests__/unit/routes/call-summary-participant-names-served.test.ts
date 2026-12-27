@@ -24,6 +24,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 jest.mock('../../../services/messaging/captureNoticeVisibility', () => ({
   ...jest.requireActual<object>('../../../services/messaging/captureNoticeVisibility'),
@@ -240,7 +241,7 @@ describe('aperçu de liste — GET /conversations', () => {
       get: (path: string, _options: unknown, handler: Handler) => { routes.set(path, handler); },
       socketIOHandler: { getManager: () => null },
     };
-    registerConversationListRoute(fastify as never, prisma as never, jest.fn() as never);
+    registerConversationListRoute(fastify as never, servingRowRelations(prisma) as never, jest.fn() as never);
     const reply = {
       statusCode: 200,
       body: undefined as unknown,

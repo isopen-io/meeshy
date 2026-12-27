@@ -164,7 +164,7 @@ describe('NotificationService — Uncovered Paths', () => {
     prisma = new PrismaClient();
     service = new NotificationService(prisma);
     mockIO = { to: jest.fn().mockReturnThis(), emit: jest.fn() };
-    service.setSocketIO(mockIO as any, new Map());
+    service.setSocketIO(mockIO as any);
   });
 
   // ==============================================

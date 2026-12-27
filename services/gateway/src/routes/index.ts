@@ -88,7 +88,7 @@
  * l'alias que quelqu'un a dû inventer.
  */
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyPluginAsync, FastifyPluginCallback } from 'fastify';
 import { apiBasePath } from '@meeshy/shared/api/prefix';
 
 import { authRoutes } from './auth';
@@ -111,6 +111,9 @@ import { reportCreationRoutes } from './reports';
 import * as AdminInvitations from './admin/invitations';
 import { analyticsRoutes } from './admin/analytics';
 import { languagesRoutes } from './admin/languages';
+import { translationDisplayAdminRoutes, translationDisplayRoutes } from './translation-display';
+import { translationQualityAdminRoutes, translationQualityRoutes } from './translation-quality';
+import { translationRequestRoutes } from './translation-requests';
 import { engagementScaleAdminRoutes } from './admin/engagement-scale';
 import * as AdminMessages from './admin/messages';
 import { registerContentRoutes } from './admin/content';
@@ -133,6 +136,7 @@ import { userRoutes } from './users';
 import meRoutes from './me';
 import { mePermissionsRoutes } from './me/permissions';
 import { meCategoriesRoutes } from './me/categories';
+import { meAgentRoutes } from './me/agent';
 import { meConsentsRoutes } from './me/consents';
 import { meTermsRoutes } from './me/terms';
 import { meEngagementRoutes } from './me/engagement';
@@ -207,11 +211,10 @@ import { healthProbeRoutes } from './health';
 const API_PREFIX = apiBasePath();
 
 /**
- * Signature exacte que `FastifyInstance.register()` accepte pour son premier
- * argument — dérivée de Fastify plutôt que reconstruite à la main, pour ne
- * jamais diverger d'un type que ce module ne possède pas.
+ * Ce qu'une ligne de la table monte : un greffon Fastify, asynchrone ou à rappel. Les deux types viennent de
+ * Fastify ; `Parameters<FastifyInstance['register']>` ne lit que la DERNIÈRE surcharge et refuse les autres.
  */
-export type RoutePlugin = Parameters<FastifyInstance['register']>[0];
+export type RoutePlugin = FastifyPluginAsync | FastifyPluginCallback;
 
 /**
  * Une ligne de la table. Les TROIS champs sont REQUIS — voir § critère 2 en
@@ -331,6 +334,8 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // fichiers lui-même, pour que la table dise « une surface », pas quatre.
   { name: 'admin-oversight', prefix: `${API_PREFIX}/admin`, module: adminOversightRoutes },
   // Le barème d'engagement (#8906) — ADMIN/BIGBOSS, lecture et réglage.
+  { name: 'admin-translation-display', prefix: `${API_PREFIX}/admin`, module: translationDisplayAdminRoutes },
+  { name: 'admin-translation-quality', prefix: `${API_PREFIX}/admin`, module: translationQualityAdminRoutes },
   { name: 'admin-engagement-scale', prefix: `${API_PREFIX}/admin`, module: engagementScaleAdminRoutes },
 
   // ── Utilisateur, annuaire ────────────────────────────────────────────
@@ -347,6 +352,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // `routes/me/consents.ts`) — même patron de montage AUTONOME que
   // `me-permissions`/`me-categories` juste au-dessus (#4348).
   { name: 'me-consents', prefix: `${API_PREFIX}/me`, module: meConsentsRoutes },
+  { name: 'me-agent', prefix: `${API_PREFIX}/me`, module: meAgentRoutes },
   // Re-consentement CGU (#3635) — même patron de montage AUTONOME que
   // `me-consents` juste au-dessus.
   { name: 'me-terms', prefix: `${API_PREFIX}/me`, module: meTermsRoutes },
@@ -387,6 +393,10 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // DÉPRÉCIÉ par décision du porteur (#22989) : le client cherche chez KLIPY avec
   // la clé que `integrations` lui distribue. Se retire à usage nul (#23011).
   { name: 'gifs', prefix: `${API_PREFIX}/gifs`, module: gifsRoutes },
+  // Original ou traduction : les paires traduites par défaut, et les demandes qui durent (#26312).
+  { name: 'translation-display', prefix: API_PREFIX, module: translationDisplayRoutes },
+  { name: 'translation-requests', prefix: API_PREFIX, module: translationRequestRoutes },
+  { name: 'translation-quality', prefix: API_PREFIX, module: translationQualityRoutes },
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },

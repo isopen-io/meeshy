@@ -140,6 +140,7 @@ export const AUDIT_ACTIONS = {
   ADMIN_REPORT_SELF_MODERATION_REFUSED: entry('reports', 'prohibit', 'danger'),
   // ── Réglages de la plateforme ──────────────────────────────────────────────
   UPDATE_ENGAGEMENT_SCALE: entry('settings', 'flame', 'warning'),
+  UPDATE_TRANSLATION_DISPLAY: entry('settings', 'globe', 'warning'),
   // ── Les opérations du serveur (#10396) : sauvegarde, purge des images ─────
   TRIGGER_SERVER_OPERATION: entry('settings', 'database', 'warning'),
   SERVER_OPERATION_REFUSED: entry('settings', 'prohibit', 'danger'),

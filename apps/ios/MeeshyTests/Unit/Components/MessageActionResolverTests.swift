@@ -918,6 +918,27 @@ final class MessageExitOfferTests: XCTestCase {
 
     // MARK: - Visionneuses
 
+    /// La galerie reçoit la ligne du fil ET sa copie indexée : une seule qui refuse suffit, quel que soit l'ordre.
+    func test_viewerGate_aPieceCarriedTwice_staysInWhenOneCopyRefuses() {
+        let open = message(of: .ordinary, id: "a", attachments: [photo("jumelle"), photo("propre")])
+        let refusing = message(of: .viewOnce, id: "a", attachments: [photo("jumelle")])
+        for carriers in [[open, refusing], [refusing, open]] {
+            let gate = MessageExitOffer.mediaExitGate(for: carriers)
+            XCTAssertFalse(gate.mayLeave("jumelle"))
+            XCTAssertTrue(gate.mayLeave("propre"))
+        }
+    }
+
+    func test_captureScope_aPieceCarriedTwice_staysShieldedWhenOneCopyIsProtected() {
+        let open = message(of: .ordinary, id: "a", attachments: [photo("jumelle"), photo("propre")])
+        let protected = message(of: .viewOnce, id: "a", attachments: [photo("jumelle")])
+        for carriers in [[open, protected], [protected, open]] {
+            let scope = MessageExitOffer.captureShieldScope(for: carriers, surfaceAnnounces: true)
+            XCTAssertTrue(scope.shields("jumelle"))
+            XCTAssertFalse(scope.shields("propre"))
+        }
+    }
+
     func test_viewerGate_letsOutOnlyThePiecesOfAMessageThatSaves() {
         let gate = MessageExitOffer.mediaExitGate(for: [
             message(of: .ordinary, id: "a", attachments: [photo("ordinaire")]),
@@ -1179,6 +1200,10 @@ final class MessageExitOfferTests: XCTestCase {
             "Features/Kernel/KernelKeepSheet.swift": 1,
             // Ce qu'une AUTRE app a partagé vers Meeshy, rangé dans MON coffre (#26192) : aucun contenu de conversation.
             "Services/ShareRelayConsumer.swift": 1,
+            // Mon espace Meeshy (#22820) : mes publications (une copie de story sort sans nom d'auteur), et les pièces de `GET /attachments/search`, où la passerelle
+            // exclut tout contenu éphémère, à vue unique, flouté ou chiffré (`protectedAttachmentFilter`).
+            "Features/Kernel/MeeshySpaceScreen.swift": 1,
+            "Features/Community/CommunityDetailView.swift": 1,  // une communauté se garde par son LIEN (#26059)
         ]
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

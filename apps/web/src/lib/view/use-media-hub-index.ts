@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { flattenMediaHubPages, mediaHubInfiniteOptions, type MediaHubData } from '@/lib/api/conversation-media-hub';
@@ -25,13 +25,18 @@ export function useMediaHubIndex(params: {
   readonly conversationId: string;
   readonly kind: MediaHubKind;
   readonly term: string | null;
+  /** Celui du fournisseur, sauf chez un hôte qui remet le sien (l'onglet Meeshy du panneau d'ajout). */
+  readonly client?: QueryClient;
 }) {
-  const { deps, conversationId, kind, term } = params;
-  const query = useInfiniteQuery({
-    ...mediaHubInfiniteOptions(deps, conversationId, kind, term),
-    select: selectMessages,
-    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === kind ? previous : undefined),
-  });
+  const { deps, conversationId, kind, term, client } = params;
+  const query = useInfiniteQuery(
+    {
+      ...mediaHubInfiniteOptions(deps, conversationId, kind, term),
+      select: selectMessages,
+      placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === kind ? previous : undefined),
+    },
+    client,
+  );
   const messages = query.data;
   const items = useMemo(() => (messages === undefined ? undefined : itemsOfKind(messages, kind)), [messages, kind]);
   return { query, items };

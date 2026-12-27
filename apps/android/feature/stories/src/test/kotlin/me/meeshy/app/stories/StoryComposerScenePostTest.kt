@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.friend.BlockCache
+import me.meeshy.sdk.lang.LanguageIdentification
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.model.MeeshyUser
@@ -55,12 +57,13 @@ class StoryComposerScenePostTest {
     private fun viewModel(
         draftStore: InMemoryStoryComposerDraftStore = InMemoryStoryComposerDraftStore(),
         postDrafts: InMemoryPostComposerDraftStore = InMemoryPostComposerDraftStore(),
+        identifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
     ): StoryComposerViewModel {
         every { session.currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me", systemLanguage = "fr"))
         return StoryComposerViewModel(
             repo, session, mockk<StoryMediaUploader>(relaxed = true), mockk<MediaUploadQueue>(relaxed = true), mockk<WorkManager>(relaxed = true),
             draftStore, mockk<MediaBlobStore>(relaxed = true), mockk<StoryDraftConfirmation>(relaxed = true), BlockCache(),
-            publications = publications, postDrafts = postDrafts,
+            publications = publications, postDrafts = postDrafts, languageIdentifier = identifier,
         )
     }
 
@@ -86,6 +89,48 @@ class StoryComposerScenePostTest {
 
         assertThat(request).isEqualTo(CreatePostRequest(content = "Bonjour le monde", type = "POST", visibility = "PUBLIC", originalLanguage = "fr"))
         coVerify(exactly = 0) { repo.enqueuePublish(any(), any()) }
+    }
+
+    @Test
+    fun `a post in another language waits for the answer, then leaves in it (26317)`() = runTest {
+        val vm = viewModel(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
+        vm.onFormat(ComposerFormat.POST, layout = null)
+        vm.onPostTextChange("Hello there my dear friends")
+
+        vm.publish()
+        coVerify(exactly = 0) { publications.enqueuePost(any(), any()) }
+        assertThat(vm.state.value.isPublishing).isFalse()
+        assertThat(vm.language.state.value.question?.detected).isEqualTo("en")
+
+        vm.language.answer("en")
+        assertThat(vm.postPublished().first.originalLanguage).isEqualTo("en")
+    }
+
+    @Test
+    fun `the language picked for a draft comes back with it (26317)`() = runTest {
+        val store = InMemoryStoryComposerDraftStore()
+        val vm = viewModel(draftStore = store)
+        vm.onEnterComposer()
+        vm.onFormat(ComposerFormat.POST, layout = null)
+        vm.onPostTextChange("Hola")
+        vm.language.pick("es")
+        vm.persistDraft()
+
+        val reopened = viewModel(draftStore = store)
+        reopened.onEnterComposer()
+
+        assertThat(reopened.resolvePublishLanguage()).isEqualTo("es")
+    }
+
+    @Test
+    fun `a text whose language was picked by hand is left out of the question (26317)`() {
+        val slide = StorySlide(id = "s1", text = "Bonjour", elements = listOf(
+            StoryTextElement(id = "a", text = "Hello", sourceLanguage = "en"),
+            StoryTextElement(id = "b", text = "Salut"),
+        ))
+        val state = StoryComposerUiState(deck = StorySlideDeck(listOf(slide), "s1"))
+
+        assertThat(state.undeclaredText()).isEqualTo("Bonjour\nSalut")
     }
 
     @Test

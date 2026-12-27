@@ -80,7 +80,6 @@ const SKINS = {
         viewerId={VIEWER_ID}
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
-        onPickLanguage={() => {}}
       />,
     ),
   'rangée plate': (msg: Message) =>

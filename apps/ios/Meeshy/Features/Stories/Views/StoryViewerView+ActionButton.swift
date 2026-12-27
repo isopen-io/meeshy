@@ -26,11 +26,6 @@ struct StoryActionButton: View {
     /// Le CONTOUR et le HALO du glyphe — l'effet que ce
     /// bouton portait avant #8878 : le son ouvert, un fil ouvert, un geste déjà fait.
     var outlineTint: Color? = nil
-    /// Sites porteurs d'un geste séquencé longpress→drag (scrub) : le tap
-    /// interne d'un `Button` consomme le touch et la séquence posée en
-    /// `.highPriorityGesture` ne s'active JAMAIS. `true` = l'atome sert le tap
-    /// court par un `TapGesture` et VoiceOver par une `accessibilityAction`.
-    var handlesTapViaGesture: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -44,7 +39,6 @@ struct StoryActionButton: View {
             isActive: isActive,
             activeTint: activeTint,
             outlineTint: outlineTint,
-            handlesTapViaGesture: handlesTapViaGesture,
             action: action
         )
         .mediaChromeGlyph()

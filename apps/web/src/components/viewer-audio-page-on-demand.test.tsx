@@ -3,8 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
-import { attachmentDefaults } from '@/lib/api/fixtures-base';
-import { MEDIA_ON_DEMAND, MEDIA_UNTRANSCRIBED_VOICE_WITNESS_ID } from '@/lib/api/fixtures-media';
+import { attachmentDefaults, message } from '@/lib/api/fixtures-base';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -12,14 +11,16 @@ import { audioCarryStore, dropCarriedAudio } from '@/lib/view/audio-carry';
 import type { MediaCarrier } from '@/lib/view/media';
 import { NO_MEDIA_OFFERS } from '@/lib/view/viewer-page-offers';
 import { viewerLeaves } from '@/test-support/viewer-leave';
+import { WithTranslation, translationHostOf, type TranslationGesture } from '@/test-support/message-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import MediaViewer from './media-viewer';
+import { ViewerMessageTranslation } from './viewer-message-translation';
 
 /**
  * #9256 — LE LECTEUR AUDIO PLEIN ÉCRAN REJOINT iOS (`AudioFullscreenView`) :
- * « Transcrire » quand la pièce n'a pas de transcription, « Traduire » depuis
- * le lecteur, et fermer pendant la lecture confie le vocal au mini-lecteur.
+ * « Transcrire » quand la pièce n'a pas de transcription, la marque de traduction
+ * du fil, et fermer pendant la lecture confie le vocal au mini-lecteur.
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -180,48 +181,77 @@ describe('Transcrire à la demande (#9256)', () => {
   });
 });
 
-describe('Traduire depuis le lecteur (#9256)', () => {
-  const translateButton = (): HTMLButtonElement | null => page()?.querySelector<HTMLButtonElement>('[data-viewer-audio-translate]') ?? null;
-  const offer = (code: string): HTMLButtonElement | null => page()?.querySelector<HTMLButtonElement>(`[data-viewer-audio-translate-to="${code}"]`) ?? null;
+describe('La traduction d’un vocal suit le geste du fil (#26318)', () => {
+  const mark = (): HTMLButtonElement | null => page()?.querySelector<HTMLButtonElement>('[data-viewer-audio-translation] button') ?? null;
+  const wordsEn = { ...transcription, language: 'en', transcribedText: 'See you tomorrow at nine.' } as const;
+  const french = { ...english, transcription: 'À demain neuf heures.', url: 'https://cdn.meeshy.me/note-fr2.wav' } as const;
+  const voiced = message({ id: 'm-bare', senderId: 'u-kwame', createdAt: new Date('2026-10-04T09:00:00.000Z'), translations: [], originalLanguage: 'en', content: '', messageType: 'audio', attachments: [bare({ transcription: wordsEn, translations: { fr: french } })] });
 
-  test('« Traduire » déplie les langues qu’on peut demander — celles du lecteur d’abord, jamais une version déjà là', async () => {
-    mount({ items: [bare({ transcription })], languages: ['en', 'fr'] });
-    await until(() => translateButton() !== null);
+  const mountInThread = ({ spoken = voiced, journal = [] as TranslationGesture[] } = {}) => {
+    const handle: { choose: (code: string) => void } = { choose: () => {} };
+    function Host() {
+      const [chosen, setChosen] = useState<string | undefined>(undefined);
+      handle.choose = setChosen;
+      return (
+        <WithTranslation host={translationHostOf(journal)}>
+          <MediaViewer
+            items={spoken.attachments ?? []}
+            startIndex={0}
+            onClose={() => {}}
+            languages={[]}
+            fallbackLanguage="en"
+            carrier={carrier}
+            displayLanguageAt={() => chosen}
+            audioTranslationAt={() => <ViewerMessageTranslation message={spoken} languages={[]} />}
+          />
+        </WithTranslation>
+      );
+    }
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root.render(<Host />));
+    return handle;
+  };
 
-    expect(translateButton()?.getAttribute('aria-expanded')).toBe('false');
-    act(() => translateButton()?.click());
-
-    expect(translateButton()?.getAttribute('aria-expanded')).toBe('true');
-    const offered = [...(page()?.querySelectorAll<HTMLElement>('[data-viewer-audio-translate-to]') ?? [])].map((el) => el.getAttribute('data-viewer-audio-translate-to'));
-    expect(offered[0]).toBe('en');
-    expect(offered).not.toContain('fr');
-    expect(offer('en')?.getAttribute('aria-label')).toBe('Traduire en anglais');
-    expect(translateButton()?.className).toContain('glass-touch');
-    expect(offer('en')?.className).toContain('glass-touch');
-    expect(offer('en')?.closest('[data-viewer-audio-offers]')?.className).toContain('viewer-audio-offers');
+  test('la marque prend l’encre du fond noir, quel que soit le thème de l’app', async () => {
+    mountInThread();
+    await settle();
+    expect(page()?.querySelector('[data-viewer-audio-translation] .kit-translation')?.classList.contains('translation-on-brand')).toBe(true);
   });
 
-  test('demander une langue part à la passerelle, dit « en cours », puis la version arrivée se joue', async () => {
-    const { calls, deps } = gateway(() => ({ ok: true, data: { status: 'processing', jobId: 'job-1' } }));
-    const host = mount({ items: [bare({ transcription })], deps, languages: ['fr'] });
-    await until(() => translateButton() !== null);
+  test('la page montre l’original, et la marque du fil demande la langue de l’interface', async () => {
+    const journal: TranslationGesture[] = [];
+    mountInThread({ journal });
+    await until(() => mark() !== null);
 
-    act(() => translateButton()?.click());
-    act(() => offer('en')?.click());
-    await until(() => offer('en')?.getAttribute('aria-busy') === 'true');
-
-    expect(calls.find((call) => call.path === '/api/v1/attachments/a-bare/translate')?.body).toEqual({ targetLanguages: ['en'], sourceLanguage: 'fr' });
-    expect(offer('en')?.textContent).toContain('Traduction en cours');
-
-    act(() => host.setItems([bare({ transcription, translations: { en: english } })]));
-    await until(() => track()?.getAttribute('data-viewer-audio-track') === 'en');
-
-    expect(page()?.querySelector('[data-viewer-audio-language="en"]')?.getAttribute('aria-pressed')).toBe('true');
-    expect(track()?.getAttribute('src')).toContain('note-en.wav');
+    expect(track()?.getAttribute('data-viewer-audio-track')).toBe('en');
     expect(transcript()?.textContent).toBe('See you tomorrow at nine.');
-    expect(transcript()?.getAttribute('lang')).toBe('en');
+    act(() => mark()?.click());
+
+    expect(journal).toEqual([['show', 'm-bare', 'fr', undefined]]);
   });
 
+  test('la version choisie devient la piste ET le texte, dans la même langue', async () => {
+    const thread = mountInThread();
+    await until(() => track() !== null);
+
+    act(() => thread.choose('fr'));
+    await until(() => track()?.getAttribute('data-viewer-audio-track') === 'fr');
+
+    expect(transcript()?.textContent).toBe('À demain neuf heures.');
+    expect(transcript()?.getAttribute('lang')).toBe('fr');
+  });
+
+  test('un vocal à vue unique n’offre aucun geste de traduction', async () => {
+    mountInThread({ spoken: { ...voiced, isViewOnce: true } });
+    await until(() => track() !== null);
+
+    expect(mark()).toBeNull();
+  });
+});
+
+describe('Hors du fil, on choisit parmi les versions déjà là (#9256)', () => {
   test('changer de version PENDANT la lecture joue la nouvelle piste, jamais ne la met en pause', async () => {
     const proto = HTMLMediaElement.prototype;
     const original = { play: proto.play, pause: proto.pause };
@@ -247,41 +277,6 @@ describe('Traduire depuis le lecteur (#9256)', () => {
       proto.play = original.play;
       proto.pause = original.pause;
     }
-  });
-
-  test('un refus le dit, et la langue reste à demander', async () => {
-    const { deps } = gateway(() => ({ ok: false, status: 403, error: 'AUDIO_TRANSLATION_NOT_ENABLED' }));
-    mount({ items: [bare({ transcription })], deps });
-    await until(() => translateButton() !== null);
-
-    act(() => translateButton()?.click());
-    act(() => offer('en')?.click());
-    await until(() => page()?.querySelector('[data-viewer-audio-notice]') !== null);
-
-    expect(page()?.querySelector('[data-viewer-audio-notice]')?.textContent).toBe('Traduction impossible');
-    expect(offer('en')?.getAttribute('aria-busy')).toBe('false');
-  });
-
-  test('sous fixtures, transcrire puis traduire le vocal du corpus, sans aucun rechargement', async () => {
-    const id = `${MEDIA_UNTRANSCRIBED_VOICE_WITNESS_ID}-a1`;
-    const witness = bare({ id, messageId: MEDIA_UNTRANSCRIBED_VOICE_WITNESS_ID });
-    mount({ items: [witness] });
-    await until(() => page(id)?.querySelector('[data-viewer-audio-transcribe]') !== null);
-
-    act(() => page(id)?.querySelector<HTMLButtonElement>('[data-viewer-audio-transcribe]')?.click());
-    await until(() => page(id)?.querySelector('[data-viewer-audio-transcript]') !== null);
-    const supplied = MEDIA_ON_DEMAND[id]?.transcription;
-    expect(page(id)?.querySelector('[data-viewer-audio-transcript]')?.textContent).toBe(supplied?.type === 'audio' ? supplied.transcribedText : '');
-
-    act(() => page(id)?.querySelector<HTMLButtonElement>('[data-viewer-audio-translate]')?.click());
-    page(id)?.querySelector<HTMLButtonElement>('[data-viewer-audio-translate-to="es"]')?.focus();
-    act(() => page(id)?.querySelector<HTMLButtonElement>('[data-viewer-audio-translate-to="es"]')?.click());
-    await until(() => track(id)?.getAttribute('data-viewer-audio-track') === 'es');
-
-    expect(page(id)?.querySelector('[data-viewer-audio-transcript]')?.textContent).toBe(MEDIA_ON_DEMAND[id]?.translations.es?.transcription);
-    /* La langue touchée a disparu avec sa demande : le focus rejoint la version
-       arrivée, dans le dialogue — sans quoi Échap ne fermerait plus rien. */
-    expect(document.activeElement?.getAttribute('data-viewer-audio-language')).toBe('es');
   });
 });
 

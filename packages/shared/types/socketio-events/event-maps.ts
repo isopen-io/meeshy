@@ -24,6 +24,7 @@ import type { ConversationEngagementSnapshot, PostEngagementSnapshot } from '../
 import type { GameMissionsUpdatedEventData, GameUpdatedEventData } from '../game-sync.js';
 import type { GroupChallengeProgressedEventData } from '../game-group-challenge.js';
 import type { ProfileUpdatedEventData } from '../own-profile-sync.js';
+import type { TranslationRequest } from '../translation-request.js';
 import type { ContentCaptureAck, ContentCaptureReportInput } from '../content-capture.js';
 // Import pour les événements sociaux (posts, stories, statuts, commentaires)
 import type {
@@ -540,6 +541,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.AUDIO_TRANSLATIONS_PROGRESSIVE]: (data: AudioTranslationsProgressiveEventData) => void;
   [SERVER_EVENTS.AUDIO_TRANSLATIONS_COMPLETED]: (data: AudioTranslationsCompletedEventData) => void;
   [SERVER_EVENTS.TRANSCRIPTION_READY]: (data: TranscriptionReadyEventData) => void;
+  [SERVER_EVENTS.TRANSLATION_REQUEST_UPDATED]: (data: TranslationRequest) => void;
   [SERVER_EVENTS.TRANSLATION_FAILED]: (data: TranslationFailedEventData) => void;
   [SERVER_EVENTS.AUDIO_TRANSLATION_FAILED]: (data: AudioTranslationFailedEventData) => void;
   [SERVER_EVENTS.TRANSCRIPTION_FAILED]: (data: TranscriptionFailedEventData) => void;
@@ -803,7 +805,8 @@ export interface ClientToServerEvents {
   // promettaient une chose qu'aucune des deux moitiés du fil ne tient :
   //
   //   - la passerelle déclare les QUATRE `ack?` et les appelle toutes en
-  //     `ack?.(…)` (`CallEventsHandler.ts` 2453 / 2776 / 3487 / 3851) : elle est
+  //     `ack?.(…)` (`call-initiate-event.ts`, `call-join-event.ts`, `call-signal-event.ts`,
+  //     `call-end-event.ts`) : elle est
   //     écrite pour fonctionner quand il n'y en a pas ;
   //   - et des émetteurs réels n'en envoient pas — les trois `call:end` du web,
   //     `call:join` et `call:signal` d'iOS (`MessageSocketManager.swift` 2898 /
@@ -877,7 +880,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.CALL_FRAME_SELECT]: (data: CallLiveFrameSelectEvent, ack?: (response: CallControlAck) => void) => void;
   [CLIENT_EVENTS.CALL_PREVIEW_REQUEST]: (data: CallPreviewRequestEvent, ack?: (response: CallControlAck) => void) => void;
   [CLIENT_EVENTS.CALL_PREVIEW_SIGNAL]: (data: CallSignalEvent, ack?: (response: CallControlAck) => void) => void;
-  [CLIENT_EVENTS.PRESENCE_APP_STATE]: (data: { foreground?: boolean }) => void;
+  /** Accusé additif (#26647) : `{ success: true }` une fois l'état appliqué, `{ success: false, code }` sinon (socket pas encore authentifiée) ; jamais appelé par une passerelle antérieure. */
+  [CLIENT_EVENTS.PRESENCE_APP_STATE]: (data: { foreground?: boolean }, ack?: (response: SocketIOResponse) => void) => void;
 
   // Location sharing
   [CLIENT_EVENTS.LOCATION_LIVE_START]: (data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void) => void;

@@ -25,6 +25,8 @@ import {
   type PostEngagementRecorder,
 } from './posts/postEngagementCredits';
 import type { RepostPassage } from './posts/postVisibility';
+import { EMOJI_TOTALS, totalsInOrder } from './reactions/reactionBreakdown';
+import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
 
 export interface PostReactionAggregation {
   readonly emoji: string;
@@ -178,15 +180,12 @@ export class PostReactionService {
     const ticket = await this.gestures.admit(userId, 'reaction', through ? 'repost' : 'original');
 
     try {
-      const reaction = await this.prisma.postReaction.create({
-        data: {
-          postId,
-          userId,
-          emoji: sanitized
-        }
-      });
+      const reaction = await writeCountedReaction(
+        this.prisma,
+        { collection: 'Post', id: postId, emoji: sanitized },
+        () => this.prisma.postReaction.create({ data: { postId, userId, emoji: sanitized } }),
+      );
 
-      await this.updatePostReactionSummary(postId);
       // Les cercles (#13932) : réagir au post de l'autre compte pour la paire.
       notePairInteraction(this.prisma, { actorId: userId, otherId: post.authorId, nature: 'reaction', at: reaction.createdAt });
       // Un geste que la limite du jour n'a pas pu compter passe, sans rien rapporter.
@@ -202,8 +201,8 @@ export class PostReactionService {
     } catch (err: unknown) {
       // La réaction n'a pas été posée par CE geste : sa place du jour lui revient.
       await this.gestures.release(ticket);
-      if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
-        // Concurrent insert race: treat as idempotent success, summary already correct.
+      if (isAlreadyWritten(err)) {
+        // Le même geste, écrit ailleurs au même instant : c'est lui qui a compté.
         const existing = await this.prisma.postReaction.findFirst({
           where: { postId, userId, emoji: sanitized }
         });
@@ -232,16 +231,13 @@ export class PostReactionService {
       where: { postId, userId, emoji: sanitized },
       select: { id: true },
     });
-    const result = await this.prisma.postReaction.deleteMany({
-      where: {
-        postId,
-        userId,
-        emoji: sanitized
-      }
-    });
+    const erased = await eraseCountedReactions(
+      this.prisma,
+      { collection: 'Post', id: postId, emoji: sanitized },
+      () => this.prisma.postReaction.deleteMany({ where: { postId, userId, emoji: sanitized } }),
+    );
 
-    if (result.count > 0) {
-      await this.updatePostReactionSummary(postId);
+    if (erased > 0) {
       // Retirer la réaction reprend ce qu'elle a rapporté — sur l'original et
       // sur chaque republication par laquelle elle a été posée ou reconfirmée.
       removed.forEach(({ id }) =>
@@ -249,7 +245,7 @@ export class PostReactionService {
       );
     }
 
-    return result.count > 0;
+    return erased > 0;
   }
 
   /**
@@ -297,40 +293,24 @@ export class PostReactionService {
 
     this.validatePostId(postId);
 
-    const reactions = await this.prisma.postReaction.findMany({
-      where: { postId },
-      orderBy: { createdAt: 'asc' }
-    });
+    const [groups, own] = await Promise.all([
+      this.prisma.postReaction.groupBy({ ...EMOJI_TOTALS, where: { postId } }),
+      currentUserId
+        ? this.prisma.postReaction.findMany({
+            where: { postId, userId: currentUserId },
+            select: { emoji: true },
+            orderBy: { createdAt: 'asc' }
+          })
+        : []
+    ]);
 
-    const aggregationMap = new Map<string, PostReactionAggregation>();
-
-    reactions.forEach(reaction => {
-      const existing = aggregationMap.get(reaction.emoji);
-
-      if (existing) {
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: existing.count + 1
-        });
-      } else {
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: 1
-        });
-      }
-    });
-
-    const aggregations = Array.from(aggregationMap.values());
-
-    const userReactions = reactions
-      .filter(r => currentUserId && r.userId === currentUserId)
-      .map(r => r.emoji);
+    const reactions = totalsInOrder(groups);
 
     return {
       postId,
-      reactions: aggregations,
-      totalCount: reactions.length,
-      userReactions: Array.from(new Set(userReactions))
+      reactions,
+      totalCount: reactions.reduce((total, { count }) => total + count, 0),
+      userReactions: [...new Set(own.map(({ emoji }) => emoji))]
     };
   }
 
@@ -346,17 +326,9 @@ export class PostReactionService {
       throw new Error('Invalid emoji format');
     }
 
-    const reactions = await this.prisma.postReaction.findMany({
-      where: {
-        postId,
-        emoji: sanitized
-      }
-    });
+    const count = await this.prisma.postReaction.count({ where: { postId, emoji: sanitized } });
 
-    return {
-      emoji: sanitized,
-      count: reactions.length
-    };
+    return { emoji: sanitized, count };
   }
 
   async getUserReactions(userId: string): Promise<PostReactionData[]> {
@@ -388,24 +360,6 @@ export class PostReactionService {
     return reaction !== null;
   }
 
-  async deletePostReactions(postId: string): Promise<number> {
-    const result = await this.prisma.postReaction.deleteMany({
-      where: { postId }
-    });
-
-    if (result.count > 0) {
-      await this.prisma.post.update({
-        where: { id: postId },
-        data: {
-          reactionSummary: {},
-          reactionCount: 0
-        }
-      });
-    }
-
-    return result.count;
-  }
-
   async createUpdateEvent(
     postId: string,
     emoji: string,
@@ -426,43 +380,6 @@ export class PostReactionService {
       aggregation,
       timestamp: new Date()
     };
-  }
-
-  private async updatePostReactionSummary(postId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const post = await tx.post.findUnique({
-        where: { id: postId },
-        select: { id: true }
-      });
-
-      if (!post) return;
-
-      // Ventilation par emoji ET total recalculés depuis la table `PostReaction`
-      // (source de vérité), au lieu d'appliquer un delta add/remove sur une carte
-      // dénormalisée. Le pré-check des réactions dans addReaction/removeReaction se
-      // fait hors transaction, donc deux mutations concurrentes peuvent laisser un
-      // emoji fantôme dans reactionSummary (ligne présente, jamais reflétée dans la
-      // carte) ; recomputer depuis groupBy est auto-réparant, quel que soit l'état
-      // après la course. `reactionCount` ET `likeCount` synchronisés sur le total
-      // (parité REST/socket du like de post : `likePost` = reactions.length). Miroir
-      // de ReactionService.updateMessageReactionSummary / CommentReactionService.
-      const grouped = await tx.postReaction.groupBy({
-        by: ['emoji'],
-        where: { postId },
-        _count: { emoji: true }
-      });
-
-      const reactionSummary = grouped.reduce<Record<string, number>>((summary, group) => {
-        summary[group.emoji] = group._count.emoji;
-        return summary;
-      }, {});
-      const total = grouped.reduce((sum, group) => sum + group._count.emoji, 0);
-
-      await tx.post.update({
-        where: { id: postId },
-        data: { reactionSummary, reactionCount: total, likeCount: total }
-      });
-    });
   }
 
   private mapReactionToData(reaction: PostReaction): PostReactionData {

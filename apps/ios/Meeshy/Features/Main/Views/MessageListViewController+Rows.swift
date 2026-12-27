@@ -214,8 +214,7 @@ extension MessageListViewController {
             translations: inputs.translations,
             preferredTranslation: inputs.preferred,
             translatedAudios: inputs.translatedAudios,
-            userLanguages: inputs.userLanguages,
-            secondaryLangCode: languageSelection?.secondaryLangCode,
+            translationOffer: inputs.translationOffer, suiteMark: inputs.suiteMark,
             activeDisplayLangCode: languageSelection?.activeDisplayLangCode,
             preferredAudioLangCode: inputs.preferredAudioLang,
             currentUserId: row.currentUserId,
@@ -246,9 +245,7 @@ extension MessageListViewController {
             showsAgentGrammar: MeeshyFeatureFlags.isAgentGrammarEnabled,
             highlightSearchTerm: inputs.highlightTerm,
             mentionDisplayNames: inputs.mentionDisplayNames,
-            userLanguages: inputs.userLanguages,
             activeDisplayLangCode: languageSelection?.activeDisplayLangCode,
-            secondaryLangCode: languageSelection?.secondaryLangCode,
             voiceConsentMissing: inputs.voiceConsentMissing,
             transcription: inputs.transcription?.text,
             translatedAudios: inputs.translatedAudios,
@@ -298,23 +295,14 @@ extension MessageListViewController {
         focalActions.onMediaTap = callbacks.mediaTap
         focalActions.onConsumeViewOnce = callbacks.consumeViewOnce
         focalActions.onReactToAttachment = { attId, emoji in callbacks.attachmentReaction?(attId, messageId, emoji) }
-        focalActions.onRequestTranslation = callbacks.requestTranslation
         focalActions.onShowTranslationDetail = callbacks.showTranslation
         focalActions.onToggleExpanded = { [weak self] in self?.expandLongMessage(localId) }
         focalActions.onTapLocation = { place in tapLocationHandler?(place, messageId) }
         focalActions.onShareFile = callbacks.shareFile
         focalActions.onSetActiveDisplayLanguage = { [weak self] msgId, code in
-            self?.conversationViewModel?.setBubbleActiveDisplayLanguage(code, for: msgId)
+            self?.conversationViewModel?.showLanguage(code, for: msgId)
         }
-        focalActions.onSetActiveDisplayLanguageForGroup = { [weak self] msgId, code in
-            guard let self else { return }
-            for memberId in self.rowGroups.messageIds(inGroupEndingAt: msgId) {
-                self.conversationViewModel?.setBubbleActiveDisplayLanguage(code, for: memberId)
-            }
-        }
-        focalActions.onSetSecondaryLanguage = { [weak self] msgId, code in
-            self?.conversationViewModel?.setBubbleSecondaryLanguage(code, for: msgId)
-        }
+        focalActions.onSetActiveDisplayLanguageForGroup = { _, code in handlers.setActiveDisplayLanguageForGroup(code) }
         focalActions.onPlayAudio = handlers.playAudio
         focalActions.audioQueueTailProvider = handlers.audioQueueTail
         focalActions.onTapConsentNotice = handlers.consentNotice
@@ -468,7 +456,6 @@ extension MessageListViewController {
             onQuotedMediaTap: quotedMediaTapHandler,
             onConsumeViewOnce: callbacks.consumeViewOnce,
             onReactToAttachment: { attId, emoji in callbacks.attachmentReaction?(attId, messageId, emoji) },
-            onRequestTranslation: callbacks.requestTranslation,
             onShowTranslationDetail: callbacks.showTranslation,
             onPlayAudio: handlers.playAudio,
             allAudioItems: inputs.allAudioItems,
@@ -485,11 +472,10 @@ extension MessageListViewController {
             mentionDisplayNames: inputs.mentionDisplayNames,
             highlightSearchTerm: inputs.highlightTerm,
             currentUserId: row.currentUserId,
-            userLanguages: inputs.userLanguages,
+            translationOffer: inputs.translationOffer,
             activeDisplayLangCode: languageSelection?.activeDisplayLangCode,
-            secondaryLangCode: languageSelection?.secondaryLangCode,
             onSetActiveDisplayLanguage: handlers.setActiveDisplayLanguage,
-            onSetSecondaryLanguage: handlers.setSecondaryLanguage,
+            carriesGroupLanguageFlags: inputs.carriesGroupLanguageFlags, suiteMark: inputs.suiteMark, onSetActiveDisplayLanguageForGroup: handlers.setActiveDisplayLanguageForGroup,
             onOpenProfile: handlers.openProfile,
             onOpenParticipantProfile: handlers.openParticipantProfile, onGreetArrivals: callbacks.greetArrivals,
             voiceConsentMissing: inputs.voiceConsentMissing,

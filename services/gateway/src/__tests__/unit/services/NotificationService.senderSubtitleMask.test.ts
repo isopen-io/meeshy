@@ -80,7 +80,7 @@ describe('#19210 — showSenderName:false et le sous-titre de la bannière', () 
     jest.clearAllMocks();
     prisma = new PrismaClient();
     service = new NotificationService(prisma as any);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
     sendToUser = jest.fn().mockResolvedValue(undefined);
     service.setPushNotificationService({ sendToUser } as any);
     (prisma.notification.count as jest.Mock).mockResolvedValue(0);
