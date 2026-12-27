@@ -168,7 +168,7 @@ final class StoryCommentsKitGuardTests: XCTestCase {
         let row = try source("StoryCommentRowView.swift")
         XCTAssertFalse(row.contains(".easeInOut("))
         XCTAssertTrue(row.contains(".meeshyMotion(.flip, value: translation.chosen)"))
-        XCTAssertTrue(row.contains("CommentMetaLine("), "la rangée monte la ligne méta commune, qui porte la marque")
+        XCTAssertTrue(row.contains("SocialTranslationMark("), "la rangée monte la marque commune, au pied du texte")
         let mark = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/SocialTranslationView.swift")
         XCTAssertFalse(mark.contains(".easeInOut("))
         XCTAssertTrue(mark.contains("meeshyWithMotion(.morph, reduceMotion: reduceMotion) { translation.show(language, of: content) }"))

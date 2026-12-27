@@ -2,13 +2,13 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **L'en-tête flottant du détail d'un post** — (x), l'auteur et la langue,
-/// (⋯). Extrait de `PostDetailView.swift` (#10956), hors budget : le menu « … »
-/// reste chez l'hôte, où ses gardes de libellés le lisent.
+/// **L'en-tête flottant du détail d'un post** — (x), l'auteur, (⋯). Extrait de
+/// `PostDetailView.swift` (#10956), hors budget : le menu « … » reste chez
+/// l'hôte, où ses gardes de libellés le lisent.
 ///
-/// L'auteur et la langue y sont montés pour que le média prenne la hauteur du
-/// bloc auteur et de la marque de traduction (#24315) ; ils ne se révèlent
-/// plus au défilement, ils sont là d'emblée.
+/// L'auteur y est monté pour que le média prenne la hauteur du bloc auteur
+/// (#24315) ; il ne se révèle plus au défilement, il est là d'emblée. La marque
+/// de traduction, elle, est au pied du texte (#26425).
 extension PostDetailView {
 
     func postDetailHeader(_ post: FeedPost) -> some View {
@@ -28,7 +28,7 @@ extension PostDetailView {
             header
                 .backGlyph(router.postDetailHeaderGlyph)
                 .overlay(alignment: .bottom) {
-                    headerIdentity(post, collapse: header.progress)
+                    headerIdentity(post)
                         .padding(.horizontal, Self.headerIdentityInset)
                         .padding(.bottom, 2)
                 }
@@ -43,22 +43,16 @@ extension PostDetailView {
             + CollapsibleHeaderMetrics.titleActionsGap
     }
 
-    private func headerIdentity(_ post: FeedPost, collapse: CGFloat) -> some View {
+    private func headerIdentity(_ post: FeedPost) -> some View {
         let isPending = PendingPublicationMarker.isPending(postId: post.id)
         return PostDetailHeaderIdentity(
             author: post.author,
             age: isPending ? nil : PostDetailHeaderAge.label(since: post.timestamp),
             isPending: isPending,
-            showsLanguageLine: translatable.map { translation.action(for: $0) != .none } ?? false,
-            collapse: collapse,
             textColor: theme.textPrimary,
             mutedColor: theme.textMuted,
             onAuthor: { selectedProfileUser = .from(feedPost: post) },
             onAge: { selectedProfileUser = .from(feedPost: post) }
-        ) {
-            if let translatable {
-                SocialTranslationMark(content: translatable, translation: translation, tint: theme.textMuted)
-            }
-        }
+        )
     }
 }

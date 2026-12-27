@@ -32,6 +32,14 @@ final class AutoTranslationSettingTests: XCTestCase {
         XCTAssertEqual(preferences.translationDisplay, "original")
     }
 
+    /// La feuille de traduction écrit ce que sa loi a dit, par le même chemin que cet écran (#26428).
+    func test_apply_servedChoice_isWrittenAsIs_withItsLanguage() {
+        var preferences = preferences(nil)
+        AutoTranslationSetting.apply(display: "original", language: "es", to: &preferences)
+        XCTAssertEqual(preferences.translationDisplay, "original")
+        XCTAssertEqual(preferences.translationLanguage, "es")
+    }
+
     func test_conversationChoice_readsAnAbsentValueAsTheAccountAndAnUnknownOneAsTheOriginal() {
         XCTAssertEqual(ConversationTranslationChoice(served: nil), .inherit)
         XCTAssertEqual(ConversationTranslationChoice(served: "translated"), .translated)

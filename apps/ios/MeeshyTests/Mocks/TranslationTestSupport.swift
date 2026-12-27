@@ -88,6 +88,14 @@ extension TranslationRequest {
     }
 }
 
+extension TranslationRequestLedger.Entry {
+    /// La demande d'un message, reçue par Meeshy et pas encore commencée.
+    static func underWay(message id: String, to language: String) -> Self {
+        Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .pending),
+             place: .message(conversationId: "c1", messageId: id), isAnnounced: false, isUnsent: false)
+    }
+}
+
 @MainActor
 final class RecordingTranslationAnnouncer: TranslationAnnouncing {
     struct Said: Equatable {
@@ -119,12 +127,13 @@ extension TranslationRequestCenter {
         now: @escaping () -> Date = Date.init,
         announcer: (any TranslationAnnouncing)? = nil,
         quality: MockTranslationQualityService = MockTranslationQualityService(),
+        isAppActive: @escaping @MainActor () -> Bool = { true },
         sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { _ in false }
     ) -> TranslationRequestCenter {
         TranslationRequestCenter(
             service: service, storage: storage ?? UserDefaults(suiteName: "meeshy.tests.translation.\(UUID().uuidString)")!,
             currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer(),
-            quality: TranslationQualityReporter(service: quality, thank: {}), sleep: sleep
+            quality: TranslationQualityReporter(service: quality, thank: {}), isAppActive: isAppActive, sleep: sleep
         )
     }
 }

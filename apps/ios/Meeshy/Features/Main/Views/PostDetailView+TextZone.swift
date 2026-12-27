@@ -32,12 +32,17 @@ extension PostDetailView {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 MessageTextRenderer.render(bodyText, fontSize: 16, color: theme.textPrimary, mentionColor: MeeshyColors.mentionColor(isDark: theme.mode.isDark), hashtagColor: MeeshyColors.hashtagColor(isDark: theme.mode.isDark), accentColor: Color(hex: accentColor), trackedLinks: postTrackedLinks, validUsernames: post.validMentionUsernames)
                     .tint(Color(hex: accentColor))
-                if truncation.isTruncated {
+                // Le pied du texte (#26425) : « voir plus » puis la marque de
+                // traduction, sur une même ligne — la même que sur la carte.
+                PostTextFootLine(isFoldable: truncation.isTruncated, showsTranslation: translation.offersMark(for: translatable)) {
                     Text(isTextExpanded
                         ? String(localized: "feed.post.detail.see_less", defaultValue: "voir moins", bundle: .main)
                         : String(localized: "feed.post.detail.see_more", defaultValue: "voir plus", bundle: .main))
                         .font(.callout.weight(.semibold))
                         .foregroundColor(Color(hex: accentColor))
+                } mark: {
+                    translatable.map { SocialTranslationMark(content: $0, translation: translation, tint: theme.textMuted) }
+                        .textSelection(.disabled)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
