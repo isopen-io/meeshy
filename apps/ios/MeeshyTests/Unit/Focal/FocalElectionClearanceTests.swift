@@ -15,7 +15,10 @@ import XCTest
 /// groupe, sur des hauteurs courtes et hautes.
 final class FocalElectionClearanceTests: XCTestCase {
 
-    private let pad = FocalMetrics.Row.paddingVertical
+    /// La scène d'élection n'existe qu'en Focal : ses cotes sont celles de la
+    /// lecture AÉRÉE (#25144), jamais celles de Script.
+    private let rhythm = FocalMetrics.Rhythm.focal
+    private var pad: CGFloat { rhythm.paddingVertical }
     private let margin = FocalScrollPerspective.electedCardMargin
 
     /// Une étendue verticale, loupe appliquée.
@@ -40,7 +43,7 @@ final class FocalElectionClearanceTests: XCTestCase {
         // #8537 — seul le contenu grossit ; identité, bande et cadre gardent
         // leur échelle d'origine.
         let g = FocalScrollPerspective.electedGeometry(isFirstInGroup: isFirstInGroup, cellHeight: cellHeight, contentScale: scale)
-        let nextTop = pad + (nextIsFirstInGroup ? FocalMetrics.Row.groupTopPadding : 0)
+        let nextTop = pad + (nextIsFirstInGroup ? rhythm.groupTopPadding : 0)
         return Layout(
             card: Span(top: g.card.top, bottom: g.card.bottom),
             identityChip: Span(top: g.identityChip.top, bottom: g.identityChip.bottom),

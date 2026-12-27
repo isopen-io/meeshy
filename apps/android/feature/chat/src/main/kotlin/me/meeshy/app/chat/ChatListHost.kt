@@ -58,9 +58,11 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
+import me.meeshy.sdk.model.reading.focal.FocalRowDensity
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
 import me.meeshy.app.chat.piece.MessagePieceOverlay
 import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
+import me.meeshy.ui.component.bubble.LocalFlatRowDensity
 import me.meeshy.ui.component.permission.rememberPermissionFlow
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.sdk.model.PermissionNature
@@ -535,7 +537,13 @@ internal fun ChatListHost(
         FocalLiveCalls.unconfirmed(state.messages.mapNotNull { bubble -> bubble.callSummary?.takeIf { it.isLive }?.callId }, liveCallId)
     }
     LaunchedEffect(unconfirmedLive) { if (unconfirmedLive.isNotEmpty()) actions.refreshActiveCall() }
-    CompositionLocalProvider(LocalBubbleFileTransfers provides fileTransfers, LocalViewOnceConsumer provides viewOnceConsumer, LocalFocalLiveCallId provides liveCallId) {
+    // #25144 : Script se lit dense, Focal aéré — le fil dit sa densité à ses rangées plates, qui la lisent.
+    CompositionLocalProvider(
+        LocalBubbleFileTransfers provides fileTransfers,
+        LocalViewOnceConsumer provides viewOnceConsumer,
+        LocalFocalLiveCallId provides liveCallId,
+        LocalFlatRowDensity provides FocalRowDensity.of(host.readingMode?.state?.mode),
+    ) {
     Box(modifier = modifier.fillMaxSize()) {
         when {
             state.loadingPhase(host.landing.isLoadingNewer).isBlockingSpinnerNeeded -> Box(Modifier.padding(top = topInset, bottom = bottomInset)) { ChatSkeleton() }

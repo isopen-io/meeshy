@@ -23,7 +23,7 @@ import { place } from '@/lib/grouping';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { paginationStateOf } from '@/lib/lens/pagination';
 import { useThreadScene } from '@/lib/reading-mode/scene';
-import { THREAD_ROW_ESTIMATE, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
+import { threadRowEstimateOf, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
 import { useThreadOpenScroll } from '@/lib/view/use-thread-open-scroll';
 import { ThreadModes } from '@/routes/thread-modes';
 
@@ -266,7 +266,7 @@ export function AdminConversationReading({
   const virtualizer = useVirtualizer({
     count: placed.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => THREAD_ROW_ESTIMATE,
+    estimateSize: (index) => threadRowEstimateOf({ mode: MODE_DE_LECTURE, head: placed[index]?.head ?? false }),
     overscan: 6,
     getItemKey: (index) => placed[index]?.message.id ?? index,
     anchorTo,
