@@ -18,6 +18,7 @@ import type { CallRowsKit } from '@/components/call-control-actions';
 import type { CallFamilyRow } from '@/lib/calls/call-controls-disposition';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { isCompactHeight } from '@/lib/calls/call-view';
+import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -167,7 +168,7 @@ export function CallControlPill({ call, language, rows, expanded, captioned, gro
   useGlassTone(skin, prominent);
   /* P12.7 : en hauteur compacte, les rangées de la pilule d'un groupe se replient en UNE ligne sans légendes. */
   const compact = isCompactHeight(useCallViewport().height);
-  const captionOf = (key: 'call.more.short' | 'call.mic.short' | 'call.output.short' | 'call.hangup.short') => (captioned ? { caption: translate(language, key) } : {});
+  const captionOf = (key: 'callControls.more.short' | 'callControls.mic.short' | 'callControls.output.short' | 'callControls.hangup.short') => (captioned ? { caption: translateCallControls(language, key) } : {});
   const away = { 'data-call-pill-rest': '', inert: stowed || undefined, 'aria-hidden': stowed || undefined };
   return (
     <>
@@ -195,7 +196,7 @@ export function CallControlPill({ call, language, rows, expanded, captioned, gro
             expanded={expanded}
             controls={kit.actionsId}
             data={{ 'data-call-more': '' }}
-            {...captionOf('call.more.short')}
+            {...captionOf('callControls.more.short')}
           />
           <CallButton
             label={translate(language, call.micMuted ? 'call.mic.unmute' : 'call.mic.mute')}
@@ -203,7 +204,7 @@ export function CallControlPill({ call, language, rows, expanded, captioned, gro
             onPress={callActions.toggleMic}
             tone={call.micMuted ? 'active' : 'disc'}
             pressed={call.micMuted}
-            {...captionOf('call.mic.short')}
+            {...captionOf('callControls.mic.short')}
           />
           <CallButton
             label={output.label}
@@ -213,9 +214,9 @@ export function CallControlPill({ call, language, rows, expanded, captioned, gro
             popup
             expanded={devicesOpen}
             data={{ 'data-call-devices-open': '' }}
-            {...captionOf('call.output.short')}
+            {...captionOf('callControls.output.short')}
           />
-          <CallButton label={translate(language, 'call.hangup')} glyph={<GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={24} />} onPress={callActions.hangup} tone="danger" {...captionOf('call.hangup.short')} />
+          <CallButton label={translate(language, 'call.hangup')} glyph={<GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={24} />} onPress={callActions.hangup} tone="danger" {...captionOf('callControls.hangup.short')} />
         </div>
       </div>
       {devicesOpen ? (

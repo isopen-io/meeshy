@@ -390,11 +390,15 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
   ] as const) {
     test(`la rangée de base se légende quand (…) est ouvert, ${label}, et reste nue au repos comme sous une option de la pilule (#24247)`, async () => {
       const view = mount(overrides);
+      const baseRow = () => [...view.host.querySelectorAll('[data-call-base-row] button')];
+      const atRest = baseRow();
       expect(baseRowCaptions(view.host)).toEqual([null, null, null, null]);
       view.press('[data-call-more]');
       await frame();
       await act(async () => {});
       expect(baseRowCaptions(view.host)).toEqual(['Plus', 'Micro', 'Sortie', 'Raccrocher']);
+      /* La légende arrive DANS le bouton : un bouton remonté perdrait le focus du clavier et du lecteur d’écran. */
+      expect(baseRow().map((button, index) => button === atRest[index])).toEqual([true, true, true, true]);
       view.press('[data-call-control="react"]');
       expect(baseRowCaptions(view.host)).toEqual([null, null, null, null]);
       view.done();
