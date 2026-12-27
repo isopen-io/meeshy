@@ -23,7 +23,22 @@ object CallStateIcons {
     /**
      * La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`, qui déclare `networkLost`
      * sans encore le produire) : le réseau perdu, la reconnexion, celle du pair, mon micro coupé, le contact en sourdine,
-     * le haut-parleur, le serveur. Sans réseau la reprise n'a rien à dire de plus : l'icône du réseau perdu la remplace.
+     * le haut-parleur, le serveur. Chaque état y a sa place, qu'il soit montré ou non : la scène y fait entrer et sortir
+     * les icônes sans que leur ordre bouge.
+     */
+    val ROW: List<CallStateIcon> = listOf(
+        CallStateIcon.NETWORK_LOST,
+        CallStateIcon.RECONNECTING,
+        CallStateIcon.PEER_RECONNECTING,
+        CallStateIcon.MUTED,
+        CallStateIcon.PEER_MUTED,
+        CallStateIcon.SPEAKER,
+        CallStateIcon.SIGNALING_DEGRADED,
+    )
+
+    /**
+     * Les états montrés, dans l'ordre de [ROW]. Sans réseau la reprise n'a rien à dire de plus : l'icône du réseau perdu
+     * la remplace.
      */
     fun stage(
         isReconnecting: Boolean,
@@ -33,13 +48,15 @@ object CallStateIcons {
         isPeerReconnecting: Boolean = false,
         isMuted: Boolean = false,
         isSpeaker: Boolean = false,
-    ): List<CallStateIcon> = listOfNotNull(
-        CallStateIcon.NETWORK_LOST.takeIf { isNetworkLost },
-        CallStateIcon.RECONNECTING.takeIf { isReconnecting && !isNetworkLost },
-        CallStateIcon.PEER_RECONNECTING.takeIf { isPeerReconnecting },
-        CallStateIcon.MUTED.takeIf { isMuted },
-        CallStateIcon.PEER_MUTED.takeIf { isPeerMuted },
-        CallStateIcon.SPEAKER.takeIf { isSpeaker },
-        CallStateIcon.SIGNALING_DEGRADED.takeIf { isSignalingDegraded },
-    )
+    ): List<CallStateIcon> = ROW.filter { icon ->
+        when (icon) {
+            CallStateIcon.NETWORK_LOST -> isNetworkLost
+            CallStateIcon.RECONNECTING -> isReconnecting && !isNetworkLost
+            CallStateIcon.PEER_RECONNECTING -> isPeerReconnecting
+            CallStateIcon.MUTED -> isMuted
+            CallStateIcon.PEER_MUTED -> isPeerMuted
+            CallStateIcon.SPEAKER -> isSpeaker
+            CallStateIcon.SIGNALING_DEGRADED -> isSignalingDegraded
+        }
+    }
 }

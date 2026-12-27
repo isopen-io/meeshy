@@ -1,5 +1,17 @@
 package me.meeshy.app.calls
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallAudioStageLayout
+import me.meeshy.sdk.model.call.CallChromeStow
 import me.meeshy.sdk.model.call.CallStateIcon
 import me.meeshy.sdk.model.call.CallStateIcons
 import me.meeshy.ui.icons.MeeshyIcons
@@ -155,7 +168,11 @@ internal fun CallStageDuration(fixedClock: String, fixedSeconds: Long, live: Boo
     )
 }
 
-/** #24129 — la rangée des états sous la durée : une icône par état ([CallStateIcons.stage]), aucune phrase écrite. */
+/**
+ * #24129 — la rangée des états sous la durée : une icône par état ([CallStateIcons.stage]), aucune phrase écrite. Loi 17 :
+ * aucune n'apparaît ni ne disparaît d'un coup ; chacune grandit sur place en faisant sa place ([CallStateRowMotion]).
+ * L'écart entre deux icônes est porté par chacune, pour que celle qui part n'en laisse aucun derrière elle.
+ */
 @Composable
 internal fun CallStagePills(
     state: CallUiState,
@@ -172,16 +189,52 @@ internal fun CallStagePills(
         isSignalingDegraded = signalingDegraded,
         isPeerReconnecting = state.isPeerReconnecting,
     )
-    if (icons.isEmpty()) return
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, horizontalAlignment),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icons.forEach { icon ->
-            val tint = callStateIconTint(icon)
-            CallStateIconBadge(
-                icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA),
-                peerName = state.peerReconnectingName,
+    val reduceMotion = rememberCallReduceMotion()
+    val motion = remember(reduceMotion) { CallStateRowMotion.of(reduceMotion) }
+    val flush = if (horizontalAlignment == Alignment.Start) Modifier.offset(x = -STATE_ICON_GAP / 2) else Modifier
+    AnimatedVisibility(visible = icons.isNotEmpty(), enter = motion.rowEnter, exit = motion.rowExit) {
+        Row(
+            modifier = flush,
+            horizontalArrangement = Arrangement.spacedBy(0.dp, horizontalAlignment),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CallStateIcons.ROW.forEach { icon ->
+                AnimatedVisibility(visible = icon in icons, enter = motion.iconEnter, exit = motion.iconExit) {
+                    val tint = callStateIconTint(icon)
+                    CallStateIconBadge(
+                        icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA),
+                        modifier = Modifier.padding(horizontal = STATE_ICON_GAP / 2),
+                        peerName = state.peerReconnectingName,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Loi 17 pour la rangée des états : une icône grandit sur place et écarte ses voisines, la rangée entière s'ouvre sous la
+ * durée ; « Réduire les animations » ne garde qu'un fondu court, sans déplacement.
+ */
+private class CallStateRowMotion(
+    val iconEnter: EnterTransition,
+    val iconExit: ExitTransition,
+    val rowEnter: EnterTransition,
+    val rowExit: ExitTransition,
+) {
+    companion object {
+        fun of(reduceMotion: Boolean): CallStateRowMotion {
+            val millis = CallChromeStow.fadeMillis(reduceMotion)
+            val appear = fadeIn(animationSpec = tween(millis))
+            val vanish = fadeOut(animationSpec = tween(millis))
+            if (reduceMotion) return CallStateRowMotion(appear, vanish, appear, vanish)
+            return CallStateRowMotion(
+                iconEnter = appear + scaleIn(animationSpec = tween(millis)) +
+                    expandHorizontally(animationSpec = tween(millis), expandFrom = Alignment.CenterHorizontally),
+                iconExit = vanish + scaleOut(animationSpec = tween(millis)) +
+                    shrinkHorizontally(animationSpec = tween(millis), shrinkTowards = Alignment.CenterHorizontally),
+                rowEnter = appear + expandVertically(animationSpec = tween(millis), expandFrom = Alignment.Top),
+                rowExit = vanish + shrinkVertically(animationSpec = tween(millis), shrinkTowards = Alignment.Top),
             )
         }
     }
@@ -249,6 +302,7 @@ internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
 }
 
 private val STATE_ICON_BADGE = 28.dp
+private val STATE_ICON_GAP = MeeshySpacing.sm
 private const val STATE_ICON_RATIO = 0.57f
 
 /**

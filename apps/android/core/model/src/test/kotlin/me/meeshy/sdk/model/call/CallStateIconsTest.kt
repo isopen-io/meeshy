@@ -69,4 +69,15 @@ class CallStateIconsTest {
             ),
         ).containsExactly(CallStateIcon.NETWORK_LOST, CallStateIcon.MUTED, CallStateIcon.SPEAKER).inOrder()
     }
+
+    @Test
+    fun `the row places every state once, in the order the stage reads them`() {
+        assertThat(CallStateIcons.ROW).containsExactlyElementsIn(CallStateIcon.entries)
+        assertThat(CallStateIcons.ROW).containsNoDuplicates()
+        val everything = CallStateIcons.stage(
+            isReconnecting = true, isPeerMuted = true, isSignalingDegraded = true,
+            isPeerReconnecting = true, isMuted = true, isSpeaker = true,
+        )
+        assertThat(everything).isEqualTo(CallStateIcons.ROW.filter { it in everything })
+    }
 }
