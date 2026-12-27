@@ -31,6 +31,7 @@ import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentsState
 import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.selection.MessageSelection
+import me.meeshy.sdk.translation.TranslationSuite
 
 /**
  * Navigation-level callbacks the screen receives from its host (the nav graph): leaving the
@@ -289,7 +290,7 @@ internal class ChatHostActions(
     /** Le message et la langue à montrer ; `null` : l'original (#26314). */
     val showLanguage: (String, String?) -> Unit = { _, _ -> },
     /** #24663 — le même geste pour toute une suite. */
-    val showGroupLanguage: (List<String>, String?) -> Unit = { _, _ -> },
+    val showGroupLanguage: (List<TranslationSuite.Member>, String?) -> Unit = { _, _ -> },
     val onReplyCountTap: (String) -> Unit,
     val openReplyThread: (String) -> Unit,
     val retryMessage: (String) -> Unit,

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -82,13 +83,15 @@ class TranslationRequestCenter(
     @Volatile
     private var isForeground = false
 
-    /** Les langues en route pour chaque message d'une conversation : seules les rangées touchées se redessinent. */
-    fun underWay(conversationId: String): Flow<Map<String, List<String>>> = ledger.map { current ->
-        current.entries.values
-            .filter { !it.request.state.isSettled && (it.place as? TranslationPlace.Message)?.conversationId == conversationId }
-            .groupBy({ it.contentId }, { it.request.targetLanguage })
-            .mapValues { (_, languages) -> languages.distinct().sorted() }
-    }.distinctUntilChanged()
+    /** Ce que deviennent les demandes de chaque message d'une conversation : seules les rangées touchées se redessinent. */
+    fun underWay(conversationId: String, online: Flow<Boolean>): Flow<Map<String, TranslationUnderWay>> =
+        combine(ledger, online) { current, isOnline ->
+            current.entries.values
+                .filter { (it.place as? TranslationPlace.Message)?.conversationId == conversationId }
+                .groupBy { it.contentId }
+                .mapValues { (_, requests) -> TranslationUnderWay.of(requests, isOnline) }
+                .filterValues { it.requests.isNotEmpty() }
+        }.distinctUntilChanged()
 
     // Les écrans
 

@@ -531,7 +531,7 @@ private class FlatBottomLineContent(
 ) {
     companion object {
         fun of(content: BubbleContent): FlatBottomLineContent {
-            val translation = if (content.bearsGroupTranslation) content.translation else TranslationAction.None
+            val translation = if (content.bearsGroupTranslation) content.suiteMark?.action ?: content.translation else TranslationAction.None
             val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
             val mountsReactions = content.reactions.isNotEmpty() || showsAdd
             return FlatBottomLineContent(content, translation, showsAdd, mountsReactions)
@@ -557,7 +557,7 @@ private fun FlatBottomLine(
     ) {
         val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
         if (!groupTranslation.isGone && onShowLanguage != null) {
-            GroupTranslation(groupTranslation, onShowLanguage, callbacks.onTranslate)
+            GroupTranslation(groupTranslation, onShowLanguage, callbacks.onTranslateGroup ?: callbacks.onTranslate)
         }
         if (mountsReactions || !addPresence.isGone) {
             ReactionStrip(

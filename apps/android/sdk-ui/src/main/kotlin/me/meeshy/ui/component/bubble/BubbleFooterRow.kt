@@ -210,7 +210,13 @@ private fun BubbleMetaLeading(
             )
         }
         if (onShowLanguage != null) {
-            TranslationActionMark(action = content.translation, onToggle = onShowLanguage, tint = metaColor, onExplore = onTranslate)
+            TranslationActionMark(
+                action = content.translation,
+                onToggle = onShowLanguage,
+                tint = metaColor,
+                statusInk = onColor.takeIf { content.isOutgoing },
+                onExplore = onTranslate,
+            )
         }
     }
 }

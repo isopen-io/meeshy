@@ -62,14 +62,15 @@ fun rememberSocialTranslation(content: TranslatableContent, companions: List<Tra
     return remember(translations, content, companions, view) { SocialTranslationRow(content, view, translations, companions) }
 }
 
-/** « Voir en français » / « Voir l'original » sous un texte ; l'appui long ouvre la feuille. */
+/** Le geste de traduction sous un texte ; l'appui long ouvre la feuille. [statusInk] : l'encre des états sur un média. */
 @Composable
-fun SocialTranslationMark(row: SocialTranslationRow, modifier: Modifier = Modifier, tint: Color? = null) {
+fun SocialTranslationMark(row: SocialTranslationRow, modifier: Modifier = Modifier, tint: Color? = null, statusInk: Color? = null) {
     TranslationActionMark(
         action = row.view.action,
         onToggle = row::show,
         modifier = modifier,
         tint = tint,
+        statusInk = statusInk,
         onExplore = if (row.view.canExplore) row::explore else null,
     )
 }

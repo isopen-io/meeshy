@@ -337,7 +337,12 @@
     <string name="kit_progress_ring_countdown_over">terminé</string>
     <string name="kit_translation_mark_explore">Explorer les langues</string>
     <string name="kit_translation_mark_pending">Traduction en cours…</string>
+    <string name="kit_translation_mark_retry">Réessayer</string>
     <string name="kit_translation_mark_see_in">Voir en %1$s</string>
+    <string name="kit_translation_mark_transcribing">Transcription…</string>
+    <string name="kit_translation_mark_unavailable_in">Indisponible en %1$s</string>
+    <string name="kit_translation_mark_voicing">Traduction de la voix…</string>
+    <string name="kit_translation_mark_waiting">En attente du réseau</string>
     <string name="kit_translation_pill_failed">La traduction en %1$s n’a pas abouti</string>
     <string name="kit_translation_pill_many_failed">%1$d traductions n’ont pas abouti</string>
     <string name="kit_translation_pill_many_ready">%1$d traductions sont prêtes</string>

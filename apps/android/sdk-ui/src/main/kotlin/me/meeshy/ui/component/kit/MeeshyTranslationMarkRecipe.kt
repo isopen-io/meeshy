@@ -11,6 +11,27 @@ public enum class MeeshyTranslationMarkDensity { Icon, Line, Legend, Action }
 /** Les trois modes : la traduction est servie, l'original est servi, ou l'annonce d'avant l'envoi. */
 public enum class MeeshyTranslationMarkMode { Translated, Original, Announce }
 
+/**
+ * Ce qui arrive à la version que le geste promet (#26426) : elle est à un geste, en route ([Pending.progress] : 0..1 quand
+ * le moteur la mesure), elle attend le réseau, elle a échoué et se retente, ou elle n'aboutira pas.
+ */
+@Immutable
+public sealed interface MeeshyTranslationMarkStatus {
+    public data object Ready : MeeshyTranslationMarkStatus
+
+    @Immutable
+    public data class Pending(val progress: Float? = null) : MeeshyTranslationMarkStatus
+    public data object Waiting : MeeshyTranslationMarkStatus
+    public data object Failed : MeeshyTranslationMarkStatus
+    public data object Unavailable : MeeshyTranslationMarkStatus
+}
+
+/** Le signe devant le verbe ; [Ring] est l'anneau du kit (K09). */
+public enum class MeeshyTranslationMarkGlyph { Translate, Ring, Offline, Retry }
+
+/** L'encre d'un signe ou d'un verbe : la teinte de l'hôte, l'encre atténuée, l'encre entière du texte, celle d'un échec. */
+public enum class MeeshyTranslationMarkInk { Accent, Muted, Full, Failure }
+
 @Immutable
 public data class MeeshyTranslationMarkValues(
     val glyphSizeDp: Float,
@@ -23,13 +44,18 @@ public data class MeeshyTranslationMarkValues(
     val showsToggle: Boolean,
     val showsSeparator: Boolean,
     val wrapsToggle: Boolean,
-    val glyphIsMuted: Boolean,
+    val glyph: MeeshyTranslationMarkGlyph,
+    val glyphInk: MeeshyTranslationMarkInk,
+    val toggleInk: MeeshyTranslationMarkInk,
+    /** Ce que l'anneau montre : la part mesurée ; `null`, il tourne. Sous mouvement réduit, sans mesure, un arc fixe. */
+    val ringFraction: Float?,
     val toggleScale: Float,
     val toggleInkOpacity: Float,
-    val toggleOpacity: Float,
     val acceptsToggle: Boolean,
     val crossfadeMillis: Int,
-)
+) {
+    val glyphIsMuted: Boolean get() = glyphInk == MeeshyTranslationMarkInk.Muted
+}
 
 /**
  * **La recette de K51 en VALEURS** : mesures, graisses, bascule, fondu. Aucune couleur, aucun état : l'hôte remet
@@ -40,7 +66,6 @@ public object MeeshyTranslationMarkRecipe {
     public const val NARROW_WIDTH_DP: Float = 320f
     public const val PRESSED_SCALE: Float = 0.94f
     public const val PRESSED_INK_OPACITY: Float = 0.62f
-    private const val PENDING_OPACITY: Float = 0.5f
     private const val CROSSFADE_MILLIS: Int = 200
 
     @Suppress("LongParameterList")
@@ -49,13 +74,14 @@ public object MeeshyTranslationMarkRecipe {
         mode: MeeshyTranslationMarkMode,
         hasToggle: Boolean,
         isPressed: Boolean,
-        isPending: Boolean,
+        status: MeeshyTranslationMarkStatus,
         widthDp: Float,
         reduceMotion: Boolean,
     ): MeeshyTranslationMarkValues {
         val showsToggle = hasToggle && mode != MeeshyTranslationMarkMode.Announce && density != MeeshyTranslationMarkDensity.Icon
         val isAction = density == MeeshyTranslationMarkDensity.Action
         val wraps = showsToggle && !isAction && widthDp < NARROW_WIDTH_DP
+        val look = lookOf(status, mutesRestingGlyph = mode == MeeshyTranslationMarkMode.Original && !isAction)
         return MeeshyTranslationMarkValues(
             glyphSizeDp = 16f,
             textSizeSp = if (mode == MeeshyTranslationMarkMode.Announce) 13f else 12.5f,
@@ -67,13 +93,44 @@ public object MeeshyTranslationMarkRecipe {
             showsToggle = showsToggle,
             showsSeparator = showsToggle && !isAction && !wraps,
             wrapsToggle = wraps,
-            glyphIsMuted = mode == MeeshyTranslationMarkMode.Original,
+            glyph = look.glyph,
+            glyphInk = look.glyphInk,
+            toggleInk = look.toggleInk,
+            ringFraction = ringFraction(status, reduceMotion),
             toggleScale = if (showsToggle && isPressed) PRESSED_SCALE else 1f,
             toggleInkOpacity = if (showsToggle && isPressed) PRESSED_INK_OPACITY else 1f,
-            toggleOpacity = if (isPending) PENDING_OPACITY else 1f,
-            acceptsToggle = showsToggle && !isPending,
+            acceptsToggle = showsToggle && look.acceptsTap,
             crossfadeMillis = if (reduceMotion) 0 else CROSSFADE_MILLIS,
         )
+    }
+
+    private class Look(
+        val glyph: MeeshyTranslationMarkGlyph,
+        val glyphInk: MeeshyTranslationMarkInk,
+        val toggleInk: MeeshyTranslationMarkInk,
+        val acceptsTap: Boolean,
+    )
+
+    /** Un état change de signe et d'encre ; il ne s'efface jamais à demi, ce qui se lirait « indisponible ». */
+    private fun lookOf(status: MeeshyTranslationMarkStatus, mutesRestingGlyph: Boolean): Look = when (status) {
+        MeeshyTranslationMarkStatus.Ready -> Look(
+            MeeshyTranslationMarkGlyph.Translate,
+            if (mutesRestingGlyph) MeeshyTranslationMarkInk.Muted else MeeshyTranslationMarkInk.Accent,
+            MeeshyTranslationMarkInk.Accent, acceptsTap = true,
+        )
+        is MeeshyTranslationMarkStatus.Pending ->
+            Look(MeeshyTranslationMarkGlyph.Ring, MeeshyTranslationMarkInk.Accent, MeeshyTranslationMarkInk.Full, acceptsTap = false)
+        MeeshyTranslationMarkStatus.Waiting ->
+            Look(MeeshyTranslationMarkGlyph.Offline, MeeshyTranslationMarkInk.Full, MeeshyTranslationMarkInk.Full, acceptsTap = false)
+        MeeshyTranslationMarkStatus.Failed ->
+            Look(MeeshyTranslationMarkGlyph.Retry, MeeshyTranslationMarkInk.Failure, MeeshyTranslationMarkInk.Failure, acceptsTap = true)
+        MeeshyTranslationMarkStatus.Unavailable ->
+            Look(MeeshyTranslationMarkGlyph.Translate, MeeshyTranslationMarkInk.Muted, MeeshyTranslationMarkInk.Full, acceptsTap = true)
+    }
+
+    private fun ringFraction(status: MeeshyTranslationMarkStatus, reduceMotion: Boolean): Float? = when {
+        status !is MeeshyTranslationMarkStatus.Pending -> null
+        else -> status.progress ?: MeeshyProgressRingRecipe.SWEEP_FRACTION.takeIf { reduceMotion }
     }
 
     /** Le mode se déduit du booléen de l'hôte ; `Announce` se passe explicitement. */
@@ -95,8 +152,21 @@ public class MeeshyTranslationMarkWords(
     private val valueOriginal: String,
     private val valueTranslated: String,
     private val seeIn: (String) -> String,
+    /** « Traduction en cours… » */
     public val pending: String,
+    /** « Transcription… » : ce qui se dit dans un vocal s'écrit d'abord. */
+    public val transcribing: String,
+    /** « Traduction de la voix… » : la voix traduite se fabrique en dernier. */
+    public val voicing: String,
+    /** « En attente du réseau » */
+    public val waiting: String,
+    /** « Réessayer » */
+    public val retry: String,
+    private val unavailableIn: (String) -> String,
 ) {
+    /** « Indisponible en français ». */
+    public fun unavailable(languageName: String): String = unavailableIn(languageName)
+
     /** « Voir en français » : le verbe quand la langue proposée est connue. */
     public fun see(languageName: String): String = seeIn(languageName)
 

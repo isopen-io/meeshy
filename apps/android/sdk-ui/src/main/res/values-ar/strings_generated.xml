@@ -346,7 +346,12 @@
     <string name="kit_progress_ring_countdown_over">انتهى</string>
     <string name="kit_translation_mark_explore">استكشاف اللغات</string>
     <string name="kit_translation_mark_pending">جارٍ الترجمة…</string>
+    <string name="kit_translation_mark_retry">إعادة المحاولة</string>
     <string name="kit_translation_mark_see_in">عرض باللغة %1$s</string>
+    <string name="kit_translation_mark_transcribing">جارٍ تفريغ الصوت…</string>
+    <string name="kit_translation_mark_unavailable_in">غير متاح باللغة %1$s</string>
+    <string name="kit_translation_mark_voicing">جارٍ ترجمة الصوت…</string>
+    <string name="kit_translation_mark_waiting">في انتظار الشبكة</string>
     <string name="kit_translation_pill_failed">تعذّرت الترجمة إلى %1$s</string>
     <string name="kit_translation_pill_many_failed">تعذّرت %1$d ترجمات</string>
     <string name="kit_translation_pill_many_ready">%1$d ترجمات جاهزة</string>
