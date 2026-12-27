@@ -370,6 +370,28 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     20_000,
   );
 
+  it('audit #26717 — la reconnexion muette (ancienne socket encore tenue) reçoit la relance ICE du pair et sa réponse lui parvient', async () => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+    skewMs += 5_000;
+    const before = arrivalsOf(callerDevice);
+
+    const back = await device(callee);
+    await join(back, callId);
+    await settle();
+    expect(arrivalsOf(callerDevice)).toBe(before);
+
+    await send(callerDevice, callId, signal(caller, callee, 'offer'));
+    await settle();
+    await send(back, callId, signal(callee, caller, 'answer'));
+    await settle();
+
+    expect(signalsOf(back)).toContain('offer');
+    expect(answersOf(callerDevice)).toBe(2);
+    expect(toldAnsweredElsewhere(back)).toBe(false);
+  }, 20_000);
+
   it('en groupe, l’arrivée d’un nouveau membre après le décroché s’annonce (#26717)', async () => {
     const { callId, caller, callee, others: [member], callerDevice, phones: [web] } = await ringing({ callees: 1, others: 1 });
     await send(web, callId, signal(callee, caller, 'answer'));
