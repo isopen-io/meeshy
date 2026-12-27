@@ -22,7 +22,13 @@ import { ciDemandsRedisServer as inCi } from './redis-server-suite';
 
 const { PrismaClient } = require(path.resolve(__dirname, '../../../../../packages/shared/prisma/client/index.js')) as typeof import('@meeshy/shared/prisma/client');
 
-export const realPrisma = (url: string) => new PrismaClient({ datasources: { db: { url } }, log: [] });
+/**
+ * Prisma ferme une transaction au bout de 5 s ; une machine de CI chargée s'est figée 11,8 s, et l'envoi testé a rendu
+ * une panne. Ces suites prouvent ce que deux écritures simultanées laissent en base, pas la vitesse de la machine.
+ */
+const PATIENT = { timeout: 60_000, maxWait: 60_000 } as const;
+
+export const realPrisma = (url: string) => new PrismaClient({ datasources: { db: { url } }, log: [], transactionOptions: PATIENT });
 
 export type MongodSuiteVerdict = { readonly kind: 'run' } | { readonly kind: 'skip' | 'fail'; readonly reason: string };
 

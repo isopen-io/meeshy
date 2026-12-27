@@ -7,7 +7,7 @@ import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
-import { createKernelSession } from '@/lib/kernel/kernel-session';
+import { createKernelSession, type KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -29,13 +29,12 @@ afterAll(() => releaseHappyDomIfRegistered());
 
 type Read = (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
 
-async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kernelBench>>) => Promise<unknown> = async ({ another }) => {
+async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kernelBench>>, session: Pick<KernelSession, 'leftover'>) => Promise<unknown> = async ({ another }) => {
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
 }, initially = 'u:lea', more: readonly KernelKeepItem[] = [], language: 'fr' | 'ar' = 'fr', keptBefore: readonly KernelFolder[] = [], only?: KernelKeepItem) {
   const bench = await kernelBench();
-  await prepare(bench);
   let who = initially;
   let heard = (): void => undefined;
   const session = createKernelSession({
@@ -49,6 +48,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
     document,
     window,
   });
+  await prepare(bench, session);
   const seen = { closed: 0, opened: 0, ends: [] as KernelKeepEnd[] };
   const items = only === undefined ? [{ id: 'm1', name: 'plage.jpg', category: 'IMAGE' as const, read }, ...more] : [only];
   const host = await mounter.mount(
@@ -243,7 +243,211 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     const text = kernelTextOf('fr');
     const end: KernelKeepEnd = { reason: 'kept', kept: ['KEPT'], rest: [] };
     expect(keepEndPill(end, text, () => undefined)).toMatchObject({ kind: 'success', message: 'Lien gardé dans le Kernel' });
-    expect(keepEndPill({ ...end, already: true }, text, () => undefined)).toMatchObject({ kind: 'success', message: 'Déjà dans ton Kernel' });
+    expect(keepEndPill({ ...end, kept: [], already: 1 }, text, () => undefined)).toMatchObject({ kind: 'success', message: 'Déjà dans ton Kernel' });
+  });
+
+  const madeWith = (...texts: readonly string[]): Parameters<typeof sheet>[1] => async ({ another }) => {
+    const maker = another();
+    await maker.create(CODE, 'alphanumeric');
+    for (const text of texts) await maker.library.add(secretFile({ name: `${text}.jpg`, mimeType: 'image/jpeg', text }));
+    await maker.leave();
+  };
+  const picture = (id: string, text: string): KernelKeepItem => ({ id, name: `${id}.jpg`, category: 'IMAGE', read: async () => secretFile({ name: `${id}.jpg`, mimeType: 'image/jpeg', text }) });
+
+  test('une photo déjà là, sous un autre nom : la feuille le dit, et n’en ajoute pas (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('sable'));
+    await s.typeCode(CODE);
+    await s.says('Déjà dans ton Kernel');
+    expect(s.host.querySelector('[role="status"]')?.textContent).toContain('Déjà dans ton Kernel');
+    expect(s.host.textContent).toContain('plage.jpg');
+    expect(s.host.textContent).not.toContain('Gardé');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  test('un lot avec un jumeau et un déjà gardé : seuls les nouveaux se rangent, la fin compte les deux (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('port'), 'u:lea', [picture('m2', 'port'), picture('m3', 'sable'), picture('m4', 'dune')]);
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(s.host.querySelector('[role="status"]')?.textContent).toContain('Déjà dans ton Kernel : 2');
+    expect(s.bench.gateway.items.size).toBe(3);
+  });
+
+  test('un lot dont tout était là : une seule phrase, sans compte (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('sable', 'port'), 'u:lea', [picture('m2', 'port')]);
+    await s.typeCode(CODE);
+    await s.says('Déjà dans ton Kernel');
+    expect(s.host.textContent).not.toMatch(/Déjà dans ton Kernel :|gardés/);
+    expect(s.bench.gateway.items.size).toBe(2);
+  });
+
+  test('ce qui était déjà là compte dans l’avancée d’un lot arrêté (#26489)', async () => {
+    const s = await sheet(async () => photo(), madeWith('sable'), 'u:lea', second(async () => 'offline'));
+    await s.typeCode(CODE);
+    await s.says('1 sur 2 déjà gardés');
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ reason, kept, already }) => [reason, kept, already])).toEqual([['offline', [], 1]]);
+    expect(pillOf(s.seen.ends[0])?.message).toBe('Pas de connexion. Réessaie une fois en ligne. 1 sur 2 déjà gardés');
+  });
+
+  /** Un lot dont le premier élément, « plage.jpg », est trouvé déjà là, et le dernier attend `arrive`. */
+  const foundThenHeld = async (between: readonly KernelKeepItem[] = []) => {
+    const late = heldBack();
+    const s = await sheet(async () => photo(), madeWith('sable'), 'u:lea', [...between, ...late.items]);
+    await s.typeCode(CODE);
+    await s.says(`${between.length + 1} sur ${between.length + 2} déjà gardés`);
+    return { ...s, arrive: late.arrive };
+  };
+  const status = (s: { readonly host: HTMLElement }): string => s.host.querySelector('[role="status"]')?.textContent ?? '';
+
+  test('sorti du Kernel au milieu du lot, ce qui y était se cherche de nouveau avant de se redire (#26489)', async () => {
+    const s = await foundThenHeld();
+    await act(async () => s.bench.vault.lock());
+    expect([s.host.querySelector('.kernel-keep-list [role="status"]')?.textContent, s.host.textContent?.includes('Déjà dans ton Kernel')]).toEqual(['2 médias', false]);
+    await s.typeCode(CODE);
+    s.arrive();
+    await s.says('Déjà dans ton Kernel : 1');
+    expect(status(s)).toContain('Gardé dans Vidéos');
+    expect(s.bench.gateway.items.size).toBe(2);
+  });
+
+  test('sorti du Kernel, un élément trouvé puis retiré ailleurs se garde pour de bon (#26489)', async () => {
+    const s = await foundThenHeld();
+    await act(async () => s.bench.vault.lock());
+    expect(s.session.leftover.claim([picture('m1', 'sable')]).items).toEqual([]);
+    s.bench.gateway.items.clear();
+    s.arrive();
+    await s.until('le second lu', () => lines(s.host)[0]?.textContent?.includes('mer.mp4') === true);
+    expect(lines(s.host).map((line) => [line.dataset.kernelKeepLine, line.querySelector('[data-kernel-keep-name]')?.textContent])).toEqual([['m2', 'mer.mp4'], ['m1', 'plage.jpg']]);
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(status(s)).not.toContain('Déjà dans ton Kernel');
+    expect(s.bench.gateway.items.size).toBe(2);
+  });
+
+  test('la feuille fermée après le verrou : ce qui y était trouvé compte dans ce qui manque, et se reprend (#26489)', async () => {
+    const s = await foundThenHeld([picture('m3', 'dune')]);
+    await act(async () => s.bench.vault.lock());
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ reason, kept, already, rest }) => [reason, kept, already, rest.map(({ id }) => id)])).toEqual([['locked', ['IMAGE'], 0, ['m1', 'm2']]]);
+    expect(pillOf(s.seen.ends[0])?.message).toBe('Garde interrompue : tu es sorti du Kernel. 1 sur 3 déjà gardés');
+    expect(left(s)).toEqual(['m1', 'm2']);
+    s.arrive();
+  });
+
+  test('la feuille fermée après le verrou, rien d’autre de gardé : ce qui y était trouvé se redonne aussi (#26489)', async () => {
+    const s = await foundThenHeld();
+    await act(async () => s.bench.vault.lock());
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ reason, kept, already, rest }) => [reason, kept, already, rest.map(({ id }) => id)])).toEqual([['locked', [], 0, ['m1', 'm2']]]);
+    expect(left(s)).toEqual(['m1', 'm2']);
+    s.arrive();
+  });
+
+  test('le premier élément en route dans un autre lot : la feuille nomme celui qu’elle a gardé (#26489)', async () => {
+    const s = await sheet(async () => photo(), async (bench, session) => {
+      await madeWith()?.(bench, session);
+      session.leftover.claim([picture('m1', 'sable')]);
+    }, 'u:lea', [picture('m2', 'dune')]);
+    await s.typeCode(CODE);
+    await s.says('Gardé dans Images');
+    expect([status(s).includes('m2.jpg'), status(s).includes('plage.jpg'), s.bench.gateway.items.size]).toEqual([true, false, 1]);
+  });
+
+  test('verrouillé, un lot parti sans sa feuille ne compte plus ce qui était déjà là : il le redonne à reprendre (#26489)', async () => {
+    const late = heldBack();
+    const s = await sheet(async () => photo(), madeWith('sable'), 'u:lea', late.items);
+    await s.typeCode(CODE);
+    await s.says('1 sur 2 déjà gardés');
+    await mounter.unmountAll();
+    await act(async () => s.bench.vault.lock());
+    expect(s.seen.ends.map(({ reason, kept, already, rest }) => [reason, kept, already, rest.map(({ id }) => id)])).toEqual([['locked', [], 0, ['m1', 'm2']]]);
+    expect(pillOf(s.seen.ends[0])?.message).toBe('Garde interrompue : tu es sorti du Kernel. 0 sur 2 déjà gardés');
+    expect(left(s)).toEqual(['m1', 'm2']);
+    late.arrive();
+  });
+
+  test('sorti entre la réponse et son compte, « déjà » ne se dit qu’après une nouvelle recherche (#26489)', async () => {
+    let exits = 0;
+    const s = await sheet(async () => photo(), async (bench, session) => {
+      await madeWith('sable')?.(bench, session);
+      const { library } = bench.vault;
+      const { add } = library;
+      Object.assign(library, {
+        add: async (...given: Parameters<typeof add>) => {
+          const outcome = await add(...given);
+          if (exits > 0) return outcome;
+          exits += 1;
+          bench.gateway.items.clear();
+          bench.vault.lock();
+          return outcome;
+        },
+      });
+    });
+    await s.typeCode(CODE);
+    await s.until('sorti', () => exits === 1);
+    await s.typeCode(CODE);
+    await s.says('Gardé dans Images');
+    expect(s.host.textContent).not.toContain('Déjà dans ton Kernel');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  const queued = (s: Awaited<ReturnType<typeof sheet>>): string => s.session.adding.store.getState()[0]?.incoming.clientItemId ?? '';
+
+  test('écarté à l’écran du Kernel après un échec, « Réessayer » le relit et le garde : jamais « Gardé » sans rien garder (#26489)', async () => {
+    let reads = 0;
+    const s = await sheet(async () => ((reads += 1), photo()));
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-action="keep-retry"]');
+    await act(async () => s.session.adding.discard(queued(s)));
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="keep-retry"]');
+    await s.says('Gardé dans Images');
+    expect([reads, s.bench.gateway.items.size]).toEqual([2, 1]);
+  });
+
+  test('écarté de la file pendant qu’il part, il ne se dit pas gardé (#26489)', async () => {
+    const s = await sheet(async () => photo());
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => new Promise(() => undefined));
+    await s.typeCode(CODE);
+    await s.until('en route', () => queued(s) !== '');
+    await act(async () => s.session.adding.discard(queued(s)));
+    await s.until('la feuille se ferme', () => s.seen.closed === 1);
+    expect([s.host.textContent?.includes('Gardé'), s.bench.gateway.items.size]).toEqual([false, 0]);
+  });
+
+  test('le premier écarté de la file, le second gardé : la feuille nomme le second (#26489)', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [picture('m2', 'dune')]);
+    const { gateway } = s.bench;
+    let answer = (): void => undefined;
+    gateway.answer('/api/v1/me/kernel/items', () => {
+      const listed = gateway.respond(gateway.seen.at(-1)!);
+      return new Promise((done) => (answer = () => done(listed)));
+    });
+    await s.typeCode(CODE);
+    await s.until('en route', () => queued(s) !== '');
+    await act(async () => s.session.adding.discard(queued(s)));
+    gateway.restore();
+    answer();
+    await s.says('Gardé dans Images');
+    expect([status(s).includes('m2.jpg'), status(s).includes('plage.jpg'), s.bench.gateway.items.size]).toEqual([true, false, 1]);
+  });
+
+  test('la fin d’un lot parti sans sa feuille, dans les sept langues (#26489)', async () => {
+    const languages = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ar'] as const;
+    await Promise.all(languages.map(loadKernelCatalog));
+    const said = (kept: readonly KernelFolder[], already: number) => languages.map((language) => keepEndPill({ reason: 'kept', kept, already, rest: [] }, kernelTextOf(language), () => undefined).message);
+    expect(said(['IMAGE'], 2)).toEqual([
+      'Gardé dans Images · Déjà dans ton Kernel : 2',
+      'Kept in Images · Already in your Kernel: 2',
+      'Guardado en Imágenes · Ya en tu Kernel: 2',
+      'Behalten in Bilder · Schon in deinem Kernel: 2',
+      'Conservato in Immagini · Già nel tuo Kernel: 2',
+      'Guardado em Imagens · Já no seu Kernel: 2',
+      `${kernelTextOf('ar').say('kernel.keep.done', kernelTextOf('ar').say('kernel.category.image'))} · موجود بالفعل في Kernel: ${(2).toLocaleString('ar')}`,
+    ]);
+    expect(said([], 3)).toEqual(['Déjà dans ton Kernel', 'Already in your Kernel', 'Ya está en tu Kernel', 'Schon in deinem Kernel', 'Già nel tuo Kernel', 'Já está no seu Kernel', 'موجود بالفعل في Kernel']);
+    expect(said(['IMAGE', 'VIDEO'], 0)[0]).toBe('2 médias gardés dans le Kernel');
   });
 
   test('le code d’abord ; dessous, ce qu’on ajoute : vignette, nom, dossier, annoncé dès l’ouverture (#26100)', async () => {

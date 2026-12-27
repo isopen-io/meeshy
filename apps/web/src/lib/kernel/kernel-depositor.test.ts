@@ -13,7 +13,7 @@ import { KernelRefused, type KernelRefusal } from './kernel-refusal';
 const START = '/api/v1/me/kernel/deposits';
 const live = (): AbortSignal => new AbortController().signal;
 const refused = (kind: Exclude<KernelRefusal['kind'], 'locked' | 'wrong-code' | 'deposit-setting-conflict'>) => new KernelRefused({ kind } as KernelRefusal);
-const job = (partCount = 2) => ({ body: { partCount } as never, sealPart: async () => new Uint8Array([1]) });
+const job = (partCount = 2) => ({ body: { partCount } as never, sealPart: async () => new Uint8Array([1]), validates: () => undefined });
 
 /** Une passerelle dont chaque geste s'écrit ; ses réponses se choisissent. */
 function wire(changed: Partial<KernelDepositSending> = {}) {

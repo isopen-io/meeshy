@@ -16,7 +16,7 @@ import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
 import { href, navigate } from '@/routes/route-table';
 
 import { keepWithoutCode } from './kernel-deposit-door';
-import { keptText, problemText } from './kernel-parts';
+import { keptPhrase, problemText } from './kernel-parts';
 import { KernelKeepSheet, type KernelKeepSheetProps } from './kernel-keep-sheet';
 import { useKernelAccount } from './use-kernel-account';
 
@@ -42,11 +42,12 @@ const AccountKeep = (props: Omit<KernelKeepSheetProps, 'names' | 'sendPasswordLi
 /** Ce qu'un lot dit après sa feuille : gardé, ou ce qui manque et qu'un toucher reprend. Aucun nom : le coffre s'est refermé. */
 export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => void): FeedbackPill {
   const id = `kernel-keep:${crypto.randomUUID()}`;
-  const total = end.kept.length + end.rest.length;
-  const last = end.kept.at(-1);
-  if (end.reason === 'kept' && last !== undefined) return { id, kind: 'success', message: keptText(text, { total, last, already: end.already === true }) };
+  const { kept, already = 0 } = end;
+  const done = kept.length + already;
+  const total = done + end.rest.length;
+  if (end.reason === 'kept' && done > 0) return { id, kind: 'success', message: keptPhrase(text, kept, already) };
   const why = end.reason === 'locked' || end.reason === 'kept' ? text.say('kernel.keep.interrupted') : end.reason === 'needs-code' ? null : problemText(text, end.reason);
-  const count = end.kept.length === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', end.kept.length, total);
+  const count = done === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', done, total);
   const message = [why, count].filter((part) => part !== null).join(' ');
   return { id, kind: 'warning', message, action: { label: text.say('kernel.retry'), run: again } };
 }

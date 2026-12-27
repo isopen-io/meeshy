@@ -20,7 +20,7 @@ extension BubbleStandardLayout {
         if let replyLabel = replyAccessibilityLabel {
             parts.append(replyLabel)
         }
-        if let raw = content.text?.raw, !raw.isEmpty, !content.isBlurred {
+        if let raw = content.text?.raw, !raw.isEmpty, !MessageAccessibilityLabelComposer.isVeiled(content) {
             parts.append(BringMarkPresentation.phrase(raw, isBring: content.isBring))
         }
         if !visualAttachments.isEmpty {
@@ -38,7 +38,8 @@ extension BubbleStandardLayout {
         }
         parts.append(contentsOf: Self.nonMediaAccessibilityParts(
             hasSharedPlace: content.location != nil,
-            nonMedia: nonMediaAttachments
+            nonMedia: nonMediaAttachments,
+            isVeiled: MessageAccessibilityLabelComposer.isVeiled(content)
         ))
         parts.append(content.meta.timeString)
         if content.isMe {
@@ -47,7 +48,7 @@ extension BubbleStandardLayout {
         if content.editedAt != nil {
             parts.append(BubbleEditMark.accessibilityLabel(byModerator: content.editedByModerator))
         }
-        if content.isBring { parts.append(BringMarkPresentation.word) }
+        parts.append(contentsOf: MessageOriginLabels.spoken(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated))
         if content.isPinned {
             parts.append(String(localized: "a11y.message.pinned", bundle: .main))
         }

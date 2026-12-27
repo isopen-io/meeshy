@@ -40,9 +40,9 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertEqual(Set(strata), Set(SettingsStratum.allCases))
     }
 
-    func test_blocks_life_areAccountNotificationsAppearanceVoiceTranscriptionMedia() {
+    func test_blocks_life_areAccountNotificationsAgentAppearanceVoiceTranscriptionMedia() {
         XCTAssertEqual(SettingsLayout.blocks(in: .life).map(\.id),
-                       [.account, .notifications, .appearance, .voice, .transcription, .media])
+                       [.account, .notifications, .agent, .appearance, .voice, .transcription, .media])
     }
 
     func test_blocks_annex_areInterfaceFeaturesDataHelpAbout() {
@@ -74,6 +74,13 @@ final class SettingsLayoutTests: XCTestCase {
     func test_notifications_isASingleRow_thatOpensTheSheet() {
         XCTAssertEqual(SettingsLayout.block(containing: .notifications)?.destinations, [.notifications])
         XCTAssertEqual(SettingsDestination.notifications.presentation, .sheet(.notifications))
+    }
+
+    /// #24284 — l'agent Meeshy s'active depuis sa propre rangée, sans déplier l'annexe.
+    func test_agent_hasItsOwnBlockInLife_andOpensItsSheet() {
+        XCTAssertEqual(SettingsLayout.block(containing: .agent)?.stratum, .life)
+        XCTAssertEqual(SettingsDestination.agent.presentation, .sheet(.agent))
+        XCTAssertEqual(SettingsRowContent.of(.agent, voice: voiceState(consent: false))?.sheet, .agent)
     }
 
     func test_shop_livesInAppearance_andMediaDownloadInMedia() {

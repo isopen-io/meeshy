@@ -206,6 +206,7 @@ export function registerAgentLlmRoutes(fastify: FastifyInstance, deps: AgentRout
   const globalConfigSchema = z.object({
     systemPrompt: z.string().max(10000).optional(),
     enabled: z.boolean().optional(),
+    assistantEnabled: z.boolean().optional(),
     defaultProvider: z.enum(['openai', 'anthropic']).optional(),
     defaultModel: z.string().min(1).optional(),
     fallbackProvider: z.string().nullable().optional(),

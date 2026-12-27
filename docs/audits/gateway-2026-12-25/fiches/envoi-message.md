@@ -177,7 +177,7 @@ Même contenu écrit et même événement émis. Les 78 suites touchant ces chem
 
 **Où** : `src/services/MessageReadStatusService.ts:492`, `src/services/notifications/NotificationService.ts:1187`, `src/services/notifications/conversationUnreadBadge.ts:112`
 
-**Vérifié dans le code** : Le calcul de la pastille est borné à 8 à la fois pour toute la passerelle (services/notifications/conversationUnreadBadge.ts) et compte par lot de 200 conversations (services/unreadCountsAcross.ts). 300 destinataires, 120 conversations chacun : 41 986 commandes et 33,7 s avant, 5 686 commandes et 7,9 à 8,4 s après, même pastille.
+**Vérifié dans le code** : Le calcul de la pastille est borné à 8 à la fois pour toute la passerelle (services/notifications/conversationUnreadBadge.ts) et compte par lot de 200 conversations (services/unreadCountsAcross.ts). 300 destinataires, 120 conversations chacun : 41 986 commandes et 33,7 s avant, 5 686 commandes et 7,9 à 8,4 s après, même pastille. Les participations déjà lues servent aussi au comptage : une personne et 120 conversations tiennent en 6 requêtes, 7 avant.
 
 **Ce qui reste** : Rien au-delà de 300 destinataires n'est mesuré : la dernière pastille attend jusqu'à 5,0 s.
 
@@ -342,13 +342,11 @@ Au-delà de 1 000, la valeur sature. Seules les sommes de sections repliées (`f
 
 ## envoi-message-7 · Deux diffuseurs jumeaux envoient message:new avec des contenus différents selon que l'envoi vient de REST ou du WebSocket
 
-**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : en partie corrigé (7eae525f91a) · **Issue** : #26466
+**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : corrigé (7bf05f99c2b) · **Issue** : #26466
 
 **Où** : `src/socketio/MeeshySocketIOManager.ts:2841`, `src/socketio/handlers/MessageHandler.ts:1271`
 
-**Vérifié dans le code** : Une seule fonction compose `message:new` pour REST et le socket (socketio/newMessage/buildNewMessagePayload.ts) : transfert, mention, lien suivi et citation arrivent complets par les deux chemins.
-
-**Ce qui reste** : La suite de la diffusion (salles, pastilles, file hors ligne, accusé) reste écrite deux fois.
+**Vérifié dans le code** : Un seul code annonce un nouveau message, quel que soit le transport : `socketio/newMessage/broadcastNewMessage.ts` (19b2909f7ce). Les deux anciens corps sont supprimés, environ 500 lignes en double. L'annonce ne relit plus la base : à 300 personnes, 26,6 ms d'attente avant, 0,3 ms après.
 
 ### Preuve
 

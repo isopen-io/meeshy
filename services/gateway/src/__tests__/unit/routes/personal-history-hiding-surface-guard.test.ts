@@ -708,6 +708,12 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   'world/worldSeedOperations.ts': { kind: 'exempt', reads: 1, why:
       "Compte les messages d'UNE conversation (le seed World Wide) pour décider " +
       "si sa purge doit être refusée — aucun contenu, auteur ni aperçu servi." },
+
+  // #24284 — ce que l'agent lit de son tête-à-tête : ce que la personne a effacé n'en fait jamais partie.
+  'official-agent/assistantExchange.ts': { kind: 'applies', reads: 1, applications: 1 },
+  'official-agent/forgetExchange.ts': { kind: 'exempt', reads: 1, why:
+      "« Oublier notre échange » : les seuls identifiants des messages à effacer, pour retirer leurs copies " +
+      "en file. Rien n'est servi, et en masquer un laisserait sa copie derrière l'effacement." },
 };
 
 const walk = (dir: string): string[] =>

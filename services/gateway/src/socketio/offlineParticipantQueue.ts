@@ -11,6 +11,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { scanLiveParticipants, type LiveParticipantScan } from './conversationAudienceRooms';
 import type { QueuedEventVariant } from './queuedEventContract';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
+import { knownOfficialAgentId } from '../services/official-agent/account';
 import { carriesMessageText } from './queuedEventContract';
 import {
   MESSAGE_LIVENESS_SELECT,
@@ -522,6 +523,7 @@ export async function enqueueForOfflineParticipants(
     if (!keeps) return;
 
     const queued: Promise<void>[] = [];
+    const agentId = knownOfficialAgentId(prisma);
     for (const p of participants) {
       // Queue key mirrors the presence-key convention: userId for registered
       // users, participant id for anonymous. `connectedUsers` and `ROOMS.user`
@@ -584,7 +586,7 @@ export async function enqueueForOfflineParticipants(
         reach.allConversationRoomsUnreachable !== true &&
         !reach.unreachableConversations?.has(conversationId) &&
         (liveAudience === 'participant-rooms' || !reach.leftConversations?.has(conversationId));
-      if (isActor || reachableHere || params.excludedQueueKeys?.has(queueKey) || maskedReaders.has(queueKey)) continue;
+      if (isActor || queueKey === agentId || reachableHere || params.excludedQueueKeys?.has(queueKey) || maskedReaders.has(queueKey)) continue;
       if (restrictToLanguage !== null) {
         // Échec OUVERT sur prisme vide : un participant dont aucune langue n'est
         // résoluble reçoit l'entrée, exactement comme avant ce filtre. Le pire

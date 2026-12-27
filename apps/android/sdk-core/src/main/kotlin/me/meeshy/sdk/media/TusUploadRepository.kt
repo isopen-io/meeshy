@@ -125,9 +125,11 @@ public class TusUploadRepository @Inject constructor(
 
     /**
      * Un envoi interrompu reprend SEUL (#13959) : sur un échec de transport (réseau coupé, délai dépassé, `5xx`, décalage
-     * contesté `409`, session verrouillée `423`), au plus [MAX_RESUMES] fois, après une courte pause croissante. Chaque
-     * reprise repasse par [resolveSession], donc par un `HEAD` : elle repart du décalage que la passerelle a RÉELLEMENT
-     * reçu, sur la même session, jamais de l'octet zéro. Un refus (`4xx`, média refusé) n'est jamais rejoué.
+     * contesté `409`, session verrouillée `423`), au plus [MAX_RESUMES] fois D'AFFILÉE sans progrès, après une courte pause
+     * croissante. Le proxy coupe un corps qui met plus de 60 s à arriver (#26630) : tant que chaque passage livre des
+     * octets, un gros fichier sur un réseau lent continue jusqu'au bout. Chaque reprise repasse par [resolveSession],
+     * donc par un `HEAD` : elle repart du décalage que la passerelle a RÉELLEMENT reçu, sur la même session, jamais de
+     * l'octet zéro. Un refus (`4xx`, média refusé) n'est jamais rejoué.
      */
     private suspend fun sendResuming(
         outgoing: MediaUploadItem,
@@ -138,8 +140,15 @@ public class TusUploadRepository @Inject constructor(
         onProgress: (sent: Long, total: Long) -> Unit,
     ): NetworkResult<List<UploadedMedia>> {
         var resumes = 0
+        var held = 0L
+        val startingAt: (Long) -> Unit = { offset ->
+            if (offset > held) {
+                held = offset
+                resumes = 0
+            }
+        }
         while (true) {
-            val result = send(outgoing, context, extras, checkpointKey, chunkSizeBytes, onProgress)
+            val result = send(outgoing, context, extras, checkpointKey, chunkSizeBytes, startingAt, onProgress)
             if (result !is NetworkResult.Failure || !isResumable(result.error) || resumes >= MAX_RESUMES) return result
             resumes++
             delay(RESUME_PAUSE_MILLIS * resumes)
@@ -155,6 +164,7 @@ public class TusUploadRepository @Inject constructor(
         extras: TusUploadExtras,
         checkpointKey: String,
         chunkSizeBytes: Long,
+        startingAt: (Long) -> Unit,
         onProgress: (sent: Long, total: Long) -> Unit,
     ): NetworkResult<List<UploadedMedia>> {
         val fileName = MediaUpload.fileName(outgoing.fileName)
@@ -193,6 +203,7 @@ public class TusUploadRepository @Inject constructor(
             }
         }
 
+        startingAt(resumeOffset)
         val report: (Long, Long) -> Unit = { sent, total ->
             extras.progressId?.let { id ->
                 if (resumeOffset > 0L && sent <= resumeOffset) progress.resuming(id, sent, total) else progress.uploading(id, sent, total)
@@ -339,7 +350,7 @@ public class TusUploadRepository @Inject constructor(
          */
         public const val DEFAULT_CHUNK_SIZE_BYTES: Long = 10L * 1024 * 1024
 
-        /** How many times an interrupted upload resumes on its own before its failure is said (#13959). */
+        /** How many times in a row an interrupted upload resumes without gaining a byte before its failure is said (#13959). */
         public const val MAX_RESUMES: Int = 3
 
         private const val RESUME_PAUSE_MILLIS = 1_500L
