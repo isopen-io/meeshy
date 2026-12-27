@@ -174,6 +174,16 @@ describe('le prédicat Opus-MT du fil se charge au repos (#24667)', () => {
     expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'de' }))).toBe(true);
     expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'sw' }))).toBe(false);
   });
+
+  test('la marque déjà calculée se relit une fois le prédicat chargé, sans autre geste', async () => {
+    const api = await mount({ conversation: conversationOf('e2ee'), device: 'available', messages: [untranslated] });
+    expect(api().translationOf(untranslated).action).toBe('none');
+    await act(async () => {
+      scheduled.forEach((run) => run());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(api().translationOf(untranslated).action).toBe('translate');
+  });
 });
 
 test('choisir au pied d’une suite montre toute la suite dans cette langue', async () => {

@@ -62,6 +62,8 @@ export function loadDeviceTranslationSupport(importer: SupportImporter = () => i
   return pendingSupport;
 }
 
+export const hasDeviceTranslationSupport = (): boolean => cachedSupports !== null;
+
 /** Pour les témoins : oublier le prédicat chargé, comme une page neuve. */
 export function resetDeviceTranslationSupportForTests(): void {
   cachedSupports = null;
