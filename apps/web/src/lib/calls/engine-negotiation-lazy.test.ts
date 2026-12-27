@@ -140,4 +140,47 @@ describe('lazyNegotiation — codecs et descriptions envoyées, chargé à la de
     expect(primed).toEqual(['prime']);
     expect(negotiation.videoCodecEfficiency()).toEqual(new Set(['vp9']));
   });
+
+  test('un chunk qui ne répond pas ne retient pas l offre : elle part telle quelle après environ une seconde, ses candidats derrière elle (#26713)', async () => {
+    const { load } = heldLoad();
+    const { sent, send } = wire();
+    const shaped = lazyNegotiation(load).shaped(send);
+    void shaped(offer());
+    void shaped(candidate);
+    await settle();
+    expect(sent).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'ice-candidate']);
+    expect(sdpOf(sent[0])).toBe('v=0');
+  });
+
+  test('le délai passé, l envoi rend le verdict de sa livraison', async () => {
+    const { load } = heldLoad();
+    const { send } = wire();
+    expect(await lazyNegotiation(load, 5).shaped(send)(offer())).toBe('acked');
+  });
+
+  test('le chunk arrivé après le délai règle la description suivante ; le renvoi de la première repart à l identique', async () => {
+    const { load, pending } = heldLoad();
+    const { sent, send } = wire();
+    const shaped = lazyNegotiation(load, 5).shaped(send);
+    const first = offer();
+    await shaped(first);
+    pending[0]?.resolve();
+    await settle();
+    await shaped(offer('v=1'));
+    await shaped(first);
+    expect(sent.map(sdpOf)).toEqual(['v=0', 'v=1+reglee', 'v=0']);
+    expect(pending).toHaveLength(1);
+  });
+
+  test('un chunk arrivé avant la fin du délai ne fait partir la description qu une fois', async () => {
+    const { load, pending } = heldLoad();
+    const { sent, send } = wire();
+    const delivery = lazyNegotiation(load, 20).shaped(send)(offer());
+    pending[0]?.resolve();
+    await delivery;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(sent.map(sdpOf)).toEqual(['v=0+reglee']);
+  });
 });
