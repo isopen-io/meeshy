@@ -9,6 +9,9 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
  */
 export type JoinSettings = { readonly audioEnabled: boolean; readonly videoEnabled: boolean };
 
+/** Les marqueurs additifs de `call:join` : la sonnerie (#24453) et la reprise née d'un geste (#26715). Absents, jamais `false`. */
+export type JoinMarks = { readonly onRing?: true; readonly takeOver?: true };
+
 export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
 export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };

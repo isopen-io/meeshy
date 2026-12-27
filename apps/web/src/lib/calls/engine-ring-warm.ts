@@ -3,7 +3,7 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import { decodeIceServers, type DecodedInitiated, type decodeAck } from './call-decode';
 import type { ActiveCall } from './call-store';
 import type { Session } from './engine-session';
-import type { EffetDuRefus, JoinSettings } from './join-flights';
+import type { EffetDuRefus, JoinMarks, JoinSettings } from './join-flights';
 
 /**
  * **LA SALLE REJOINTE ET L'OFFRE REÇUE PENDANT LA SONNERIE** (#24457, iso iOS :
@@ -36,7 +36,7 @@ export type RingWarmDeps = {
   readonly session: () => Session;
   readonly generation: () => number;
   readonly emit: (event: string, payload: unknown) => void;
-  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: { readonly onRing?: boolean }) => Promise<Ack | null>;
+  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: JoinMarks) => Promise<Ack | null>;
   /** Ouvre le média SANS jamais rien dire à l'écran en cas d'échec (une sonnerie ne finit pas sur un refus de micro). */
   readonly acquireQuietly: (video: boolean) => Promise<MediaStream | null>;
   /** Le micro et la caméra sont-ils DÉJÀ accordés ? Ne demande jamais rien ; absent = non. */
