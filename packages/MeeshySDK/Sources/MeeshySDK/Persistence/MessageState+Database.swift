@@ -21,9 +21,9 @@ import os
 ///
 /// Le repli doit être neutre dans les deux sens que l'interface SAIT rendre :
 ///
-/// - `.draft` / `.queued` / `.sending` sont les `optimisticStates` de la liste
-///   (`MessageListViewController`) : la bulle y tournerait indéfiniment, pour un
-///   envoi que personne ne reprendra.
+/// - `.draft` / `.queued` / `.sending` sont les états d'un envoi EN COURS
+///   (`MessageSendLanding.inFlightStates`, côté app) : la bulle y tournerait
+///   indéfiniment, pour un envoi que personne ne reprendra.
 /// - `.failed` afficherait une erreur sur un message probablement remis, et
 ///   inviterait à le RENVOYER — un doublon payé pour une décoration.
 ///

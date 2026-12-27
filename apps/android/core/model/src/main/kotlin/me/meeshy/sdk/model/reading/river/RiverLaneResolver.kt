@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.reading.river
 
-import kotlin.math.floor
+import me.meeshy.sdk.model.reading.grouping.GroupingTurn
+import me.meeshy.sdk.model.reading.grouping.MessageGroupingLaw
 
 /**
  * La Rivière — géométrie des couloirs. Miroir EXACT de `resolveRiverLanes`
@@ -15,8 +16,6 @@ import kotlin.math.floor
  * Hors de `[minVoices, maxLanes]` la loi rend un verdict `SERIALIZED` : la rivière redevient un fil.
  */
 object RiverLaneResolver {
-
-    private const val DAY_MS = 24.0 * 60.0 * 60.0 * 1000.0
 
     private data class Placed(
         val id: String,
@@ -100,16 +99,18 @@ object RiverLaneResolver {
                     .thenBy { it },
             )
 
-    private fun dayIndex(timeMs: Double, offsetMinutes: Double): Double =
-        floor((timeMs + offsetMinutes * 60.0 * 1000.0) / DAY_MS)
+    private fun turnOf(placed: Placed): GroupingTurn =
+        GroupingTurn(senderId = placed.senderId, isSystem = placed.isSystem, atMillis = placed.timeMs.toLong())
 
-    /** Deux rangs voisins appartiennent-ils à la même suite ? Un avis système ne continue personne. */
+    /**
+     * Deux rangs voisins appartiennent-ils à la même suite ? La loi est UNE, et elle vit dans
+     * [MessageGroupingLaw] (#25144) : même auteur identifié, même jour du lecteur, aucun avis système, et moins de
+     * trois minutes depuis le message PRÉCÉDENT. La Rivière la lit telle quelle — jamais une seconde règle de suite.
+     */
     private fun continues(earlier: Placed, later: Placed, offsetMinutes: Double): Boolean =
-        !earlier.isSystem && !later.isSystem &&
-            earlier.senderId == later.senderId &&
-            dayIndex(earlier.timeMs, offsetMinutes) == dayIndex(later.timeMs, offsetMinutes)
+        MessageGroupingLaw.continuesGroup(turnOf(earlier), turnOf(later), offsetMinutes)
 
-    /** Tête de groupe, règle d'iOS : le rang PRÉCÉDENT change d'expéditeur, de jour, ou l'un des deux est un avis. */
+    /** Tête de groupe : le rang PRÉCÉDENT ne continue pas ce rang (auteur, jour, avis système ou silence de trois minutes). */
     private fun isGroupHead(placed: List<Placed>, index: Int, offsetMinutes: Double): Boolean {
         val previous = placed.getOrNull(index - 1) ?: return true
         return !continues(previous, placed[index], offsetMinutes)
