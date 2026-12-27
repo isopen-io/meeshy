@@ -120,6 +120,12 @@ class MessageRepository internal constructor(
     /** Explicit refresh of a conversation's messages (pull / retry). Throws on failure. */
     suspend fun refresh(conversationId: String) = history.refresh(conversationId)
 
+    /** #26651 — the list's preload: the thread's opening read, done ahead, never replayed on a refusal. Throws on failure. */
+    internal suspend fun preload(conversationId: String) = history.preload(conversationId)
+
+    /** #26651 — whether the thread's recent window was ever read from the server and is still held. */
+    internal suspend fun isWindowRead(conversationId: String): Boolean = history.isWindowRead(conversationId)
+
     /**
      * Targeted read of one message by its id, merged into Room (#13797) — see
      * [MessageHistoryReader.refreshMessage]. Never throws; returns whether the row was merged.
