@@ -254,6 +254,7 @@ object CallRecordingRules {
     /** La conversation est déjà connue chiffrée de bout en bout : rien ne se capte, et on le dit. */
     fun captureRefusedEndToEnd(state: CallRecordingState): CallRecordingReduction {
         val abandoned = captureFailed(state)
+        if (abandoned.emitStopFor == null) return abandoned
         return abandoned.copy(state = refusedEndToEnd(abandoned.state))
     }
 
