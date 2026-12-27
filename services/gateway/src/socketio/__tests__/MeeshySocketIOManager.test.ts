@@ -1161,10 +1161,9 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('routes presence:app-state to authHandler.handleAppState', () => {
-      const socket = makeSocket();
+      const [socket, ack] = [makeSocket(), jest.fn()];
       triggerConnection(socket);
 
-      const ack = jest.fn();
       socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false }, ack);
 
       expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false }, ack);

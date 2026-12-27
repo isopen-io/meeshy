@@ -506,8 +506,10 @@ export class AuthHandler {
       version: process.env.APP_VERSION || '1.1.0',
       ...announcedCapabilities()
     });
-    // #26645 — le compteur de la cloche arrive avec la connexion, à cette socket seule. `greet` ne lève jamais.
-    void getSharedNotificationService()?.counts.greet(user.id, socket);
+    // #26645 — le compteur de la cloche arrive avec la connexion, à cette socket seule.
+    void getSharedNotificationService()?.counts.greet(user.id, socket).catch((error: unknown) => {
+      logger.warn('notification counts not sent on connection', { userId: user.id, error });
+    });
 
     // Snapshot de présence: même traitement que l'auth manuelle (l.170) et
     // anonyme (l.307). Sans ça, un utilisateur enregistré authentifié via le
