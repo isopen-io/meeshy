@@ -298,11 +298,18 @@ nonisolated enum SourceFiles {
     private static func place(_ temporary: URL, at url: URL) -> URL? {
         do {
             try FileManager.default.moveItem(at: temporary, to: url)
-            try (url as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            try protect(url)
             return url
         } catch {
+            discard(url)
             return nil
         }
+    }
+
+    /// Par `FileManager` : sous iOS 27, `NSURL.setResourceValue` refuse la protection complète d'un fichier déjà posé
+    /// (Cocoa 513), et le fichier choisi n'arrivait jamais à l'hôte.
+    private static func protect(_ url: URL) throws {
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
     }
 
     /// Retire un fichier remis par cette feuille (et son dossier), une fois l'hôte en a fait sa copie.
@@ -350,7 +357,7 @@ nonisolated enum SourceFiles {
         let addresses = [urlString, MeeshyConfig.resolveMediaURL(urlString)?.absoluteString].compactMap { $0 }
         let target = destination(for: name, key: key)
         if let kept = await shelf.handOver(addresses, mimeType: mimeType, owner: owner, to: target) {
-            try? (kept as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            try? protect(kept)
             return kept
         }
         guard let remote = MeeshyDownloadOrigin.url(for: urlString) else { discard(target); return nil }

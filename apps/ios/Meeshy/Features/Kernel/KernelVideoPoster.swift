@@ -128,27 +128,14 @@ nonisolated struct KernelShownReading {
         func isRead(_ start: Int, _ length: Int) -> Bool {
             length <= content.count - start && (start / part...(start + length - 1) / part).allSatisfy(read.contains)
         }
-        func number(at start: Int, bytes: Int) -> UInt64 {
-            content[content.startIndex + start..<content.startIndex + start + bytes].reduce(0) { $0 << 8 | UInt64($1) }
-        }
         var (offset, hasIndex) = (0, false)
         while offset < content.count {
-            guard isRead(offset, 8) else { return false }
-            var size = number(at: offset, bytes: 4)
-            if size == 0 { size = UInt64(content.count - offset) }
-            if size == 1 {
-                guard isRead(offset, 16) else { return false }
-                size = number(at: offset + 8, bytes: 8)
-            }
-            guard size >= 8, size <= UInt64(content.count - offset) else { return false }
-            switch number(at: offset + 4, bytes: 4) {
-            case 0x6D6F_6F66: return false // moof
-            case 0x6D6F_6F76: // moov
-                guard isRead(offset, Int(size)) else { return false }
+            guard let box = KernelMovieBox(in: content, at: offset, isRead: isRead), box.kind != KernelMovieBox.fragment else { return false }
+            if box.kind == KernelMovieBox.index {
+                guard isRead(offset, box.size) else { return false }
                 hasIndex = true
-            default: break
             }
-            offset += Int(size)
+            offset += box.size
         }
         return hasIndex
     }
