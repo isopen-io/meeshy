@@ -769,9 +769,9 @@ export class MeeshySocketIOManager {
    */
   async autoDeliverToOnlineRecipients(
     message: { id: string; senderId: string | null },
-    conversationId: string
+    conversationId: string, among?: readonly string[]
   ): Promise<void> {
-    await this.messageHandler.autoDeliverToOnlineRecipients(message, conversationId);
+    await this.messageHandler.autoDeliverToOnlineRecipients(message, conversationId, among);
   }
 
   private async _enqueueForOfflineParticipants(params: OfflineParticipantQueueParams): Promise<void> {
