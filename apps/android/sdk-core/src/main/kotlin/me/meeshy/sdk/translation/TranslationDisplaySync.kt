@@ -22,10 +22,10 @@ import me.meeshy.sdk.lifecycle.AppLifecycleHook
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.PreferenceCategory
 import me.meeshy.sdk.model.PreferenceCategoryCodecs
+import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.MeeshyApi
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.TranslationDisplayApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.net.conditionalApiCall
 import me.meeshy.sdk.preferences.CategorySyncRepository
 import me.meeshy.sdk.preferences.PreferenceSnapshotStore
 import me.meeshy.sdk.session.PerAccountCache
@@ -34,8 +34,8 @@ import javax.inject.Singleton
 
 /**
  * Alimente [TranslationDisplaySettings] : le réglage du compte (le bloc application, local d'abord), celui des
- * conversations (les lignes en cache) et les paires ouvertes par le serveur, relues à chaque retour au premier plan et
- * gardées sur l'appareil. Une relecture ratée laisse la dernière liste connue ; une liste illisible rend l'original.
+ * conversations (les lignes en cache) et les paires ouvertes par le serveur, relues à chaque retour au premier plan (sous
+ * condition : un 304 garde celles de l'appareil, #26646) et gardées sur l'appareil. Une relecture ratée laisse la dernière liste connue ; une liste illisible rend l'original.
  */
 class TranslationDisplaySync(
     private val scope: CoroutineScope,
@@ -59,9 +59,14 @@ class TranslationDisplaySync(
 
     override suspend fun onForeground() {
         if (!hasSession()) return
-        val served = apiCall { api.document() } as? NetworkResult.Success ?: return
+        val served = conditionalApiCall { api.document(keptValidator()) } as? ConditionalResult.Fresh ?: return
         store.save(RULES_KEY, MeeshyApi.json.encodeToString(RULES, served.data.defaultRules), nowMillis())
+        store.save(RULES_ETAG_KEY, served.etag.orEmpty(), nowMillis())
     }
+
+    /** Le validateur des règles GARDÉES : sans règles sur l'appareil, un 304 ne dirait rien. */
+    private suspend fun keptValidator(): String? =
+        if (store.observe(RULES_KEY).first() == null) null else store.observe(RULES_ETAG_KEY).first()?.takeIf { it.isNotBlank() }
 
     override suspend fun clear() = TranslationDisplaySettings.reset()
 
@@ -87,6 +92,7 @@ class TranslationDisplaySync(
 
     internal companion object {
         const val RULES_KEY: String = "translation-display:rules"
+        const val RULES_ETAG_KEY: String = "translation-display:rules-etag"
 
         /** Seules les lignes qui portent un choix sont décodées ; un choix absent n'est pas écrit dans la charge. */
         const val CONVERSATION_NEEDLE: String = "\"translationDisplay\":\""

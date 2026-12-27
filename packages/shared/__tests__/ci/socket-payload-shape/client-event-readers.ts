@@ -141,7 +141,7 @@ const constantValues = (): { readonly values: ReadonlyMap<string, string>; reado
  * > le remplacer troque un faux NÉGATIF contre un faux POSITIF — et dans un
  * > cliquet, le second est le pire : il est vert pour la mauvaise raison.
  *
- * ─── Les deux formes, et la limite écrite ─────────────────────────────────
+ * ─── Les trois formes ─────────────────────────────────────────────────────
  *
  * Un nom sans deux-points compte donc depuis une POSITION de nom d'événement :
  *
@@ -153,21 +153,17 @@ const constantValues = (): { readonly values: ReadonlyMap<string, string>; reado
  *   · **valeur d'une constante de nom d'événement** — un identifiant portant
  *     `EVENT` ou `SOCKET` : `private const val EVENT_ERROR = "error"`.
  *
- * **La limite, mesurée et non supposée** : un `case` d'énumération Swift dont la
- * valeur brute serait sans deux-points et dont l'identifiant ne porte ni `EVENT`
- * ni `SOCKET` (`case authenticated = "authenticated"`) ne serait pas crédité. Le
- * dépôt n'en a AUCUN aujourd'hui — les valeurs de `SocketEvent` portent toutes
- * leur deux-points —, et c'est pourquoi la forme n'est pas écrite : l'ajouter
- * demanderait de distinguer une énumération de socket d'une énumération
- * ordinaire, ce qu'aucun site ne justifie encore. Elle se trompe du côté
- * PERMISSIF, comme tout ce fichier.
+ *   · **valeur brute d'un `case` de la table `SocketEvent`** d'iOS —
+ *     `case authenticated = "authenticated"` (#26650). La forme ne vaut que dans
+ *     le fichier qui DÉCLARE cette énumération : un `case heartbeat = "heartbeat"`
+ *     d'une énumération ordinaire (une animation, un glyphe) n'est pas crédité.
  */
 const SOCKET_VERB = '(?:\\b(?:on|off|once|emit|fire)|[a-z0-9_]+(?:On|Off|Once|Emit|Fire))';
 
 const EVENT_NAME_HOLDER = '\\b\\w*(?:EVENT|Event|SOCKET|Socket)\\w*\\b';
 
 /**
- * Les deux formes, en DEUX regexes pour tout l'ensemble des noms — et non deux
+ * Les formes, en UNE regex chacune pour tout l'ensemble des noms — et non deux
  * par nom. Le premier jet en construisait dix (cinq noms déclarés sans
  * deux-points, deux formes) et les éprouvait une par une sur chaque fichier
  * client : le balayage partagé passait de 4 à 8 secondes, et c'est le témoin de
@@ -175,18 +171,30 @@ const EVENT_NAME_HOLDER = '\\b\\w*(?:EVENT|Event|SOCKET|Socket)\\w*\\b';
  * l'a dit, en dépassant le délai de vitest. Une alternance rend le même verdict
  * pour le prix d'un seul passage.
  */
-const colonlessCitationForms = (names: readonly string[]): readonly RegExp[] => {
+type CitationForms = { readonly anywhere: readonly RegExp[]; readonly inSwiftEventTable: RegExp };
+
+const SWIFT_EVENT_TABLE = /\benum\s+SocketEvent\s*:\s*String\b/;
+
+const colonlessCitationForms = (names: readonly string[]): CitationForms => {
   const alternation = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
   const literal = `['"\`](${alternation})['"\`]`;
-  return [
-    new RegExp(`${SOCKET_VERB}\\s*\\(\\s*${literal}`, 'g'),
-    new RegExp(`${EVENT_NAME_HOLDER}\\s*(?::\\s*[\\w<>?.\\[\\], ]+)?\\s*=\\s*${literal}`, 'g'),
-  ];
+  return {
+    anywhere: [
+      new RegExp(`${SOCKET_VERB}\\s*\\(\\s*${literal}`, 'g'),
+      new RegExp(`${EVENT_NAME_HOLDER}\\s*(?::\\s*[\\w<>?.\\[\\], ]+)?\\s*=\\s*${literal}`, 'g'),
+    ],
+    inSwiftEventTable: new RegExp(`\\bcase\\s+\\w+\\s*=\\s*${literal}`, 'g'),
+  };
 };
 
-/** Les noms que ces deux formes trouvent dans UNE source, commentaires déjà dépouillés. */
-const colonlessCitedIn = (source: string, forms: readonly RegExp[]): readonly string[] =>
-  forms.flatMap((form) => [...source.matchAll(form)].map((match) => match[1]));
+/** Les noms que ces formes trouvent dans UNE source, commentaires déjà dépouillés. */
+const colonlessCitedIn = (source: string, forms: CitationForms): readonly string[] =>
+  [...forms.anywhere, ...(SWIFT_EVENT_TABLE.test(source) ? [forms.inSwiftEventTable] : [])]
+    .flatMap((form) => [...source.matchAll(form)].map((match) => match[1]));
+
+/** La même lecture sur une source donnée : le témoin des formes, sans dépendre de ce qu'un client épelle aujourd'hui. */
+export const colonlessNamesCitedInSource = (source: string, names: readonly string[]): readonly string[] =>
+  colonlessCitedIn(withoutComments(source), colonlessCitationForms(names));
 
 /** Les noms DÉCLARÉS que la forme `entity:action` ne couvre pas. */
 const colonlessDeclaredNames = (declared: ReadonlyMap<string, string>): readonly string[] => [

@@ -45,12 +45,12 @@ class HttpClientContributorOrderTest {
     }
 
     @Test
-    fun `le socle s'ordonne guard puis politique puis reessai puis identite`() {
+    fun `le socle s'ordonne guard puis politique puis identite, et ne dort dans aucun fil d'appel`() {
         val ids = HttpClientAssembler.ordered(
             builtInContributors(MeeshyConfig(enableLogging = true), InMemoryTokenStore(), {}, SessionRefresher(InMemoryTokenStore()) { null }),
         ).map { it.id }
         assertThat(ids).containsExactly(
-            "session-boundary", "upload-timeouts", "url-guard", "endpoint-policy", "retry", "proactive-refresh", "auth",
+            "session-boundary", "upload-timeouts", "url-guard", "endpoint-policy", "proactive-refresh", "auth",
             "client-capabilities", "device-locale", "auth-expiry", "refresh-authenticator", "slow-request", "logging",
         ).inOrder()
     }

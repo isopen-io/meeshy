@@ -1,10 +1,13 @@
 package me.meeshy.sdk.net.api
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.preferences.CommunityReorderBody
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -16,6 +19,13 @@ import retrofit2.http.Path
 interface PreferencesCategoryApi {
     @GET("me/preferences/{category}")
     suspend fun getBlock(@Path("category") category: String): ApiResponse<JsonElement>
+
+    /**
+     * Toutes les catégories en une réponse, un bloc brut par catégorie, sous ETag : [ifNoneMatch] rejoue le validateur
+     * gardé et un 304 sans corps dit que rien n'a bougé (#26646).
+     */
+    @GET("me/preferences")
+    suspend fun getBlocks(@Header("If-None-Match") ifNoneMatch: String?): Response<ApiResponse<JsonObject>>
 }
 
 /** `POST /user-preferences/communities/reorder` : l'ordre COMPLET des communautés. */

@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { STARRED_MESSAGES_MAX_LIMIT, type StarredMessageItem } from '@meeshy/shared/types/message-star';
 
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
+import { installReturnAuthority } from './return-rereads';
 import {
   STARRED_LIST_QUERY_KEY,
   STARRED_MEMBERSHIP_QUERY_KEY,
@@ -112,6 +113,25 @@ describe('loadStarredMembership — l’ensemble se lit JUSQU’AU BOUT', () => 
     expect(starredMembershipQueryOptions({ source: 'gateway', transport: {} as HttpTransport }).queryKey).toBe(
       STARRED_MEMBERSHIP_QUERY_KEY,
     );
+  });
+
+  test('connecté, l’ensemble ne se reparcourt pas à l’ouverture d’un fil, si vieux soit-il ; coupé, cinq minutes le périment (#26651)', async () => {
+    const queryClient = new QueryClient();
+    const { transport, calls } = sequenceTransport([page(['m1'], null), page(['m1'], null)]);
+    queryClient.setQueryData(STARRED_MEMBERSHIP_QUERY_KEY, {}, { updatedAt: Date.now() - 60 * 60_000 });
+    const open = () => queryClient.fetchQuery(starredMembershipQueryOptions({ source: 'gateway', transport }, queryClient));
+    const drop = installReturnAuthority({ queryClient, holds: () => true, rereads: () => undefined });
+    await open();
+    expect(calls).toHaveLength(0);
+
+    await queryClient.invalidateQueries({ queryKey: STARRED_MEMBERSHIP_QUERY_KEY });
+    await open();
+    expect(calls).toHaveLength(1);
+
+    drop();
+    queryClient.setQueryData(STARRED_MEMBERSHIP_QUERY_KEY, {}, { updatedAt: Date.now() - 6 * 60_000 });
+    await open();
+    expect(calls).toHaveLength(2);
   });
 });
 

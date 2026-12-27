@@ -8,6 +8,8 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, sealedRelationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const setAckSchema = {
@@ -22,6 +24,15 @@ const callAvailabilityErrors = { ...errorResponses, 503: errorResponseSchema } a
 
 const busyReply = (error: unknown): boolean => error instanceof ReachabilityBusyError;
 
+const relayDepsOf = (fastify: FastifyInstance) => callAvailabilityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+
+/** Ce que `GET /me/call-availability` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const callAvailabilitySettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: mineSchema,
+  limiter: sealedRelationLimiter(fastify, 'me:hs5:r', 120),
+  read: ({ userId }) => readCallAvailability(relayDepsOf(fastify), userId),
+}));
+
 /**
  * « DISPO POUR UN APPEL » côté ÉMETTEUR (#18743, TEL-07) : la pose pour une durée FERMÉE (« 1 h », « ce
  * soir ») avec le fuseau de l'appareil, l'extinction, et la relecture de mon statut sur tous mes appareils.
@@ -30,8 +41,9 @@ const busyReply = (error: unknown): boolean => error instanceof ReachabilityBusy
  */
 export default async function callAvailabilityMeRoutes(fastify: FastifyInstance): Promise<void> {
   const writes = sealedRelationLimiter(fastify, 'me:hs5:w', 30);
-  const reads = sealedRelationLimiter(fastify, 'me:hs5:r', 120);
-  const relayOf = () => callAvailabilityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const served = callAvailabilitySettingsBlock(fastify);
+  const reads = served.limiter;
+  const relayOf = () => relayDepsOf(fastify);
 
   fastify.put('/call-availability', {
     onRequest: [fastify.authenticate],
@@ -88,7 +100,7 @@ export default async function callAvailabilityMeRoutes(fastify: FastifyInstance)
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readCallAvailability(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Call availability read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

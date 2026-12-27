@@ -19,7 +19,7 @@ import me.meeshy.sdk.model.feedback.FeedbackToastKind
 /**
  * Porte de « Rejoindre » depuis la liste et le fil (#25892, iOS `LiveCallJoiner`) : la sonde passe, puis la navigation
  * — jamais l'inverse ([LiveCallJoin]). Un appel trouvé fini est dit, quitte sa ligne (et [rejoin]`.onEnded` laisse le
- * fil relire le sien) ; une sonde sans réponse est dite, la ligne garde son appel. Un second toucher pendant la sonde
+ * fil retirer le sien) ; une sonde sans réponse est dite, la ligne garde son appel. Un second toucher pendant la sonde
  * est ignoré.
  */
 @HiltViewModel

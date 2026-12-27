@@ -227,6 +227,28 @@ describe('#10573 — une conversation absente de la liste en cache fait relire l
     expect(queryClient.getQueryState(CONVERSATIONS_QUERY_KEY)).toBeUndefined();
   });
 
+  test('le relevé des non-lus qui suit l’authentification ne relit pas la liste, une vraie arrivée si (#26643)', () => {
+    const { socket, queryClient, scheduler } = connect();
+    queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, listOf(['c-a']));
+    socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
+
+    socket.fire(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, { conversationId: 'c-x', unreadCount: 0 });
+    socket.fire(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, { conversationId: 'c-y', unreadCount: 4 });
+    expect(scheduler.pendingListRefetches()).toHaveLength(0);
+
+    socket.fire(SERVER_EVENTS.MESSAGE_NEW, messageNew('c-y', 'm-1'));
+    expect(scheduler.pendingListRefetches()).toHaveLength(1);
+  });
+
+  test('un compteur remis à zéro hors page ne relit rien : il n’y a rien à y montrer (#26643)', () => {
+    const { socket, queryClient, scheduler } = connect();
+    queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, listOf(['c-a']));
+
+    socket.fire(SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED, { conversationId: 'c-x', unreadCount: 0 });
+
+    expect(scheduler.pendingListRefetches()).toHaveLength(0);
+  });
+
   test('`destroy` annule la relecture en attente', () => {
     const { socket, queryClient, scheduler, destroy } = connect();
     queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, listOf(['c-a']));

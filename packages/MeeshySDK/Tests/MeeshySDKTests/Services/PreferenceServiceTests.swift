@@ -212,6 +212,26 @@ final class PreferenceServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "GET")
     }
 
+    /// #26646 — l'annonce d'une catégorie ne relit qu'elle.
+    func test_getPreferences_namesTheCategoriesItWants_inOneRead() async throws {
+        mock.stub("/me/preferences", result: APIResponse(success: true, data: makeUserPreferences(), error: nil))
+
+        _ = try await service.getPreferences([.video, .audio])
+
+        XCTAssertEqual(mock.requestCount, 1)
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/me/preferences")
+        XCTAssertEqual(mock.lastRequest?.queryItems, [URLQueryItem(name: "categories", value: "audio,video")])
+    }
+
+    func test_getPreferences_ofEveryCategory_readsAsBefore() async throws {
+        mock.stub("/me/preferences", result: APIResponse(success: true, data: makeUserPreferences(), error: nil))
+
+        _ = try await service.getPreferences(Set(PreferenceCategory.allCases))
+
+        XCTAssertEqual(mock.requestCount, 1)
+        XCTAssertNil(mock.lastRequest?.queryItems)
+    }
+
     func testGetAllPreferencesWithCustomValues() async throws {
         var prefs = makeUserPreferences()
         prefs.privacy.showOnlineStatus = false

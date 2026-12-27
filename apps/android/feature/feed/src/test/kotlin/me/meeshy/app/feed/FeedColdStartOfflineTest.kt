@@ -50,8 +50,8 @@ class FeedColdStartOfflineTest {
     private class DeviceDisk : FeedDiskCache {
         private var kept: KeyedJsonDocument<List<ApiPost>>? = null
         override suspend fun read(): KeyedJsonDocument<List<ApiPost>>? = kept
-        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) {
-            kept = KeyedJsonDocument(posts, System.currentTimeMillis())
+        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) {
+            kept = KeyedJsonDocument(posts, fetchedAt ?: System.currentTimeMillis())
         }
     }
 

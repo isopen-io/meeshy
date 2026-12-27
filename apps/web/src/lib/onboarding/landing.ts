@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
 import type { DataSource } from '@/lib/api/config';
-import { ONBOARDING_QUERY_KEY, ONBOARDING_STALE_TIME, type OnboardingState } from '@/lib/api/onboarding';
+import { ONBOARDING_QUERY_KEY, onboardingStaleTime, type OnboardingState } from '@/lib/api/onboarding';
 import type { SessionState } from '@/lib/api/session';
 
 import { takeOnboardingWaiver } from './landing-waiver';
@@ -61,10 +61,10 @@ export function createOnboardingLanding(deps: OnboardingLandingDeps): Onboarding
   /* `fetchQuery` et sa fraîcheur, jamais `getQueryData` : le cache de
      requêtes est PERSISTÉ, un état vieux d'une heure (un parcours fini depuis
      sur iOS, un compte passé les sept jours) proposerait sinon un parcours
-     clos. Frais, il décide sans réseau ; périmé, le serveur relu tranche. */
+     clos. Frais ou TERMINÉ, il décide sans réseau ; périmé, le serveur relu tranche. */
   const stateOf = async (): Promise<OnboardingState | undefined> => {
     try {
-      return await deps.queryClient.fetchQuery({ queryKey: ONBOARDING_QUERY_KEY, queryFn: deps.load, staleTime: ONBOARDING_STALE_TIME });
+      return await deps.queryClient.fetchQuery({ queryKey: ONBOARDING_QUERY_KEY, queryFn: deps.load, staleTime: onboardingStaleTime });
     } catch {
       return undefined;
     }

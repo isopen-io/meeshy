@@ -408,11 +408,11 @@ export default function StoryScreen() {
     if (currentStory === undefined) return;
     if (visitor || markedRef.current.has(currentStory.id)) return;
     markedRef.current.add(currentStory.id);
-    void markStoryViewedAction(currentStory.id);
+    markStoryViewedAction(currentStory.id);
   }, [currentStory, visitor]);
-  /* L'IMPRESSION, LA DURÉE ET LA SÉANCE DE LA STORY (#10401) — la vue
-     d'ouverture d'un compte part ci-dessus (l'anneau s'éteint tout de suite) ;
-     celle d'un visiteur part ici, sous son jeton. La première story porte la
+  /* L'IMPRESSION, LA VUE ET LA SÉANCE DE LA STORY (#10401) — l'anneau s'éteint
+     ci-dessus, tout de suite ; la vue d'ouverture part ici, dans le lot commun
+     (#26654), pour un compte comme pour un visiteur. La première story porte la
      provenance d'entrée du lecteur, les suivantes l'enchaînement (#10483). */
   const entry = useViewAttribution();
   const [attributionOf] = useState(() => entryAttribution(entry, ADVANCED_STORY));
@@ -422,7 +422,7 @@ export default function StoryScreen() {
     contentType: 'STORY',
     surface: 'story',
     impressionSource: 'story',
-    openView: visitor,
+    openView: true,
     attribution: attributionOf,
   });
   /* LES GESTES DU LECTEUR (#10506) — le tap et la sortie de l'utilisateur ;

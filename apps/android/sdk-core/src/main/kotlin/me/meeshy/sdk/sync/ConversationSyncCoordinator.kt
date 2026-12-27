@@ -14,6 +14,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.core.common.IoDispatcher
@@ -21,7 +24,9 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.SystemCacheClock
 import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.model.socket.ForegroundCatchUps
 import me.meeshy.sdk.model.sync.SyncEngineState
+import me.meeshy.sdk.net.withoutReplay
 import me.meeshy.sdk.socket.RealtimeBinding
 import me.meeshy.sdk.socket.SocketManager
 import timber.log.Timber
@@ -38,9 +43,25 @@ fun interface ConversationSyncRunner {
 }
 
 /**
+ * « Une passe silencieuse de la liste vient d'aboutir » : émis par [ConversationSyncCoordinator], lu par l'écran de liste
+ * qui y accroche ses suites (état de chargement, rapprochement des non-lus) sans relancer sa propre passe.
+ */
+@Singleton
+class ConversationSyncCompletions @Inject constructor() {
+    private val mutablePasses = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val passes: SharedFlow<Unit> = mutablePasses.asSharedFlow()
+
+    fun passed() {
+        mutablePasses.tryEmit(Unit)
+    }
+}
+
+/**
  * Coordonne les déclencheurs de la synchro des conversations (miroir de `deltaSyncCore` et de
  * `relayCatchUp`, iOS) : retour au premier plan, reconnexion du socket (`didReconnect`), trou de
- * séquence (`gapDetected`).
+ * séquence (`gapDetected`). Il est le SEUL à relire la liste sur ces signaux (#26647) : l'écran n'écoute que
+ * [ConversationSyncCompletions], et un retour que la reconnexion rattrape ne lance pas de passe à lui
+ * ([ForegroundCatchUps]).
  *
  * - Anti-rafale : deux déclenchements à moins de 3 s ne produisent qu'une synchro.
  * - Un rattrapage de reconnexion en attente n'est absorbé NI par l'anti-rafale NI par une synchro en
@@ -56,6 +77,7 @@ class ConversationSyncCoordinator internal constructor(
     private val reconnections: Flow<Unit>,
     private val gaps: Flow<Unit>,
     private val scope: CoroutineScope,
+    private val completions: ConversationSyncCompletions = ConversationSyncCompletions(),
 ) : RealtimeBinding {
 
     @Inject
@@ -64,10 +86,13 @@ class ConversationSyncCoordinator internal constructor(
         foreground: AppForegroundSignal,
         socket: SocketManager,
         seq: SyncSeqTracker,
+        completions: ConversationSyncCompletions,
         @IoDispatcher io: CoroutineDispatcher,
     ) : this(
-        runner, SystemCacheClock, foreground.entered, socket.didReconnect, seq.gapDetected.map { },
+        runner, SystemCacheClock, ForegroundCatchUps(foreground.entered, socket.linkState).uncovered,
+        socket.didReconnect, seq.gapDetected.map { },
         CoroutineScope(SupervisorJob() + io),
+        completions,
     )
 
     private val lock = Any()
@@ -114,7 +139,7 @@ class ConversationSyncCoordinator internal constructor(
             do {
                 synchronized(lock) { state = state.startedAt(clock.nowMillis()) }
                 ok = if (catchUp) runner.catchUp() else runner.run()
-                if (!ok) synchronized(lock) { state = state.failed() }
+                if (ok) completions.passed() else synchronized(lock) { state = state.failed() }
                 passes++
                 catchUp = synchronized(lock) { takeCatchUp() }
             } while (catchUp && passes < SyncEngineState.MAX_PASSES)
@@ -153,9 +178,9 @@ internal abstract class ConversationSyncCoordinatorModule {
         @Provides
         fun runner(repository: ConversationRepository): ConversationSyncRunner =
             object : ConversationSyncRunner {
-                override suspend fun run(): Boolean = repository.syncSilently()
+                override suspend fun run(): Boolean = withoutReplay { repository.syncSilently() }
 
-                override suspend fun catchUp(): Boolean = repository.catchUpSilently()
+                override suspend fun catchUp(): Boolean = withoutReplay { repository.catchUpSilently() }
             }
     }
 }

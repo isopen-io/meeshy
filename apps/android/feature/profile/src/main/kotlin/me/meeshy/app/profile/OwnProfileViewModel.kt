@@ -140,11 +140,12 @@ class OwnProfileViewModel @Inject constructor(
     /**
      * Relit mon profil a l'ouverture, en silence (iOS `refreshCurrentUserProfile`) : la session
      * republie l'identite fraiche, et un echec garde l'affiche — jamais de squelette ni d'erreur.
+     * Au plus une lecture par minute (#26652) : rouvrir la page ne recharge pas le compte.
      */
     private fun refreshSilently() {
         viewModelScope.launch {
             try {
-                sessionRepository.refresh()
+                sessionRepository.revalidateIfStale()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

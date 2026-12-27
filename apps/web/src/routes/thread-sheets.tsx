@@ -7,7 +7,6 @@ import { messageCardLanguagesOf, messageCardSubjectOf } from '@/lib/export/messa
 import { endToEndRegimeLedger, endToEndSealed, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { endToEndSealed as messageSealed } from '@/lib/view/end-to-end-sealed';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { MessageMenu } from '@/components/message-menu';
 import { MessageReactionQuickBar } from '@/components/reaction-quick-bar';
 import { reactionEntries } from '@/components/message-blocks';
 import { StickerBuildGate } from '@/components/sticker-build-gate';
@@ -28,6 +27,12 @@ import type { MessageMenuController } from '@/lib/view/use-message-menu';
 
 import { ExportCatalogGate } from './export-catalog-gate';
 import { href, navigate } from './route-table';
+
+/** LE MENU DU MESSAGE se charge au geste (#24667) : appui long, clic droit ou
+ * `ContextMenu` seulement — jamais au premier rendu du fil, où il n'est pas
+ * monté. Son aperçu, son soulèvement et son rail partent avec lui ; le
+ * contrôleur (`useMessageMenu`) reste dans le fil, lui. */
+const MessageMenu = lazy(() => import('@/components/message-menu').then((m) => ({ default: m.MessageMenu })));
 
 /** « IMAGER » se charge dès que le menu d'un message s'ouvre (#25965, `preloadImager`), jamais au premier rendu du fil. */
 const MessageExportSheet = lazy(() => import('./thread-export-sheet').then((m) => ({ default: m.MessageExportSheet })));
@@ -183,6 +188,7 @@ export function ThreadMessageSheets({
              dans chaque fermeture était une assertion de type par fermeture,
              que la garde d'au-dessus ne justifie pas (TypeScript ne narrow
              pas à travers un callback). Un paramètre le fige une fois. */
+          <Suspense fallback={null}>
           <MessageMenu
             target={target}
             items={data.items}
@@ -210,6 +216,7 @@ export function ThreadMessageSheets({
             onExpandReactions={() => messageMenu.setReactionSheetFor(target.messageId)}
             onAction={(actionId) => messageMenu.onMenuAction(target.messageId, actionId)}
           />
+          </Suspense>
         ))(messageMenu.menuTarget, messageMenu.menuData)}
 
       {/* LA FEUILLE DE TRADUCTION (#26314) — la marque d'un message, son menu et la pilule d'échec l'ouvrent. */}

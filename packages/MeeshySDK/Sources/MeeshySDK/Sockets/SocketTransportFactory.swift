@@ -7,10 +7,10 @@ import SocketIO
 /// Elle est sortie de `MessageSocketManager` au lot #16750, et pas pour gagner
 /// des lignes : le gestionnaire en portait DEUX copies — celle d'un inscrit et
 /// celle d'un invité de lien partagé — qui ne différaient que par leurs
-/// EN-TÊTES. Tout le reste (repli polling, échelle de reconnexion de Socket.IO,
-/// épinglage de certificat, `permessage-deflate`) est la même décision pour les
-/// deux populations, et une option ajoutée à une copie manquait silencieusement
-/// à l'autre : un invité pouvait perdre une négociation que l'inscrit avait.
+/// EN-TÊTES, et une option ajoutée à une copie manquait silencieusement à
+/// l'autre. Le socket SOCIAL en gardait une troisième jusqu'à #26648 : il passe
+/// ici lui aussi, sinon le WebSocket d'abord n'aurait valu que pour la moitié
+/// des deux poignées de main d'un retour au premier plan.
 ///
 /// Ce que ce type ne décide PAS : ce qui voyage à la poignée de main. Les
 /// en-têtes sont un PARAMÈTRE, dérivé du credential par l'appelant
@@ -18,24 +18,18 @@ import SocketIO
 /// charge de `connect` reste au gestionnaire — un inscrit en pose une
 /// (`ClientInfoProvider.socketAuthPayload()`), un invité non.
 enum SocketTransportFactory {
-    static func make(url: URL, headers: [String: String]) -> SocketManager {
+    static func make(url: URL, headers: [String: String], mode: SocketTransportMode) -> SocketManager {
         return SocketManager(socketURL: url, config: [
             .log(false),
             .handleQueue(.main),
-            // CALL-FIX — WebSocket transport (polling handshake → auto
-            // upgrade to WebSocket). The previous `.forcePolling(true)` (HTTP
-            // long-poll ONLY) dropped mid-call: every re-poll under WebRTC CPU load
-            // surfaced as "transport close" on the gateway, killing call:initiate /
-            // SDP / ICE signaling (call stuck on "connecting"). The old "~35s the WS
-            // dropped" was a ping timeout (gateway pingTimeout was 10s) — bumped to
-            // 20s server-side, so the persistent WebSocket now holds.
+            // CALL-FIX — jamais `.forcePolling(true)` : chaque relève sous la charge CPU de WebRTC
+            // remontait en « transport close » à la passerelle et tuait la signalisation d'appel.
             //
-            // P4-1 évalué 2026-08-22 puis ÉCARTÉ : `.forceWebsockets(true)`
-            // économiserait 1-2 RTT par connect mais supprime le REPLI polling
-            // — contrairement au web (`transports: ['websocket','polling']`,
-            // WS d'abord AVEC repli), un réseau qui casse l'upgrade WebSocket
-            // (proxy TLS-inspectant, portail captif) perdrait tout temps réel.
-            // À reconsidérer seulement avec un repli après N échecs.
+            // #26648 — WebSocket D'ABORD : une seule poignée de main au lieu du long-polling suivi d'une
+            // montée. Un réseau qui casse le WebSocket (proxy TLS-inspectant, portail captif) garde son
+            // temps réel : `SocketTransportOpening` surveille l'ouverture et fait rebâtir ce transport en
+            // `.pollingFirst` après un délai sans réponse — le repli que P4-1 posait en condition.
+            .forceWebsockets(mode == .webSocket),
             // Le jeton de SESSION voyage AVEC le JWT (#4213).
             //
             // Un socket inscrit s'authentifiait au JWT seul, et le serveur
@@ -53,7 +47,10 @@ enum SocketTransportFactory {
             .reconnectWait(1),
             .reconnectWaitMax(16),
             .reconnectAttempts(-1),
+            // Deux vérifications du serveur, une par transport : l'`URLSession` du long-polling, et la
+            // connexion TLS que Starscream ouvre pour le WebSocket (`SocketServerTrust`).
             .sessionDelegate(CertificatePinningDelegate()),
+            .security(SocketServerTrust()),
             // BW-IOS-01 — negocie l'extension `permessage-deflate`. Le gateway
             // l'annonce depuis toujours (`perMessageDeflate`, seuil 256 o) mais
             // Starscream ne pose l'en-tete d'extension que si le manager le

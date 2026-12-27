@@ -9,7 +9,7 @@ import { loadLocalTimeSnapshot, reportDeviceTimeZone } from '@/lib/api/local-tim
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { loadLocalTimeCatalog } from '@/lib/i18n-local-time-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { bindLocalTimeLive } from '@/lib/local-time/local-time-live';
@@ -17,6 +17,7 @@ import { announceLocalTimeOnPill } from '@/lib/local-time/local-time-pill';
 import { bindTimeZoneReport, createTimeZoneReporter } from '@/lib/local-time/local-time-report';
 import { localTimeAnnouncementText } from '@/lib/local-time/local-time-view';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 /**
@@ -33,7 +34,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly LocalTimeState[]>> => loadLocalTimeSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly LocalTimeState[]>> => loadLocalTimeSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('local-times');
 
 const tabReporter = createTimeZoneReporter({ send: (timeZone) => reportDeviceTimeZone(apiDeps, timeZone) });
 
@@ -70,7 +72,7 @@ export function announceLocalTime({
 export function LocalTimeHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
   report = reportOf,

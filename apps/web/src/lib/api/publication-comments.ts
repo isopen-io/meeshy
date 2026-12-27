@@ -27,6 +27,7 @@ import type { ApiFailure, ApiResult, Credential, HttpTransport } from './http';
 import type { OwnerCredential } from './owner-session';
 import type { PostMediaUploadResult } from './post-media-upload';
 import { dailyGestureLimitOf, type DailyGestureLimit } from './daily-gesture-limit';
+import { rereadsItsHead } from './head-reread';
 import { outcomeOf } from './outcome';
 import { postQueryKey } from './publication-detail';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
@@ -687,19 +688,25 @@ export function sendComment(
  * brutes (l'insertion optimiste) les a, celui qui veut la liste aplatie
  * compose `flattenCommentPages`. */
 export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: string }) {
+  const readPage = async ({ pageParam, signal }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal | undefined }) => {
+    const result = await loadCommentsPage({
+      source: deps.source,
+      transport: deps.transport,
+      postId: deps.postId,
+      ...(pageParam != null ? { cursor: pageParam } : {}),
+      ...(signal !== undefined ? { signal } : {}),
+    });
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  };
   return {
     queryKey: commentsQueryKey(deps.postId),
-    queryFn: async ({ pageParam, signal }: { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal }) => {
-      const result = await loadCommentsPage({
-        source: deps.source,
-        transport: deps.transport,
-        postId: deps.postId,
-        ...(pageParam != null ? { cursor: pageParam } : {}),
-        ...(signal !== undefined ? { signal } : {}),
-      });
-      if (!result.ok) throw new Error(result.error);
-      return result.data;
-    },
+    queryFn: readPage,
+    persister: rereadsItsHead<CommentPage, PostComment>({
+      readHead: (signal) => readPage({ signal }),
+      rowsOf: ({ comments }) => comments,
+      withRows: (page, comments) => ({ ...page, comments }),
+    }),
     initialPageParam: undefined as CommentPageParam,
     getNextPageParam: nextCommentCursor,
   };

@@ -22,6 +22,7 @@ import me.meeshy.sdk.search.LocalSearchIndex
 import me.meeshy.sdk.sync.SyncAccountProvider
 import me.meeshy.sdk.sync.SyncDeltaFetching
 import me.meeshy.sdk.sync.SyncDeltaOutcome
+import me.meeshy.sdk.sync.SyncListedPage
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -87,6 +88,13 @@ class ConversationCacheSourceDeltaMergeTest {
                 rows.toList(), deleted, "2023-11-14T09:30:00.000Z", complete = complete, hasGap = false, validator = null,
             )
         }
+
+    private fun listed(vararg rows: ApiConversation, deleted: List<String> = emptyList()) = SyncDeltaFetching {
+        SyncDeltaOutcome.Delta(
+            emptyList(), deleted, "2023-11-14T09:30:00.000Z", complete = true, hasGap = false, validator = null,
+            listed = listOf(SyncListedPage(rows.toList())),
+        )
+    }
 
     private suspend fun cached(id: String = "c1") =
         db.conversationDao().find(id)?.let { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }
@@ -180,6 +188,37 @@ class ConversationCacheSourceDeltaMergeTest {
 
         assertThat(db.syncMetaDao().watermark(ConversationCacheSource.RESOURCE_KEY)).isEqualTo(before)
         assertThat(cached()!!.title).isEqualTo("Avant")
+    }
+
+    /** #26660 — un message reçu pendant l'absence : la ligne riche suffit, la route des conversations n'est pas relue. */
+    @Test
+    fun `une ligne riche porte l'apercu et le non-lu, sans seconde requete`() = runTest {
+        source(SyncDeltaFetching.None).revalidate()
+        val moved = seeded.copy(
+            lastMessage = ApiConversationLastMessage(id = "m2", content = "Du nouveau", createdAt = "2023-11-14T12:00:00.000Z"),
+            lastMessageTranslations = null,
+            unreadCount = 4,
+            updatedAt = "2023-11-14T12:00:00.000Z",
+        )
+        val unknown = ApiConversation(id = "c9", type = "group", title = "Neuve", updatedAt = "2023-11-14T12:00:00.000Z")
+
+        source(listed(moved, unknown)).revalidate()
+
+        assertThat(cached()!!.lastMessage?.id).isEqualTo("m2")
+        assertThat(cached()!!.lastMessageTranslations).isNull()
+        assertThat(cached()!!.unreadCount).isEqualTo(4)
+        assertThat(cached("c9")!!.title).isEqualTo("Neuve")
+        coVerify(exactly = 1) { api.listConditional(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { api.list(any(), any(), any()) }
+    }
+
+    @Test
+    fun `une ligne riche inactive ou disparue sort du cache`() = runTest {
+        source(SyncDeltaFetching.None).revalidate()
+
+        source(listed(seeded.copy(isActive = false))).revalidate()
+
+        assertThat(cached()).isNull()
     }
 
     @Test

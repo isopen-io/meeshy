@@ -129,7 +129,7 @@ extension NotificationActionHandler {
         let service = conversationService
         return NotificationReplyRegime(
             destinationGuard: destinationGuard,
-            servedMode: { try await service.getByIdTypedRefusals($0).encryptionMode }
+            servedMode: { try await service.facts(.encryptionMode, of: $0).encryptionMode }
         )
     }
 

@@ -28,4 +28,10 @@ class LinkMetadataTest {
         val meta = LinkMetadata(id = "https://x.com", imageUrl = "data:image/png;base64,AAAA")
         assertThat(meta.renderableImageUrl).isNull()
     }
+
+    @Test
+    fun `an image served with the metadata is what the card loads, never the address of the site`() {
+        val meta = LinkMetadata(id = "https://x.com", imageUrl = "https://x.com/a.png", imageJpeg = "AAAA")
+        assertThat(meta.renderableImageUrl).isEqualTo("data:image/jpeg;base64,AAAA")
+    }
 }

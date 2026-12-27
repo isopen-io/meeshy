@@ -21,10 +21,13 @@
  * Sans la capacité, cette fonction n'est pas appelée : la charge est celle
  * d'avant, version additive mise à part.
  */
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { identityVersion, reducedToIdentityRef } from '@meeshy/shared/utils/person-identity';
 import type { PersonProfileDecor } from '@meeshy/shared/types/profile-decor';
 import { accountsBlockingViewer, type BlockersPrisma } from '../../utils/accounts-blocking-viewer';
-import { IDENTITY_LOOKUP_BUDGET } from '../../utils/identity-lookup-budget';
+import { announcesCapability, CLIENT_CAPABILITIES } from '../../utils/client-capabilities';
+import { IDENTITY_LOOKUP_BUDGET, identityLookupRemaining } from '../../utils/identity-lookup-budget';
+import { logWarn } from '../../utils/logger';
 
 type ServedAccount = {
   readonly username?: string | null;
@@ -110,4 +113,22 @@ export async function withIdentityRefs<R extends ListRow>(
   if (remainingLookups === null || !mayReducePage(rows, remainingLookups)) return [...rows];
   const keepWhole = await accountsBlockingViewer(prisma, viewerId, rows.flatMap(listRowAccountIds));
   return rows.map((row) => listRowWithIdentityRefs(row, keepWhole));
+}
+
+/**
+ * Les lignes telles que CE client les lit : réduites s'il annonce `identity-ref`, entières sinon, et entières aussi si le
+ * budget d'identités est épuisé ou illisible (#23289). La réponse doit porter `Vary: X-Meeshy-Capabilities`.
+ */
+export async function rowsForClient<R extends ListRow>(
+  fastify: FastifyInstance,
+  prisma: BlockersPrisma,
+  request: Pick<FastifyRequest, 'headers' | 'ip'>,
+  { viewerId, rows }: { readonly viewerId: string; readonly rows: readonly R[] },
+): Promise<readonly R[]> {
+  if (!announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)) return rows;
+  const remaining = await identityLookupRemaining(fastify, { viewerId, ip: request.ip }).catch((error: unknown) => {
+    logWarn(fastify.log, '[conversations] Identity lookup budget unreadable: serving the page whole (#23289)', error);
+    return null;
+  });
+  return withIdentityRefs(prisma, viewerId, rows, remaining);
 }

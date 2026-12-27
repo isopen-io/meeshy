@@ -24,6 +24,7 @@ final class SocialTranslation: ObservableObject {
     private let store: TranslationDisplayStore
     private let socket: any SocialSocketProviding
     private let network: any NetworkMonitorProviding
+    private let settingWriter: TranslationSettingWriter
     private let reader: @MainActor () -> MeeshyUser?
     private let readInterfaceLanguage: () -> String
     private var interfaceLanguage: String
@@ -37,12 +38,14 @@ final class SocialTranslation: ObservableObject {
         reader: @escaping @MainActor () -> MeeshyUser? = { AuthManager.shared.currentUser },
         interfaceLanguage: @escaping () -> String = { AppGroupInterfaceLanguageStore().publishedCode ?? "fr" },
         reread: @escaping @Sendable @concurrent (TranslatableContent, String) async -> String? = SocialTranslationReread.version,
-        network: any NetworkMonitorProviding = NetworkMonitor.shared
+        network: any NetworkMonitorProviding = NetworkMonitor.shared,
+        settingWriter: TranslationSettingWriter = TranslationSettingWriter()
     ) {
         self.center = center
         self.store = store
         self.socket = socket
         self.network = network
+        self.settingWriter = settingWriter
         self.reader = reader
         self.readInterfaceLanguage = interfaceLanguage
         self.interfaceLanguage = interfaceLanguage()
@@ -118,8 +121,32 @@ final class SocialTranslation: ObservableObject {
             engine: canRequest || content.isProtected
                 ? .resolve(.init(available: false, automatic: false, encryptionMode: nil, isProtected: content.isProtected,
                                  isDeleted: false, device: .unsupported, isOnline: isOnline))
-                : .available
+                : .available,
+            setting: settingContext(of: content)
         ))
+    }
+
+    // MARK: - Le réglage de la feuille (#26428)
+
+    /// Un contenu social suit le réglage du compte ; la voix d'un message ouverte en plein écran, celui de sa conversation.
+    /// D'ici, rien ne dit si l'appareil traduirait une voix que le serveur ne lit pas : sa rangée reste à la feuille du fil.
+    private func settingContext(of content: TranslatableContent) -> TranslationSheetLaw.SettingContext? {
+        let settings = store.settings(for: content.conversationId)
+        let hasAccount = reader() != nil
+        guard content.conversationId != nil else { return .account(accountDisplay: settings.account, hasAccount: hasAccount) }
+        guard content.isRequestable else { return nil }
+        return .conversation(conversationDisplay: settings.conversation, accountDisplay: settings.account, hasAccount: hasAccount)
+    }
+
+    /// L'interrupteur de la feuille : ce que la loi y a mis s'écrit tel quel.
+    func change(_ setting: TranslationSheetLaw.Setting, of content: TranslatableContent) {
+        switch setting {
+        case .account(_, let language, let writes):
+            settingWriter.writeAccount(writes, language: language)
+        case .conversation(_, let writes):
+            guard let conversationId = content.conversationId else { return }
+            Task { [settingWriter] in await settingWriter.write(.setTranslationDisplay(writes), in: conversationId, known: nil) }
+        }
     }
 
     // MARK: - Choisir
@@ -229,7 +256,7 @@ final class SocialTranslation: ObservableObject {
     }
 
     private func adoptSettings() {
-        let current = store.settings()
+        let current = store.settings(for: content?.conversationId)
         interfaceLanguage = readInterfaceLanguage()
         if settings != current { settings = current }
     }
@@ -262,6 +289,14 @@ extension SocialTranslation: TranslationContentHost {
               let text = await reread(content, language),
               self.content?.target == content.target, self.content?.text == content.text else { return }
         arrived[language] = text
+    }
+}
+
+private extension TranslatableContent {
+    /// La conversation où ce contenu se lit ; `nil` pour un contenu social.
+    var conversationId: String? {
+        guard case .message(let conversationId, _) = place, !conversationId.isEmpty else { return nil }
+        return conversationId
     }
 }
 

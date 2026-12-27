@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.dailyactivity.DailyActivityShareOutcome
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** L'accord de « Moi » et le réglage par personne de mes pas du jour (#18750). */
@@ -42,9 +43,8 @@ class DailyActivitySettingsRepositoryTest {
             read = { NetworkResult.Success(served()) },
             grant = { body -> sent.grants += body; grant(body) },
             withdraw = { body -> sent.withdrawals += body; withdraw() },
-            person = { NetworkResult.Success(DailyActivityPersonSettingsWire("u2", shared)) },
+            person = { LeveledSettings(RelationLevel.of(level), DailyActivityPersonSettingsWire("u2", shared)) },
             setPerson = { id, body -> sent.shares += id to body; setPerson(id, body) },
-            level = { level },
             nowMillis = { 1_000L },
         ),
     )

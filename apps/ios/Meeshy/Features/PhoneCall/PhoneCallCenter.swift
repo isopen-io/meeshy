@@ -20,7 +20,7 @@ final class PhoneCallCenter {
     let announcer: CloseOneAnnouncing
     let reporter: PhoneCallReporter
 
-    private let service: PhoneCallServiceProviding
+    private let states: CircleStateSource<PhoneCallState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let currentCallActivity: () -> Bool
@@ -45,12 +45,13 @@ final class PhoneCallCenter {
         callChanges: AnyPublisher<Bool, Never>,
         foreground: AnyPublisher<Void, Never>,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: PhoneCallCacheOwnerStoring = UserDefaultsPhoneCallCacheOwner()
+        cacheOwner: PhoneCallCacheOwnerStoring = UserDefaultsPhoneCallCacheOwner(),
+        states: CircleStateSource<PhoneCallState>? = nil
     ) {
         self.cacheOwner = cacheOwner
         self.store = store
         self.announcer = announcer
-        self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.currentCallActivity = currentCallActivity
@@ -72,6 +73,9 @@ final class PhoneCallCenter {
             .store(in: &cancellables)
         foreground
             .relay(through: lane) { [weak self] _ in await self?.reportCurrentActivity() }
+            .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
@@ -97,7 +101,7 @@ final class PhoneCallCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -159,7 +163,10 @@ extension PhoneCallCenter {
             .publisher(for: UIApplication.willEnterForegroundNotification)
             .map { _ in () }
             .eraseToAnyPublisher(),
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.phoneCalls, from: { $0.phoneCalls }, unit: {
+            try await PhoneCallService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

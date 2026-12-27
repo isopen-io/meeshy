@@ -27,7 +27,10 @@ interface ProfileRemote {
 
 class UserRepositoryProfileRemote @Inject constructor(private val users: UserRepository) : ProfileRemote {
     override suspend fun profile(handle: String): NetworkResult<PublicProfile> =
-        users.getPublicProfile(handle, setOf(ProfileExpansion.STATS, ProfileExpansion.PRESENCE))
+        users.getPublicProfile(
+            handle,
+            setOf(ProfileExpansion.STATS, ProfileExpansion.PRESENCE, ProfileExpansion.RELATION, ProfileExpansion.CIRCLE),
+        )
 
     override suspend fun stats(userId: String): NetworkResult<UserStats> = users.getUserStats(userId)
 }
@@ -35,7 +38,7 @@ class UserRepositoryProfileRemote @Inject constructor(private val users: UserRep
 /**
  * Ce que la fiche d'un profil lit, et dans quel ordre (miroir de `ProfileSheetLoader.swift`, #10093) :
  * le cache d'abord (profil + statistiques), puis la synchronisation MÊME quand le cache est frais, en
- * UN aller-retour (`expand=stats`). Chaque émission est l'état réduit par [ProfileLoadReducer] : le
+ * UN aller-retour (`expand=stats,presence,relation,circle` : mon blocage et le cercle viennent avec, #26653). Chaque émission est l'état réduit par [ProfileLoadReducer] : le
  * squelette n'existe que sur cache vide, un échec ne retire jamais un contenu peint, et un refus
  * (403, 404 sur fiche peinte) purge le profil, ses statistiques et son décor du cache.
  */
@@ -78,7 +81,7 @@ class ProfileSheetLoader @Inject constructor(
         apply: suspend (ProfileLoadEvent) -> Unit,
     ) {
         val fresh = document.user
-        apply(ProfileLoadEvent.ProfileSynced(fresh))
+        apply(ProfileLoadEvent.ProfileSynced(fresh, document.standing))
         quiet { profiles.store(fresh, key, ticket) }
         quiet { effects.profileLoaded(fresh) }
         val synced = document.stats ?: (remote.stats(fresh.id) as? NetworkResult.Success)?.data

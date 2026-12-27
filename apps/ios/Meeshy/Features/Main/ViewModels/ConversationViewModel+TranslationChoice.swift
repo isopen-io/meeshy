@@ -45,19 +45,11 @@ extension ConversationViewModel {
         setBubbleActiveDisplayLanguage(chosen, for: message.id)
         guard !MeeshyUser.isSameLanguage(chosen, message.originalLanguage), DeviceTranslationEligibility.isUnprotected(message) else { return }
         translationDesk.requestWhatIsMissing(of: message, in: chosen)
+        translationDesk.noteTranslated(message, to: chosen)
     }
 
-    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui attend encore.
     func showLanguage(_ language: String?, inGroup messageIds: [String]) {
-        for messageId in messageIds {
-            guard let index = messageIndex(for: messageId) else { continue }
-            switch (translationAction(for: messages[index]), language) {
-            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): showLanguage(asked, for: messageId)
-            case (.showOriginal, nil): showLanguage(nil, for: messageId)
-            case (.translate, nil) where bubbleLanguageSelections[messages[index].id] != nil: setBubbleActiveDisplayLanguage(messages[index].originalLanguage, for: messages[index].id)
-            default: continue
-            }
-        }
+        translationDesk.show(language, inGroup: messageIds)
     }
 
     /// La traduction que la personne a choisie sur ce message. Extérieur `nil` : aucun choix qui vaille encore.

@@ -12,19 +12,28 @@ public struct MeeshyTranslationSheetActions {
     public let report: (() -> Void)?
     /// Donner l'accord de traiter sa voix, quand c'est lui qui manque.
     public let configureVoice: (() -> Void)?
+    /// Basculer la rangée de réglage : l'hôte écrit ce que la loi y a mis (`writes`), tel quel.
+    public let changeSetting: ((TranslationSheetLaw.Setting) -> Void)?
 
     public init(display: @escaping (String?) -> Void,
                 request: @escaping (String) -> Void,
                 transcribe: (() -> Void)? = nil,
                 correctSpokenLanguage: (() -> Void)? = nil,
                 report: (() -> Void)? = nil,
-                configureVoice: (() -> Void)? = nil) {
+                configureVoice: (() -> Void)? = nil,
+                changeSetting: ((TranslationSheetLaw.Setting) -> Void)? = nil) {
         self.display = display
         self.request = request
         self.transcribe = transcribe
         self.correctSpokenLanguage = correctSpokenLanguage
         self.report = report
         self.configureVoice = configureVoice
+        self.changeSetting = changeSetting
+    }
+
+    /// La rangée de réglage à montrer : aucune sans hôte pour l'écrire.
+    func shownSetting(of law: TranslationSheetLaw) -> TranslationSheetLaw.Setting? {
+        changeSetting == nil ? nil : law.setting
     }
 }
 
@@ -131,6 +140,7 @@ public struct MeeshyTranslationSheetContent: View {
 
     @ViewBuilder
     private func sections(_ law: TranslationSheetLaw) -> some View {
+        if let setting = actions.shownSetting(of: law) { settingRow(setting) }
         if let original = law.original {
             section(words.original) {
                 row(original)
@@ -149,6 +159,15 @@ public struct MeeshyTranslationSheetContent: View {
         }
         if law.canReport, let report = actions.report { verb(words.report, action: report) }
         if !law.others.isEmpty { directory(law.others) }
+    }
+
+    /// « Toujours traduire cette conversation », ou le réglage du compte (#26428). La ligne porte sa marge : elle sort de
+    /// celle de la feuille pour s'aligner sur les langues.
+    private func settingRow(_ setting: TranslationSheetLaw.Setting) -> some View {
+        MeeshyToggleRow(words.setting(setting), accessory: .toggle(isOn: setting.isOn), tone: tone) {
+            actions.changeSetting?(setting)
+        }
+        .padding(.horizontal, -MeeshySpacing.lg)
     }
 
     @ViewBuilder
@@ -193,6 +212,15 @@ public struct MeeshyTranslationSheetContent: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+private extension TranslationSheetLaw.Setting {
+    var isOn: Bool {
+        switch self {
+        case .conversation(let isOn, _): isOn
+        case .account(let isOn, _, _): isOn
+        }
     }
 }
 

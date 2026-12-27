@@ -440,6 +440,7 @@ class KernelKeptKeepTest {
         val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
         parts.coordinator.keep(source())
         parts.says("stopped")
+        parts.rests()
         parts.coordinator.keep(source(message("b.pdf").copy(id = POST)))
         until { fetcher.reads.get() == 1 }
 

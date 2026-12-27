@@ -277,7 +277,7 @@ struct ConversationMediaHubView: View {
                 ConversationLinkCard(target: target, urlString: url, fallbackAccent: accentColor, isDark: isDark)
                     .id(target)
             } else {
-                LinkPreviewCard(urlString: url, accentColor: accentColor, isDark: isDark)
+                LinkPreviewCard(urlString: url, accentColor: accentColor, isDark: isDark, reading: item.linkReading)
             }
         case .place(let place):
             MediaHubPlaceRow(place: place, subtitle: dateLabel(item.sentAt), accentHex: accentColor, isDark: isDark)

@@ -25,6 +25,8 @@ import { registerRelationActivity } from './activity';
 import { registerRelationMotion } from './motion';
 import { registerRelationDistances } from './distances';
 import { registerRelationLocalTime } from './local-time';
+import { registerRelationStates } from './states';
+import { bloodLocationSettingsBlock } from '../me/location-settings-read';
 
 /**
  * `/relations` — les CERCLES (#13933) : lire ses liens, baisser ou sortir, et le rituel du
@@ -32,30 +34,62 @@ import { registerRelationLocalTime } from './local-time';
  * `POST /directory/friend-requests { targetLevel }`.
  */
 export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
-  registerRelationNowPlaying(fastify);
   registerRelationLocations(fastify);
   registerRelationLocationRequest(fastify);
   registerRelationBloodLocation(fastify);
-  registerRelationBattery(fastify);
   registerRelationBatteryAsk(fastify);
   registerRelationLocationAsk(fastify);
   registerRelationCheck(fastify);
-  registerRelationPhoneReachability(fastify);
-  registerRelationInactivity(fastify);
-  registerRelationPhoneCall(fastify);
-  registerRelationFall(fastify);
-  registerRelationSos(fastify);
-  registerRelationSleep(fastify);
-  registerRelationUnwell(fastify);
-  registerRelationCallAvailability(fastify);
-  registerRelationActivity(fastify);
-  registerRelationMotion(fastify);
-  registerRelationDistances(fastify);
-  registerRelationLocalTime(fastify);
+
+  // Chaque route d'état rend ce qu'elle sert : c'est de là, et de nulle part ailleurs, que se composent
+  // les lectures groupées (`/states`, #26659 ; `/:userId/settings?include=`, #26646).
+  const nowPlaying = registerRelationNowPlaying(fastify);
+  const battery = registerRelationBattery(fastify);
+  const phoneReachability = registerRelationPhoneReachability(fastify);
+  const inactivity = registerRelationInactivity(fastify);
+  const phoneCall = registerRelationPhoneCall(fastify);
+  const fall = registerRelationFall(fastify);
+  const sos = registerRelationSos(fastify);
+  const sleep = registerRelationSleep(fastify);
+  const unwell = registerRelationUnwell(fastify);
+  const callAvailability = registerRelationCallAvailability(fastify);
+  const activity = registerRelationActivity(fastify);
+  const motion = registerRelationMotion(fastify);
+  const distances = registerRelationDistances(fastify);
+  const localTime = registerRelationLocalTime(fastify);
+  registerRelationStates(fastify, {
+    activity: activity.states,
+    battery: battery.states,
+    'call-availability': callAvailability.states,
+    distances,
+    falls: fall.states,
+    inactivity: inactivity.states,
+    'local-times': localTime,
+    motion: motion.states,
+    'now-playing': nowPlaying,
+    'phone-calls': phoneCall.states,
+    'phone-reachability': phoneReachability.states,
+    sleep: sleep.states,
+    sos,
+    unwell: unwell.states,
+  });
+
   registerRelationReads(fastify);
   registerRelationLower(fastify);
   registerRelationRitual(fastify);
-  registerRelationSettings(fastify);
+  registerRelationSettings(fastify, {
+    activity: activity.personSettings,
+    battery: battery.personSettings,
+    'blood-location': bloodLocationSettingsBlock(fastify),
+    'call-availability': callAvailability.personSettings,
+    fall: fall.personSettings,
+    inactivity: inactivity.personSettings,
+    motion: motion.personSettings,
+    'phone-call': phoneCall.personSettings,
+    'phone-reachability': phoneReachability.personSettings,
+    sleep: sleep.personSettings,
+    unwell: unwell.personSettings,
+  });
   registerBloodBundle(fastify);
   registerBloodBundleListing(fastify);
 }

@@ -58,6 +58,7 @@ public object ApiRoutesRelations {
     public const val ROOT: String = "relations"
     public const val SLEEP: String = "relations/sleep"
     public const val SOS: String = "relations/sos"
+    public const val STATES: String = "relations/states"
     public const val SUMMARY: String = "relations/summary"
     public const val UNWELL: String = "relations/unwell"
 }

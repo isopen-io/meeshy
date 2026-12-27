@@ -10,11 +10,10 @@ import { loadSoundStats, EMPTY_SOUND_STATS, type SoundStats } from '../../servic
 import { NOT_MUTED_WHERE, NOT_DELETED_SOUND_WHERE } from '../../services/posts/soundFormats';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendError } from '../../utils/response';
 import { depreciee } from '../../utils/deprecation';
-import { rankedListingPage } from '../../services/social/listingContext';
+import { sendListingPage } from './listing-response';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { moderationReasonOf, recordContentRemoval } from '../../services/moderation/contentRemoval';
 import { noticeAdminRemoval } from '../../services/moderation/adminRemovalNotices';
-import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 
 /**
  * Forme d'identifiant `Sound`/`Post` (ObjectId Mongo) — exportée pour
@@ -492,7 +491,6 @@ export function registerSoundRoutes(fastify: FastifyInstance, prisma: PrismaClie
     const { cursor, limit } = parsed.data;
 
     const resultat = await chargerPostsParSon(prisma, request.params.id, { cursor, limit });
-    const page = rankedListingPage(resultat, 'sound');
-    return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+    return await sendListingPage({ fastify, request, reply, scope: 'sound', items: resultat.data, pagination: resultat.pagination });
   });
 }

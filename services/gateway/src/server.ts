@@ -57,7 +57,7 @@ import { redactReaderFileUrl } from './utils/redact-reader-file-url';
 import { createDeviceLocaleMiddleware } from './middleware/deviceLocale';
 import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
 import { requestIdPlugin } from './middleware/request-id';
-import { CORS_METHODS, CORS_EXPOSED_HEADERS } from './config/cors-methods';
+import { CORS_METHODS, CORS_EXPOSED_HEADERS, CORS_MAX_AGE_SECONDS } from './config/cors-methods';
 import { writeCrashLog } from './utils/crash-log';
 import { flushNotificationsAtShutdown } from './services/notifications/flushAtShutdown';
 import { runShutdownSteps } from './utils/run-shutdown-steps';
@@ -88,6 +88,7 @@ import { RedisDeliveryQueue } from './services/RedisDeliveryQueue';
 import { setSharedDeliveryQueue } from './services/delivery-queue-registry';
 import { gatewayDeliveryQueueSealer } from './services/deliveryQueueSealing';
 import { startGatewayInstanceCensus } from './services/gatewayInstanceCensus';
+import { setSoleInstanceWitness } from './socketio/serverCapabilities';
 import { TusCleanupService } from './services/TusCleanupService';
 import { ExpiredMessagesCleanupService } from './services/ExpiredMessagesCleanupService';
 import { EphemeralRecipientExpiryService } from './services/EphemeralRecipientExpiryService';
@@ -282,6 +283,8 @@ class MeeshyServer {
 
     // Initialiser la delivery queue Redis
     // #19947 — le recensement atteste l'instance unique sans laquelle la file ne garde aucun clair dans le tas.
+    // #26650 — la même attestation décide si la socket annonce la remise automatique.
+    setSoleInstanceWitness(this.instanceCensus);
     this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma), { soleInstance: this.instanceCensus });
     // #16706 — l'instance VIVANTE est celle-ci : `manager.setDeliveryQueue` la fait descendre
     // jusqu'aux quatre handlers qui enfilent, donc la seule dont la tranche MÉMOIRE porte des
@@ -631,7 +634,8 @@ class MeeshyServer {
       }),
       credentials: true,
       methods: CORS_METHODS,
-      exposedHeaders: CORS_EXPOSED_HEADERS
+      exposedHeaders: CORS_EXPOSED_HEADERS,
+      maxAge: CORS_MAX_AGE_SECONDS
     });
 
     // #19280 — vidange de l'arrêt : 503 + CORS de la passerelle, santé unhealthy.

@@ -68,6 +68,10 @@ struct SocialTranslated: ViewModifier {
                             report()
                             translation.isSheetOpen = false
                         }
+                    },
+                    changeSetting: { setting in
+                        guard let content else { return }
+                        translation.change(setting, of: content)
                     }
                 )
             )

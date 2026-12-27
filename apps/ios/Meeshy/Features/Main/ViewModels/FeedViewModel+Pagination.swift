@@ -267,37 +267,13 @@ extension FeedViewModel {
         await loadFeed(forceRefresh: true)
     }
 
-    // MARK: - Comments Prefetch
+    // MARK: - Cartes à l'écran
 
-    /// Pre-loads comments for a visible post into the cache so that opening the post
-    /// detail does not require a network round-trip. Cache-first: skips the network
-    /// call when the cache is already fresh. Coalesced: concurrent calls for the
-    /// same `postId` are no-ops while a prefetch is in flight. A card still in
-    /// the outbox (#15123) has only a cmid: nothing to ask the server.
-    func prefetchComments(_ postId: String) {
-        guard !PendingPublicationMarker.isPending(postId: postId), !prefetchingComments.contains(postId) else { return }
-        prefetchingComments.insert(postId)
-
-        Task(priority: .utility) { [weak self] in
-            guard let self else { return }
-            defer { self.prefetchingComments.remove(postId) }
-
-            let cacheKey = "post-\(postId)"
-            let cached = await CacheCoordinator.shared.comments.load(for: cacheKey)
-            if case .fresh = cached { return }
-
-            do {
-                let response = try await self.postService.getComments(postId: postId, cursor: nil, limit: 20)
-                let langs = self.preferredLanguages
-                let payload = response.data
-                let comments = await Task.detached(priority: .utility) {
-                    payload.map { FeedComment(api: $0, preferredLanguages: langs) }
-                }.value
-                await bestEffort("feedViewModelPagination.comments.save", category: .cache) { try await CacheCoordinator.shared.comments.save(comments, for: cacheKey) }
-            } catch {
-                // Silent fail on prefetch — user-triggered open will retry the network.
-            }
-        }
+    /// Une carte entre dans la fenêtre : la page suivante et ses médias. Ses commentaires se lisent à l'INTENTION
+    /// (la feuille et le détail chargent les leurs, #26655), jamais au défilement.
+    func cardAppeared(_ post: FeedPost) {
+        Task { await loadMoreIfNeeded(currentPost: post) }
+        prefetchMediaForPost(post.id)
     }
 
     // MARK: - New Posts Banner

@@ -1161,12 +1161,12 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('routes presence:app-state to authHandler.handleAppState', () => {
-      const socket = makeSocket();
+      const [socket, ack] = [makeSocket(), jest.fn()];
       triggerConnection(socket);
 
-      socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false });
+      socket._handlers[CLIENT_EVENTS.PRESENCE_APP_STATE]({ foreground: false }, ack);
 
-      expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false });
+      expect(mockAuthHandlerInstance.handleAppState).toHaveBeenCalledWith(socket, { foreground: false }, ack);
     });
 
     it('ignores non-pong engine packets', () => {

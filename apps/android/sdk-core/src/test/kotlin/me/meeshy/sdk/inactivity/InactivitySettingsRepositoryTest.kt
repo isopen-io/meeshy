@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.inactivity.WellnessSettingsWire
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** Les réglages de la vérification d'inactivité (#18738) : délai optimiste, partage par personne, « Je vais bien ». */
@@ -25,9 +26,8 @@ class InactivitySettingsRepositoryTest {
         InactivitySettingsCalls(
             delay = { NetworkResult.Success(WellnessSettingsWire(12)) },
             setDelay = setDelay,
-            person = { NetworkResult.Success(InactivityPersonSettingsWire("u2", shared = true)) },
+            person = { LeveledSettings(RelationLevel.of(level), InactivityPersonSettingsWire("u2", shared = true)) },
             setPerson = setPerson,
-            level = { level },
         ),
     )
 

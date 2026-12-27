@@ -64,9 +64,6 @@ class FeedViewModel: ObservableObject {
     /// `unsubscribeFromSocketEvents()` (room quittée ET sinks désarmés hors
     /// écran — sans refetch explicite, rien ne rattrape le trou).
     var hasSubscribedOnce = false
-    /// Tracks postIds whose comments are currently being prefetched, to coalesce
-    /// duplicate calls triggered by repeated cell .onAppear events.
-    var prefetchingComments: Set<String> = []
 
     // MARK: - Persistence Layer
 

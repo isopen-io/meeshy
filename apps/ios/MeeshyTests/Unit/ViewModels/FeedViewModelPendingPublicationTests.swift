@@ -203,19 +203,20 @@ final class FeedViewModelPendingPublicationTests: XCTestCase {
         XCTAssertEqual(queue.enqueueCalls.count, 1)
     }
 
-    func test_prefetchComments_onPendingPublication_asksNothing() async throws {
+    /// #26655 — un défilement ne coûte aucune lecture de commentaires : la feuille et le détail chargent les leurs à
+    /// l'ouverture. Une carte en file, elle, n'a de toute façon qu'un cmid.
+    func test_cardAppeared_onlineOrPending_asksNoComments() async throws {
         let (sut, queue, postService) = makeSUT()
-        let cmid = try await queuedPostId(sut, queue)
+        _ = try await queuedPostId(sut, queue)
+        let pending = try XCTUnwrap(sut.posts.first)
+        let online = FeedPost(id: "665f1c2e9b1d4a0012345678", author: "Awa", content: "En ligne", commentCount: 12)
+        sut.posts.append(online)
 
-        sut.prefetchComments(cmid)
-        sut.prefetchComments("665f1c2e9b1d4a0012345678")
-        for _ in 0..<100 where postService.getCommentsCallCount == 0 {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        try await Task.sleep(nanoseconds: 100_000_000)
+        sut.cardAppeared(pending)
+        sut.cardAppeared(online)
+        try await Task.sleep(nanoseconds: 200_000_000)
 
-        XCTAssertEqual(postService.getCommentsCallCount, 1,
-                       "seul le post en ligne précharge ses commentaires ; un cmid n'a rien à demander")
+        XCTAssertEqual(postService.getCommentsCallCount, 0)
     }
 
     func test_rowActions_onPendingPublication_areInert() {
