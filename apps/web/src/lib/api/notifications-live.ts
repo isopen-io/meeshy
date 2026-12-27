@@ -16,6 +16,7 @@ import {
   notificationIdOf,
 } from './notifications-realtime';
 import { catchUpThreadMessage } from './realtime-thread-catch-up';
+import { noteUnsettledNotification } from './unsettled-notifications';
 
 /**
  * **LES ÉVÉNEMENTS `notification:*` DE LA CONNEXION** (#6288, #8727) — le
@@ -84,6 +85,7 @@ export function createNotificationLiveHandlers(deps: {
     /* LA CLOCHE SONNE, LE FIL SUIT (#9291) — la notification d'un message
        absent du fil ouvert le relit. */
     const { conversationId, messageId } = notification.context;
+    if (conversationId !== undefined && !notification.state.isRead) noteUnsettledNotification(queryClient, conversationId);
     if (MESSAGE_ARRIVAL_NOTIFICATIONS.has(notification.type) && conversationId !== undefined && messageId !== undefined) {
       catchUpThreadMessage(queryClient, { conversationId, messageId });
     }
