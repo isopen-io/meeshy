@@ -112,7 +112,11 @@ class WebRtcCallCoordinator @Inject constructor(
             mesh.setSurvivalFloor(it)
             videoHealth?.setAutoPaused(it)
         },
+        isConnected = { isCallConnected() && !mesh.isPrimaryVacated },
     )
+
+    /** L'appel est en `Connected` (ni « Connexion… » ni « Reconnexion… ») : l'hôte, qui tient la FSM, le dit. */
+    var isCallConnected: () -> Boolean = { true }
 
     init {
         negotiator.router = mesh::claims
@@ -488,6 +492,7 @@ class WebRtcCallCoordinator @Inject constructor(
     private fun vacatePrimary() {
         keptPrimaryFallback?.cancel()
         iceMonitor.end()
+        videoEncoding.releaseSurvival()
         onPrimaryVacated?.invoke()
     }
 

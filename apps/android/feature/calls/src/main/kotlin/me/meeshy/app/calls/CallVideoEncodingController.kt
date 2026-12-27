@@ -25,12 +25,16 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * L'estimation de bande passante borne le PALIER (iOS `CallReliabilityPolicy.effectiveQualityLevel`), jamais la
  * survie (#21044) : sa chauffe de 30 s part de la connexion du média et repart à chaque reconnexion
  * ([mediaConnected], iOS `startQualityMonitor`) ; avant toute connexion, elle est ignorée.
+ *
+ * Un tick reçu hors [isConnected] (« Reconnexion… », principal parti d'un groupe) ne fait rien avancer (#21043, iOS
+ * `didCollectStats`) : ni palier, ni gel, ni dégel, ni réécriture de l'encodeur.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
     private val thermal: () -> ThermalState,
     private val apply: (budget: CallVideoBudget, frozen: Boolean) -> Unit,
     private val onSurvivalFloor: (frozen: Boolean) -> Unit,
+    private val isConnected: () -> Boolean,
     private val nowSeconds: () -> Double = { System.nanoTime() / NANOS_PER_SECOND },
 ) {
     private var ladder = CallVideoEncodingLadder()
@@ -51,8 +55,14 @@ internal class CallVideoEncodingController(
 
     fun setUserWantsVideo(enabled: Boolean) {
         userWantsVideo = enabled
-        if (enabled || !ladder.isFrozen) return
+        if (!enabled) releaseSurvival()
+    }
+
+    /** Le lien qui a décidé le gel n'existe plus, ou la caméra est coupée : la vidéo dégèle tout de suite. */
+    fun releaseSurvival() {
+        val wasFrozen = ladder.isFrozen
         ladder = ladder.copy(survival = VideoSurvivalState.INITIAL)
+        if (!wasFrozen) return
         apply(ladder.budget, false)
         onSurvivalFloor(false)
     }
@@ -69,6 +79,7 @@ internal class CallVideoEncodingController(
     }
 
     private fun onTick(tick: CallQualityTick) {
+        if (!isConnected()) return
         val now = nowSeconds()
         val heuristic = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT)
         val sample = AdaptiveBitrateLaw.effectiveLevel(

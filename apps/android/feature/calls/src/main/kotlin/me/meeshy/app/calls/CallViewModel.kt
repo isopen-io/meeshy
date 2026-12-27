@@ -280,6 +280,7 @@ class CallViewModel @Inject constructor(
         coordinator.onSetupFailed = { message -> errors.setupFailed(host, message) }
         coordinator.onRemoteOfferApplied = watchdogs::onOfferApplied
         coordinator.onPrimaryVacated = ::onPrimaryVacated
+        coordinator.isCallConnected = { callState is CallState.Connected }
         coordinator.onVideoUnavailable = ::onVideoUnavailable
         coordinator.onThermalCritical = ::onThermalCritical
         coordinator.onAudioFocusChanged = hold::onAudioFocus
