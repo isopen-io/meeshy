@@ -4,6 +4,7 @@ import { inAppBannerStore, offerInAppBanner, readsOnArrival, retractInAppBanner 
 import { decodeRealtimeNotification } from '@/lib/notifications/record';
 
 import { performReadOnArrival } from './notifications-actions';
+import { countsPushed, expectCountsPush } from './notifications-counts-push';
 import type { NotificationsDeps } from './notifications';
 import {
   applyNotificationCounts,
@@ -50,6 +51,8 @@ export type NotificationLiveHandlers = {
   readonly onDeleted: (payload: unknown) => void;
   readonly onDeletedBulk: (payload: unknown) => void;
   readonly onCounts: (payload: unknown) => void;
+  /** Avant tout rattrapage : le compte de cette connexion est en route (#26645). */
+  readonly onAuthenticated: () => void;
 };
 
 export function createNotificationLiveHandlers(deps: {
@@ -128,6 +131,9 @@ export function createNotificationLiveHandlers(deps: {
     onReadBulk: (payload) => applyNotificationReadBulk(queryClient, payload),
     onDeleted,
     onDeletedBulk: (payload) => applyNotificationDeletedBulk(queryClient, payload),
-    onCounts: (payload) => applyNotificationCounts(queryClient, payload),
+    onCounts: (payload) => {
+      if (applyNotificationCounts(queryClient, payload)) countsPushed(queryClient);
+    },
+    onAuthenticated: () => expectCountsPush(queryClient),
   };
 }

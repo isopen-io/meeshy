@@ -7,7 +7,9 @@ import { decodeNotifications, type NotificationRecord } from '@/lib/notification
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
+import { countsPushArrives } from './notifications-counts-push';
 import { withoutPendingReads } from './notifications-pending-reads';
+import { LIVE_NET_MS, realtimeHolds } from './return-rereads';
 
 /**
  * **LE PORT DES NOTIFICATIONS** (#6288) — `services/gateway/src/routes/notifications.ts`.
@@ -77,6 +79,7 @@ export async function loadNotificationsPage(
     readonly category: NotificationCategory;
     readonly cursor?: string;
     readonly signal?: AbortSignal;
+    readonly onUnreadCount?: (unread: number) => void;
   },
 ): Promise<ApiResult<NotificationsPage>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
@@ -104,6 +107,7 @@ export async function loadNotificationsPage(
     ...(params.signal === undefined ? {} : { signal: params.signal }),
   });
   if (!result.ok) return result;
+  if (isCount(result.unreadCount)) params.onUnreadCount?.(result.unreadCount);
   const pagination = result.pagination as unknown as RawCursorPagination | undefined;
   const nextCursor = pagination?.nextCursor ?? null;
   return {
@@ -191,16 +195,25 @@ export function nextNotificationsCursor(
   return lastPage.nextCursor;
 }
 
+/** La liste porte le compte (#26645) : il s'écrit, sauf si un compte plus récent que cette lecture est déjà là. */
+const servedUnreadCount =
+  (queryClient: QueryClient, askedAt: number) =>
+  (unread: number): void => {
+    if ((queryClient.getQueryState(NOTIFICATION_COUNTS_QUERY_KEY)?.dataUpdatedAt ?? 0) >= askedAt) return;
+    queryClient.setQueryData<NotificationCounts>(NOTIFICATION_COUNTS_QUERY_KEY, (held) => (held === undefined ? held : withoutPendingReads(queryClient, { ...held, unread })));
+  };
+
 export function notificationsInfiniteOptions(deps: NotificationsDeps, category: NotificationCategory) {
   return {
     queryKey: notificationListKey(category),
-    queryFn: async ({ pageParam, signal }: { readonly pageParam?: NotificationsPageParam; readonly signal?: AbortSignal }) =>
+    queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: NotificationsPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) =>
       unwrap(
         await loadNotificationsPage({
           ...deps,
           category,
           ...(pageParam == null ? {} : { cursor: pageParam }),
           ...(signal === undefined ? {} : { signal }),
+          ...(client === undefined ? {} : { onUnreadCount: servedUnreadCount(client, Date.now()) }),
         }),
       ),
     initialPageParam: undefined as NotificationsPageParam,
@@ -216,10 +229,25 @@ export function notificationsInfiniteOptions(deps: NotificationsDeps, category: 
 export function notificationCountsQueryOptions(deps: NotificationsDeps, options: { readonly pendingReadsOf?: QueryClient } = {}) {
   return {
     queryKey: NOTIFICATION_COUNTS_QUERY_KEY,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => {
+    queryFn: async ({ signal, client }: { readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
+      const pushed = client !== undefined && (await countsPushArrives(client, signal)) ? client.getQueryData<NotificationCounts>(NOTIFICATION_COUNTS_QUERY_KEY) : undefined;
+      if (pushed !== undefined) return pushed;
       const counts = unwrap(await loadNotificationCounts({ ...deps, ...(signal === undefined ? {} : { signal }) }));
       return options.pendingReadsOf === undefined ? counts : withoutPendingReads(options.pendingReadsOf, counts);
     },
+  };
+}
+
+/**
+ * Le lecteur du compte (`useNotificationCounts`) — connecté, chaque changement
+ * arrive par `notification:counts` : ouvrir un écran ne le relit pas (#26645).
+ * Cinq minutes font le filet de ce qui ne s'annonce pas, une notification qui
+ * expire ou une purge. Coupé, la fenêtre de trente secondes reste.
+ */
+export function liveCountsOptions(queryClient: QueryClient, deps: NotificationsDeps) {
+  return {
+    ...notificationCountsQueryOptions(deps, { pendingReadsOf: queryClient }),
+    staleTime: () => (realtimeHolds(queryClient) ? LIVE_NET_MS : 30_000),
   };
 }
 

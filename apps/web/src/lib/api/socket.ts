@@ -1008,6 +1008,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const onAuthenticated = (): void => {
     publicationRooms.rejoin();
     unknownRows.authenticated();
+    notificationLive.onAuthenticated();
     if (!authenticatedOnce) {
       authenticatedOnce = true;
       catchUpFirstAuthentication(deps.queryClient, CATCH_UP_FAMILIES);
