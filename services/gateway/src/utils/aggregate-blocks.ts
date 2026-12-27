@@ -10,7 +10,7 @@
  *   réponse », jamais « rien à montrer » : le client garde ce qu'il a et relit la route unitaire ;
  * - chaque bloc prend un jeton au compteur de SA route : la réponse groupée n'ouvre pas un second quota.
  */
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { RateLimiter } from './rate-limiter';
 import { parseFieldList, parseTokenList } from './sparse-fieldset';
 
@@ -18,13 +18,28 @@ export type AggregateBlock<Params> = {
   /** Le schéma du `data` de la route unitaire. */
   readonly schema: Readonly<Record<string, unknown>>;
   /** Le compteur de la route unitaire. */
-  readonly limiter: Pick<RateLimiter, 'consume' | 'keyFor'>;
+  readonly limiter: RateLimiter;
   readonly read: (params: Params) => Promise<unknown>;
   /** La porte que la route unitaire a de plus que l'authentification. */
   readonly open?: (request: FastifyRequest) => boolean;
 };
 
 export type AggregateBlocks<Name extends string, Params> = Readonly<Record<Name, AggregateBlock<Params>>>;
+
+/**
+ * Le bloc d'une route montée AILLEURS que la réponse groupée : le même objet pour tout le serveur, donc un
+ * seul compteur, même quand le magasin de secours d'un limiteur vit en mémoire.
+ */
+export const oncePerServer = <Block>(build: (fastify: FastifyInstance) => Block): ((fastify: FastifyInstance) => Block) => {
+  const built = new WeakMap<object, Block>();
+  return (fastify) => {
+    const known = built.get(fastify.server);
+    if (known !== undefined) return known;
+    const block = build(fastify);
+    built.set(fastify.server, block);
+    return block;
+  };
+};
 
 /** Les blocs demandés : tous sans paramètre (ou sur une liste vide), et un nom inconnu est ignoré. */
 export const requestedBlocks = <Name extends string>(raw: unknown, known: readonly Name[]): readonly Name[] =>

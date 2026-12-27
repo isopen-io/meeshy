@@ -26,6 +26,7 @@ import { registerRelationMotion } from './motion';
 import { registerRelationDistances } from './distances';
 import { registerRelationLocalTime } from './local-time';
 import { registerRelationStates } from './states';
+import { bloodLocationSettingsBlock } from '../me/location-settings-read';
 
 /**
  * `/relations` — les CERCLES (#13933) : lire ses liens, baisser ou sortir, et le rituel du
@@ -41,7 +42,7 @@ export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
   registerRelationCheck(fastify);
 
   // Chaque route d'état rend ce qu'elle sert : c'est de là, et de nulle part ailleurs, que se composent
-  // les lectures groupées (`/states`, #26659).
+  // les lectures groupées (`/states`, #26659 ; `/:userId/settings?include=`, #26646).
   const nowPlaying = registerRelationNowPlaying(fastify);
   const battery = registerRelationBattery(fastify);
   const phoneReachability = registerRelationPhoneReachability(fastify);
@@ -76,7 +77,19 @@ export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
   registerRelationReads(fastify);
   registerRelationLower(fastify);
   registerRelationRitual(fastify);
-  registerRelationSettings(fastify);
+  registerRelationSettings(fastify, {
+    activity: activity.personSettings,
+    battery: battery.personSettings,
+    'blood-location': bloodLocationSettingsBlock(fastify),
+    'call-availability': callAvailability.personSettings,
+    fall: fall.personSettings,
+    inactivity: inactivity.personSettings,
+    motion: motion.personSettings,
+    'phone-call': phoneCall.personSettings,
+    'phone-reachability': phoneReachability.personSettings,
+    sleep: sleep.personSettings,
+    unwell: unwell.personSettings,
+  });
   registerBloodBundle(fastify);
   registerBloodBundleListing(fastify);
 }

@@ -4,7 +4,10 @@ import { readBloodLocationSettings, readLocationGhost } from '../../services/blo
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
+import { bloodLocationEnabledFor } from '../../services/bloodLocation/bloodLocationFlag';
 import { bloodLocationGate } from '../bloodLocationGate';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { PersonSettingsBlock } from '../relations/blocks';
 import { errorResponses, relationLimiter } from '../relations/shared';
 
 const envelope = (properties: Record<string, unknown>, required: readonly string[]) =>
@@ -28,6 +31,14 @@ const bloodSettingsResponseSchema = envelope(
   ['userId', 'ghost', 'ghostFor', 'proximityRadiusMeters'],
 );
 
+/** Mon réglage de position pour UNE personne, tel que `GET /relations/:userId/settings?include=` l'ajoute (#26646) : même porte, même quota. */
+export const bloodLocationSettingsBlock = oncePerServer((fastify): PersonSettingsBlock => ({
+  schema: bloodSettingsResponseSchema.properties.data,
+  limiter: relationLimiter(fastify, 'rel:loc-settings:r', 120),
+  open: (request) => bloodLocationEnabledFor(request.user!.userId),
+  read: ({ prisma, ownerId, otherId }) => readBloodLocationSettings(prisma, ownerId, otherId),
+}));
+
 const privateReply = (reply: FastifyReply): FastifyReply => reply.header('Cache-Control', 'private, no-store');
 
 /**
@@ -39,7 +50,7 @@ const privateReply = (reply: FastifyReply): FastifyReply => reply.header('Cache-
  * - `GET /location/blood-settings?userId=` : derrière `bloodLocationGate`, comme le PUT voisin.
  */
 export default async function locationSettingsReadMeRoutes(fastify: FastifyInstance): Promise<void> {
-  const reads = relationLimiter(fastify, 'rel:loc-settings:r', 120);
+  const reads = bloodLocationSettingsBlock(fastify).limiter;
 
   fastify.get('/location/ghost', {
     onRequest: [fastify.authenticate],

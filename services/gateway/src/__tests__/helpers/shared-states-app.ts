@@ -16,11 +16,13 @@ import meRoutesOfDeviceReachability from '../../routes/me/device-reachability';
 import meRoutesOfDeviceSleep from '../../routes/me/device-sleep';
 import meRoutesOfDeviceTimeZone from '../../routes/me/device-time-zone';
 import meRoutesOfCallAvailability from '../../routes/me/call-availability';
+import meRoutesOfLocationSettings from '../../routes/me/location-settings-read';
 import meRoutesOfFall from '../../routes/me/health-fall';
 import meRoutesOfUnwell from '../../routes/me/health-unwell';
 import meRoutesOfSos from '../../routes/me/sos';
 import meRoutesOfWellness from '../../routes/me/wellness';
 import { relationsRoutes } from '../../routes/relations';
+import { relationsLevelRoutes } from '../../routes/relations/level';
 import { AUTRE, MOI, NOW, buildBringApp, type BringAppOptions, type BringTestApp } from './bring-app';
 
 export const RELATIONS = '/api/v1/relations';
@@ -36,6 +38,7 @@ const ME_MODULES = [
   meRoutesOfDeviceTimeZone,
   meRoutesOfCallAvailability,
   meRoutesOfFall,
+  meRoutesOfLocationSettings,
   meRoutesOfUnwell,
   meRoutesOfSos,
   meRoutesOfWellness,
@@ -66,12 +69,14 @@ export type SharedStatesOptions = BringAppOptions & {
 export async function buildSharedStatesApp(options: SharedStatesOptions = {}): Promise<BringTestApp> {
   const app = await buildBringApp(async (fastify) => {
     await fastify.register(relationsRoutes, { prefix: RELATIONS });
+    await fastify.register(relationsLevelRoutes, { prefix: RELATIONS });
     for (const module of ME_MODULES) await fastify.register(module, { prefix: ME });
     await options.extra?.(fastify);
   }, options);
   const matches = (value: unknown, condition: unknown): boolean =>
     condition !== null && typeof condition === 'object' && 'in' in condition ? (condition as { in: unknown[] }).in.includes(value) : value === condition;
   app.prisma.userSession = { findMany: jest.fn(async () => []) };
+  app.prisma.pairInteractionDay = { findMany: jest.fn(async () => []) };
   app.prisma.conversation = { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) };
   app.prisma.relationFeatureSetting.findMany = jest.fn(async (args: { where: Record<string, unknown> }) =>
     [...app.reglages.values()].filter((row) => Object.entries(args.where).every(([column, condition]) => matches(row[column], condition))));

@@ -79,6 +79,12 @@ jest.mock('../../../../routes/me/device-call', () => ({
   default: jest.fn(async () => {}),
 }));
 
+// #26646 : les réglages réunis se composent des modules doublés ci-dessus ; leur témoin est à part.
+jest.mock('../../../../routes/me/device-settings', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+
 jest.mock('../../../../routes/me/live-activity-tokens', () => ({
   __esModule: true,
   default: jest.fn(async () => {}),

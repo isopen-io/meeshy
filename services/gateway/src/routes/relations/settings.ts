@@ -30,6 +30,8 @@ import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './sh
 import { bloodProximityRetractorOf } from '../../services/bloodLocation/bloodProximityRetraction';
 import { settleKnownPositionsAfter } from '../../services/locationAsk/locationAskDeps';
 import { newsNotifyServed } from '../../services/relations/newsNotify';
+import { sharedReads } from '../../services/relations/sharedReads';
+import { inclusionProperties, settingsInclusion, type PersonSettingsBlocks } from './settings-inclusion';
 
 /**
  * BLOQUER le Bring, le talkie ou les invitations « ensemble » ne s'écrit que pour une personne qui EXISTE et avec qui un lien
@@ -103,13 +105,13 @@ const shareGrantOf = (granted: readonly RelationRitualShare[], now: Date): Recor
     ? {}
     : { consentedAt: now, ...Object.fromEntries(granted.flatMap((share) => [[share, true], [RELATION_RITUAL_SHARE_WITHDRAWN_AT[share], null]])) };
 
-const settingsSchema = {
+const settingsSchemaWith = (added: Readonly<Record<string, unknown>> = {}) => ({
   type: 'object',
   properties: {
     success: { type: 'boolean' },
-    data: { type: 'object', properties: { userId: { type: 'string' }, bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { type: 'boolean' }, ...shareFlags, ...bloodLockResponseProperties } },
+    data: { type: 'object', properties: { userId: { type: 'string' }, bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { type: 'boolean' }, ...shareFlags, ...bloodLockResponseProperties, ...added } },
   },
-} as const;
+}) as const;
 
 const SETTINGS_SELECT = {
   bringBlockedAt: true, talkieBlockedAt: true, togetherBlockedAt: true, bloodLocationMutedAt: true, listeningCategoryShared: true, listeningTitleShared: true, locationShared: true, locationHistoryShared: true, proximityShared: true, newsNotify: true,
@@ -171,27 +173,35 @@ const readSettings = (prisma: FastifyInstance['prisma'], ownerId: string, otherI
  * Bloquer n'est notifié à personne ; un Bring de cette personne qui sonne, ou sa
  * voix qui passe, à cet instant s'arrête sur mes appareils.
  */
-export function registerRelationSettings(fastify: FastifyInstance): void {
+export function registerRelationSettings(fastify: FastifyInstance, blocks: PersonSettingsBlocks): void {
   const reads = relationLimiter(fastify, 'rel:settings:read:u', 120);
   const writes = relationLimiter(fastify, 'rel:settings:write:u', 30);
 
-  fastify.get<{ Params: { userId: string } }>('/:userId/settings', {
+  fastify.get<{ Params: { userId: string }; Querystring: { include?: string } }>('/:userId/settings', {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, reads.middleware()],
     schema: {
-      description: 'What I set for this person: bringBlocked, talkieBlocked, togetherBlocked, bloodLocationMuted (all open by default) and the shares I consented to at the Blood ritual.',
+      description: 'What I set for this person: bringBlocked, talkieBlocked, togetherBlocked, bloodLocationMuted (all open by default) and the shares I consented to at the Blood ritual. `?include=battery,sleep,…` adds `domains` (per domain, exactly the `data` of GET /relations/:userId/<domain>/settings, and of GET /me/location/blood-settings for blood-location) and `accessLevel`; an unknown name is ignored, and a domain that is refused, rate-limited or failing is absent.',
       tags: ['relations'],
       summary: 'Per-person settings',
       params: userIdParams,
-      response: { 200: settingsSchema, ...errorResponses },
+      querystring: { type: 'object', properties: { include: { type: 'string', maxLength: 512 } } },
+      response: { 200: settingsSchemaWith(inclusionProperties(blocks)), ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
-  }, async (request: FastifyRequest<{ Params: { userId: string } }>, reply: FastifyReply) => {
+  }, async (request: FastifyRequest<{ Params: { userId: string }; Querystring: { include?: string } }>, reply: FastifyReply) => {
     try {
       const otherId = otherUserOf(request, reply);
       if (otherId === null) return reply;
-      const userId = otherId.toLowerCase();
-      return sendSuccess(reply, await serve(fastify.prisma, request.user!.userId, userId));
+      const ownerId = request.user!.userId;
+      const prisma = sharedReads(fastify.prisma);
+      const [settings, added] = await Promise.all([
+        serve(prisma, ownerId, otherId),
+        settingsInclusion({ fastify, blocks, request, include: request.query.include, read: { prisma, ownerId, otherId, now: new Date() } }),
+      ]);
+      // Le réglage de position ne se garde nulle part (#19452) : la réponse qui le porte non plus.
+      if (added.domains?.['blood-location'] !== undefined) reply.header('Cache-Control', 'private, no-store');
+      return sendSuccess(reply, { ...settings, ...added });
     } catch (error) {
       logError(fastify.log, 'Read relation settings error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -207,7 +217,7 @@ export function registerRelationSettings(fastify: FastifyInstance): void {
       summary: 'Update per-person settings',
       params: userIdParams,
       body: { type: 'object', minProperties: 1, properties: { bringBlocked: { type: 'boolean' }, talkieBlocked: { type: 'boolean' }, togetherBlocked: { type: 'boolean' }, bloodLocationMuted: { type: 'boolean' }, listeningCategoryShared: { type: 'boolean' }, newsNotify: { enum: [true, false, null] }, ...shareFlagsUpdate } },
-      response: { 200: settingsSchema, ...errorResponses },
+      response: { 200: settingsSchemaWith(), ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
   }, async (request: FastifyRequest<{ Params: { userId: string } }>, reply: FastifyReply) => {
