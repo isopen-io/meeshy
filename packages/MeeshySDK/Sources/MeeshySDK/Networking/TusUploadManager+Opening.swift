@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Ce qu'un envoi déclare en ouvrant sa session : l'objet que le serveur en fera, et ses métadonnées.
 struct TusUploadDeclaration: Sendable {
