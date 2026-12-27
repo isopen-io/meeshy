@@ -181,6 +181,10 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
         throw new Error('Participant not found after joining');
       }
 
+      // #26717 — cette arrivée-là ne change rien au média du pair : elle ne s'annonce pas, il renégocierait.
+      const unannounced = idempotentJoin || (answeredHere && !takesOver
+        && await deps.callHolders.joinsBesideHolder({ io, callId: data.callId, userId, socketId: socket.id }));
+
       // Prepare event data
       const joinedEvent: CallParticipantJoinedEvent = {
         callId: callSession.id,
@@ -206,7 +210,7 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       // Broadcast to all OTHER call participants with per-user TURN credentials (§3.4)
       // The caller needs iceServers from this event to configure WebRTC before creating SDP offer
       announceParticipantJoined({
-        sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.local.in(ROOMS.call(data.callId)).fetchSockets()),
+        sockets: unannounced ? [] : (roomAfterEviction ?? await io.local.in(ROOMS.call(data.callId)).fetchSockets()),
         joinerSocketId: socket.id,
         getUserId,
         generateIceServers: (remoteUserId) => deps.callService.generateIceServers(remoteUserId),

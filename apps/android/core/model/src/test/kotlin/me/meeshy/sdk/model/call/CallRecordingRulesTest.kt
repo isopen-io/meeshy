@@ -189,6 +189,23 @@ class CallRecordingRulesTest {
         assertThat(failed.emitStopFor).isEqualTo("c1" to "r1")
     }
 
+    @Test
+    fun `a capture refused for end to end gives up, tells the gateway and says why`() {
+        val recording = receive(idle, started()).state
+        val refused = CallRecordingRules.captureRefusedEndToEnd(recording)
+        assertThat(refused.state.phase).isEqualTo(CallRecordingPhase.Idle)
+        assertThat(refused.state.capturingRecordingId).isNull()
+        assertThat(refused.state.notice).isEqualTo(CallRecordingNotice.EndToEndRefused)
+        assertThat(refused.emitStopFor).isEqualTo("c1" to "r1")
+    }
+
+    @Test
+    fun `an end to end refusal with no recording left changes nothing`() {
+        val refused = CallRecordingRules.captureRefusedEndToEnd(idle)
+        assertThat(refused.state).isEqualTo(idle)
+        assertThat(refused.emitStopFor).isNull()
+    }
+
     private fun cancelledAsk(): CallRecordingState =
         CallRecordingRules.stop(CallRecordingRules.ask(idle, "c1", CallRecordingKind.AUDIO)!!).state
 

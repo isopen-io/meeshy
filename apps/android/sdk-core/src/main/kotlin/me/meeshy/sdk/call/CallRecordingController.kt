@@ -85,7 +85,7 @@ class CallRecordingController internal constructor(
     @Volatile
     var host: CallRecordingHost? = null
 
-    private class ActiveCapture(val callId: String, val recordingId: String, val file: File)
+    private class ActiveCapture(val callId: String, val recordingId: String, val file: File, val conversationId: String?)
 
     @Volatile
     private var activeCapture: ActiveCapture? = null
@@ -178,7 +178,14 @@ class CallRecordingController internal constructor(
         val pending = _state.value.phase as? CallRecordingPhase.Pending ?: return null
         if (!CallRecordingRules.mayAnswer(_state.value)) return null
         _state.update { CallRecordingRules.answered(it) }
-        return scope.launch { signals.answer(pending.callId, pending.recordingId, accepted) }
+        if (!accepted) return scope.launch { signals.answer(pending.callId, pending.recordingId, false) }
+        val conversationId = host?.conversationId
+        follow(conversationId)
+        return scope.launch {
+            val consents = readRegime(conversationId) == CallRecordingRegime.Open
+            if (!consents && host?.recordingCallId == pending.callId) _state.update(CallRecordingRules::refusedEndToEnd)
+            signals.answer(pending.callId, pending.recordingId, consents)
+        }
     }
 
     fun stop(): Job? = reduce(CallRecordingRules::stop)
@@ -220,10 +227,15 @@ class CallRecordingController internal constructor(
     }
 
     private fun beginCapture(capture: CallRecordingCapture.Begin) {
+        val conversationId = host?.conversationId
+        if (encryption.remembersEndToEnd(conversationId)) {
+            reduce(CallRecordingRules::captureRefusedEndToEnd)
+            return
+        }
         val extension = if (capture.kind == CallRecordingKind.VIDEO) "mp4" else "m4a"
         val file = File(fileDirectory(), "appel-${capture.callId}-${capture.recordingId}.$extension")
         if (capturer.start(file, capture.kind)) {
-            activeCapture = ActiveCapture(capture.callId, capture.recordingId, file)
+            activeCapture = ActiveCapture(capture.callId, capture.recordingId, file, conversationId)
             return
         }
         reduce(CallRecordingRules::captureFailed)
@@ -233,14 +245,24 @@ class CallRecordingController internal constructor(
         val capture = activeCapture ?: return
         activeCapture = null
         val file = capturer.stop() ?: return
-        saving = scope.launch { save(capture.callId, capture.recordingId, file) }
+        // lues avant que la fin d'appel n'oublie la conversation : celle du début et celle d'arrivée
+        val conversations = setOf(capture.conversationId, host?.conversationId)
+        saving = scope.launch { save(capture, conversations, file) }
     }
 
-    private suspend fun save(callId: String, recordingId: String, file: File) {
+    /** La conversation a pu passer au bout en bout, ou changer, pendant la capture : le fichier reste ici, puis s'efface. */
+    private suspend fun mayLeaveTheDevice(conversations: Set<String?>): Boolean =
+        conversations.all { CallRecordingRules.regimeOf(encryption.isEndToEnd(it)) == CallRecordingRegime.Open }
+
+    private suspend fun save(capture: ActiveCapture, conversations: Set<String?>, file: File) {
         val mime = if (file.extension == "mp4") "video/mp4" else "audio/mp4"
         try {
+            if (!mayLeaveTheDevice(conversations)) {
+                _state.update(CallRecordingRules::refusedEndToEnd)
+                return
+            }
             val attachmentId = uploader.upload(file, mime).getOrThrow()
-            val linked = linker.link(callId, recordingId, attachmentId, wait)
+            val linked = linker.link(capture.callId, capture.recordingId, attachmentId, wait)
             _state.update { CallRecordingRules.withNotice(it, if (linked is NetworkResult.Success) CallRecordingNotice.Saved else CallRecordingNotice.SaveFailed) }
         } catch (cancelled: CancellationException) {
             throw cancelled

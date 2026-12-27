@@ -11,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import me.meeshy.app.calls.CallTakeOverLedger
 import me.meeshy.sdk.call.ActiveCallRepository
 import me.meeshy.sdk.conversation.ConversationLivePatcher
 import me.meeshy.sdk.feedback.FeedbackToastCenter
@@ -42,8 +43,9 @@ class RejoinCallViewModelTest {
     private val activeCalls = mockk<ActiveCallRepository>()
     private val patcher = mockk<ConversationLivePatcher>(relaxed = true)
     private val toasts = FeedbackToastCenter()
+    private val takeOvers = CallTakeOverLedger()
 
-    private fun viewModel() = RejoinCallViewModel(activeCalls, patcher, toasts, ApplicationProvider.getApplicationContext())
+    private fun viewModel() = RejoinCallViewModel(activeCalls, patcher, toasts, takeOvers, ApplicationProvider.getApplicationContext())
 
     private fun answer(probe: ActiveCallProbe) = coEvery { activeCalls.probeFor("conv-1") } returns probe
 
@@ -109,6 +111,27 @@ class RejoinCallViewModelTest {
         assertThat(toasts.current.value?.message).isEqualTo("Unable to join the call")
         assertThat(toasts.current.value?.kind).isEqualTo(FeedbackToastKind.ERROR)
         coVerify(exactly = 0) { patcher.applyCallEnded(any(), any()) }
+    }
+
+    @Test
+    fun `#26715 the confirmed gesture is declared before the call screen opens`() {
+        answer(live("call-1"))
+        var dueWhenOpening = false
+
+        viewModel().rejoin("call-1", "conv-1", onConfirmed = { dueWhenOpening = takeOvers.consume("call-1") })
+
+        assertThat(dueWhenOpening).isTrue()
+    }
+
+    @Test
+    fun `#26715 an ended or unreachable call declares no gesture`() {
+        listOf(ActiveCallProbe.Ended, ActiveCallProbe.Unreachable).forEach { probe ->
+            answer(probe)
+
+            viewModel().tap(Outcome())
+
+            assertThat(takeOvers.consume("call-1")).isFalse()
+        }
     }
 
     @Test
