@@ -15,6 +15,7 @@ import { translationRequestStore } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { translationMarkOf, translationMarkTap } from '@/lib/view/translation-mark-words';
+import { listensToVersion } from '@/lib/view/voice-version';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
 
@@ -26,6 +27,8 @@ export type MessageTranslation = {
   readonly about?: Message | undefined;
   /** La version choisie sur le message dont parle la marque. */
   readonly chosen?: string | undefined;
+  /** Ce que le geste donne s'écoute (#26429). */
+  readonly listens?: boolean | undefined;
 };
 
 /**
@@ -58,10 +61,12 @@ export function useMessageTranslation(params: {
     if (isProtected) return null;
     if (host === null) {
       const isOriginal = isSameLanguage(servedMessageLanguage({ message, chosen, languages }), message.originalLanguage);
-      return isOriginal ? null : { host, about, chosen, action: { action: 'show-original' } };
+      if (isOriginal) return null;
+      const action = { action: 'show-original' } as const;
+      return { host, about, chosen, action, listens: listensToVersion({ message, action, chosen, languages }) };
     }
     const action = messageTranslationAction({ message, settings: host, chosen, requests, canRequest: host.canRequest(message), isOnline: host.isOnline });
-    return action.action === 'none' ? null : { host, about, chosen, action };
+    return action.action === 'none' ? null : { host, about, chosen, action, listens: listensToVersion({ message, action, chosen, languages }) };
   }, [host, about, message, chosen, languages, isProtected, requests]);
 }
 
@@ -84,13 +89,13 @@ export function MessageTranslationMark({
   readonly members?: readonly string[] | undefined;
   readonly onMedia?: boolean;
 }) {
-  const { host, action, about, chosen } = translation;
+  const { host, action, about, chosen, listens } = translation;
   const subject = about ?? message;
   const tap = translationMarkTap(action);
   return (
     <MeeshyTranslationMark
       className={`message-translation${onMedia ? ' translation-on-brand' : ''}`}
-      {...translationMarkOf(currentInterfaceLanguage(), action, chosen)}
+      {...translationMarkOf(currentInterfaceLanguage(), action, chosen, listens)}
       {...(host === null
         ? {}
         : {

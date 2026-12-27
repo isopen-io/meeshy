@@ -380,6 +380,8 @@ export interface AttachmentTranslationTrack {
   /** Absent quand le producteur n'a pas dit son format — cf. `normalizeTrackMimeType`. */
   readonly mimeType?: string;
   readonly durationMs?: number;
+  /** La piste imite la voix de l'auteur. Absent : une voix de synthèse. */
+  readonly cloned?: true;
 }
 
 /**
@@ -438,6 +440,7 @@ export function transcriptTranslationTracks(
           url: (t!.url as string).trim(),
           ...(mimeType ? { mimeType } : {}),
           ...(durationMs !== undefined ? { durationMs } : {}),
+          ...(t!.cloned === true ? { cloned: true as const } : {}),
         }];
       })
   );
