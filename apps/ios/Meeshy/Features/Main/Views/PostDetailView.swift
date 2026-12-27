@@ -56,8 +56,7 @@ struct PostDetailView: View {
     @State var likeScale: CGFloat = 1.0
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
-    /// La scène par laquelle on ENTRE en plein écran depuis la mosaïque du
-    /// détail.
+    /// La scène par laquelle on ENTRE en plein écran depuis la mosaïque du détail.
     @State var detailSceneIndex: Int = 0
     @State var audioFullscreen: AudioFullscreenSource?
     @State var chosenAudioLanguages: [String: String] = [:]
