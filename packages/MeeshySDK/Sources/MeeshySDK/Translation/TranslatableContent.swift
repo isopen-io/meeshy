@@ -2,7 +2,8 @@ import Foundation
 
 /// **Un texte de publication, de réel, de commentaire ou de légende qu'une personne peut lire dans une autre langue
 /// (#26315).** L'écran ne garde que la langue choisie ; ce type dit la version à montrer, l'action à proposer et ce que
-/// la feuille liste. Aucun écran ne refait cette descente.
+/// la feuille liste. Aucun écran ne refait cette descente. Miroir de `packages/shared/utils/translatable-content.ts`, qui
+/// fait foi (vecteurs `translatable-content.vectors.json`).
 public struct TranslatableContent: Equatable, Sendable {
     public var target: TranslationRequest.Target
     public var place: TranslationRequestLedger.Place
@@ -25,7 +26,7 @@ public struct TranslatableContent: Equatable, Sendable {
         self.kind = kind
         self.text = text
         self.originalLanguage = originalLanguage
-        self.translations = isProtected ? [:] : translations.filter { !$0.value.isEmpty }
+        self.translations = isProtected ? [:] : Self.readable(translations)
         self.isProtected = isProtected
         self.isRequestable = isRequestable
     }
@@ -36,7 +37,7 @@ public struct TranslatableContent: Equatable, Sendable {
     public func adding(_ arrived: [String: String]) -> TranslatableContent {
         guard !arrived.isEmpty, !isProtected else { return self }
         var copy = self
-        copy.translations.merge(arrived) { _, latest in latest }
+        copy.translations.merge(Self.readable(arrived)) { _, latest in latest }
         return copy
     }
 
@@ -69,6 +70,11 @@ public struct TranslatableContent: Equatable, Sendable {
     /// La langue choisie manque : il faut la demander.
     public func isMissing(_ language: String) -> Bool {
         !isOriginal(language) && servedKey(language) == nil
+    }
+
+    /// Une version vide n'en est pas une.
+    private static func readable(_ versions: [String: String]) -> [String: String] {
+        versions.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     private func isOriginal(_ language: String) -> Bool {

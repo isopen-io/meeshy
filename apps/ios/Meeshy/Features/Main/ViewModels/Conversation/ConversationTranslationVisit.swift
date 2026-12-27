@@ -33,6 +33,8 @@ final class ConversationTranslationVisit: ObservableObject {
     nonisolated deinit {}
 
     @Published private(set) var offer: ConversationTranslationOffer = .none
+    /// Ce que VoiceOver dit du résultat d'un geste, une fois (#26430).
+    var speech = TranslationSpeech()
 
     private let port: Port
     private var suites: [String: Int] = [:]

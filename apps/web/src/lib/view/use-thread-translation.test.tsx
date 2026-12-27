@@ -134,7 +134,8 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
 
   test('un invité garde l’action sur ce qui est déjà traduit', async () => {
     /* En espagnol : la langue du navigateur des témoins (`en-US`) compte parmi celles que cette personne sait lire. */
-    const { offers } = (await mount({ hasAccount: false }))();
+    const { translationOf } = (await mount({ hasAccount: false }))();
+    const offers = (message: Message): boolean => translationOf(message).action !== 'none';
     expect([offers(row('m-1', { originalLanguage: 'es' })), offers(row('m-1', { originalLanguage: 'es', translations: [] }))]).toEqual([true, false]);
   });
 });
@@ -173,10 +174,21 @@ describe('le prédicat Opus-MT du fil se charge au repos (#24667)', () => {
     expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'de' }))).toBe(true);
     expect(api().host.canRequest(row('m-1', { translations: [], originalLanguage: 'sw' }))).toBe(false);
   });
+
+  test('la marque déjà calculée se relit une fois le prédicat chargé, sans autre geste', async () => {
+    const api = await mount({ conversation: conversationOf('e2ee'), device: 'available', messages: [untranslated] });
+    expect(api().translationOf(untranslated).action).toBe('none');
+    await act(async () => {
+      scheduled.forEach((run) => run());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(api().translationOf(untranslated).action).toBe('translate');
+  });
 });
 
 test('choisir au pied d’une suite montre toute la suite dans cette langue', async () => {
-  const messages = [row('m-0'), row('m-1'), row('m-2')];
+  /* En espagnol : un message que cette personne sait déjà lire ne suit pas le geste (#26433). */
+  const messages = ['m-0', 'm-1', 'm-2'].map((id) => row(id, { originalLanguage: 'es' }));
   const api = await mount({ messages });
   act(() => api().host.show(messages[1] as Message, 'fr', ['m-0', 'm-1']));
   expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);

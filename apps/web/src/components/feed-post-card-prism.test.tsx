@@ -2,10 +2,13 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
+
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { clearTranslationChoices } from '@/lib/translation/choices';
+import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
+import { translationRequestStore } from '@/lib/translation/request-store';
 import { useContentChoices } from '@/lib/view/use-display-languages';
 import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -163,6 +166,26 @@ describe('Et l’original s’ouvre AU GESTE', () => {
     await act(async () => action(host)?.click());
 
     expect(noeud()?.getAttribute('lang')).toBe('es');
+  });
+});
+
+/** Ce que le serveur dit d'une demande vers l'allemand, sur ce contenu. */
+const versLAllemand = (target: TranslationRequest['target'], state: 'running' | 'failed'): TranslationRequest => ({
+  target, sourceLanguage: 'es', targetLanguage: 'de', contentVersion: 'v1', engine: 'meeshy',
+  stages: [{ kind: 'text', state }], state, failure: state === 'failed' ? 'timeout' : null,
+  requestedAt: '2026-09-19T12:00:00.000Z', updatedAt: '2026-09-19T12:00:00.000Z',
+});
+
+describe('Une autre langue choisie, dont la demande échoue (#26433)', () => {
+  test('le corps et la marque reviennent ensemble au réglage : elle ne propose jamais ce qu’on lit déjà', async () => {
+    translationRequestStore.bind('u-moi');
+    const host = await monter(enFrancais);
+    await act(async () => chooseContentLanguage('p-prisme', 'de'));
+    await act(async () => translationRequestStore.receive(versLAllemand({ kind: 'post', id: 'p-prisme' }, 'running')));
+    expect([corps(host), action(host)?.textContent]).toEqual([ORIGINAL_ES, 'Traduction en cours…']);
+    await act(async () => translationRequestStore.receive(versLAllemand({ kind: 'post', id: 'p-prisme' }, 'failed')));
+    expect([corps(host), action(host)?.textContent]).toEqual([SERVI_FR, 'Voir l’original']);
+    translationRequestStore.bind(null);
   });
 });
 

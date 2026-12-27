@@ -339,7 +339,7 @@ struct BubbleStandardLayout: View {
     }
 
     private var accessibilityActionRows: some View {
-        Group { bubbleAccessibilityActions; quotedZoneAccessibilityActions }
+        Group { bubbleAccessibilityActions; translationAccessibilityActions; quotedZoneAccessibilityActions }
     }
 
     private var bubbleAccessibilityActions: some View {
@@ -504,7 +504,7 @@ struct BubbleStandardLayout: View {
         }
         .padding(.bottom, bottomSpacing)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(messageAccessibilityLabel)
+        .accessibilityLabel(Text(messageAccessibilityLabel))
         .accessibilityActions { accessibilityActionRows }
         .sheet(isPresented: $showShareSheet) {
             if let url = shareURL {

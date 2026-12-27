@@ -3,7 +3,7 @@ import { translationAnnouncement, type TranslationAnnouncement } from '@meeshy/s
 import type { TranslationSheetCatalogKey } from '../i18n-translation-sheet-catalog';
 import type { FeedbackPill } from '../view/feedback-pill';
 
-import { translationEntryKey, type TranslationEntry } from './request-store';
+import { translationEntryKey, type TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 /**
  * CE QUE LA PILULE DIT D'UNE TRADUCTION TERMINÉE (#26314) — une phrase, une

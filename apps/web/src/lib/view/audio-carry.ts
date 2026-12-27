@@ -40,6 +40,8 @@ export type CarriedPlaybackStatus = 'idle' | 'playing' | 'paused' | 'error';
 /** Ce que le mini-lecteur joue, À L'INSTANT — lu par la bulle du même vocal. */
 export type CarriedPlayback = {
   readonly attachmentId: string;
+  /** La langue de la piste qui joue : la bulle nomme la voix qu'on entend (#26429). */
+  readonly trackLanguage?: string | undefined;
   readonly status: CarriedPlaybackStatus;
   readonly progress: number;
   readonly position: number;
