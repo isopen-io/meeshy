@@ -302,6 +302,8 @@ describe('les données locales d’un compte déconnecté', () => {
       'meeshy.composer-wand.u_b2.c1': '[]',
       'meeshy.translation-offer.u_a1': '[]',
       'meeshy.translation-offer.u_b2': '[]',
+      'meeshy.compose-language.u_a1': '[["c1","en"]]',
+      'meeshy.compose-language.u_b2': '[["c1","de"]]',
       'meeshy.scheme': 'dark',
     });
 
@@ -309,6 +311,7 @@ describe('les données locales d’un compte déconnecté', () => {
 
     expect([...storage.raw.keys()].sort()).toEqual([
       'meeshy.call-journal.u_b2',
+      'meeshy.compose-language.u_b2',
       'meeshy.composer-wand.u_b2.c1',
       'meeshy.draft.story.b2',
       'meeshy.draft.u_b2.c1',

@@ -347,6 +347,8 @@ export function purgeAccountLocalData({
     `meeshy.search.recent.${scope}`,
     /* Où l'offre de traduire a déjà paru (#26427) — `conversationOfferStorageKey`. */
     `meeshy.translation-offer.${scope}`,
+    /* La langue que chaque conversation retient (#26727) — `composeLanguageStorageKey`. */
+    `meeshy.compose-language.${scope}`,
     /* L'épingle de l'ajout au Kernel sans code (#25160) — `kernelDepositPinKey`. */
     `meeshy.kernel-deposit-pin.${scope}`,
   ]);
