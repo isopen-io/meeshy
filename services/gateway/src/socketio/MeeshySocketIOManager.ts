@@ -1444,8 +1444,8 @@ export class MeeshySocketIOManager {
         this.authHandler.handleHeartbeat(socket, data).catch((error) => logger.error('[HEARTBEAT] Error:', error));
       });
 
-      // Engine-level pong: couvre les clients SANS heartbeat applicatif
-      // (Android) — un connecté-passif reste 'online' sous la garde 5 min.
+      // Le pong du moteur tient la présence de tous les clients : aucun n'émet plus de
+      // battement applicatif au repos (#26648). Un connecté passif reste 'online'.
       socket.conn.on('packet', (packet: { type?: string }) => {
         if (packet?.type !== 'pong') return;
         this.authHandler.handleEnginePong(socket);

@@ -927,37 +927,21 @@ export class AuthHandler {
       const user = this.connectedUsers.get(userIdOrToken);
       if (!user || this.foreground.isHidden(socket.id)) return;
 
-      // Throttled 60s inside StatusService — a passive-connected socket keeps
-      // lastActiveAt fresh (at most one DB write per minute) so it stays
-      // 'online' under the 5min anti-stale guard of the 1/3/5 presence rule.
-      // No per-beat unthrottled Prisma write here.
+      // Même rafraîchissement que le pong du moteur (`handleEnginePong`), borné par le même cache de 60 s :
+      // le battement d'une version installée n'ajoute aucune écriture.
       this.statusService.noteHeartbeat(userIdOrToken, user.isAnonymous);
     } catch (error) {
       logger.debug('heartbeat presence refresh failed (best-effort)', { userId: userIdOrToken, error });
     }
   }
 
-  // Engine-level pong (Socket.IO ping/pong, every ~25s on EVERY client
-  // platform — `pingInterval: 25000`). C'est le SEUL chemin de rafraichissement
-  // de presence sur lequel on puisse compter pour TOUS les clients, le WEB
-  // compris : sans lui, un connecte-passif tomberait au-dela de la garde
-  // anti-stale de 5 min de la regle de presence 1/3/5 — affiche hors ligne
-  // alors que sa socket est vivante.
-  // Throttled 60s inside StatusService: at most one DB write + broadcast/min.
+  // Le pong du moteur (Socket.IO, toutes les ~25 s : `pingInterval: 25000`) est le chemin de rafraîchissement de la
+  // présence de TOUS les clients. Sans lui, un connecté passif passerait la garde de 5 min de la règle 1/3/5 et
+  // s'afficherait hors ligne, sa socket vivante. `StatusService` borne : une écriture par minute, une diffusion par 4 min.
   //
-  // `CLIENT_EVENTS.HEARTBEAT` ci-dessus a DEUX emetteurs, pas un (#20791) :
-  // `MessageSocketManager.swift` (`safeEmit("heartbeat", ["clientTime": …])`,
-  // 30s) et `SocketManager.kt` (`socket.emit(EVENT_HEARTBEAT, …)`, avec son
-  // ecoute de `heartbeat:ack`). Les deux passent `clientTime`, donc les deux
-  // obtiennent le RTT rendu dans l'ack. Ce commentaire affirmait le contraire
-  // — « Android n'a jamais emis de heartbeat applicatif » et « ne subsiste que
-  // pour iOS » — et c'etait MESURE FAUX : un balayage du contrat montant l'a
-  // releve en inventoriant `heartbeat` comme un canal sans emetteur, ce qu'il
-  // n'est pas. Le web, lui, en emettait un a 90s, NU : aucun `latencyHintMs`
-  // calculable, aucun ecouteur pour l'ack, et un `noteHeartbeat` que ce pong-ci
-  // avait deja appele 3,6x plus souvent. Il a ete retire (cycle 78) ; la
-  // presence web ne tient plus qu'ici — ce qui reste vrai, et c'est la seule
-  // moitie de la phrase d'origine qui l'etait.
+  // Aucun client n'émet plus de `heartbeat` applicatif au repos : le web depuis le cycle 78, iOS et Android depuis
+  // #26648 (Android ne l'émet que tant qu'on observe sa mesure d'aller-retour, ce qu'aucun écran ne fait).
+  // `handleHeartbeat` ci-dessus reste servi pour les versions déjà installées ; il ne porte plus la présence.
   handleEnginePong(socket: Socket): void {
     const userIdOrToken = this.socketToUser.get(socket.id);
     if (!userIdOrToken) return;
