@@ -26,15 +26,14 @@ import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.blooddistance.BloodDistanceEvent
 import me.meeshy.sdk.model.blooddistance.BloodDistanceRoster
 import me.meeshy.sdk.model.blooddistance.BloodDistanceRosterSnapshot
+import me.meeshy.sdk.model.blooddistance.BloodDistanceSnapshotWire
 import me.meeshy.sdk.model.blooddistance.BloodDistanceState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.BloodDistanceApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.BloodDistanceSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Ce que l'interface lit des distances aux Sangs dont la position m'est ouverte. */
 interface BloodDistanceStore {
@@ -110,15 +109,15 @@ class BloodDistanceRepository internal constructor(
         @ApplicationContext context: Context,
         api: BloodDistanceApi,
         sockets: BloodDistanceSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         BloodDistanceSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.DISTANCES),
+            snapshot = { states.read(RelativeStateKind.DISTANCES, BloodDistanceSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileBloodDistanceRosterCache(context, json),
             now = System::currentTimeMillis,

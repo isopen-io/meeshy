@@ -31,14 +31,13 @@ import me.meeshy.sdk.model.inactivity.InactivityAnnouncement
 import me.meeshy.sdk.model.inactivity.InactivityEvent
 import me.meeshy.sdk.model.inactivity.InactivityRoster
 import me.meeshy.sdk.model.inactivity.InactivityRosterSnapshot
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.inactivity.InactivitySnapshotWire
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.InactivityApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.InactivitySocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Une annonce à faire défiler dans la SyncPill : « Jacques n'a pas répondu… » ou « Jacques va bien ». */
 data class InactivityNotice(val userId: String, val announcement: InactivityAnnouncement)
@@ -120,15 +119,15 @@ class InactivityRepository internal constructor(
         @ApplicationContext context: Context,
         api: InactivityApi,
         sockets: InactivitySocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         InactivitySources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.INACTIVITY),
+            snapshot = { states.read(RelativeStateKind.INACTIVITY, InactivitySnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileInactivityRosterCache(context, json),
             now = System::currentTimeMillis,
