@@ -163,7 +163,13 @@ public class MeeshyTranslationMarkWords(
     /** « Réessayer » */
     public val retry: String,
     private val unavailableIn: (String) -> String,
+    private val listenIn: (String) -> String,
+    /** « Écouter l'original » : sous un vocal, le geste rend une voix (#26429). */
+    public val listenOriginal: String,
 ) {
+    /** « Écouter en français » : le verbe d'une voix traduite. */
+    public fun listen(languageName: String): String = listenIn(languageName)
+
     /** « Indisponible en français ». */
     public fun unavailable(languageName: String): String = unavailableIn(languageName)
 

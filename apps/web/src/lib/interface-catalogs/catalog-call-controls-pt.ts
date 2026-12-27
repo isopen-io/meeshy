@@ -126,6 +126,10 @@ const pt = {
   'callControls.layers.genre.face': 'Rosto',
   'callControls.layers.genre.landscape': 'Paisagem',
   'callControls.layers.genre.voice': 'Voz',
+  'callControls.more.short': 'Mais',
+  'callControls.mic.short': 'Mic',
+  'callControls.output.short': 'Saída',
+  'callControls.hangup.short': 'Encerrar',
 } satisfies CallControlsCatalog;
 
 export default pt;

@@ -15,7 +15,7 @@ internal data class TranslationMarkReading(
     val status: MeeshyTranslationMarkStatus,
     val isShowingOriginal: Boolean,
     val tap: Tap,
-    /** `null` : la marque dit elle-même « Voir l'original ». */
+    /** `null` : la marque dit elle-même « Voir l'original » (« Écouter l'original » sous un vocal se dit ici). */
     val verb: String?,
 ) {
     sealed interface Tap {
@@ -28,18 +28,27 @@ internal data class TranslationMarkReading(
     }
 
     companion object {
-        /** [spoken] : le nom d'une langue, dans celle de l'interface. `null` : rien à proposer. */
-        fun of(action: TranslationAction, words: MeeshyTranslationMarkWords, spoken: (String) -> String): TranslationMarkReading? =
-            when (action) {
-                TranslationAction.None -> null
-                TranslationAction.ShowOriginal ->
-                    TranslationMarkReading(MeeshyTranslationMarkStatus.Ready, isShowingOriginal = false, tap = Tap.Show(null), verb = null)
-                is TranslationAction.Translate -> of(action, words, spoken)
-            }
+        /**
+         * [spoken] : le nom d'une langue, dans celle de l'interface. [listens] : ce que le geste donne s'écoute, la marque dit
+         * « Écouter » au lieu de « Voir » (#26429). `null` : rien à proposer.
+         */
+        fun of(
+            action: TranslationAction,
+            words: MeeshyTranslationMarkWords,
+            listens: Boolean = false,
+            spoken: (String) -> String,
+        ): TranslationMarkReading? = when (action) {
+            TranslationAction.None -> null
+            TranslationAction.ShowOriginal -> TranslationMarkReading(
+                MeeshyTranslationMarkStatus.Ready, isShowingOriginal = false, tap = Tap.Show(null), verb = words.listenOriginal.takeIf { listens },
+            )
+            is TranslationAction.Translate -> of(action, words, if (listens) words::listen else words::see, spoken)
+        }
 
         private fun of(
             action: TranslationAction.Translate,
             words: MeeshyTranslationMarkWords,
+            offer: (String) -> String,
             spoken: (String) -> String,
         ): TranslationMarkReading {
             fun reading(status: MeeshyTranslationMarkStatus, tap: Tap, verb: String) =
@@ -47,7 +56,7 @@ internal data class TranslationMarkReading(
             val show = Tap.Show(action.language)
             return when (action.state) {
                 TranslationAction.State.READY, TranslationAction.State.REQUEST ->
-                    reading(MeeshyTranslationMarkStatus.Ready, show, words.see(spoken(action.language)))
+                    reading(MeeshyTranslationMarkStatus.Ready, show, offer(spoken(action.language)))
                 TranslationAction.State.PENDING ->
                     reading(MeeshyTranslationMarkStatus.Pending(action.progress?.toFloat()), Tap.Nothing, running(action.stage, words))
                 TranslationAction.State.WAITING -> reading(MeeshyTranslationMarkStatus.Waiting, Tap.Nothing, words.waiting)
@@ -79,10 +88,12 @@ public fun TranslationActionMark(
     tint: Color? = null,
     statusInk: Color? = null,
     onExplore: (() -> Unit)? = null,
+    /** Ce que le geste donne s'écoute : « Écouter en français » (#26429). */
+    listens: Boolean = false,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val words = rememberTranslationMarkWords()
-    val reading = TranslationMarkReading.of(action, words) { MeeshyTranslationSheetMetrics.spokenLanguage(it, locale) } ?: return
+    val reading = TranslationMarkReading.of(action, words, listens) { MeeshyTranslationSheetMetrics.spokenLanguage(it, locale) } ?: return
     MeeshyTranslationMark(
         modifier = modifier,
         density = MeeshyTranslationMarkDensity.Action,

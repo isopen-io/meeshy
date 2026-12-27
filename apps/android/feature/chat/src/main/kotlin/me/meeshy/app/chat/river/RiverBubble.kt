@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.river
 
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.motion.meeshyPopIn
@@ -412,12 +413,14 @@ private fun RiverText(content: RiverBubbleContent, laneColor: Color) {
     var expanded by rememberSaveable(content.bubble.messageId) { mutableStateOf(false) }
     val reduce = LocalReduceMotion.current
     Column(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())) {
-        RichMessageText(
-            text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
-            color = MeeshyTheme.tokens.textPrimary,
-            style = BubbleTextStyle,
-            linkColor = laneColor,
-        )
+        ProvideSpokenLanguage(content.textLanguage) {
+            RichMessageText(
+                text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
+                color = MeeshyTheme.tokens.textPrimary,
+                style = BubbleTextStyle,
+                linkColor = laneColor,
+            )
+        }
         AnimatedVisibility(
             visible = excerpt.truncated && !expanded,
             enter = meeshyPopIn(reduce),

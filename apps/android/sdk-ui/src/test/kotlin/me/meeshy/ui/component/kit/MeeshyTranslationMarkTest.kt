@@ -133,8 +133,8 @@ class MeeshyTranslationMarkTest {
     fun `la mention porte le nom de langue donne par l'hote et ne le recompose jamais`() {
         val words = frenchMarkWords()
         assertThat(words.see("français")).isEqualTo("Voir en français")
-        assertThat(words.mention(MeeshyTranslationMarkMode.Translated, "l'italien")).isEqualTo("Traduit de l'italien")
-        assertThat(words.mention(MeeshyTranslationMarkMode.Original, "italien")).isEqualTo("Original en italien")
+        assertThat(words.mention(MeeshyTranslationMarkMode.Translated, "de l'italien")).isEqualTo("Traduit de l'italien")
+        assertThat(words.mention(MeeshyTranslationMarkMode.Original, "en italien")).isEqualTo("Original en italien")
         assertThat(words.mention(MeeshyTranslationMarkMode.Translated, null)).isEqualTo("Traduit")
         assertThat(words.mention(MeeshyTranslationMarkMode.Original, "")).isEqualTo("Original")
         assertThat(words.toggle(MeeshyTranslationMarkMode.Translated)).isEqualTo("Voir l'original")

@@ -70,6 +70,7 @@ internal object ChatAudioFullscreenSources {
             contextName = contextName,
             trackLanguage = audio.playedLanguage,
             isTranslatedTrack = audio.isAudioTranslated,
+            isClonedTrack = audio.isVoiceCloned,
             servedConsumption = me.meeshy.sdk.model.playback.MediaConsumptionSeed.of(audio.lastPlayPositionMs, audio.listenedComplete),
         )
     }

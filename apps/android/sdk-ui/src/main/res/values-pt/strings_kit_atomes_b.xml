@@ -17,9 +17,9 @@
     <string name="kit_locked_row_locked">bloqueado</string>
     <string name="kit_locked_row_unlocked">desbloqueado</string>
     <string name="kit_translation_mark_translated">Traduzido</string>
-    <string name="kit_translation_mark_translated_from">Traduzido de %1$s</string>
+    <string name="kit_translation_mark_translated_from">Traduzido %1$s</string>
     <string name="kit_translation_mark_original">Original</string>
-    <string name="kit_translation_mark_original_from">Original em %1$s</string>
+    <string name="kit_translation_mark_original_from">Original %1$s</string>
     <string name="kit_translation_mark_show_translation">Ver a tradução</string>
     <string name="kit_translation_mark_show_original">Ver o original</string>
     <string name="kit_translation_mark_value_original">original mostrado</string>

@@ -126,6 +126,10 @@ const it = {
   'callControls.layers.genre.face': 'Viso',
   'callControls.layers.genre.landscape': 'Paesaggio',
   'callControls.layers.genre.voice': 'Voce',
+  'callControls.more.short': 'Altro',
+  'callControls.mic.short': 'Microfono',
+  'callControls.output.short': 'Uscita',
+  'callControls.hangup.short': 'Riaggancia',
 } satisfies CallControlsCatalog;
 
 export default it;

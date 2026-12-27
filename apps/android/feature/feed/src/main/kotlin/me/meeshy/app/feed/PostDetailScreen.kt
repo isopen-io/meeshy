@@ -71,6 +71,7 @@ import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.PostReactionPick
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.bubble.RichMessageText
 import me.meeshy.ui.component.contentcard.PostTextContentCard
@@ -337,11 +338,13 @@ internal fun PostDetailContent(
                             Spacer(Modifier.height(MeeshySpacing.md))
                             HashtagAwareLinks(onOpenHashtag) {
                                 SelectionContainer {
-                                    RichMessageText(
-                                        text = post.content,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MeeshyTheme.tokens.textPrimary,
-                                    )
+                                    ProvideSpokenLanguage(reading.row?.textLanguage) {
+                                        RichMessageText(
+                                            text = post.content,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MeeshyTheme.tokens.textPrimary,
+                                        )
+                                    }
                                 }
                             }
                             // Le premier lien de contenu du texte, déplié en carte vivante (#19331).

@@ -26,12 +26,15 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationContentHost
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationEngineDecision
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.translation.TranslationReading
+import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSpeech
 import me.meeshy.sdk.translation.TranslationUnderWay
 
 /** Une version qui vient d'arriver du serveur pour un texte social. */
@@ -77,6 +80,8 @@ class SocialTranslations(
     private val arrivals: Flow<SocialTranslationArrival> = emptyFlow(),
     private val isOnline: Flow<Boolean> = flowOf(true),
     private val reread: suspend (TranslatableContent, String) -> String? = { _, _ -> null },
+    /** Écrit le réglage : celui du compte, ou celui de la conversation dont l'identifiant est donné. */
+    private val writeSetting: suspend (TranslationSheetLaw.Setting, String?) -> Unit = { _, _ -> },
 ) : TranslationContentHost, PerAccountCache {
 
     /** La version choisie d'un contenu ; [language] `null` : l'original. */
@@ -108,10 +113,19 @@ class SocialTranslations(
         TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage, reader,
     ) { _, _, _, _ -> }
 
+    private val speech = TranslationSpeech()
+
+    /** Ce que donnent les gestes sur les contenus sociaux, à dire une fois à voix haute (#26430). */
+    val news: Flow<TranslationNews> = speech.news
+
+    private fun speechStateOf(targetIds: Set<String>): TranslationSpeech.State? =
+        shown.value.values.firstOrNull { it.content.target.id in targetIds }?.let { view(it.content) }?.let { TranslationSpeech.State(it.action, it.language) }
+
     fun start() {
         scope.launch { isOnline.collect { online.value = it } }
         requests?.attach(this)
         scope.launch { arrivals.collect(::keep) }
+        scope.launch { changes.collect { speech.follow(isOnScreen = { speechStateOf(it) != null }, state = ::speechStateOf) } }
         requests?.let { center -> scope.launch { followPillSheets(center) } }
     }
 
@@ -177,6 +191,7 @@ class SocialTranslations(
     /** [language] `null` : l'original. Une version qui manque se demande à Meeshy, pour le texte et pour [companions]. */
     fun show(content: TranslatableContent, language: String?, companions: List<TranslatableContent> = emptyList()) {
         noteReading(content, language)
+        speech.ask(language, setOf(content.target.id), speechStateOf(setOf(content.target.id)))
         known.update { it.copy(choices = it.choices + (content.place.contentId to Choice(language))) }
         if (language == null) return
         (listOf(content) + companions).distinctBy { it.target }.forEach { text ->
@@ -266,9 +281,29 @@ class SocialTranslations(
                 profileLanguages = offer.readerLanguages,
                 supportedLanguages = if (offer.canRequest) LanguageData.serverTranslationCodes else emptyList(),
                 engine = engineFor(content, offer.canRequest, isOnline),
+                setting = settingContext(content),
             ),
         )
     }
+
+    /** Un texte d'une conversation se règle avec elle ; un post, un commentaire, un réel ou une story, avec le compte. */
+    private fun settingContext(content: TranslatableContent): TranslationSheetLaw.SettingContext {
+        val conversationId = content.conversationId
+        val settings = TranslationDisplaySettings.settings(conversationId)
+        val hasAccount = reader.value != null
+        return if (conversationId == null) {
+            TranslationSheetLaw.SettingContext.Account(settings.account, hasAccount)
+        } else {
+            TranslationSheetLaw.SettingContext.Conversation(settings.conversation, settings.account, hasAccount)
+        }
+    }
+
+    /** L'interrupteur en tête de la feuille (#26428) : la loi dit ce qui s'écrit. */
+    fun changeSetting(setting: TranslationSheetLaw.Setting, content: TranslatableContent) {
+        scope.launch { writeSetting(setting, content.conversationId) }
+    }
+
+    private val TranslatableContent.conversationId: String? get() = (place as? TranslationPlace.Message)?.conversationId
 
     private fun engineFor(content: TranslatableContent, canRequest: Boolean, isOnline: Boolean): TranslationEngineDecision =
         if (!canRequest && !content.isProtected) {

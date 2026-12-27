@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.RetryBarState
@@ -173,7 +174,8 @@ private fun BubbleBody(
     val bubbleShape = RoundedCornerShape(BubbleSkinLaw.CORNER_RADIUS_DP.dp)
     val accessibilityLabel = options.accessibilityLabel
     val onLongPress = callbacks.onLongPress
-    val namedActions = callbacks.accessibilityActions
+    val namedActions = callbacks.accessibilityActions + rememberTranslationActions(content, callbacks)
+    val provenance = rememberSpokenProvenance(content)
     val widthClass = currentWindowWidthClass()
     val windowWidthDp = LocalMeeshyWindowInfo.current?.widthDp
         ?: LocalConfiguration.current.screenWidthDp.toFloat()
@@ -210,10 +212,13 @@ private fun BubbleBody(
                 else base.combinedClickable(onClick = {}, onLongClick = onLongPress)
             }
             .let { base ->
-                if (accessibilityLabel != null || namedActions.isEmpty()) base
+                if (accessibilityLabel != null || (namedActions.isEmpty() && provenance == null)) base
                 else base.semantics {
-                    customActions = namedActions.map { named ->
-                        CustomAccessibilityAction(named.label) { named.onAction(); true }
+                    if (provenance != null) stateDescription = provenance
+                    if (namedActions.isNotEmpty()) {
+                        customActions = namedActions.map { named ->
+                            CustomAccessibilityAction(named.label) { named.onAction(); true }
+                        }
                     }
                 }
             },

@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -164,7 +165,14 @@ internal fun AudioFullscreenPage(
             val languages: @Composable (Modifier) -> Unit = { languagesModifier ->
                 AudioFullscreenLanguages(source, transcripts, accent, onChromeInteraction, languagesModifier, onLanguageChosen = { languageChosen = true })
             }
-            val identity: @Composable () -> Unit = { AudioFullscreenIdentity(source) }
+            val identity: @Composable () -> Unit = {
+                AudioFullscreenIdentity(source)
+                VoiceOriginCaption(
+                    HeardVoice.of(isLoaded && playback.isPlaying, source.isTranslatedTrack, source.trackLanguage, source.isClonedTrack, source.authorName),
+                    color = MeeshyTheme.tokens.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
             if (layout.arrangement == AudioFullscreenArrangement.SIDE_BY_SIDE) {
                 AudioFullscreenSideBySide(layout, railReserve, topBar, hero, identity, transport, lyrics, languages, rail)
             } else {

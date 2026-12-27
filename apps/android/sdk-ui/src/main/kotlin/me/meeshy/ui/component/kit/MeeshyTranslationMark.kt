@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,6 +66,8 @@ internal fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
             waiting = resources.getString(R.string.kit_translation_mark_waiting),
             retry = resources.getString(R.string.kit_translation_mark_retry),
             unavailableIn = { resources.getString(R.string.kit_translation_mark_unavailable_in, it) },
+            listenIn = { resources.getString(R.string.kit_translation_mark_listen_in, it) },
+            listenOriginal = resources.getString(R.string.kit_translation_mark_listen_original),
         )
     }
 }
@@ -178,6 +181,24 @@ public fun MeeshyTranslationMark(
 /** La hauteur dessinée d'une marque qui agit : ce qu'un hôte lui réserve sur une scène. */
 public val TRANSLATION_ACTION_HEIGHT: Dp = 22.dp
 
+/**
+ * Aux tailles de texte d'accessibilité (#26430, loi 8), la marque prend sa propre ligne et peut en tenir deux : à côté de
+ * l'heure et des réactions, « Traduction de la voix… » se couperait. Ailleurs, elle tient sur une ligne.
+ */
+public object TranslationActionLineRule {
+    private const val OWN_LINE_FONT_SCALE: Float = 1.5f
+
+    public fun takesOwnLine(fontScale: Float): Boolean = fontScale >= OWN_LINE_FONT_SCALE
+
+    public fun maxLines(fontScale: Float): Int = if (takesOwnLine(fontScale)) 2 else 1
+
+    /** Ce qu'une scène réserve à la marque : une ligne, qui grandit avec le texte. */
+    public fun reservedHeight(fontScale: Float): Dp = if (takesOwnLine(fontScale)) TRANSLATION_ACTION_HEIGHT * fontScale else TRANSLATION_ACTION_HEIGHT
+}
+
+@Composable
+internal fun translationTakesOwnLine(): Boolean = TranslationActionLineRule.takesOwnLine(LocalDensity.current.fontScale)
+
 /** Le signe de l'état. L'anneau est décoratif : le verbe, à côté, dit déjà ce qui court. */
 @Composable
 private fun MarkSign(values: MeeshyTranslationMarkValues, ink: Color, label: String?) {
@@ -215,7 +236,7 @@ private fun MarkAction(verb: String, values: MeeshyTranslationMarkValues, inkOf:
             color = inkOf(values.toggleInk),
             fontSize = values.textSizeSp.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = TranslationActionLineRule.maxLines(LocalDensity.current.fontScale),
             overflow = TextOverflow.Ellipsis,
         )
     }

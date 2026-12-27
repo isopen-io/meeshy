@@ -126,6 +126,10 @@ const ar = {
   'callControls.layers.genre.face': 'وجه',
   'callControls.layers.genre.landscape': 'منظر طبيعي',
   'callControls.layers.genre.voice': 'صوت',
+  'callControls.more.short': 'المزيد',
+  'callControls.mic.short': 'الميكروفون',
+  'callControls.output.short': 'المخرج',
+  'callControls.hangup.short': 'إنهاء',
 } satisfies CallControlsCatalog;
 
 export default ar;

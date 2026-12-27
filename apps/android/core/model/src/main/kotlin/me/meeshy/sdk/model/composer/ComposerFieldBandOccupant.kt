@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.composer
 
+import me.meeshy.sdk.translation.ConversationTranslationOffer
+
 /**
  * Qui occupe la bande unique au-dessus de la barre (lois 9, 10 et 12 de `docs/product/barre-de-saisie-vue-finale.md`) —
  * miroir d'iOS `ComposerFieldBandOccupant` (Android #24430). Elle vit à l'emplacement où l'éphémère montre ses options,
@@ -9,6 +11,9 @@ public sealed interface ComposerFieldBandOccupant {
     public data object Mentions : ComposerFieldBandOccupant
     public data object ToolOptions : ComposerFieldBandOccupant
     public data object ProtectionNotice : ComposerFieldBandOccupant
+
+    /** L'offre de tout traduire (#26427), puis sa confirmation. */
+    public data class TranslationOffer(val offer: ConversationTranslationOffer) : ComposerFieldBandOccupant
     public data class TextEmojis(val emojis: List<String>) : ComposerFieldBandOccupant
     public data object Empty : ComposerFieldBandOccupant
 
@@ -28,6 +33,7 @@ public sealed interface ComposerFieldBandOccupant {
             mentionsOpen: Boolean,
             mentionTyped: Boolean = false,
             noticeShowing: Boolean,
+            translationOffer: ConversationTranslationOffer = ConversationTranslationOffer.None,
             textEmojis: List<String>,
             emojisAtRest: Boolean = true,
             engaged: Boolean = true,
@@ -37,6 +43,7 @@ public sealed interface ComposerFieldBandOccupant {
             mentionTyped -> Empty
             optionsOpen -> ToolOptions
             noticeShowing -> ProtectionNotice
+            translationOffer != ConversationTranslationOffer.None -> TranslationOffer(translationOffer)
             !emojisAtRest && !engaged -> Empty
             textEmojis.isNotEmpty() -> TextEmojis(textEmojis)
             else -> Empty

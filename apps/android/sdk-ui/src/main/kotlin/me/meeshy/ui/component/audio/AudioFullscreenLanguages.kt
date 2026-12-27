@@ -49,6 +49,7 @@ internal fun AudioFullscreenLanguages(
                 onInteraction()
                 transcripts.openLanguages(source)
             },
+            listens = transcripts.listens(source),
         )
     }
 }

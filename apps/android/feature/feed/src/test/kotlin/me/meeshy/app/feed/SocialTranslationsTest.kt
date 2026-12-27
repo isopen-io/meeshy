@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -20,6 +21,7 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationAskOutcome
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationQualityReporter
 import me.meeshy.sdk.translation.TranslationRequest
@@ -27,6 +29,7 @@ import me.meeshy.sdk.translation.TranslationRequest.Kind
 import me.meeshy.sdk.translation.TranslationRequest.Target
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestsProviding
+import me.meeshy.sdk.translation.TranslationSheetLaw
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -87,9 +90,26 @@ class SocialTranslationsTest {
             requests = center(),
             arrivals = arrivals,
             isOnline = online,
+            writeSetting = { setting, conversationId -> written += setting to conversationId },
         ).also(SocialTranslations::start)
 
     private val online = MutableStateFlow(true)
+    private val written = mutableListOf<Pair<TranslationSheetLaw.Setting, String?>>()
+
+    @Test
+    fun `#26428 sous un post la feuille regle le compte, et l interrupteur ecrit ce que la loi dit`() = runTest {
+        val sut = sut()
+        val setting = sut.sheetLaw(post(), isOnline = true).setting
+
+        assertThat(setting).isEqualTo(TranslationSheetLaw.Setting.Account(isOn = false, language = "fr", writes = "translated"))
+        sut.changeSetting(setting!!, post())
+        assertThat(written).containsExactly(setting to null)
+    }
+
+    @Test
+    fun `#26428 sans compte la feuille ne regle rien`() = runTest {
+        assertThat(sut(reader = null).sheetLaw(post(), isOnline = true).setting).isNull()
+    }
 
     @Test
     fun `#26426 une demande gardee hors ligne attend le reseau, puis court des qu il revient`() = runTest {
@@ -102,6 +122,25 @@ class SocialTranslationsTest {
 
         online.value = true
         assertThat(sut.view(content).action).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.PENDING))
+    }
+
+    @Test
+    fun `#26430 un geste repond, puis dit la langue affichee ou l original, une fois`() = runTest {
+        val sut = sut()
+        val content = post()
+        val heard = mutableListOf<TranslationNews>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { sut.news.collect { heard += it } }
+        sut.appear(content)
+
+        sut.show(content, "fr")
+        arrivals.emit(SocialTranslationArrival(content.target, "fr", "Bonjour"))
+        assertThat(heard).containsExactly(
+            TranslationNews.Status(TranslationAction.Translate("fr", TranslationAction.State.PENDING)), TranslationNews.Shown("fr"),
+        ).inOrder()
+
+        sut.show(content, null)
+        assertThat(heard.last()).isEqualTo(TranslationNews.OriginalShown)
+        assertThat(heard).hasSize(3)
     }
 
     @Test
