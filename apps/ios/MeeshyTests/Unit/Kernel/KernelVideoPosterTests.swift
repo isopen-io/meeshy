@@ -359,8 +359,37 @@ final class KernelVideoPosterTests: XCTestCase {
 /// Hors de la classe de test : une méthode statique `async` à paramètres `Int` d'une sous-classe d'`XCTestCase`
 /// reçoit un thunk Objective-C, et sa génération fait planter le compilateur Swift 6.2.1 de la CI.
 enum KernelNoiseMovie {
-    /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul.
+    /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul. L'écrivain d'un Mac chargé
+    /// peut s'arrêter en route sans le dire : une vidéo plus courte que demandé se réécrit, elle n'accuse pas qui la lit.
     static func make(side: Int, frames: Int, bitRate: Int, fragmented: Bool = false) async throws -> Data {
+        var failure: any Error = URLError(.cannotCreateFile)
+        for _ in 0..<3 {
+            do {
+                let movie = try await write(side: side, frames: frames, bitRate: bitRate, fragmented: fragmented)
+                let (written, asked) = (try await seconds(of: movie), Double(frames) / 30)
+                if abs(written - asked) < 0.2 { return movie }
+                failure = Truncated(written: written, asked: asked)
+            } catch {
+                failure = error
+            }
+        }
+        throw failure
+    }
+
+    private struct Truncated: Error {
+        let written: Double
+        let asked: Double
+    }
+
+    /// Sa durée, lue d'un FICHIER : pas par le chargeur en mémoire que ces témoins jugent.
+    private static func seconds(of movie: Data) async throws -> Double {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("whole-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try movie.write(to: url)
+        return try await AVURLAsset(url: url).load(.duration).seconds
+    }
+
+    private static func write(side: Int, frames: Int, bitRate: Int, fragmented: Bool) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let fragments = KernelMovieFragments()
@@ -384,7 +413,7 @@ enum KernelNoiseMovie {
         writer.startSession(atSourceTime: .zero)
         var seed: UInt32 = 0x9E37_79B9
         for frame in 0..<frames {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            while !input.isReadyForMoreMediaData, writer.status == .writing { try await Task.sleep(for: .milliseconds(5)) }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, side, side, kCVPixelFormatType_32BGRA, nil, &buffer)
             guard let buffer else { throw URLError(.cannotCreateFile) }
@@ -396,10 +425,13 @@ enum KernelNoiseMovie {
                 base?[index] = seed
             }
             CVPixelBufferUnlockBaseAddress(buffer, [])
-            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)) else {
+                throw writer.error ?? URLError(.cannotWriteToFile)
+            }
         }
         input.markAsFinished()
         await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? URLError(.cannotWriteToFile) }
         return fragmented ? fragments.movie : try Data(contentsOf: url)
     }
 }
