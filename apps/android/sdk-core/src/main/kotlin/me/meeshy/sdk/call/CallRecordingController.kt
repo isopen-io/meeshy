@@ -85,7 +85,10 @@ class CallRecordingController internal constructor(
     @Volatile
     var host: CallRecordingHost? = null
 
-    private class ActiveCapture(val callId: String, val recordingId: String, val file: File, val conversationId: String?)
+    /** Les conversations où l'appel a vécu depuis le début de la capture ; `null`, sans conversation, refusera l'envoi. */
+    private class ActiveCapture(val callId: String, val recordingId: String, val file: File, conversationId: String?) {
+        val conversations = MutableStateFlow(setOf(conversationId))
+    }
 
     @Volatile
     private var activeCapture: ActiveCapture? = null
@@ -188,6 +191,11 @@ class CallRecordingController internal constructor(
         }
     }
 
+    /** L'appel vient de changer de conversation : la capture en cours s'en souvient, même une fois l'appel oublié. */
+    fun conversationMoved(callId: String, conversationId: String) {
+        activeCapture?.takeIf { it.callId == callId }?.conversations?.update { it + conversationId }
+    }
+
     fun stop(): Job? = reduce(CallRecordingRules::stop)
 
     fun dismissNotice() {
@@ -236,6 +244,8 @@ class CallRecordingController internal constructor(
         val file = File(fileDirectory(), "appel-${capture.callId}-${capture.recordingId}.$extension")
         if (capturer.start(file, capture.kind)) {
             activeCapture = ActiveCapture(capture.callId, capture.recordingId, file, conversationId)
+            // la bascule a pu passer pendant que la capture démarrait
+            host?.takeIf { it.recordingCallId == capture.callId }?.conversationId?.let { conversationMoved(capture.callId, it) }
             return
         }
         reduce(CallRecordingRules::captureFailed)
@@ -245,19 +255,17 @@ class CallRecordingController internal constructor(
         val capture = activeCapture ?: return
         activeCapture = null
         val file = capturer.stop() ?: return
-        // lues avant que la fin d'appel n'oublie la conversation : celle du début et celle d'arrivée
-        val conversations = setOf(capture.conversationId, host?.conversationId)
-        saving = scope.launch { save(capture, conversations, file) }
+        saving = scope.launch { save(capture, file) }
     }
 
     /** La conversation a pu passer au bout en bout, ou changer, pendant la capture : le fichier reste ici, puis s'efface. */
     private suspend fun mayLeaveTheDevice(conversations: Set<String?>): Boolean =
         conversations.all { CallRecordingRules.regimeOf(encryption.isEndToEnd(it)) == CallRecordingRegime.Open }
 
-    private suspend fun save(capture: ActiveCapture, conversations: Set<String?>, file: File) {
+    private suspend fun save(capture: ActiveCapture, file: File) {
         val mime = if (file.extension == "mp4") "video/mp4" else "audio/mp4"
         try {
-            if (!mayLeaveTheDevice(conversations)) {
+            if (!mayLeaveTheDevice(capture.conversations.value)) {
                 _state.update(CallRecordingRules::refusedEndToEnd)
                 return
             }
