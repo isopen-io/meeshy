@@ -32,9 +32,12 @@ const CLOCK_SELECT = { userId: true, conversationId: true, lineAt: true, activit
 
 const clockId = (userId: string, conversationId: string): string => `${userId}:${conversationId}`;
 
-type OwnMoment = Partial<Pick<OwnClock, 'lineAt' | 'activityAt' | 'reactionAt' | 'reactionId'>>;
+type OwnMoment = Partial<Pick<OwnClock, 'lineAt' | 'activityAt' | 'reactionAt' | 'reactionId' | 'updatedAt'>>;
 
-/** Avance l'horloge de `userId`. Sans compte (invité), il n'y a pas d'horloge à tenir. */
+/**
+ * Avance l'horloge de `userId`. Sans compte (invité), il n'y a pas d'horloge à tenir. Sans moment à écrire, `updatedAt`
+ * se donne : `@updatedAt` ne se pose pas sur une mise à jour vide.
+ */
 export async function advanceOwnClock(
   prisma: ClockPrisma,
   { userId, conversationId, ...moment }: { readonly userId: string | null; readonly conversationId: string } & OwnMoment,

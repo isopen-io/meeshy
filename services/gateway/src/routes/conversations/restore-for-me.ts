@@ -12,7 +12,9 @@ import { announceConversationLanguageChange } from '../../services/message-trans
 import { planSalonReturn } from '../../services/conversations/communityMembershipSync';
 import { checkSalonEntry, SALON_ENTRY_UNVERIFIABLE } from '../../services/conversations/salonEntryConfirmation';
 import { rejoinRestoredMembership } from './utils/rejoin-restored-membership';
-import { noteConversationReturned } from '../../services/conversations/conversationReturned';
+import { emptyDirectVisibility } from './utils/list-viewer-scope';
+import { noteConversationRestored } from '../../services/conversations/conversationReturned';
+import { loadOwnClocks } from '../../services/conversations/ownClock';
 import { returningMemberRefusalFor } from '../../services/conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../../services/conversations/endToEndReturnTalkieCut';
 
@@ -141,7 +143,8 @@ export async function restoreConversationForMe(
         return sendError(reply, SALON_ENTRY_UNVERIFIABLE.status, SALON_ENTRY_UNVERIFIABLE.message, { code: SALON_ENTRY_UNVERIFIABLE.code });
       }
       invalidateParticipantLookup(participant.id, conversationId);
-      await noteConversationReturned(prisma, conversationId);
+      const ownIds = [...(await loadOwnClocks(prisma, userId)).keys()];
+      await noteConversationRestored(prisma, { userId, conversationId, visible: { OR: emptyDirectVisibility(userId, ownIds) } });
       announceConversationLanguageChange({ kind: 'arrival', conversationId, language: participant.language, readerUserId: userId });
 
       // #4344 — jumeau de l'émission `CONVERSATION_DELETED` que

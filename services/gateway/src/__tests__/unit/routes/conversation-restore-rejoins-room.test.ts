@@ -69,7 +69,9 @@ type Shape = {
   readonly joinThrows?: boolean;
 };
 
-async function buildApp(joins: Joined[], shape: Shape = {}, touched: unknown[] = []): Promise<FastifyInstance> {
+type Written = { readonly shared: unknown[]; readonly own: unknown[] };
+
+async function buildApp(joins: Joined[], shape: Shape = {}, written: Written = { shared: [], own: [] }): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
   app.decorate('prisma', {
@@ -84,7 +86,14 @@ async function buildApp(joins: Joined[], shape: Shape = {}, touched: unknown[] =
       update: jest.fn(async () => ({})),
       findMany: jest.fn(async () => [{ id: PART_ID, userId: USER_ID }]),
     },
-    conversation: { updateMany: jest.fn(async (args: unknown) => { touched.push(args); return { count: 1 }; }) },
+    conversation: {
+      findFirst: jest.fn(async () => ({ id: CONV_ID })),
+      updateMany: jest.fn(async (args: unknown) => { written.shared.push(args); return { count: 1 }; }),
+    },
+    ownConversationClock: {
+      findMany: jest.fn(async () => []),
+      upsert: jest.fn(async (args: unknown) => { written.own.push(args); return {}; }),
+    },
     message: { findFirst: jest.fn(async () => null) },
     userConversationPreferences: {
       findUnique: jest.fn(async () => null),
@@ -131,23 +140,26 @@ describe('#16964 — restaurer une conversation remet les sockets dans la room d
     await app.close();
   });
 
-  it('la ligne rendue se revoit au delta suivant des autres appareils (#26643)', async () => {
-    const touched: unknown[] = [];
-    const app = await buildApp(joins, {}, touched);
+  it('la ligne rendue se revoit au delta suivant de la personne, sans toucher la ligne partagée (#26643)', async () => {
+    const written: Written = { shared: [], own: [] };
+    const app = await buildApp(joins, {}, written);
 
     await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
 
-    expect(touched).toEqual([{ where: { id: CONV_ID }, data: { updatedAt: expect.any(Date) } }]);
+    const id = `${USER_ID}:${CONV_ID}`;
+    const updatedAt = expect.any(Date);
+    expect(written.own).toEqual([{ where: { id }, create: { id, userId: USER_ID, conversationId: CONV_ID, updatedAt }, update: { updatedAt } }]);
+    expect(written.shared).toEqual([]);
     await app.close();
   });
 
   it('un REFUS ne fait revoir la ligne à personne', async () => {
-    const touched: unknown[] = [];
-    const app = await buildApp(joins, { deletedForMe: null }, touched);
+    const written: Written = { shared: [], own: [] };
+    const app = await buildApp(joins, { deletedForMe: null }, written);
 
     await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
 
-    expect(touched).toEqual([]);
+    expect(written).toEqual({ shared: [], own: [] });
     await app.close();
   });
 
