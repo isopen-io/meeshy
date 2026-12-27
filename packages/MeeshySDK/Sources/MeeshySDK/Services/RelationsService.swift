@@ -30,20 +30,50 @@ public protocol RelationsProviding: Sendable {
     ) async throws -> RelationRitualStep
 }
 
-public final class RelationsService: RelationsProviding, Sendable {
-    public static let shared = RelationsService()
-    private let api: APIClientProviding
+/// `GET /relations/states?kinds=…` (#26659) — les états de mes proches en une réponse.
+public protocol RelationStatesProviding: Sendable {
+    func states(_ kinds: [RelationStateKind]) async throws -> RelationStatesSnapshot
+}
 
-    init(api: APIClientProviding = APIClient.shared) {
+public final class RelationsService: RelationsProviding, Sendable {
+    /// Ce qui arrive par la socket (une élévation, un rituel mené au bout) change mes liens : la lecture partagée
+    /// l'oublie dans le même tour, avant qu'un écran prévenu par le même événement ne la relise.
+    public static let shared: RelationsService = {
+        let service = RelationsService()
+        [Notification.Name.relationLevelRaised, .relationRitualCompleted].forEach { name in
+            _ = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in service.forgetLinks() }
+        }
+        return service
+    }()
+
+    /// La rafale d'une ouverture de session (annuaire, Talkie, Proches, états) tient dans cette fenêtre ; au-delà, un
+    /// écran qui s'ouvre relit, car une baisse reste silencieuse.
+    static let linksFreshness: TimeInterval = 10
+
+    private let api: APIClientProviding
+    private let linksRead: SharedRead<[RelationLink]>
+
+    init(api: APIClientProviding = APIClient.shared, linksFreshness: TimeInterval = RelationsService.linksFreshness) {
         self.api = api
+        self.linksRead = SharedRead(freshness: linksFreshness)
     }
 
-    /// `GET /relations` — chaque lien d'au moins Connaissance.
+    /// `GET /relations` — chaque lien d'au moins Connaissance. Des appels simultanés ou rapprochés partagent UNE requête
+    /// (#26653).
     public func links() async throws -> [RelationLink] {
-        let response: APIResponse<[RelationLink]> = try await api.request(
-            RelationsEndpoint.root, method: "GET", body: nil, queryItems: nil
-        )
-        return response.data
+        let api = self.api
+        return try await linksRead.value(scope: api.authToken ?? "") {
+            let response: APIResponse<[RelationLink]> = try await api.request(
+                RelationsEndpoint.root, method: "GET", body: nil, queryItems: nil
+            )
+            return response.data
+        }
+    }
+
+    /// Je viens d'apprendre que mes liens ont pu changer : la prochaine lecture part au réseau, et celle qui court ne
+    /// sert plus à personne d'autre.
+    public func forgetLinks() {
+        linksRead.forget()
     }
 
     public func link(userId: String) async throws -> RelationLink {
@@ -57,6 +87,7 @@ public final class RelationsService: RelationsProviding, Sendable {
         let response: APIResponse<RelationLink> = try await api.post(
             RelationsEndpoint.byUserIdLevel(userId: userId), body: LevelBody(level: level.rawValue)
         )
+        forgetLinks()
         return response.data
     }
 
@@ -116,6 +147,7 @@ public final class RelationsService: RelationsProviding, Sendable {
         let response: APIResponse<RelationRitualStep> = try await api.post(
             RelationsEndpoint.byUserIdRitual(userId: userId), body: body
         )
+        if phase == .confirm { forgetLinks() }
         return response.data
     }
 
@@ -135,6 +167,16 @@ public final class RelationsService: RelationsProviding, Sendable {
         let phase: String
         let token: String?
         let consents: RelationRitualConsents?
+    }
+}
+
+extension RelationsService: RelationStatesProviding {
+    public func states(_ kinds: [RelationStateKind]) async throws -> RelationStatesSnapshot {
+        let response: APIResponse<RelationStatesSnapshot> = try await api.request(
+            RelationsEndpoint.states, method: "GET", body: nil,
+            queryItems: [URLQueryItem(name: "kinds", value: kinds.map(\.rawValue).joined(separator: ","))]
+        )
+        return response.data
     }
 }
 

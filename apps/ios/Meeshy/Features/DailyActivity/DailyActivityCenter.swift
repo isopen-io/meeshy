@@ -22,6 +22,7 @@ final class DailyActivityCenter {
     private(set) var consent: DailyActivityConsentSettings?
 
     private let service: DailyActivityServiceProviding
+    private let states: CircleStateSource<DailyActivityState>
     private let pedometer: DailyActivityPedometerSourcing
     private let viewerId: () -> String?
     private let now: () -> Date
@@ -50,10 +51,12 @@ final class DailyActivityCenter {
         connected: AnyPublisher<Bool, Never>,
         becameActive: AnyPublisher<Void, Never>,
         ticks: AnyPublisher<Void, Never>,
-        cacheOwner: DailyActivityCacheOwnerStoring = UserDefaultsDailyActivityCacheOwner()
+        cacheOwner: DailyActivityCacheOwnerStoring = UserDefaultsDailyActivityCacheOwner(),
+        states: CircleStateSource<DailyActivityState>? = nil
     ) {
         self.store = store
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.pedometer = pedometer
         self.viewerId = viewerId
         self.now = now
@@ -76,6 +79,9 @@ final class DailyActivityCenter {
         becameActive.merge(with: ticks)
             .relay(through: lane) { [weak self] _ in await self?.remind() }
             .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
 
@@ -95,7 +101,7 @@ final class DailyActivityCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard viewer != nil, let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard viewer != nil, let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -195,7 +201,10 @@ extension DailyActivityCenter {
         becameActive: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .map { _ in () }
             .eraseToAnyPublisher(),
-        ticks: Timer.publish(every: 300, on: .main, in: .common).autoconnect().map { _ in () }.eraseToAnyPublisher()
+        ticks: Timer.publish(every: 300, on: .main, in: .common).autoconnect().map { _ in () }.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.activity, from: { $0.activity }, unit: {
+            try await DailyActivityService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

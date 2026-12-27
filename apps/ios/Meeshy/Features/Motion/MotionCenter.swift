@@ -22,6 +22,7 @@ final class MotionCenter {
     let reporter: MotionReporter
 
     private let service: MotionServiceProviding
+    private let states: CircleStateSource<MotionState>
     private let source: DeviceMotionSourcing
     private let viewerId: () -> String?
     private let now: () -> Date
@@ -47,11 +48,13 @@ final class MotionCenter {
         connected: AnyPublisher<Bool, Never>,
         becameActive: AnyPublisher<Void, Never>,
         ticks: AnyPublisher<Void, Never>,
-        cacheOwner: MotionCacheOwnerStoring = UserDefaultsMotionCacheOwner()
+        cacheOwner: MotionCacheOwnerStoring = UserDefaultsMotionCacheOwner(),
+        states: CircleStateSource<MotionState>? = nil
     ) {
         self.store = store
         self.sharing = sharing
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.source = source
         self.viewerId = viewerId
         self.now = now
@@ -80,6 +83,9 @@ final class MotionCenter {
             .removeDuplicates()
             .sink { [weak self] collects in self?.collectionChanged(collects) }
             .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
 
@@ -99,7 +105,7 @@ final class MotionCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -184,7 +190,10 @@ extension MotionCenter {
         becameActive: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .map { _ in () }
             .eraseToAnyPublisher(),
-        ticks: Timer.publish(every: 300, on: .main, in: .common).autoconnect().map { _ in () }.eraseToAnyPublisher()
+        ticks: Timer.publish(every: 300, on: .main, in: .common).autoconnect().map { _ in () }.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.motion, from: { $0.motion }, unit: {
+            try await MotionService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

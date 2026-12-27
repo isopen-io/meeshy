@@ -22,6 +22,7 @@ final class SleepCenter {
     let reporter: SleepReporter
 
     private let service: SleepServiceProviding
+    private let states: CircleStateSource<SleepState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let isCharging: () -> Bool?
@@ -52,12 +53,14 @@ final class SleepCenter {
         wentInactive: AnyPublisher<Void, Never>,
         chargeChanges: AnyPublisher<Void, Never>,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: SleepCacheOwnerStoring = UserDefaultsSleepCacheOwner()
+        cacheOwner: SleepCacheOwnerStoring = UserDefaultsSleepCacheOwner(),
+        states: CircleStateSource<SleepState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.consent = consent
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.isCharging = isCharging
@@ -89,6 +92,9 @@ final class SleepCenter {
             .removeDuplicates()
             .sink { [weak self] settings in self?.consentChanged(settings) }
             .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
 
@@ -113,7 +119,7 @@ final class SleepCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -231,7 +237,10 @@ extension SleepCenter {
         becameActive: DeviceSleepSignals.becameActive,
         wentInactive: DeviceSleepSignals.wentInactive,
         chargeChanges: DeviceSleepSignals.chargeChanges,
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.sleep, from: { $0.sleep }, unit: {
+            try await SleepService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

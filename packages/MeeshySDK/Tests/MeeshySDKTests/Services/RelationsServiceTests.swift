@@ -33,6 +33,42 @@ final class RelationsServiceTests: XCTestCase {
         XCTAssertEqual(links.map(\.userId), ["u1", "u2"])
     }
 
+    func test_links_aBurstOfReadersSharesOneRequest() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations", result: APIResponse<[RelationLink]>(success: true, data: [link("u1", .friend)], error: nil))
+
+        async let first = service.links()
+        async let second = service.links()
+        let served = try await [first, second]
+        let third = try await service.links()
+
+        XCTAssertEqual(api.requestCount, 1)
+        XCTAssertEqual((served + [third]).map { $0.map(\.userId) }, [["u1"], ["u1"], ["u1"]])
+    }
+
+    func test_links_isReadAgainOnceForgotten() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations", result: APIResponse<[RelationLink]>(success: true, data: [], error: nil))
+        _ = try await service.links()
+
+        service.forgetLinks()
+        _ = try await service.links()
+
+        XCTAssertEqual(api.requestCount, 2)
+    }
+
+    func test_links_isReadAgainAfterMyLowering() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations", result: APIResponse<[RelationLink]>(success: true, data: [link("u1", .close)], error: nil))
+        api.stub("/relations/u1/level", result: APIResponse<RelationLink>(success: true, data: link("u1", .friend), error: nil))
+        _ = try await service.links()
+
+        _ = try await service.lower(userId: "u1", to: .friend)
+        _ = try await service.links()
+
+        XCTAssertEqual(api.requests.map(\.endpoint), ["/relations", "/relations/u1/level", "/relations"])
+    }
+
     func test_config_getsTheLevelTable() async throws {
         let (service, api) = makeSUT()
         let config = RelationsConfig(levels: [

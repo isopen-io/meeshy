@@ -30,6 +30,7 @@ final class FallDetectionCenter: ObservableObject {
     @Published private(set) var isDetectionBlocked = false
 
     private let service: FallDetectionServiceProviding
+    private let states: CircleStateSource<FallState>
     private let source: FallSampleSourcing
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
@@ -56,11 +57,13 @@ final class FallDetectionCenter: ObservableObject {
         detectedEvents: AnyPublisher<FallDetected, Never> = FallEvents.detected,
         clearedEvents: AnyPublisher<FallCleared, Never> = FallEvents.cleared,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: FallCacheOwnerStoring = UserDefaultsFallCacheOwner()
+        cacheOwner: FallCacheOwnerStoring = UserDefaultsFallCacheOwner(),
+        states: CircleStateSource<FallState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.source = source
         self.viewerId = viewerId
         self.displayName = displayName
@@ -77,6 +80,9 @@ final class FallDetectionCenter: ObservableObject {
             .removeDuplicates()
             .filter { $0 }
             .relay(through: lane) { [weak self] _ in await self?.reconnected() }
+            .store(in: &cancellables)
+        self.states.opened
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
     }
@@ -113,7 +119,7 @@ final class FallDetectionCenter: ObservableObject {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -278,7 +284,10 @@ extension FallDetectionCenter {
         source: HealthKitFallSource(),
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.falls, from: { $0.falls }, unit: {
+            try await FallDetectionService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?
