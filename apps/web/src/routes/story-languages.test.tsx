@@ -107,6 +107,8 @@ describe('/story/st-amie-1 — une story anglaise, sans traduction automatique',
   test('l’original se lit ; la marque mène au français, puis ramène à l’original', async () => {
     const host = await mountAt('/story/st-amie-1');
     expect(legendText(host)).toEqual({ text: 'Hello from the park!', lang: 'en' });
+    /* La marque est un chunk à part (`lazy`) : elle peut arriver après la scène. */
+    await waitFor(host, '[data-content-translation] button');
     expect(mark(host)?.textContent).toBe('Voir en français');
     await press(mark(host));
     expect(legendText(host)).toEqual({ text: 'Bonjour depuis le parc !', lang: 'fr' });
@@ -117,6 +119,7 @@ describe('/story/st-amie-1 — une story anglaise, sans traduction automatique',
 
   test('plus de bouton « Traductions » au rail ni de pastille dans l’en-tête : une seule action', async () => {
     const host = await mountAt('/story/st-amie-1');
+    await waitFor(host, '[data-content-translation] button');
     expect(host.querySelector('[data-story-action="translations"]')).toBeNull();
     expect(host.querySelectorAll('[data-content-translation]')).toHaveLength(1);
   });

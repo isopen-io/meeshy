@@ -8,7 +8,9 @@ import me.meeshy.sdk.model.CommentQuotedMedia
 import me.meeshy.sdk.model.CommentSendGate
 import me.meeshy.sdk.model.CommentReactionLaw
 import me.meeshy.sdk.model.mediaRewritten
+import me.meeshy.sdk.model.commentPageEnd
 import me.meeshy.sdk.model.mergedFirstPage
+import me.meeshy.sdk.model.vanishedFromFirstPage
 import me.meeshy.sdk.model.reactionAggregated
 import me.meeshy.sdk.model.aggregated
 import me.meeshy.sdk.model.CommentRepliesState
@@ -147,6 +149,7 @@ class PostCommentsViewModel @Inject constructor(
     private val likes = MutableStateFlow(CommentLikeState())
     private val replies = MutableStateFlow(CommentRepliesState())
     private val composer = MutableStateFlow<ReplyTarget?>(null)
+    private val replyReader = CommentRepliesReader(postId, postRepository, viewModelScope, replies, likes)
 
     /** The rows served from the disk and not written back untouched (it would renew their age). */
     private var persistBaseline: List<ApiPostComment>? = null
@@ -239,7 +242,7 @@ class PostCommentsViewModel @Inject constructor(
                 val unchangedFromDisk = state.comments == persistBaseline
                 if (state.hasLoaded && !unchangedFromDisk && (networkConfirmed || persistBaseline != null)) {
                     try {
-                        engine.keep(postId, state.comments)
+                        engine.keep(postId, state.comments, state.bookmark)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -336,8 +339,8 @@ class PostCommentsViewModel @Inject constructor(
     private suspend fun resyncHead() {
         socialSocket.joinPostRoom(postId)
         try {
-            (postRepository.getComments(postId, null, PAGE_SIZE) as? NetworkResult.Success)?.let { ok ->
-                thread.update { it.headResynced(ok.data) }
+            (postRepository.commentPage(postId, null, PAGE_SIZE) as? NetworkResult.Success)?.let { ok ->
+                thread.update { it.headResynced(ok.data.data) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -461,15 +464,19 @@ class PostCommentsViewModel @Inject constructor(
                 CacheResult.Empty
             }
             val rows = cached.valueOrNull
+            var endKnown = false
             if (rows != null) {
-                val more = rows.size >= PAGE_SIZE
+                val end = engine.endOf(postId, rows)
+                endKnown = end != null || rows.size < PAGE_SIZE
                 persistBaseline = rows
-                thread.update { it.mergedFirstPage(rows, if (more) rows.lastOrNull()?.id else null, more) }
+                thread.update { it.mergedFirstPage(rows, end?.nextCursor, end?.hasMore ?: !endKnown) }
                 likes.update { it.seeded(rows, HEART_EMOJI) }
-                preloadReplyPreviews()
+                replyReader.seed(rows, resumable = false)
             }
-            if (cached is CacheResult.Fresh) {
+            // Un fil frais se passe du réseau, sauf si l'on ignore où il continue : la première page le redit (#26661).
+            if (cached is CacheResult.Fresh && endKnown) {
                 status.update { it.copy(isLoading = false, error = null) }
+                replyReader.preloadMissing(thread.value.comments)
             } else {
                 fetch(cursor = null, loadingMore = false)
             }
@@ -498,25 +505,22 @@ class PostCommentsViewModel @Inject constructor(
     private fun fetch(cursor: String?, loadingMore: Boolean) {
         viewModelScope.launch {
             try {
-                when (val result = postRepository.getComments(postId, cursor, PAGE_SIZE)) {
+                when (val result = postRepository.commentPage(postId, cursor, PAGE_SIZE)) {
                     is NetworkResult.Success -> {
-                        val page = result.data
-                        val more = page.size >= PAGE_SIZE
-                        val nextCursor = if (more) page.lastOrNull()?.id else null
+                        val page = result.data.data
+                        val end = result.data.pagination.commentPageEnd()
                         val served = persistBaseline
                         persistBaseline = null
                         networkConfirmed = true
-                        val pageIds = page.mapTo(HashSet()) { it.id }
-                        val vanished = if (cursor == null && served != null) {
-                            served.take(page.size).filter { it.id !in pageIds }.mapTo(HashSet()) { it.id }
-                        } else emptySet()
+                        val vanished = if (cursor == null && served != null) vanishedFromFirstPage(served, page, end.canContinue) else emptySet()
                         thread.update {
-                            if (cursor != null) it.appended(page, nextCursor, more)
-                            else it.copy(comments = it.comments.filter { row -> row.id !in vanished }).mergedFirstPage(page, nextCursor, more)
+                            if (cursor != null) it.appended(page, end.nextCursor, end.hasMore)
+                            else it.copy(comments = it.comments.filter { row -> row.id !in vanished }).mergedFirstPage(page, end.nextCursor, end.hasMore)
                         }
                         likes.update { it.seeded(page, HEART_EMOJI) }
                         status.update { it.copy(isLoading = false, isLoadingMore = false, error = null) }
-                        preloadReplyPreviews()
+                        replyReader.seed(page, resumable = true)
+                        replyReader.preloadMissing(thread.value.comments)
                     }
                     is NetworkResult.Failure -> status.update { it.fetchFailed(result.error.message, loadingMore) }
                 }
@@ -754,7 +758,7 @@ class PostCommentsViewModel @Inject constructor(
         val parentId = comment?.parentId?.takeIf { it.isNotBlank() } ?: commentId
         val name = comment?.author?.let { it.displayName ?: it.username }?.takeIf { it.isNotBlank() }
         composer.value = ReplyTarget(parentId, name, commentId = commentId, excerpt = comment?.content?.takeIf { it.isNotBlank() })
-        ensureThreadLoaded(parentId)
+        replyReader.open(parentId)
 
         val prefill = ReplyMentionPrefill.apply(
             currentText = composerDraft.value.text,
@@ -934,14 +938,6 @@ class PostCommentsViewModel @Inject constructor(
         thread.value.comments.firstOrNull { it.id == id }
             ?: replies.value.repliesByParent.values.flatten().firstOrNull { it.id == id }
 
-    private fun ensureThreadLoaded(parentId: String) {
-        if (replies.value.isExpanded(parentId)) return
-        replies.update { it.expanded(parentId) }
-        val began = replies.value.beginLoad(parentId) ?: return
-        replies.value = began
-        fetchReplies(parentId)
-    }
-
     /**
      * Like/unlike a comment optimistically: the heart flips and the count moves instantly
      * (Instant-App feedback), then the matching endpoint confirms it or a failure rolls it
@@ -1065,58 +1061,18 @@ class PostCommentsViewModel @Inject constructor(
      */
     fun toggleReplies(commentId: String) {
         if (postId.isBlank() || commentId.isBlank()) return
-        if (replies.value.isExpanded(commentId)) {
-            replies.update { it.collapsed(commentId) }
-            return
-        }
-        replies.update { it.expanded(commentId) }
-        val began = replies.value.beginLoad(commentId) ?: return
-        replies.value = began
-        fetchReplies(commentId)
+        replyReader.toggle(commentId)
     }
 
-    /**
-     * Auto-preload the reply previews of the first top-level comments that have replies, so a
-     * taste of each thread shows *without a tap* (Instant-App, mirror of iOS `preloadReplyPreviews`).
-     * Bounded to the first [PREVIEW_PRELOAD_LIMIT] comments-with-replies and idempotent — a thread
-     * already loaded or in flight is never refetched, so re-running after a page load is a no-op.
-     * Fetches run in the background (each [fetchReplies] launches its own coroutine); the thread
-     * stays collapsed until the viewer expands it, so this never blocks the comment list.
-     */
-    private fun preloadReplyPreviews() {
-        val candidates = thread.value.comments
-            .filter { it.parentId.isNullOrBlank() && (it.replyCount ?: 0) > 0 }
-            .map { it.id }
-        val targets = replies.value.previewTargets(candidates, PREVIEW_PRELOAD_LIMIT)
-        if (targets.isEmpty()) return
-        replies.update { it.beginLoadAll(targets) }
-        targets.forEach { fetchReplies(it) }
-    }
-
-    private fun fetchReplies(commentId: String) {
-        viewModelScope.launch {
-            try {
-                when (val result = postRepository.getCommentReplies(postId, commentId, null, PAGE_SIZE)) {
-                    is NetworkResult.Success -> {
-                        replies.update { it.loaded(commentId, result.data) }
-                        likes.update { it.seeded(result.data, HEART_EMOJI) }
-                    }
-                    is NetworkResult.Failure -> replies.update { it.failed(commentId) }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                replies.update { it.failed(commentId) }
-            }
-        }
+    /** « Voir N réponses de plus » au bas d'un fil déplié : la page suivante, au curseur servi (#26661). */
+    fun loadMoreReplies(commentId: String) {
+        if (postId.isBlank() || commentId.isBlank()) return
+        replyReader.more(commentId)
     }
 
     companion object {
         const val POST_ID_ARG = "postId"
         private const val PAGE_SIZE = 20
         private const val HEART_EMOJI = "❤️"
-
-        /** Top-level comments whose replies auto-preload (mirror of iOS `prefix(5)`). */
-        private const val PREVIEW_PRELOAD_LIMIT = 5
     }
 }

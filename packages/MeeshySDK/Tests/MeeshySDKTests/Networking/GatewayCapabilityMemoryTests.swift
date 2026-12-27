@@ -58,6 +58,24 @@ struct GatewayCapabilityMemoryTests {
         #expect(memory.verdict(.kernel, origin: Self.prod) == .unknown)
     }
 
+    @Test func routeAbsence_isReadFromTheRaisedError_notFromABusinessSentence() {
+        func raised(_ status: Int, _ message: String) -> Bool {
+            GatewayRouteAbsence.isRouteAbsent(MeeshyError.server(statusCode: status, message: message))
+        }
+        #expect(raised(404, "Route POST:/api/v1/conversations/c1/receipts not found"))
+        #expect(!raised(404, "Route not found"))
+        #expect(!raised(404, "Conversation non trouvée"))
+        #expect(!raised(500, "Route POST:/api/v1/conversations/c1/receipts not found"))
+        #expect(!GatewayRouteAbsence.isRouteAbsent(MeeshyError.network(.timeout)))
+    }
+
+    @Test func aLearnedAbsence_isKept_forThatServerOnly() {
+        let memory = Self.memory()
+        memory.learnAbsence(of: .receipts, origin: Self.prod)
+        #expect(!memory.isOffered(.receipts, origin: Self.prod))
+        #expect(memory.isOffered(.receipts, origin: Self.staging))
+    }
+
     @Test func aBusiness404_orAServerError_teachesNothing() {
         let memory = Self.memory()
         memory.observe(.kernel, origin: Self.prod, status: 404, body: Self.businessNotFound)

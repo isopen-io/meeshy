@@ -38,6 +38,8 @@ export const CLIENT_CAPABILITIES = {
   identityRefMessages: IDENTITY_REF_SURFACE_CAPABILITIES.messages,
   identityRefFeed: IDENTITY_REF_SURFACE_CAPABILITIES.feed,
   identityRefComments: IDENTITY_REF_SURFACE_CAPABILITIES.comments,
+  /** #9638 — ce client fusionne `?updatedSince=` dans la liste telle qu'elle est à l'arrivée : `GET /conversations` lui sert `updatedAt`. */
+  listDelta: 'list-delta',
 } as const;
 
 export type ClientCapability = (typeof CLIENT_CAPABILITIES)[keyof typeof CLIENT_CAPABILITIES];

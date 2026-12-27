@@ -85,6 +85,19 @@ final class NotificationListViewModelPaginationTests: XCTestCase {
         XCTAssertFalse(vm.loadDidFail)
     }
 
+    /// #26645 — la liste porte le compteur de toute la cloche : aucune requête à part.
+    func test_loadInitial_uneListeQuiPorteLeCompteur_neLeRedemandePas() async {
+        let mock = MockNotificationListService()
+        mock.pages = [NotificationStubs.page(["n1"], unreadCount: 7)]
+        let feed = MockNotificationFeed()
+        let vm = makeSUT(mock, feed: feed)
+
+        await vm.loadInitial()
+
+        XCTAssertEqual(feed.adoptedUnreadCounts, [7])
+        XCTAssertEqual(feed.refreshUnreadCountCallCount, 0)
+    }
+
     func test_loadInitial_echecReseauSansCache_poseLEtatDErreur() async {
         let vm = makeSUT(MockNotificationListService())
 

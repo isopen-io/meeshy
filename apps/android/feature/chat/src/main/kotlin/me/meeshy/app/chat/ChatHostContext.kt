@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesController
 import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
@@ -179,6 +180,8 @@ internal class ChatHostContext(
     val peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
     /** #18982 — le bandeau « la clé de sécurité a changé » ; `null` sans contrôleur. */
     val peerSecurityKey: PeerSecurityKeyController? = null,
+    /** #22909 — la rangée des réponses suggérées au-dessus du compositeur ; `null` sans contrôleur. */
+    val suggestedReplies: SuggestedRepliesController? = null,
 )
 
 /** Ce que l'en-tête lit du [ChatEngagementController], sans connaître le contrôleur. */
@@ -235,6 +238,7 @@ internal fun rememberChatHostContext(
     unreadAtOpening: Int? = null,
     peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
     peerSecurityKey: PeerSecurityKeyController? = null,
+    suggestedReplies: SuggestedRepliesController? = null,
 ): ChatHostContext {
     val sheets = remember { ChatSheetVisibility() }
     // A plain map, not snapshot state: written from onGloballyPositioned without forcing
@@ -242,7 +246,7 @@ internal fun rememberChatHostContext(
     val bubbleFrames = remember { mutableMapOf<String, Rect>() }
     val chrome = remember(listGate) { ChatChromeState(listGate) }
     val expandedLongMessages = remember { mutableSetOf<String>() }
-    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey)
+    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey, suggestedReplies)
 }
 
 /** The ViewModel's user-intent entry points, as plain callbacks. */
@@ -349,6 +353,8 @@ internal class ChatHostActions(
     val consumeViewOnce: (String) -> Unit = {},
     val noteViewOnceRevealed: (String) -> Unit = {},
     val leaveViewOnce: (String) -> Boolean = { true },
+    /** #22909 — une réponse suggérée touchée s'écrit dans le composeur, qui prend le focus ; rien ne part. */
+    val insertSuggestedReply: (String) -> Unit = {},
     val clearEffects: () -> Unit,
     val clearPanelEffects: () -> Unit = {},
     val closeReplyThread: () -> Unit,
@@ -519,11 +525,25 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     noteDisplayed = { ids ->
         translation.noteShown(ids)
         controllers.find<AfterReadController>()?.noteDisplayed(ids)
+        controllers.find<SuggestedRepliesController>()?.noteDisplayed(ids)
     },
     consumeAfterReadOnExit = { if (controllers.find<AfterReadController>()?.consumeOnExit() == true) dismissImageViewer() },
-    consumeViewOnce = { id -> controllers.find<AfterReadController>()?.consumeViewOnce(id) },
-    noteViewOnceRevealed = { id -> controllers.find<AfterReadController>()?.noteViewOnceRevealed(id) },
-    leaveViewOnce = { id -> controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true },
+    consumeViewOnce = { id ->
+        controllers.find<SuggestedRepliesController>()?.noteViewOnceClosed(id)
+        controllers.find<AfterReadController>()?.consumeViewOnce(id)
+    },
+    noteViewOnceRevealed = { id ->
+        controllers.find<AfterReadController>()?.noteViewOnceRevealed(id)
+        controllers.find<SuggestedRepliesController>()?.noteViewOnceRevealed(id)
+    },
+    leaveViewOnce = { id ->
+        controllers.find<SuggestedRepliesController>()?.noteViewOnceClosed(id)
+        controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true
+    },
+    insertSuggestedReply = { text ->
+        composerTextHolder.replace(text)
+        composerTextHolder.requestFocus()
+    },
     clearEffects = this::clearEffects,
     clearPanelEffects = this::clearPanelEffects,
     closeReplyThread = this::closeReplyThread,

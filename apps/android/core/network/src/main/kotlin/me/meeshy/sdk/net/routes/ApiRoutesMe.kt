@@ -38,6 +38,7 @@ public object ApiRoutesMe {
     public const val DEVICE_MOTION: String = "me/device/motion"
     public const val DEVICE_MOTION_SETTINGS: String = "me/device/motion/settings"
     public const val DEVICE_REACHABILITY_SETTINGS: String = "me/device/reachability/settings"
+    public const val DEVICE_SETTINGS: String = "me/device/settings"
     public const val DEVICE_SLEEP: String = "me/device/sleep"
     public const val DEVICE_SLEEP_SETTINGS: String = "me/device/sleep/settings"
     public const val DEVICE_TIME_ZONE: String = "me/device/time-zone"

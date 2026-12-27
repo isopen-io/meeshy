@@ -184,6 +184,9 @@ public struct APIPostComment: Decodable, Sendable {
     /// `comment:updated`), rangée sous `metadata` par le REST : les deux sont
     /// lues, la hissée d'abord.
     public var trackingLinks: [TrackedLink]? = nil
+    /// Les premières réponses d'une racine, servies avec sa page quand le client les demande (`?replies=N`, #26655).
+    /// `nil` sans réponse, et d'une passerelle antérieure : les réponses se lisent alors par leur propre route.
+    public var repliesPreview: APICommentRepliesPreview? = nil
     var metadata: TrackingLinksMetadata? = nil
     /// Le sticker servi (#23325), lu sans jamais faire tomber le commentaire.
     var sticker: CommentStickerField? = nil
@@ -217,6 +220,19 @@ public struct APIPostComment: Decodable, Sendable {
             kind: CommentQuotedMedia.Kind(rawValue: ancre.kind) ?? .file,
             media: quotedMedia?.toFeedMedia()
         )
+    }
+}
+
+/// Le début d'un fil de réponses, servi avec sa racine (#26655). `nextCursor` se passe tel quel à la route des réponses.
+public struct APICommentRepliesPreview: Decodable, Sendable {
+    public internal(set) var items: [APIPostComment]
+    public let hasMore: Bool
+    public let nextCursor: String?
+
+    public init(items: [APIPostComment], hasMore: Bool, nextCursor: String?) {
+        self.items = items
+        self.hasMore = hasMore
+        self.nextCursor = nextCursor
     }
 }
 

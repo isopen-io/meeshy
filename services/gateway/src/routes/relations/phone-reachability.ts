@@ -12,6 +12,7 @@ import { readPhoneReachabilityPersonSettings, writePhoneReachabilityPersonSettin
 import { emitRelationSettingsChanged, relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties, refusedAsBloodLocked } from './blood-lock';
 
@@ -37,10 +38,13 @@ const reachabilityErrors = { ...errorResponses, 403: errorResponseSchema } as co
  * injoignables, l'état d'une personne, et ce que je lui partage du mien. Le direct passe par
  * `phone:unreachable` / `phone:reachable`.
  */
-export function registerRelationPhoneReachability(fastify: FastifyInstance): void {
+export function registerRelationPhoneReachability(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:reach:r', 120);
   const writes = relationLimiter(fastify, 'rel:reach:w', 30);
   const relayOf = () => phoneReachabilityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => phoneReachabilitySnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readPhoneReachabilityPersonSettings(prisma, { ownerId, otherId, now })), ...(await bloodLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/phone-reachability', {
     onRequest: [fastify.authenticate],
@@ -49,12 +53,12 @@ export function registerRelationPhoneReachability(fastify: FastifyInstance): voi
       description: 'The unreachable phones of the Close and Blood links who share it with me.',
       tags: ['relations'],
       summary: 'Unreachable phones of my links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: phoneReachabilityStateSchema } } }), ...reachabilityErrors },
+      response: { 200: envelope(itemsOf(phoneReachabilityStateSchema)), ...reachabilityErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await phoneReachabilitySnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Phone reachability snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -98,7 +102,7 @@ export function registerRelationPhoneReachability(fastify: FastifyInstance): voi
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readPhoneReachabilityPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await bloodLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Phone reachability settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -141,4 +145,9 @@ export function registerRelationPhoneReachability(fastify: FastifyInstance): voi
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(phoneReachabilityStateSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

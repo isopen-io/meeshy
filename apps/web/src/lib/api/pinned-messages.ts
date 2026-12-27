@@ -11,7 +11,7 @@ export const PINNED_MESSAGES_STALE_TIME = 60_000;
 export const pinnedMessagesQueryKey = (conversationId: string) => ['conversation-pinned-messages', conversationId] as const;
 
 export function pinnedMessagesPath(conversationId: string): string {
-  const query = new URLSearchParams({ view: 'pinned', limit: String(PINNED_MESSAGES_LIMIT) });
+  const query = new URLSearchParams({ view: 'pinned', limit: String(PINNED_MESSAGES_LIMIT), total: 'false' });
   return `${conversationsEndpoints.byIdMessages(conversationId)}?${query.toString()}`;
 }
 

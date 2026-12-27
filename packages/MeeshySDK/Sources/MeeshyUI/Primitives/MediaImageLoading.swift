@@ -34,7 +34,7 @@ nonisolated public struct CoordinatorImageLoader: MediaImageLoading, Equatable {
 
     private func diskStore() async -> DiskCacheStore {
         switch slot {
-        case .images: return await CacheCoordinator.shared.images
+        case .images: return CacheCoordinator.shared.images
         case .thumbnails: return await CacheCoordinator.shared.thumbnails
         }
     }

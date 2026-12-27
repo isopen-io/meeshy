@@ -17,8 +17,24 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
+import { describe, it, expect, jest, beforeAll, beforeEach, afterAll } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
+
+// #19503 — la loi lit le pays de l'IP dans la base GeoIP locale. Le double
+// rend le pays posé par chaque témoin ; par défaut 'US', le pays autorisé du
+// lien de la suite (`mockShareLink.allowedCountries`), pour que le reste de
+// la suite exerce toujours l'admission accordée.
+const geoState: { country: string | null } = { country: 'US' };
+const geoLookup = (ip: string): { country: string | null } | null =>
+  geoState.country === null ? null : { country: geoState.country };
+
+jest.mock('../../../services/GeoIPService', () => ({
+  ...jest.requireActual<object>('../../../services/GeoIPService'),
+  GeoIPService: jest.fn().mockImplementation(() => ({
+    lookup: async (ip: string) => geoLookup(ip),
+  })),
+  lookupGeoIp: jest.fn(async (ip: string) => geoLookup(ip)),
+}));
 
 jest.mock('../../../utils/logger', () => ({ logError: jest.fn() }));
 jest.mock('../../../utils/sanitize', () => ({
@@ -47,7 +63,7 @@ const mockShareLink = {
   currentUses: 0, maxConcurrentUsers: null, currentConcurrentUsers: 0,
   maxUniqueSessions: null, currentUniqueSessions: 0,
   requireAccount: false, requireNickname: false, requireEmail: false, requireBirthday: false,
-  allowedCountries: ['US'], // délibérément restrictif — #4167 critère 5 : jamais appliqué
+  allowedCountries: ['US'], // restrictif — #19503 : appliqué sur le pays lu dans la base GeoIP locale
   allowedLanguages: [], allowedIpRanges: [],
   allowAnonymousMessages: true, allowAnonymousFiles: false, allowAnonymousImages: false,
   allowViewHistory: false,
@@ -98,6 +114,7 @@ const asRegistered = { 'x-test-identity': 'registered' };
 describe('POST /links/:key/members — invité (S1)', () => {
   let app: FastifyInstance;
   beforeAll(async () => { app = await buildApp(); });
+  beforeEach(() => { geoState.country = 'US'; });
   afterAll(async () => { await app.close(); });
 
   it('404 quand le lien est introuvable', async () => {
@@ -136,10 +153,20 @@ describe('POST /links/:key/members — invité (S1)', () => {
     expect(res.json().error).toBe('REGION_NOT_ALLOWED');
   });
 
-  it('n\'est JAMAIS bloqué par `allowedCountries` — critère 5, décision 2026-08-29', async () => {
-    // `mockShareLink.allowedCountries: ['US']` par défaut, sur toute la suite.
+  it('403 COUNTRY_NOT_ALLOWED quand le pays lu n\'est pas dans `allowedCountries` (#19503)', async () => {
+    // `mockShareLink.allowedCountries: ['US']` par défaut, sur toute la suite ;
+    // le double GeoIP rend 'FR' : la restriction est de nouveau une loi.
+    geoState.country = 'FR';
     const res = await postMembers(app, { nickname: 'Ana' });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('COUNTRY_NOT_ALLOWED');
+  });
+
+  it('403 COUNTRY_NOT_ALLOWED quand aucun pays ne peut être lu — fail-closed (#19503)', async () => {
+    geoState.country = null;
+    const res = await postMembers(app, { nickname: 'Ana' });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('COUNTRY_NOT_ALLOWED');
   });
 
   it('403 ACCOUNT_REQUIRED quand le lien exige un compte', async () => {

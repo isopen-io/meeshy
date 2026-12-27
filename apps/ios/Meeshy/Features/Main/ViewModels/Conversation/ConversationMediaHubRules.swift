@@ -43,6 +43,8 @@ struct ConversationMediaHubItem: Identifiable, Equatable {
     let senderName: String
     let isMe: Bool
     let payload: Payload
+    /// Qui peut lire la page de ses liens : un message chiffré de bout en bout ne montre pas les siens à Meeshy.
+    var linkReading: LinkPreviewReading = .onDevice
 
     var attachment: MessageAttachment? {
         if case .attachment(let attachment) = payload { return attachment }
@@ -152,7 +154,8 @@ enum ConversationMediaHubRules {
     ) -> ConversationMediaHubItem {
         ConversationMediaHubItem(
             id: "\(message.id):\(key)", kind: kind, messageId: message.id, sentAt: message.createdAt,
-            senderName: message.senderName ?? "", isMe: message.isMe, payload: payload
+            senderName: message.senderName ?? "", isMe: message.isMe, payload: payload,
+            linkReading: .of(message)
         )
     }
 

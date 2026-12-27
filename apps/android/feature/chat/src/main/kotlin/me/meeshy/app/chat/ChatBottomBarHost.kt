@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.remember
 import me.meeshy.feature.chat.R
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesRowHost
 import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.composer.ComposeLanguageQuestionSheet
@@ -151,6 +152,14 @@ private fun ChatComposerDock(host: ChatHostContext) {
             mention = state.mention,
             accentColor = accentColor,
             onSelect = actions.onMentionSelected,
+        )
+        SuggestedRepliesRowHost(
+            controller = host.suggestedReplies,
+            composerEmpty = composerText.text.isEmpty() && pending.isEmpty && state.clipboardContent == null &&
+                host.pendingPlace == null && !state.isEditing,
+            writable = host.composerClosure == null,
+            accentColor = accentColor,
+            onInsert = actions.insertSuggestedReply,
         )
         PasteAwareClipboardScope(onPaste = actions.notePastedText) { ChatComposer(
             draft = composerText.text,

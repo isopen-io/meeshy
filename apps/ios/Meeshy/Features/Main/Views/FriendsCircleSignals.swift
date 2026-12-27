@@ -71,17 +71,20 @@ nonisolated struct LiveFriendsCircleSignalSources: FriendsCircleSignalSourcesPro
     let relations: RelationsProviding
     let notifications: NotificationServiceProviding
     let cachedReceived: @concurrent @Sendable () async -> [FriendRequest]
+    let viewerId: @concurrent @Sendable () async -> String?
 
     init(
         friends: FriendServiceProviding = FriendService.shared,
         relations: RelationsProviding = RelationsService.shared,
         notifications: NotificationServiceProviding = NotificationService.shared,
-        cachedReceived: @escaping @concurrent @Sendable () async -> [FriendRequest] = ReceivedCircleRequests.live
+        cachedReceived: @escaping @concurrent @Sendable () async -> [FriendRequest] = ReceivedCircleRequests.live,
+        viewerId: @escaping @concurrent @Sendable () async -> String? = { await AuthManager.shared.activeAccountId }
     ) {
         self.friends = friends
         self.relations = relations
         self.notifications = notifications
         self.cachedReceived = cachedReceived
+        self.viewerId = viewerId
     }
 
     func cached() async -> FriendsCircleSignalFacts {
@@ -90,20 +93,30 @@ nonisolated struct LiveFriendsCircleSignalSources: FriendsCircleSignalSourcesPro
 
     func freshFacts() async -> FriendsCircleSignalFacts? {
         do {
-            async let received = friends.receivedRequests(offset: 0, limit: Self.pageSize)
-            async let sent = friends.sentRequests(offset: 0, limit: Self.pageSize)
+            async let requests = pendingRequests()
             async let links = relations.links()
             async let promotions = notifications.list(
                 offset: nil, cursor: nil, limit: 1, unreadOnly: true,
                 types: [MeeshyNotificationType.relationAcquaintance.rawValue], hideReadTypes: []
             )
             return try await FriendsCircleSignalFacts.make(
-                received: received.data, sent: sent.data, links: links,
+                received: requests.received, sent: requests.sent, links: links,
                 unreadPromotions: promotions.data.count, now: Date()
             )
         } catch {
             return nil
         }
+    }
+
+    /// Une lecture pour les deux sens (#26653) ; deux quand le sens d'une ligne ne se lit pas.
+    private func pendingRequests() async throws -> FriendRequestsByDirection {
+        if let viewer = await viewerId(),
+           let sorted = FriendRequestsByDirection(try await friends.pendingRequests(), viewerId: viewer) {
+            return sorted
+        }
+        async let received = friends.receivedRequests(offset: 0, limit: Self.pageSize)
+        async let sent = friends.sentRequests(offset: 0, limit: Self.pageSize)
+        return try await FriendRequestsByDirection(sent: sent.data, received: received.data)
     }
 }
 
@@ -112,10 +125,18 @@ final class FriendsCircleSignalsStore: ObservableObject {
     @Published private(set) var levels: [RelationLevel] = []
 
     private let sources: FriendsCircleSignalSourcesProviding
+    private let settle: Duration
     private var hasFreshRead = false
+    private var reading: Task<Void, Never>?
 
-    init(sources: FriendsCircleSignalSourcesProviding = LiveFriendsCircleSignalSources()) {
+    /// `settle` : une même nouvelle bouge le cache d'amitié, monte un lien et change le compte des notifications ; elle
+    /// coûte une seule relecture (#26653).
+    init(
+        sources: FriendsCircleSignalSourcesProviding = LiveFriendsCircleSignalSources(),
+        settle: Duration = .milliseconds(300)
+    ) {
         self.sources = sources
+        self.settle = settle
     }
 
     nonisolated deinit {}
@@ -124,7 +145,18 @@ final class FriendsCircleSignalsStore: ObservableObject {
         if !hasFreshRead {
             publish(FriendsCircleSignals.levels(await sources.cached()))
         }
-        guard let fresh = await sources.freshFacts() else { return }
+        reading?.cancel()
+        let read = Task { [weak self] in
+            guard let self else { return }
+            await self.readFresh()
+        }
+        reading = read
+        await read.value
+    }
+
+    private func readFresh() async {
+        do { try await Task.sleep(for: settle) } catch { return }
+        guard let fresh = await sources.freshFacts(), !Task.isCancelled else { return }
         hasFreshRead = true
         publish(FriendsCircleSignals.levels(fresh))
     }

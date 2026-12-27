@@ -15,6 +15,8 @@ final class MockStatusService: StatusServiceProviding, @unchecked Sendable {
     // MARK: - Stubbing
 
     var listResult: Result<PaginatedAPIResponse<[APIPost]>, Error> = .success(emptyPaginatedPosts)
+    /// Joué pendant qu'une lecture est en vol.
+    var whileListInFlight: (@MainActor () async -> Void)?
     var createResult: Result<APIPost, Error> = .success(stubStatusPost)
     var deleteResult: Result<Void, Error> = .success(())
     var reactResult: Result<Void, Error> = .success(())
@@ -54,6 +56,7 @@ final class MockStatusService: StatusServiceProviding, @unchecked Sendable {
         lastListMode = mode
         lastListCursor = cursor
         lastListLimit = limit
+        await whileListInFlight?()
         return try listResult.get()
     }
 

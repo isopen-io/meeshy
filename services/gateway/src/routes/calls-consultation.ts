@@ -372,13 +372,19 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
       description: 'Retrieve the currently active call for the authenticated user. Used for crash recovery — when the app restarts, it can check if the user was in an active call.',
       tags: ['calls'],
       summary: 'Get active call for current user (crash recovery)',
+      querystring: {
+        type: 'object',
+        properties: {
+          absence: { type: 'string', description: '`ok` (#10136): no active call is answered 200 with `data: null` instead of 404 `NO_ACTIVE_CALL`. Any other value, or none, keeps the 404.' }
+        }
+      },
       response: {
         200: {
-          description: 'Active call retrieved successfully',
+          description: 'Active call retrieved successfully; `data` is null only with `absence=ok`',
           type: 'object',
           properties: {
             success: { type: 'boolean', example: true },
-            data: callSessionSchema
+            data: { ...callSessionSchema, nullable: true }
           }
         },
         404: {
@@ -440,7 +446,8 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
 
       // #24466 — une ligne de SONNERIE seule (#24453) n'est pas un appel à reprendre : les apps relancées le rejoignent seules.
       if (!activeCall || holdsOnlyRingJoinLines(activeCall.participants, userId)) {
-        return sendNotFound(reply, 'NO_ACTIVE_CALL');
+        const absenceIsAnswer = (request.query as { absence?: string } | undefined)?.absence === 'ok';
+        return absenceIsAnswer ? sendSuccess(reply, null) : sendNotFound(reply, 'NO_ACTIVE_CALL');
       }
 
       return sendSuccess(reply, toCallSessionResponse(activeCall));

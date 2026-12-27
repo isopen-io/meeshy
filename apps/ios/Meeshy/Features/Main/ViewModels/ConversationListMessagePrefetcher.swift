@@ -13,6 +13,12 @@ nonisolated struct ConversationPrefetchCandidate: Equatable, Sendable {
     /// Le dernier message que la LIGNE annonce — ce qu'une passe réussie a
     /// déjà rapporté, et qu'elle n'a donc plus à redemander.
     var latestMark: String { lastMessageId ?? "@\(lastMessageAt.timeIntervalSince1970)" }
+
+    /// La même annonce, dans les langues demandées : changer de langue relit la fenêtre une fois (#26651).
+    func latestMark(in languages: [String]?) -> String {
+        guard let languages, !languages.isEmpty else { return latestMark }
+        return "\(latestMark)|\(languages.joined(separator: ","))"
+    }
 }
 
 /// Ce que la base locale (GRDB, la table que le fil PEINT) détient déjà d'une
@@ -65,6 +71,8 @@ nonisolated struct ConversationListPrefetchRequest: Sendable {
     /// ni ne s'écrit : reposée avant la requête et avant l'écriture. Posée par
     /// le préchargeur (`schedule`), jamais par l'appelant.
     var isContentLocked: @MainActor @Sendable (String) -> Bool = { _ in false }
+    /// Les langues du lecteur (`?languages=`, #26651) ; `nil` les demande toutes.
+    var languages: [String]? = nil
 }
 
 // MARK: - La base locale vue par le préchargement
@@ -151,8 +159,10 @@ nonisolated struct ConversationListPrefetchStore: ConversationListPrefetchStoreP
 /// - une conversation n'est sautée que si GRDB détient DÉJÀ son dernier
 ///   message ET de quoi remplir un écran — ou si une passe RÉUSSIE de ce
 ///   processus l'a déjà rapportée sur ce même dernier message (une
-///   conversation plus courte qu'un écran). Une entrée de cache hérité créée
-///   par un seul message socket ne suffit plus à la condamner pour six mois ;
+///   conversation plus courte qu'un écran), ou une passe d'un lancement
+///   précédent dont la base tient encore le résultat (`ConversationPrefetchLedger`,
+///   #26651). Une entrée de cache hérité créée par un seul message socket ne
+///   suffit plus à la condamner pour six mois ;
 /// - la passe se rejoue au chargement, au retour au premier plan et à la
 ///   reconnexion, UNE à la fois : une demande qui arrive pendant une passe la
 ///   suit, et la plus récente remplace celle qui attendait.
@@ -181,6 +191,8 @@ final class ConversationListMessagePrefetcher {
     /// Compte + conversation → dernier message rapporté par une passe RÉUSSIE.
     /// Un échec n'y entre pas : la passe suivante le retente.
     private var prefetchedMarks: [String: String] = [:]
+    /// Les passes réussies des lancements précédents.
+    private let ledger: ConversationPrefetchLedger
     private var armedForNextReload = false
     /// #11387 — le jeu des conversations verrouillées par PIN, relu à chaque
     /// passe et avant chaque requête.
@@ -191,12 +203,14 @@ final class ConversationListMessagePrefetcher {
     init(
         messageService: any MessageServiceProviding = MessageService.shared,
         store: any ConversationListPrefetchStoreProviding = ConversationListPrefetchStore(),
+        ledger: ConversationPrefetchLedger = ConversationPrefetchLedger(defaults: nil),
         contentLocks: @escaping @MainActor @Sendable () -> Set<String> = {
             ConversationLockManager.shared.contentLockedConversationIds
         }
     ) {
         self.messageService = messageService
         self.store = store
+        self.ledger = ledger
         self.contentLocks = contentLocks
     }
 
@@ -216,7 +230,8 @@ final class ConversationListMessagePrefetcher {
             },
             owner: request.owner,
             stillOwner: request.stillOwner,
-            isContentLocked: { ConversationLockManager.hidesContent(of: $0, lockedConversationIds: contentLocks()) }
+            isContentLocked: { ConversationLockManager.hidesContent(of: $0, lockedConversationIds: contentLocks()) },
+            languages: request.languages
         )
     }
 
@@ -235,10 +250,15 @@ final class ConversationListMessagePrefetcher {
     nonisolated static func needsPrefetch(
         _ candidate: ConversationPrefetchCandidate,
         held: HeldMessageWindow,
-        prefetchedMark: String?
+        prefetchedMark: String?,
+        remembered: ConversationPrefetchMark? = nil,
+        languages: [String]? = nil
     ) -> Bool {
-        guard prefetchedMark != candidate.latestMark else { return false }
-        return !(held.holdsLatest(of: candidate) && held.count >= minimumHeldWindow)
+        let announced = candidate.latestMark(in: languages)
+        guard prefetchedMark != announced else { return false }
+        let holdsLatest = held.holdsLatest(of: candidate)
+        if let remembered, remembered.latest == announced, holdsLatest || remembered.emptyThread { return false }
+        return !(holdsLatest && held.count >= minimumHeldWindow)
     }
 
     nonisolated static func ledgerKey(ownerId: String, conversationId: String) -> String {
@@ -272,18 +292,24 @@ final class ConversationListMessagePrefetcher {
 
     private func run(_ request: ConversationListPrefetchRequest) {
         let marks = self.prefetchedMarks
+        let remembered = ledger.marks(of: request.owner.userId)
         let messageService = self.messageService
         let store = self.store
         inFlight = Task.detached(priority: .utility) { [weak self] in
-            let completed = await ConversationListMessagePrefetcher.pass(
-                request, prefetchedMarks: marks, messageService: messageService, store: store
-            )
-            await self?.finish(recording: completed)
+            let completed = await BackgroundCatchUp.withoutReplay {
+                await ConversationListMessagePrefetcher.pass(
+                    request, prefetchedMarks: marks, remembered: remembered, messageService: messageService, store: store
+                )
+            }
+            await self?.finish(recording: completed, of: request)
         }
     }
 
-    private func finish(recording completed: [String: String]) {
-        prefetchedMarks.merge(completed) { _, latest in latest }
+    private func finish(recording completed: [String: ConversationPrefetchMark], of request: ConversationListPrefetchRequest) {
+        for (conversationId, mark) in completed {
+            prefetchedMarks[Self.ledgerKey(ownerId: request.owner.userId, conversationId: conversationId)] = mark.latest
+        }
+        ledger.record(completed, of: request.owner.userId, among: Set(request.candidates.map(\.conversationId)))
         inFlight = nil
         guard let next = pending else { return }
         pending = nil
@@ -294,35 +320,37 @@ final class ConversationListMessagePrefetcher {
     nonisolated static func pass(
         _ request: ConversationListPrefetchRequest,
         prefetchedMarks: [String: String],
+        remembered: [String: ConversationPrefetchMark],
         messageService: any MessageServiceProviding,
         store: any ConversationListPrefetchStoreProviding
-    ) async -> [String: String] {
-        var completed: [String: String] = [:]
+    ) async -> [String: ConversationPrefetchMark] {
+        var completed: [String: ConversationPrefetchMark] = [:]
         let candidates = request.candidates
         for start in stride(from: 0, to: candidates.count, by: maxConcurrentFetches) {
             guard await request.stillOwner() else { break }
             let batch = candidates[start..<min(start + maxConcurrentFetches, candidates.count)]
-            let marks = await withTaskGroup(of: (String, String)?.self, returning: [(String, String)].self) { group in
+            let marks = await withTaskGroup(of: (String, ConversationPrefetchMark)?.self, returning: [(String, ConversationPrefetchMark)].self) { group in
                 for candidate in batch {
                     let key = ConversationListMessagePrefetcher.ledgerKey(
                         ownerId: request.owner.userId, conversationId: candidate.conversationId
                     )
                     let known = prefetchedMarks[key]
+                    let before = remembered[candidate.conversationId]
                     group.addTask {
                         let mark = await ConversationListMessagePrefetcher.prefetch(
-                            candidate, request: request, prefetchedMark: known,
+                            candidate, request: request, prefetchedMark: known, remembered: before,
                             messageService: messageService, store: store
                         )
-                        return mark.map { (key, $0) }
+                        return mark.map { (candidate.conversationId, $0) }
                     }
                 }
-                var done: [(String, String)] = []
+                var done: [(String, ConversationPrefetchMark)] = []
                 for await mark in group {
                     if let mark { done.append(mark) }
                 }
                 return done
             }
-            for (key, mark) in marks { completed[key] = mark }
+            for (conversationId, mark) in marks { completed[conversationId] = mark }
         }
         return completed
     }
@@ -334,15 +362,18 @@ final class ConversationListMessagePrefetcher {
         _ candidate: ConversationPrefetchCandidate,
         request: ConversationListPrefetchRequest,
         prefetchedMark: String?,
+        remembered: ConversationPrefetchMark?,
         messageService: any MessageServiceProviding,
         store: any ConversationListPrefetchStoreProviding
-    ) async -> String? {
+    ) async -> ConversationPrefetchMark? {
         guard await request.stillOwner(),
               !(await request.isContentLocked(candidate.conversationId)),
               let held = await store.heldWindow(
                   conversationId: candidate.conversationId, ownerId: request.owner.userId, limit: pageLimit
               ),
-              needsPrefetch(candidate, held: held, prefetchedMark: prefetchedMark)
+              needsPrefetch(
+                  candidate, held: held, prefetchedMark: prefetchedMark, remembered: remembered, languages: request.languages
+              )
         else { return nil }
         do {
             let response = try await messageService.list(
@@ -350,13 +381,17 @@ final class ConversationListMessagePrefetcher {
                 offset: 0,
                 limit: pageLimit,
                 includeReplies: true,
-                includeTranslations: true
+                includeTranslations: true,
+                languages: request.languages
             )
             guard response.success,
                   await request.stillOwner(),
                   !(await request.isContentLocked(candidate.conversationId)) else { return nil }
             let persisted = await store.persist(response.data, conversationId: candidate.conversationId, owner: request.owner)
-            return persisted ? candidate.latestMark : nil
+            guard persisted else { return nil }
+            return ConversationPrefetchMark(
+                latest: candidate.latestMark(in: request.languages), emptyThread: response.data.isEmpty
+            )
         } catch {
             Logger.messages.warning("[ConversationList] prefetch failed for \(candidate.conversationId, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return nil

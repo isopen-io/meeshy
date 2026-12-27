@@ -67,7 +67,9 @@ enum MessageExitTransport {
         SpokenVersion(language: displayedVersion(message, in: viewModel).language, originalLanguage: message.originalLanguage)
     }
 
-    private static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {
+    /// Ce que la bulle affiche et la langue où il se lit : les réponses suggérées donnent au modèle le texte
+    /// que l'écran a servi, jamais une autre descente du Prisme (#22908).
+    static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {
         BubbleContent.displayedVersion(
             of: message,
             translations: UnencryptedMessageGate.translations(of: message, in: viewModel),

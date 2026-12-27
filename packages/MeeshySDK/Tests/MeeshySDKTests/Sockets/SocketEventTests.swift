@@ -17,12 +17,13 @@ struct SocketEventTests {
         #expect(SocketEvent(rawValue: "message:unknown") == nil)
     }
 
-    @Test("aucun cas ne contient un tiret bas, et chaque rawValue porte entité:action")
+    /// `authenticated` est le seul nom du contrat d'avant la convention (`SERVER_EVENTS.AUTHENTICATED`, `@meeshy/shared`).
+    @Test("aucun cas ne contient un tiret bas, et chaque rawValue porte entité:action, hors le nom d'avant la convention")
     func rawValues_followTheEventNamingConvention() {
         for event in SocketEvent.allCases {
             #expect(!event.rawValue.contains("_"), "\(event.rawValue)")
-            #expect(event.rawValue.contains(":"), "\(event.rawValue)")
         }
+        #expect(SocketEvent.allCases.filter { !$0.rawValue.contains(":") } == [.authenticated])
     }
 
     @Test("les rawValues sont uniques")

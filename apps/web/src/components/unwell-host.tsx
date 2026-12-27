@@ -9,10 +9,11 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { loadUnwellSnapshot } from '@/lib/api/unwell';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { loadUnwellCatalog } from '@/lib/i18n-unwell-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { bindUnwellLive } from '@/lib/unwell/unwell-live';
 import { announceUnwellOnPill } from '@/lib/unwell/unwell-pill';
 import { unwellAnnouncementText } from '@/lib/unwell/unwell-view';
@@ -29,7 +30,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly UnwellState[]>> => loadUnwellSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly UnwellState[]>> => loadUnwellSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('unwell');
 
 export function announceUnwell({
   client,
@@ -57,7 +59,7 @@ export function announceUnwell({
 export function UnwellHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
 }: {

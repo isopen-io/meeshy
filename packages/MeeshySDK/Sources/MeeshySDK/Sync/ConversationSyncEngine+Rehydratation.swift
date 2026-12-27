@@ -4,7 +4,8 @@ import os
 
 /// LA LIGNE DE LISTE NE S'ÉCRIT QUE RICHE (#7787).
 ///
-/// `/sync` sert des lignes MAIGRES (`syncConversationSelect`) : ni l'aperçu du
+/// Sans `conversationRow=list` (passerelle antérieure à #26660, ou relecture
+/// complète), `/sync` sert des lignes MAIGRES (`syncConversationSelect`) : ni l'aperçu du
 /// dernier message, ni sa carte du Prisme, ni les non-lus. Ces trois-là, avec
 /// la protection de l'aperçu (vue unique, éphémère, flouté), ne sont composés
 /// qu'à UN endroit : `GET /conversations` (`routes/conversations/core-list.ts`).

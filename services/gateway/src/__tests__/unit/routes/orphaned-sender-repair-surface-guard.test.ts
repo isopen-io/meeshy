@@ -93,8 +93,10 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #16684 — les 3 lectures de la fenêtre `around` ont quitté ce fichier pour
   // `messages-cursor-window.ts` (ci-dessous). Restent la lecture du curseur
   // `before` (une sonde `{ id, createdAt, pinnedAt }`, qui ne charge pas
-  // `sender`) et la page principale, réparée depuis #6501.
-  'conversations/messages-list.ts': { kind: 'applies', reads: 2, applications: 1 },
+  // `sender`) et la page principale, réparée depuis #6501. Les deux de plus
+  // (#26651) sont les sondes « y a-t-il encore ? » du mode `around`, qui ne
+  // chargent que `id`.
+  'conversations/messages-list.ts': { kind: 'applies', reads: 4, applications: 1 },
   // #16684 — la résolution de la fenêtre `around`. Ses deux lectures sont des
   // SONDES d'identifiants (`{ select: { id: true, createdAt: true } }` pour la
   // cible, `{ select: { id: true } }` pour les deux moitiés) : elles ne

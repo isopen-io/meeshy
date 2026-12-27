@@ -1,0 +1,1143 @@
+{
+ "_doc": "La loi du contexte (utils/suggested-replies/context.ts, buildSuggestedReplyContext). ÉCRITS À LA MAIN. Rejoués par vitest, MeeshySDK et :core:model.",
+ "cases": [
+  {
+   "_label": "un échange simple : l'autre devient A, moi Me",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "2",
+      "role": "me",
+      "speaker": "me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "id": "3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Tu viens ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "Hey",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "Tu viens ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un groupe : chaque locuteur reçoit une étiquette dans l'ordre d'apparition",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u7",
+      "text": "Qui vient ?",
+      "language": "fr"
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u3",
+      "text": "Moi",
+      "language": "fr"
+     },
+     {
+      "id": "3",
+      "role": "other",
+      "speaker": "u7",
+      "text": "Moi aussi",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Qui vient ?",
+      "language": "fr"
+     },
+     {
+      "speaker": "B",
+      "text": "Moi",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "Moi aussi",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un événement système et un message supprimé n'entrent pas",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "id": "2",
+      "role": "system",
+      "speaker": "system",
+      "text": "Alice a rejoint"
+     },
+     {
+      "id": "3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Oups",
+      "language": "fr",
+      "deleted": true
+     },
+     {
+      "id": "4",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Ça va ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Salut",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "Ça va ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "une vue unique non ouverte n'entre pas, ni son texte, ni sa place",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Regarde",
+      "language": "fr",
+      "nature": "view-once"
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Alors ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Alors ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "une vue unique ouverte entre, et la suggestion mourra avec elle",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Regarde",
+      "language": "fr",
+      "nature": "view-once"
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Alors ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {
+     "opened": [
+      "1"
+     ]
+    },
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Regarde",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "Alors ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [
+     "1"
+    ],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un flouté entre une fois révélé, pas avant",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Secret",
+      "language": "fr",
+      "blurred": true
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Caché",
+      "language": "fr",
+      "blurred": true
+     },
+     {
+      "id": "3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Tu as vu ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {
+     "revealed": [
+      "1"
+     ]
+    },
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Secret",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "Tu as vu ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [
+     "1"
+    ],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "une flamme affichée entre, et son échéance devient celle du contexte",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Dans 30 s",
+      "language": "fr",
+      "nature": "timed-flame",
+      "expiresAt": 1800000030000
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Et dans 60 s",
+      "language": "fr",
+      "nature": "after-read-flame",
+      "expiresAt": 1800000060000
+     }
+    ],
+    "witness": {
+     "displayed": [
+      "1",
+      "2"
+     ]
+    },
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Dans 30 s",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "Et dans 60 s",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [
+     "1",
+     "2"
+    ],
+    "expiresAt": 1800000030000
+   }
+  },
+  {
+   "_label": "une flamme expirée n'entre plus, même affichée",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Partie",
+      "language": "fr",
+      "nature": "timed-flame",
+      "expiresAt": 1800000000000
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Encore là ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {
+     "displayed": [
+      "1"
+     ]
+    },
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Encore là ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un message chiffré entre une fois déchiffré ici",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Clair",
+      "language": "fr",
+      "endToEnd": true
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Illisible",
+      "language": "fr",
+      "endToEnd": true
+     }
+    ],
+    "witness": {
+     "decrypted": [
+      "1"
+     ]
+    },
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Clair",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [
+     "1"
+    ],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "deux protections : il faut lever les deux",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Double",
+      "language": "fr",
+      "nature": "view-once",
+      "blurred": true
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Double levée",
+      "language": "fr",
+      "nature": "view-once",
+      "blurred": true
+     }
+    ],
+    "witness": {
+     "opened": [
+      "1",
+      "2"
+     ],
+     "revealed": [
+      "2"
+     ]
+    },
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Double levée",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [
+     "2"
+    ],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un vocal porte sa durée et sa transcription servie",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "On se voit demain",
+      "language": "fr",
+      "kind": "voice",
+      "durationSeconds": 72.6
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "[voice 1:12] \"On se voit demain\"",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un vocal sans durée ni transcription reste un marqueur",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": null,
+      "language": "fr",
+      "kind": "voice"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "[voice]",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "les médias deviennent des marqueurs, avec leur légende servie",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Ma nouvelle chambre",
+      "language": "fr",
+      "kind": "image"
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": null,
+      "language": "fr",
+      "kind": "video"
+     },
+     {
+      "id": "3",
+      "role": "other",
+      "speaker": "u1",
+      "text": null,
+      "language": "fr",
+      "kind": "sticker"
+     },
+     {
+      "id": "4",
+      "role": "other",
+      "speaker": "u1",
+      "text": null,
+      "language": "fr",
+      "kind": "location"
+     },
+     {
+      "id": "5",
+      "role": "other",
+      "speaker": "u1",
+      "text": null,
+      "language": "fr",
+      "kind": "missed-call"
+     },
+     {
+      "id": "6",
+      "role": "other",
+      "speaker": "u1",
+      "text": null,
+      "language": "fr",
+      "kind": "file"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "[photo] \"Ma nouvelle chambre\"",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "[video]",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "[sticker]",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "[location]",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "[missed call]",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "[file]",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "un texte vide n'entre pas",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "   ",
+      "language": "fr"
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Allô ?",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Allô ?",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "une entrée est plafonnée à soixante mots",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "mot1 mot2 mot3 mot4 mot5 mot6 mot7 mot8 mot9 mot10 mot11 mot12 mot13 mot14 mot15 mot16 mot17 mot18 mot19 mot20 mot21 mot22 mot23 mot24 mot25 mot26 mot27 mot28 mot29 mot30 mot31 mot32 mot33 mot34 mot35 mot36 mot37 mot38 mot39 mot40 mot41 mot42 mot43 mot44 mot45 mot46 mot47 mot48 mot49 mot50 mot51 mot52 mot53 mot54 mot55 mot56 mot57 mot58 mot59 mot60 mot61 mot62 mot63 mot64 mot65",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "mot1 mot2 mot3 mot4 mot5 mot6 mot7 mot8 mot9 mot10 mot11 mot12 mot13 mot14 mot15 mot16 mot17 mot18 mot19 mot20 mot21 mot22 mot23 mot24 mot25 mot26 mot27 mot28 mot29 mot30 mot31 mot32 mot33 mot34 mot35 mot36 mot37 mot38 mot39 mot40 mot41 mot42 mot43 mot44 mot45 mot46 mot47 mot48 mot49 mot50 mot51 mot52 mot53 mot54 mot55 mot56 mot57 mot58 mot59 mot60…",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "les blancs se resserrent",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "  Salut   toi \n !",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Salut toi !",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "la fenêtre garde les dix derniers messages reçus",
+   "input": {
+    "items": [
+     {
+      "id": "o0",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 0",
+      "language": "fr"
+     },
+     {
+      "id": "o1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 1",
+      "language": "fr"
+     },
+     {
+      "id": "o2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 2",
+      "language": "fr"
+     },
+     {
+      "id": "o3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 3",
+      "language": "fr"
+     },
+     {
+      "id": "o4",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 4",
+      "language": "fr"
+     },
+     {
+      "id": "o5",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 5",
+      "language": "fr"
+     },
+     {
+      "id": "o6",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 6",
+      "language": "fr"
+     },
+     {
+      "id": "o7",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 7",
+      "language": "fr"
+     },
+     {
+      "id": "o8",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 8",
+      "language": "fr"
+     },
+     {
+      "id": "o9",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 9",
+      "language": "fr"
+     },
+     {
+      "id": "o10",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 10",
+      "language": "fr"
+     },
+     {
+      "id": "o11",
+      "role": "other",
+      "speaker": "u1",
+      "text": "message 11",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "message 2",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 3",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 4",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 5",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 6",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 7",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 8",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 9",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 10",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "message 11",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "la fenêtre garde seize entrées au plus",
+   "input": {
+    "items": [
+     {
+      "id": "o0",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 0",
+      "language": "fr"
+     },
+     {
+      "id": "m0",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 0",
+      "language": "fr"
+     },
+     {
+      "id": "o1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 1",
+      "language": "fr"
+     },
+     {
+      "id": "m1",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 1",
+      "language": "fr"
+     },
+     {
+      "id": "o2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 2",
+      "language": "fr"
+     },
+     {
+      "id": "m2",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 2",
+      "language": "fr"
+     },
+     {
+      "id": "o3",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 3",
+      "language": "fr"
+     },
+     {
+      "id": "m3",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 3",
+      "language": "fr"
+     },
+     {
+      "id": "o4",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 4",
+      "language": "fr"
+     },
+     {
+      "id": "m4",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 4",
+      "language": "fr"
+     },
+     {
+      "id": "o5",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 5",
+      "language": "fr"
+     },
+     {
+      "id": "m5",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 5",
+      "language": "fr"
+     },
+     {
+      "id": "o6",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 6",
+      "language": "fr"
+     },
+     {
+      "id": "m6",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 6",
+      "language": "fr"
+     },
+     {
+      "id": "o7",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 7",
+      "language": "fr"
+     },
+     {
+      "id": "m7",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 7",
+      "language": "fr"
+     },
+     {
+      "id": "o8",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 8",
+      "language": "fr"
+     },
+     {
+      "id": "m8",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 8",
+      "language": "fr"
+     },
+     {
+      "id": "o9",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 9",
+      "language": "fr"
+     },
+     {
+      "id": "m9",
+      "role": "me",
+      "speaker": "me",
+      "text": "moi 9",
+      "language": "fr"
+     },
+     {
+      "id": "o10",
+      "role": "other",
+      "speaker": "u1",
+      "text": "autre 10",
+      "language": "fr"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "Me",
+      "text": "moi 2",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 3",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 3",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 4",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 4",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 5",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 5",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 6",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 6",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 7",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 7",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 8",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 8",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 9",
+      "language": "fr"
+     },
+     {
+      "speaker": "Me",
+      "text": "moi 9",
+      "language": "fr"
+     },
+     {
+      "speaker": "A",
+      "text": "autre 10",
+      "language": "fr"
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  },
+  {
+   "_label": "la langue d'une entrée est celle de son texte servi, ou rien",
+   "input": {
+    "items": [
+     {
+      "id": "1",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Hello",
+      "language": "en"
+     },
+     {
+      "id": "2",
+      "role": "other",
+      "speaker": "u1",
+      "text": "Ciao"
+     }
+    ],
+    "witness": {},
+    "now": 1800000000000
+   },
+   "expected": {
+    "entries": [
+     {
+      "speaker": "A",
+      "text": "Hello",
+      "language": "en"
+     },
+     {
+      "speaker": "A",
+      "text": "Ciao",
+      "language": null
+     }
+    ],
+    "protectedIds": [],
+    "expiresAt": null
+   }
+  }
+ ]
+}

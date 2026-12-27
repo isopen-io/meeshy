@@ -11,11 +11,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.conversation.ConversationListMessagePrefetcher
-import me.meeshy.sdk.conversation.MessagePrefetchPageSource
+import me.meeshy.sdk.conversation.MessagePrefetchReader
 import me.meeshy.sdk.conversation.MessagePrefetchStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationLastMessage
-import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.chat.HeldMessageWindow
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocketManager
@@ -25,17 +24,15 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationListViewModelPrefetchTest {
 
-    private class RecordingSource : MessagePrefetchPageSource {
+    private class RecordingSource : MessagePrefetchReader {
         val requested = mutableListOf<String>()
-        override suspend fun fetchLatestPage(conversationId: String, limit: Int): List<ApiMessage>? {
+        override suspend fun preload(conversationId: String) {
             requested += conversationId
-            return emptyList()
         }
     }
 
     private object EmptyStore : MessagePrefetchStore {
         override suspend fun heldWindow(conversationId: String, limit: Int) = HeldMessageWindow.EMPTY
-        override suspend fun persist(page: List<ApiMessage>, conversationId: String) = true
     }
 
     private class Harness(scope: TestScope) {

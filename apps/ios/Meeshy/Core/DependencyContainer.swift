@@ -75,28 +75,7 @@ final class DependencyContainer {
         wireOutboxLogoutHook()
         wireRetainedAccountsSweep()
 
-        // Mirror every API message the SyncEngine sees (global `message:new`
-        // relay, push-driven `ensureMessages`, pagination) into the GRDB
-        // message store. The engine only maintains CacheCoordinator (list
-        // previews); the conversation timeline reads GRDB — without this hook
-        // a message received while its conversation is closed shows in the
-        // list preview but is missing when the conversation opens.
-        //
-        // La page va dans la base du compte qui l'a DEMANDÉE
-        // (`currentSyncOwner`), et nulle part si ce compte n'est plus actif.
-        ConversationSyncEngine.shared.apiMessagePersistor = { [router] messages in
-            guard !messages.isEmpty,
-                  let session = router.session(ownedBy: ConversationSyncEngine.currentSyncOwner)
-            else { return }
-            // Le prisme du lecteur se résout ICI, à la MISE EN FILE : lu depuis
-            // la boucle d'écriture sérielle de la persistance, il y faisait
-            // attendre chaque lot que le MainActor — donc le RENDU — soit
-            // libre, et les réconciliations en file derrière lui attendaient
-            // avec.
-            await session.messagePersistence.bufferIncomingAPIMessages(
-                messages, preferredLanguages: MessagePersistenceActor.readerPrism(in: messages.first?.conversationId)
-            )
-        }
+        Self.mirrorServedMessages(router: router)
 
         // Même raison pour les mutations qui ne portent PAS d'`APIMessage` :
         // edit, suppression, réaction et vue unique consommée. Sans ce relais
@@ -129,6 +108,37 @@ final class DependencyContainer {
     /// Le dossier des bases de compte (App Group, ou Application Support
     /// quand l'entitlement manque).
     let storeDirectory: URL
+
+    /// Ce que la passerelle SERT entre dans la base du fil : pages lues, relais du socket, message d'un push.
+    private static func mirrorServedMessages(router: MessageStoreRouter) {
+        // Mirror every API message the SyncEngine sees (global `message:new`
+        // relay, push-driven `ensureMessages`, pagination) into the GRDB
+        // message store. The engine only maintains CacheCoordinator (list
+        // previews); the conversation timeline reads GRDB — without this hook
+        // a message received while its conversation is closed shows in the
+        // list preview but is missing when the conversation opens.
+        //
+        // La page va dans la base du compte qui l'a DEMANDÉE
+        // (`currentSyncOwner`), et nulle part si ce compte n'est plus actif.
+        ConversationSyncEngine.shared.apiMessagePersistor = { [router] messages in
+            guard !messages.isEmpty,
+                  let session = router.session(ownedBy: ConversationSyncEngine.currentSyncOwner)
+            else { return }
+            // Le prisme du lecteur se résout ICI, à la MISE EN FILE : lu depuis
+            // la boucle d'écriture sérielle de la persistance, il y faisait
+            // attendre chaque lot que le MainActor — donc le RENDU — soit
+            // libre, et les réconciliations en file derrière lui attendaient
+            // avec.
+            await session.messagePersistence.bufferIncomingAPIMessages(
+                messages, preferredLanguages: MessagePersistenceActor.readerPrism(in: messages.first?.conversationId)
+            )
+        }
+
+        // #26651 — un push se rattrape depuis la fin du fil que cette base détient.
+        ConversationSyncEngine.shared.threadSweepStore = ThreadSweepStore(persistence: { [router] in
+            router.session(ownedBy: ConversationSyncEngine.currentSyncOwner)?.messagePersistence
+        })
+    }
 
     /// La base qui revient au compte ACTIF — utilisateur + environnement.
     /// #24493 — une conversation annoncée retirée (`conversation:deleted`, `conversation:obsoleted`, synchro) garde

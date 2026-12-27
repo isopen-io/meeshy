@@ -66,6 +66,13 @@ final class MockNotificationFeed: NotificationFeedProviding {
         refreshUnreadCountCallCount += 1
     }
 
+    var counterReading = NotificationCounterReading()
+    private(set) var adoptedUnreadCounts: [Int] = []
+
+    func adoptUnreadCount(_ served: Int, read reading: NotificationCounterReading) {
+        adoptedUnreadCounts.append(served)
+    }
+
     func markRead(notificationId: String) async {
         markedReadIds.append(notificationId)
     }
@@ -126,12 +133,12 @@ enum NotificationStubs {
         )
     }
 
-    static func page(_ ids: [String], type: String = "message", hasMore: Bool = false, nextCursor: String? = nil) -> NotificationListResponse {
+    static func page(_ ids: [String], type: String = "message", hasMore: Bool = false, nextCursor: String? = nil, unreadCount: Int? = nil) -> NotificationListResponse {
         let rows = ids.map { notification($0, type: type) }
         let rowsJSON = (try? JSONEncoder().encode(rows)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         let cursor = nextCursor.map { "\"\($0)\"" } ?? "null"
         return JSONStub.decode("""
-        {"success":true,"data":\(rowsJSON),"pagination":{"limit":30,"hasMore":\(hasMore),"nextCursor":\(cursor)},"unreadCount":null}
+        {"success":true,"data":\(rowsJSON),"pagination":{"limit":30,"hasMore":\(hasMore),"nextCursor":\(cursor)},"unreadCount":\(unreadCount.map(String.init) ?? "null")}
         """)
     }
 }

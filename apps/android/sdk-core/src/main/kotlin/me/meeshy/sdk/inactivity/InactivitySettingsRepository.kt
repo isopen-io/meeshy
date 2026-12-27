@@ -19,11 +19,15 @@ import me.meeshy.sdk.model.inactivity.InactivityPersonSettingsWire
 import me.meeshy.sdk.model.inactivity.WellnessOkResultWire
 import me.meeshy.sdk.model.inactivity.WellnessSettingsBody
 import me.meeshy.sdk.model.inactivity.WellnessSettingsWire
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.InactivityApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne, avec le niveau qui décide de ce qu'on peut régler. */
@@ -51,9 +55,8 @@ interface InactivitySettingsGateway {
 internal class InactivitySettingsCalls(
     val delay: suspend () -> NetworkResult<WellnessSettingsWire>,
     val setDelay: suspend (InactivityDelayChoice) -> NetworkResult<WellnessSettingsWire>,
-    val person: suspend (String) -> NetworkResult<InactivityPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<InactivityPersonSettingsWire>?,
     val setPerson: suspend (String, InactivityPersonSettingsBody) -> NetworkResult<InactivityPersonSettingsWire>,
-    val level: suspend (String) -> String?,
 )
 
 @Singleton
@@ -62,15 +65,14 @@ class InactivitySettingsRepository internal constructor(
 ) : InactivitySettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: InactivityApi, relations: RelationsApi) : this(
+    constructor(api: InactivityApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         InactivitySettingsCalls(
-            delay = { apiCall { api.wellnessSettings() } },
+            delay = { own.read(OwnSettingsDomain.WELLNESS, WellnessSettingsWire.serializer()) { api.wellnessSettings() } },
             setDelay = { choice -> apiCall { api.setWellnessSettings(WellnessSettingsBody.of(choice)) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.INACTIVITY, InactivityPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
         ),
     )
 
@@ -92,8 +94,7 @@ class InactivitySettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): InactivityPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        val level = RelationLevel.of(calls.level(userId))
+        val (level, wire) = calls.person(userId) ?: return null
         return InactivityPersonSettings(level, wire.shared)
     }
 

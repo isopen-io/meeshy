@@ -610,7 +610,7 @@ final class ConversationListPreviewLoader: ObservableObject {
         do {
             let response = try await messageService.list(
                 conversationId: conversationId, offset: 0, limit: Self.previewLimit,
-                includeReplies: false, includeTranslations: true
+                includeReplies: false, includeTranslations: true, languages: ReaderPrism.requestedLanguages()
             )
             guard mayWrite(request) else { return }
             let userId = currentUserId()

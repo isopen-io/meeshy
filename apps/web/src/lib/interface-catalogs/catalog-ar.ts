@@ -965,6 +965,7 @@ const ar = {
   ...arComposerLine,
   'composer.viewOnce.active': 'وضع المشاهدة لمرة واحدة نشط',
   'conversation.composer.fold': 'طيّ شريط الرسائل',
+  'conversation.composer.suggestedReplies': 'ردود مقترحة',
   'conversation.composer.unfold': 'إظهار شريط الرسائل',
   'composer.protection.ephemeral.state': 'الوضع المؤقت مفعّل',
   'composer.protection.blur.state': 'وضع التمويه مفعّل',

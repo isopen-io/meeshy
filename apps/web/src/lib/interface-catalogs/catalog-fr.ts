@@ -1019,6 +1019,7 @@ const fr = {
      `+Protections.swift:233-235`), la référence de cette bascule. */
   'composer.viewOnce.active': 'Mode vue unique actif',
   'conversation.composer.fold': 'Réduire la barre de message',
+  'conversation.composer.suggestedReplies': 'Réponses suggérées',
   'conversation.composer.unfold': 'Afficher la barre de message',
   'composer.protection.ephemeral.state': 'Mode éphémère actif',
   'composer.protection.blur.state': 'Mode flou actif',

@@ -52,6 +52,22 @@ final class CacheMediaAttributionTests: XCTestCase {
         XCTAssertTrue(index[.reels]?.images.isEmpty ?? true)
     }
 
+    /// #26656 — la carte du fil télécharge une VARIANTE : sans elle ici, « vider les publications » la laisserait en place.
+    func test_postImage_variantsAreAttributedWithTheOriginal() {
+        let post = FeedPost(
+            author: "bob",
+            type: nil,
+            content: "une publication",
+            media: [FeedMedia(type: .image, url: "https://cdn.test/photo.jpg", imageVariants: [
+                MeeshyImageVariant(width: 1080, height: 810, url: "https://cdn.test/photo-1080.webp", size: 60_000)
+            ])]
+        )
+
+        let index = CacheMediaAttribution.index(feedPosts: [post])
+
+        XCTAssertEqual(index[.posts]?.images, ["https://cdn.test/photo.jpg", "https://cdn.test/photo-1080.webp"])
+    }
+
     /// Le serveur n'normalise pas la casse — `isReel` du SDK compare en
     /// majuscules. L'attribution doit suivre la même règle.
     func test_reelType_isCaseInsensitive() {

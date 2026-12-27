@@ -6,9 +6,21 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, relationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { type: 'boolean' } } } as const;
+
+/** Ce que `GET /me/device/time-zone/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const timeZoneSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: emitterSettingsSchema,
+  limiter: relationLimiter(fastify, 'me:tz:s', 30),
+  read: async ({ prisma, userId }) => {
+    const row = (await prisma.user.findUnique({ where: { id: userId }, select: { localTimeSharingDisabledAt: true } })) as { readonly localTimeSharingDisabledAt?: Date | null } | null;
+    return { sharingEnabled: (row?.localTimeSharingDisabledAt ?? null) === null };
+  },
+}));
 
 /**
  * L'HEURE LOCALE côté ÉMETTEUR (#18739, TEL-03) : le fuseau IANA de l'appareil, et la coupure
@@ -16,7 +28,8 @@ const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { 
  */
 export default async function deviceTimeZoneMeRoutes(fastify: FastifyInstance): Promise<void> {
   const reports = relationLimiter(fastify, 'me:tz:r', 30);
-  const settingsLimiter = relationLimiter(fastify, 'me:tz:s', 30);
+  const served = timeZoneSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => localTimeRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.put('/device/time-zone', {
@@ -54,8 +67,7 @@ export default async function deviceTimeZoneMeRoutes(fastify: FastifyInstance): 
     },
   }, async (request, reply) => {
     try {
-      const row = (await fastify.prisma.user.findUnique({ where: { id: request.user!.userId }, select: { localTimeSharingDisabledAt: true } })) as { readonly localTimeSharingDisabledAt?: Date | null } | null;
-      return sendSuccess(reply, { sharingEnabled: (row?.localTimeSharingDisabledAt ?? null) === null });
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Local time settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

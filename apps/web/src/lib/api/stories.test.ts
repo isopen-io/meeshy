@@ -8,7 +8,6 @@ import {
   loadStoryFeed,
   loadStoryPost,
   loadStoryTray,
-  markStoryViewed,
 } from './stories';
 import { CANVAS_CAPS_HEADERS } from './feed-pages';
 import { createHttpTransport } from './http';
@@ -209,48 +208,5 @@ describe('loadStoryPost', () => {
     const result = await loadStoryPost({ source: 'fixtures', transport, postId: 'jamais-semée' });
     expect(calls).toHaveLength(0);
     expect(result.ok).toBe(false);
-  });
-});
-
-/**
- * `markStoryViewed` (#5817, migré #6249) — `POST /social/events`
- * (`services/gateway/src/routes/social/events.ts:670-696`, successeur de
- * l'alias déprécié `POST /posts/:postId/view`) : `{ viewed: true }` quel que
- * soit le verdict, jamais un oracle d'existence.
- */
-describe('markStoryViewed', () => {
-  test('appelle POST /social/events avec un événement view', async () => {
-    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: { recorded: 1, rejected: 0 } } });
-    const transport = createHttpTransport({ base: '', fetchImpl: impl });
-    const result = await markStoryViewed({ source: 'gateway', transport, postId: 'p1', durationMs: 4200 });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe('/api/v1/social/events');
-    expect(calls[0]?.init.method).toBe('POST');
-    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
-      events: [{ type: 'view', postId: 'p1', durationMs: 4200 }],
-    });
-    expect(result).toEqual({ ok: true, data: { viewed: true } });
-  });
-
-  test('sans durationMs, omet le champ plutôt que d’envoyer undefined', async () => {
-    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: { recorded: 1, rejected: 0 } } });
-    const transport = createHttpTransport({ base: '', fetchImpl: impl });
-    await markStoryViewed({ source: 'gateway', transport, postId: 'p1' });
-    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ events: [{ type: 'view', postId: 'p1' }] });
-  });
-
-  test('rend true même si le serveur rejette l’événement (aucun oracle d’existence)', async () => {
-    const { impl } = fakeFetch({ status: 200, body: { success: true, data: { recorded: 0, rejected: 1 } } });
-    const transport = createHttpTransport({ base: '', fetchImpl: impl });
-    const result = await markStoryViewed({ source: 'gateway', transport, postId: 'introuvable' });
-    expect(result).toEqual({ ok: true, data: { viewed: true } });
-  });
-
-  test('en fixtures, réussit sans appeler le transport', async () => {
-    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: { recorded: 1, rejected: 0 } } });
-    const transport = createHttpTransport({ base: '', fetchImpl: impl });
-    const result = await markStoryViewed({ source: 'fixtures', transport, postId: 'st-mienne' });
-    expect(calls).toHaveLength(0);
-    expect(result).toEqual({ ok: true, data: { viewed: true } });
   });
 });

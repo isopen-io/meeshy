@@ -106,8 +106,9 @@ internal val FEED_MEDIA_GROUND: Color = MeeshyPalette.Indigo500.copy(alpha = 0.0
 
 @Composable
 internal fun FeedMediaImage(image: FeedPostImage, preferThumbnail: Boolean) {
+    val cardUrl = image.cardUrl(feedCardWidthPx())
     AsyncImage(
-        model = if (preferThumbnail) image.thumbnailUrl ?: image.url else image.url,
+        model = if (preferThumbnail) image.thumbnailUrl ?: cardUrl else cardUrl,
         contentDescription = image.alt?.takeIf { it.isNotBlank() } ?: stringResource(R.string.feed_image_description),
         contentScale = ContentScale.Crop,
         placeholder = rememberThumbHashPainter(image.thumbHash),
@@ -253,8 +254,9 @@ internal fun FeedImageMediaCell(
     val context = LocalContext.current
     var attempt by remember(item.id) { mutableIntStateOf(0) }
     var failed by remember(item.id, attempt) { mutableStateOf(false) }
-    val model: Any = remember(item.url, attempt) {
-        if (attempt == 0) item.url else ImageRequest.Builder(context).data(item.url).setParameter("feed-retry", attempt, memoryCacheKey = null).build()
+    val url = item.cardUrl(feedCardWidthPx())
+    val model: Any = remember(url, attempt) {
+        if (attempt == 0) url else ImageRequest.Builder(context).data(url).setParameter("feed-retry", attempt, memoryCacheKey = null).build()
     }
     val offline = LocalBubbleMediaAutoDownload.current?.condition == NetworkCondition.OFFLINE
     val openLabel = stringResource(R.string.feed_media_view_fullscreen)
