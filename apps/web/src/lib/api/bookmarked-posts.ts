@@ -2,6 +2,7 @@ import * as socialEndpoints from '@meeshy/shared/api/endpoints/social';
 
 import { holdViewerPoints } from '@/lib/feed/viewer-points';
 
+import { BOOKMARKS_QUERY_KEY } from './card-list-keys';
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import {
@@ -55,14 +56,7 @@ export type BookmarkedPostsDeps = { readonly source: DataSource; readonly transp
 /** La limite par défaut de la route (`LimiteSchema`, `feed.ts:171`) : 1..50, 20 par défaut. */
 export const BOOKMARKS_PAGE_SIZE = 20;
 
-/**
- * LA CLÉ DU CORPUS — une SEULE, sans paramètre : ce corpus est celui du
- * lecteur connecté, il n'a pas de variante. C'est aussi la clé que le geste
- * bascule (`feed-gestures.ts`) et que l'écho temps réel écrit
- * (`feed-realtime.ts`) : deux clés feraient deux vérités sur la même
- * publication.
- */
-export const BOOKMARKS_QUERY_KEY = ['bookmarked-posts'] as const;
+export { BOOKMARKS_QUERY_KEY };
 
 const RawPagination = (raw: unknown): FeedPagination => {
   const wire = (raw ?? {}) as { readonly limit?: unknown; readonly hasMore?: unknown; readonly nextCursor?: unknown };

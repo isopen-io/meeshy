@@ -7,7 +7,7 @@ import { togglePost, withServedCount, type PostToggleKind } from '@/lib/feed/int
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
+import { BOOKMARKS_QUERY_KEY } from './card-list-keys';
 import { findCardPost, invalidateCardPost, updateCardPost, writeCardCache } from './card-caches';
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
