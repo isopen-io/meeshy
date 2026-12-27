@@ -48,7 +48,7 @@ export function ContentTranslation({ content, onMedia = false, className, onSwit
       {action.action === 'none' ? null : (
         <MeeshyTranslationMark
           className={`message-translation${onMedia ? ' translation-on-brand' : ''}`}
-          {...translationMarkOf(currentInterfaceLanguage(), action)}
+          {...translationMarkOf(currentInterfaceLanguage(), action, translation.chosen)}
           onToggle={() => {
             const tap = translationMarkTap(action);
             if (tap.does === 'explore') return setExploring(true);

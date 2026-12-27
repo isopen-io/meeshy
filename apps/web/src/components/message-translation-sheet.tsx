@@ -5,6 +5,7 @@ import { getLanguagesWithTranslation } from '@meeshy/shared/utils/languages';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import { resolveTranslationEngine, type TranslationEngineDecision } from '@meeshy/shared/utils/translation-engine';
+import { translationEntriesForContent } from '@meeshy/shared/utils/translation-request-ledger';
 import { resolveTranslationSheet, type TranslationTranscriptState } from '@meeshy/shared/utils/translation-sheet';
 
 import type { Message } from '@/lib/api/types';
@@ -13,6 +14,7 @@ import { interfaceLanguageOf } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { translationChoiceStore } from '@/lib/translation/choices';
+import { standingLanguage } from '@/lib/translation/standing-language';
 import { writeConversationTranslationDisplay } from '@/lib/translation/conversation-setting';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { reportIncorrectTranslation } from '@/lib/translation/quality';
@@ -22,7 +24,7 @@ import { displayPrism } from '@/lib/view/display-prism';
 import { useIsAccountDisplayRead } from '@/lib/view/use-display-languages';
 import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
-import { messageCarriesVoice, requestsForMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { messageCarriesVoice, readMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { useTranslationSheetWords } from '@/lib/view/translation-sheet-words';
 
 import { MeeshyTranslationSheet } from './kit/meeshy-translation-sheet';
@@ -62,8 +64,8 @@ export function MessageTranslationSheet({
 
   const { sheet, reported } = useMemo(() => {
     const available = translatedLanguagesOf(message);
-    const displayed = servedMessageLanguage({ message, chosen, languages: displayPrism(host) });
-    const requests = requestsForMessage(entries, message).map(({ request }) => request);
+    const displayed = servedMessageLanguage({ message, chosen: standingLanguage(readMessage(message), chosen, entries), languages: displayPrism(host) });
+    const requests = translationEntriesForContent(entries, message).map(({ request }) => request);
     const serverReads = sharedTranslationServerReadsMessage({
       conversationEncryptionMode: encryptionMode,
       messageIsEncrypted: message.isEncrypted,

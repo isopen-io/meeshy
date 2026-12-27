@@ -2,7 +2,7 @@ import Foundation
 
 /// **Ce qu'un écran propose sous un contenu : « Voir en français », « Voir l'original », ou rien (#26314).**
 ///
-/// Miroir de `contentTranslationAction` (`apps/web/src/lib/view/message-translation.ts`). L'écran dit une fois ce que la
+/// Miroir de `packages/shared/utils/translation-offer.ts`, qui fait foi (vecteurs `translation-offer.vectors.json`). L'écran dit une fois ce que la
 /// personne lit, ses réglages et ce qu'il a le droit de demander ; chaque contenu n'y ajoute que ses langues, la version
 /// qu'on y a choisie et ce que l'appareil sait de ses demandes : la loi dit alors ce qui court, attend le réseau, a échoué
 /// ou n'aboutira pas (#26426).
