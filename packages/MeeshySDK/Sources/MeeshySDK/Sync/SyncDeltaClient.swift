@@ -238,34 +238,35 @@ private struct EnveloppeDeRefus: Decodable {
     let error: Erreur?
 }
 
-/// LE TRANSPORT DE PRODUCTION — une session SANS cache : `/sync` répond
-/// `Cache-Control: no-store`, et c'est le client qui porte la revalidation
-/// (`if-none-match` ci-dessus), jamais `URLCache`.
+/// LE TRANSPORT DE PRODUCTION — la session d'`APIClient` (#26643) : `/sync`
+/// réutilise la connexion déjà ouverte, sous le même épinglage de certificat,
+/// au lieu de payer une poignée de main TCP/TLS à lui.
 ///
-/// UNE session pour tout le processus : le moteur construit un `SyncDeltaClient`
-/// à chaque synchronisation (premier plan, reconnexion, rafraîchissement), et
-/// une session neuve par client — jamais invalidée — payait une poignée de main
-/// TCP/TLS à chaque fois et accumulait des sessions vivantes au fil d'une
-/// longue session d'usage.
+/// Deux réglages voyagent avec CHAQUE requête, parce que la session commune ne
+/// les porte pas : `/sync` répond `Cache-Control: no-store` et le client tient
+/// lui-même la revalidation (`if-none-match` ci-dessus), donc `URLCache` ne s'en
+/// mêle pas ; et un rattrapage muet cède au repli au bout de 15 s, pas de 60.
 public struct URLSessionSyncDeltaTransport: SyncDeltaTransporting {
+    static let timeout: TimeInterval = 15
+
     private let session: URLSession
 
-    private static let sharedSession: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.timeoutIntervalForRequest = 15
-        return URLSession(configuration: config)
-    }()
-
     public init() {
-        self.session = Self.sharedSession
+        self.init(session: APIClient.shared.urlSession)
+    }
+
+    init(session: URLSession) {
+        self.session = session
     }
 
     /// Identité de la session sous-jacente (tests).
     var sessionIdentity: ObjectIdentifier { ObjectIdentifier(session) }
 
     public func executer(_ requete: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (octets, reponse) = try await session.data(for: requete)
+        var requeteDeSync = requete
+        requeteDeSync.cachePolicy = .reloadIgnoringLocalCacheData
+        requeteDeSync.timeoutInterval = Self.timeout
+        let (octets, reponse) = try await session.data(for: requeteDeSync)
         guard let http = reponse as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }

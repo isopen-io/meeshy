@@ -346,6 +346,10 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         set { engineState.mutate { $0.lastDeltaSyncAt = newValue } }
     }
     /* partagé entre les fichiers du moteur (#4172) */ let deltaSyncCooldown: TimeInterval = 3
+    /* partagé entre les fichiers du moteur (#4172) */ var listDeltaValidator: ListDeltaValidator? {
+        get { engineState.read { $0.listDeltaValidator } }
+        set { engineState.mutate { $0.listDeltaValidator = newValue } }
+    }
 
     /// Une reconnexion du socket demande un rattrapage qui ne s'absorbe NI dans
     /// l'anti-rafale NI dans une synchro déjà en vol : celle du retour au

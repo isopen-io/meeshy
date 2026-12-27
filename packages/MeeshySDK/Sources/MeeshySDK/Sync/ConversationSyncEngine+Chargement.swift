@@ -462,7 +462,8 @@ extension ConversationSyncEngine {
     /// `echouee` (retenter coûterait moins que rejouer ≈ 100 requêtes, et le
     /// cache garde la portion déjà peinte).
     private func fullSyncViaSyncPages() async -> IssueDuPleinParSync {
-        guard let creance = await creanceDeSync() else { return .indisponible(.creanceAbsente) }
+        let liste = listeParSync()
+        guard let creance = await liste.credential() else { return .indisponible(.creanceAbsente) }
 
         let userId = await currentUserId()
         let baseline = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
@@ -478,16 +479,7 @@ extension ConversationSyncEngine {
 
         while pages < maxPages {
             pages += 1
-            let demande = SyncDeltaRequest(
-                since: Self.sinceDeLEpoque,
-                collections: ["conversations"],
-                seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
-                cursor: ancre
-            )
-            let issue: SyncDeltaOutcome<APIConversation> = await clientDeSync()
-                .demandeLeDelta(demande, creance: creance, rangeant: APIConversation.self)
-
-            switch issue {
+            switch await liste.page(since: Self.sinceDeLEpoque, cursor: ancre, credential: creance) {
             case .refuse:
                 return pages == 1 ? .indisponible(.syncRefuse) : .echouee
             case .muet:

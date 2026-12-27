@@ -8,17 +8,6 @@ import os
 extension ConversationSyncEngine {
     // MARK: - Delta via /sync (#4172 tranche 2b)
 
-    /// POURQUOI le repli est une ÉNUMÉRATION : le critère 2 de #4172 interdit le
-    /// `try?` silencieux — chaque retour au chemin historique DIT sa raison au
-    /// journal, et un futur drapeau de bascule s'y ajoutera comme un cas, pas
-    /// comme un booléen anonyme.
-    enum RaisonDuRepliDeSync: String, Sendable {
-        case creanceAbsente = "creance-absente"
-        case survolMuet = "survol-muet"
-        case syncRefuse = "sync-refuse"
-        case cacheVide = "cache-vide"
-    }
-
     enum CheminDuDelta {
         /// `rehydrater` : la fenêtre des lignes que `/sync` a laissées en
         /// retard (#7787), à relire par la route riche.
@@ -26,16 +15,8 @@ extension ConversationSyncEngine {
         case repli(RaisonDuRepliDeSync)
     }
 
-    func clientDeSync() -> SyncDeltaClientProviding {
-        syncDeltaOverride ?? SyncDeltaClient(baseURL: api.baseURL)
-    }
-
-    /// #10927 — le jeton RAFRAÎCHI s'il était échu : `/sync` part par son propre
-    /// transport, que la garde d'expiration d'`APIClient` ne couvre pas.
-    func creanceDeSync() async -> SyncDeltaCredential? {
-        if let jeton = await api.freshAuthToken() { return .membre(jeton: jeton) }
-        if let session = api.anonymousSessionToken { return .invite(session: session) }
-        return nil
+    func listeParSync() -> ConversationListDelta {
+        ConversationListDelta(api: api, client: syncDeltaOverride ?? SyncDeltaClient(baseURL: api.baseURL))
     }
 
     /// LE DELTA PAR `/sync` — la collection `conversations`, le `seq` ANNONCÉ
@@ -49,17 +30,16 @@ extension ConversationSyncEngine {
     /// FUSIONNÉE dans l'existante : les champs que `/sync` sert avancent, le
     /// reste ne bouge pas (`fusionneLigneDeSync`).
     func deltaViaSync() async -> CheminDuDelta {
-        guard let creance = await creanceDeSync() else { return .repli(.creanceAbsente) }
+        let liste = listeParSync()
+        guard let creance = await liste.credential() else { return .repli(.creanceAbsente) }
+        let compte = await currentUserId()
+        let since = lastSyncTimestamp
 
-        let demande = SyncDeltaRequest(
-            since: WireDate.string(from: lastSyncTimestamp),
-            collections: ["conversations"],
-            seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) }
-        )
-        let issue: SyncDeltaOutcome<APIConversation> = await clientDeSync()
-            .demandeLeDelta(demande, creance: creance, rangeant: APIConversation.self)
-
-        switch issue {
+        switch await liste.page(
+            since: WireDate.string(from: since),
+            validator: listDeltaValidator?.presentable(for: compte, since: since),
+            credential: creance
+        ) {
         case .muet:
             return .repli(.survolMuet)
         case .refuse:
@@ -68,9 +48,10 @@ extension ConversationSyncEngine {
             // rejouer le delta, et le refus est journalisé par l'appelant.
             return .repli(.syncRefuse)
         case .inchange:
-            // La fenêtre n'a pas bougé : rien à peindre, rien à avancer.
+            // Le contenu est celui que le dernier delta a appliqué en entier
+            // (`ListDeltaValidator`) : rien à peindre, rien à avancer.
             return .traite(.complete, rehydrater: nil)
-        case let .delta(delta, _):
+        case let .delta(delta, etag):
             let collection = delta.collections["conversations"]
             let recues = (collection?.added ?? []) + (collection?.modified ?? [])
             let supprimees = collection?.deleted ?? []
@@ -78,8 +59,7 @@ extension ConversationSyncEngine {
             let existing = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
             let parId = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-            let userId = await currentUserId()
-            let mappees = await Self.mapConversationsOffMain(recues, userId: userId)
+            let mappees = await Self.mapConversationsOffMain(recues, userId: compte)
             let fenetre = Self.fenetreDeRehydratation(servies: mappees, cache: parId)
             // Une ligne NEUVE et active n'entre que riche : la réhydratation
             // l'ajoute. Une neuve INACTIVE passe — elle ne fait que retirer.
@@ -115,6 +95,9 @@ extension ConversationSyncEngine {
             if !incomplet, let checkpoint = delta.checkpoint,
                let date = WireDate.date(from: checkpoint) {
                 lastSyncTimestamp = max(lastSyncTimestamp, date)
+            }
+            listDeltaValidator = incomplet || fenetre != nil ? nil : etag.map {
+                ListDeltaValidator(owner: compte, since: lastSyncTimestamp, etag: $0)
             }
             return .traite(DeltaOutcome(succeeded: true, mayHaveMore: incomplet), rehydrater: fenetre)
         }

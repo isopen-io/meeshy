@@ -200,6 +200,73 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         XCTAssertEqual(mockAPI.requestCount, 0)
     }
 
+    // MARK: - La revalidation (#26643)
+
+    /// Un sondage à vide revient en 304 sans corps — à condition de présenter
+    /// l'`ETag` du delta précédent. Le filigrane est celui que ce delta a laissé.
+    private func deuxDeltas(
+        premier json: String,
+        entre: () async -> Void = {}
+    ) async -> [SyncDeltaRequest] {
+        let avant = engine.lastSyncTimestamp
+        defer { engine.lastSyncTimestamp = avant }
+        engine.lastSyncTimestamp = Date(timeIntervalSince1970: 1_788_000_000)
+        mockSync.scripte = .delta(json: json, validateur: "\"v1\"")
+        await engine.syncSinceLastCheckpoint()
+        await entre()
+        mockSync.scripte = .inchange
+        engine.requestReconnectCatchUp()
+        await engine.syncSinceLastCheckpoint()
+        return mockSync.demandes
+    }
+
+    func test_deltaAppliqueEnEntier_leSuivantPresenteSonValidateur() async {
+        _ = await semeLeCache()
+
+        let demandes = await deuxDeltas(premier: deltaJSON())
+
+        XCTAssertEqual(demandes.map(\.validateur), [nil, "\"v1\""])
+        XCTAssertEqual(demandes.last?.since, "2026-09-04T12:00:00.000Z")
+    }
+
+    /// Une page coupée laisse la fenêtre ouverte : revalidée en 304, elle ne
+    /// serait plus jamais relue.
+    func test_deltaCoupe_leSuivantNePresenteAucunValidateur() async {
+        _ = await semeLeCache()
+
+        let demandes = await deuxDeltas(premier: deltaJSON(hasMore: true))
+
+        XCTAssertTrue(demandes.allSatisfy { $0.validateur == nil })
+    }
+
+    /// La réhydratation riche a échoué : la même fenêtre doit revenir en 200.
+    func test_rehydratationEnEchec_leSuivantNePresenteAucunValidateur() async {
+        await CacheCoordinator.shared.conversations.invalidate(for: "list")
+        let perimee = MeeshyConversation(
+            id: "c1", identifier: "equipe-lagos", type: .group,
+            lastMessageAt: WireDate.date(from: "2026-09-04T08:00:00.000Z")!
+        )
+        try? await CacheCoordinator.shared.conversations.save([perimee], for: "list")
+        mockAPI.stubError("/conversations", error: URLError(.networkConnectionLost))
+
+        let demandes = await deuxDeltas(premier: deltaJSON())
+
+        XCTAssertEqual(demandes.count, 2)
+        XCTAssertTrue(demandes.allSatisfy { $0.validateur == nil })
+    }
+
+    /// Un filigrane reculé redemande une fenêtre plus large : l'`ETag` de
+    /// l'ancienne ne dit rien d'elle.
+    func test_filigraneRecule_perimeLeValidateur() async {
+        _ = await semeLeCache()
+
+        let demandes = await deuxDeltas(premier: deltaJSON()) {
+            engine.lastSyncTimestamp = Date(timeIntervalSince1970: 1_788_100_000)
+        }
+
+        XCTAssertEqual(demandes.map(\.validateur), [nil, nil])
+    }
+
     // MARK: - Les dates du fil (#6609)
 
     /// L'oracle est le CONTRAT de la passerelle — `z.string().datetime({ offset: true })` :

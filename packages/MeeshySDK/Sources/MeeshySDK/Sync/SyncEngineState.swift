@@ -41,6 +41,7 @@ struct SyncEngineState: Sendable {
     var conversationSeals: ServedSignalAdmission.ConversationSeals?
     var lastDeltaSyncAt: Date = .distantPast
     var reconnectCatchUpPending = false
+    var listDeltaValidator: ListDeltaValidator?
 
     mutating func takeReconnectCatchUp() -> Bool {
         defer { reconnectCatchUpPending = false }
