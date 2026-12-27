@@ -129,6 +129,9 @@ nonisolated struct BubbleContent: Equatable {
         /// description dans cette langue si elle l'a. `nil` ⇒ le Prisme du
         /// lecteur décide, et toujours `nil` sans carte.
         var contentLinkLanguage: String? = nil
+        /// La langue du texte AFFICHÉ et son origine : la voix de lecture les suit (#26430). Vide pour un émoji et pour
+        /// un avis de l'app.
+        var version = SpokenVersion()
 
         /// Le texte AFFICHÉ (#21306) : la carte de contenu remplace son lien,
         /// et la phrase « 🔗 Réel de X : » qui l'annonçait part avec lui. `raw`
@@ -140,6 +143,12 @@ nonisolated struct BubbleContent: Equatable {
             var chosen = self
             chosen.contentLinkLanguage = contentLink == nil ? nil : language?.lowercased()
             return chosen
+        }
+
+        func spoken(as version: SpokenVersion) -> Text {
+            var spoken = self
+            spoken.version = isEmojiOnly ? SpokenVersion() : version
+            return spoken
         }
 
         /// Une autre version du même message (la traduction du panneau) perd

@@ -61,6 +61,27 @@ describe('ce que la marque dit, état par état (#26426, loi 4)', () => {
   });
 });
 
+describe('ce que la marque dit d’un geste, et dans quelle langue (#26430, loi 8)', () => {
+  test('la langue promise est nommée, le retour aussi', () => {
+    expect(translationMarkOf('fr', into('request')).words).toMatchObject({ saidTranslation: 'Traduit en français', saidOriginal: 'Original affiché' });
+  });
+
+  test('une autre langue choisie dans la feuille est celle qui se nomme', () => {
+    expect(translationMarkOf('fr', ORIGINAL, 'de')).toMatchObject({ chosen: 'de', words: { saidTranslation: 'Traduit en allemand' } });
+    expect(translationMarkOf('fr', into('request'), 'es').words.saidTranslation).toBe('Traduit en français');
+  });
+
+  test('dans les sept langues, le résultat a ses mots et la marque dit leur langue', () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      const mark = translationMarkOf(language, into('pending'));
+      expect(mark.lang).toBe(language);
+      const { saidTranslation, saidOriginal, translated, showTranslation } = mark.words;
+      expect(new Set([saidTranslation, saidOriginal, translated, showTranslation]).size).toBe(4);
+      expect(saidTranslation).not.toContain('{language}');
+    }
+  });
+});
+
 describe('ce que fait un toucher, état par état (#26426, loi 4)', () => {
   test('à un geste et après un échec à retenter : on montre la langue, donc on la demande si elle manque', () => {
     for (const state of ['ready', 'request', 'failed'] as const) expect(translationMarkTap(into(state))).toEqual({ does: 'show', language: 'fr' });

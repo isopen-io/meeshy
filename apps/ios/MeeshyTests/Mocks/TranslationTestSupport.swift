@@ -34,6 +34,7 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
     private var _asked: [Asked] = []
     private var _answer: Result<TranslationRequest.State, Error> = .success(.pending)
     private var _mine: [TranslationRequest] = []
+    private var _answeredAt = Date(timeIntervalSince1970: 10_000)
     private var _listings = 0
 
     var listings: Int { lock.withLock { _listings } }
@@ -42,6 +43,11 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
         get { lock.withLock { _answer } }
         set { lock.withLock { _answer = newValue } }
     }
+    /// La date des réponses. Ancienne par défaut : une synchronisation juge alors la demande périmée.
+    var answeredAt: Date {
+        get { lock.withLock { _answeredAt } }
+        set { lock.withLock { _answeredAt = newValue } }
+    }
     var served: [TranslationRequest] {
         get { lock.withLock { _mine } }
         set { lock.withLock { _mine = newValue } }
@@ -49,7 +55,7 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
 
     func ask(_ target: TranslationRequest.Target, language: String) async throws -> TranslationRequest {
         lock.withLock { _asked.append(Asked(target: target, language: language)) }
-        return .fixture(target, language: language, state: try answer.get())
+        return .fixture(target, language: language, state: try answer.get(), at: answeredAt)
     }
 
     func mine() async throws -> [TranslationRequest] {

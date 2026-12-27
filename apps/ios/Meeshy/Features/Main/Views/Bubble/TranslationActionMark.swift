@@ -42,6 +42,12 @@ struct TranslationMarkReading: Equatable {
         }
     }
 
+    /// Le verbe tel qu'il se dit : celui de l'état, sinon celui de la bascule du kit.
+    @MainActor
+    func spokenVerb(locale: Locale) -> String {
+        verb ?? MeeshyTranslationMarkWords.toggle(mode: isShowingOriginal ? .original : .translated, locale: locale)
+    }
+
     private static func running(_ stage: TranslationRequest.Stage.Kind?, locale: Locale) -> String {
         switch stage {
         case .transcription: MeeshyTranslationMarkWords.transcribing(locale: locale)
@@ -64,6 +70,10 @@ struct TranslationActionMark: View {
     var onExplore: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Aux tailles d'accessibilité, un verbe plus long que les deux lignes du kit se resserre au lieu de se couper (#26430).
+    static func minimumScale(at typeSize: DynamicTypeSize) -> CGFloat { typeSize.isAccessibilitySize ? 0.5 : 1 }
 
     /// Le temps que le doigt tient la marque avant que la feuille s'ouvre : le seuil du fil, lu à sa source. C'est
     /// l'instant où la marque réclame la pression ; la feuille s'ouvre donc avec elle, avant le menu du message.
@@ -82,6 +92,9 @@ struct TranslationActionMark: View {
                 density: .action, status: reading.status, statusInk: statusInk, tint: tint,
                 onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration, verb: reading.verb
             )
+            // Un toucher sans effet ne se présente pas comme un bouton (#26430) ; tenir reste une action nommée.
+            .accessibilityRemoveTraits(reading.tap == .nothing ? .isButton : [])
+            .minimumScaleFactor(Self.minimumScale(at: typeSize))
         }
     }
 

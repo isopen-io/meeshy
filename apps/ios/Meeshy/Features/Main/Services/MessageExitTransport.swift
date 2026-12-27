@@ -62,6 +62,11 @@ enum MessageExitTransport {
         displayedVersion(message, in: viewModel).text
     }
 
+    /// La langue de ce texte et son origine, pour la voix de lecture (#26430).
+    static func spokenVersion(_ message: Message, in viewModel: ConversationViewModel) -> SpokenVersion {
+        SpokenVersion(language: displayedVersion(message, in: viewModel).language, originalLanguage: message.originalLanguage)
+    }
+
     /// Ce que la bulle affiche et la langue où il se lit : les réponses suggérées donnent au modèle le texte
     /// que l'écran a servi, jamais une autre descente du Prisme (#22908).
     static func displayedVersion(_ message: Message, in viewModel: ConversationViewModel) -> (text: String, language: String) {

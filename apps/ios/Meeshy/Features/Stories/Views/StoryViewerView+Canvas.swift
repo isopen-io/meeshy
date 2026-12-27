@@ -40,7 +40,7 @@ struct StoryCardView: View {
     let preloadedImages: [String: UIImage]
     let preloadedVideoURLs: [String: URL]
     let preloadedAudioURLs: [String: URL]
-    let currentVoiceCaption: String?
+    let currentVoiceCaption: StoryVoiceTranscription?
     /// La légende est-elle dépliée ? **L'état vit chez le PARENT**, pas ici :
     /// déplier doit SUSPENDRE la story — sinon elle avance pendant qu'on lit —
     /// et une carte de contenu n'a pas à décider de l'horloge de lecture.
@@ -586,14 +586,14 @@ struct StoryCardView: View {
                     // la seule voie par laquelle un utilisateur VoiceOver peut
                     // savoir ce que la story dit. Résolu via le Prisme pour que
                     // l'oral et le visuel racontent la même chose.
-                    .accessibilityLabel(StoryCanvasAccessibility.label(
+                    .accessibilityLabel(Text(StoryCanvasAccessibility.spokenLabel(
                         index: currentStoryIndex,
                         total: currentGroup?.stories.count ?? 0,
                         authorName: currentGroup?.username,
                         textObjects: story.storyEffects?.textObjects ?? [],
                         preferredLanguages: resolvedViewerLanguageChain,
-                        voiceTranscript: currentVoiceCaption,
-                        stickerDescriptions: (story.storyEffects?.stickerObjects ?? []).map { StoryStickerAccessibility.description(for: $0) }))
+                        voice: currentVoiceCaption,
+                        stickerDescriptions: (story.storyEffects?.stickerObjects ?? []).map { StoryStickerAccessibility.description(for: $0) })))
                     .accessibilityAction(named: String(localized: "story.viewer.a11y.next", defaultValue: "Story suivante")) {
                         goToNext()
                     }

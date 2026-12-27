@@ -59,6 +59,7 @@ struct AudioStackView: View {
     /// réagir, répondre et créer). Reçoit la piste TOUCHÉE : la page ouverte est
     /// celle de la ligne, jamais la première (#10678).
     var onOpenFullscreen: ((MessageAttachment) -> Void)? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// L'ouvreur de plein écran d'UNE ligne : lié à SA piste.
     static func fullscreenOpener(
@@ -76,11 +77,16 @@ struct AudioStackView: View {
                     .accessibilityLabel(Text(Self.rowAccessibilityLabel(index: index, count: items.count)))
             }
 
-            HStack(spacing: MeeshySpacing.sm) {
+            let foot = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.xs))
+                : AnyLayout(HStackLayout(spacing: MeeshySpacing.sm))
+            foot {
                 if let onToggle = footerActions.onToggleTranslation {
                     TranslationActionMark(action: footerModel.translation, tint: Color(hex: accentColor),
                                           onToggle: onToggle, onExplore: footerActions.onExploreTranslation)
-                    Spacer(minLength: 0)
+                        // Dite par les actions nommées de la bulle (`TranslationAccessibilityActions`).
+                        .accessibilityHidden(true)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 }
                 BubbleFooter(model: footerModel, actions: footerActions, style: .overlay, isDark: isDark).equatable()
             }

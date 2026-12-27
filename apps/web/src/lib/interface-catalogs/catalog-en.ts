@@ -1051,6 +1051,8 @@ const en = {
   'translation.action.unavailable': 'Unavailable in {language}',
   'translation.action.translated': 'Translated',
   'translation.action.source': 'Original',
+  'translation.action.said': 'Translated into {language}',
+  'translation.action.saidOriginal': 'Original shown',
   'message.menu.copy': 'Copy',
   'message.menu.forward': 'Forward',
   'message.menu.reply': 'Reply',
