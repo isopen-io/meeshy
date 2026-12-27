@@ -150,8 +150,12 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
       const calleeStillRinging = !callSession.answeredAt && callSession.initiatorId !== userId;
       const idempotentJoin = joinResult.rejoined === true && (alreadyInRoom || calleeStillRinging);
 
+      // #24484 — reprendre l'appel exige une preuve : l'initiateur (aucun de ses appareils ne sonne), un geste (`takeOver`), un média tenu.
+      const takesOver = callSession.initiatorId === userId || data.takeOver === true || data.mediaConnectionKept === true;
+      const answeredHere = hasUserAlreadyAnswered(callSession, userId);
+
       // #25742 — l'appareil perdant qui rejoint après le décroché reste hors de la salle.
-      if (await deps.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing })) {
+      if (await deps.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing, takesOver })) {
         socket.leave(ROOMS.call(data.callId));
         socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
         ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
@@ -163,9 +167,10 @@ export function registerCallJoinEvent(deps: CallJoinEventDeps, socket: Socket, {
 
       deps.peerReconnection.rejoined(socket, { callId: data.callId, participantId: joinParticipantId, userId });
       // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
-      const roomAfterEviction = calleeStillRinging
+      // #24484 — une jointure sans preuve, le compte ayant décroché, n'écarte personne : l'appareil qui tient l'appel le garde.
+      const roomAfterEviction = calleeStillRinging || (answeredHere && !takesOver)
         ? null
-        : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: hasUserAlreadyAnswered(callSession, userId) ? deps.callHolders.takeOver : undefined });
+        : await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId, takeOver: answeredHere ? deps.callHolders.takeOver : undefined });
 
       // Get the participant that just joined
       const participant = callSession.participants.find(
