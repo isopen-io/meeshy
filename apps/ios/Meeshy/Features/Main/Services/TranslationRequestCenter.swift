@@ -214,7 +214,7 @@ final class TranslationRequestCenter: ObservableObject {
         let owner = account
         relaySilentDevices()
         for entry in ledger.unsent { await send(entry.request.target, language: entry.request.targetLanguage) }
-        if ledger.isWaiting, let served = try? await service.mine(), account == owner { served.forEach(receive) }
+        if ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
         guard account == owner else { return }
         ledger.expire(now: now())
         save()

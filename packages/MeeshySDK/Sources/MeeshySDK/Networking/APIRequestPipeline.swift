@@ -67,10 +67,22 @@ enum APIRequestBuilder {
 
 // MARK: - Ce que l'on rejoue
 
+/// Miroir de `RetryDecision` (Android) : un redéploiement de la passerelle dure 30 à 50 s (#26657). Elle se vide en
+/// répondant `503` avec `Retry-After: 5`, puis le nouveau conteneur démarre derrière le routeur.
 enum APIRetryPolicy {
-    static let maxAttempts = 3
+    /// L'attente avant chaque rejeu, quand la passerelle s'absente ou freine.
+    static let outageLadder: [TimeInterval] = [5, 10, 20]
+    /// Un `503` SIGNÉ sans consigne d'attente (`SOS_BUSY`, `KERNEL_UNAVAILABLE`) vient d'une passerelle debout : un
+    /// verrou se libère en un instant, et une fonction absente se dit vite.
+    static let signedRefusalLadder: [TimeInterval] = [2, 4]
+    static let maxAttempts = outageLadder.count
     static let retryableStatusCodes: Set<Int> = [429, 503]
     static let retryAfterCeiling: TimeInterval = 30
+    /// Au-delà, aucun rejeu n'aboutirait : le refus se dit tout de suite.
+    static let longestAcceptedRetryAfter: TimeInterval = 60
+    /// La gigue s'AJOUTE à l'attente : personne ne revient avant l'heure que la passerelle a dite.
+    static let jitterShare = 0.2
+    static let drainingCode = "SERVICE_SHUTTING_DOWN"
 
     /// Une limite QUOTIDIENNE de gestes (429 `DAILY_*`) tient jusqu'à `resetAt`,
     /// et le mode lent des nouveaux comptes se DIT à l'auteur : ni l'un ni
@@ -112,12 +124,29 @@ enum APIRetryPolicy {
         neverReplayedCode(statusCode: statusCode, data: data) != nil
     }
 
-    static func delay(statusCode: Int, attempt: Int, retryAfter: String?) -> TimeInterval? {
-        guard retryableStatusCodes.contains(statusCode), attempt < maxAttempts else { return nil }
-        if let seconds = retryAfter.flatMap({ Double($0) }) {
-            return min(seconds, retryAfterCeiling)
-        }
-        return Double(1 << attempt)
+    static func isSignedRefusal(statusCode: Int, data: Data, retryAfter: String?) -> Bool {
+        guard statusCode == 503, retryAfter == nil,
+              let code = (try? JSONDecoder().decode(APIRejectionEnvelope.self, from: data))?.code else { return false }
+        return code != drainingCode
+    }
+
+    /// L'attente avant le rejeu numéro `attempt` (1 pour le premier), ou `nil` quand on ne rejoue plus : le barreau de
+    /// l'échelle, ou `Retry-After` s'il demande davantage, plus la gigue (`jitter`, de 0 à 1).
+    static func delay(
+        statusCode: Int, attempt: Int, retryAfter: String?, isSignedRefusal: Bool = false, jitter: Double = 0
+    ) -> TimeInterval? {
+        let ladder = isSignedRefusal ? signedRefusalLadder : outageLadder
+        let served = retryAfter.flatMap { Double($0) } ?? 0
+        guard retryableStatusCodes.contains(statusCode), ladder.indices.contains(attempt - 1),
+              served <= longestAcceptedRetryAfter else { return nil }
+        let wait = max(ladder[attempt - 1], min(served, retryAfterCeiling))
+        return wait + wait * jitterShare * min(max(jitter, 0), 1)
+    }
+
+    /// Un refus que la couche réseau a déjà rejoué : l'appelant qui a sa propre boucle ne le multiplie pas.
+    static func isAlreadyReplayed(_ error: Error) -> Bool {
+        guard case MeeshyError.server(let statusCode, _) = error else { return false }
+        return retryableStatusCodes.contains(statusCode)
     }
 }
 

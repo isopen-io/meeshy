@@ -88,28 +88,23 @@ extension APIClient {
     private func sendWithRetries<T: Decodable>(
         _ prepared: PreparedRequest, resolved: ResolvedEndpoint, method: String
     ) async throws -> T {
-        var lastResponse: HTTPURLResponse?
-        for attempt in 0..<(APIRetryPolicy.maxAttempts + 1) {
-            if attempt > 0 {
-                guard let previous = lastResponse,
-                      let delay = APIRetryPolicy.delay(
-                        statusCode: previous.statusCode, attempt: attempt,
-                        retryAfter: previous.value(forHTTPHeaderField: "Retry-After")
-                      ) else { break }
-                logger.warning("Retryable status \(previous.statusCode) on \(method) \(resolved.logLabel), retry \(attempt)/\(APIRetryPolicy.maxAttempts) after \(String(format: "%.1f", delay))s")
-                try await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled else { throw CancellationError() }
-            }
-
+        let policy: MeeshyEndpointRetryPolicy = BackgroundCatchUp.isRunning ? .never : resolved.retryPolicy
+        var attempt = 0
+        while true {
             let exchange = try await perform(prepared.urlRequest)
-            lastResponse = exchange.response
             let dailyLimit = exchange.statusCode == 429 ? DailyGestureLimit.fromBody(exchange.data) : nil
             let slowMode = NewcomerSlowMode.fromResponse(exchange.response, body: exchange.data)
             if APIRetryPolicy.shouldRetry(
-                statusCode: exchange.statusCode, attempt: attempt, retryPolicy: resolved.retryPolicy,
+                statusCode: exchange.statusCode, attempt: attempt, retryPolicy: policy,
                 hasDailyLimit: dailyLimit != nil, hasSlowMode: slowMode != nil,
                 isNeverReplayed: APIRetryPolicy.isNeverReplayed(statusCode: exchange.statusCode, data: exchange.data)
-            ) { continue }
+            ), let delay = replayDelay(after: exchange, attempt: attempt + 1) {
+                attempt += 1
+                logger.warning("Retryable status \(exchange.statusCode) on \(method) \(resolved.logLabel), retry \(attempt)/\(APIRetryPolicy.maxAttempts) after \(String(format: "%.1f", delay))s")
+                try await replayPause(delay)
+                guard !Task.isCancelled else { throw CancellationError() }
+                continue
+            }
 
             guard (200...299).contains(exchange.statusCode) else {
                 return try await handleFailure(
@@ -118,10 +113,14 @@ extension APIClient {
             }
             return try await decodeSuccess(exchange, request: prepared.urlRequest, method: method, label: resolved.logLabel)
         }
-        let lastStatusCode = lastResponse?.statusCode ?? 0
-        throw MeeshyError.server(
-            statusCode: lastStatusCode,
-            message: "Requete echouee apres \(APIRetryPolicy.maxAttempts) tentatives (status \(lastStatusCode))"
+    }
+
+    private func replayDelay(after exchange: Exchange, attempt: Int) -> TimeInterval? {
+        let retryAfter = exchange.response.value(forHTTPHeaderField: "Retry-After")
+        return APIRetryPolicy.delay(
+            statusCode: exchange.statusCode, attempt: attempt, retryAfter: retryAfter,
+            isSignedRefusal: APIRetryPolicy.isSignedRefusal(statusCode: exchange.statusCode, data: exchange.data, retryAfter: retryAfter),
+            jitter: .random(in: 0...1)
         )
     }
 

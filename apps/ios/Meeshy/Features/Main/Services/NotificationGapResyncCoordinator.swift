@@ -137,7 +137,7 @@ final class NotificationGapResyncCoordinator {
         let response: NotificationListResponse
         let reading = await NotificationCoordinator.shared.counterReading
         do {
-            response = try await NotificationService.shared.list(limit: 30)
+            response = try await BackgroundCatchUp.withoutReplay { try await NotificationService.shared.list(limit: 30) }
         } catch {
             Logger.notifResync.error("Notification gap resync fetch failed, cache left stale: \(error.localizedDescription, privacy: .public)")
             return false

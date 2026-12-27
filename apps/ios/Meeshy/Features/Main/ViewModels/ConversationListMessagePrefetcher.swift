@@ -296,9 +296,11 @@ final class ConversationListMessagePrefetcher {
         let messageService = self.messageService
         let store = self.store
         inFlight = Task.detached(priority: .utility) { [weak self] in
-            let completed = await ConversationListMessagePrefetcher.pass(
-                request, prefetchedMarks: marks, remembered: remembered, messageService: messageService, store: store
-            )
+            let completed = await BackgroundCatchUp.withoutReplay {
+                await ConversationListMessagePrefetcher.pass(
+                    request, prefetchedMarks: marks, remembered: remembered, messageService: messageService, store: store
+                )
+            }
             await self?.finish(recording: completed, of: request)
         }
     }

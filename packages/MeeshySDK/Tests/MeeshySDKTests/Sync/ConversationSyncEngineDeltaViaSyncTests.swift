@@ -431,6 +431,18 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         XCTAssertFalse(engine.hasReconnectCatchUpPending)
     }
 
+    /// #26657 : un delta refusé n'est pas rejoué en silence, la reconnexion ou le retour dans l'app le relance.
+    func test_delta_runsAsABackgroundCatchUp() async {
+        _ = await semeLeCache()
+        let seen = Locked<[Bool]>([])
+        mockSync.scripte = .inchange
+        mockSync.pendantLaRequete = { seen.mutate { $0.append(BackgroundCatchUp.isRunning) } }
+
+        await engine.syncSinceLastCheckpoint()
+
+        XCTAssertEqual(seen.read { $0 }, [true])
+    }
+
     // MARK: - La ligne de la liste fait-elle foi ? (#26649)
 
     func test_listIsCurrent_needsAnOpenSocketAndADeltaSinceTheLastCut() async {

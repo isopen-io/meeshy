@@ -37,6 +37,7 @@ extension ConversationSyncEngine {
                 return try await service.list(offset: offset, limit: limit)
             } catch {
                 lastError = error
+                guard !APIRetryPolicy.isAlreadyReplayed(error) else { break }
                 if attempt < 2 {
                     try await Task.sleep(for: .seconds(1 << attempt))
                 }
@@ -591,7 +592,7 @@ extension ConversationSyncEngine {
         repeat {
             lastDeltaSyncAt = Date()
             outcome = await Self.$syncOwner.withValue(owner) {
-                await self.deltaSansGarde()
+                await BackgroundCatchUp.withoutReplay { await self.deltaSansGarde() }
             }
             engineState.mutate { [outcome] in $0.noteDelta(succeeded: outcome.succeeded, readAll: !outcome.mayHaveMore) }
             passes += 1

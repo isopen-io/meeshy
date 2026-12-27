@@ -312,7 +312,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                         // message exists — bypass the cache TTL so a recently
                         // loaded (still `.fresh`) cache doesn't suppress the
                         // fetch and leave the conversation missing the message.
-                        await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId)
+                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
                     }
                 }
             }
@@ -517,7 +517,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
                         // fetch past the cache TTL so the open (or about-to-
                         // open) conversation reflects it even if the socket
                         // lagged or the push arrived via a different path.
-                        await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId)
+                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
                     }
                     group.addTask {
                         await PushDeliveryReceiptService.shared.ack(
