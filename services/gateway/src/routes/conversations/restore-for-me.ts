@@ -3,7 +3,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
-import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest, sendError } from '../../utils/response';
+import { sendSuccess, sendInternalError, sendNotFound, sendForbidden, sendBadRequest, sendError, sendUnauthorized } from '../../utils/response';
+import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { SERVER_EVENTS, type ConversationRestoredEventData } from '@meeshy/shared/types/socketio-events';
@@ -56,6 +57,8 @@ export async function restoreConversationForMe(
       const { conversationId } = request.params;
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
+      // Sans identifiant, Prisma oublierait le filtre et rendrait la participation de quelqu'un d'autre.
+      if (!userId) return sendUnauthorized(reply, 'Authentication required', { code: AUTH_ERROR_CODES.UNAUTHORIZED });
 
       const participant = await prisma.participant.findFirst({
         where: { conversationId, userId },

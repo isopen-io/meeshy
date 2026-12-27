@@ -62,8 +62,8 @@ function titleOf(row: ConversationListRow, members: readonly ReturnType<typeof p
   if (row.title && row.title.trim() !== '') return row.title;
   return generateDefaultConversationTitle(
     members.map((member) => ({
-      id: member.userId,
-      displayName: member.user?.displayName,
+      id: member.userId ?? undefined,
+      displayName: member.user?.displayName ?? undefined,
       username: member.user?.username,
       firstName: member.user?.firstName,
       lastName: member.user?.lastName,

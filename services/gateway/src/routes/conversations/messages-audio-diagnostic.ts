@@ -31,11 +31,11 @@ export function logAudioDiagnostic(conversationId: string, messages: readonly Ra
             let speakerAnalysisInfo = '';
             if (att.transcription.speakerAnalysis) {
               const speakers = att.transcription.speakerAnalysis.speakers || [];
-              const withVoiceChars = speakers.filter((s) => s.voiceCharacteristics).length;
-              speakerAnalysisInfo = ` | speakerAnalysis: ${speakers.length} speaker(s), voiceChars: ${withVoiceChars}/${speakers.length}`;
-              if (withVoiceChars > 0) {
-                const firstSpeaker = speakers.find((s) => s.voiceCharacteristics);
-                speakerAnalysisInfo += `, firstSpeaker: sid=${firstSpeaker.sid}, pitch=${firstSpeaker.voiceCharacteristics.pitch?.mean_hz}Hz, gender=${firstSpeaker.voiceCharacteristics.classification?.estimated_gender}`;
+              const voices = speakers.flatMap(({ sid, voiceCharacteristics: voice }) => (voice ? [{ sid, voice }] : []));
+              speakerAnalysisInfo = ` | speakerAnalysis: ${speakers.length} speaker(s), voiceChars: ${voices.length}/${speakers.length}`;
+              if (voices.length > 0) {
+                const [{ sid, voice }] = voices;
+                speakerAnalysisInfo += `, firstSpeaker: sid=${sid}, pitch=${voice.pitch?.mean_hz}Hz, gender=${voice.classification?.estimated_gender}`;
               }
             } else {
               speakerAnalysisInfo = ' | ⚠️ AUCUN speakerAnalysis';
@@ -47,11 +47,12 @@ export function logAudioDiagnostic(conversationId: string, messages: readonly Ra
           }
 
           // Vérifier les traductions audio (champ V2: translations au lieu de translatedAudios)
-          if (att.translations && typeof att.translations === 'object' && Object.keys(att.translations).length > 0) {
+          const { translations } = att;
+          if (translations && typeof translations === 'object' && Object.keys(translations).length > 0) {
             audioWithTranslatedAudiosCount++;
-            const langs = Object.keys(att.translations);
+            const langs = Object.keys(translations);
             const translationsInfo = langs.map(lang => {
-              const trans = att.translations[lang];
+              const trans = translations[lang];
               return `${lang}(url="${trans?.url || '⚠️ VIDE'}", cloned=${trans?.cloned}, segments=${trans?.segments?.length || 0})`;
             }).join(', ');
             logger.info(`🌍 [CONVERSATIONS] Message ${msg.id} - Audio traductions: attachmentId=${att.id}, ${langs.length} traduction(s) [${translationsInfo}]`);

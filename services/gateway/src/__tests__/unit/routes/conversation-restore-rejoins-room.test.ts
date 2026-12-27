@@ -44,7 +44,7 @@ jest.mock('../../../middleware/auth', () => ({
         }
         (request as unknown as Record<string, unknown>).authContext = {
           type: 'registered',
-          userId: USER_ID,
+          userId: request.headers['x-without-account'] ? undefined : USER_ID,
           hasFullAccess: true,
         };
       }
@@ -160,6 +160,22 @@ describe('#16964 — restaurer une conversation remet les sockets dans la room d
     await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
 
     expect(written).toEqual({ shared: [], own: [] });
+    await app.close();
+  });
+
+  it('sans compte reconnu, rien ne se restaure : la requête s’arrête avant toute lecture', async () => {
+    const written: Written = { shared: [], own: [] };
+    const app = await buildApp(joins, {}, written);
+
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/conversations/${CONV_ID}/restore-for-me`,
+      headers: { ...AUTH, 'x-without-account': '1' },
+    });
+
+    expect(res.statusCode).toBe(401);
+    expect(app.prisma.participant.findFirst).not.toHaveBeenCalled();
+    expect([joins, written]).toEqual([[], { shared: [], own: [] }]);
     await app.close();
   });
 

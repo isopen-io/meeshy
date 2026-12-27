@@ -53,17 +53,15 @@ export type ChangedConversations = {
 export const listedRoles = (prisma: PrismaClient, viewerId: string): Promise<ReadonlyMap<string, string>> =>
   rolesByConversation(prisma, listedParticipation(viewerId));
 
-const readChanged = (prisma: PrismaClient, viewerId: string, page: { readonly clocks: OwnClocks; readonly where: Prisma.ConversationWhereInput; readonly take: number }) =>
-  readPageWithOwnClocks({
-    ...page,
-    read: (where, { take }) => prisma.conversation.findMany({
-      where,
-      select: { ...conversationListRowSelect(viewerId), closedAt: true },
-      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-      take,
-    }),
-    compare: byUpdate,
+const readChanged = (prisma: PrismaClient, viewerId: string, page: { readonly clocks: OwnClocks; readonly where: Prisma.ConversationWhereInput; readonly take: number }) => {
+  const read = (where: Prisma.ConversationWhereInput, { take }: { readonly take: number }) => prisma.conversation.findMany({
+    where,
+    select: { ...conversationListRowSelect(viewerId), closedAt: true },
+    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+    take,
   });
+  return readPageWithOwnClocks({ ...page, read, compare: byUpdate });
+};
 
 export async function readListRowPage(
   prisma: PrismaClient,

@@ -318,18 +318,13 @@ async function readLeanPage(
   { identity, membership, clocks, where, cap }: ChangedWindow,
   fields: FieldSet,
 ): Promise<ChangedConversations> {
-  const read = await readPageWithOwnClocks({
-    clocks,
-    where,
-    read: (clause, { take }) => prisma.conversation.findMany({
-      where: clause,
-      select: selectForFields(syncConversationPlan, fields),
-      orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
-      take,
-    }),
-    compare: byUpdate,
-    take: cap + 1,
+  const readRows = (clause: Prisma.ConversationWhereInput, { take }: { readonly take: number }) => prisma.conversation.findMany({
+    where: clause,
+    select: selectForFields(syncConversationPlan, fields),
+    orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+    take,
   });
+  const read = await readPageWithOwnClocks({ clocks, where, read: readRows, compare: byUpdate, take: cap + 1 });
   const viewerIsGuest = identity.kind === 'anonymous';
   const keptRows = read.slice(0, cap);
   const countServed = identity.kind === 'user' && keptRows.some((row) => row.memberCount !== undefined)
