@@ -79,6 +79,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { checkRowIdentityAndLabel } from './lib/check-identity.mjs';
+import { checkOwnRowRail } from './lib/check-own-row-rail.mjs';
 /* L'HORLOGE ÉPINGLÉE (#6130) — les fixtures datent le fil en `minutesAgo(…)`,
    donc les tampons de jour (« Aujourd'hui HH:MM ») dépendent de l'heure à
    laquelle le gate TOURNE. Sans cet épinglage, ce gate était rouge de minuit à
@@ -1136,6 +1137,9 @@ await checkLivingSummary({ browser, BASE, CAPTURES, setScheme, expect, AA_THRESH
 // --- 15 : L'IDENTITÉ DE RANGÉE PORTE role="article" + son libellé (#5935) —
 // `lib/check-identity.mjs` (l'hôte est hors budget de taille).
 await checkRowIdentityAndLabel({ browser, BASE, CAPTURES, setScheme, expect });
+
+// --- 16 : LE FILET DE MES MESSAGES (#25144, #26599) — `lib/check-own-row-rail.mjs` (hôte hors budget : on y câble, on n'y ajoute rien).
+await checkOwnRowRail({ browser, BASE, setScheme, preferFocal, expect });
 
 await browser.close();
 served.close();

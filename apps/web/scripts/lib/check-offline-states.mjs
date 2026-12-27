@@ -125,6 +125,13 @@ export async function checkOfflineStates({ browser, BASE, expect }) {
     markShown && isSpokenLabel(pendingLabel, 'message.status'),
     `un message écrit hors ligne se lit EN ATTENTE : sa bulle est dans le fil, marquée (libellé ${JSON.stringify(pendingLabel)})`,
   );
+  /* ET LA MARQUE EST VUE AU REPOS (#25144), pas seulement présente au DOM : en rangée plate la colonne méta vaut
+     `opacity: 0` hors révélé, et l'accusé « pas encore parti » de MON message en sort (`data-pending-delivery`) pour
+     rester à l'écran. `checkVisibility` interroge la chaîne des ancêtres — `awaitFact` ne dit que « présent ». */
+  const markSeen = markShown
+    ? await statusMark.first().evaluate((el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true }))
+    : false;
+  expect(markSeen, "la coche « en attente » de mon message est VUE au repos, sans geste de révélation");
   expect(
     (await page.locator('main li').filter({ hasText: SENT_TEXT }).count()) === 1,
     'hors ligne, la bulle en attente est dans le fil, une seule fois',

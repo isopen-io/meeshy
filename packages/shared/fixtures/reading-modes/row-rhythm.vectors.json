@@ -1,0 +1,15 @@
+{
+  "$format": "{ _label, input: { density: 'script' | 'focal' }, expected: { paddingVertical, groupTopPadding, flagLineTuck } } — le rythme vertical de la rangée plate, en points (= px CSS). `script` est la lecture DENSE (le fil resserré d'avant #25144) ; `focal` est la lecture AÉRÉE. `paddingVertical` joue deux fois entre deux rangées d'une suite (bas de l'une, haut de l'autre) ; `groupTopPadding` s'ajoute en tête de suite ; `flagLineTuck` est ce que la ligne de drapeaux rend à la rangée (jamais plus que `paddingVertical`). Loi : `utils/row-rhythm.ts`. Écrits à la main.",
+  "vectors": [
+    {
+      "_label": "script-lecture-dense-le-fil-resserre",
+      "input": { "density": "script" },
+      "expected": { "paddingVertical": 2, "groupTopPadding": 4, "flagLineTuck": 2 }
+    },
+    {
+      "_label": "focal-lecture-aeree",
+      "input": { "density": "focal" },
+      "expected": { "paddingVertical": 3, "groupTopPadding": 8, "flagLineTuck": 3 }
+    }
+  ]
+}
