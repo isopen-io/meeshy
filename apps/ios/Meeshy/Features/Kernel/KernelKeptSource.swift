@@ -53,7 +53,7 @@ enum KernelKeptComposer {
                         isOnDevice: (String) -> Bool) -> (message: KernelKeptMessage, files: [KernelKeptFileRequest]) {
         let message = source.message
         let links = KernelKeptLinks(message.trackedLinkMap)
-        let pieces = pieces(of: source, isOnDevice: isOnDevice)
+        let pieces = pieces(of: source, links: links, isOnDevice: isOnDevice)
         let kept = KernelKeptMessage(
             keptAt: instant(source.keptAt), sentAt: instant(message.createdAt),
             editedAt: message.isEdited ? message.editedAt.map(instant) : nil,
@@ -150,29 +150,30 @@ enum KernelKeptComposer {
 
     private typealias Placed = (piece: KernelKeptPiece, file: KernelKeptFileRequest)
 
-    private static func pieces(of source: KernelKeptSource, isOnDevice: (String) -> Bool) -> [Placed] {
+    private static func pieces(of source: KernelKeptSource, links: KernelKeptLinks, isOnDevice: (String) -> Bool) -> [Placed] {
         guard keepsFiles(of: source.message) else { return [] }
         let originals = source.message.attachments.filter { $0.type != .location }
-        let placed = originals.map { original($0, of: source) }
+        let placed = originals.map { original($0, of: source, links: links) }
         let spoken = originals.enumerated().compactMap { rank, attachment in
             translatedTrack(of: attachment, rank: rank, source: source, isOnDevice: isOnDevice)
         }
         return placed + spoken
     }
 
-    private static func original(_ attachment: MessageAttachment, of source: KernelKeptSource) -> Placed {
+    private static func original(_ attachment: MessageAttachment, of source: KernelKeptSource, links: KernelKeptLinks) -> Placed {
         let language = source.message.originalLanguage
         let name = filled(attachment.originalName) ?? filled(attachment.fileName)
-        let transcript = transcript(of: attachment, source: source)
+        let transcript = transcript(of: attachment, source: source, links: links)
         let alt = filled(attachment.alt).map { text in
-            KernelKeptCaption(text: text, language: attachment.altLanguage,
-                              translations: attachment.altTranslations.map(sorted))
+            KernelKeptCaption(text: links.restored(in: text), language: attachment.altLanguage,
+                              translations: attachment.altTranslations.map { sorted($0.mapValues(links.restored(in:))) })
         }
         let piece = KernelKeptPiece(
             mimeType: attachment.mimeType, name: name, language: transcript?.language,
             width: size(attachment.width), height: size(attachment.height), durationMs: size(attachment.duration),
-            title: filled(attachment.title), alt: alt,
-            caption: filled(attachment.caption).map { KernelKeptCaption(text: $0, language: language) }, transcript: transcript)
+            title: filled(attachment.title).map(links.restored(in:)), alt: alt,
+            caption: filled(attachment.caption).map { KernelKeptCaption(text: links.restored(in: $0), language: language) },
+            transcript: transcript)
         return (piece, file(url: attachment.fileUrl, kind: attachment.kind, name: name, mimeType: attachment.mimeType, id: attachment.id))
     }
 
@@ -193,14 +194,15 @@ enum KernelKeptComposer {
         return live + stored
     }
 
-    private static func transcript(of attachment: MessageAttachment, source: KernelKeptSource) -> KernelKeptCaption? {
+    private static func transcript(of attachment: MessageAttachment, source: KernelKeptSource,
+                                   links: KernelKeptLinks) -> KernelKeptCaption? {
         let served = source.transcriptions[attachment.id].map { ($0.text, $0.language) }
             ?? attachment.transcription.map { ($0.text, $0.language) }
         guard let served, let text = filled(served.0) else { return nil }
         let translations = audios(of: attachment, in: source).compactMap { audio in
-            filled(audio.transcription).map { KernelKeptTranslation(language: audio.targetLanguage, text: $0) }
+            filled(audio.transcription).map { KernelKeptTranslation(language: audio.targetLanguage, text: links.restored(in: $0)) }
         }
-        return KernelKeptCaption(text: text, language: served.1, translations: translations.isEmpty ? nil : translations)
+        return KernelKeptCaption(text: links.restored(in: text), language: served.1, translations: translations.isEmpty ? nil : translations)
     }
 
     /// La piste que la personne écoute, et seulement si elle est déjà sur l'appareil.
@@ -242,20 +244,27 @@ enum KernelKeptComposer {
 /// **Les liens suivis redeviennent l'adresse d'origine** : `m+jeton` et `…/l/jeton` disent à Meeshy qui ouvre quoi. Une
 /// copie gardée n'en porte aucun ; un jeton inconnu reste écrit, et le lecteur ne l'ouvre pas. Le texte se lit de gauche à
 /// droite, comme l'app en fait des liens : du code, un e-mail ou l'adresse d'un autre domaine passent en entier, sans
-/// changer. Mêmes morceaux et mêmes cas qu'Android et le web (`kernel-kept-links.vectors.json`).
+/// changer. Une adresse s'arrête avant une marque d'emphase collée à un autre lien ; sans `https://`, elle s'arrête aussi à
+/// son nom de domaine, sauf si `/`, `?` ou `#` la suit. Mêmes morceaux et mêmes cas qu'Android et le web
+/// (`kernel-kept-links.vectors.json`).
 nonisolated struct KernelKeptLinks {
     private static let fence = #"(?:^|\n)[ \t]{0,3}```[ \t]*[A-Za-z0-9_+#.-]*[ \t]*(?=\n)[\s\S]*?(?:\n[ \t]{0,3}```[ \t]*(?=\n|$)|$)"#
     private static let code = #"`[^`\n]+`"#
-    private static let email = #"(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+"#
+    private static let closing = #"(?:\*+|~~+|__+)(?:m\+|https?://|www\.)"#
+    private static let label = #"[A-Za-z0-9-]*(?:(?!\#(closing))_[A-Za-z0-9-]*)*"#
+    private static let domain = #"(?=[A-Za-z0-9_-])\#(label)(?:\.(?=[A-Za-z0-9_-])\#(label))+"#
+    private static let email = #"(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@\#(domain)"#
     private static let http = #"(?:(?<![@A-Za-z0-9_])|(?<=__))https?://"#
     private static let www = #"(?:(?<![\p{L}\p{N}_./@-])|(?<=__))www\."#
     private static let meeshy = #"(?:[A-Za-z0-9-]+\.)*[mM][eE][eE][sS][hH][yY]\.[mM][eE]\.?(?::[0-9]+)?/[lL]/"#
-    private static let token = #"([A-Za-z0-9_-]*[A-Za-z0-9])"#
-    private static let after = #"(?:(?=[/?#])[A-Za-z0-9_.:/?#@!$&'+,;=%-]*[A-Za-z0-9/=&%+$-])?"#
-    private static let rest = #"[A-Za-z0-9_.~:/?#@!$&'*+,;=%-]*"#
+    private static let token = #"(\#(label)(?<=[A-Za-z0-9]))"#
+    private static let addressed = #"[A-Za-z0-9.:/?#@!$&'+,;=%-]*"#
+    private static let after = #"(?:(?=[/?#])\#(addressed)(?:(?!\#(closing))_\#(addressed))*(?<=[A-Za-z0-9/=&%+$-]))?"#
+    private static let rest = #"\#(addressed)(?:(?!\#(closing))[*_~]\#(addressed))*"#
+    private static let tail = #"\#(rest)(?:(?:\(\#(rest)\)|\[\#(rest)\])\#(rest))*"#
     private static let tracked = #"(?:\#(http)(?:[A-Za-z0-9_.~!$&'+,;=:%-]*@)?|\#(www))\#(meeshy)\#(token)\#(after)"#
     private static let short = #"(?<![A-Za-z0-9])m\+\#(token)"#
-    private static let other = #"(?:\#(http)|\#(www))\#(rest)(?:(?:\(\#(rest)\)|\[\#(rest)\])\#(rest))*"#
+    private static let other = #"(?:\#(http)\#(tail)|\#(www)\#(domain)(?:(?=[/?#])\#(tail))?)"#
     private static let pattern = [fence, code, email, tracked, short, other].joined(separator: "|")
 
     private let addresses: [String: String]
@@ -272,7 +281,7 @@ nonisolated struct KernelKeptLinks {
         }
     }
 
-    /// Un lien suivi que la carte ne connaissait pas : le texte s'affiche alors sans lien.
+    /// Un lien suivi que la carte ne connaissait pas.
     static func tracks(_ text: String) -> Bool {
         !links(in: text as NSString).isEmpty
     }

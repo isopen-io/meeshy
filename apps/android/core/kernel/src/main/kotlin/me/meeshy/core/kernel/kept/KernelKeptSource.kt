@@ -17,6 +17,8 @@ import me.meeshy.sdk.model.AttachmentProtectionVerdict
 import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.ConversationEventDeltas
 import me.meeshy.sdk.model.EffectiveAudioTrack
+import me.meeshy.sdk.model.MessageSegment
+import me.meeshy.sdk.model.MessageTextParser
 import me.meeshy.sdk.model.contentExitLaw
 import me.meeshy.sdk.model.declaresBlur
 import me.meeshy.sdk.model.declaresViewOnce
@@ -29,6 +31,9 @@ import me.meeshy.sdk.model.quotesProtectedContent
 import me.meeshy.sdk.model.sticker.ref.PackStickerRef
 import me.meeshy.sdk.model.sticker.ref.StickerRef
 import me.meeshy.sdk.model.sticker.ref.UserStickerRef
+import me.meeshy.sdk.model.text.LinkDisplayLaw
+import me.meeshy.sdk.model.text.TextBlock
+import me.meeshy.sdk.model.text.TextBlocks
 
 /** Un instant gardé : `YYYY-MM-DDTHH:MM:SS.mmmZ`, la seule forme que le contrat accepte. */
 internal object KernelKeptInstant {
@@ -86,7 +91,7 @@ public object KernelKeptComposer {
     public fun compose(source: KernelKeptSource, nowEpochMs: Long): KernelKeptComposed {
         val message = source.message
         val links = KernelKeptLinks(message.trackedLinkMap)
-        val pieces = pieces(source)
+        val pieces = pieces(source, links)
         val kept = KernelKeptMessage(
             keptAt = KernelKeptInstant.of(nowEpochMs),
             sentAt = KernelKeptInstant.of(message.createdAt).orEmpty(),
@@ -180,38 +185,38 @@ public object KernelKeptComposer {
 
     private class Placed(val piece: KernelKeptPiece, val file: KernelKeepRequest)
 
-    private fun pieces(source: KernelKeptSource): List<Placed> {
+    private fun pieces(source: KernelKeptSource, links: KernelKeptLinks): List<Placed> {
         if (!keepsFiles(source.message)) return emptyList()
         val originals = source.message.attachments.filterNot { it.isPin() }
-        return originals.map { original(it, source) } + originals.mapIndexedNotNull { rank, attachment -> translatedTrack(attachment, rank, source) }
+        return originals.map { original(it, source, links) } + originals.mapIndexedNotNull { rank, attachment -> translatedTrack(attachment, rank, source) }
     }
 
-    private fun original(attachment: ApiMessageAttachment, source: KernelKeptSource): Placed {
-        val transcript = transcript(attachment)
+    private fun original(attachment: ApiMessageAttachment, source: KernelKeptSource, links: KernelKeptLinks): Placed {
+        val transcript = transcript(attachment, links)
         val name = filled(attachment.originalName) ?: filled(attachment.fileName)
         val piece = KernelKeptPiece(
             role = KernelKeptPiece.ORIGINAL, offset = 0, size = 0, mimeType = attachment.mimeType.orEmpty(), name = name, language = transcript?.language,
             width = measured(attachment.width), height = measured(attachment.height), durationMs = measured(attachment.duration),
-            alt = alt(attachment), transcript = transcript,
+            alt = alt(attachment, links), transcript = transcript,
         )
         return Placed(piece, file(attachment.fileUrl, name, attachment.mimeType, source))
     }
 
     private fun measured(value: Int?): Long? = value?.takeIf { it > 0 }?.toLong()
 
-    private fun alt(attachment: ApiMessageAttachment): KernelKeptCaption? {
+    private fun alt(attachment: ApiMessageAttachment, links: KernelKeptLinks): KernelKeptCaption? {
         val text = filled(attachment.alt) ?: return null
         val translations = attachment.altTranslations.orEmpty().toSortedMap()
-            .mapNotNull { (language, served) -> filled(served.text)?.let { KernelKeptTranslation(language, it) } }
-        return KernelKeptCaption(text, attachment.altLanguage, translations.takeIf { it.isNotEmpty() })
+            .mapNotNull { (language, served) -> filled(served.text)?.let { KernelKeptTranslation(language, links.restored(it)) } }
+        return KernelKeptCaption(links.restored(text), attachment.altLanguage, translations.takeIf { it.isNotEmpty() })
     }
 
-    private fun transcript(attachment: ApiMessageAttachment): KernelKeptCaption? {
+    private fun transcript(attachment: ApiMessageAttachment, links: KernelKeptLinks): KernelKeptCaption? {
         val served = attachment.transcription ?: return null
         val text = filled(served.text) ?: filled(served.transcribedText) ?: return null
         val translations = attachment.translations.orEmpty().toSortedMap()
-            .mapNotNull { (language, track) -> filled(track.transcription)?.let { KernelKeptTranslation(language, it) } }
-        return KernelKeptCaption(text, served.language, translations.takeIf { it.isNotEmpty() })
+            .mapNotNull { (language, track) -> filled(track.transcription)?.let { KernelKeptTranslation(language, links.restored(it)) } }
+        return KernelKeptCaption(links.restored(text), served.language, translations.takeIf { it.isNotEmpty() })
     }
 
     /** La piste que la personne écoute, et seulement si elle est déjà sur l'appareil. */
@@ -251,8 +256,10 @@ public object KernelKeptComposer {
 /**
  * **Les liens suivis redeviennent l'adresse d'origine** : `m+jeton` et `…/l/jeton` disent à Meeshy qui ouvre quoi. Une copie
  * gardée n'en porte aucun ; un jeton inconnu reste écrit, et le lecteur ne l'ouvre pas. Le texte se lit de gauche à droite,
- * comme l'app en fait des liens : du code, un e-mail ou l'adresse d'un autre domaine passent en entier, sans changer. Mêmes
- * morceaux et mêmes cas que l'iPhone et le web (`kernel-kept-links.vectors.json`).
+ * comme l'app en fait des liens : du code, un e-mail ou l'adresse d'un autre domaine passent en entier, sans changer. Une
+ * adresse s'arrête avant une marque d'emphase collée à un autre lien ; sans `https://`, elle s'arrête aussi à son nom de
+ * domaine, sauf si `/`, `?` ou `#` la suit. Mêmes morceaux et mêmes cas que l'iPhone et le web
+ * (`kernel-kept-links.vectors.json`).
  */
 public class KernelKeptLinks(tokensByAddress: Map<String, String>) {
     private val addresses = buildMap { tokensByAddress.forEach { (address, token) -> putIfAbsent(token, address) } }
@@ -263,23 +270,49 @@ public class KernelKeptLinks(tokensByAddress: Map<String, String>) {
     public companion object {
         private const val FENCE = """(?:^|\n)[ \t]{0,3}```[ \t]*[A-Za-z0-9_+#.-]*[ \t]*(?=\n)[\s\S]*?(?:\n[ \t]{0,3}```[ \t]*(?=\n|$)|$)"""
         private const val CODE = """`[^`\n]+`"""
-        private const val EMAIL = """(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+"""
+        private const val CLOSING = """(?:\*+|~~+|__+)(?:m\+|https?://|www\.)"""
+        private const val LABEL = "[A-Za-z0-9-]*(?:(?!$CLOSING)_[A-Za-z0-9-]*)*"
+        private const val DOMAIN = "(?=[A-Za-z0-9_-])$LABEL(?:\\.(?=[A-Za-z0-9_-])$LABEL)+"
+        private const val EMAIL = """(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@""" + DOMAIN
         private const val HTTP = """(?:(?<![@A-Za-z0-9_])|(?<=__))https?://"""
         private const val WWW = """(?:(?<![\p{L}\p{N}_./@-])|(?<=__))www\."""
         private const val MEESHY = """(?:[A-Za-z0-9-]+\.)*[mM][eE][eE][sS][hH][yY]\.[mM][eE]\.?(?::[0-9]+)?/[lL]/"""
-        private const val TOKEN = """([A-Za-z0-9_-]*[A-Za-z0-9])"""
-        private const val AFTER = """(?:(?=[/?#])[A-Za-z0-9_.:/?#@!$&'+,;=%-]*[A-Za-z0-9/=&%+$-])?"""
-        private const val REST = """[A-Za-z0-9_.~:/?#@!$&'*+,;=%-]*"""
+        private const val TOKEN = "($LABEL(?<=[A-Za-z0-9]))"
+        private const val AFTER_CHARS = """[A-Za-z0-9.:/?#@!$&'+,;=%-]*"""
+        private const val AFTER = "(?:(?=[/?#])$AFTER_CHARS(?:(?!$CLOSING)_$AFTER_CHARS)*(?<=[A-Za-z0-9/=&%+$-]))?"
+        private const val REST = "$AFTER_CHARS(?:(?!$CLOSING)[*_~]$AFTER_CHARS)*"
+        private const val TAIL = "$REST(?:(?:\\($REST\\)|\\[$REST\\])$REST)*"
         private const val TRACKED = "(?:$HTTP(?:[A-Za-z0-9_.~!$&'+,;=:%-]*@)?|$WWW)$MEESHY$TOKEN$AFTER"
         private const val SHORT = """(?<![A-Za-z0-9])m\+""" + TOKEN
-        private const val OTHER = "(?:$HTTP|$WWW)$REST(?:(?:\\($REST\\)|\\[$REST\\])$REST)*"
+        private const val OTHER = "(?:$HTTP$TAIL|$WWW$DOMAIN(?:(?=[/?#])$TAIL)?)"
 
         private val LINKS = Regex(listOf(FENCE, CODE, EMAIL, TRACKED, SHORT, OTHER).joinToString("|"))
+        private val TRACKED_ADDRESS = Regex(TRACKED)
 
         private fun tokenOf(link: MatchResult): String? = link.groupValues.drop(1).firstOrNull(String::isNotEmpty)
 
-        /** Un lien suivi que la carte ne connaissait pas : le texte s'affiche alors sans lien. */
-        public fun tracks(text: String): Boolean = LINKS.findAll(text).any { tokenOf(it) != null }
+        /**
+         * Un lien suivi que la carte ne connaissait pas : le texte s'affiche alors sans lien. C'est l'analyseur de l'écran qui
+         * répond : une seconde lecture du texte laisserait passer ce que lui ouvre.
+         */
+        public fun tracks(text: String): Boolean = TextBlocks.parse(text).flatMap(::written).any { words ->
+            MessageTextParser.parse(words, validUsernames = emptySet()).any(::opensTracked)
+        }
+
+        private fun written(block: TextBlock): List<String> = when (block) {
+            is TextBlock.Code -> emptyList()
+            is TextBlock.ListBlock -> block.items
+            is TextBlock.Paragraph -> listOf(block.text)
+            is TextBlock.Heading -> listOf(block.text)
+            is TextBlock.Quote -> listOf(block.text)
+        }
+
+        private fun opensTracked(segment: MessageSegment): Boolean = when (segment) {
+            is MessageSegment.MeeshyTokenLink -> true
+            is MessageSegment.UrlLink -> TRACKED_ADDRESS.matchesAt(segment.url, 0)
+            is MessageSegment.Link -> LinkDisplayLaw.resolve(segment.written, trackedLinks = null).let { it.isTracked || TRACKED_ADDRESS.matchesAt(it.url, 0) }
+            is MessageSegment.Text, is MessageSegment.Code, is MessageSegment.MentionLink, is MessageSegment.HashtagLink -> false
+        }
     }
 }
 

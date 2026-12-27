@@ -1,5 +1,5 @@
 {
-  "_doc": "My Kernel — signets de publications et de communautés (#26059). `json` : le manifeste DÉCHIFFRÉ ; `partCount` : celui que sert la passerelle ; `expected` = ok | newer | unreadable ; `body` = ce que rend le lecteur : le lien et la date de garde, rien d'autre. Écrit à la main, jamais calculé par un lecteur. Rejoué par Swift et Kotlin. `tracked` (#26613) : ce que devient un lien suivi dans la copie gardée d'un message ; `links` : la carte du message ; `restored` : son texte, puis celui de la copie ; `unknown` : un lien suivi que la carte ne connaît pas reste écrit, et rien de ce texte ne s'ouvre ; `untracked` : aucun lien suivi, ces adresses s'ouvrent. Rejoué par le web, l'iPhone et Android.",
+  "_doc": "My Kernel — signets de publications et de communautés (#26059). `json` : le manifeste DÉCHIFFRÉ ; `partCount` : celui que sert la passerelle ; `expected` = ok | newer | unreadable ; `body` = ce que rend le lecteur : le lien et la date de garde, rien d'autre. Écrit à la main, jamais calculé par un lecteur. Rejoué par Swift et Kotlin. `tracked` (#26613) : ce que devient un lien suivi dans la copie gardée d'un message ; `links` : la carte du message ; `restored` : son texte, puis celui de la copie ; `unknown` : un lien suivi que la carte ne connaît pas reste écrit, et rien de ce texte ne s'ouvre ; `untracked` : aucun lien suivi, ces adresses s'ouvrent. `pieces` : le titre, la légende, la description et la transcription d'une pièce passent par la même règle, traductions comprises. Rejoué par le web, l'iPhone et Android.",
   "read": [
     {
       "label": "publication POST",
@@ -340,6 +340,26 @@
         "label": "un jeton plus long que celui de la carte",
         "text": "m+aB3-xyz https://meeshy.me/l/aB3-xyz",
         "expected": "m+aB3-xyz https://meeshy.me/l/aB3-xyz"
+      },
+      {
+        "label": "collé à une adresse sans https://, qui s'arrête à son nom de domaine",
+        "text": "www.exemple.net,https://meeshy.me/l/aB3-x www.exemple.net,m+Zk9Q2w www.exemple.net:m+Zk9Q2w www.exemple.net;www.meeshy.me/l/aB3-x www.exemple.net(m+Zk9Q2w)",
+        "expected": "www.exemple.net,https://exemple.org/page?a=1 www.exemple.net,https://exemple.org/menu www.exemple.net:https://exemple.org/menu www.exemple.net;https://exemple.org/page?a=1 www.exemple.net(https://exemple.org/menu)"
+      },
+      {
+        "label": "dans la suite d'une adresse sans https://",
+        "text": "www.exemple.net/a,m+aB3-x www.exemple.net?q=m+aB3-x www.exemple.net#m+aB3-x",
+        "expected": "www.exemple.net/a,m+aB3-x www.exemple.net?q=m+aB3-x www.exemple.net#m+aB3-x"
+      },
+      {
+        "label": "collé à une adresse en gras, soulignée, barrée ou en italique",
+        "text": "**https://exemple.net/a**m+Zk9Q2w __www.exemple.net/a__https://meeshy.me/l/aB3-x ~~https://exemple.net~~www.meeshy.me/l/aB3-x *https://exemple.net/a*m+Zk9Q2w __www.exemple.net__m+Zk9Q2w __awa@exemple.net__m+Zk9Q2w",
+        "expected": "**https://exemple.net/a**https://exemple.org/menu __www.exemple.net/a__https://exemple.org/page?a=1 ~~https://exemple.net~~https://exemple.org/page?a=1 *https://exemple.net/a*https://exemple.org/menu __www.exemple.net__https://exemple.org/menu __awa@exemple.net__https://exemple.org/menu"
+      },
+      {
+        "label": "deux liens collés, l'un souligné",
+        "text": "__m+Zk9Q2w__https://meeshy.me/l/aB3-x __https://meeshy.me/l/aB3-x?n=2__m+Zk9Q2w",
+        "expected": "__https://exemple.org/menu__https://exemple.org/page?a=1 __https://exemple.org/page?a=1__https://exemple.org/menu"
       }
     ],
     "unknown": [
@@ -384,6 +404,32 @@
       {
         "label": "adresse e-mail",
         "text": "jean.m+aB3-x@exemple.org"
+      }
+    ],
+    "pieces": [
+      {
+        "field": "title",
+        "text": "Le menu, m+Zk9Q2w",
+        "expected": "Le menu, https://exemple.org/menu"
+      },
+      {
+        "field": "caption",
+        "text": "Tout est sur https://meeshy.me/l/aB3-x !",
+        "expected": "Tout est sur https://exemple.org/page?a=1 !"
+      },
+      {
+        "field": "alt",
+        "text": "Une affiche : www.meeshy.me/l/Zk9Q2w",
+        "expected": "Une affiche : https://exemple.org/menu",
+        "translated": "A poster: www.meeshy.me/l/Zk9Q2w",
+        "expectedTranslated": "A poster: https://exemple.org/menu"
+      },
+      {
+        "field": "transcript",
+        "text": "Va sur m+aB3-x",
+        "expected": "Va sur https://exemple.org/page?a=1",
+        "translated": "Go to m+aB3-x",
+        "expectedTranslated": "Go to https://exemple.org/page?a=1"
       }
     ]
   }

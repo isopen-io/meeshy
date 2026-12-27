@@ -14,8 +14,19 @@ import me.meeshy.core.kernel.hexBytes
 import me.meeshy.core.kernel.sharedFixture
 import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelKeptSummary
+import me.meeshy.sdk.model.ApiAltTranslation
+import me.meeshy.sdk.model.ApiAttachmentTranscription
+import me.meeshy.sdk.model.ApiAttachmentTranslation
+import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.MessageSegment
+import me.meeshy.sdk.model.MessageTextParser
 import me.meeshy.sdk.model.ReferenceAccess
 import me.meeshy.sdk.model.TrackedLink
+import me.meeshy.sdk.model.poll.PollReading
+import me.meeshy.sdk.model.text.LinkDisplayLaw
+import me.meeshy.sdk.model.text.TextBlock
+import me.meeshy.sdk.model.text.TextBlocks
 import me.meeshy.sdk.model.trackedLinkMap
 import org.junit.Test
 
@@ -30,7 +41,12 @@ class KernelKeptLinkTest {
 
         /** Ce que devient un lien suivi dans la copie d'un message (#26613). */
         @Serializable
-        data class Tracked(val links: List<TrackedLink>, val restored: List<Restored>, val unknown: List<Written>, val untracked: List<Written>)
+        data class Tracked(
+            val links: List<TrackedLink>, val restored: List<Restored>, val unknown: List<Written>, val untracked: List<Written>, val pieces: List<Piece>,
+        )
+
+        @Serializable
+        data class Piece(val field: String, val text: String, val expected: String, val translated: String? = null, val expectedTranslated: String? = null)
 
         @Serializable
         data class Restored(val label: String, val text: String, val expected: String)
@@ -81,6 +97,77 @@ class KernelKeptLinkTest {
             assertWithMessage(it.label).that(KernelKeptLinks.tracks(it.text)).isTrue()
         }
         vectors.tracked.untracked.forEach { assertWithMessage(it.label).that(KernelKeptLinks.tracks(it.text)).isFalse() }
+    }
+
+    /** Où mènent les liens que l'écran ferait de ce texte, redirections de Meeshy seulement. */
+    private fun opensTracked(text: String): List<String> {
+        val written = TextBlocks.parse(text).flatMap { block ->
+            when (block) {
+                is TextBlock.Code -> emptyList()
+                is TextBlock.ListBlock -> block.items
+                is TextBlock.Paragraph -> listOf(block.text)
+                is TextBlock.Heading -> listOf(block.text)
+                is TextBlock.Quote -> listOf(block.text)
+            }
+        }
+        return written.flatMap { MessageTextParser.parse(it, validUsernames = emptySet()) }.mapNotNull { segment ->
+            when (segment) {
+                is MessageSegment.MeeshyTokenLink -> segment.url
+                is MessageSegment.UrlLink -> segment.url
+                is MessageSegment.Link -> LinkDisplayLaw.resolve(segment.written, trackedLinks = null).url
+                else -> null
+            }
+        }.filter { Regex("""https?://(?:[^/?#@]*@)?(?:[\w-]+\.)*meeshy\.me\.?(?::\d+)?/l/.+""", RegexOption.IGNORE_CASE).matches(it) }
+    }
+
+    @Test
+    fun `aucune copie des vecteurs n'ouvre un lien suivi une fois affichee`() {
+        val links = KernelKeptLinks(vectors.tracked.links.trackedLinkMap())
+        val opened = vectors.tracked.restored.filter { opensTracked(it.text).isNotEmpty() }
+        assertThat(opened.size).isAtLeast(20)
+        opened.forEach { assertWithMessage(it.label).that(KernelKeptLinks.tracks(it.text)).isTrue() }
+        vectors.tracked.restored.forEach { vector ->
+            val copy = links.restored(vector.text)
+            if (!KernelKeptLinks.tracks(copy)) assertWithMessage(vector.label).that(opensTracked(copy)).isEmpty()
+            if (vector.text != vector.expected) assertWithMessage(vector.label).that(KernelKeptLinks.tracks(copy)).isFalse()
+        }
+        vectors.tracked.untracked.forEach { assertWithMessage(it.label).that(opensTracked(it.text)).isEmpty() }
+    }
+
+    /** Android ne lit ni le titre ni la légende d'une pièce : il garde sa description et sa transcription. */
+    @Test
+    fun `un lien suivi redevient l'adresse d'origine dans les mots d'une piece aussi`() {
+        val fields = vectors.tracked.pieces.associateBy { it.field }
+        val (alt, said) = listOf("alt", "transcript").map(fields::getValue)
+        val piece = ApiMessageAttachment(
+            id = "a1", mimeType = "audio/mp4", fileUrl = "/a", alt = alt.text, altLanguage = "fr",
+            altTranslations = mapOf("en" to ApiAltTranslation(alt.translated)),
+            transcription = ApiAttachmentTranscription(text = said.text, language = "fr"),
+            translations = mapOf("en" to ApiAttachmentTranslation(transcription = said.translated)),
+        )
+        val message = ApiMessage(id = "m1", conversationId = "c1", createdAt = "2026-12-22T09:30:00Z", attachments = listOf(piece), trackingLinks = vectors.tracked.links)
+        val source = KernelKeptSource(
+            message = message, authorName = "Awa", readPoll = { PollReading.Offline }, resolve = { it }, isOnDevice = { false }, recheck = { null },
+        )
+
+        val kept = KernelKeptComposer.compose(source, 1_800_000_000_000L).message.pieces.single()
+
+        fun caption(vector: Vectors.Piece) = KernelKeptCaption(vector.expected, "fr", listOf(KernelKeptTranslation("en", checkNotNull(vector.expectedTranslated))))
+        assertThat(kept.alt).isEqualTo(caption(alt))
+        assertThat(kept.transcript).isEqualTo(caption(said))
+    }
+
+    /** L'emphase coupe ici ce qu'une lecture d'un seul tenant prendrait pour du code : le jeton, inconnu, ne s'ouvre pas pour autant. */
+    @Test
+    fun `ce que l'ecran ouvrirait se dit suivi, quelle que soit l'ecriture`() {
+        listOf("**a `m+Zz9** b`", "**https://exemple.net/a**m+Zz9", "> **www.exemple.net**m+Zz9", "- m+Zz9", "[Le menu](https://meeshy.me/l/Zz9)").forEach {
+            assertWithMessage(it).that(opensTracked(it)).isNotEmpty()
+            assertWithMessage(it).that(KernelKeptLinks.tracks(it)).isTrue()
+        }
+        listOf("m+paul@exemple.fr", "`m+Zz9`", "```\nm+Zz9\n```", "#tag @awa https://exemple.net/?q=m+Zz9").forEach {
+            assertWithMessage(it).that(opensTracked(it)).isEmpty()
+            assertWithMessage(it).that(KernelKeptLinks.tracks(it)).isFalse()
+        }
     }
 
     @Test

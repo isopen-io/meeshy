@@ -216,7 +216,7 @@ internal fun KernelKeptOriginalToggle(showsOriginal: Boolean, onToggle: () -> Un
 @Composable
 internal fun KernelKeptWords(text: String) = SelectionContainer {
     val style = MaterialTheme.typography.bodyLarge
-    if (KernelKeptLinks.tracks(text)) {
+    if (remember(text) { KernelKeptLinks.tracks(text) }) {
         Text(text = text, style = style, color = MeeshyTheme.tokens.textPrimary)
     } else {
         RichMessageText(text = text, color = MeeshyTheme.tokens.textPrimary, style = style, linkColor = MeeshyPalette.Indigo500, validUsernames = emptySet())
