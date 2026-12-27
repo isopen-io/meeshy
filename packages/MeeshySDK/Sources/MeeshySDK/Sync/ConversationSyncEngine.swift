@@ -102,6 +102,8 @@ public protocol ConversationSyncEngineProviding: AnyObject, Sendable {
     /// a new message exists, so the freshness clock is the wrong heuristic —
     /// we KNOW the cache is behind regardless of how recently it was loaded.
     func ensureMessages(for conversationId: String, force: Bool) async
+    /// Un push annonce `messageId` : le rapporter, et ce qui manque avant lui, depuis la fin du fil détenu (#26651).
+    func ensureMessages(for conversationId: String, holding messageId: String?) async
     func fetchOlderMessages(for conversationId: String, before messageId: String) async
     func cleanupRetentionIfNeeded() async
     func startSocketRelay() async
@@ -159,6 +161,10 @@ public extension ConversationSyncEngineProviding {
     /// external signal that the cache is stale — e.g. background prefetch.
     func ensureMessages(for conversationId: String) async {
         await ensureMessages(for: conversationId, force: false)
+    }
+
+    func ensureMessages(for conversationId: String, holding messageId: String?) async {
+        await ensureMessages(for: conversationId, force: true)
     }
 }
 
@@ -312,6 +318,12 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     public var messageTranslationsReader: (@Sendable @concurrent (String) async -> [TranslationRecord])? {
         get { engineState.read { $0.messageTranslationsReader } }
         set { engineState.mutate { $0.messageTranslationsReader = newValue } }
+    }
+
+    /// La base du compte pour le rattrapage d'un push (#26651). Installée par l'app ; `nil` en test.
+    public var threadSweepStore: ThreadSweepStore? {
+        get { engineState.read { $0.threadSweepStore } }
+        set { engineState.mutate { $0.threadSweepStore = newValue } }
     }
 
     /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout ? Une réaction annoncée en

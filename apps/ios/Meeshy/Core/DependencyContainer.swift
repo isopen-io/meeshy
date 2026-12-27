@@ -98,6 +98,11 @@ final class DependencyContainer {
             )
         }
 
+        // #26651 — un push se rattrape depuis la fin du fil que cette base détient.
+        ConversationSyncEngine.shared.threadSweepStore = ThreadSweepStore(persistence: { [router] in
+            router.session(ownedBy: ConversationSyncEngine.currentSyncOwner)?.messagePersistence
+        })
+
         // Même raison pour les mutations qui ne portent PAS d'`APIMessage` :
         // edit, suppression, réaction et vue unique consommée. Sans ce relais
         // elles n'atteindraient que `cache.messages`, que la timeline ne lit pas :

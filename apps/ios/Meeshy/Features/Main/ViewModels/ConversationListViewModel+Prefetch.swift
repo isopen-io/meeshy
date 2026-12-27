@@ -19,7 +19,8 @@ extension ConversationListViewModel {
             stillOwner: { [weak self] in
                 guard let self, !userId.isEmpty else { return false }
                 return self.currentUserId == userId
-            }
+            },
+            languages: ReaderPrism.requestedLanguages()
         ))
     }
 
