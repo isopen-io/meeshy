@@ -132,6 +132,18 @@ class PieceOverlayModelTest {
     }
 
     @Test
+    fun `une video d'un envoi en echec garde Envoyer, sa photo voisine non`() {
+        val message = own(photo("a"), photo("v").copy(mimeType = "video/mp4"), id = "cid_1")
+        val model = PieceOverlayModel.of(
+            message, "a", canReply = true, resolveUrl = resolve,
+            capabilities = PieceCapabilities.of(message, "me", true, false).copy(leaving = setOf("v")),
+        )!!
+
+        assertThat(model.actionsFor(0)).doesNotContain(MessagePieceTarget.Action.FORWARD)
+        assertThat(model.actionsFor(1)).contains(MessagePieceTarget.Action.FORWARD)
+    }
+
+    @Test
     fun `un message dont une piece est protegee n ouvre aucun apercu, quelles que soient les capacites`() {
         val message = own(photo("a"), photo("b", blurred = true))
         val model = PieceOverlayModel.of(

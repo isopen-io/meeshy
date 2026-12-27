@@ -99,13 +99,15 @@ object MessagePieceTarget {
         val canCopy: Boolean = true,
         /** Le Kernel est disponible et la pièce affichée a une adresse en clair (#24445) : sans lui, le verbe n'existe pas. */
         val offersKernel: Boolean = false,
+        /** L'hôte sait remettre CETTE pièce au partage du système (#25206). Faux par défaut : sans effet, pas de verbe. */
+        val canShare: Boolean = false,
     ) {
         internal val mediaOffers: MediaPieceOffers
             get() {
                 val mayLeave = exits.offers(MessageExit.SAVE)
                 return MediaPieceOffers(
                     reply = canReply,
-                    forward = canForward && exits.offers(MessageExit.FORWARD),
+                    forward = (canForward && exits.offers(MessageExit.FORWARD)) || (canShare && exits.offers(MessageExit.SHARE)),
                     save = mayLeave,
                     keepInKernel = mayLeave && offersKernel,
                 )
@@ -120,6 +122,8 @@ object MessagePieceTarget {
      *
      * - la citation suit le droit d'écrire ; une pièce protégée ne se cite, ne se transfère, ne s'enregistre ni ne se
      *   copie : sa forme se montre, jamais son contenu ;
+     * - « Envoyer » s'offre quand la pièce se transfère OU peut seulement sortir de Meeshy, comme pour le message entier
+     *   (#25206, iOS `MessagePieceMenu.actions`) : la feuille s'ouvre alors sans destinataire, « Partager » y vit ;
      * - transférer, enregistrer et copier suivent la loi de sortie du message ; « Ajouter au Kernel » suit « Enregistrer »,
      *   sous la même garde, et seulement quand le Kernel est là ;
      * - la suppression suit le droit de l'utilisateur, protégée ou non ;

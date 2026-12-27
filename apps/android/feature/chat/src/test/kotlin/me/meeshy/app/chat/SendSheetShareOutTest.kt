@@ -12,6 +12,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.bubble.BubbleImage
+import me.meeshy.ui.component.bubble.DeliveryStatus
 import org.junit.Test
 
 /** #25206, #25346 — « Partager », dans la feuille d'envoi, emporte ce que la bulle affiche : son texte, ou son fichier et sa légende. */
@@ -65,6 +66,17 @@ class SendSheetShareOutTest {
         assertThat(shared(ForwardUiState(first, pieceAttachmentId = "a2"), album))
             .isEqualTo(SendSheetShareOut.File(first, "a2", name = null, caption = null))
         assertThat(shared(ForwardUiState(first), album)).isNull()
+    }
+
+    @Test
+    fun `the pieces that leave are those the sheet could hand over alone`() {
+        val clip = BubbleFile(attachmentId = "v1", name = "clip.mp4", url = "https://gate.meeshy.me/f/v1.mp4", isVideo = true)
+        val acked = bubble(images = listOf(photo), files = listOf(clip))
+
+        assertThat(acked.piecesThatLeave(conversationIsEndToEnd = false, nowMillis = 0L)).containsExactly("a1", "v1")
+        assertThat(acked.copy(deliveryStatus = DeliveryStatus.Failed).piecesThatLeave(conversationIsEndToEnd = false, nowMillis = 0L))
+            .containsExactly("v1")
+        assertThat(acked.piecesThatLeave(conversationIsEndToEnd = true, nowMillis = 0L)).isEmpty()
     }
 
     @Test

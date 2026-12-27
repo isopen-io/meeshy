@@ -37,6 +37,7 @@ import me.meeshy.sdk.outbox.OutOfThreadAdmission
 import me.meeshy.sdk.outbox.OutOfThreadSendGate
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.bubble.DeliveryStatus
 import org.junit.Test
 
@@ -629,6 +630,26 @@ class ChatForwardControllerTest {
         advanceUntilIdle()
         assertThat(e2ee.forward?.refusal).isEqualTo(ForwardRefusalReason.ENCRYPTED_SOURCE)
         coVerify(exactly = 0) { e2ee.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a video of a failed send opens the sheet without recipients, and nothing of it is sent inside (#25206)`() = runTest {
+        val clip = ApiMessageAttachment(id = "v", mimeType = "video/mp4")
+        val r = rig(listOf(LocalMessage(carrier(clip).message, sendState = LocalSendState.FAILED)))
+        r.flow.value = r.flow.value.copy(
+            messages = listOf(shown(DeliveryStatus.Failed).copy(files = listOf(BubbleFile(attachmentId = "v", name = null, isVideo = true)))),
+        )
+
+        r.controller.openPiece("m1", "v")
+        r.controller.toggleRecipient("c2")
+        r.controller.sendSelection()
+        advanceUntilIdle()
+
+        assertThat(r.forward?.pieceAttachmentId).isEqualTo("v")
+        assertThat(r.forward?.refusal).isNull()
+        assertThat(r.forward?.sendsInMeeshy).isFalse()
+        assertThat(r.forward?.targets).isEmpty()
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

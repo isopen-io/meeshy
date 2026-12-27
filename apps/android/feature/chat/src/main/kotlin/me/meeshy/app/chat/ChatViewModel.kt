@@ -845,7 +845,7 @@ class ChatViewModel @Inject constructor(
                 conversationIsEndToEnd = snapshot.isEndToEnd,
                 capabilities = PieceCapabilities.of(
                     message, sessionRepository.currentUser.value?.id, snapshot.viewerMayWrite, snapshot.isEndToEnd,
-                ),
+                ).copy(leaving = snapshot.piecesThatLeave(messageId)),
             ) { resolveMediaUrl(it, config.apiBaseUrl) }
         }
 

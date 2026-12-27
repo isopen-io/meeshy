@@ -48,6 +48,14 @@ internal fun BubbleContent.shareOut(pieceAttachmentId: String?, conversationIsEn
     }
 }
 
+/** Les pièces de la bulle que « Partager » saurait emporter seules : le menu de la pièce lit la loi de la feuille qu'il ouvre. */
+internal fun BubbleContent.piecesThatLeave(conversationIsEndToEnd: Boolean, nowMillis: Long): Set<String> =
+    (images.map { it.attachmentId } + files.map { it.attachmentId } + audios.map { it.attachmentId })
+        .filterTo(mutableSetOf()) { shareOut(it, conversationIsEndToEnd, nowMillis) != null }
+
+internal fun ChatUiState.piecesThatLeave(messageId: String): Set<String> =
+    messages.firstOrNull { it.messageId == messageId }?.piecesThatLeave(isEndToEnd, System.currentTimeMillis()).orEmpty()
+
 /** La seule pièce de la bulle, sinon son premier fichier ou sa première vidéo : ce que « Partager » a toujours désigné. */
 private val BubbleContent.sharedPieceId: String? get() = onlyPieceId ?: files.firstOrNull()?.attachmentId
 

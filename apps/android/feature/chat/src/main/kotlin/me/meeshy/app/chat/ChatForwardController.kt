@@ -140,21 +140,26 @@ internal class ChatForwardController(
         recomputeTargets()
     }
 
-    /** iOS `!sendsInMeeshy && offersSend`, read on the bubble the reader sees; a message the thread does not show keeps the plain verdict. */
-    private fun mayOnlyLeave(messageId: String, refusal: ForwardRefusalReason?): Boolean {
+    /**
+     * iOS `!sendsInMeeshy && offersSend`, read on the bubble the reader sees, for the whole message or its chosen
+     * [pieceAttachmentId]; a message the thread does not show keeps the plain verdict.
+     */
+    private fun mayOnlyLeave(messageId: String, refusal: ForwardRefusalReason?, pieceAttachmentId: String? = null): Boolean {
         val shown = state.value.messages.firstOrNull { it.messageId == messageId } ?: return false
         val endToEnd = state.value.isEndToEnd
         val sends = refusal == null && shown.actionContext(canWrite = true, conversationIsEndToEnd = endToEnd).offersForward
-        return !sends && shown.shareOut(pieceAttachmentId = null, endToEnd, System.currentTimeMillis()) != null
+        return !sends && shown.shareOut(pieceAttachmentId, endToEnd, System.currentTimeMillis()) != null
     }
 
     /**
      * Opens the share sheet for ONE piece of [messageId] (#13596): the gateway copies only [attachmentId]
      * (`forwardedAttachmentIds`), without the text of its message. A sealed piece, a piece the message does
-     * not carry, or a message the exit law keeps, shows the refusal card instead of recipients.
+     * not carry, or a message the exit law keeps, shows the refusal card instead of recipients. A piece Meeshy may not
+     * carry but that may leave it (#25206: the video of a failed send) opens the sheet without recipients, like its message.
      */
     fun openPiece(messageId: String, attachmentId: String) {
         val refusal = pieceRefusalFor(messageId, attachmentId)
+        val leavesOnly = mayOnlyLeave(messageId, refusal, attachmentId)
         val sending = inFlight.filter { it.first == "$messageId#$attachmentId" }.map { it.second }
         state.update {
             it.copy(
@@ -162,8 +167,9 @@ internal class ChatForwardController(
                 forward = ForwardUiState(
                     sourceMessageId = messageId,
                     pieceAttachmentId = attachmentId,
-                    refusal = refusal,
+                    refusal = refusal.takeUnless { leavesOnly },
                     deliveries = sending.associateWith { ShareDelivery.Sending },
+                    sendsInMeeshy = !leavesOnly,
                 ),
             )
         }

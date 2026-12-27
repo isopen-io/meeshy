@@ -72,7 +72,8 @@ object MessageMenuEntries {
     /**
      * Ce que « Partager » emporte, ou `null` quand il ne s'offre pas (#25206 : la feuille d'envoi est sa seule porte). Un
      * texte sans pièce part comme texte ; une photo ou un son SEULS partent comme fichier, une fois accusés ; un fichier ou
-     * une vidéo reçus se partagent même à côté d'autres pièces. Plusieurs photos : aucune ne partirait sous le nom de toutes.
+     * une vidéo reçus se partagent même à côté d'autres pièces. Plusieurs photos : aucune ne partirait sous le nom de toutes
+     * (l'iPhone, lui, envoie la première et la légende).
      * Une pièce chiffrée ne quitte jamais Meeshy : son message ne laisse sortir que son texte (iOS `shareOutPayload`).
      */
     fun shareTarget(facts: Facts): ShareTarget? {
