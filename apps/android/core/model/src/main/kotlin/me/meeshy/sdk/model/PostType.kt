@@ -23,3 +23,9 @@ fun postTypeFromWire(raw: String?): PostType? {
     val key = raw?.trim()?.uppercase().orEmpty()
     return PostType.entries.firstOrNull { it.name == key }
 }
+
+/** Une story ou un statut vit dans le plateau, jamais dans le fil (iOS `belongsToStoryTray`). */
+fun ApiPost.belongsToTray(): Boolean = when (postTypeFromWire(type)) {
+    PostType.STORY, PostType.STATUS -> true
+    else -> false
+}

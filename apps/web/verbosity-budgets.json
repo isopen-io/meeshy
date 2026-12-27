@@ -208,9 +208,21 @@
       "total": 18,
       "firstScreen": 18
     },
+    "links-communities-community": {
+      "total": 25,
+      "firstScreen": 25
+    },
     "links-share": {
       "total": 56,
       "firstScreen": 56
+    },
+    "links-share-link": {
+      "total": 152,
+      "firstScreen": 63
+    },
+    "links-share-link-arrivals": {
+      "total": 317,
+      "firstScreen": 118
     },
     "links-share-new": {
       "total": 84,
@@ -219,6 +231,10 @@
     "links-tracking": {
       "total": 55,
       "firstScreen": 55
+    },
+    "links-tracking-token": {
+      "total": 122,
+      "firstScreen": 52
     },
     "links-tracking-new": {
       "total": 37,
@@ -441,10 +457,6 @@
     "hashtag-tag": "route paramétrée sans identifiant de fixture désigné",
     "l-token": "route paramétrée sans identifiant de fixture désigné",
     "l-token-expired": "route paramétrée sans identifiant de fixture désigné",
-    "links-communities-community": "route paramétrée sans identifiant de fixture désigné",
-    "links-share-link": "route paramétrée sans identifiant de fixture désigné",
-    "links-share-link-arrivals": "route paramétrée sans identifiant de fixture désigné",
-    "links-tracking-token": "route paramétrée sans identifiant de fixture désigné",
     "me-progression-concept-concept": "route paramétrée sans identifiant de fixture désigné",
     "me-progression-ligue-semaine": "route paramétrée sans identifiant de fixture désigné",
     "me-progression-saison-saison": "route paramétrée sans identifiant de fixture désigné",

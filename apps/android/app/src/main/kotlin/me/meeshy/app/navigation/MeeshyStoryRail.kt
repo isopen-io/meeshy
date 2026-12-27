@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import me.meeshy.app.feed.MoodLookup
@@ -32,6 +34,7 @@ internal fun MeeshyStoryRail(
 ) {
     val statuses by statusesViewModel.state.collectAsStateWithLifecycle()
     val moods = remember(statuses.statuses, statuses.myStatus) { MoodLookup.from(statuses) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { statusesViewModel.flushImpressions() }
 
     StoryTray(
         modifier = modifier,

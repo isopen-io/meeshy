@@ -10,6 +10,8 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, sealedRelationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const ackSchema = { type: 'object', properties: { userId: { type: 'string' }, kind: { type: 'string' }, at: { type: 'string' } } } as const;
@@ -32,6 +34,13 @@ const sosErrors = { ...errorResponses, 403: errorResponseSchema, 503: errorRespo
 
 const busy = (error: unknown): boolean => isSosLockBusy(error);
 
+/** Ce que `GET /me/sos/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const sosSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: settingsSchema,
+  limiter: sealedRelationLimiter(fastify, 'me:hs9:s', 30),
+  read: ({ prisma, userId }) => readSosSettings(prisma, userId),
+}));
+
 /**
  * LE SOS côté PERSONNE (#14148, SEC-01 ; #21115, VIE-02) : le déclenchement (un appui long), la
  * position en direct pendant l'heure du SOS, la fin (avec le code d'annulation s'il est réglé), l'état
@@ -42,7 +51,8 @@ export default async function sosMeRoutes(fastify: FastifyInstance): Promise<voi
   const triggers = sealedRelationLimiter(fastify, 'me:hs9:t', 20);
   const positions = sealedRelationLimiter(fastify, 'me:hs9:p', 120);
   const ends = sealedRelationLimiter(fastify, 'me:hs9:e', 10);
-  const settingsLimiter = sealedRelationLimiter(fastify, 'me:hs9:s', 30);
+  const served = sosSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => sosRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/sos', {
@@ -148,7 +158,7 @@ export default async function sosMeRoutes(fastify: FastifyInstance): Promise<voi
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readSosSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'SOS settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

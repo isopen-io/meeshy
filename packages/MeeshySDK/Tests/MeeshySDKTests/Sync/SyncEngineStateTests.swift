@@ -60,6 +60,43 @@ final class SyncEngineStateTests: XCTestCase {
         XCTAssertFalse(state.takeReconnectCatchUp())
     }
 
+    // MARK: - La liste est-elle rattrapée ? (#26649)
+
+    func test_listIsCaughtUp_onlyAfterACompleteDelta() {
+        var state = SyncEngineState()
+        XCTAssertFalse(state.listIsCaughtUp)
+        state.noteDelta(succeeded: true, readAll: false)
+        XCTAssertFalse(state.listIsCaughtUp, "une page tronquée a laissé des lignes en retard")
+        state.noteDelta(succeeded: true, readAll: true)
+        XCTAssertTrue(state.listIsCaughtUp)
+        state.noteDelta(succeeded: false, readAll: false)
+        XCTAssertFalse(state.listIsCaughtUp)
+        XCTAssertEqual(state.lastDeltaSyncAt, .distantPast)
+    }
+
+    func test_reconnection_makesTheListStaleUntilTheNextDelta() {
+        var state = SyncEngineState()
+        state.noteDelta(succeeded: true, readAll: true)
+        state.noteReconnection()
+        XCTAssertFalse(state.listIsCaughtUp)
+        state.noteDelta(succeeded: true, readAll: true)
+        XCTAssertFalse(state.listIsCaughtUp, "la reconnexion est survenue pendant cette passe : la suivante compte")
+        XCTAssertTrue(state.takeReconnectCatchUp())
+        state.noteDelta(succeeded: true, readAll: true)
+        XCTAssertTrue(state.listIsCaughtUp)
+    }
+
+    func test_fullRead_catchesTheListUp_andForgettingTheDeltaUndoesIt() {
+        var state = SyncEngineState()
+        state.noteFullRead()
+        XCTAssertTrue(state.listIsCaughtUp)
+        state.forgetDelta()
+        XCTAssertFalse(state.listIsCaughtUp)
+        state.noteReconnection()
+        state.noteFullRead()
+        XCTAssertFalse(state.listIsCaughtUp, "un rattrapage de reconnexion reste à faire")
+    }
+
     func test_lastDeltaSyncAt_startsAtDistantPast() {
         XCTAssertEqual(SyncEngineState().lastDeltaSyncAt, .distantPast)
     }

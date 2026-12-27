@@ -754,11 +754,10 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         id.count == 24 && id.allSatisfy(\.isHexDigit)
     }
 
-    /// Server-side delivery confirmation. Fully delegated to the command
-    /// handler — the legacy variant did the exact same call with an
-    /// equally permissive error path.
+    /// L'accusé de remise d'une ouverture. Inutile quand la passerelle marque elle-même ce qu'elle livre
+    /// (`marksDeliveredItself`, #26650) : la lecture de la fenêtre pose le curseur.
     func markAsReceived() {
-        commands.markAsReceived()
+        if !messageSocket.marksDeliveredItself { commands.markAsReceived() }
         receivedMediaAutoSaver.consider(messages)
     }
 

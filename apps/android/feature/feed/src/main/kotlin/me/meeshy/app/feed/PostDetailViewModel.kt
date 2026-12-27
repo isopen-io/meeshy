@@ -525,13 +525,6 @@ class PostDetailViewModel @Inject constructor(
         val shown = rawPost.value ?: return
         viewModelScope.launch {
             if (attempt { postRepository.delete(shown.id) } is NetworkResult.Success) {
-                try {
-                    postRepository.refresh()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // the feed catches up on its next read
-                }
                 _effects.trySend(PostDetailEffect.Close)
             } else {
                 status.update { it.copy(notice = FeedNotice.DELETE_FAILED) }

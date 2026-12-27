@@ -15,14 +15,12 @@ public final class EngagementOutboxSink: EngagementSinking {
     public func beginSession(_ s: EngagementSession) async { await outbox.beginSession(s) }
     public func checkpoint(_ s: EngagementSession) async { await outbox.checkpoint(s) }
     public func finalizeSession(_ s: EngagementSession) async { await outbox.finalizeSession(s) }
-    public func requestFlush() async { await EngagementFlushTrigger.flushNow() }
-    /// #10764 — le premier contact, dans une requête À LUI : un serveur qui ne
-    /// sait pas fusionner une session refuse `dwell-start`, et ce refus ne doit
-    /// emporter rien d'autre. Sans réessai : la mesure finale, durable, porte
-    /// la même clé et compte l'ouverture si ce premier envoi s'est perdu.
-    public func announceSession(_ s: EngagementSession) async {
-        _ = try? await PostService.shared.recordSocialEvents([.dwellStart(s)], credential: .account)
-    }
+    /// La mesure est durable : elle rejoint le lot de la fenêtre en cours, avec
+    /// ce que le contenu suivant dépose dans le même geste (#26654).
+    public func requestFlush() async { await EngagementFlushTrigger.sendSoon() }
+    /// #10764 — le premier contact. S'il se perd, la mesure finale, durable,
+    /// porte la même clé et compte l'ouverture.
+    public func announceSession(_ s: EngagementSession) async { await EngagementFlushTrigger.record([.dwellStart(s)]) }
 }
 
 /// Dispatches a finalized session to the network, dropping cross-user rows.
@@ -50,17 +48,9 @@ public struct EngagementDispatcher: Sendable {
 
 @MainActor
 enum EngagementFlushTrigger {
-    static func flushNow() async {
-        let online = NetworkConditionMonitor.shared.isOnline
-        guard online else { EngagementRetryScheduler.shared.scheduleSoon(); return }
-        let uid = AuthManager.shared.currentUser?.id   // captured String? is Sendable
-        let dispatcher = EngagementDispatcher(
-            record: { sessions in
-                _ = try await PostService.shared.recordSocialEvents(sessions.map(SocialEvent.dwell), credential: .account)
-            },
-            currentUserId: { uid })
-        await EngagementOutbox.shared.flush { sessions in await dispatcher.dispatch(sessions) }
-    }
+    static func flushNow() async { await AudienceEventsQueue.shared.flushNow() }
+    static func sendSoon() async { AudienceEventsQueue.shared.sendSoon() }
+    static func record(_ events: [SocialEvent]) async { AudienceEventsQueue.shared.record(events) }
 }
 
 @MainActor

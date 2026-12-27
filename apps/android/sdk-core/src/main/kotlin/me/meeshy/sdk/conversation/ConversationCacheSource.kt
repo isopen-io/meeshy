@@ -485,6 +485,9 @@ internal class ConversationCacheSource(
      * is lost: `/sync` unavailable (404/501, contract error, network), a gap the server cannot replay, a truncated window, or a
      * row the thin `/sync` line cannot explain (unknown conversation, activity newer than the cached preview — only the rich
      * route serves the preview and the unread count). What `/sync` did serve is merged FIELD BY FIELD before falling back.
+     *
+     * #26660 — a gateway that serves the RICH row there (the one of `GET /conversations`) leaves nothing to explain: its rows
+     * are written as a list page's are, preview, unread count and presence included, and the second request never leaves.
      */
     private suspend fun revalidateViaSync(
         account: String?,
@@ -499,7 +502,11 @@ internal class ConversationCacheSource(
         val since = Instant.ofEpochMilli(watermark).toString()
         val scope = SYNC_ETAG_SCOPE_PREFIX + since
         val outcome = syncDelta.conversationsDelta(
-            SyncDeltaRequest(since = since, validator = currentEtag?.takeIf { currentEtagScope == scope }),
+            SyncDeltaRequest(
+                since = since,
+                validator = currentEtag?.takeIf { currentEtagScope == scope },
+                mark = presenceSink::receipt,
+            ),
         )
         if (!ownership.owns(account)) return true
         return when (outcome) {
@@ -513,7 +520,13 @@ internal class ConversationCacheSource(
             }
             is SyncDeltaOutcome.Delta -> {
                 if (outcome.hasGap) return false
-                val merge = fence.commitOrWrite(ticket) { applySyncDelta(outcome, flight) } ?: return true
+                val rich = outcome.listed.flatMap { it.rows }
+                val listed = if (rich.isEmpty()) rich else identities.hydrate(rich) ?: return false
+                if (!ownership.owns(account)) return true
+                val merge = fence.commitOrWrite(ticket) {
+                    presenceSink.seedSweep(outcome.listed.map { it.rows.servedPresence().copy(receipt = it.receipt, requested = it.requested) })
+                    applySyncDelta(outcome, listed, flight)
+                } ?: return true
                 val settled = outcome.complete && !merge.needsRichRefresh
                 if (!settled) return false
                 val checkpoint = outcome.checkpoint?.let(::isoToEpochMillisOrNull)
@@ -531,7 +544,11 @@ internal class ConversationCacheSource(
         }
     }
 
-    private suspend fun applySyncDelta(outcome: SyncDeltaOutcome.Delta, flight: Long?): ConversationDeltaRules.Merge =
+    private suspend fun applySyncDelta(
+        outcome: SyncDeltaOutcome.Delta,
+        listed: List<ApiConversation>,
+        flight: Long?,
+    ): ConversationDeltaRules.Merge =
         database.withTransaction {
             seedEndToEndFromCache()
             val live = liveWrites(flight)
@@ -540,9 +557,10 @@ internal class ConversationCacheSource(
                 conversationDao.find(row.id)
                     ?.let { runCatching { MeeshyApi.json.decodeFromString<ApiConversation>(it.payload) }.getOrNull() }
             }.associateBy { it.id }
-            val applied = DeltaApplyRules.apply(known, outcome.rows, outcome.deletedIds)
+            val applied = DeltaApplyRules.apply(known, outcome.rows, outcome.deletedIds, listed)
             val merge = applied.merge
-            val carried = merge.upserts.map { keepingEndToEnd(it).replayingPending(queued) }
+            val carried = merge.upserts.map { keepingEndToEnd(it).replayingPending(queued) } +
+                applied.listed.map { landing(it, live, queued) }
             confirmServedClear(carried)
             val now = clock.nowMillis()
             conversationDao.upsertAll(carried.map { rankedLive(entityOf(it, now), live) })
@@ -616,9 +634,7 @@ internal class ConversationCacheSource(
             seedEndToEndFromCache()
             val live = liveWrites(flight)
             val queued = pendingGestures.load()
-            val carried = conversations.map {
-                keepingEndToEnd(carryingKnownPeers(keepingLive(it, live))).replayingPending(queued)
-            }
+            val carried = conversations.map { landing(it, live, queued) }
             confirmServedClear(carried)
             val rows = carried.map { rankedLive(entityOf(it, now), live) }
             conversationDao.upsertAll(rows)
@@ -627,6 +643,10 @@ internal class ConversationCacheSource(
             syncMetaDao.upsert(SyncMetaEntity(RESOURCE_KEY, now, watermarkToStore, etag, etagScope))
         }
     }
+
+    /** A served list row as it is written: what moved live during the flight, the known peers, the e2ee regime, the queued gestures. */
+    private suspend fun landing(served: ApiConversation, live: LiveWrites, queued: PendingGestures): ApiConversation =
+        keepingEndToEnd(carryingKnownPeers(keepingLive(served, live))).replayingPending(queued)
 
     /**
      * #18926 — compare-and-swap, facet by facet: the served row replaces the cached one, except each facet the realtime

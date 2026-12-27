@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -23,23 +24,34 @@ import me.meeshy.sdk.session.AccountTicket
  * The flight keeps the context of the caller that started it (dispatcher, account ticket) minus its job, and is keyed by
  * that ticket too: a caller of another account — both members of the thread — or of a new session never joins a flight
  * whose writes its fence would refuse; it starts its own.
+ *
+ * #26651 — a preload of the list is a flight too: a thread opened while it runs joins it instead of asking twice. It gives
+ * up where an opening would not (a refusal is never replayed), so its failure is not the reader's: they then start their own.
  */
 internal class ThreadRevalidations {
-    private val flights = ConcurrentHashMap<Key, Deferred<Unit>>()
+    private val flights = ConcurrentHashMap<Key, Flight>()
+
+    private class Flight(val job: Deferred<Unit>, val background: Boolean)
 
     data class Key(val conversationId: String, val ticket: AccountTicket?)
 
-    suspend fun join(key: Key, work: suspend () -> Unit) {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun join(key: Key, background: Boolean = false, work: suspend () -> Unit) {
         val context = currentCoroutineContext().minusKey(Job)
-        val fresh = CoroutineScope(context + SupervisorJob()).async(start = CoroutineStart.LAZY) { work() }
+        val job = CoroutineScope(context + SupervisorJob()).async(start = CoroutineStart.LAZY) { work() }
+        val fresh = Flight(job, background)
         val flight = flights.putIfAbsent(key, fresh) ?: fresh
         if (flight === fresh) {
-            fresh.invokeOnCompletion { flights.remove(key, fresh) }
-            fresh.start()
-        } else {
-            fresh.cancel()
+            job.invokeOnCompletion { flights.remove(key, fresh) }
+            job.start()
+            return job.await()
         }
-        flight.await()
+        job.cancel()
+        if (background || !flight.background) return flight.job.await()
+        flight.job.join()
+        if (flight.job.getCompletionExceptionOrNull() == null) return
+        flights.remove(key, flight)
+        join(key, background = false, work)
     }
 }
 

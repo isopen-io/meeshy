@@ -2,7 +2,8 @@
  * Les paires de langues traduites par défaut (#26312).
  *
  * - `GET /translation-display` : ce que lit chaque app à son lancement et à son
- *   retour au premier plan. Une app qui n'obtient pas de réponse garde l'original.
+ *   retour au premier plan. Une app qui n'obtient pas de réponse garde l'original ; une
+ *   liste inchangée se relit en 304 (#26646).
  * - `GET|PUT /admin/translation-display` : ADMIN et BIGBOSS. L'écriture remplace la
  *   liste ENTIÈRE, refuse une liste à moitié lisible, et laisse sa trace.
  *
@@ -25,6 +26,7 @@ import {
   TRANSLATION_DISPLAY_CONFIG_KEY,
   translationDisplayRulesFor,
 } from '../services/translation-display/translationDisplayRules';
+import { sendWithETag } from '../utils/etag';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { sendBadRequest, sendInternalError, sendSuccess, sendUnauthorized } from '../utils/response';
 
@@ -65,9 +67,10 @@ export async function translationDisplayRoutes(fastify: FastifyInstance): Promis
       tags: ['translation'],
       response: { 200: documentResponseSchema, 401: errorResponseSchema },
     },
-  }, async (_request: FastifyRequest, reply: FastifyReply) => {
-    reply.header('cache-control', 'private, no-store');
-    return sendSuccess(reply, await translationDisplayRulesFor(fastify.prisma).document());
+  }, async (request: FastifyRequest, reply: FastifyReply) => {
+    const document = await translationDisplayRulesFor(fastify.prisma).document();
+    if (sendWithETag(request, reply, document)) return reply;
+    return sendSuccess(reply, document);
   });
 }
 

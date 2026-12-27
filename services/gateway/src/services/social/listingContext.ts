@@ -13,6 +13,9 @@ import type { RankingSource } from '@meeshy/shared/types/social-events-v2';
  * (revue de conformité O1). Additif : un ancien client n'en lit rien.
  */
 
+/** L'identifiant de page, en en-tête : seul endroit où un 304, qui n'a pas de corps, peut le porter (#26655). */
+export const FEED_REQUEST_ID_HEADER = 'X-Feed-Request-Id';
+
 export const newFeedRequestId = (): string => `fr_${randomBytes(12).toString('base64url')}`;
 
 /** La source de classement de chaque scope de `GET /social/posts`. */
@@ -36,18 +39,3 @@ export type RankedScope = keyof typeof RANKING_SOURCE_OF_SCOPE;
 export const withRankingSource = (items: readonly unknown[], source: RankingSource): unknown[] =>
   items.map((item) =>
     typeof item === 'object' && item !== null && !Array.isArray(item) ? { ...item, rankingSource: source } : item);
-
-/**
- * Une page de listing hors keyset (hashtag, son, lieu — #4346) et ses routes
- * historiques : mêmes données et même pagination qu'avant, chaque élément
- * avec sa source, la page avec son identifiant. UNE seule forme pour les six
- * adresses, pour que la parité scope ↔ route historique tienne clé à clé.
- */
-export const rankedListingPage = <P>(
-  page: { readonly data: readonly unknown[]; readonly pagination: P },
-  scope: RankedScope,
-): { data: unknown[]; pagination: P; meta: { feedRequestId: string } } => ({
-  data: withRankingSource(page.data, RANKING_SOURCE_OF_SCOPE[scope]),
-  pagination: page.pagination,
-  meta: { feedRequestId: newFeedRequestId() },
-});

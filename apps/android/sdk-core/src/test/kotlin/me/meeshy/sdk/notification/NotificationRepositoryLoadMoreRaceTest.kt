@@ -84,7 +84,7 @@ class NotificationRepositoryLoadMoreRaceTest {
 
         val loading = async { repo.loadMore() }
         runCurrent()
-        coEvery { api.list(0, any(), any(), null) } returns page(row("f1"), row("f2"), hasMore = true, nextCursor = "ancre-f2")
+        coEvery { api.list(null, any(), any(), null) } returns page(row("f1"), row("f2"), hasMore = true, nextCursor = "ancre-f2")
         repo.resync()
         gate.complete(page(row("n3"), hasMore = false))
         loading.await()

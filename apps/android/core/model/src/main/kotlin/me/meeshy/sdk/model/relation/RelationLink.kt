@@ -1,7 +1,11 @@
 package me.meeshy.sdk.model.relation
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.ProfileDecorSide
+import me.meeshy.sdk.model.ServedProfileDecor
 
 /**
  * La progression d'un lien vers le cran suivant — `RelationLinkView.progress` (`packages/shared/types/relation.ts`, #13933),
@@ -70,6 +74,16 @@ public data class RelationProgressWire(
     val missing: List<String>? = null,
 )
 
+/** L'identité publique jointe à un lien par `?expand=identity` (#19401, #26653) : un nom et un visage, jamais une présence. */
+@Serializable
+public data class RelationLinkIdentityWire(
+    val username: String? = null,
+    val displayName: String? = null,
+    val avatar: String? = null,
+    /** L'élément brut, lu avec la même tolérance que tout décor servi. */
+    val avatarRing: JsonElement? = null,
+)
+
 /** Un lien tel qu'il voyage : des chaînes brutes, pour qu'un niveau ajouté côté serveur ne casse aucun décodage. */
 @Serializable
 public data class RelationLinkWire(
@@ -79,7 +93,21 @@ public data class RelationLinkWire(
     val since: String? = null,
     val progress: RelationProgressWire? = null,
     val eligibleFor: String? = null,
+    /** Absente d'une passerelle plus ancienne, ou quand le compte n'est plus lisible. */
+    val identity: RelationLinkIdentityWire? = null,
 ) {
+    /** La personne que ce lien nomme déjà ; `null` sans identité lisible : l'appelant lit alors sa fiche. */
+    public fun person(): CirclePerson? {
+        val username = identity?.username?.takeIf { it.isNotBlank() } ?: return null
+        return CirclePerson(
+            id = userId,
+            name = identity.displayName?.takeIf { it.isNotBlank() } ?: username,
+            username = username,
+            avatarUrl = identity.avatar,
+            ring = identity.avatarRing?.let { ServedProfileDecor.of(JsonObject(mapOf(ProfileDecorSide.AVATAR_RING.wire to it))).avatarRing },
+        )
+    }
+
     public fun toLink(): RelationLink = RelationLink(
         userId = userId,
         effectiveLevel = RelationLevel.of(effectiveLevel),

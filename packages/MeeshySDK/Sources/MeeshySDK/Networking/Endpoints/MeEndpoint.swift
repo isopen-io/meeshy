@@ -38,6 +38,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case deviceMotion
     case deviceMotionSettings
     case deviceReachabilitySettings
+    case deviceSettings
     case deviceSleep
     case deviceSleepSettings
     case deviceTimeZone
@@ -173,6 +174,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .deviceMotion: return "/api/v1/me/device/motion"
         case .deviceMotionSettings: return "/api/v1/me/device/motion/settings"
         case .deviceReachabilitySettings: return "/api/v1/me/device/reachability/settings"
+        case .deviceSettings: return "/api/v1/me/device/settings"
         case .deviceSleep: return "/api/v1/me/device/sleep"
         case .deviceSleepSettings: return "/api/v1/me/device/sleep/settings"
         case .deviceTimeZone: return "/api/v1/me/device/time-zone"

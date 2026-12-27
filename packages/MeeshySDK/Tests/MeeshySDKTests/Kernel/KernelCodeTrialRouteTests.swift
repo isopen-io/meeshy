@@ -15,7 +15,7 @@ struct KernelCodeTrialRouteTests {
         TrialStubProtocol.answer = (status, Data(body.utf8))
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
-        let api = APIClient(urlSession: session)
+        let api = APIClient(urlSession: session, replayPause: { _ in })
         api.authToken = "jeton"
         let suite = "kernel-trial-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

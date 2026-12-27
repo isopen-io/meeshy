@@ -9,7 +9,7 @@ import { FEED_QUERY_KEY } from './feed';
 import type { FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
 import { postQueryKey } from './publication-detail';
-import { REELS_QUERY_ROOT } from './reels-query-key';
+import { REELS_QUERY_ROOT } from './card-list-keys';
 import { STORY_FEED_QUERY_KEY, type StoryFeedPost } from './stories';
 
 /**

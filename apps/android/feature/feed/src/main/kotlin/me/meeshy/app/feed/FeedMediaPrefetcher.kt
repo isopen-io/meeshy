@@ -60,6 +60,7 @@ internal class FeedMediaPrefetcher(
     private val fetcher: FeedMediaFetcher,
     private val scope: CoroutineScope,
     private val debounceMs: Long = FeedPrefetchWindow.DEBOUNCE_MS,
+    private val cardWidthPx: () -> Int = { 0 },
 ) {
     private var lastIndex = FeedPrefetchWindow.NO_PREVIOUS_INDEX
     private var debounceJob: Job? = null
@@ -84,7 +85,8 @@ internal class FeedMediaPrefetcher(
         val slice = FeedPrefetchWindow.window(index, current.size).map { current[it] }
         if (slice.isEmpty()) return
         val allowance = FeedPrefetchAllowance.resolve(network.condition.value, preferences.preferences.value)
-        val targets = slice.flatMap { post -> post.media.flatMap { targetsFor(it, allowance) } }.distinct()
+        val width = cardWidthPx()
+        val targets = slice.flatMap { post -> post.media.flatMap { targetsFor(it, allowance, width) } }.distinct()
         prefetchJob = scope.launch {
             coroutineScope { targets.forEach { target -> launch { fetchQuietly(target) } } }
         }
@@ -121,11 +123,12 @@ internal class FeedMediaPrefetcher(
                 FeedMediaType.DOCUMENT, FeedMediaType.LOCATION -> false
             }
 
-        fun targetsFor(media: FeedMediaItem, allowance: FeedPrefetchAllowance): List<FeedPrefetchTarget> {
+        /** L'adresse que la cellule affichera, et elle seule : le thumbHash patiente, la vignette ne se tire plus (#26656). */
+        fun targetsFor(media: FeedMediaItem, allowance: FeedPrefetchAllowance, cardWidthPx: Int = 0): List<FeedPrefetchTarget> {
             val thumbnail = media.thumbnailUrl?.takeIf { it.isNotBlank() }
             if (!shouldPrefetch(media.type, thumbnail != null, allowance)) return emptyList()
             return when (media.type) {
-                FeedMediaType.IMAGE -> listOfNotNull(thumbnail?.let { FeedPrefetchTarget.Image(it) }, FeedPrefetchTarget.Image(media.url))
+                FeedMediaType.IMAGE -> listOf(FeedPrefetchTarget.Image(media.cardUrl(cardWidthPx)))
                 FeedMediaType.VIDEO ->
                     listOf(if (thumbnail != null) FeedPrefetchTarget.Image(thumbnail) else FeedPrefetchTarget.VideoFrame(media.url))
                 FeedMediaType.AUDIO -> listOf(FeedPrefetchTarget.Audio(media.url))

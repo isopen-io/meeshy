@@ -13,6 +13,7 @@ import { resolveSyncIdentity } from './identity';
 import { SUPPORTED_COLLECTIONS, MAX_ITEMS_PER_COLLECTION, GAP_THRESHOLD, type SyncCollectionName } from './budget';
 import { syncMessages, syncMessageCollectionSchema, SYNC_MESSAGE_SERVED_FIELDS } from './messages';
 import { syncConversations, syncConversationCollectionSchema, SYNC_CONVERSATION_SERVED_FIELDS } from './conversations';
+import { LIST_ROW, syncListRowCollectionSchema } from './conversation-list-rows';
 import { syncReactions, syncReactionCollectionSchema, SYNC_REACTION_SERVED_FIELDS } from './reactions';
 import { syncParticipants, syncParticipantCollectionSchema, SYNC_PARTICIPANT_SERVED_FIELDS } from './participants';
 import type { SyncCollectionResult } from './schema-shared';
@@ -93,6 +94,11 @@ export const syncQuerySchema = z.object({
    * et elle appartient au gestionnaire.
    */
   fields: z.string().optional(),
+  /**
+   * #26660 — `list` demande, pour la collection `conversations`, la ligne de `GET /conversations`. Une autre valeur est
+   * ignorée, comme le paramètre l'est par une passerelle plus ancienne : la réponse dit par `row` ce qu'elle sert.
+   */
+  conversationRow: z.string().optional(),
 });
 
 /**
@@ -169,7 +175,7 @@ const syncRateLimitResponseSchema = {
  * plutôt qu'en carte ouverte — une carte `additionalProperties` laisserait
  * entrer une collection neuve non gouvernée, l'état que ce lot referme.
  */
-export const syncResponseSchema = {
+const syncResponseSchemaWith = <Conversations extends object>(conversations: Conversations) => ({
   type: 'object',
   properties: {
     success: { type: 'boolean' },
@@ -182,7 +188,7 @@ export const syncResponseSchema = {
           type: 'object',
           properties: {
             messages: syncMessageCollectionSchema,
-            conversations: syncConversationCollectionSchema,
+            conversations,
             reactions: syncReactionCollectionSchema,
             participants: syncParticipantCollectionSchema,
           },
@@ -194,7 +200,12 @@ export const syncResponseSchema = {
       },
     },
   },
-} as const;
+}) as const;
+
+export const syncResponseSchema = syncResponseSchemaWith(syncConversationCollectionSchema);
+
+/** La même enveloppe, la ligne de liste à la place de la maigre (#26660) : deux lignes, deux contrats, jamais un mélange. */
+const syncListRowResponseSchema = syncResponseSchemaWith(syncListRowCollectionSchema);
 
 export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
   const prisma = fastify.prisma;
@@ -236,7 +247,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
 
   fastify.get('/sync', {
     schema: {
-      description: 'Delta sync — conversations, messages, reactions, participants (added / modified / deleted depuis `since`). `?fields=collection.champ,…` restreint la projection PAR COLLECTION (liste blanche fermée ; un nom non déclaré rend 400). Absent = le profil par défaut de chaque collection.',
+      description: 'Delta sync — conversations, messages, reactions, participants (added / modified / deleted depuis `since`). `?fields=collection.champ,…` restreint la projection PAR COLLECTION (liste blanche fermée ; un nom non déclaré rend 400). Absent = le profil par défaut de chaque collection. `?conversationRow=list` : la collection `conversations` porte la ligne de `GET /conversations` (même compositeur), et le dit par `row: "list"` ; au plus 100 lignes par page, le reste par `nextCursor`. Ignoré pour un invité ou avec `fields=conversations.…`.',
       tags: ['sync'],
       summary: 'Delta sync',
       response: {
@@ -258,7 +269,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
         error: { code: 'INVALID_QUERY', message: parsed.error.issues[0]?.message ?? 'Invalid query' },
       });
     }
-    const { since, collections, seq, limit, scope, cursor, fields } = parsed.data;
+    const { since, collections, seq, limit, scope, cursor, fields, conversationRow } = parsed.data;
 
     // Le DÉCOUPAGE de `collections=` passe par la loi partagée
     // (`utils/sparse-fieldset.ts`, #4356/#4173) plutôt que par un `split` écrit
@@ -375,6 +386,9 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
       added: [], modified: [], deleted: [], truncated: false, nextCursor: null,
     };
 
+    // Un invité et une projection explicite gardent la ligne maigre : `row` absent le dit.
+    const servesListRow = conversationRow === LIST_ROW && identity.kind === 'user' && champsDe('conversations') === null;
+
     const collectionsResult: Record<string, SyncCollectionResult<Record<string, unknown>>> = {};
     if (requested.includes('conversations')) {
       collectionsResult.conversations = hasGap
@@ -382,6 +396,7 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
         : await syncConversations({
             prisma, identity, sinceDate, cap, scope, cursor: syncCursor, fields: champsDe('conversations'),
             servesExternal: announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations),
+            ...(servesListRow ? { listRow: { fastify, request, authContext, viewerId: identity.userId } } : {}),
           });
     }
     if (requested.includes('messages')) {
@@ -467,6 +482,9 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     appendVary(reply, CLIENT_CAPABILITIES_HEADER);
     if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) {
       return reply.status(304).send();
+    }
+    if (collectionsResult.conversations?.row === LIST_ROW) {
+      reply.type('application/json; charset=utf-8').serializer(reply.compileSerializationSchema(syncListRowResponseSchema));
     }
     return reply.send({ success: true, data: payload });
   });

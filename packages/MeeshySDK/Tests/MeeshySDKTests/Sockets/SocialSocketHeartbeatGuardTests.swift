@@ -29,7 +29,7 @@ final class SocialSocketHeartbeatGuardTests: XCTestCase {
     /// Les trois formes sont surveillées parce que retirer la seule émission
     /// laisserait un minuteur inerte que la prochaine main rebrancherait.
     private func declaresApplicativeHeartbeat(_ source: String) -> Bool {
-        source.contains("emit(\"heartbeat\"")
+        source.contains("mit(\"heartbeat\"")
             || source.contains("heartbeatTimer")
             || source.contains("startHeartbeat")
             || source.contains("stopHeartbeat")
@@ -78,16 +78,17 @@ final class SocialSocketHeartbeatGuardTests: XCTestCase {
         XCTAssertFalse(declaresApplicativeHeartbeat(commentOnly))
     }
 
-    // MARK: - L'asymétrie est VOULUE
+    // MARK: - La socket de messages non plus (#26648)
 
-    func test_messageSocketManager_keepsItsHeartbeatCarryingClientTime() throws {
+    /// Elle a gardé le sien jusqu'à #26648 parce qu'il portait `clientTime`, donc un RTT — que rien ne lisait. Le
+    /// pong engine (25 s) entretient la présence (`AuthHandler.handleEnginePong`) et la fraîcheur d'`appForeground`.
+    func test_messageSocketManager_declaresNoApplicativeHeartbeat() throws {
         let source = try sdkSource("Sources/MeeshySDK/Sockets/MessageSocketManager.swift")
 
-        XCTAssertTrue(
-            source.contains("self?.safeEmit(\"heartbeat\", [\"clientTime\": clientTimeMs])"),
-            "Le battement de MessageSocketManager RESTE : il porte `clientTime` (l'horloge de la boucle est tenue par " +
-            "`SocketHeartbeatTests`), alimente `heartbeat:ack` " +
-            "et donc `connectionRTT`. Le retrait de BW-IOS-07 ne vise que le battement NU de la socket sociale"
+        XCTAssertFalse(
+            declaresApplicativeHeartbeat(source),
+            "MessageSocketManager ne doit plus émettre de battement applicatif : 120 trames et 120 accusés par heure " +
+            "pour une présence que le pong engine tient déjà"
         )
     }
 }

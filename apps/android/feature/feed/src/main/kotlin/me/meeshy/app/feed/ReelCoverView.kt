@@ -74,7 +74,7 @@ internal fun ReelCoverView(
     ) {
         when (cover) {
             is ReelCover.Poster -> AsyncImage(
-                model = cover.url,
+                model = cover.cardUrl(feedCardWidthPx()),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = rememberThumbHashPainter(cover.thumbHash),

@@ -108,7 +108,8 @@ public actor CacheCoordinator {
     /// keeps it fresh.
     public let conversationPreferences: GRDBCacheStore<String, PreferenceValue<APIConversationPreferences>>
 
-    public let images: DiskCacheStore
+    /// `nonisolated`, comme `sessions` : l'aperçu d'un lien demande au premier rendu si son image est encore là (#26656).
+    nonisolated public let images: DiskCacheStore
     public let audio: DiskCacheStore
     public let video: DiskCacheStore
     public let thumbnails: DiskCacheStore

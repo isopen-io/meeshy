@@ -11,7 +11,7 @@ struct KernelLivePostReaderTests {
         let cache = URLCache(memoryCapacity: 1 << 20, diskCapacity: 0)
         configuration.urlCache = cache
         configuration.protocolClasses = [StickerStoreStubProtocol.self]
-        let api = APIClient(urlSession: URLSession(configuration: configuration))
+        let api = APIClient(urlSession: URLSession(configuration: configuration), replayPause: { _ in })
         api.setTokens(auth: token, anonymous: nil)
         return (api, cache)
     }

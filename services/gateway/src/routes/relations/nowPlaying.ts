@@ -3,6 +3,7 @@ import { nowPlayingRelayDepsOf } from '../../services/nowPlaying/nowPlayingDeps'
 import { nowPlayingSnapshotFor } from '../../services/nowPlaying/nowPlayingRelay';
 import { logError } from '../../utils/logger';
 import { sendInternalError, sendSuccess } from '../../utils/response';
+import { itemsOf, type RelationStateBlock } from './blocks';
 import { errorResponses, relationLimiter } from './shared';
 
 /**
@@ -26,8 +27,10 @@ const nowPlayingItemSchema = {
  * rend les écoutes en cours de mes Proches et de mes Sangs, chacune tronquée à ce que
  * son émetteur me partage. Le direct passe ensuite par `now-playing:changed`.
  */
-export function registerRelationNowPlaying(fastify: FastifyInstance): void {
+export function registerRelationNowPlaying(fastify: FastifyInstance): RelationStateBlock {
   const reads = relationLimiter(fastify, 'rel:now-playing:u', 120);
+  const states = ({ readerId }: { readonly readerId: string }) =>
+    nowPlayingSnapshotFor(nowPlayingRelayDepsOf({ prisma: fastify.prisma, io: undefined }), readerId);
 
   fastify.get('/now-playing', {
     onRequest: [fastify.authenticate],
@@ -37,18 +40,19 @@ export function registerRelationNowPlaying(fastify: FastifyInstance): void {
       tags: ['relations'],
       summary: 'Now playing of my links',
       response: {
-        200: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'object', properties: { items: { type: 'array', items: nowPlayingItemSchema } } } } },
+        200: { type: 'object', properties: { success: { type: 'boolean' }, data: itemsOf(nowPlayingItemSchema) } },
         ...errorResponses,
       },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      const snapshot = await nowPlayingSnapshotFor(nowPlayingRelayDepsOf({ prisma: fastify.prisma, io: undefined }), request.user!.userId);
-      return sendSuccess(reply, snapshot);
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Now playing snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return { schema: itemsOf(nowPlayingItemSchema), limiter: reads, read: states };
 }

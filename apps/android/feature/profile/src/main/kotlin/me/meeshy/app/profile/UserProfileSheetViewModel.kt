@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.profile.ProfileLoadReducer
 import me.meeshy.sdk.model.profile.ProfileLoadState
 import me.meeshy.sdk.model.profile.ProfileSelfRule
 import me.meeshy.sdk.model.profile.ProfileSheetUser
+import me.meeshy.sdk.model.profile.ProfileStanding
 import me.meeshy.sdk.model.profile.from
 import me.meeshy.sdk.model.profile.repainted
 import me.meeshy.sdk.profile.ProfileCacheRepository
@@ -47,6 +48,8 @@ data class UserProfileSheetUiState(
     val isSelf: Boolean = false,
     val isOffline: Boolean = false,
     val requested: ProfileSheetUser? = null,
+    /** Où j'en suis avec cette personne, servi avec sa fiche (#26653) ; `null` avant la réponse. */
+    val standing: ProfileStanding? = null,
 ) {
     /**
      * Ce que la feuille ouverte pour [person] peint : cet état s'il a été ouvert pour elle, sinon le squelette. Le
@@ -181,6 +184,7 @@ class UserProfileSheetViewModel @Inject constructor(
                 loadFailed = false,
                 isBlockedByTarget = false,
                 isSelf = isSelf(accented),
+                standing = null,
             )
         }
         loadJob = viewModelScope.launch {
@@ -216,6 +220,7 @@ class UserProfileSheetViewModel @Inject constructor(
                 isBlockedByTarget = load.isBlockedByTarget,
                 loadFailed = load.profileLoadFailed,
                 isSelf = isSelf(user),
+                standing = load.standing,
             )
         }
     }

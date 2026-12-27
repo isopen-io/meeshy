@@ -575,6 +575,20 @@ describe('GET /notifications/counts', () => {
     );
   });
 
+  it('sert les types dans le même ordre quel que soit celui de la base : même contenu, même ETag (#26645)', async () => {
+    const bodyFor = async (types: readonly string[]) => {
+      jest.clearAllMocks();
+      const { fastify, pr, reply } = setup();
+      pr.notification.groupBy.mockResolvedValue(types.map((type) => ({ type, _count: { _all: 1 } })));
+      await getRoute(fastify, 'GET', '/notifications/counts').handler(makeRequest(), reply);
+      return JSON.stringify((mockSendSuccess.mock.calls[0] as [unknown, any])[1].byType);
+    };
+
+    expect(await bodyFor(['user_mentioned', 'missed_call', 'new_message'])).toBe(
+      await bodyFor(['new_message', 'user_mentioned', 'missed_call'])
+    );
+  });
+
   it('exclut les expirées et l’inbox d’autrui — même prédicat que la liste', async () => {
     const { fastify, pr, reply } = setup();
     serve(pr);

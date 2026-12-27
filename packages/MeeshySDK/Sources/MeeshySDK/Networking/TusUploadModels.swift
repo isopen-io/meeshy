@@ -187,4 +187,16 @@ final class TusUploadLeases: Sendable {
     func release(_ key: String) {
         held.mutate { _ = $0.remove(key) }
     }
+
+    /// Les fichiers partis d'un bloc avec l'ouverture de leur session, et que le serveur n'a pas acceptés.
+    private let sentWhole = Locked(Set<String>())
+
+    /// Vrai si ces octets n'ont pas déjà été perdus d'un bloc.
+    func claimWholeSend(_ key: String) -> Bool {
+        sentWhole.mutate { $0.insert(key).inserted }
+    }
+
+    func releaseWholeSend(_ key: String) {
+        sentWhole.mutate { _ = $0.remove(key) }
+    }
 }

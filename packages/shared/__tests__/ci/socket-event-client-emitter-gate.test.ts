@@ -91,6 +91,7 @@ import {
   CLIENT_PLATFORM_ROOTS,
   CLIENT_PLATFORMS,
   type ClientPlatform,
+  colonlessNamesCitedInSource,
   colonlessNamesCitedUnder,
   eventsNamedByClients,
 } from './socket-payload-shape/client-event-readers';
@@ -183,8 +184,8 @@ const SANS_EMETTEUR: readonly {
       + "faille, et le dire ici évite qu'on le relise comme telle : le chemin valide par Zod, limite par "
       + "IP sur l'adresse ATTESTÉE, vérifie le JWT, et IGNORE le `userId` que son schéma accepte. C'est "
       + "une porte correctement gardée que personne n'emprunte — un coût de surface et de "
-      + "maintenabilité, pas de confidentialité. (Son voisin sans deux-points, `heartbeat`, a DEUX "
-      + "émetteurs : voir le relevé littéral ci-dessus, qui existe pour ne pas l'accuser à tort.)",
+      + "maintenabilité, pas de confidentialité. (Son voisin sans deux-points, `heartbeat`, a un "
+      + "émetteur, Android : voir le relevé littéral ci-dessus, qui existe pour ne pas l'accuser à tort.)",
     events: ['authenticate'],
   },
   {
@@ -274,8 +275,6 @@ describe('every declared client→server channel has a client that names it', ()
   // est celui qui compte : il ne suffit pas de trouver `heartbeat`, il faut ne
   // PAS le trouver quand seul un mot l'épelle.
   it('crédite un nom sans deux-points depuis une POSITION de nom d’événement', () => {
-    // iOS : `safeEmit("heartbeat", ["clientTime": …])` toutes les 30 s.
-    expect(LEURRES_PAR_PLATEFORME.get('ios')).toEqual(['heartbeat']);
     // Android : `private const val EVENT_HEARTBEAT = "heartbeat"`, émis l. 301.
     expect(LEURRES_PAR_PLATEFORME.get('android')).toEqual(['heartbeat']);
   });
@@ -288,12 +287,20 @@ describe('every declared client→server channel has a client that names it', ()
    * les trois ; c'est exactement ce qui créditait `heartbeat` depuis
    * `glyph: 'heartbeat'`, émetteurs retirés ou non.
    */
-  // Et le WEB, dont le battement applicatif a été RETIRÉ au cycle 78 : les deux
-  // seuls sites qui écrivent le mot sont `glyph: 'heartbeat'`. Le relevé doit
-  // donc rendre VIDE pour le web — c'est le verdict qu'un balayage de
-  // sous-chaîne rendait faux, et il le rendait faux dans le sens qui désarme.
-  it('ne crédite rien au web, dont le battement a été retiré et dont seule une icône porte le mot', () => {
-    expect(LEURRES_PAR_PLATEFORME.get('web')).toEqual([]);
+  // Le WEB a RETIRÉ son battement applicatif au cycle 78, iOS le sien avec #26648
+  // (le pong du moteur tient la présence). Les sites qui écrivent encore le mot
+  // sont une icône (`glyph: 'heartbeat'`) et une animation d'autocollant. Le
+  // relevé doit donc rendre VIDE pour les deux — c'est le verdict qu'un balayage
+  // de sous-chaîne rendait faux, et il le rendait faux dans le sens qui désarme.
+  it.each(['web', 'ios'] as const)('ne crédite rien à %s, dont le battement a été retiré et où le mot nomme autre chose', (platform) => {
+    expect(LEURRES_PAR_PLATEFORME.get(platform)).toEqual([]);
+  });
+
+  it('crédite un `case` de la table `SocketEvent` d’iOS, jamais celui d’une énumération ordinaire', () => {
+    const cases = 'case pulse = "pulse"\n    case callHeartbeat = "call:heartbeat"';
+
+    expect(colonlessNamesCitedInSource(`public enum SocketEvent: String, Sendable {\n    ${cases}\n}`, LEURRES_ET_BATTEMENT)).toEqual(['pulse']);
+    expect(colonlessNamesCitedInSource(`public enum StickerAnimation: String {\n    ${cases}\n}`, LEURRES_ET_BATTEMENT)).toEqual([]);
   });
 
   // Le témoin de CADRAGE : une énumération qui aurait perdu la moitié de ses

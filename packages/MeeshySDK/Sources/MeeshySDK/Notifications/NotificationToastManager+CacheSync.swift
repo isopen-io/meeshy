@@ -108,7 +108,7 @@ extension NotificationToastManager {
             return false
         }
         applyRevocationLocally(notificationId)
-        await refreshUnreadCount()
+        await ensureUnreadCount()
         return true
     }
 
@@ -123,8 +123,9 @@ extension NotificationToastManager {
     /// `notification:counts` compagnon que le socket reçoit pour recaler la
     /// cloche (un seul push de contrôle par révocation — voir
     /// `notificationRevocationPush.ts` côté gateway) ; cette méthode referme
-    /// la boucle en le redemandant elle-même via `refreshUnreadCount()`, le
-    /// MÊME appel que `delete()` utilise pour le geste local équivalent.
+    /// la boucle en le redemandant elle-même via `refreshUnreadCount()`, sans
+    /// condition : `delete()`, lui, s'en remet au socket quand il tient le
+    /// compteur (`ensureUnreadCount()`).
     ///
     /// La part locale est DURABLE (`applyServerRevocationLocally`, ci-dessous)
     /// et se joue AVANT le réseau : l'appelant rend la main à iOS

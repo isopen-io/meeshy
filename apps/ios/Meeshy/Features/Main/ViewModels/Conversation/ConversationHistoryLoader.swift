@@ -43,11 +43,19 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     private let conversationId: String
     private let messageService: MessageServiceProviding
     private let persistence: MessagePersistenceActor
+    /// Les langues du lecteur, relues à chaque fenêtre (`?languages=`, #26651).
+    private let requestedLanguages: @MainActor () -> [String]?
+    /// Celles de la dernière fenêtre lue avec ses traductions : une langue de plus les redemande, cache chaud ou non.
+    private var languagesHeld: [String]?
 
-    init(conversationId: String, messageService: MessageServiceProviding, persistence: MessagePersistenceActor) {
+    init(
+        conversationId: String, messageService: MessageServiceProviding, persistence: MessagePersistenceActor,
+        requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() }
+    ) {
         self.conversationId = conversationId
         self.messageService = messageService
         self.persistence = persistence
+        self.requestedLanguages = requestedLanguages
     }
 
     /// Seul travail qui précède la première lecture de la fenêtre (#24171) : les messages que la NSE a
@@ -78,11 +86,14 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     /// La page — les trente plus récents, d'un seul tenant — étend le fil détenu sans trou quand elle
     /// le rejoint ou l'ouvre (#18929) ; ce que la base tenait se lit AVANT de la graver.
     func refreshLatest(warmCache: Bool, readerPrism: [String]) async -> HistoryRefresh {
+        let languages = requestedLanguages()
+        let needsTranslations = !warmCache || (languagesHeld != nil && languagesHeld != languages)
         do {
             let response = try await messageService.list(
                 conversationId: conversationId, offset: 0, limit: 30,
-                includeReplies: true, includeTranslations: !warmCache, languages: nil
+                includeReplies: true, includeTranslations: needsTranslations, languages: languages
             )
+            if needsTranslations { languagesHeld = languages }
             let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
             let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: response.data.map(\.createdAt), over: $0) }
             await persist(response.data, readerPrism: readerPrism, extendingContiguityTo: extent)
@@ -112,7 +123,7 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     func fetchOlder(before cursor: String) async throws -> HistoryPage {
         let response = try await messageService.listBefore(
             conversationId: conversationId, before: cursor, limit: Self.olderPageLimit,
-            includeReplies: true, includeTranslations: true
+            includeReplies: true, includeTranslations: true, languages: requestedLanguages()
         )
         return HistoryPage(
             messages: response.data,
@@ -148,8 +159,11 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     func fetchMissed(after cursor: Date, readerPrism: [String]) async throws -> [APIMessage] {
         let service = messageService
         let convId = conversationId
+        let languages = requestedLanguages()
         let collected = try await ConversationCatchUpGate.shared.pages(conversationId: convId, after: cursor) {
-            try await ConversationHistoryLoader.fetchMissedPages(service: service, conversationId: convId, after: cursor)
+            try await ConversationHistoryLoader.fetchMissedPages(
+                service: service, conversationId: convId, after: cursor, languages: languages
+            )
         }
         let base = try? await ConversationContiguity.base(of: convId, on: persistence)
         let extent = base.flatMap {
@@ -164,11 +178,12 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     func restoreAround(ids: [String], limit: Int, readerPrism: [String]) async -> [APIMessage] {
         var covered: Set<String> = []
         var served: [APIMessage] = []
+        let languages = requestedLanguages()
         for messageId in ids where !covered.contains(messageId) {
             do {
                 let response = try await messageService.listAround(
                     conversationId: conversationId, around: messageId, limit: limit,
-                    includeReplies: true, includeTranslations: true, languages: nil
+                    includeReplies: true, includeTranslations: true, languages: languages
                 )
                 guard !response.data.isEmpty else { continue }
                 await persist(response.data, readerPrism: readerPrism)
@@ -217,11 +232,13 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         }
     }
 
-    /// Les pages `listAfter` depuis un curseur, jusqu'au trou comblé (page de 100, plafond de 1 000).
+    /// Les pages `listAfter` depuis un curseur, jusqu'au trou comblé, plafond de 1 000 messages. La passerelle sert
+    /// cinquante lignes au plus : en demander cent faisait passer sa première page pleine pour la dernière, et laissait
+    /// le reste du trou (#26651). `hasMore` dit s'il en reste ; sans lui, une page pleine en annonce une autre.
     nonisolated static func fetchMissedPages(
-        service: MessageServiceProviding, conversationId: String, after newestLocal: Date
+        service: MessageServiceProviding, conversationId: String, after newestLocal: Date, languages: [String]? = nil
     ) async throws -> [APIMessage] {
-        let pageSize = 100
+        let pageSize = 50
         let maxTotal = 1000
         // Un cran sous le filigrane : un message du même instant exact n'est pas exclu par le
         // `createdAt > after` strict du gateway ; il resurgit et se dédoublonne par id.
@@ -230,14 +247,14 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         while collected.count < maxTotal {
             let response = try await service.listAfter(
                 conversationId: conversationId, after: cursor, limit: pageSize,
-                includeReplies: true, includeTranslations: true, languages: nil
+                includeReplies: true, includeTranslations: true, languages: languages
             )
             let page = response.data
             guard !page.isEmpty else { break }
             collected.append(contentsOf: page)
             guard let pageNewest = page.compactMap(\.createdAt).max() else { break }
             cursor = pageNewest
-            if page.count < pageSize { break }
+            guard response.cursorPagination?.hasMore ?? (page.count >= pageSize) else { break }
         }
         return collected
     }

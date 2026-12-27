@@ -769,9 +769,9 @@ export class MeeshySocketIOManager {
    */
   async autoDeliverToOnlineRecipients(
     message: { id: string; senderId: string | null },
-    conversationId: string
+    conversationId: string, among?: readonly string[]
   ): Promise<void> {
-    await this.messageHandler.autoDeliverToOnlineRecipients(message, conversationId);
+    await this.messageHandler.autoDeliverToOnlineRecipients(message, conversationId, among);
   }
 
   private async _enqueueForOfflineParticipants(params: OfflineParticipantQueueParams): Promise<void> {
@@ -1436,16 +1436,16 @@ export class MeeshySocketIOManager {
       });
 
       // #10575 — un onglet caché ou une app en arrière-plan n'est plus « en ligne ».
-      socket.on(CLIENT_EVENTS.PRESENCE_APP_STATE, (data?: { foreground?: unknown }) => {
-        this.authHandler.handleAppState(socket, data).catch((error) => logger.error('[PRESENCE_APP_STATE] Error:', error));
+      socket.on(CLIENT_EVENTS.PRESENCE_APP_STATE, (data, ack) => {
+        this.authHandler.handleAppState(socket, data, ack).catch((error) => logger.error('[PRESENCE_APP_STATE] Error:', error));
       });
 
       socket.on(CLIENT_EVENTS.HEARTBEAT, (data?: { clientTime?: number }) => {
         this.authHandler.handleHeartbeat(socket, data).catch((error) => logger.error('[HEARTBEAT] Error:', error));
       });
 
-      // Engine-level pong: couvre les clients SANS heartbeat applicatif
-      // (Android) — un connecté-passif reste 'online' sous la garde 5 min.
+      // Le pong du moteur tient la présence de tous les clients : aucun n'émet plus de
+      // battement applicatif au repos (#26648). Un connecté passif reste 'online'.
       socket.conn.on('packet', (packet: { type?: string }) => {
         if (packet?.type !== 'pong') return;
         this.authHandler.handleEnginePong(socket);

@@ -8,8 +8,11 @@ import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.TalkieBlockBody
 import me.meeshy.sdk.model.relation.TogetherBlockBody
 import me.meeshy.sdk.model.relation.NowPlayingSnapshotWire
+import me.meeshy.sdk.model.relation.GroupedPersonSettingsWire
 import me.meeshy.sdk.model.relation.RelationPersonSettings
+import me.meeshy.sdk.model.relation.RelationLink
 import me.meeshy.sdk.model.relation.RelationLinkWire
+import me.meeshy.sdk.model.relation.RelationProgressWire
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
@@ -19,13 +22,16 @@ import me.meeshy.sdk.model.relation.RelationCheckAnswerAck
 import me.meeshy.sdk.model.relation.RelationCheckAnswerBody
 import me.meeshy.sdk.model.relation.RelationCheckAskAck
 import me.meeshy.sdk.model.relation.RelationCheckAskBody
+import me.meeshy.sdk.model.relation.RelativeStatesWire
 import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
 import me.meeshy.sdk.model.relation.SharedLocationRequestAck
 import me.meeshy.sdk.model.relation.SharedLocationRequestBody
 import me.meeshy.sdk.model.relation.SharedLocationSnapshotWire
 import me.meeshy.sdk.net.routes.ApiRoutesRelations
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -50,7 +56,16 @@ data class RelationLevelResponse(
      * deux comptes de l'équipe (Sang sans lien). Absent ⇒ retomber sur [effectiveLevel] ; aucun rôle n'est servi.
      */
     val accessLevel: String? = null,
-)
+    /** Mon accord, la date, la progression et l'éligibilité du lien (#26653) ; absents d'une passerelle plus ancienne. */
+    val grantedByMe: String? = null,
+    val since: String? = null,
+    val progress: RelationProgressWire? = null,
+    val eligibleFor: String? = null,
+) {
+    /** Le lien entier que cette lecture porte ; `null` quand la passerelle n'en sert que le niveau. */
+    fun link(): RelationLink? =
+        grantedByMe?.let { RelationLinkWire(userId, effectiveLevel, it, since, progress, eligibleFor).toLink() }
+}
 
 /** Le corps de `POST /relations/:userId/level` (#14910) : le cran visé, strictement sous mon accord ; `PUBLIC` annule le lien. */
 @Serializable
@@ -75,9 +90,23 @@ interface RelationsApi {
     @GET(ApiRoutesRelations.BY_USER_ID)
     suspend fun byUserId(@Path("userId") userId: String): ApiResponse<RelationLevelResponse>
 
-    /** « Mes cercles » : chaque lien d'au moins Connaissance, avec sa progression et son éligibilité. */
+    /**
+     * « Mes cercles » : chaque lien d'au moins Connaissance, avec sa progression et son éligibilité. [expand] =
+     * `identity` y joint le nom et l'avatar de chaque personne (#26653) ; [ifNoneMatch] rejoue l'ETag de la dernière
+     * liste lue : un 304 dit que rien n'a bougé. L'ETag vaut pour la forme demandée, donc un seul appelant le garde.
+     */
     @GET(ApiRoutesRelations.ROOT)
-    suspend fun links(): ApiResponse<List<RelationLinkWire>>
+    suspend fun links(
+        @Header("If-None-Match") ifNoneMatch: String? = null,
+        @Query("expand") expand: String? = null,
+    ): Response<ApiResponse<List<RelationLinkWire>>>
+
+    /**
+     * Les états partagés de mes liens, en une réponse (#26659) : [kinds] nomme les états à lire, séparés par des virgules
+     * (`RelativeStatesWire.query`). Un bloc refusé ou en panne est absent, jamais vide.
+     */
+    @GET(ApiRoutesRelations.STATES)
+    suspend fun states(@Query("kinds") kinds: String): ApiResponse<RelativeStatesWire>
 
     /** Ce que mes Proches et mes Sangs écoutent en ce moment, tronqué par la passerelle à ce qu'ils me partagent (#16686). */
     @GET(ApiRoutesRelations.NOW_PLAYING)
@@ -146,6 +175,17 @@ interface RelationsApi {
     /** Les réglages que JE pose pour l'autre (#13936, #13935, #16836) : `bringBlocked`, `talkieBlocked`, `listeningCategoryShared`. */
     @GET(ApiRoutesRelations.BY_USER_ID_SETTINGS)
     suspend fun settings(@Path("userId") userId: String): ApiResponse<RelationPersonSettings>
+
+    /**
+     * La même lecture, avec en plus ce que je règle pour cette personne dans chaque domaine d'appareil et mon niveau d'accès
+     * (#26646) : [include] nomme les domaines, séparés par des virgules (`PersonSettingsDomain.query`). Une passerelle plus
+     * ancienne répond 200 SANS `domains`.
+     */
+    @GET(ApiRoutesRelations.BY_USER_ID_SETTINGS)
+    suspend fun groupedSettings(
+        @Path("userId") userId: String,
+        @Query("include") include: String,
+    ): ApiResponse<GroupedPersonSettingsWire>
 
     /** Bloquer (ou non) les Bring de cette personne vers moi ; l'autre n'en est pas prévenu. Rend les réglages servis. */
     @PUT(ApiRoutesRelations.BY_USER_ID_SETTINGS)

@@ -144,7 +144,8 @@ const precedes = (a: Element, b: Element): boolean => (a.compareDocumentPosition
  */
 describe('MediaViewer — la colonne flotte sur la scène, la barre colle sous elle (#9578)', () => {
   const stubPlayback = (): (() => void) => {
-    const { play, pause } = HTMLMediaElement.prototype;
+    const play = HTMLMediaElement.prototype.play;
+    const pause = HTMLMediaElement.prototype.pause;
     HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
       this.dispatchEvent(new Event('play'));
       return Promise.resolve();
@@ -268,7 +269,8 @@ describe('MediaViewer — la colonne flotte sur la scène, la barre colle sous e
  */
 describe('MediaViewer — une vidéo en plein écran (#9577)', () => {
   const stubPlayback = (): (() => void) => {
-    const { play, pause } = HTMLMediaElement.prototype;
+    const play = HTMLMediaElement.prototype.play;
+    const pause = HTMLMediaElement.prototype.pause;
     HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
       this.dispatchEvent(new Event('play'));
       return Promise.resolve();

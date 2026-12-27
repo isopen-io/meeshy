@@ -9,13 +9,14 @@ import type { ApiResult } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { bindCallAvailabilityLive } from '@/lib/call-availability/call-availability-live';
 import { announceCallAvailabilityOnPill } from '@/lib/call-availability/call-availability-pill';
 import { callAvailabilityAnnouncementText } from '@/lib/call-availability/call-availability-view';
 import { loadCallAvailabilityCatalog } from '@/lib/i18n-call-availability-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 /**
@@ -28,7 +29,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly CallAvailabilityState[]>> => loadCallAvailabilitySnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly CallAvailabilityState[]>> => loadCallAvailabilitySnapshot(relationStates.deps);
+const watchStates = relationStates.watch('call-availability');
 
 export function announceCallAvailability({
   client,
@@ -56,7 +58,7 @@ export function announceCallAvailability({
 export function CallAvailabilityHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
 }: {

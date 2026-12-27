@@ -17,9 +17,8 @@ import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.getUserDisplayName
-import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.feed.FeedHeadHold
-import me.meeshy.sdk.model.postTypeFromWire
+import me.meeshy.sdk.model.belongsToTray
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.contentcard.FeedFocus
 import me.meeshy.sdk.net.NetworkResult
@@ -196,7 +195,7 @@ class FeedViewModel @Inject constructor(
             // post:reposted through handlePostUpsert. A repost served as a story or a status
             // lives in the tray, never the feed (iOS `belongsToStoryTray`, #14466).
             socialSocket.postReposted.collect { payload ->
-                if (postTypeFromWire(payload.repost.type) in TRAY_TYPES) return@collect
+                if (payload.repost.belongsToTray()) return@collect
                 val cacheIds = latestCachePosts.mapTo(HashSet()) { it.id }
                 realtimeHead.update { FeedRealtimeReducer.accept(it, payload.repost, cacheIds) }
             }
@@ -554,12 +553,6 @@ class FeedViewModel @Inject constructor(
             }
             realtimeHead.update { it.copy(reposts = it.reposts.confirmed(cardId)) }
             _state.update { it.copy(notice = FeedNotice.REPOSTED) }
-            try {
-                postRepository.refresh()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
         }
     }
 
@@ -605,7 +598,6 @@ class FeedViewModel @Inject constructor(
 
     private companion object {
         const val LOAD_MORE_THRESHOLD = 5
-        val TRAY_TYPES = setOf(PostType.STORY, PostType.STATUS)
     }
 }
 

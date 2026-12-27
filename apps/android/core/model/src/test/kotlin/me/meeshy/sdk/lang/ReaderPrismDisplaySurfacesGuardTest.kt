@@ -8,6 +8,8 @@ import java.io.File
  * `ReaderPrism.resolve` dit ce que la personne sait lire, `ReaderPrism.displayed` ce qu'un écran montre sans geste
  * (#26314). Seuls les sites qui PROPOSENT une langue, demandent une traduction ou font leurs propres sous-titres lisent
  * le premier : un site de plus qui AFFICHERAIT par `resolve` imposerait la traduction à qui ne l'a pas choisie.
+ * `MessageWindowLanguagesModule` nomme à la passerelle les langues à joindre aux messages, pour pouvoir les proposer
+ * (#26651) ; il n'en affiche aucune.
  */
 class ReaderPrismDisplaySurfacesGuardTest {
 
@@ -19,6 +21,7 @@ class ReaderPrismDisplaySurfacesGuardTest {
         "feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatTranslationController.kt",
         "feature/chat/src/main/kotlin/me/meeshy/app/chat/ChatRealtimeController.kt",
         "feature/feed/src/main/kotlin/me/meeshy/app/feed/SocialTranslations.kt",
+        "sdk-core/src/main/kotlin/me/meeshy/sdk/conversation/MessageWindowLanguagesModule.kt",
     )
 
     private val androidRoot: File =

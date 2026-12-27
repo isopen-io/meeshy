@@ -575,7 +575,22 @@ extension BubbleContent {
         preferredTranslation: MessageTranslation?,
         activeDisplayLangCode: String?
     ) -> String {
-        resolveEffectiveContent(
+        displayedVersion(
+            of: message, translations: translations,
+            preferredTranslation: preferredTranslation, activeDisplayLangCode: activeDisplayLangCode
+        ).text
+    }
+
+    /// Le texte que la bulle AFFICHE et la langue dans laquelle il se lit (#22908) : la descente de
+    /// `displayedText`, projetée une seconde fois, pour qu'un lecteur du texte servi sache dans quelle langue
+    /// le lecteur l'a lu sans refaire la descente.
+    static func displayedVersion(
+        of message: Message,
+        translations: [MessageTranslation],
+        preferredTranslation: MessageTranslation?,
+        activeDisplayLangCode: String?
+    ) -> (text: String, language: String) {
+        servedVersion(
             message: message,
             translations: translations,
             preferredTranslation: preferredTranslation,
@@ -593,23 +608,36 @@ extension BubbleContent {
         preferredTranslation: MessageTranslation?,
         activeLangCode: String
     ) -> String {
+        servedVersion(
+            message: message, translations: translations,
+            preferredTranslation: preferredTranslation, activeLangCode: activeLangCode
+        ).text
+    }
+
+    private static func servedVersion(
+        message: Message,
+        translations: [MessageTranslation],
+        preferredTranslation: MessageTranslation?,
+        activeLangCode: String
+    ) -> (text: String, language: String) {
+        let original = (text: message.content, language: message.originalLanguage)
         let active = activeLangCode.lowercased()
         if active == message.originalLanguage.lowercased() {
-            return message.content
+            return original
         }
         if let direct = translations.first(where: { $0.targetLanguage.lowercased() == active }) {
-            return direct.translatedContent
+            return (direct.translatedContent, direct.targetLanguage)
         }
         if let pref = preferredTranslation,
            pref.targetLanguage.lowercased() == active {
-            return pref.translatedContent
+            return (pref.translatedContent, pref.targetLanguage)
         }
         // Prisme rule #1 — no translation matches the active language, which means
         // the content is already in that language (or no translation exists for it):
         // return the ORIGINAL. Never fall back to the preferred-language translation,
         // which would show content in a language the user did not select.
         // Source: apps/ios/CLAUDE.md "Régles critiques du Prisme".
-        return message.content
+        return original
     }
 
     /// La version choisie, si le message l'a : l'original, ou une langue servie. Une langue encore attendue ne change rien

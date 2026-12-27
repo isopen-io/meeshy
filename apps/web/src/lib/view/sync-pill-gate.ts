@@ -1,9 +1,8 @@
 import { useStore } from 'zustand/react';
-import { createStore } from 'zustand/vanilla';
 
-import { typingStore } from '@/lib/api/typing-store';
-import { outboxStore } from '@/lib/send/outbox-store';
 import { useOnline } from '@/lib/net/online';
+
+import { pillAnnouncementArmed, pillSendingArmed, pillTypingArmed } from './pill-armed';
 
 /**
  * **LE PORTILLON DE LA PASTILLE — bon marché, et c'est tout son intérêt** (#6080).
@@ -31,19 +30,10 @@ import { useOnline } from '@/lib/net/online';
  * peindre ; plus large, il charge au pire un module pour rien. L'asymétrie est
  * choisie dans le sens qui ne perd aucune annonce.
  */
-/**
- * Y a-t-il une annonce à dire (#14147) ? Un SEUL booléen, tenu par la file des annonces
- * (`sync-pill-announcements.ts`) : la file, ses délais et sa loi restent hors de la première peinture.
- */
-export const pillAnnouncementArmed = createStore<boolean>(() => false);
-
 export function useSyncPillArmed(): boolean {
   const online = useOnline();
-  const enFile = useStore(outboxStore, (s) => Object.keys(s.entries).length > 0);
-  /* Une annonce confiée à la pastille (#14147) l'arme aussi : la batterie d'un Proche n'attend pas l'outbox. */
   const annonce = useStore(pillAnnouncementArmed);
-  /* Quelqu'un écrit quelque part (#25339) : la loi décidera si la pastille le dit (destination, conversation ouverte,
-     réglages) ; le portillon, plus large qu'elle, ne regarde que s'il y a matière. */
-  const frappe = useStore(typingStore, (s) => Object.keys(s.byConversation).length > 0);
-  return !online || enFile || annonce || frappe;
+  const envoi = useStore(pillSendingArmed);
+  const frappe = useStore(pillTypingArmed);
+  return !online || annonce || envoi || frappe;
 }

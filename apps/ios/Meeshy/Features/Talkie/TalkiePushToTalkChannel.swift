@@ -152,9 +152,14 @@ final class TalkiePushToTalkChannel: TalkiePushToTalkChanneling {
     /// À l'ouverture de session, au premier plan : un destinataire joignable rejoint le canal, même s'il n'a jamais
     /// parlé lui-même — sinon iOS jette ses réveils.
     func joinIfReachable(role: String?, relations: RelationsProviding = RelationsService.shared) async {
-        let links = (try? await relations.links()) ?? []
-        guard TalkieOfferRule.reachable(links: links, role: role) else { return }
+        guard await Self.isReachable(role: role, relations: relations) else { return }
         await activate()
+    }
+
+    /// Un rôle d'équipe décide seul : les liens ne se lisent que quand ils tranchent (#26653).
+    static func isReachable(role: String?, relations: RelationsProviding) async -> Bool {
+        if TalkieOfferRule.reachable(links: [], role: role) { return true }
+        return TalkieOfferRule.reachable(links: (try? await relations.links()) ?? [], role: role)
     }
 
     func tokenReceived(_ token: String) async {
