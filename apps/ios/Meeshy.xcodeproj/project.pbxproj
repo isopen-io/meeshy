@@ -3454,6 +3454,7 @@
 		925CD9DE7FFF7F1592566104 /* HapticDoctrineRatchetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 729CF9EFC431FCB46F379702 /* HapticDoctrineRatchetTests.swift */; };
 		9264128C89A66EC561840755 /* TrackingLinkDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E0B1A806625CBDDA40BC2CF /* TrackingLinkDraft.swift */; };
 		926CA702B4A699DC03FF8A77 /* KernelLastTryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA5ECF6F950D4A6946104F8 /* KernelLastTryTests.swift */; };
+		88A9BD0C9156E9059A6B4259 /* KernelServerSilentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EE6864B887AF678FB83EE00 /* KernelServerSilentTests.swift */; };
 		E24976E8B6C70B6554B841F0 /* KernelKeptPollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76462FFB22A29C4483087385 /* KernelKeptPollTests.swift */; };
 		926FAD45BBD4477E580AF22B /* ProfilePhoneReachabilityViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF9FC2721E4E3FC2689A1D9E /* ProfilePhoneReachabilityViewModelTests.swift */; };
 		927BF3FE097F7E8026A9CAC5 /* PushTapAddressee.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE435C16157D5586DFFF0BD /* PushTapAddressee.swift */; };
@@ -11604,6 +11605,7 @@
 		ED9AA7183F8C0D65E071C14B /* StoryCommentsZone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryCommentsZone.swift; sourceTree = "<group>"; };
 		EDA2073286BBA14112920B98 /* CircleLevelTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircleLevelTitles.swift; sourceTree = "<group>"; };
 		EDA5ECF6F950D4A6946104F8 /* KernelLastTryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelLastTryTests.swift; sourceTree = "<group>"; };
+		5EE6864B887AF678FB83EE00 /* KernelServerSilentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelServerSilentTests.swift; sourceTree = "<group>"; };
 		76462FFB22A29C4483087385 /* KernelKeptPollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelKeptPollTests.swift; sourceTree = "<group>"; };
 		EDB72A8CA0FA9421AC0E911B /* UniversalComposerBar+Send.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UniversalComposerBar+Send.swift"; sourceTree = "<group>"; };
 		EDB91898D5F8E18EA46BD1A3 /* ConversationCreator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationCreator.swift; sourceTree = "<group>"; };
@@ -17973,6 +17975,7 @@
 				5FF0BBB51133C83AFD7D064D /* KernelKeptVaultTests.swift */,
 				7529F3D40F41CC01EB5F0ECF /* KernelLargestTextTests.swift */,
 				EDA5ECF6F950D4A6946104F8 /* KernelLastTryTests.swift */,
+				5EE6864B887AF678FB83EE00 /* KernelServerSilentTests.swift */,
 				76462FFB22A29C4483087385 /* KernelKeptPollTests.swift */,
 				DF53B7CEE6B21F6B0340157D /* KernelListingTests.swift */,
 				48A308459BA74486453D89CB /* KernelLiveBookmarksTests.swift */,
@@ -25171,6 +25174,7 @@
 				EAB5D3B43E3B491136058026 /* KernelKeptVaultTests.swift in Sources */,
 				BB96A9C8440FF00BA68DF0F4 /* KernelLargestTextTests.swift in Sources */,
 				926CA702B4A699DC03FF8A77 /* KernelLastTryTests.swift in Sources */,
+				88A9BD0C9156E9059A6B4259 /* KernelServerSilentTests.swift in Sources */,
 				E24976E8B6C70B6554B841F0 /* KernelKeptPollTests.swift in Sources */,
 				FA808C3D695B5142108E8EF2 /* KernelListingTests.swift in Sources */,
 				7AE59F2041443A50A89C20B5 /* KernelLiveBookmarksTests.swift in Sources */,

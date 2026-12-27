@@ -13,6 +13,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let status: Int?
         let code: String
         let isDone: Bool
+        /// En secondes : la passerelle garde l'essai et dit quand refaire la même demande.
+        var retryAfter: Int?
     }
 
     struct Item {
@@ -82,9 +84,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
     func dropParts() { lock.withLock { for index in stored.indices { stored[index].parts = [:] } } }
 
     /// `after` : les premiers appels passent.
-    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0) {
+    func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0, retryAfter: Int? = nil) {
         lock.withLock { faults[call, default: []] += Array(repeating: nil, count: after) }
-        add(Fault(status: status, code: code, isDone: false), to: call, times: times)
+        add(Fault(status: status, code: code, isDone: false, retryAfter: retryAfter), to: call, times: times)
     }
 
     /// La liste d'un dossier, `size` lignes à la fois. `turning` : la dernière page renvoie à la première, `turning` fois.
@@ -158,7 +160,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     // MARK: - Répondre
 
-    fileprivate func answer(_ request: URLRequest, body: Data) throws -> (status: Int, data: Data) {
+    fileprivate func answer(_ request: URLRequest, body: Data) throws -> (status: Int, data: Data, retryAfter: Int?) {
         let url = try XCTUnwrap(request.url)
         let path = url.path.components(separatedBy: "/api/v1").last ?? url.path
         let method = request.httpMethod ?? "GET"
@@ -173,9 +175,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
         act?()
         if let fault, !fault.isDone { return try Self.reply(to: fault) }
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
-        let reply = try lock.withLock { try route(method, path, url.query ?? "", json, body, request.value(forHTTPHeaderField: "X-Kernel-Deposit")) }
+        let (status, data) = try lock.withLock { try route(method, path, url.query ?? "", json, body, request.value(forHTTPHeaderField: "X-Kernel-Deposit")) }
         if let fault { return try Self.reply(to: fault) }
-        return reply
+        return (status, data, nil)
     }
 
     /// `/me/kernel/items/i1/parts/0` → `/me/kernel/items/:id/parts/:n`.
@@ -184,9 +186,10 @@ final class KernelGatewayDouble: @unchecked Sendable {
             .replacingOccurrences(of: "/parts/[0-9]+", with: "/parts/:n", options: .regularExpression)
     }
 
-    private static func reply(to fault: Fault) throws -> (Int, Data) {
+    private static func reply(to fault: Fault) throws -> (status: Int, data: Data, retryAfter: Int?) {
         guard let status = fault.status else { throw URLError(.networkConnectionLost) }
-        return refusal(status, fault.code)
+        let refused = refusal(status, fault.code)
+        return (refused.0, refused.1, fault.retryAfter)
     }
 
     private static func refusal(_ status: Int, _ code: String) -> (Int, Data) {
@@ -470,10 +473,11 @@ final class KernelDoubleProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         do {
-            let (status, data) = try XCTUnwrap(Self.gateway).answer(request, body: Self.body(of: request))
+            let (status, data, retryAfter) = try XCTUnwrap(Self.gateway).answer(request, body: Self.body(of: request))
             let url = try XCTUnwrap(request.url)
-            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
-                                                         headerFields: ["Content-Type": "application/json"]))
+            var headers = ["Content-Type": "application/json"]
+            headers["Retry-After"] = retryAfter.map(String.init)
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers))
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
             client?.urlProtocolDidFinishLoading(self)

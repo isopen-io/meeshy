@@ -223,6 +223,9 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     /// interrompues ; sinon, une seule reste sans suite.
     case attemptInProgress(until: Date?, interrupted: Bool)
     case wrongCode(KernelUnlockFailure)
+    /// La base du serveur manque pendant la vérification d'un code (#26665) : rien ne dit si le code est juste.
+    /// `retryAfter` : en secondes, si la passerelle garde l'essai et dit quand refaire la même demande.
+    case serverSilent(retryAfter: TimeInterval?)
     case sessionRequired
     case invalidPassword
     /// Ce compte n'a pas de mot de passe : l'effacement ne peut pas le vérifier.
@@ -325,6 +328,8 @@ public final class KernelService: KernelServiceProviding {
     private let openings: KernelOpenings
     /// Le compte de l'app : chacun a sa première ouverture (#22782).
     private let account: @Sendable @concurrent () async -> String?
+    /// L'attente avant de refaire une demande ; les témoins la rendent immédiate.
+    private let replayPause: @Sendable @concurrent (TimeInterval) async throws -> Void
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
@@ -334,12 +339,14 @@ public final class KernelService: KernelServiceProviding {
     }
 
     init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings,
-         account: @escaping @Sendable @concurrent () async -> String? = { await AuthManager.shared.activeAccountId }) {
+         account: @escaping @Sendable @concurrent () async -> String? = { await AuthManager.shared.activeAccountId },
+         replayPause: @escaping @Sendable @concurrent (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
         self.openings = openings
         self.account = account
+        self.replayPause = replayPause
     }
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
@@ -441,6 +448,9 @@ public final class KernelService: KernelServiceProviding {
         switch endpoint {
         case .kernelDestroy, .kernelDestroyConfirm:
             if let refusal = destroyRefusal(status: status, err, header) { return refusal }
+        case .kernelUnlockStart, .kernelUnlockFinish, .kernelUnlockAbort:
+            // Sans délai, c'est le Kernel fermé, pas une panne.
+            if status == 503, let delay = Self.seconds(header.flatMap(Double.init)) { return .serverSilent(retryAfter: delay) }
         default: break
         }
         switch (status, err?.code) {
@@ -480,12 +490,13 @@ public final class KernelService: KernelServiceProviding {
         case (400, "PASSWORD_REQUIRED"): return .invalidPassword
         case (409, "PASSWORD_NOT_SET"): return .passwordNotSet
         case (429, "RATE_LIMIT_EXCEEDED"):
-            let seconds = body?.retryAfter ?? header.flatMap(Double.init)
-            return .tooManyPasswordAttempts(retryAfter: seconds.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil })
+            return .tooManyPasswordAttempts(retryAfter: Self.seconds(body?.retryAfter ?? header.flatMap(Double.init)))
         case (503, "KERNEL_DESTROY_UNAVAILABLE"): return .destroyUnavailable
         default: return nil
         }
     }
+
+    private static func seconds(_ served: Double?) -> TimeInterval? { served.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } }
 
     func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         try decoder.decode(Envelope<T>.self, from: data).data
@@ -562,8 +573,27 @@ public final class KernelService: KernelServiceProviding {
     private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?,
                               _ position: KernelAlertPosition?) async throws -> KernelSessionGrant {
         let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil, position: position)
-        let answer = try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session)
+        let answer = try await replayed { try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session) }
         return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
+    }
+
+    /// Trois demandes en tout, et jamais une longue attente : au-delà, la personne attendrait pour rien.
+    private static let replays = 2, longestReplayPause: TimeInterval = 5
+
+    /// La base a manqué pendant la vérification : la passerelle garde l'essai et dit quand refaire la MÊME demande (#26665).
+    /// Un essai qu'elle ne connaît plus ensuite ne dit rien du code.
+    private func replayed(_ ask: () async throws -> Answer) async throws -> Answer {
+        var replay = 0
+        while true {
+            do {
+                return try await ask()
+            } catch KernelServiceError.serverSilent(let delay?) where replay < Self.replays && delay <= Self.longestReplayPause {
+                try await replayPause(delay)
+                replay += 1
+            } catch KernelServiceError.server(status: 409) where replay > 0 {
+                throw KernelServiceError.serverSilent(retryAfter: nil)
+            }
+        }
     }
 
     struct UnlockFinishBody: Encodable {
@@ -584,7 +614,8 @@ public final class KernelService: KernelServiceProviding {
 
     public func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError {
         do {
-            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: UnlockAbortBody(loginId: loginId, position: position))
+            let body = UnlockAbortBody(loginId: loginId, position: position)
+            _ = try await replayed { try await exchange(MeEndpoint.kernelUnlockAbort, method: "POST", json: body) }
             return .server(status: 200)
         } catch let error as KernelServiceError {
             return error

@@ -95,6 +95,8 @@ enum KernelErrorWords {
         switch error {
         case KernelServiceError.unavailable:
             return String(localized: "kernel.error.unavailable", defaultValue: "My Kernel n'est pas disponible pour le moment.")
+        case KernelServiceError.serverSilent:
+            return String(localized: "kernel.error.serverSilent", defaultValue: "Le serveur ne répond pas. Réessaie dans un instant.")
         case KernelServiceError.sessionRequired:
             return String(localized: "kernel.error.locked", defaultValue: "Ton Kernel s'est verrouillé. Ouvre-le à nouveau.")
         case KernelServiceError.attemptInProgress(let until, let interrupted):
