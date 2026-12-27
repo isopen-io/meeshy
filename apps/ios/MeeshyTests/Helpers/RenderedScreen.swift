@@ -310,15 +310,16 @@ final class RenderedScreen {
 
     /// Active le premier élément posé qui ANNONCE exactement ce libellé, comme
     /// le double toucher de VoiceOver : le bouton joue son action, sans
-    /// coordonnées d'écran. `false` si rien ne l'annonce avant `borne`.
+    /// coordonnées d'écran. Un bouton désactivé refuse sans rien jouer : il se
+    /// réessaie jusqu'à `borne`, car l'écran qui vient de répondre ne le rend
+    /// qu'à l'image suivante. `false` si rien ne répond avant `borne`.
     @discardableResult
     func activate(labeled libelle: String, borne: TimeInterval = 5) -> Bool {
-        var cible: NSObject?
-        _ = RenderedScreen.attendre(borne: borne) {
-            cible = RenderedScreen.objets(racine).first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }
-            return cible != nil
+        RenderedScreen.attendre(borne: borne) {
+            RenderedScreen.objets(racine)
+                .first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }?
+                .accessibilityActivate() ?? false
         }
-        return cible?.accessibilityActivate() ?? false
     }
 
     /// Touche un bouton d'une barre de navigation. UIKit le pose, et il ne s'active pas par `accessibilityActivate()` : VoiceOver y
