@@ -130,7 +130,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     expect(departures(h.requested)).toHaveLength(0);
   });
 
-  test('connecté : l’événement ne cède jamais', async () => {
+  test('connecté, sans la marque de reprise (serveur d’avant, course au décroché) : l’appel est tenu', async () => {
     const { h } = answeredHere();
     await h.engine.accept();
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-9', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
@@ -143,7 +143,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     expect(departures(h.requested)).toHaveLength(0);
   });
 
-  test('reconnexion : l’événement ne cède jamais', async () => {
+  test('reconnexion, sans la marque de reprise : l’appel est tenu', async () => {
     const { h } = answeredHere();
     await h.engine.accept();
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-9', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
@@ -184,5 +184,123 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     await h.engine.start(DIRECT);
     h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId: 'call-1' });
     expect(h.call()?.phase.kind).toBe('outgoing');
+  });
+});
+
+/**
+ * L'APPEL EST REPRIS PAR UN AUTRE APPAREIL DU COMPTE (#26276, marque `takenOver` de #26247) : la
+ * passerelle a sorti cet onglet de la salle. Il se range en silence, quelle que soit sa phase, et dit
+ * que l'appel continue ailleurs ; sans la marque, un appel établi n'est jamais coupé.
+ */
+
+const TAKEN = { callId: 'call-9', takenOver: true };
+const CONTINUES = { reason: 'remote', status: 'call.ended.takenOver', retry: false, voicemail: false };
+const JOINED_PEER = { callId: 'call-9', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } };
+
+const connectedHere = async () => {
+  const { h, microphone, camera } = answeredHere();
+  await h.engine.accept();
+  h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, JOINED_PEER);
+  h.linkState(h.links[0] as FakeLink, 'connected');
+  expect(h.call()?.phase.kind).toBe('connected');
+  return { h, microphone, camera };
+};
+
+describe('already-answered marqué « repris » d’un appel établi', () => {
+  test('connecté : médias rendus, liens fermés, l’appel continue ailleurs, aucun départ', async () => {
+    const { h, microphone, camera } = await connectedHere();
+    const cuesBefore = h.tones.length;
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, TAKEN);
+
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+    expect(microphone.readyState).toBe('ended');
+    expect((camera as FakeTrack).readyState).toBe('ended');
+    expect(h.links.every((link) => (link as FakeLink).closed)).toBe(true);
+    expect(h.tones.slice(cuesBefore)).not.toContain('cue:ended');
+    expect(h.store.getState().feedback).toBeNull();
+    h.advance(CONNECTING_FAIL_MS * 3);
+    expect(h.call()).toBeNull();
+    expect(h.heartbeats()).toBe(0);
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(departures(h.emitted)).toHaveLength(0);
+  });
+
+  test('reconnexion : cède aussi', async () => {
+    const { h, microphone } = await connectedHere();
+    h.linkState(h.links[0] as FakeLink, 'reconnecting');
+    expect(h.call()?.phase.kind).toBe('reconnecting');
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, TAKEN);
+
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+    expect(microphone.readyState).toBe('ended');
+    h.advance(CONNECTING_FAIL_MS * 3);
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(departures(h.emitted)).toHaveLength(0);
+  });
+
+  test('un autre callId marqué reste inerte', async () => {
+    const { h, microphone } = await connectedHere();
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId: 'call-autre', takenOver: true });
+
+    expect(h.call()?.phase.kind).toBe('connected');
+    expect(microphone.readyState).toBe('live');
+  });
+
+  test('appel de groupe : seul mon appareil sort, sans call:leave', async () => {
+    const h = harness();
+    await h.engine.start({ ...DIRECT, isGroup: true });
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-3', userId: 'u-bakary', username: 'bakary', displayName: 'Bakary' } });
+    await flush();
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    h.linkState(h.links[1] as FakeLink, 'connected');
+    expect(h.call()?.phase.kind).toBe('connected');
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId: 'call-1', takenOver: true });
+
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+    expect(h.links.every((link) => (link as FakeLink).closed)).toBe(true);
+    h.advance(CONNECTING_FAIL_MS * 3);
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(departures(h.emitted)).toHaveLength(0);
+  });
+
+  test('une rejointe de reconnexion en vol ne relance ni battement ni départ', async () => {
+    const ack = deferred<unknown>();
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: ack.promise } });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { ...JOINED_PEER, callId: 'call-1' });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    h.binding.authenticated();
+    await flush();
+    expect(h.names(h.requested)).toContain(CLIENT_EVENTS.CALL_JOIN);
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId: 'call-1', takenOver: true });
+    ack.resolve(JOINED);
+    await flush();
+
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+    expect(h.heartbeats()).toBe(0);
+    expect(departures(h.requested)).toHaveLength(0);
+  });
+
+  test('pendant « Connexion… », la marque fait dire que l’appel continue ailleurs', async () => {
+    const { h } = answeredHere();
+    await h.engine.accept();
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, TAKEN);
+
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+  });
+
+  test('l’appelant dépossédé pendant sa sonnerie cède aussi', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, { callId: 'call-1', takenOver: true });
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+    expect(departures(h.requested)).toHaveLength(0);
   });
 });
