@@ -132,6 +132,7 @@ final class SocialTranslationTests: XCTestCase {
     /// #26430 — VoiceOver apprend ce que le geste a donné, une fois, puis le retour.
     func test_theResultOfTheGesture_isSaidOnce() async throws {
         let setup = Self.makeSUT()
+        setup.service.answeredAt = Date()
         let content = Self.post()
         setup.sut.appear(content)
         setup.sut.show("fr", of: content)
