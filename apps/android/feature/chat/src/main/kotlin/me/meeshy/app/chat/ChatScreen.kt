@@ -224,7 +224,7 @@ fun ChatScreen(
     )
     // Async OpenGraph link previews: the store dies with the screen — nothing leaks to the next user.
     val linkPreviewScope = rememberCoroutineScope()
-    val linkPreviews = remember { LinkPreviewStore(linkPreviewScope) }
+    val linkPreviews = rememberLinkPreviewStore(linkPreviewScope)
     CompositionLocalProvider(
         LocalLinkPreviews provides linkPreviews,
         LocalBubbleContactCardAccounts provides contactCards,
