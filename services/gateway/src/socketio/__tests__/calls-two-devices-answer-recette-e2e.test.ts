@@ -139,6 +139,7 @@ const signalsOf = (device: Device) =>
 const answersOf = (device: Device) => signalsOf(device).filter((type) => type === 'answer').length;
 const answeredElsewhereCount = (device: Device) => device.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED).length;
 const toldAnsweredElsewhere = (device: Device) => answeredElsewhereCount(device) > 0;
+const arrivalsOf = (device: Device) => device.received.filter((r) => r.event === CALL_EVENTS.PARTICIPANT_JOINED).length;
 const takenOverMarks = (device: Device) => device.received.filter((r) => r.event === CALL_EVENTS.ALREADY_ANSWERED && r.payload.takenOver === true).length;
 
 const candidateLine = (n: number) => `candidate:${n} 1 udp 2122260223 10.0.0.${n} 5000${n} typ host`;
@@ -325,6 +326,58 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
     await settle();
     expect(hangup.success).toBe(true);
     expect(ended).toContain(callId);
+  }, 20_000);
+
+  it('l’iPhone né après le décroché qui rejoint sans preuve n’est pas annoncé à l’appelant : le média n’est pas renégocié (#26717)', async () => {
+    const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+    const before = arrivalsOf(callerDevice);
+
+    const iphone = await device(callee);
+    const joined = await join(iphone, callId);
+    await settle();
+
+    expect(joined.success).toBe(true);
+    expect(joined.data?.callSession).toBeDefined();
+    expect(arrivalsOf(callerDevice)).toBe(before);
+  }, 20_000);
+
+  it.each([
+    ['marquée `takeOver`', { takeOver: true }, 0, false],
+    ['au média gardé', { mediaConnectionKept: true }, 0, false],
+    ['sans preuve, le détenteur disparu', {}, 0, true],
+    ['sans preuve, passé la fenêtre où une jointure est encore une sonnerie en retard', {}, LOSING_DEVICE_WINDOW_MS + 1_000, false],
+  ])(
+    'une jointure %s reste annoncée à l’appelant (#26717)',
+    async (_label, marks, wait, holderGone) => {
+      const { callId, caller, callee, callerDevice, phones: [web] } = await ringing({ callees: 1 });
+      await send(web, callId, signal(callee, caller, 'answer'));
+      await settle();
+      if (holderGone) web.socket.disconnect();
+      await settle();
+      skewMs += wait;
+      const before = arrivalsOf(callerDevice);
+
+      const back = await device(callee);
+      await ack(back.socket, CALL_EVENTS.JOIN, { callId, ...marks });
+      await settle();
+
+      expect(arrivalsOf(callerDevice)).toBe(before + 1);
+    },
+    20_000,
+  );
+
+  it('en groupe, l’arrivée d’un nouveau membre après le décroché s’annonce (#26717)', async () => {
+    const { callId, caller, callee, others: [member], callerDevice, phones: [web] } = await ringing({ callees: 1, others: 1 });
+    await send(web, callId, signal(callee, caller, 'answer'));
+    await settle();
+    const before = arrivalsOf(callerDevice);
+
+    await join(await device(member), callId);
+    await settle();
+
+    expect(arrivalsOf(callerDevice)).toBe(before + 1);
   }, 20_000);
 
   it('l’iPhone né après le décroché qui DÉCROCHE à son tour (réponse SDP) prend l’appel : le web l’apprend, et son raccroché ne coupe rien (#24484, #26247)', async () => {
