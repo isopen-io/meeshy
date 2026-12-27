@@ -9,6 +9,7 @@
 - Chaque bloc prend un jeton au compteur de sa route : la réponse groupée n'ouvre pas un second quota. La réponse a aussi le sien.
 - Un nom inconnu est ignoré, pour qu'un client récent puisse demander un état qu'une passerelle plus ancienne ne connaît pas.
 - `/relations/states` est `private, no-store` : elle réunit des distances et des états de santé, et change presque à chaque lecture.
+- `GET /posts/:postId/comments?replies=N` (#26655) suit la même règle : `repliesPreview` est la première page de la route des réponses, sous la porte de cette route. Là où elle refuse, ou si la lecture échoue, l'aperçu est absent ; vide, il dit « aucune réponse que ce lecteur puisse lire ».
 
 **Écarté.** Relire les routes unitaires par `fastify.inject` : quatorze authentifications et aucune lecture partagée. Rendre `null` pour un bloc en panne : un client le confondrait avec « rien ».
 
