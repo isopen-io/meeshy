@@ -1,5 +1,5 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { STORIES_QUERY_PREFIX, storyFeedQueryOptions, storyTrayQueryOptions, type StoryTrayPost } from './stories';
@@ -31,6 +31,9 @@ const SETTLED = { deletedIds: [], deletedIdsTruncated: false };
 
 const clients: { readonly client: QueryClient; readonly stop: () => void }[] = [];
 afterEach(() => clients.splice(0).forEach(({ client, stop }) => (stop(), client.clear())));
+
+const seenBefore = storyViewedStore.getState().ids;
+afterAll(() => storyViewedStore.setState({ ids: seenBefore }));
 
 function open(first: readonly Served[], corpus: typeof storyTrayQueryOptions | typeof storyFeedQueryOptions = storyTrayQueryOptions) {
   const clock = { at: NOW };
