@@ -159,10 +159,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     // MARK: - Load Stories
 
     func loadStories(forceNetwork: Bool = false) async {
-        guard !isLoading else {
-            await fullTrayRead?.value
-            return
-        }
+        guard !isLoading else { return await trayReads.waitForFullRead() }
         guard !forceNetwork else { return await readFullTray() }
 
         let cached = await CacheCoordinator.shared.stories.load(for: Self.storiesCacheKey)
@@ -185,12 +182,8 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             sortStoryGroupsInPlace()
             prefetchAllStoryMedia(storyGroups)
             renderMissingReceiverCovers()
-            // R8 inc.1 — le refresh silencieux passe en DELTA quand le cache
-            // porte un curseur updatedAt (sinon nil → full historique). Curseur
-            // dérivé du tray APRÈS purge : il doit refléter ce qu'on détient
-            // encore. Le dériver d'une story qu'on vient de retirer avancerait
-            // le curseur au-delà de notre état réel — le delta suivant sauterait
-            // alors les tombstones de cet intervalle.
+            // R8 inc.1 — en DELTA quand le tray porte un curseur, dérivé APRÈS la purge :
+            // tiré d'une story qu'on vient de retirer, il sauterait des tombstones.
             revalidateTray()
             return
         case .expired, .empty:
@@ -207,41 +200,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
         // jamais d'overwrite du tray — les stories pendantes et l'état local
         // survivent par construction. Toute erreur delta retombe sur le full
         // historique ci-dessous (résilience > économie).
-        if let deltaSince {
-            do {
-                let drained = try await trayPager.drain(updatedSince: deltaSince)
-                // Tombstones plafonnés : la purge qu'on tient est INCOMPLÈTE, et
-                // aucun curseur ne permet de réclamer la suite. Le seul geste qui
-                // fasse sortir les fantômes restants est le remplacement du tray
-                // par un fetch complet — on tombe donc volontairement dessus au
-                // lieu de fusionner une couverture qu'on sait trouée. C'est
-                // l'inverse du geste de la page tronquée juste au-dessus, qui se
-                // rattrape, elle, en paginant.
-                if drained.tombstonesTruncated {
-                    Logger.messages.error("[StoryVM] Server truncated its story tombstones — escalating to a full tray fetch")
-                } else {
-                    let deltaGroups = drained.reconciled(drained.posts.toStoryGroups(currentUserId: AuthManager.shared.currentUser?.id))
-                    if !deltaGroups.isEmpty {
-                        insertOrMergeStoryGroups(deltaGroups, replacingExisting: true)
-                    }
-                    // Le merge ci-dessus est additif — il ne peut RIEN retirer.
-                    // Les disparitions arrivent par les tombstones du serveur
-                    // (`meta.deletedStoryIds`), seul canal capable de rattraper
-                    // une suppression survenue app fermée ou hors-ligne. Appelé
-                    // même sur un delta vide : une réponse sans aucune story
-                    // peut très bien ne porter QUE des disparitions.
-                    purgeDeadStories(deletedIds: drained.deletedStoryIds)
-                    if !deltaGroups.isEmpty {
-                        prefetchAllStoryMedia(storyGroups)
-                        renderMissingReceiverCovers()
-                    }
-                    trayDelta.settledAt = Date()
-                    return
-                }
-            } catch {
-                Logger.messages.error("[StoryVM] Delta refresh failed (falling back to full): \(error.localizedDescription)")
-            }
-        }
+        if let deltaSince, await mergeTrayDelta(since: deltaSince) { return trayReads.deltaSettled() }
 
         // Capture les stories optimistes hors-ligne AVANT l'overwrite serveur :
         // le payload `getStories` ne contient pas les stories non encore publiées,
@@ -317,6 +276,33 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             // doit pouvoir dire « panne » au lieu de se taire.
             loadFailure = String(localized: "common.error.generic")
             Logger.messages.error("[StoryVM] Failed to load stories: \(error.localizedDescription)")
+        }
+    }
+
+    /// `false` quand le delta ne couvre pas tout : la lecture complète doit suivre.
+    private func mergeTrayDelta(since deltaSince: Date) async -> Bool {
+        do {
+            let drained = try await trayPager.drain(updatedSince: deltaSince)
+            // Tombstones plafonnés : la purge qu'on tient est INCOMPLÈTE, et
+            // aucun curseur ne permet de réclamer la suite. Seul le remplacement
+            // du tray par une lecture complète fait sortir les fantômes restants.
+            guard !drained.tombstonesTruncated else {
+                Logger.messages.error("[StoryVM] Server truncated its story tombstones — escalating to a full tray fetch")
+                return false
+            }
+            let deltaGroups = drained.reconciled(drained.posts.toStoryGroups(currentUserId: AuthManager.shared.currentUser?.id))
+            if !deltaGroups.isEmpty { insertOrMergeStoryGroups(deltaGroups, replacingExisting: true) }
+            // Le merge ci-dessus est additif — il ne peut RIEN retirer. Les
+            // disparitions arrivent par les tombstones du serveur
+            // (`meta.deletedStoryIds`), même sur un delta sans aucune story.
+            purgeDeadStories(deletedIds: drained.deletedStoryIds)
+            guard !deltaGroups.isEmpty else { return true }
+            prefetchAllStoryMedia(storyGroups)
+            renderMissingReceiverCovers()
+            return true
+        } catch {
+            Logger.messages.error("[StoryVM] Delta refresh failed (falling back to full): \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -543,9 +529,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     /// sink de reconnexion posé à l'init) — garde d'idempotence resettable,
     /// même idiome que `FeedViewModel.subscribeToSocketEvents`.
     private var socketCancellables = Set<AnyCancellable>()
-    /// Ce que le tray a relu, et quand (#26655).
-    var trayDelta = StoryTrayDelta()
-    var fullTrayRead: Task<Void, Never>?
+    let trayReads = StoryTrayReads()
     /// Stories annoncées en direct, rejouées par une passe complète partie avant elles.
     var trayAnnouncements = StoryTrayAnnouncements()
 
@@ -565,7 +549,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
                 guard let self, !self.isLoading else { return }
-                self.catchUpTray()
+                self.trayReads.catchUp { [weak self] in await self?.readTrayDelta() }
             }
             .store(in: &socketCancellables)
 

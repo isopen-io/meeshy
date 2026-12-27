@@ -325,12 +325,12 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
 
         sut.revalidateTray()
         sut.revalidateTray()
-        try await waitForCondition { self.sut.trayDelta.settledAt != nil && !self.sut.trayDelta.isRunning }
+        try await waitForCondition { self.sut.trayReads.settledAt != nil && !self.sut.trayReads.isReadingDelta }
         sut.revalidateTray()
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(mockStoryService.listCallCount, 1, "un delta abouti vaut pour toute la fenêtre")
 
-        sut.trayDelta.settledAt = Date(timeIntervalSinceNow: -3_600)
+        sut.trayReads.deltaSettled(at: Date(timeIntervalSinceNow: -3_600))
         sut.revalidateTray()
         try await waitForCondition { self.mockStoryService.listCallCount == 2 }
     }
@@ -341,13 +341,13 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
         mockStoryService.listResult = .failure(URLError(.notConnectedToInternet))
 
         sut.revalidateTray()
-        try await waitForCondition { !self.sut.trayDelta.isRunning }
+        try await waitForCondition { !self.sut.trayReads.isReadingDelta }
         let refused = mockStoryService.listCallCount
         sut.revalidateTray()
-        try await waitForCondition { !self.sut.trayDelta.isRunning }
+        try await waitForCondition { !self.sut.trayReads.isReadingDelta }
 
         XCTAssertGreaterThan(mockStoryService.listCallCount, refused)
-        XCTAssertNil(sut.trayDelta.settledAt)
+        XCTAssertNil(sut.trayReads.settledAt)
     }
 
     /// Le retour de la socket relit toujours, même juste après un delta : la coupure a pu taire des stories.
@@ -363,7 +363,7 @@ final class StoryViewModelRealtimeTests: StoryViewModelTestCase {
 
         sut.revalidateTray()
 
-        try await waitForCondition { self.mockStoryService.listCallCount == 2 && !self.sut.trayDelta.isRunning }
+        try await waitForCondition { self.mockStoryService.listCallCount == 2 && !self.sut.trayReads.isReadingDelta }
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(mockStoryService.listCallCount, 2, "le rattrapage suit le delta en cours, une seule fois")
     }
