@@ -51,6 +51,7 @@
     <string name="profile_language_primary">اللغة الأساسية</string>
     <string name="profile_language_regional">اللغة الإقليمية</string>
     <string name="profile_last_name_label">اسم العائلة</string>
+    <string name="profile_meeshy_space">مساحتي في Meeshy</string>
     <string name="profile_name_min_characters">%1$d أحرف على الأقل.</string>
     <string name="profile_not_verified">غير موثّق</string>
     <string name="profile_open_conversation_error">تعذر فتح المحادثة</string>

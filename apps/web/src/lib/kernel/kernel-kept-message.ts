@@ -2,6 +2,7 @@ import type { KernelKeptMessageBody, KernelKeptPiece } from '@meeshy/shared/type
 
 import { served, type Served } from '@/lib/api/prism';
 
+import { decodeBase64 } from './bytes';
 import { shownType, type KernelEntry } from './kernel-library';
 
 /** Un message gardé que ce client sait lire ; `null` : trop récent, illisible, ou un lien. */
@@ -49,3 +50,9 @@ export const trackOf = ({ pieces }: KernelKeptMessageBody, piece: KernelKeptPiec
   (said?.translated === true ? pieces.find(({ role, of, language }) => role === 'translatedAudio' && of === pieces.indexOf(piece) && language === said.language) : undefined) ?? piece;
 
 export const blobOfPiece = (content: Blob, { offset, size, mimeType }: KernelKeptPiece): Blob => content.slice(offset, offset + size, shownType(mimeType));
+
+/** Le visage de l'auteur, tel que la copie le tient ; `null` : elle n'en a pas. */
+export function portraitOf({ author }: KernelKeptMessageBody): Blob | null {
+  const bytes = author.avatar === undefined ? null : decodeBase64(author.avatar);
+  return bytes === null ? null : new Blob([bytes], { type: shownType('image/jpeg') });
+}

@@ -310,15 +310,16 @@ final class RenderedScreen {
 
     /// Active le premier élément posé qui ANNONCE exactement ce libellé, comme
     /// le double toucher de VoiceOver : le bouton joue son action, sans
-    /// coordonnées d'écran. `false` si rien ne l'annonce avant `borne`.
+    /// coordonnées d'écran. Un bouton désactivé refuse sans rien jouer : il se
+    /// réessaie jusqu'à `borne`, car l'écran qui vient de répondre ne le rend
+    /// qu'à l'image suivante. `false` si rien ne répond avant `borne`.
     @discardableResult
     func activate(labeled libelle: String, borne: TimeInterval = 5) -> Bool {
-        var cible: NSObject?
-        _ = RenderedScreen.attendre(borne: borne) {
-            cible = RenderedScreen.objets(racine).first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }
-            return cible != nil
+        RenderedScreen.attendre(borne: borne) {
+            RenderedScreen.objets(racine)
+                .first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }?
+                .accessibilityActivate() ?? false
         }
-        return cible?.accessibilityActivate() ?? false
     }
 
     /// Touche un bouton d'une barre de navigation. UIKit le pose, et il ne s'active pas par `accessibilityActivate()` : VoiceOver y
@@ -378,7 +379,35 @@ final class RenderedScreen {
     @discardableResult
     func perform(action nom: String, on libelle: String) -> Bool {
         let cible = RenderedScreen.objets(racine).first { $0.accessibilityLabel == libelle && !$0.accessibilityFrame.isEmpty }
-        guard let action = cible?.accessibilityCustomActions?.first(where: { $0.name == nom }) else { return false }
+        return cible.flatMap { Self.action(nom, de: $0) }.map(Self.joue) ?? false
+    }
+
+    /// La même chose sur le premier élément qui OFFRE cette action et dont le libellé contient `fragment` ; `nil` : le
+    /// premier qui l'offre. Un nom se lit souvent deux fois, sur la vignette et dessous : seule la vignette a l'action.
+    @discardableResult
+    func perform(action nom: String, onLabelContaining fragment: String? = nil, borne: TimeInterval = 10) -> Bool {
+        var trouvee: UIAccessibilityCustomAction?
+        _ = RenderedScreen.attendre(borne: borne) {
+            trouvee = RenderedScreen.objets(racine)
+                .first { objet in
+                    Self.action(nom, de: objet) != nil && (fragment.map { (objet.accessibilityLabel ?? "").contains($0) } ?? true)
+                }
+                .flatMap { Self.action(nom, de: $0) }
+            return trouvee != nil
+        }
+        return trouvee.map(Self.joue) ?? false
+    }
+
+    /// Un élément de l'écran offre-t-il cette action nommée ?
+    func offers(action nom: String) -> Bool {
+        RenderedScreen.objets(racine).contains { Self.action(nom, de: $0) != nil }
+    }
+
+    private static func action(_ nom: String, de objet: NSObject) -> UIAccessibilityCustomAction? {
+        objet.accessibilityCustomActions?.first { $0.name == nom }
+    }
+
+    private static func joue(_ action: UIAccessibilityCustomAction) -> Bool {
         if let joue = action.actionHandler { return joue(action) }
         guard let porteur = action.target as? NSObject else { return false }
         porteur.perform(action.selector, with: action)

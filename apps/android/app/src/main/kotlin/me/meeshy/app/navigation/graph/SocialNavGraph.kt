@@ -71,6 +71,7 @@ internal fun NavGraphBuilder.socialNavGraph(
             onOpenDecor = { navController.pushFrom(entry, ProfileRoutes.DECOR) },
             onOpenStarred = { navController.pushFrom(entry, Routes.STARRED) },
             onOpenSaved = { navController.pushFrom(entry, Routes.SAVED_POSTS) },
+            onOpenMeeshySpace = { navController.pushFrom(entry, ProfileRoutes.SPACE) },
         )
     }
     // iOS présente `ProfileDecorSheet` en `.sheet` depuis ma page : « Terminé » + glissé vers le bas (#13364).

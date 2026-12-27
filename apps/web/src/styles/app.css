@@ -25,9 +25,16 @@
    `@property` — mesuré à ~0,1 Ko gzip de la feuille servie avant le premier
    pixel. Même arbitrage que `institutional.css` (`source(none)`), borné ici
    aux sources qui ne sont jamais du code d'écran : les gates, la prose et les
-   témoins (25 utilitaires que seuls des tests citaient, 0,19 Ko gzip). */
+   témoins (25 utilitaires que seuls des tests citaient, 0,19 Ko gzip). Les
+   tracés des images (`h-58` d'un SVG), les budgets et la configuration de
+   Vite en fabriquaient aussi. */
 @source not '../../scripts';
 @source not '../../**/*.md';
+@source not '../../**/*.json';
+@source not '../../public';
+@source not '../../vite';
+@source not '../../vite.config.ts';
+@source not '../test-support';
 @source not '../**/*.test.ts';
 @source not '../**/*.test.tsx';
 @import '@meeshy/design-tokens/tokens.css';

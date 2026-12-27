@@ -147,6 +147,13 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `a media that comes from a message goes without it, any other goes whole`() {
+        val without = KernelKeepSource.entries.filter { incoming(jpeg, request(source = it)).isPieceOnly }
+
+        assertThat(without).containsExactly(KernelKeepSource.CONVERSATION)
+    }
+
+    @Test
     fun `the iso family is told by its brand, a generic brand by the announced kind`() {
         fun iso(brand: String) = ByteArray(4) + "ftyp".encodeToByteArray() + brand.encodeToByteArray()
 

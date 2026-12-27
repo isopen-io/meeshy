@@ -192,7 +192,8 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       await send({ method: 'DELETE', path: meEndpoints.kernelItemsById(itemId), session });
     },
     async attempts(session) {
-      return decodeAttempts(dataOf(await send({ method: 'GET', path: `${meEndpoints.kernelAttempts}?interrupted=1`, session })));
+      // `interrupted` : une passerelle plus ancienne ne connaît pas `all`.
+      return decodeAttempts(dataOf(await send({ method: 'GET', path: `${meEndpoints.kernelAttempts}?all=1&interrupted=1`, session })));
     },
     async destroy(accountPassword) {
       await post(meEndpoints.kernelDestroy, { password: accountPassword });

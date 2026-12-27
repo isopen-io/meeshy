@@ -86,6 +86,7 @@ export type ThreadSheetsMenu = Pick<
   | 'servedOf'
   | 'starOf'
   | 'editOf'
+  | 'keepOf'
   | 'deleteOf'
   | 'deleteRequest'
   | 'onDismissDelete'
@@ -266,6 +267,7 @@ export function ThreadMessageSheets({
               act={{
                 onEdit: messageMenu.editOf(detailFor),
                 onCopy: copyableOf(menuContext) ? () => messageMenu.onMenuAction(detailFor, 'copy') : null,
+                onKeep: messageMenu.keepOf(detailFor),
                 onDelete: messageMenu.deleteOf(detailFor),
                 pin: messageMenu.pinOf(detailFor),
                 onReport: messageMenu.reportOf(detailFor),

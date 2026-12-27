@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import SwiftUI
 import XCTest
 @testable import Meeshy
 @testable import MeeshySDK
@@ -141,6 +142,22 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
+    /// La sortie oublie d'abord ce qui attendait un nouvel essai : « Réessayer » ne rouvre rien pendant qu'elle s'achève.
+    func test_leavingTheAccount_forgetsAtOnceWhatWaitedForARetry() async throws {
+        _ = try openSession("compte-a")
+        defer { FeedbackToastManager.shared.dismiss() }
+        var shared = KernelIncoming(data: Data(repeating: 3, count: 32), name: "plage.jpg", mimeType: "image/jpeg", category: .image, source: "files")
+        shared.sharedPiece = KernelSharedPiece(shareId: "partage-1", id: "partage-1/plage.jpg")
+        KernelBackgroundKeep.shared.offerAgain(KernelKeepBatch(items: [shared], isRetry: true, owner: "compte-a"))
+        XCTAssertTrue(KernelBackgroundKeep.shared.holds(share: "partage-1"))
+        XCTAssertNotNil(FeedbackToastManager.shared.onTapAction)
+
+        await KernelRevocations.shared.leaveAll()
+
+        XCTAssertFalse(KernelBackgroundKeep.shared.holds(share: "partage-1"))
+        XCTAssertNil(FeedbackToastManager.shared.onTapAction)
+    }
+
     /// Une ouverture en vol quand le compte change : la session qui arrive trop tard se révoque sous le même jeton.
     func test_switchingAccountDuringAnUnlock_revokesTheLateSession_whileTheTokenStillLives() async throws {
         _ = try openSession("compte-a")
@@ -184,13 +201,71 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         }
     }
 
-    private func openedKernel() async throws -> (KernelVaultModel, MockKernelService) {
+    // MARK: - #26517 — la feuille « Ajouter au Kernel » suit le compte de l'ajout
+
+    func test_activeAccounts_sayTheAccount_beforeItsProfileIsRead() async throws {
+        _ = try openSession("compte-a")
+        let profile = AuthManager.shared.currentUser
+        AuthManager.shared.currentUser = nil
+        var said: [String?] = []
+        let watch = KernelBackgroundKeep.activeAccounts().sink { said.append($0) }
+        defer { watch.cancel() }
+        XCTAssertEqual(said, ["compte-a"], "le profil n'est pas lu, le compte est là")
+
+        AuthManager.shared.currentUser = profile
+        XCTAssertEqual(said, ["compte-a"], "un profil enfin lu n'est pas un autre compte")
+
+        await AuthManager.shared.leaveActiveSession(endingIt: false)
+        _ = try openSession("compte-b")
+        XCTAssertEqual(said, ["compte-a", nil, "compte-b"])
+    }
+
+    /// Au lancement, le compte est actif avant que son profil soit lu : la feuille reste. Le compte qui sort, ou qui
+    /// change, la ferme toujours.
+    func test_keepSheet_profileNotReadYet_staysOpen_untilItsAccountLeaves() async throws {
+        for switches in [false, true] {
+            _ = try openSession("compte-a")
+            AuthManager.shared.currentUser = nil
+            let (model, _) = try closedKernel()
+            let keeper = KernelBackgroundKeep(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher(),
+                                              sessionEnding: nil, sessionSuspending: nil, released: { _ in })
+            let photos = ["plage.jpg", "port.jpg"].map {
+                KernelIncoming(data: Data(repeating: 3, count: 32), name: $0, mimeType: "image/jpeg", category: .image, source: "conversation")
+            }
+            var closings = 0
+            let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: photos, owner: AuthManager.shared.activeAccountId), model: model,
+                                        keeper: keeper, onClose: { closings += 1 })
+            let screen = RenderedScreen(Color.clear.sheet(isPresented: .constant(true)) { sheet }.environment(\.scenePhase, .active))
+            try await Task.sleep(for: .milliseconds(1_200))
+            XCTAssertTrue(screen.says(KernelKeepCopy.mediaCount(2)))
+            XCTAssertEqual(closings, 0, "le profil pas encore lu n'est pas un changement de compte")
+
+            if switches {
+                await AuthManager.shared.leaveActiveSession(endingIt: false)
+                _ = try openSession("compte-b")
+            } else {
+                await AuthManager.shared.logout()
+            }
+            for _ in 0..<40 where closings == 0 { try await Task.sleep(for: .milliseconds(50)) }
+
+            XCTAssertGreaterThan(closings, 0, switches ? "un autre compte" : "la déconnexion")
+            XCTAssertFalse(keeper.isKeeping)
+            screen.dismount()
+        }
+    }
+
+    private func closedKernel() throws -> (KernelVaultModel, MockKernelService) {
         let exportKey = Data((0..<64).map { UInt8($0) })
         let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3),
                                         grant: try KernelPanelLockTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(),
                                                                               ownCode: [], target: "VAULT"))
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
                                      backgroundTasks: RecordingBackgroundTasks(), account: { "compte-a" })
+        return (model, service)
+    }
+
+    private func openedKernel() async throws -> (KernelVaultModel, MockKernelService) {
+        let (model, service) = try closedKernel()
         let outcome = await model.unlock(code: "code-du-kernel-1")
         XCTAssertEqual(outcome, .opened)
         return (model, service)
@@ -216,7 +291,7 @@ private final class ExitWitness {
     }
 }
 
-private final class PerAccountKeychain: KeychainStoring, @unchecked Sendable {
+final class PerAccountKeychain: KeychainStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: String] = [:]
 

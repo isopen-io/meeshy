@@ -7,6 +7,8 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
 import java.io.File
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +26,13 @@ import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.MediaApi
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
+import me.meeshy.sdk.outbox.OutboxDrainer
+import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
+import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
+import me.meeshy.sdk.outbox.OutboxState
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.senders.UploadMediaHandler
 import okhttp3.MultipartBody
@@ -58,6 +65,7 @@ class MemoryOnlyUploadTest {
     private val seal = StreamingSeal.ephemeral()
     private val adopted = RecordingUploadedMediaCache()
     private val api = mockk<MediaApi>()
+    private val network = InMemoryNetworkMonitor()
     private val scratch by lazy { File(folder.root, "outgoing-clean") }
 
     private class Sent(val multipart: ByteArray, val filesInClear: List<String>)
@@ -127,6 +135,7 @@ class MemoryOnlyUploadTest {
         val sanitizer = OutgoingMediaSanitizer(InMemoryOutgoingPhotoLocationStore(false), Dispatchers.Unconfined, scratch)
         return UploadMediaHandler(
             blobs, MediaRepository(api, sanitizer, adopted.seeder()), mockk<TusUploadRepository>(), MeeshyApi.json, MediaUploadProgressLedger(),
+            network = network,
         )
     }
 
@@ -176,25 +185,127 @@ class MemoryOnlyUploadTest {
         assertThat(adopted.adoptions).hasSize(2)
     }
 
-    private suspend fun failingUpload(memoryOnly: Boolean, status: Int = 503): Pair<SendResult, String> {
-        coEvery { api.upload(any()) } throws HttpException(Response.error<Any>(status, "".toResponseBody()))
+    private suspend fun failingUpload(
+        memoryOnly: Boolean,
+        status: Int = 503,
+        failure: Exception = HttpException(Response.error<Any>(status, "".toResponseBody())),
+        attempts: Int = 0,
+    ): Pair<SendResult, String> {
+        coEvery { api.upload(any()) } throws failure
         val cmid = queue.enqueue(MediaUploadItem(byteArrayOf(1, 2, 3), "a.pdf", "application/pdf", memoryOnly = memoryOnly))
-        return handler().send(outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == cmid }) to cmid
+        val row = outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == cmid }
+        return handler().send(row.copy(attempts = attempts)) to cmid
+    }
+
+    private val lastAttempt = OutboxRepository.MAX_ATTEMPTS - 1
+
+    @Test
+    fun `without a network a Kernel piece fails at once and says so, and stays ready for a new try`() = runTest {
+        network.simulateOffline()
+        listOf(HttpException(Response.error<Any>(503, "".toResponseBody())), IOException("cut")).forEach { failure ->
+            val (kernel, held) = failingUpload(memoryOnly = true, failure = failure)
+            assertThat(kernel).isEqualTo(SendResult.PermanentFailure(MediaOnlineOnly.REASON))
+            assertThat(blobs.get(held)!!.bytes).isEqualTo(byteArrayOf(1, 2, 3))
+        }
+        assertThat(failingUpload(memoryOnly = false).first).isEqualTo(SendResult.TransientFailure)
     }
 
     @Test
-    fun `a Kernel piece that does not get through fails at once, and stays ready for a new try`() = runTest {
-        val (kernel, held) = failingUpload(memoryOnly = true)
-        assertThat(kernel).isEqualTo(SendResult.PermanentFailure(MediaOnlineOnly.REASON))
-        assertThat(blobs.get(held)!!.bytes).isEqualTo(byteArrayOf(1, 2, 3))
+    fun `with a network a server that does not answer gets a few tries, then the failure speaks of the server (#26580)`() = runTest {
+        val silent = listOf<Exception>(
+            HttpException(Response.error<Any>(503, "".toResponseBody())),
+            HttpException(Response.error<Any>(404, "404 page not found".toResponseBody())),
+            SocketTimeoutException("timeout"),
+        )
+        silent.forEach { failure ->
+            assertThat(failingUpload(memoryOnly = true, failure = failure).first).isEqualTo(SendResult.TransientFailure)
 
+            val (last, held) = failingUpload(memoryOnly = true, failure = failure, attempts = lastAttempt)
+            assertThat(last).isEqualTo(SendResult.PermanentFailure(MediaServerUnavailable.REASON))
+            assertThat(blobs.get(held)!!.bytes).isEqualTo(byteArrayOf(1, 2, 3))
+        }
+        assertThat(failingUpload(memoryOnly = false, attempts = lastAttempt).first).isEqualTo(SendResult.TransientFailure)
+    }
+
+    private fun refusal(status: Int): Exception =
+        HttpException(Response.error<Any>(status, """{"success":false,"error":"non","code":"REFUSED"}""".toResponseBody()))
+
+    @Test
+    fun `a piece the server answers no to is refused at the first try, says why, and keeps nothing`() = runTest {
+        val said = listOf(400, 403, 415, 422).associateWith { MediaRefusal.REASON } + (413 to MediaRefusal.TOO_LARGE)
+        said.forEach { (status, reason) ->
+            val (kernel, held) = failingUpload(memoryOnly = true, failure = refusal(status))
+            assertThat(kernel).isEqualTo(SendResult.PermanentFailure(reason))
+            assertThat(blobs.has(held)).isFalse()
+            assertThat(failingUpload(memoryOnly = false, failure = refusal(status)).first).isEqualTo(SendResult.TransientFailure)
+        }
+    }
+
+    @Test
+    fun `a refusal decided before the network was cut stays a refusal`() = runTest {
+        network.simulateOffline()
+        assertThat(failingUpload(memoryOnly = true, status = 413).first).isEqualTo(SendResult.PermanentFailure(MediaRefusal.TOO_LARGE))
+    }
+
+    @Test
+    fun `a session that expired for good keeps the piece, and a new try delivers it`() = runTest {
+        coEvery { api.upload(any()) } throws refusal(401)
+        val cmid = queue.enqueue(MediaUploadItem(byteArrayOf(1, 2, 3), "a.pdf", "application/pdf", memoryOnly = true))
+        val lane = OutboxLanes.forMessage("c1")
+        outbox.enqueue(OutboxMutation(OutboxKind.SEND_MESSAGE, lane, "c1", "{}", dependsOn = setOf(cmid), cmid = "m1"))
+        val drainer = OutboxDrainer(outbox, mapOf(OutboxKind.UPLOAD_MEDIA to handler()), onExhausted = { if (it.cmid == cmid) handler().onExhausted(it) })
+
+        repeat(OutboxRepository.MAX_ATTEMPTS) {
+            assertThat(outbox.stateOf(cmid)).isEqualTo(OutboxState.PENDING)
+            db.outboxDao().resetSchedule(cmid)
+            drainer.drainLane(OutboxLanes.MEDIA)
+        }
+        drainer.drainLane(lane)
+
+        assertThat(outbox.stateOf(cmid)).isEqualTo(OutboxState.EXHAUSTED)
+        assertThat(outbox.row("m1")?.lastError).isEqualTo(outbox.row(cmid)?.lastError)
+        assertThat(blobs.get(cmid)!!.bytes).isEqualTo(byteArrayOf(1, 2, 3))
+
+        coEvery { api.upload(any()) } returns ApiResponse(
+            success = true,
+            data = MediaUploadResponse(listOf(MediaAttachmentWire(id = "a1", fileUrl = "2026/12/a.pdf", mimeType = "application/pdf", fileSize = 3))),
+        )
+        assertThat(outbox.retryWithPrerequisites("m1")).isTrue()
+        assertThat(drainer.drainLane(OutboxLanes.MEDIA).delivered).isEqualTo(1)
+        assertThat(blobs.has(cmid)).isFalse()
+    }
+
+    @Test
+    fun `the bytes of a Kernel piece stay for a new try, and leave with a piece that has none`() = runTest {
+        val (_, held) = failingUpload(memoryOnly = true)
         val row = outbox.deliverable(OutboxLanes.MEDIA).single { it.cmid == held }
+
         handler().onExhausted(row.copy(lastError = MediaOnlineOnly.REASON))
+        handler().onExhausted(row.copy(lastError = MediaServerUnavailable.REASON))
+        handler().onExhausted(row.copy(lastError = KernelPieceRetry.REASON))
         assertThat(blobs.has(held)).isTrue()
         handler().onExhausted(row.copy(lastError = MediaLoss.REASON))
         assertThat(blobs.has(held)).isFalse()
+    }
 
-        assertThat(failingUpload(memoryOnly = false).first).isEqualTo(SendResult.TransientFailure)
+    @Test
+    fun `a piece the server never took fails after its tries, and its message says the same thing`() = runTest {
+        coEvery { api.upload(any()) } throws HttpException(Response.error<Any>(503, "".toResponseBody()))
+        val cmid = queue.enqueue(MediaUploadItem(byteArrayOf(1, 2, 3), "a.pdf", "application/pdf", memoryOnly = true))
+        val lane = OutboxLanes.forMessage("c1")
+        outbox.enqueue(OutboxMutation(OutboxKind.SEND_MESSAGE, lane, "c1", "{}", dependsOn = setOf(cmid), cmid = "m1"))
+        val drainer = OutboxDrainer(outbox, mapOf(OutboxKind.UPLOAD_MEDIA to handler()), onExhausted = { if (it.cmid == cmid) handler().onExhausted(it) })
+
+        repeat(OutboxRepository.MAX_ATTEMPTS) {
+            assertThat(outbox.stateOf(cmid)).isEqualTo(OutboxState.PENDING)
+            db.outboxDao().resetSchedule(cmid)
+            drainer.drainLane(OutboxLanes.MEDIA)
+        }
+        drainer.drainLane(lane)
+
+        assertThat(outbox.row(cmid)?.lastError).isEqualTo(MediaServerUnavailable.REASON)
+        assertThat(outbox.row("m1")?.lastError).isEqualTo(MediaServerUnavailable.REASON)
+        assertThat(blobs.has(cmid)).isTrue()
     }
 
     @Test

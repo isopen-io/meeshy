@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { RowIcon } from '@/components/grouped-section';
-import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelIsServed } from '@/lib/kernel/kernel';
 import { Link } from '@/routes/route-table';
 import { Chevron, ROW_CLASS, ROW_STYLE, RowText } from '@/routes/settings-row-parts';
+
+import { useCurrentKernelText } from './use-current-kernel-text';
 
 export const prepareKernelEntry = loadKernelCatalog;
 
@@ -20,8 +21,8 @@ export default function KernelEntryRow({ isServed = kernelIsServed }: { readonly
       isHere = false;
     };
   }, [isServed]);
+  const text = useCurrentKernelText();
   if (!served) return null;
-  const text = kernelTextOf(currentInterfaceLanguage());
   return (
     <Link to="kernel" data-settings-kernel className={`${ROW_CLASS} btn-press-fade`} style={ROW_STYLE}>
       <RowIcon>

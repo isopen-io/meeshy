@@ -30,7 +30,8 @@ extension ConversationView {
             // **Écriture SÛRE** (#8524) : l'ancien fichier ne part qu'une fois
             // le nouveau écrit et vérifié ; sinon la pièce d'origine reste
             // celle qui partira.
-            guard let ecrit = await ConversationImageRetouche.writeEdited(image, options: composerState.retouchWritingOptions(for: id)) else {
+            guard let ecrit = await ConversationImageRetouche.writeEdited(image, directory: composerState.retouchFolder(for: id),
+                                                                             options: composerState.retouchWritingOptions(for: id)) else {
                 FeedbackToastManager.shared.showError(ComposerDocumentCopy.publishError)
                 return
             }
@@ -55,8 +56,7 @@ extension ConversationView {
         case .video(let url):
             // La vidéo bakée remplace la pièce (#8443, #9124), par la même
             // règle que l'ancien éditeur vidéo.
-            composerState.protectRetouchedFile(url, of: id)
-            let rendu = VideoEditResult(url: url, didEdit: true, duration: 0, transcriptionText: nil,
+            let rendu = VideoEditResult(url: composerState.adoptRetouchedFile(url, of: id), didEdit: true, duration: 0, transcriptionText: nil,
                                         captions: [], captionLanguageCode: nil)
             if let staleURL = composerState.applyEditedVideo(attachmentId: id, result: rendu) {
                 try? FileManager.default.removeItem(at: staleURL)

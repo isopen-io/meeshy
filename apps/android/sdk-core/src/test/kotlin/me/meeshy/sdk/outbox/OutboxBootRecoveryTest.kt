@@ -28,6 +28,7 @@ class OutboxBootRecoveryTest {
     fun `a cold start spares the row a live send of this process still holds`() = withOwnedOutbox { outbox, db ->
         db.outboxDao().upsert(outboxRow("live", state = OutboxState.PENDING))
         outbox.sendingLive("live") {
+            outbox.reserve("live")
             val report = recovery(outbox).run(cold = true)
 
             assertThat(report.inflightReset).isEqualTo(0)

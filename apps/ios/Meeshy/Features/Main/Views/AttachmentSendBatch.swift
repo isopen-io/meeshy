@@ -51,8 +51,51 @@ struct AttachmentSendBatch {
         return generate()
     }
 
-    func cleanupURLs() -> (audio: [URL], visual: [URL]) {
-        (urls(of: .audio), urls(of: .visual))
+    /// Un son dont le groupe attend « Réessayer » (`unsent`) reste, comme une photo, tant que sa bulle le montre.
+    func cleanupURLs(unsent: Set<String> = []) -> (audio: [URL], visual: [URL]) {
+        let waiting = mediaGroupSends.filter { $0.group.kind == .audio && unsent.contains($0.tempId) }
+            .flatMap(\.group.attachments).compactMap { mediaFiles[$0.id] }
+        return (urls(of: .audio).filter { !waiting.contains($0) }, urls(of: .visual) + waiting)
+    }
+
+    /// Ce groupe, sans le reste du lot : le texte et le lieu partent de leur côté.
+    func alone(_ send: OutgoingMediaGroup) -> AttachmentSendBatch {
+        let ids = Set(send.group.attachments.map(\.id))
+        return AttachmentSendBatch(
+            plan: [send.group], mediaGroupSends: [send],
+            mediaFiles: mediaFiles.filter { ids.contains($0.key) }, thumbnails: thumbnails.filter { ids.contains($0.key) },
+            textGroup: nil, textTempId: nil, place: nil, relation: relation, replyToId: replyToId,
+            protection: protection, language: language, currentUserId: currentUserId,
+            guestAllowedKinds: guestAllowedKinds, textOrigin: textOrigin
+        )
+    }
+
+    /// Le même envoi, relu sur sa bulle en échec quand plus rien ne le tient : l'app a redémarré, ou le fil s'est rouvert
+    /// (#26581). `nil` dès qu'un de ses fichiers manque sur l'appareil.
+    static func replaying(_ failed: Message, currentUserId: String) -> AttachmentSendBatch? {
+        let files = failed.attachments.reduce(into: [String: URL]()) { files, piece in
+            if let url = URL(string: piece.fileUrl), url.isFileURL { files[piece.id] = url }
+        }
+        let group = MultiAttachmentSendPlanner.PlannedMessage(
+            kind: failed.attachments.allSatisfy { $0.type == .audio } ? .audio : .visual,
+            attachments: failed.attachments, text: failed.content, carriesReply: true
+        )
+        let batch = AttachmentSendBatch(
+            plan: [group],
+            mediaGroupSends: [OutgoingMediaGroup(group: group, tempId: failed.id, locals: failed.attachments,
+                                                 carriesKernelPiece: files.values.contains { KernelExitFile.holds($0) })],
+            mediaFiles: files, thumbnails: [:], textGroup: nil, textTempId: nil, place: nil,
+            relation: .legacy(replyToId: failed.replyToId, storyReplyToId: failed.storyReplyToId, storyReference: nil,
+                              forwardedFromId: failed.forwardedFromId,
+                              forwardedFromConversationId: failed.forwardedFromConversationId, attachmentReplyTo: nil),
+            replyToId: failed.replyToId, protection: FailedMessageReplay.protection(of: failed),
+            language: failed.originalLanguage, currentUserId: currentUserId, guestAllowedKinds: nil
+        )
+        return files.count == failed.attachments.count && batch.stillHasItsFiles ? batch : nil
+    }
+
+    var stillHasItsFiles: Bool {
+        !mediaFiles.isEmpty && mediaFiles.values.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func urls(of kind: MultiAttachmentSendPlanner.Kind) -> [URL] {

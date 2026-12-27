@@ -14,6 +14,7 @@ import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaUploadProgressLedger
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.senders.UploadMediaHandler
 import org.junit.After
 import org.junit.Before
@@ -48,7 +49,7 @@ class ModeWaitExhaustionTest {
         db.close()
     }
 
-    private val uploads get() = UploadMediaHandler(blobs, mockk(), mockk(), MeeshyApi.json, MediaUploadProgressLedger(), ledger)
+    private val uploads get() = UploadMediaHandler(blobs, mockk(), mockk(), MeeshyApi.json, MediaUploadProgressLedger(), ledger, network = InMemoryNetworkMonitor())
 
     private fun drainer() = OutboxDrainer(
         outbox = outbox,

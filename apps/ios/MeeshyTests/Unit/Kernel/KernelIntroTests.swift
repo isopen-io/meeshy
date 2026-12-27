@@ -107,9 +107,7 @@ final class KernelIntroTests: XCTestCase {
         let sentence = { KernelIntroCopy.body(.purpose, alertsByMail: false, keepsMessages: $0) }
         XCTAssertNotEqual(sentence(true), sentence(false))
         for keeps in [false, true] {
-            let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.bareStatus("NONE", keeps: keeps)), opaque: MockKernelOpaque(),
-                                         backgroundTasks: RecordingBackgroundTasks(), keptAvailability: KernelKeptVaultTests.availability())
-            await model.refresh()
+            let model = try await modelWithoutKernel(keeps: keeps)
             let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}))
             defer { screen.dismount() }
             for _ in 0..<100 where !screen.says(sentence(keeps)) { try await Task.sleep(for: .milliseconds(50)) }
@@ -118,6 +116,59 @@ final class KernelIntroTests: XCTestCase {
             XCTAssertFalse(screen.says(sentence(!keeps)), "\(keeps)")
         }
     }
+
+    private func modelWithoutKernel(keeps: Bool = false) async throws -> KernelVaultModel {
+        let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.bareStatus("NONE", keeps: keeps)), opaque: MockKernelOpaque(),
+                                     backgroundTasks: RecordingBackgroundTasks(), keptAvailability: KernelKeptVaultTests.availability())
+        await model.refresh()
+        return model
+    }
+
+    // MARK: - Une seule sortie (#22844)
+
+    /// Dans les Réglages, la barre porte l'unique « Fermer », au-dessus du titre de l'assistant.
+    func test_theAssistant_openedFromTheSettings_hasOneClose() async throws {
+        let model = try await modelWithoutKernel()
+        let screen = RenderedScreen(KernelSettingsSheet(model: model))
+        defer { screen.dismount() }
+        // La barre se pose après le contenu : la compter trop tôt laisserait passer une croix en trop.
+        let isSettled = { () -> Bool in
+            guard let title = self.assistantTitle(on: screen) else { return false }
+            return self.closes(on: screen).contains { $0.midY < title.minY }
+        }
+        for _ in 0..<100 where !isSettled() { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertTrue(isSettled(), "la barre et l'assistant sont à l'écran : \(screen.labels)")
+        XCTAssertEqual(closes(on: screen).count, 1, "\(closes(on: screen))")
+    }
+
+    /// Dans le panneau d'ajout, personne d'autre ne ferme : l'assistant montre sa croix.
+    func test_theAssistant_openedFromThePanel_showsItsOwnClose() async throws {
+        let model = try await modelWithoutKernel()
+        let screen = RenderedScreen(KernelRootView(model: model, onLeave: {}))
+        defer { screen.dismount() }
+        for _ in 0..<100 where assistantTitle(on: screen) == nil { try await Task.sleep(for: .milliseconds(50)) }
+
+        XCTAssertEqual(closes(on: screen).count, 1, "\(screen.labels)")
+    }
+
+    private func assistantTitle(on screen: RenderedScreen) -> CGRect? {
+        screen.frame(labeled: String(localized: "kernel.title", defaultValue: "Kernel"))
+    }
+
+    /// Le cadre de chaque bouton « Fermer ». Un bouton et le mot qu'il contient se disent tous deux : ils n'en font qu'un.
+    private func closes(on screen: RenderedScreen) -> [CGRect] {
+        let words = [String(localized: "kernel.close", defaultValue: "Fermer"), KernelSetupCopy.close]
+        let frames = screen.nodes.filter { words.contains($0.label ?? "") && !$0.frame.isEmpty }.map(\.frame)
+        return frames.reduce(into: [CGRect]()) { places, frame in
+            let isKnown = places.contains { place in
+                place.contains(CGPoint(x: frame.midX, y: frame.midY)) || frame.contains(CGPoint(x: place.midX, y: place.midY))
+            }
+            if !isKnown { places.append(frame) }
+        }
+    }
+
+    // MARK: - Ce que la page « Ajouter » montre
 
     /// Une conversation entière ne se garde pas encore : la page dit « Messages ». Chaque sorte tient à l'écran.
     func test_adding_showsMessagesPublicationsAndCommunities_onlyWhenKept() throws {
