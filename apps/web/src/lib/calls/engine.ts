@@ -496,6 +496,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const departures = createEngineDepartures(request);
 
   /**
+   * La reprise par geste dont l'accusé n'est pas revenu (#26715) : une rejointe de reconnexion qui SUPPLANTE son vol
+   * la redéclare, sinon le geste perdu avec la socket ne reprend plus rien. Levée par l'accusé du vol qui l'a posée.
+   */
+  let unackedTakeOver: { readonly callId: string } | null = null;
+
+  /**
    * **LE SEUL SITE QUI ÉMET `call:join`** (#23459), et c'est ce qui fait tenir #22196 :
    * tout chemin de jointure passe par `joinFlights.begin`, donc un raccroché pendant son
    * accusé devient une DETTE au lieu d'un `call:end` immédiat.
@@ -518,7 +524,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    */
   const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, mark?: JoinMark): Promise<ReturnType<typeof decodeAck> | null> => {
     const ticket = joinFlights.begin(callId, effetDuRefus);
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, joinPayload(callId, settings, mark)));
+    const takeOver = mark === 'takeOver' ? { callId } : null;
+    if (takeOver !== null) unackedTakeOver = takeOver;
+    const answer = await request(CLIENT_EVENTS.CALL_JOIN, joinPayload(callId, settings, mark));
+    if (unackedTakeOver === takeOver) unackedTakeOver = null;
+    const ack = decodeAck(answer);
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
@@ -856,6 +866,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       read,
       replayDepartures: departures.replay,
       requestJoin,
+      pendingMark: (callId) => (unackedTakeOver?.callId === callId ? 'takeOver' : undefined),
       afterJoinAck,
       startHeartbeat,
       finish: (reason) => finish(reason),

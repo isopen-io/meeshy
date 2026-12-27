@@ -95,3 +95,35 @@ describe('la charge de call:join porte AU PLUS une marque', () => {
     expect(joinPayload('call-1', settings, 'onRing')).toEqual({ callId: 'call-1', onRing: true, settings });
   });
 });
+
+describe('une reconnexion qui SUPPLANTE une reprise non acquittée la déclare encore', () => {
+  const tenuPuisServi = () => {
+    let servis = 0;
+    return {
+      then: (resolve: (value: unknown) => void) => {
+        servis += 1;
+        if (servis > 1) resolve({ success: true, data: { callSession: { participants: [] }, iceServers: [] } });
+      },
+    };
+  };
+
+  test('« Joindre », la socket tombe avant l’accusé : la rejointe porte takeOver, sinon le geste est perdu', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: tenuPuisServi() } });
+    void h.engine.join({ ...DIRECT, callId: 'call-7' });
+    await flush();
+    expect(marks(h)).toEqual([true]);
+    h.binding.authenticated();
+    await flush();
+    expect(marks(h)).toEqual([true, true]);
+  });
+
+  test('une fois la reprise acquittée, la rejointe suivante ne la répète pas', async () => {
+    const h = harness();
+    await h.engine.join({ ...DIRECT, callId: 'call-7' });
+    h.binding.authenticated();
+    await flush();
+    h.binding.authenticated();
+    await flush();
+    expect(marks(h)).toEqual([true, undefined, undefined]);
+  });
+});

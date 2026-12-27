@@ -1,6 +1,6 @@
 import { mapServerEndReason, type decodeAck } from './call-decode';
 import { isCallLive, type ActiveCall } from './call-store';
-import type { EffetDuRefus, JoinSettings } from './join-flights';
+import type { EffetDuRefus, JoinMark, JoinSettings } from './join-flights';
 
 /**
  * **LA REJOINTE DE RECONNEXION DU MOTEUR** (#23459, #23535, #23536) — sortie de
@@ -13,7 +13,9 @@ export type EngineReconnectDeps = {
   readonly read: () => ActiveCall | null;
   /** Les départs restés dus repartent AVANT toute garde d'appel vivant. */
   readonly replayDepartures: () => void;
-  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus) => Promise<ReturnType<typeof decodeAck> | null>;
+  readonly requestJoin: (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, mark?: JoinMark) => Promise<ReturnType<typeof decodeAck> | null>;
+  /** La marque d'une reprise par geste encore en vol sur cet appel (#26715) : la rejointe qui la supplante la porte. */
+  readonly pendingMark: (callId: string) => JoinMark | undefined;
   readonly afterJoinAck: (ack: ReturnType<typeof decodeAck>) => boolean;
   readonly startHeartbeat: (callId: string) => void;
   readonly finish: (reason: ReturnType<typeof mapServerEndReason>) => void;
@@ -33,7 +35,7 @@ export function createEngineReconnect(deps: EngineReconnectDeps): () => void {
        croise la participation que la passerelle est en train de créer. Ses réglages
        viennent de l'état de l'appel — la reconnexion n'a pas de flux sous la main. */
     void (async () => {
-      const ack = await deps.requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn }, 'laisse-l-appel-vivant');
+      const ack = await deps.requestJoin(callId, { audioEnabled: !call.micMuted, videoEnabled: call.cameraOn }, 'laisse-l-appel-vivant', deps.pendingMark(callId));
       /* Vol abandonné : le départ dû est déjà parti, et l'appel courant n'est plus celui-ci. */
       if (ack === null || deps.read()?.callId !== callId) return;
       if (!ack.ok && ack.code === 'CALL_ENDED') deps.finish(mapServerEndReason(ack.endReason ?? 'completed'));
