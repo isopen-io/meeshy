@@ -66,6 +66,7 @@ import { bindPublicationRoomTransport } from './publication-rooms';
 import { createNotificationLiveHandlers } from './notifications-live';
 import { resyncAfterSeqGap } from './notifications-realtime';
 import { createSyncSeqTracker } from './sync-seq';
+import { bindLiveCoverage, type LiveReturn } from './live-coverage';
 import {
   applyConversationUnreadUpdated,
   applyConversationUpdated,
@@ -417,6 +418,8 @@ export type RealtimeDeps = {
 
 export type RealtimeConnection = {
   readonly socket: SocketClient;
+  /** Ce qu'un retour au premier plan dit au rattrapage (#26647). */
+  readonly returns: LiveReturn;
   /** `typing:start`/`typing:stop` — émis vers le SEUL canal que la
    * passerelle accueille (§ 3.3 de la spécification). No-op côté réception :
    * la passerelle ne renvoie jamais ceci à son propre émetteur. */
@@ -1102,14 +1105,17 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * d'un backoff qui pouvait culminer à 16 s pendant que le réseau vient de
    * revenir. */
   const onOnline = (): void => {
+    coverage.returning();
     if (!socket.connected && !guestAccessEnded) socket.connect();
   };
   windowTarget?.addEventListener('online', onOnline);
+  const coverage = bindLiveCoverage({ socket, queryClient: deps.queryClient, families: CATCH_UP_FAMILIES, now, scheduleTimeout, clearTimeoutFn });
 
   socket.connect();
 
   return {
     socket,
+    returns: coverage,
     emitTyping: (conversationId, isTyping) => {
       const body: TypingActionData = { conversationId };
       socket.emit(isTyping ? CLIENT_EVENTS.TYPING_START : CLIENT_EVENTS.TYPING_STOP, body);
@@ -1118,6 +1124,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
       publicationRooms.detach();
       unbindSocial();
       unknownRows.dispose();
+      coverage.dispose();
       for (const handle of typingTimers.values()) clearTimeoutFn(handle);
       typingTimers.clear();
       windowTarget?.removeEventListener('online', onOnline);

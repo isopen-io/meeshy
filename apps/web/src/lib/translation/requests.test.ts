@@ -98,6 +98,37 @@ describe('Une demande de traduction dure plus longtemps que l’écran (#26314)'
     expect(announced).toEqual([]);
   });
 
+  test('revenir dans l’app sans demande en cours ne relit pas le serveur (#26647)', async () => {
+    const { api, calls } = setup();
+    await api.sync();
+    await api.sync();
+    await api.sync();
+    expect(calls.map(({ method }) => method)).toEqual(['GET']);
+  });
+
+  test('une demande en cours se relit à chaque retour, jusqu’à sa fin (#26647)', async () => {
+    let state = served();
+    const { api, calls } = setup({ replies: { GET: () => ({ ok: true, data: [state] }) } });
+    await api.sync();
+    await api.sync();
+    state = ready();
+    await api.sync();
+    await api.sync();
+    expect(calls.filter(({ method }) => method === 'GET')).toHaveLength(3);
+  });
+
+  test('un compte qui arrive relit les siennes, et une lecture en échec reste due (#26647)', async () => {
+    let failing = true;
+    const { api, requests, calls } = setup({ replies: { GET: () => (failing ? { ok: false, status: 0, error: 'réseau' } : { ok: true, data: [] }) } });
+    await api.sync();
+    failing = false;
+    await api.sync();
+    requests.bind('user:u2');
+    await api.sync();
+    await api.sync();
+    expect(calls).toHaveLength(3);
+  });
+
   test('sans réseau, elle reste en attente et repart au retour', async () => {
     const reachable = { is: false };
     const { api, calls, entry } = setup({ replies: { POST: () => (reachable.is ? { ok: true, data: served() } : { ok: false, status: 0, error: 'réseau' }) } });

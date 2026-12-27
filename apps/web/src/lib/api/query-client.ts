@@ -9,6 +9,7 @@ import { ApiError } from './client';
 import { apiConfig } from './config';
 import { resetAbsentMedia } from './media-absent';
 import { reactionStore } from './reaction-store';
+import { rereadsOnReturn } from './return-rereads';
 /* `souverain.ts` n'a AUCUNE dépendance — c'est ce qui le rend importable
    depuis le socle sans y tirer les décodeurs d'administration (#6862). */
 import { estClefNonPersistable } from './souverain';
@@ -226,8 +227,8 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
         staleTime: 30_000,
         gcTime: 24 * 60 * 60 * 1000,
         retry: shouldRetry,
-        refetchOnWindowFocus: true,
-        refetchOnReconnect: true,
+        refetchOnWindowFocus: rereadsOnReturn,
+        refetchOnReconnect: rereadsOnReturn,
       },
     },
   }) as AppQueryClient;

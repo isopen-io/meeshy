@@ -57,7 +57,7 @@ const relaunchThread = (queryClient: QueryClient, conversationId: string): void 
 
 /** La LISTE seule (`exact`) : `['conversations']` préfixe aussi la case et la
  * page de chaque fil, qu'une relecture de liste n'a pas à relancer. */
-export const relaunchConversationList = (queryClient: QueryClient): void => relaunch(queryClient, CONVERSATIONS_QUERY_KEY);
+const relaunchConversationList = (queryClient: QueryClient): void => relaunch(queryClient, CONVERSATIONS_QUERY_KEY);
 
 /** La fenêtre d'une rafale : une salve de `message:new` d'un groupe hors page
  * ne coûte qu'UNE relecture, partie après elle. */

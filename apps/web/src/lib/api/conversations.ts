@@ -16,6 +16,7 @@ import { pageOfConversations } from './fixtures-pagination';
 import type { ApiResult, ApiSuccess, HttpTransport } from './http';
 import { writeLive, writtenLiveWithin, type LiveWriteOptions } from './live-cache-journal';
 import { withNewestPreferences } from './preferences-version';
+import { rereadsOnReturn, type ReturningQuery } from './return-rereads';
 import type { Conversation } from './types';
 import type { CreationEncryptionMode } from '@meeshy/shared/utils/conversation-creation-encryption';
 
@@ -243,12 +244,13 @@ function takeMergedPage(client: QueryClient | undefined, pageParam: string): Con
 export const LIVE_LIST_GRACE_MS = 30_000;
 
 const rereadsList = <Q extends object>(query: Q): boolean => !writtenLiveWithin(query, LIVE_LIST_GRACE_MS);
+const rereadsListOnFocus = (query: ReturningQuery): boolean => rereadsList(query) && rereadsOnReturn(query);
 
 export function conversationsInfiniteOptions(deps: ConversationsDeps) {
   return {
     queryKey: CONVERSATIONS_QUERY_KEY,
     refetchOnMount: rereadsList,
-    refetchOnWindowFocus: rereadsList,
+    refetchOnWindowFocus: rereadsListOnFocus,
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: ConversationsPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
       const page =
         pageParam == null

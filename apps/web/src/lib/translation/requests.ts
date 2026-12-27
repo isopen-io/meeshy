@@ -49,6 +49,11 @@ export type TranslationRequestDeps = {
 
 export function createTranslationRequests({ requests, transport, queryClient, announce, refreshPublication, now = Date.now }: TranslationRequestDeps) {
   const { store } = requests;
+  /** Le compte dont on a lu ce que le serveur tient, demandes d'un autre appareil comprises. */
+  let readFor: string | null = null;
+
+  const awaitsServer = (): boolean =>
+    Object.values(store.getState().entries).some(({ request }) => request.engine === 'meeshy' && !isTranslationRequestSettled(request.state));
 
   const conclude = (key: string): void => {
     const entry = store.getState().entries[key];
@@ -124,15 +129,21 @@ export function createTranslationRequests({ requests, transport, queryClient, an
       conclude(key);
     },
     receive,
-    /** Au retour du réseau ou de l'app : ce qui n'est jamais parti repart, puis on relit ce que le serveur sait. */
+    /**
+     * Au retour du réseau ou de l'app : ce qui n'est jamais parti repart, puis on relit ce que le serveur sait — une fois par
+     * compte, ensuite seulement si une demande est en cours (#26647) : une fin arrive d'elle-même par `translation-request:updated`.
+     */
     sync: async (): Promise<void> => {
       const { identity, entries } = store.getState();
       if (identity === null) return;
       Object.keys(entries).forEach(relaySilentDevice);
       await Promise.all(Object.values(entries).filter((entry) => entry.isUnsent && entry.request.engine === 'meeshy').map(({ request }) => send(request.target, request.targetLanguage)));
       try {
+        if (readFor === identity && !awaitsServer()) return;
         const served = unwrap(await transport.request<readonly unknown[]>({ method: 'GET', path: translationRequestsEndpoints.root }));
-        if (store.getState().identity === identity && Array.isArray(served)) served.forEach(receive);
+        if (store.getState().identity !== identity) return;
+        readFor = identity;
+        if (Array.isArray(served)) served.forEach(receive);
       } catch {
         return;
       } finally {
