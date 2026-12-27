@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,13 +45,18 @@ import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.kit.MeeshyActionColumns
+import me.meeshy.ui.component.kit.MeeshyActionGrid
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeLeading
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
-import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -226,10 +230,16 @@ internal fun whereAndWhen(pin: SharedLocationPin, updatedAtMillis: Long?, nowMil
 private fun MoreMenu(more: List<PersonCardMore>, actions: LocationMapActions, onDirections: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val label = stringResource(UiR.string.viewer_more)
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag(PersonCardTags.MORE).semantics { contentDescription = label }) {
-            Icon(MeeshyIcons.MoreHorizontal, contentDescription = null, modifier = Modifier.size(18.dp), tint = MeeshyTheme.tokens.textSecondary)
-        }
+    Box(Modifier.sizeIn(minWidth = TAP_TARGET, minHeight = TAP_TARGET), contentAlignment = Alignment.Center) {
+        MeeshyGlassButton(
+            icon = MeeshyIcons.MoreHorizontal,
+            label = label,
+            onClick = { open = true },
+            modifier = Modifier.testTag(PersonCardTags.MORE),
+            size = MeeshyGlassButtonSize.S36,
+            tone = MeeshyGlassTone.Theme,
+            glyphTint = MeeshyTheme.tokens.textSecondary,
+        )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             more.forEach { item ->
                 val onClick = when (item) {
@@ -350,29 +360,35 @@ private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetP
 }
 
 /**
- * Les actions sous le pouce, DENSES (#24074) : une seule ligne de disques de 36 dp, de même largeur. Appeler et Écrire sont
- * composés ici ; Talkie et Bring sont les tuiles de l'hôte, qui les compose à la même densité ([MapCompactAction]).
+ * Les actions sous le pouce, par le KIT (#26590, iso #26589) : l'action libellée K32 dans sa grille DENSE, en rangée — toutes
+ * sur une ligne tant qu'elles tiennent, disque de 36 dp. Appeler et Écrire sont composés ici ; Talkie et Bring sont les tuiles
+ * de l'hôte, qui reçoivent la taille de la grille.
  */
 @Composable
 private fun PersonCardActions(order: List<PersonCardAction>, actions: LocationMapActions, tint: Color) {
     if (order.isEmpty()) return
     val call = stringResource(R.string.location_map_call)
     val write = stringResource(R.string.location_map_write)
-    val tiles = buildList<@Composable () -> Unit> {
+    val tiles = buildList<PersonCardTile> {
         order.forEach { action ->
             when (action) {
                 PersonCardAction.CALL -> actions.onCall?.let { onCall ->
-                    add { MapCompactAction(call, MeeshyIcons.Call, onClick = onCall, tint = tint) }
+                    add { size -> MeeshyLabeledAction(call, MeeshyIcons.Call, onClick = onCall, size = size, glyphTint = tint) }
                 }
                 PersonCardAction.WRITE -> actions.onWrite?.let { onWrite ->
-                    add { MapCompactAction(write, MeeshyIcons.Chat, onClick = onWrite, tint = tint) }
+                    add { size -> MeeshyLabeledAction(write, MeeshyIcons.Chat, onClick = onWrite, size = size, glyphTint = tint) }
                 }
-                PersonCardAction.TALKIE -> actions.talkie?.let { tile -> add { tile(MeeshyLabeledActionSize.S56) } }
-                PersonCardAction.BRING -> actions.bring?.let { tile -> add { tile(MeeshyLabeledActionSize.S56) } }
+                PersonCardAction.TALKIE -> actions.talkie?.let { tile -> add(tile) }
+                PersonCardAction.BRING -> actions.bring?.let { tile -> add(tile) }
             }
         }
     }
-    MapCompactActionRow(actions = tiles, modifier = Modifier.testTag(PersonCardTags.ACTIONS))
+    MeeshyActionGrid(
+        actions = tiles,
+        modifier = Modifier.testTag(PersonCardTags.ACTIONS),
+        columns = MeeshyActionColumns.Row,
+        size = MAP_CARD_ACTION_SIZE,
+    )
 }
 
 private fun precisionWordRes(precision: SharedLocationPrecision): Int = when (precision) {

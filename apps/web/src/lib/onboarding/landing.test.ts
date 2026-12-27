@@ -98,6 +98,14 @@ describe('createOnboardingLanding — cache d’abord, une fois par lancement', 
     expect(visits).toEqual(['/onboarding']);
   });
 
+  test('un parcours TERMINÉ ne se relit jamais, même vieux d’une heure (#26652)', async () => {
+    const { queryClient, visits, loads, landing } = fixture();
+    queryClient.setQueryData(ONBOARDING_QUERY_KEY, state({ completedAt: '2026-09-24T10:00:00.000Z' }), { updatedAt: Date.now() - 60 * 60_000 });
+    await landing.offer({ source: 'gateway', sessionStatus: 'authenticated', routeKey: 'list', viewerId: 'me' });
+    expect(loads()).toBe(0);
+    expect(visits).toEqual([]);
+  });
+
   test('une seule proposition par lancement et par compte : revenir à l’accueil ne ramène pas le parcours', async () => {
     const { visits, landing } = fixture();
     const at = { source: 'gateway', sessionStatus: 'authenticated', routeKey: 'list', viewerId: 'me' } as const;

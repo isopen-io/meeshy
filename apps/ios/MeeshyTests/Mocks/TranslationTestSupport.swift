@@ -34,7 +34,9 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
     private var _asked: [Asked] = []
     private var _answer: Result<TranslationRequest.State, Error> = .success(.pending)
     private var _mine: [TranslationRequest] = []
+    private var _listings = 0
 
+    var listings: Int { lock.withLock { _listings } }
     var asked: [Asked] { lock.withLock { _asked } }
     var answer: Result<TranslationRequest.State, Error> {
         get { lock.withLock { _answer } }
@@ -50,7 +52,10 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
         return .fixture(target, language: language, state: try answer.get())
     }
 
-    func mine() async throws -> [TranslationRequest] { served }
+    func mine() async throws -> [TranslationRequest] {
+        lock.withLock { _listings += 1 }
+        return served
+    }
 }
 
 final class MockTranslationQualityService: TranslationQualityProviding, @unchecked Sendable {
@@ -80,6 +85,14 @@ extension TranslationRequest {
             stages: [Stage(kind: .text, state: stage, failure: failure)], state: state, failure: failure,
             requestedAt: date, updatedAt: date
         )
+    }
+}
+
+extension TranslationRequestLedger.Entry {
+    /// La demande d'un message, reçue par Meeshy et pas encore commencée.
+    static func underWay(message id: String, to language: String) -> Self {
+        Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .pending),
+             place: .message(conversationId: "c1", messageId: id), isAnnounced: false, isUnsent: false)
     }
 }
 
@@ -113,12 +126,14 @@ extension TranslationRequestCenter {
         account: @escaping @MainActor () -> String? = { "lecteur" },
         now: @escaping () -> Date = Date.init,
         announcer: (any TranslationAnnouncing)? = nil,
-        quality: MockTranslationQualityService = MockTranslationQualityService()
+        quality: MockTranslationQualityService = MockTranslationQualityService(),
+        isAppActive: @escaping @MainActor () -> Bool = { true },
+        sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { _ in false }
     ) -> TranslationRequestCenter {
         TranslationRequestCenter(
             service: service, storage: storage ?? UserDefaults(suiteName: "meeshy.tests.translation.\(UUID().uuidString)")!,
             currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer(),
-            quality: TranslationQualityReporter(service: quality, thank: {})
+            quality: TranslationQualityReporter(service: quality, thank: {}), isAppActive: isAppActive, sleep: sleep
         )
     }
 }

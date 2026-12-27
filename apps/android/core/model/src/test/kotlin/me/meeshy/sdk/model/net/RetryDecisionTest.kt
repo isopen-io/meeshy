@@ -7,8 +7,8 @@ class RetryDecisionTest {
 
     private val now = 1_700_000_000_000L
 
-    private fun delay(status: Int = 429, attempt: Int = 0, retryAfter: String? = null) =
-        RetryDecision.delayMillis(status, attempt, retryAfter, now)
+    private fun delay(status: Int = 429, attempt: Int = 0, retryAfter: String? = null, jitter: Double = 0.0) =
+        RetryDecision.delayMillis(status, attempt, retryAfter, now, jitter)
 
     @Test
     fun `Retry-After entier donne ce nombre de secondes`() {
@@ -22,19 +22,38 @@ class RetryDecisionTest {
     }
 
     @Test
-    fun `Retry-After date passee ne depasse pas zero`() {
-        assertThat(delay(retryAfter = "Tue, 14 Nov 2023 22:00:00 GMT")).isEqualTo(0L)
+    fun `sans Retry-After l'echelle attend 5, 10 puis 20 secondes`() {
+        assertThat((0..2).map { delay(attempt = it) }).containsExactly(5_000L, 10_000L, 20_000L).inOrder()
     }
 
     @Test
-    fun `Retry-After absent donne 2 puissance tentative secondes`() {
-        assertThat((0..2).map { delay(attempt = it) }).containsExactly(1_000L, 2_000L, 4_000L).inOrder()
+    fun `le Retry-After d'un redeploiement ne raccourcit pas l'echelle, elle couvre la fenetre entiere`() {
+        val waits = (0..2).map { delay(status = 503, attempt = it, retryAfter = "5") }
+
+        assertThat(waits).containsExactly(5_000L, 10_000L, 20_000L).inOrder()
+        assertThat(waits.filterNotNull().sum()).isAtLeast(30_000L)
     }
 
     @Test
-    fun `Retry-After negatif ou illisible retombe sur le recul exponentiel`() {
-        assertThat(delay(attempt = 1, retryAfter = "-5")).isEqualTo(2_000L)
-        assertThat(delay(attempt = 2, retryAfter = "bientot")).isEqualTo(4_000L)
+    fun `un Retry-After plus long que le barreau est respecte`() {
+        assertThat(delay(attempt = 0, retryAfter = "12")).isEqualTo(12_000L)
+        assertThat(delay(attempt = 1, retryAfter = "12")).isEqualTo(12_000L)
+        assertThat(delay(attempt = 2, retryAfter = "12")).isEqualTo(20_000L)
+    }
+
+    @Test
+    fun `un Retry-After passe, negatif ou illisible laisse l'echelle decider`() {
+        assertThat(delay(retryAfter = "Tue, 14 Nov 2023 22:00:00 GMT")).isEqualTo(5_000L)
+        assertThat(delay(attempt = 1, retryAfter = "-5")).isEqualTo(10_000L)
+        assertThat(delay(attempt = 2, retryAfter = "bientot")).isEqualTo(20_000L)
+    }
+
+    @Test
+    fun `la gigue etale les retours sans jamais devancer l'heure demandee`() {
+        assertThat(delay(attempt = 1, jitter = 0.0)).isEqualTo(10_000L)
+        assertThat(delay(attempt = 1, jitter = 0.5)).isEqualTo(11_000L)
+        assertThat(delay(attempt = 1, jitter = 1.0)).isEqualTo(12_000L)
+        assertThat(delay(retryAfter = "30", jitter = 1.0)).isEqualTo(36_000L)
     }
 
     @Test

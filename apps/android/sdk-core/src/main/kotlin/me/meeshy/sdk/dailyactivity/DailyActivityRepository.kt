@@ -31,15 +31,14 @@ import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.dailyactivity.DailyActivityEvent
 import me.meeshy.sdk.model.dailyactivity.DailyActivityRoster
 import me.meeshy.sdk.model.dailyactivity.DailyActivityRosterSnapshot
+import me.meeshy.sdk.model.dailyactivity.DailyActivitySnapshotWire
 import me.meeshy.sdk.model.dailyactivity.DailyActivityState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.DailyActivityApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.DailyActivitySocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Ce que l'interface lit des pas du jour des personnes qui me les servent. */
 interface DailyActivityStore {
@@ -124,15 +123,15 @@ class DailyActivityRepository internal constructor(
         @ApplicationContext context: Context,
         api: DailyActivityApi,
         sockets: DailyActivitySocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         DailyActivitySources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.ACTIVITY),
+            snapshot = { states.read(RelativeStateKind.ACTIVITY, DailyActivitySnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileDailyActivityRosterCache(context, json),
             now = System::currentTimeMillis,

@@ -635,6 +635,22 @@ final class KernelDepositVaultTests: XCTestCase {
         XCTAssertEqual(rows.count, 2)
     }
 
+    /// Une ligne encore servie dont les fichiers sont partis ne tient lieu de rien.
+    func test_keep_aMessageWhoseFilesAreGone_isKeptAgain() async throws {
+        let gateway = FakeKeptGateway(), exported = Data((0..<64).map { UInt8($0) }), master = KernelCrypto.randomKey()
+        let vault = KernelKeptVaultTests()
+        guard case .kept = try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel()) else {
+            return XCTFail("il n'y était pas")
+        }
+        await gateway.dropParts()
+
+        let again = try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(try KernelKeptVaultTests.parcel())
+
+        guard case .kept = again else { return XCTFail("gardé de nouveau") }
+        let rows = await gateway.rows
+        XCTAssertEqual(rows.count, 2)
+    }
+
     /// Une liste qui ne se lit pas n'empêche jamais de garder.
     func test_keep_whileTheListRefuses_keepsTheMessage() async throws {
         let gateway = FakeKeptGateway(), exported = Data((0..<64).map { UInt8($0) }), master = KernelCrypto.randomKey()

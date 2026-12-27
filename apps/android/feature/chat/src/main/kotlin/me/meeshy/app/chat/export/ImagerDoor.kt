@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.meeshy.app.chat.LinkPreviewStore
 import me.meeshy.app.chat.linkExposure
+import me.meeshy.app.chat.rememberLinkPreviewStore
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.card.PostCommentCardSubject
 import me.meeshy.sdk.model.link.MessageLinkExposure
@@ -109,6 +110,6 @@ private fun ImagerDoor(source: CardSource, conversationTitle: String?, onDismiss
         onDispose {}
     }
     val scope = rememberCoroutineScope()
-    val previews = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
+    val previews = LocalLinkPreviews.current ?: rememberLinkPreviewStore(scope)
     ImagerWorkshop(source, viewModel.viewer, conversationTitle, previews, viewModel.tools, onDismiss)
 }

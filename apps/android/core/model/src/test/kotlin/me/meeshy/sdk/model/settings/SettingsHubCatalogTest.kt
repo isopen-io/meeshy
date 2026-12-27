@@ -11,10 +11,11 @@ class SettingsHubCatalogTest {
         SettingsHubCatalog.sections().first { it.id == section }.rows.map { it.id }
 
     @Test
-    fun `the life stratum follows iOS SettingsLayout - account notifications appearance voice transcription media`() {
+    fun `the life stratum follows iOS SettingsLayout - account notifications agent appearance voice transcription media`() {
         assertThat(ids(SettingsHubStratum.LIFE)).containsExactly(
             SettingsHubSectionId.ACCOUNT,
             SettingsHubSectionId.NOTIFICATIONS,
+            SettingsHubSectionId.AGENT,
             SettingsHubSectionId.APPEARANCE,
             SettingsHubSectionId.VOICE,
             SettingsHubSectionId.TRANSCRIPTION,
@@ -60,6 +61,11 @@ class SettingsHubCatalogTest {
     @Test
     fun `notifications is one row that opens the sheet - no greyed sound or vibration switch on the hub`() {
         assertThat(rows(SettingsHubSectionId.NOTIFICATIONS)).containsExactly(SettingsHubRowId.NOTIFICATIONS)
+    }
+
+    @Test
+    fun `the agent is one row that opens its own screen right after notifications`() {
+        assertThat(rows(SettingsHubSectionId.AGENT)).containsExactly(SettingsHubRowId.AGENT)
     }
 
     @Test

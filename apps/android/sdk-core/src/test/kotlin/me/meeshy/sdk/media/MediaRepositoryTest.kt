@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MediaAttachmentWire
 import me.meeshy.sdk.model.MediaUploadResponse
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MediaApi
 import okhttp3.MultipartBody
@@ -313,5 +315,27 @@ class MediaRepositoryTest {
 
         val sent = okio.Buffer().also { parts.captured.single().body.writeTo(it) }.readByteArray()
         assertThat(sent.toList()).containsAtLeast(1.toByte(), 2.toByte(), 3.toByte())
+    }
+
+    @Test
+    fun uploadTogether_sendsOneRequest_theConversationFirst_eachPieceWithItsOwnBirth() = runTest {
+        val captured = slot<List<MultipartBody.Part>>()
+        coEvery { api.upload(capture(captured)) } returns ApiResponse(
+            success = true,
+            data = MediaUploadResponse(listOf(MediaAttachmentWire(id = "m1", fileUrl = "u1"), MediaAttachmentWire(id = "m2", fileUrl = "u2"))),
+        )
+
+        val result = repository().uploadTogether(
+            listOf(UploadPiece(item("one.bin")), UploadPiece(item("two.bin"), UploadProvenance(ContentOrigin.CAPTURED))),
+            "c-1",
+        )
+
+        val dispositions = captured.captured.map { it.headers?.get("Content-Disposition").orEmpty() }
+        assertThat(dispositions[0]).contains("conversationId")
+        assertThat(dispositions[1]).contains("filename=\"one.bin\"")
+        assertThat(dispositions[2]).contains("filename=\"two.bin\"")
+        assertThat(dispositions.drop(3)).containsExactly("form-data; name=\"metadata_1\"")
+        assertThat((result as NetworkResult.Success).data.map { it?.id }).containsExactly("m1", "m2").inOrder()
+        coVerify(exactly = 1) { api.upload(any()) }
     }
 }

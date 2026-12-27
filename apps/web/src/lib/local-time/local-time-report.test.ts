@@ -11,6 +11,13 @@ import { bindTimeZoneReport, createTimeZoneReporter, deviceTimeZone } from './lo
  * RÉUSSI, pour ce compte.
  */
 
+const T0 = Date.parse('2026-12-27T10:00:00.000Z');
+
+const memoryStorage = () => {
+  const map = new Map<string, string>();
+  return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) };
+};
+
 type Sent = { readonly account: string; readonly timeZone: string };
 
 function sender(reply: (timeZone: string) => ApiResult<{ readonly timeZone: string }> = (timeZone) => ({ ok: true, data: { timeZone } })) {
@@ -61,6 +68,38 @@ describe('createTimeZoneReporter', () => {
     await report('me');
     await report('me');
     expect(sent).toEqual(['Europe/Paris', 'Europe/Paris']);
+  });
+
+  test('un rechargement ne renvoie pas le fuseau déjà remis ; un autre compte, si (#26652)', async () => {
+    const { sent, send } = sender();
+    const storage = memoryStorage();
+    const page = () => createTimeZoneReporter({ send, read: () => 'Europe/Paris', storage, now: () => T0 });
+    await page()('me');
+    await page()('me');
+    expect(sent).toHaveLength(1);
+    await page()('autre');
+    expect(sent).toHaveLength(2);
+  });
+
+  test('un fuseau changé repart ; six heures passées, il se redit (un autre appareil a pu dire le sien)', async () => {
+    const { sent, send } = sender();
+    const storage = memoryStorage();
+    const page = (zone: string, now: number) => createTimeZoneReporter({ send, read: () => zone, storage, now: () => now });
+    await page('Europe/Paris', T0)('me');
+    await page('Asia/Tokyo', T0 + 1_000)('me');
+    await page('Asia/Tokyo', T0 + 2_000)('me');
+    expect(sent).toEqual(['Europe/Paris', 'Asia/Tokyo']);
+    await page('Asia/Tokyo', T0 + 7 * 3_600_000)('me');
+    expect(sent).toHaveLength(3);
+  });
+
+  test('un envoi refusé ne se note pas : le rechargement le retente', async () => {
+    const replies: ApiResult<{ readonly timeZone: string }>[] = [{ ok: false, status: 500, error: 'panne' }];
+    const { sent, send } = sender((timeZone) => replies.shift() ?? { ok: true, data: { timeZone } });
+    const storage = memoryStorage();
+    await createTimeZoneReporter({ send, read: () => 'Europe/Paris', storage, now: () => T0 })('me');
+    await createTimeZoneReporter({ send, read: () => 'Europe/Paris', storage, now: () => T0 })('me');
+    expect(sent).toHaveLength(2);
   });
 
   test('deux rapports simultanés n’envoient qu’une fois', async () => {

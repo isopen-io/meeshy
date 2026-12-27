@@ -1,5 +1,6 @@
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { GlobalUserRole, isPlatformTeam } from '@meeshy/shared/types/role-types';
+import { OFFICIAL_AGENT_ROLE } from '@meeshy/shared/utils/official-agent';
 import { unsetOrNull } from '../../utils/prisma-unset';
 
 /**
@@ -65,6 +66,12 @@ export const isUsableAccount = <T extends AccountState>(account: T | null | unde
 export const USABLE_ACCOUNT_WHERE = {
   isActive: true,
   AND: [unsetOrNull('deletedAt'), unsetOrNull('deactivatedAt')],
+} as const satisfies Prisma.UserWhereInput;
+
+/** Un compte qu'on peut AJOUTER quelque part sans son accord : utilisable, et une personne (#24283). */
+export const ADDABLE_ACCOUNT_WHERE = {
+  ...USABLE_ACCOUNT_WHERE,
+  role: { not: OFFICIAL_AGENT_ROLE },
 } as const satisfies Prisma.UserWhereInput;
 
 const STORED_ROLES: ReadonlySet<string> = new Set<string>(Object.values(GlobalUserRole));

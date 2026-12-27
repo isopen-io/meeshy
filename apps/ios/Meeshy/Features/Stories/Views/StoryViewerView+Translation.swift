@@ -68,7 +68,7 @@ extension StoryCardView {
         if showsTranslationMark, let storyTexts {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 0)
-                SocialTranslationMark(content: storyTexts, translation: storyTranslation, tint: MeeshyColors.mediaChromeForeground)
+                SocialTranslationMark(content: storyTexts, translation: storyTranslation, tint: MeeshyColors.mediaChromeForeground, statusInk: MeeshyColors.mediaChromeForeground)
                     .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3)
             }
             .padding(.horizontal, MeeshySpacing.xl)

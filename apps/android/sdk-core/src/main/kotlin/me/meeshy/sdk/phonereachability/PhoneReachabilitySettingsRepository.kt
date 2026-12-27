@@ -15,11 +15,15 @@ import me.meeshy.sdk.model.phonereachability.PhoneReachabilityEmitterSettings
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityEmitterSettingsBody
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPersonSettingsBody
 import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPersonSettingsWire
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PhoneReachabilityApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne, avec le niveau qui décide de ce qu'on peut m'offrir. */
@@ -47,9 +51,8 @@ interface PhoneReachabilitySettingsGateway {
 internal class PhoneReachabilitySettingsCalls(
     val emitter: suspend () -> NetworkResult<PhoneReachabilityEmitterSettings>,
     val setEmitter: suspend (PhoneReachabilityEmitterSettingsBody) -> NetworkResult<PhoneReachabilityEmitterSettings>,
-    val person: suspend (String) -> NetworkResult<PhoneReachabilityPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<PhoneReachabilityPersonSettingsWire>?,
     val setPerson: suspend (String, PhoneReachabilityPersonSettingsBody) -> NetworkResult<PhoneReachabilityPersonSettingsWire>,
-    val level: suspend (String) -> String?,
 )
 
 @Singleton
@@ -58,15 +61,14 @@ class PhoneReachabilitySettingsRepository internal constructor(
 ) : PhoneReachabilitySettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: PhoneReachabilityApi, relations: RelationsApi) : this(
+    constructor(api: PhoneReachabilityApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         PhoneReachabilitySettingsCalls(
-            emitter = { apiCall { api.emitterSettings() } },
+            emitter = { own.read(OwnSettingsDomain.REACHABILITY, PhoneReachabilityEmitterSettings.serializer()) { api.emitterSettings() } },
             setEmitter = { body -> apiCall { api.setEmitterSettings(body) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.PHONE_REACHABILITY, PhoneReachabilityPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
         ),
     )
 
@@ -88,8 +90,7 @@ class PhoneReachabilitySettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): PhoneReachabilityPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        val level = RelationLevel.of(calls.level(userId))
+        val (level, wire) = calls.person(userId) ?: return null
         return PhoneReachabilityPersonSettings(level, wire.shared)
     }
 

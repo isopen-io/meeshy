@@ -324,10 +324,15 @@ class StatusesViewModel @Inject constructor(
         }
     }
 
-    override fun onCleared() {
-        super.onCleared()
+    /** Le rail sort de l'écran ou l'app passe en arrière-plan : ses impressions partent sans attendre leur fenêtre. */
+    fun flushImpressions() {
         impressionBatcher.flushNowAsync()
         avatarImpressionBatcher.flushNowAsync()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        flushImpressions()
     }
 
     /**

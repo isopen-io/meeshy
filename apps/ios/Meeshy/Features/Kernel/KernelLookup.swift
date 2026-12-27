@@ -18,7 +18,7 @@ struct KernelLookup {
         return try await folder.keep(parcel.draft, recheck: { await recheck() })
     }
 
-    /// Une ligne gardée avec le code suffit. Qui ajoute sans code ne s'authentifie pas : la plus récente de ces lignes à la même version ne
+    /// Une ligne gardée avec le code suffit, si elle tient encore son contenu. Qui ajoute sans code ne s'authentifie pas : la plus récente de ces lignes à la même version ne
     /// compte que si elle est, relue en entier, ce qu'on allait garder. Sinon le vrai message se range à côté.
     private func entry(of draft: KernelKeptDraft) async -> KernelKeptEntry? {
         guard let wanted = draft.object else { return nil }
@@ -28,7 +28,7 @@ struct KernelLookup {
         repeat {
             guard let page = try? await folder.page(after: cursor, preferredLanguages: []) else { return nil }
             let found = page.entries.filter { $0.object?.object == wanted.object }
-            if let held = found.first(where: { !$0.isDeposit }) { return held }
+            for held in found where !held.isDeposit { if await folder.stands(held) { return held } }
             added = added ?? found.first { $0.object?.version.isSame(as: wanted.version) ?? false }
             if let next = page.nextCursor, !seen.insert(next).inserted { return nil }
             cursor = page.nextCursor
@@ -39,7 +39,7 @@ struct KernelLookup {
 }
 
 /// **Ce média est-il déjà gardé ?** (#26486) — même dossier, même contenu à l'octet près, quel que soit son nom. La marque suffit pour une
-/// ligne gardée avec le code. Qui ajoute sans code ne s'authentifie pas, et un média d'avant n'a pas de marque : ceux-là se relisent et se
+/// ligne gardée avec le code, si elle tient encore son contenu. Qui ajoute sans code ne s'authentifie pas, et un média d'avant n'a pas de marque : ceux-là se relisent et se
 /// comparent, à taille et type égaux. Un dossier ou un contenu qui ne se lit pas n'empêche jamais de garder.
 @MainActor
 final class KernelMediaLookup {
@@ -76,7 +76,7 @@ final class KernelMediaLookup {
     private func finds(_ wanted: KernelObject, for incoming: KernelIncoming) async -> Bool {
         if kept[incoming.category]?.contains(wanted) == true { return true }
         let lines = await lines(in: incoming.category)
-        if lines.contains(where: { $0.object == wanted }) { return true }
+        for line in lines where line.object == wanted { if await model.stands(line.row) { return true } }
         var left = KernelObject.comparedUpTo
         for (place, line) in lines.enumerated()
         where line.object == nil && line.size == incoming.data.count && line.mimeType == incoming.mimeType {

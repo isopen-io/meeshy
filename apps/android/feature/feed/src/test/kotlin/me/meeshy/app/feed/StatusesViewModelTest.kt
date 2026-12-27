@@ -1145,6 +1145,7 @@ class StatusesViewModelTest {
 
         vm.trackImpression("a")
         vm.trackImpression("a")
+        vm.flushImpressions()
 
         coVerify(timeout = 8_000) {
             engagement.deliver(
@@ -1166,6 +1167,7 @@ class StatusesViewModelTest {
         val vm = viewModel()
 
         vm.trackAvatarImpression("a")
+        vm.flushImpressions()
 
         coVerify(timeout = 8_000) {
             engagement.deliver(

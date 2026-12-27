@@ -218,8 +218,9 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     // MARK: - Les actions sous le pouce
 
+    /// La rangée du kit (K32, grille dense de 36 pt, #26589) : toutes les actions sur une ligne tant qu'elles tiennent.
     private var buttonsRow: some View {
-        HStack(alignment: .top, spacing: MeeshySpacing.sm) {
+        MeeshyActionGrid(columns: .row, size: UnifiedMapSizing.action) {
             ForEach(model.buttons, id: \.self) { button in
                 buttonView(button)
             }
@@ -231,13 +232,13 @@ struct UnifiedMapPersonCard: View, Equatable {
         switch button {
         case .directions:
             if let distance = UnifiedMapPeopleCopy.distance(model, locale: locale) {
-                UnifiedMapCompactAction(title: distance, systemImage: "location.north.fill", tint: tint,
-                                        label: UnifiedMapPeopleCopy.directionsLabel(distance), action: startDirections)
+                MeeshyLabeledAction(title: distance, systemImage: "location.north.fill", tint: tint,
+                                    label: UnifiedMapPeopleCopy.directionsLabel(distance), action: startDirections)
                     .accessibilityIdentifier("unifiedMap.card.directions")
             }
         case .authorizeDistance:
-            UnifiedMapCompactAction(title: LocationMapCopy.directions, systemImage: "location.slash", tint: tint,
-                                    label: UnifiedMapPeopleCopy.authorizeDistance, action: handlers.onAuthorizeLocation)
+            MeeshyLabeledAction(title: LocationMapCopy.directions, systemImage: "location.slash", tint: tint,
+                                label: UnifiedMapPeopleCopy.authorizeDistance, action: handlers.onAuthorizeLocation)
                 .accessibilityIdentifier("unifiedMap.card.authorize")
         case .action(let action):
             actionView(action)
@@ -249,23 +250,21 @@ struct UnifiedMapPersonCard: View, Equatable {
         switch action {
         case .call:
             if let onCall = handlers.onCall {
-                UnifiedMapCompactAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint, action: onCall)
+                MeeshyLabeledAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint, action: onCall)
             }
         case .write:
             if let onWrite = handlers.onWrite {
-                UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,
-                                        action: onWrite)
+                MeeshyLabeledAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint, action: onWrite)
             }
         case .talkie:
-            UnifiedMapCompactAction(title: ProfileTalkieWording.tag, systemImage: "dot.radiowaves.left.and.right",
-                                    tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
+            MeeshyLabeledAction(title: ProfileTalkieWording.tag, systemImage: "dot.radiowaves.left.and.right",
+                                tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
                 .modifier(TalkieLongHoldModifier(sender: talkie, userId: model.id, displayName: model.name,
                                                  onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
                 .modifier(AnchoredOutcomeNoteModifier(note: $talkieNote))
                 .accessibilityIdentifier("unifiedMap.card.talkie")
         case .bring:
-            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true,
-                               isCompact: true)
+            ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true)
         }
     }
 
@@ -294,11 +293,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                 .disabled(item == .askExtend && model.hasAskedExtend)
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(theme.textSecondary)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
+            UnifiedMapMoreFace()
         }
         .accessibilityLabel(UnifiedMapPeopleCopy.more)
         .accessibilityIdentifier("unifiedMap.card.more")

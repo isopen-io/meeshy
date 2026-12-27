@@ -198,8 +198,11 @@ final class ConversationSyncEngineRealtimePersistenceTests: XCTestCase {
             await cache.conversations.load(for: "list").snapshot()?.map(\.id) == ["c-stays"]
         }
         XCTAssertTrue(removed, "une conversation supprimée doit disparaître de la liste PERSISTÉE")
-        let messages = await cache.messages.load(for: "c-gone").snapshot()
-        XCTAssertNil(messages, "les messages de la conversation supprimée doivent partir avec elle")
+        // La ligne part d'abord, ses messages ensuite : la première disparue ne dit pas que la seconde écriture a eu lieu.
+        let forgotten = await waitUntil {
+            await cache.messages.load(for: "c-gone").snapshot() == nil
+        }
+        XCTAssertTrue(forgotten, "les messages de la conversation supprimée doivent partir avec elle")
     }
 
     // MARK: - Classement d'un message:edited

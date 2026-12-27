@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+@testable import Meeshy
 import XCTest
 
 nonisolated(unsafe) private let emptyPaginatedPosts: PaginatedAPIResponse<[APIPost]> = JSONStub.decode("""
@@ -240,6 +241,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var lastGetCommentsPostId: String?
     var lastGetCommentsCursor: String?
     var lastGetCommentsLimit: Int?
+    /// Les réponses demandées par racine (#26655) ; `nil` tant que personne n'en demande.
+    var lastGetCommentsReplies: Int?
     /// File de pages pour les tests multi-pages (chasse paginée d'un
     /// commentaire notifié) : consommée en priorité, une entrée par appel.
     var getCommentsResultsQueue: [Result<PaginatedAPIResponse<[APIPostComment]>, Error>] = []
@@ -824,6 +827,11 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         return try getCommentsResult.get()
     }
 
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        lastGetCommentsReplies = replies
+        return try await getComments(postId: postId, cursor: cursor, limit: limit)
+    }
+
     func recordSocialEventsV2(body: Data, credential: SocialEventsCredential) async throws -> SocialEventsV2Receipt {
         recordedSocialEventsV2Bodies.append((try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:])
         return try recordSocialEventsV2Result.get()
@@ -984,6 +992,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = nil
         lastGetCommentsCursor = nil
         lastGetCommentsLimit = nil
+        lastGetCommentsReplies = nil
 
         recordSocialEventsCallCount = 0
         recordedSocialEventBatches = []
@@ -993,5 +1002,17 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         recordSocialEventsResultsQueue = []
         recordedSocialEventsV2Bodies = []
         recordSocialEventsV2Result = .success(SocialEventsV2Receipt(recorded: 0, rejected: 0))
+    }
+}
+
+/// Une surface qui dépose dans la file d'audience, vue du service : un dépôt,
+/// un lot. Le regroupement lui-même est prouvé par `AudienceEventsQueueTests`.
+extension MockPostService: AudienceEventsRecording {
+    @MainActor func record(_ events: [SocialEvent]) {
+        let now = Date()
+        recordSocialEventsCallCount += 1
+        recordedSocialEventBatches.append(events)
+        recordedStampedSocialEventBatches.append(events.map { StampedSocialEvent.stamping($0, at: now) })
+        recordedSocialEventsCredentials.append(.account)
     }
 }

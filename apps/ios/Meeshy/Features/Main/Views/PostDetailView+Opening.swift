@@ -52,7 +52,7 @@ extension PostDetailView {
             isPostReposted = true
         }
         guard !PendingPublicationMarker.isPending(postId: postId) else { return }
-        await viewModel.loadComments(postId)
+        await viewModel.loadComments(postId, carried: displayPost?.comments ?? [])
         viewModel.subscribeToSocket(postId)
         // Join the post room for real-time reaction events (single focused post).
         SocialSocketManager.shared.joinPostRoom(postId: postId)

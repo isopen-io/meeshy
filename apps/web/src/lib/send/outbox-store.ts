@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import type { ApiFailure } from '@/lib/api/http';
 import type { LocalDelivery } from '@/lib/view/message';
+import { pillSendingArmed } from '@/lib/view/pill-armed';
 
 import type { PendingAttachment } from './attachments';
 import type { LocalMessage } from './local-message';
@@ -250,6 +251,9 @@ export function createOutboxStore(): StoreApi<OutboxState> {
 /** L'INSTANCE UNIQUE — l'application entière la partage (motif
  * `conversationStore`, `lib/conversation-store.ts:74`). */
 export const outboxStore = createOutboxStore();
+
+/* La pastille de la coquille n'importe pas ce magasin : il lui dit lui-même qu'il a de quoi (`pill-armed.ts`). */
+outboxStore.subscribe((state) => pillSendingArmed.setState(Object.keys(state.entries).length > 0, true));
 
 export const EMPTY_ENTRIES: readonly OutboxEntry[] = [];
 

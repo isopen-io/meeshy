@@ -1,10 +1,11 @@
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
 import { RELATION_LEVELS, type RelationLevel } from '@meeshy/shared/types/relation';
 import type { RelationRitualConsents, RelationRitualPhase } from '@meeshy/shared/types/socketio-events/relation';
+import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
-import { RELATION_LINKS_QUERY_KEY } from './friends-keys';
+import { FRIENDS_STALE_TIME, RELATION_LINKS_QUERY_KEY } from './friends-keys';
 import type { ApiFailure, ApiResult, HttpTransport } from './http';
 
 /**
@@ -53,13 +54,17 @@ export type RelationLink = {
 export { RELATION_LINKS_QUERY_KEY } from './friends-keys';
 
 /**
- * TRENTE SECONDES — la famille garde ses cinq minutes parce que le temps réel
- * porte ses changements ; un lien, lui, bouge aussi par sa PROGRESSION (une
- * semaine active de plus), qu'aucun événement n'annonce. Le cache persisté
- * peint toujours au premier rendu ; seule la revalidation silencieuse est plus
- * fréquente.
+ * **UNE LECTURE PARTAGÉE DE MES LIENS** (#26653) — vingt surfaces la lisent (fiche, en-tête de fil, porte « Amis »,
+ * partages) : la fenêtre de la famille leur suffit, puisqu'une demande acceptée, refusée ou annulée, une montée de cran
+ * et chaque reconnexion l'invalident.
  */
-export const RELATION_LINKS_STALE_TIME = 30_000;
+export const RELATION_LINKS_STALE_TIME = FRIENDS_STALE_TIME;
+
+/**
+ * TRENTE SECONDES là où l'on REGARDE ses cercles — un lien bouge aussi par sa PROGRESSION (une semaine active de plus),
+ * qu'aucun événement n'annonce. Le cache persisté peint toujours au premier rendu.
+ */
+export const RELATION_PROGRESS_STALE_TIME = 30_000;
 
 type Wire = Readonly<Record<string, unknown>>;
 
@@ -117,6 +122,29 @@ export function relationLinksQueryOptions(deps: RelationDeps) {
   };
 }
 
+export type RelationFloors = Readonly<Partial<Record<RelationFeature, RelationLevel>>>;
+
+/** Hors de la famille `['friends']` : une demande d'ami ne change pas la loi des cercles. */
+const RELATION_FLOORS_QUERY_KEY = ['relation-floors'] as const;
+
+const RELATION_FLOORS_STALE_TIME = 24 * 60 * 60_000;
+
+/**
+ * **LE PLANCHER DE CHAQUE OUTIL, TEL QUE LA PASSERELLE LE SERT** (#26644) — `GET /relations/config`. Une valeur que ce
+ * client ne connaît pas est ignorée : la table de `@meeshy/shared` reste alors la réponse. Relu une fois par jour.
+ */
+export function relationFloorsQueryOptions(deps: RelationDeps) {
+  return {
+    queryKey: RELATION_FLOORS_QUERY_KEY,
+    staleTime: RELATION_FLOORS_STALE_TIME,
+    queryFn: async ({ signal }: { readonly signal?: AbortSignal }): Promise<RelationFloors> => {
+      const wire = objectOf(unwrap(await deps.transport.request<unknown>({ method: 'GET', path: relationsEndpoints.config, ...withSignal(signal) })));
+      const known = Object.entries(objectOf(wire?.features) ?? {}).filter(([, level]) => RELATION_LEVELS.some((one) => one === level));
+      return Object.fromEntries(known) as RelationFloors;
+    },
+  };
+}
+
 /**
  * **LA PORTE DE MONTÉE** (#14910) — `GET /relations/:userId` sert `canRaise` (la
  * loi serveur : demande en suspens, éligibilité) et `raiseBlockedUntil` (toujours
@@ -148,7 +176,7 @@ export async function loadRelationRaiseGate(deps: RelationDeps & { readonly sign
 export function relationRaiseGateQueryOptions(deps: RelationDeps, userId: string) {
   return {
     queryKey: relationRaiseGateQueryKey(userId),
-    staleTime: RELATION_LINKS_STALE_TIME,
+    staleTime: RELATION_PROGRESS_STALE_TIME,
     queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadRelationRaiseGate({ ...deps, ...withSignal(signal) }, userId)),
   };
 }

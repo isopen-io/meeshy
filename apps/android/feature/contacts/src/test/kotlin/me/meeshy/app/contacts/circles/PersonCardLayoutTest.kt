@@ -1,10 +1,18 @@
 package me.meeshy.app.contacts.circles
 
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapDensity
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyLabeledActionRecipe
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import org.junit.Test
 
-/** La fiche d'une personne sur la carte reprend l'ordre d'iOS (#22517) : Appeler · Écrire · Talkie · Bring, le reste derrière ⋯. */
+/**
+ * La fiche d'une personne sur la carte reprend l'ordre d'iOS (#22517) : Appeler · Écrire · Talkie · Bring, le reste derrière
+ * ⋯. Et les fiches de la carte dessinent leurs boutons par le KIT (#26590, iso #26589) : garde de source.
+ */
 class PersonCardLayoutTest {
     private val tile: PersonCardTile = {}
 
@@ -103,6 +111,56 @@ class PersonCardLayoutTest {
         assertThat(onlyWellbeing).contains(PersonCardMore.ASK_WELLBEING)
         assertThat(onlyWellbeing).doesNotContain(PersonCardMore.ASK_CALL)
         assertThat(PersonCardLayout.of(LocationMapActions()).more).containsNoneOf(PersonCardMore.ASK_WELLBEING, PersonCardMore.ASK_CALL)
+    }
+
+    private val androidRoot: File = generateSequence(File(System.getProperty("user.dir").orEmpty()).absoluteFile) { it.parentFile }
+        .first { File(it, "feature/contacts/src/main").isDirectory }
+
+    private fun code(path: String): String = File(androidRoot, path).readText()
+        .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+        .replace(Regex("(?m)^\\s*//.*$"), "")
+
+    private val circles = "feature/contacts/src/main/kotlin/me/meeshy/app/contacts/circles"
+
+    @Test
+    fun `les fiches de la carte posent leurs boutons par le KIT - K32 dense en rangee, le menu en disque K02 (#26590)`() {
+        listOf("$circles/PersonLocationCard.kt", "$circles/OwnLocationCard.kt").forEach { path ->
+            val source = code(path)
+            assertThat(source).contains("MeeshyActionGrid(")
+            assertThat(source).contains("columns = MeeshyActionColumns.Row")
+            assertThat(source).contains("size = MAP_CARD_ACTION_SIZE")
+            assertThat(source).contains("MeeshyLabeledAction(")
+            assertThat(source).doesNotContain("MapCompactAction")
+            assertThat(source).doesNotContain("IconButton(")
+        }
+        val person = code("$circles/PersonLocationCard.kt")
+        assertThat(person).contains("MeeshyGlassButton(")
+        assertThat(person).contains("MeeshyIcons.MoreHorizontal")
+        assertThat(File(androidRoot, "$circles/MapCompactAction.kt").exists()).isFalse()
+    }
+
+    @Test
+    fun `les tuiles Talkie et Bring de l hote sont l action du kit, a la taille de la grille (#26590)`() {
+        val tiles = code("feature/profile/src/main/kotlin/me/meeshy/app/profile/PersonCardTiles.kt")
+
+        assertThat(tiles).contains("MeeshyLabeledAction(")
+        assertThat(tiles).contains("size = size")
+        assertThat(tiles).doesNotContain("MapCompactAction")
+        assertThat(tiles).doesNotContain("UNUSED_PARAMETER")
+    }
+
+    @Test
+    fun `la taille d une action de fiche est la dense du kit et tient la loi de densite de la carte (#24074, #26590)`() {
+        val action = MeeshyLabeledActionRecipe.resolve(size = MAP_CARD_ACTION_SIZE)
+
+        assertThat(MAP_CARD_ACTION_SIZE).isEqualTo(MeeshyLabeledActionSize.S36)
+        assertThat(action.diameter).isEqualTo(UnifiedMapDensity.ACTION_DISC_DP.toDouble())
+        assertThat(action.faceSize).isEqualTo(MeeshyGlassButtonSize.S36)
+        assertThat(action.faceScale).isEqualTo(1.0)
+        assertThat(action.minTargetWidth).isAtLeast(UnifiedMapDensity.TARGET_DP.toDouble())
+        assertThat(action.minTargetHeight).isEqualTo(UnifiedMapDensity.ACTION_MIN_HEIGHT_DP.toDouble())
+        assertThat(action.labelFontSize).isEqualTo(UnifiedMapDensity.ACTION_LABEL_SP.toDouble())
+        assertThat(action.labelGap).isEqualTo(UnifiedMapDensity.ACTION_LABEL_GAP_DP.toDouble())
     }
 }
 

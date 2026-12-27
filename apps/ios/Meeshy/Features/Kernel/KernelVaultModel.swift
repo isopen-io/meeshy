@@ -153,7 +153,7 @@ final class KernelVaultModel: ObservableObject {
     func door(above target: KernelCategory?) -> KernelVaultDoor { target == doorTarget ? door : .closed }
     @Published var lastError: String?
     /// Les médias dont la validation est partie sans réponse : on ne sait pas s'ils sont rangés.
-    var uncertain: Set<UUID> = []
+    let commits = KernelCommits()
     /// Les éléments retirés depuis l'ouverture, dans l'ordre : une liste partie avant un retrait n'en ramène aucun (#24586).
     private(set) var removed: [String] = []
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
@@ -181,6 +181,9 @@ final class KernelVaultModel: ObservableObject {
 
     /// Les durées et les affiches lues ici, faute d'être dans le manifeste : une relecture les garde.
     var shownReading = KernelShownReading()
+
+    /// Réunit les copies d'un même objet ; seul l'écran du Kernel en a une.
+    var reunion: KernelReuniting?
 
     let service: any KernelServiceProviding
     let alertPosition: KernelAlertPositionSource
@@ -579,6 +582,7 @@ final class KernelVaultModel: ObservableObject {
         (sessionToken, sessionAccount, sessionExpiresAt) = (nil, nil, nil)
         openedCategories = []
         entries = [:]
+        reunion?.stop()
         shownReading.turn?.cancel()
         shownReading = KernelShownReading()
         unreadableDeposits = [:]
@@ -646,6 +650,7 @@ final class KernelVaultModel: ObservableObject {
         for category in categories {
             entries[category]?.forEach { thumbnails.remove($0.id) }
             categoryKeys[category] = nil
+            reunion?.stop(category)
             shownReading.forget((entries[category] ?? []).map(\.id))
             entries[category] = nil
             unreadableDeposits[category] = nil

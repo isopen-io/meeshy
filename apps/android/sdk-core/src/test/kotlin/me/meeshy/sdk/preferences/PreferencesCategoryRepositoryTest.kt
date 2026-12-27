@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CacheResult
@@ -14,6 +15,7 @@ import me.meeshy.sdk.model.PreferenceCategoryCodecs
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PreferencesCategoryApi
 import org.junit.Test
+import retrofit2.Response
 import java.io.IOException
 
 class PreferencesCategoryRepositoryTest {
@@ -32,6 +34,9 @@ class PreferencesCategoryRepositoryTest {
             if (offline) throw IOException("no network")
             return response
         }
+
+        override suspend fun getBlocks(ifNoneMatch: String?): Response<ApiResponse<JsonObject>> =
+            throw IOException("not stubbed")
     }
 
     private val now = 1_000_000L

@@ -312,6 +312,11 @@ async function runScheme({ colorScheme, locale, dir }) {
   check(creer === '/stories/new', `${tag} : l'en-tête du listing doit porter le (+) vers le studio (MyStoriesView.swift:174-186) — obtenu « ${creer} »`);
   const rangees = await page.evaluate(() => document.querySelectorAll('[data-my-stories-list] li[data-my-story]').length);
   check(rangees > 0, `${tag} : le listing doit rendre au moins une rangée pour mes stories actives des fixtures — obtenu ${rangees}`);
+  /* L'id de la rangée que ce garde va supprimer, lu AVANT le menu : c'est
+     lui que le registre des suppressions doit contenir plus bas (§ 8). */
+  const supprimeeId = await page.evaluate(
+    () => document.querySelector('[data-my-stories-list] li[data-my-story]')?.getAttribute('data-my-story') ?? null,
+  );
 
   /* « Supprimer » retire la rangée — même le premier tap ouvre la
      confirmation (miroir `MyStoriesDeleteConfirmation.swift`), le second la
@@ -365,6 +370,28 @@ async function runScheme({ colorScheme, locale, dir }) {
       `${tag} (${passage}) : sans aucune story, ma pastille centrale doit lier le studio « /stories/new » — obtenu « ${pastille.studio} »`,
     );
   };
+  /* LA CONFIRMATION, PAS L'OPTIMISTE (#24659) — la rangée et l'état vide
+     ci-dessus partent AU GESTE ; le registre des suppressions de fixtures
+     (`fixture-story-removals.ts`) n'est écrit qu'après `await send` et son
+     import dynamique, donc sous charge le retour et le rechargement pouvaient
+     arriver avant lui et relire la story. Le serveur de garde est statique
+     (`dist/`) : aucun `DELETE` à attendre, l'état que le rechargement lit
+     fait foi. Registre absent ou illisible : le prédicat rend `false` et
+     l'attente expire (8 s) — rouge franc, jamais vert en passant outre. */
+  await page.waitForFunction(
+    (id) => {
+      try {
+        const removed = JSON.parse(sessionStorage.getItem('meeshy.fixtures.removed-posts') ?? '[]');
+        return Array.isArray(removed) && removed.includes(id);
+      } catch {
+        return false;
+      }
+    },
+    supprimeeId,
+    { timeout: 8000 },
+  );
+  check(true, `${tag} : la suppression de « ${supprimeeId} » est confirmée dans le registre avant le retour`);
+
   await page.goBack();
   await page.waitForFunction(() => location.pathname === '/chats', { timeout: 8000 });
   await lirePastilleSansStory('retour par l’historique');

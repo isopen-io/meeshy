@@ -92,7 +92,7 @@ internal fun NavGraphBuilder.chatDestination(
                                 callId = request.callId,
                                 conversationId = conversationId,
                                 onConfirmed = { navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request)) },
-                                onEnded = chat::refreshActiveCall,
+                                onEnded = chat::onActiveCallEnded,
                             )
                         },
                         onCreateShareLink = {

@@ -6,8 +6,9 @@ import type { ApiResult } from '@/lib/api/http';
 import { loadNowPlayingSnapshot } from '@/lib/api/now-playing';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { bindListeningLive, listeningStore, type ListeningStoreApi } from '@/lib/now-playing/listening-live';
+import { relationStates } from '@/lib/relations/relation-states';
 import type { NowPlayingChangedEventData } from '@meeshy/shared/types/now-playing';
 
 /**
@@ -19,11 +20,12 @@ import type { NowPlayingChangedEventData } from '@meeshy/shared/types/now-playin
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly NowPlayingChangedEventData[]>> => loadNowPlayingSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly NowPlayingChangedEventData[]>> => loadNowPlayingSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('now-playing');
 
 export function ListeningHost({
   store = listeningStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
 }: {
   readonly store?: ListeningStoreApi;

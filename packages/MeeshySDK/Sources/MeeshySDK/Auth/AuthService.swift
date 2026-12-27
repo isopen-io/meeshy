@@ -340,12 +340,12 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
     /// #9186 — le compte a-t-il déjà un mot de passe ? Un compte né d'une
     /// inscription par e-mail seul n'en a pas, et Réglages › Sécurité doit
     /// alors en POSER un sans réclamer d'« actuel ». Lu sur
-    /// `GET /auth/me?expand=security` (`security.hasPassword`, que la passerelle
+    /// `GET /me?expand=security` (`security.hasPassword`, que la passerelle
     /// dérive du hash sans jamais le servir). `nil` quand la passerelle ne sert
     /// pas le résumé : l'écran garde alors le formulaire d'un CHANGEMENT.
     public func hasPassword() async throws -> Bool? {
         let response: APIResponse<MeSecurityResponseData> = try await api.request(
-            AuthEndpoint.me,
+            MeEndpoint.root,
             queryItems: [
                 URLQueryItem(name: "fields", value: "id"),
                 URLQueryItem(name: "expand", value: "security"),
@@ -355,13 +355,13 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
     }
 
     /// #19512 — ce compte a-t-il des clés de chiffrement de bout en bout ? Lu sur
-    /// `GET /auth/me?expand=security` (`security.hasSignalKeys`, un bundle de
+    /// `GET /me?expand=security` (`security.hasSignalKeys`, un bundle de
     /// pré-clés ACTIF — la seule source vraie : `User.signalIdentityKeyPublic`
     /// n'est alimenté par aucun chemin d'écriture). `nil` quand la passerelle ne
     /// sert pas le champ : ma vitrine n'affirme alors rien.
     public func hasSignalKeys() async throws -> Bool? {
         let response: APIResponse<MeSecurityResponseData> = try await api.request(
-            AuthEndpoint.me,
+            MeEndpoint.root,
             queryItems: [
                 URLQueryItem(name: "fields", value: "id"),
                 URLQueryItem(name: "expand", value: "security"),
@@ -387,7 +387,7 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
     // MARK: - Me
 
     public func me() async throws -> MeeshyUser {
-        let response: APIResponse<MeResponseData> = try await api.request(AuthEndpoint.me)
+        let response: APIResponse<MeResponseData> = try await api.request(MeEndpoint.root)
         return response.data.user
     }
 
@@ -457,7 +457,7 @@ public final class AuthService: AuthServiceProviding, PasswordResetProviding, @u
     }
 }
 
-/// `GET /auth/me?expand=security` — ce que l'écran du mot de passe (#9186) et
+/// `GET /me?expand=security` — ce que l'écran du mot de passe (#9186) et
 /// ma vitrine (#19512) en lisent.
 public struct MeSecurityResponseData: Decodable, Sendable {
     public let user: User

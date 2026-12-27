@@ -11,7 +11,8 @@ import MeeshyUI
 /// - une conversation Meeshy → la carte qui fait rejoindre, quitter ou ouvrir ;
 /// - un post, un réel, une story ou une humeur Meeshy → sa carte vivante (#19332) ;
 /// - la fiche d'une personne → sa carte de profil, vue par le lecteur (#19519) ;
-/// - toute autre URL → l'aperçu OpenGraph.
+/// - toute autre URL → l'aperçu OpenGraph, lu par Meeshy : un message que l'appareil
+///   est seul à lire n'arrive jamais ici avec un lien (`BubbleContent.LinkExposure`).
 struct BubbleLinkEmbed: View {
     let text: BubbleContent.Text
     let accentColor: String
@@ -42,7 +43,7 @@ struct BubbleLinkEmbed: View {
                     BubbleProfileLinkCard(handle: handle, urlString: url, fallbackAccent: accentColor, isDark: isDark)
                         .id(handle)
                 } else {
-                    LinkPreviewCard(urlString: url, accentColor: accentColor, isDark: isDark)
+                    LinkPreviewCard(urlString: url, accentColor: accentColor, isDark: isDark, reading: .throughMeeshy)
                 }
             }
             .padding(.top, MeeshySpacing.xs)

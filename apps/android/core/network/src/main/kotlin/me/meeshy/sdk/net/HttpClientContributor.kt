@@ -59,14 +59,13 @@ object HttpPriority {
     /** Un morceau tus attend la réponse de la passerelle à sa mesure, jamais les 10 s par défaut (#13959). */
     const val UPLOAD_TIMEOUTS = 60
 
-    /** Voit la réponse FINALE, après relance et authentification : un 426 n'est jamais rejoué, il ferme l'application (#13954). */
+    /** Voit la réponse FINALE, après authentification : un 426 n'est jamais rejoué, il ferme l'application (#13954). */
     const val UPGRADE_REQUIRED = 70
     const val URL_GUARD = 100
     const val ENDPOINT_POLICY = 200
 
-    /** Avant la relance et l'authentification : le rejeu d'une action gardée repasse par les jetons. */
+    /** Avant l'authentification : le rejeu d'une action gardée repasse par les jetons. */
     const val EMAIL_VERIFICATION_GATE = 250
-    const val RETRY = 300
     const val PROACTIVE_REFRESH = 900
     const val AUTH = 1_000
     const val CLIENT_INFO = 1_050
@@ -74,6 +73,9 @@ object HttpPriority {
 
     /** Déclare la vague du Jeu que ce binaire sait lire, sur les seules routes du jeu. */
     const val GAME_VERSION = 1_110
+
+    /** Ce que le lecteur lit d'une page de messages : ses langues, sans décompte (#26651). */
+    const val MESSAGE_WINDOW = 1_120
     const val DEVICE_LOCALE = 1_200
     const val AUTH_EXPIRY = 1_300
 
@@ -82,6 +84,9 @@ object HttpPriority {
 
     /** Compte supprimé et refus d'âge : voit la réponse AVANT l'expiration, pour poser « en attente de retrait » d'abord. */
     const val SESSION_REFUSAL = 1_360
+
+    /** Après l'identité, les capacités et la langue : ce qui personnalise un corps gardé est dans la requête (#26655). */
+    const val KEPT_READS = 1_380
     const val AUTHENTICATOR = 1_400
     const val SLOW_REQUEST = 1_500
     const val LOGGING = 9_000
@@ -101,7 +106,10 @@ object HttpClientAssembler {
     }
 }
 
-/** Le socle historique de [MeeshyApi.create], décomposé en contributeurs ordonnés. */
+/**
+ * Le socle historique de [MeeshyApi.create], décomposé en contributeurs ordonnés. Le rejeu des 429 / 503 n'y est PAS : il
+ * enveloppe l'appel Retrofit ([ReplayingCallFactory]), pour ne jamais dormir dans le fil d'un appel (#26657).
+ */
 internal fun builtInContributors(
     config: MeeshyConfig,
     tokenStore: TokenStore,
@@ -118,7 +126,6 @@ internal fun builtInContributors(
     HttpClientContributor.of("endpoint-policy", HttpPriority.ENDPOINT_POLICY) {
         it.addInterceptor(EndpointPolicyInterceptor())
     },
-    HttpClientContributor.of("retry", HttpPriority.RETRY) { it.addInterceptor(RetryInterceptor()) },
     HttpClientContributor.of("proactive-refresh", HttpPriority.PROACTIVE_REFRESH) {
         it.addInterceptor(ProactiveRefreshInterceptor(tokenStore, refresher))
     },

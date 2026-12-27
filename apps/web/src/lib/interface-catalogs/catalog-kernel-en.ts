@@ -96,6 +96,7 @@ const enKernel = {
   'kernel.bookmark.unreachable': 'Couldn’t load',
   'kernel.bookmark.signedOut': 'Sign in again to see it',
   'kernel.kept.already': 'Already in your Kernel',
+  'kernel.keep.already.count': 'Already in your Kernel: {0}',
   'kernel.kept.newer': 'Update Meeshy to read it',
   'kernel.kept.unreadable': 'Unreadable message',
   'kernel.kept.delete.question': 'Permanently delete this message from the Kernel? It cannot be recovered.',

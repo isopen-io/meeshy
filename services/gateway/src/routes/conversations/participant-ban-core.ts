@@ -31,6 +31,7 @@ import { accorder, refuser, type VerdictDeGeste } from './utils/participant-gest
 import type { PasserelleSocketDeConversation } from './utils/participant-geste-socket'
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice'
 import { announceConversationLanguageChange } from '../../services/message-translation/conversationLanguageChanges'
+import { noteConversationReturned } from '../../services/conversations/conversationReturned'
 import { guestShareLinkId } from '../../services/shareLinkReadGate'
 import { releaseAgentRoleFor } from '../../services/conversations/releaseAgentRole'
 
@@ -514,6 +515,7 @@ export async function leverBannissementDeParticipant(
   const served = salonRefusal || closedAfterWrite ? liftBanOnly() : unban
   invalidateParticipantLookup(targetParticipant.id, id)
   if (served.membershipRestored) {
+    await noteConversationReturned(prisma, id)
     announceConversationLanguageChange({ kind: 'arrival', conversationId: id, language: targetParticipant.language, readerUserId: targetParticipant.userId })
     // #23438 — la paire redevient chiffrée pour la porte du talkie : sa voix en clair s'arrête.
     await cutClearTalkieOnEndToEndReturn(prisma, { conversationId: id, conversation: currentParticipant.conversation, returningUserId: targetParticipant.userId, sealedBefore })

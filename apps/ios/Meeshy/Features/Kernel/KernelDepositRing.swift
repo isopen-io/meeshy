@@ -218,6 +218,11 @@ final class KernelDepositRing {
         edit(account) { $0.withdrew(gone) }
     }
 
+    /// Un message supprimé depuis, dont l'ajout n'a pas encore pu se retirer.
+    func owesWithdrawal(of id: String, account: String?) -> Bool {
+        account.flatMap(pins.pin(for:))?.dueWithdrawals.contains(id) ?? false
+    }
+
     // MARK: - Convertir
 
     /// Une passe, page après page, sur ce que cette session peut ouvrir. Elle retient ce qu'il lui faut dès l'appel : une garde

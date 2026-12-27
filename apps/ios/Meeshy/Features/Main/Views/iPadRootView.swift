@@ -393,7 +393,7 @@ struct iPadRootView: View {
         async let storiesLoad: Void = storyViewModel.loadStories()
         async let statusesLoad: Void = statusViewModel.loadStatuses()
         async let conversationsLoad: Void = ConversationListVMOwner.loadAtLaunch(conversationViewModel)
-        async let unreadRefresh: Void = notifications.manager.refreshUnreadCount()
+        async let unreadRefresh: Void = notifications.manager.awaitUnreadCount()
         _ = await (storiesLoad, statusesLoad, conversationsLoad, unreadRefresh, versionFloor)
     }
 

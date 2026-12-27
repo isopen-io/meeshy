@@ -16,12 +16,16 @@ import me.meeshy.sdk.model.battery.BatteryPersonSettingsBody
 import me.meeshy.sdk.model.battery.BatteryPersonSettingsWire
 import me.meeshy.sdk.model.battery.BatteryPullResultWire
 import me.meeshy.sdk.model.battery.BatteryReceiveMode
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.BatteryApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne et ce que je reçois d'elle, avec le niveau qui décide de ce qu'on peut m'offrir. */
@@ -63,10 +67,9 @@ interface BatterySettingsGateway {
 internal class BatterySettingsCalls(
     val emitter: suspend () -> NetworkResult<BatteryEmitterSettings>,
     val setEmitter: suspend (BatteryEmitterSettingsBody) -> NetworkResult<BatteryEmitterSettings>,
-    val person: suspend (String) -> NetworkResult<BatteryPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<BatteryPersonSettingsWire>?,
     val setPerson: suspend (String, BatteryPersonSettingsBody) -> NetworkResult<BatteryPersonSettingsWire>,
     val pull: suspend (String) -> NetworkResult<BatteryPullResultWire>,
-    val level: suspend (String) -> String?,
 )
 
 @Singleton
@@ -75,16 +78,15 @@ class BatterySettingsRepository internal constructor(
 ) : BatterySettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: BatteryApi, relations: RelationsApi) : this(
+    constructor(api: BatteryApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         BatterySettingsCalls(
-            emitter = { apiCall { api.emitterSettings() } },
+            emitter = { own.read(OwnSettingsDomain.BATTERY, BatteryEmitterSettings.serializer()) { api.emitterSettings() } },
             setEmitter = { body -> apiCall { api.setEmitterSettings(body) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.BATTERY, BatteryPersonSettingsWire.serializer()) { api.personSettings(userId) }
+            },
             setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
             pull = { userId -> apiCall { api.pull(userId) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
-            },
         ),
     )
 
@@ -106,8 +108,7 @@ class BatterySettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): BatteryPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        val level = RelationLevel.of(calls.level(userId))
+        val (level, wire) = calls.person(userId) ?: return null
         return BatteryPersonSettings(level, wire.shared, wire.receiveMode)
     }
 

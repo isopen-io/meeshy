@@ -29,7 +29,7 @@ class PostRepositoryKnownPostTest {
 
     private class MemoryFeedDisk(private val stored: KeyedJsonDocument<List<ApiPost>>? = null) : FeedDiskCache {
         override suspend fun read(): KeyedJsonDocument<List<ApiPost>>? = stored
-        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) = Unit
+        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) = Unit
     }
 
     private fun repository(disk: FeedDiskCache = MemoryFeedDisk()) =

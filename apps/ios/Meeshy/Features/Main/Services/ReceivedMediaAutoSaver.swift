@@ -90,7 +90,7 @@ final class ReceivedMediaAutoSaveUserSetting: ReceivedMediaAutoSaveSetting {
 /// Ce que la migration demande à la synchronisation des préférences.
 @MainActor
 protocol GallerySavePreferenceSyncing: AnyObject {
-    /// `true` si les préférences viennent d'être relues du serveur.
+    /// `true` si les préférences tenues sont celles que le serveur vient de servir.
     func refreshFromServer() async -> Bool
     func enableSaveToGallery()
 }
@@ -107,10 +107,7 @@ final class UserPreferencesGallerySync: GallerySavePreferenceSyncing {
     }
 
     func refreshFromServer() async -> Bool {
-        let before = manager.lastSyncDate
         await manager.fetchFromBackend()
-        guard let after = manager.lastSyncDate else { return false }
-        return after != before
     }
 
     func enableSaveToGallery() {

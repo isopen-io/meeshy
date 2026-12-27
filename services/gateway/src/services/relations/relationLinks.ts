@@ -126,6 +126,61 @@ export async function loadRelationLink(
   return viewOf({ otherId, level, granted: link ? grantedByUser(link, viewerId) : 'PUBLIC', row: link, progress });
 }
 
+const pairAccounts = (prisma: Pick<RelationLinksDb, 'user'>, viewerId: string, otherId: string) =>
+  prisma.user.findMany({ where: { id: { in: [viewerId, otherId] } }, select: { id: true, role: true, ...ACCOUNT_STATE_SELECT } });
+type PairAccount = Awaited<ReturnType<typeof pairAccounts>>[number];
+
+const personAmong = (people: readonly PairAccount[], id: string): PairAccount | undefined =>
+  people.find((candidate) => candidate.id.toLowerCase() === id.toLowerCase());
+
+/**
+ * Le niveau auquel la LOI juge les outils de cercle d'une paire (#16623). Il ne s'écarte du lien
+ * qu'entre deux comptes de l'équipe, si bien qu'il n'apprend aucun rôle à un utilisateur ordinaire. Entre
+ * deux comptes de l'équipe, il est jugé sans le blocage ni l'âge : il ne dit ni l'un ni l'autre, et c'est
+ * l'action (Bring, talkie) que la loi refuse ensuite. Un compte inutilisable se lit comme un inconnu (#19571).
+ */
+function accessLevelOf(params: {
+  readonly viewerId: string;
+  readonly otherId: string;
+  readonly blocked: boolean;
+  readonly level: RelationLevel;
+  readonly people: readonly PairAccount[];
+}): RelationLevel {
+  const { viewerId, otherId, blocked, level, people } = params;
+  if (!isUsableAccount(personAmong(people, otherId))) return 'PUBLIC';
+  const viewerRole = lawRoleOf(personAmong(people, viewerId));
+  const targetRole = lawRoleOf(personAmong(people, otherId));
+  const teamPair = isPlatformTeam(viewerRole) && isPlatformTeam(targetRole);
+  return resolveRelationAccess({
+    viewerId,
+    targetId: otherId,
+    grantedByViewer: level,
+    grantedByTarget: level,
+    sharesCommunity: false,
+    blockedEitherWay: blocked && !teamPair,
+    viewerMinor: 'unknown',
+    targetMinor: 'unknown',
+    viewerRole,
+    targetRole,
+    feature: 'bring',
+    consent: 'granted',
+  }).effectiveLevel;
+}
+
+/** `accessLevel` seul, pour qui ne lit pas le lien (#26646) : la même loi, les trois mêmes lectures sans condition. */
+export async function loadRelationAccessLevel(
+  prisma: RelationLinksDb,
+  params: { readonly viewerId: string; readonly otherId: string },
+): Promise<RelationLevel> {
+  const { viewerId, otherId } = params;
+  const [blocked, level, people] = await Promise.all([
+    isBlockedBetween(prisma, viewerId, otherId),
+    niveauEffectifUniforme(prisma, viewerId, otherId),
+    pairAccounts(prisma, viewerId, otherId),
+  ]);
+  return accessLevelOf({ viewerId, otherId, blocked, level, people });
+}
+
 /**
  * UN lien, tel que le profil le gère (#14910) : la vue de `GET /relations`, `canRaise`
  * et `raiseBlockedUntil`.
@@ -136,10 +191,7 @@ export async function loadRelationLink(
  * vide : ni le contenu ni le nombre de requêtes ne disent un blocage ou un cool-down.
  *
  * `accessLevel` (#16623) est le niveau auquel la LOI juge les outils de cercle de la
- * paire, à côté du LIEN (`effectiveLevel`) : il ne s'en écarte qu'entre deux comptes de
- * l'équipe, si bien qu'il n'apprend aucun rôle à un utilisateur ordinaire. Entre deux
- * comptes de l'équipe, il est jugé sans le blocage ni l'âge : il ne dit ni l'un ni
- * l'autre, et c'est l'action (Bring, talkie) que la loi refuse ensuite.
+ * paire, à côté du LIEN (`effectiveLevel`) : voir {@link accessLevelOf}.
  */
 export async function loadRelationLinkDetail(
   prisma: RelationLinksDb,
@@ -151,34 +203,18 @@ export async function loadRelationLinkDetail(
     niveauEffectifUniforme(prisma, viewerId, otherId),
     prisma.userRelation.findUnique({ where: { userLowId_userHighId: relationPairKey(viewerId, otherId) }, select: LINK_SELECT }),
     hasStandingRequest(prisma, { requesterId: viewerId, otherId }),
-    prisma.user.findMany({ where: { id: { in: [viewerId, otherId] } }, select: { id: true, role: true, ...ACCOUNT_STATE_SELECT } }),
+    pairAccounts(prisma, viewerId, otherId),
   ]);
   const link: LinkRow | null = row;
   const progress = await loadRelationProgress(prisma, {
     userA: viewerId, userB: otherId, level, levelSince: link?.levelSince ?? null, now,
   });
 
-  const personOf = (id: string) => people.find((candidate) => candidate.id.toLowerCase() === id.toLowerCase());
-  const roleOf = (id: string) => lawRoleOf(personOf(id));
-  const teamPair = isPlatformTeam(roleOf(viewerId)) && isPlatformTeam(roleOf(otherId));
-  const accessLevel = resolveRelationAccess({
-    viewerId,
-    targetId: otherId,
-    grantedByViewer: level,
-    grantedByTarget: level,
-    sharesCommunity: false,
-    blockedEitherWay: blocked && !teamPair,
-    viewerMinor: 'unknown',
-    targetMinor: 'unknown',
-    viewerRole: roleOf(viewerId),
-    targetRole: roleOf(otherId),
-    feature: 'bring',
-    consent: 'granted',
-  }).effectiveLevel;
+  const accessLevel = accessLevelOf({ viewerId, otherId, blocked, level, people });
 
   // #19571 — un compte inutilisable se lit comme un inconnu : la même vue, aucun outil promis.
-  if (!isUsableAccount(personOf(otherId))) {
-    return { ...blockedView(otherId), canRaise: false, raiseBlockedUntil: null, accessLevel: 'PUBLIC' };
+  if (!isUsableAccount(personAmong(people, otherId))) {
+    return { ...blockedView(otherId), canRaise: false, raiseBlockedUntil: null, accessLevel };
   }
   if (blocked || relationLevelIfAtLeast(level, 'ACQUAINTANCE') === null) {
     return { ...blockedView(otherId), effectiveLevel: blocked ? 'PUBLIC' : level, canRaise: false, raiseBlockedUntil: null, accessLevel };

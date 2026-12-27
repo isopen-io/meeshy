@@ -49,7 +49,7 @@ protocol ImagerLinkPreviewProviding {
 @MainActor
 protocol ImagerSitePreviewProviding {
     func metadata(for urlString: String) -> LinkMetadata?
-    func resolvedMetadata(for urlString: String) async -> LinkMetadata?
+    func resolvedMetadata(for urlString: String, reading: LinkPreviewReading) async -> LinkMetadata?
 }
 
 extension LinkPreviewStore: ImagerSitePreviewProviding {}
@@ -147,7 +147,7 @@ struct ImagerLinkPreviews: ImagerLinkPreviewProviding {
 
     private func resolvedSite(_ address: String, isEndToEndEncrypted: Bool) async -> ImagerLinkGlimpse {
         guard mayRead(isEndToEndEncrypted: isEndToEndEncrypted),
-              let metadata = await sites.resolvedMetadata(for: address) else { return .bare(address) }
+              let metadata = await sites.resolvedMetadata(for: address, reading: .throughMeeshy) else { return .bare(address) }
         let picture = await Self.read(Self.imageAddress(metadata), maxPixels: Self.maxPixels)
         return Self.glimpse(address, metadata: metadata, picture: picture, settled: true)
     }

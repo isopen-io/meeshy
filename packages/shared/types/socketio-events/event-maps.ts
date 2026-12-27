@@ -880,7 +880,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.CALL_FRAME_SELECT]: (data: CallLiveFrameSelectEvent, ack?: (response: CallControlAck) => void) => void;
   [CLIENT_EVENTS.CALL_PREVIEW_REQUEST]: (data: CallPreviewRequestEvent, ack?: (response: CallControlAck) => void) => void;
   [CLIENT_EVENTS.CALL_PREVIEW_SIGNAL]: (data: CallSignalEvent, ack?: (response: CallControlAck) => void) => void;
-  [CLIENT_EVENTS.PRESENCE_APP_STATE]: (data: { foreground?: boolean }) => void;
+  /** Accusé additif (#26647) : `{ success: true }` une fois l'état appliqué, `{ success: false, code }` sinon (socket pas encore authentifiée) ; jamais appelé par une passerelle antérieure. */
+  [CLIENT_EVENTS.PRESENCE_APP_STATE]: (data: { foreground?: boolean }, ack?: (response: SocketIOResponse) => void) => void;
 
   // Location sharing
   [CLIENT_EVENTS.LOCATION_LIVE_START]: (data: LocationLiveStartData, callback?: (response: SocketIOResponse<LocationLiveStartedEventData>) => void) => void;

@@ -75,6 +75,24 @@ export function resolveActiveCall(row: ActiveCallRow | null | undefined): Conver
   };
 }
 
+/**
+ * L'appel en cours d'UNE conversation, pour sa fiche (#26649) — même forme que sur la ligne de liste. `undefined`
+ * quand la lecture échoue : la fiche omet alors la clé, et le client garde sa sonde. `null` affirme « aucun appel ».
+ */
+export async function loadConversationActiveCall(
+  prisma: { readonly callSession: { findUnique(args: unknown): Promise<unknown> } },
+  activeCallId: string | null | undefined,
+): Promise<ConversationActiveCall | null | undefined> {
+  if (!activeCallId) return null;
+  try {
+    return resolveActiveCall(
+      (await prisma.callSession.findUnique({ where: { id: activeCallId }, select: ACTIVE_CALL_SELECT })) as ActiveCallRow | null,
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ListActivityConversation {
   readonly id: string;
   readonly lastReactionId?: string | null;

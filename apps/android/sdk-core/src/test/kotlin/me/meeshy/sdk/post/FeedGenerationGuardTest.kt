@@ -22,7 +22,7 @@ class FeedGenerationGuardTest {
     private class RecordingDisk : FeedDiskCache {
         val writes = mutableListOf<List<ApiPost>>()
         override suspend fun read() = null
-        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) {
+        override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) {
             writes += posts
         }
     }

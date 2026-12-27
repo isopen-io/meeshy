@@ -64,28 +64,9 @@ nonisolated struct ComposerLineMenuFocus: Equatable, Sendable {
     }
 }
 
-/// **Un appui long n'est jamais AUSSI un toucher** (J1, #24546). Le bouton reçoit son relâcher après l'appui
-/// long : le loquet le mange, quelle que soit la durée du doigt posé. Seul un NOUVEL appui le réarme — jamais
-/// le signal de début qui accompagne la fin de l'appui long.
-nonisolated struct ComposerHoldLatch: Equatable, Sendable {
-    /// Un début d'appui plus proche que cela de l'appui long en est l'écho, pas un nouvel appui.
-    static let echoInterval: TimeInterval = 0.25
-
-    private var firedAt: Date?
-
-    mutating func pressBegan(now: Date = Date()) {
-        guard let firedAt, now.timeIntervalSince(firedAt) > Self.echoInterval else { return }
-        self.firedAt = nil
-    }
-
-    mutating func fire(now: Date = Date()) { firedAt = now }
-
-    /// Le toucher qui arrive : mangé une fois après un appui long.
-    mutating func consumesTap() -> Bool {
-        defer { firedAt = nil }
-        return firedAt != nil
-    }
-}
+/// **Un appui long n'est jamais AUSSI un toucher** (J1, #24546) : le loquet des boutons à deux gestes. Sa loi vit dans
+/// le kit (`MeeshyHoldLatch`) depuis que la marque de traduction la lit aussi (#26431) : une seule loi, deux noms.
+typealias ComposerHoldLatch = MeeshyHoldLatch
 
 /// **Un bouton à deux gestes** : le toucher, et l'appui long qui fait autre chose (#24353, J1). Le relâcher d'un
 /// appui long ne touche pas AUSSI le bouton, et l'appui long a son action VoiceOver nommée : un geste caché

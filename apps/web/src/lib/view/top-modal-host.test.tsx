@@ -7,6 +7,7 @@ import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog'
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
 import type { NotificationRecord } from '@/lib/notifications/record';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype, type RendrePrototype } from '@/test-support/prototype-patch';
 
 /**
  * **LA BANNIÈRE IN-APP RESTE TOUCHABLE AU-DESSUS D'UNE FEUILLE MODALE**
@@ -25,40 +26,39 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 
 const modals = new WeakSet<Element>();
 const shown: Element[] = [];
-type Patched = { showModal: () => void; close: () => void };
-let originals: Patched | null = null;
+let rendreDialogues: RendrePrototype[] = [];
 let queryAll: Document['querySelectorAll'] | null = null;
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/chats' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadNotificationRowCatalog('fr');
-  const proto = HTMLDialogElement.prototype as unknown as Patched;
-  const { showModal, close } = proto;
-  originals = { showModal, close };
+  const showModalOriginal = HTMLDialogElement.prototype.showModal;
+  const closeOriginal = HTMLDialogElement.prototype.close;
   const query = document.querySelectorAll;
   queryAll = query;
   document.querySelectorAll = ((selector: string) =>
     selector === 'dialog:modal'
       ? [...query.call(document, 'dialog')].filter((dialog) => modals.has(dialog) && (dialog as HTMLDialogElement).open)
       : query.call(document, selector)) as Document['querySelectorAll'];
-  proto.showModal = function (this: HTMLDialogElement) {
-    modals.add(this);
-    showModal.call(this);
-  };
-  proto.close = function (this: HTMLDialogElement) {
-    modals.delete(this);
-    close.call(this);
-  };
-  (HTMLElement.prototype as unknown as { showPopover: () => void }).showPopover = function (this: HTMLElement) {
-    shown.push(this);
-  };
+  rendreDialogues = [
+    stubPrototype(HTMLDialogElement.prototype, 'showModal', function (this: HTMLDialogElement) {
+      modals.add(this);
+      showModalOriginal.call(this);
+    }),
+    stubPrototype(HTMLDialogElement.prototype, 'close', function (this: HTMLDialogElement) {
+      modals.delete(this);
+      closeOriginal.call(this);
+    }),
+    stubPrototype(HTMLElement.prototype, 'showPopover', function (this: HTMLElement) {
+      shown.push(this);
+    }),
+  ];
 });
 
 afterAll(async () => {
-  if (originals !== null) Object.assign(HTMLDialogElement.prototype, originals);
+  rendreDialogues.forEach((rendre) => rendre());
   if (queryAll !== null) document.querySelectorAll = queryAll;
-  delete (HTMLElement.prototype as unknown as { showPopover?: () => void }).showPopover;
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });

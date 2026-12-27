@@ -265,7 +265,6 @@ function makeDeps(overrides: Record<string, unknown> = {}): MessageHandlerDepend
     connectedUsers: new Map<string, any>(),
     socketToUser: new Map<string, string>(),
     stats: { messages_processed: 0, errors: 0 },
-    agentClient: null,
     attachmentService: makeAttachmentService() as any,
     readStatusService: makeReadStatusService() as any,
     privacyPreferencesService: makePrivacyService() as any,

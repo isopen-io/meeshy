@@ -69,9 +69,8 @@ export interface LinkMessageManager {
  * recipient, and it is the one both send routes had no way of reaching: the
  * implementation is a method of `MessageHandler` (it needs `io`,
  * `connectedUsers`, the read-status and privacy services), which a route cannot
- * see. Both nominal transports call it — the WS path through
- * `broadcastNewMessage`, the REST/ZMQ path through
- * `MeeshySocketIOManager._broadcastNewMessage` — so a link message was the one
+ * see. Both nominal transports call it, through the shared
+ * `newMessage/broadcastNewMessage.ts` — so a link message was the one
  * kind whose author watched a single checkmark that could never advance, no
  * matter how many recipients were sitting in the conversation.
  *

@@ -83,7 +83,7 @@ describe('persistance des requêtes infinies — le premier curseur reste ABSENT
     const after = createAppQueryClient({ storage, buster: BUSTER });
     const options = messagesInfiniteOptions({ source: 'gateway', transport: reloaded.transport }, 'c-1');
     await after.fetchInfiniteQuery({ ...options, staleTime: 0 });
-    expect(reloaded.urls).toEqual(['/api/v1/conversations/c-1/messages?limit=50']);
+    expect(reloaded.urls).toEqual(['/api/v1/conversations/c-1/messages?limit=50&total=false']);
   });
 
   test('un `initialPageParam: null` reste `null` : la persistance ne confond pas les deux absences', async () => {
@@ -131,6 +131,6 @@ describe('cache écrit AVANT le correctif — `pageParams: [null]` ne part plus 
     const after = createAppQueryClient({ storage, buster: BUSTER });
     const options = messagesInfiniteOptions({ source: 'gateway', transport: reloaded.transport }, 'c-1');
     await after.fetchInfiniteQuery({ ...options, staleTime: 0 });
-    expect(reloaded.urls).toEqual(['/api/v1/conversations/c-1/messages?limit=50']);
+    expect(reloaded.urls).toEqual(['/api/v1/conversations/c-1/messages?limit=50&total=false']);
   });
 });

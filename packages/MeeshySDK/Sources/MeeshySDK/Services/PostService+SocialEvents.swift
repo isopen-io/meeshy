@@ -3,16 +3,9 @@ import Foundation
 extension PostService {
     // MARK: - Listing Context
 
-    /// #10501 — une page de listing vient d'être servie : le registre retient
-    /// son identifiant et la source de classement de chaque élément, que
-    /// l'impression d'une carte recopiera. La page est rendue telle quelle.
+    /// #10501 — une page de listing vient d'être servie : le registre la retient.
     func listed(_ page: PaginatedAPIResponse<[APIPost]>, on surface: ReachSurface) -> PaginatedAPIResponse<[APIPost]> {
-        listings.note(
-            surface: surface,
-            feedRequestId: page.meta?.feedRequestId,
-            items: page.data.map { ListedItem(id: $0.id, rankingSource: $0.rankingSource) }
-        )
-        return page
+        listings.listed(page, on: surface)
     }
 
     // MARK: - Reach Tracking

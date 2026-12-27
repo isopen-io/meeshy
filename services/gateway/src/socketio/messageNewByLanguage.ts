@@ -1,20 +1,7 @@
 /**
- * L'émission de `message:new` GROUPÉE PAR LANGUE — le site unique, extrait des
- * deux jumelles `MessageHandler._emitMessageNewByLanguage` (transport socket)
- * et `MeeshySocketIOManager._emitMessageNewByLanguage` (REST/ZMQ) par #17086.
- *
- * ─── Pourquoi un module, et pas deux méthodes ────────────────────────────────
- *
- * Les deux portaient la même doctrine multi-nœud, recopiée dans deux
- * commentaires de vingt lignes — et elles avaient DÉJÀ divergé : la jumelle
- * REST/ZMQ ignorait `excludeSocketId` (donc ne savait pas exclure un expéditeur
- * ANONYME de son propre élagage) et prenait `Record<string, any>`, c'est-à-dire
- * aucune charge gouvernée. Une règle qui doit être retapée à chaque site est
- * une règle qu'un site finira par ne pas avoir.
- *
- * La version retenue est la PLUS RICHE (celle du transport socket) : élargir
- * l'appelant REST/ZMQ ne lui retire rien — il ne passe pas `excludeSocketId`,
- * et le bloc de mesure reste gaté par `SOCKET_LANG_FILTER`.
+ * L'émission de `message:new` GROUPÉE PAR LANGUE — le site unique (#17086),
+ * appelé par le seul diffuseur, `newMessage/broadcastNewMessage.ts`, quand
+ * `SOCKET_LANG_FILTER` est posé.
  *
  * ─── La doctrine multi-nœud, écrite UNE fois ─────────────────────────────────
  *

@@ -685,7 +685,7 @@ Le client REST unique (APIClient) applique à toute requête une politique par r
 
 Rendu : Pas de rendu direct : les erreurs alimentent les états d'erreur des écrans. Icônes iOS par catégorie : réseau wifi.slash, auth lock.fill, serveur server.rack, interdit lock.slash.fill (équivalents Material Symbols wifi_off, lock, dns).
 
-Transposition Android : URLSession → OkHttp ; APIClient singleton → MeeshyApi + intercepteurs OkHttp (RetryInterceptor, EndpointPolicyInterceptor)
+Transposition Android : URLSession → OkHttp ; APIClient singleton → MeeshyApi + ReplayingCallFactory + intercepteurs OkHttp (EndpointPolicyInterceptor)
 
 <details><summary>Sources iOS (7)</summary>
 
