@@ -69,6 +69,42 @@ final class RelationsServiceTests: XCTestCase {
         XCTAssertEqual(api.requests.map(\.endpoint), ["/relations", "/relations/u1/level", "/relations"])
     }
 
+    // MARK: - Qui sont mes liens (#26653)
+
+    func test_identities_namesEveryLinkInOneRead() async throws {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations", json: """
+        {"success":true,"data":[
+          {"userId":"u1","effectiveLevel":"FRIEND","grantedByMe":"FRIEND","identity":{"username":"alice","displayName":"Alice",
+           "avatar":"https://a/1.png","avatarRing":{"pack":"p","item":"i","origin":"builtin","contract":null}}},
+          {"userId":"u2","effectiveLevel":"CLOSE","grantedByMe":"CLOSE","identity":{"username":"bob","displayName":null,"avatar":null,
+           "avatarRing":null}},
+          {"userId":"u3","effectiveLevel":"CLOSE","grantedByMe":"CLOSE"}
+        ]}
+        """)
+
+        let served = try await service.identities()
+
+        XCTAssertEqual(api.requestCount, 1)
+        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "expand", value: "identity")])
+        XCTAssertEqual(served.map(\.userId), ["u1", "u2"], "un compte illisible reste sans identité")
+        XCTAssertEqual(served.first?.displayName, "Alice")
+        XCTAssertEqual(served.first?.avatarRing?.pack, "p")
+        XCTAssertEqual(served.last?.username, "bob")
+        XCTAssertNil(served.last?.displayName)
+    }
+
+    func test_identities_fromAnOlderGateway_areEmpty_notAnError() async throws {
+        let (service, api) = makeSUT()
+        api.stubWire("/relations", json: """
+        {"success":true,"data":[{"userId":"u1","effectiveLevel":"FRIEND","grantedByMe":"FRIEND"}]}
+        """)
+
+        let served = try await service.identities()
+
+        XCTAssertTrue(served.isEmpty)
+    }
+
     func test_config_getsTheLevelTable() async throws {
         let (service, api) = makeSUT()
         let config = RelationsConfig(levels: [

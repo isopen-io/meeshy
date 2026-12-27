@@ -35,6 +35,12 @@ public protocol RelationStatesProviding: Sendable {
     func states(_ kinds: [RelationStateKind]) async throws -> RelationStatesSnapshot
 }
 
+/// `GET /relations?expand=identity` (#26653) — qui sont mes liens, en une lecture au lieu d'une fiche par personne.
+public protocol RelationIdentitiesProviding: Sendable {
+    /// Vide chez une passerelle qui ne joint pas l'identité.
+    func identities() async throws -> [RelationIdentity]
+}
+
 public final class RelationsService: RelationsProviding, Sendable {
     /// Ce qui arrive par la socket (une élévation, un rituel mené au bout) change mes liens : la lecture partagée
     /// l'oublie dans le même tour, avant qu'un écran prévenu par le même événement ne la relise.
@@ -52,10 +58,12 @@ public final class RelationsService: RelationsProviding, Sendable {
 
     private let api: APIClientProviding
     private let linksRead: SharedRead<[RelationLink]>
+    private let identitiesRead: SharedRead<[RelationIdentity]>
 
     init(api: APIClientProviding = APIClient.shared, linksFreshness: TimeInterval = RelationsService.linksFreshness) {
         self.api = api
         self.linksRead = SharedRead(freshness: linksFreshness)
+        self.identitiesRead = SharedRead(freshness: linksFreshness)
     }
 
     /// `GET /relations` — chaque lien d'au moins Connaissance. Des appels simultanés ou rapprochés partagent UNE requête
@@ -74,6 +82,7 @@ public final class RelationsService: RelationsProviding, Sendable {
     /// sert plus à personne d'autre.
     public func forgetLinks() {
         linksRead.forget()
+        identitiesRead.forget()
     }
 
     public func link(userId: String) async throws -> RelationLink {
@@ -167,6 +176,19 @@ public final class RelationsService: RelationsProviding, Sendable {
         let phase: String
         let token: String?
         let consents: RelationRitualConsents?
+    }
+}
+
+extension RelationsService: RelationIdentitiesProviding {
+    public func identities() async throws -> [RelationIdentity] {
+        let api = self.api
+        return try await identitiesRead.value(scope: api.authToken ?? "") {
+            let response: APIResponse<[RelationIdentityLine]> = try await api.request(
+                RelationsEndpoint.root, method: "GET", body: nil,
+                queryItems: [URLQueryItem(name: "expand", value: "identity")]
+            )
+            return response.data.compactMap(\.identity)
+        }
     }
 }
 

@@ -20,8 +20,6 @@ final class CirclesViewModel: ObservableObject {
     /// ne se listent pas.
     static let displayedLevels: [RelationLevel] = [.blood, .close, .friend, .acquaintance]
 
-    private static let requestsPage = 50
-
     struct Row: Identifiable, Equatable {
         let link: RelationLink
         let person: CirclePerson?
@@ -55,6 +53,8 @@ final class CirclesViewModel: ObservableObject {
     private let now: () -> Date
     private let linksStore: @concurrent @Sendable () async -> GRDBCacheStore<String, RelationLink>
     private var revalidationTask: Task<Void, Never>?
+    /// Chaque réponse et chaque retrait locaux : une lecture partie avant ne les défait pas.
+    private var raiseEdits = 0
     private var levelSubscription: AnyCancellable?
     /// « Mes proches » (#19524) : ce que l'écran vient de servir part au widget et au raccourci Talkie.
     private let publishClosePeople: @MainActor ([RelationLink], [String: CirclePerson]) -> Void
@@ -193,8 +193,17 @@ final class CirclesViewModel: ObservableObject {
 
     // MARK: - Chargement
 
+    /// Les liens, les demandes en attente et les noms des niveaux partent ensemble (#26653).
     func load(forceNetwork: Bool = false) async {
+        async let titles: Void = loadConfig()
+        await loadCircles(forceNetwork: forceNetwork)
+        await titles
+    }
+
+    private func loadCircles(forceNetwork: Bool) async {
         let relations = self.relations
+        let edits = raiseEdits
+        async let pending = pendingRequests()
         let store = await linksStore()
         let loader = CacheFirstLoader(store: store, key: Self.cacheKey, networkMonitor: networkMonitor)
         revalidationTask?.cancel()
@@ -214,8 +223,7 @@ final class CirclesViewModel: ObservableObject {
         await revalidationTask?.value
         await resolveMissingPeople()
         publishClosePeople(links, people)
-        await loadRequests()
-        await loadConfig()
+        apply(await pending, since: edits)
     }
 
     private func resolveMissingPeople() async {
@@ -225,14 +233,18 @@ final class CirclesViewModel: ObservableObject {
         people.merge(resolved) { _, new in new }
     }
 
-    private func loadRequests() async {
+    private func pendingRequests() async -> [FriendRequest]? {
+        try? await friendService.pendingRequests()
+    }
+
+    /// Rangées APRÈS l'arrivée des liens : c'est la personne liée qui dit le sens de la demande. Une réponse ou un retrait
+    /// donnés pendant la lecture en savent plus qu'elle ; une lecture échouée garde l'affiché.
+    private func apply(_ pending: [FriendRequest]?, since edits: Int) {
+        guard let pending, edits == raiseEdits else { return }
         let linked = Set(visibleLinks.map(\.userId))
-        if let received = try? await friendService.receivedRequests(offset: 0, limit: Self.requestsPage) {
-            incomingRaises = received.data.filter { $0.status == "pending" && linked.contains($0.senderId) }
-        }
-        if let sent = try? await friendService.sentRequests(offset: 0, limit: Self.requestsPage) {
-            outgoingRaises = sent.data.filter { $0.status == "pending" && linked.contains($0.receiverId) }
-        }
+        let waiting = pending.filter { $0.status == "pending" }
+        incomingRaises = waiting.filter { linked.contains($0.senderId) }
+        outgoingRaises = waiting.filter { linked.contains($0.receiverId) }
     }
 
     private func loadConfig() async {
@@ -293,6 +305,7 @@ final class CirclesViewModel: ObservableObject {
 
     private func respond(to request: FriendRequest, action: RespondFriendRequestPayload.Action) async {
         let snapshot = incomingRaises
+        raiseEdits += 1
         incomingRaises.removeAll { $0.id == request.id }
         let cmid = ClientMutationId.generate()
         observeRespondOutcome(cmid: cmid, request: request)
@@ -325,6 +338,7 @@ final class CirclesViewModel: ObservableObject {
     /// Retirer une demande que j'ai envoyée : `action=dismiss`, en direct (elle suppose le réseau).
     func cancel(_ request: FriendRequest) async {
         let snapshot = outgoingRaises
+        raiseEdits += 1
         outgoingRaises.removeAll { $0.id == request.id }
         do {
             try await friendService.deleteRequest(requestId: request.id)
@@ -337,16 +351,17 @@ final class CirclesViewModel: ObservableObject {
 
     // MARK: - Événements du lien
 
-    /// Le niveau effectif a monté : ma demande est soldée, on relit les cercles.
+    /// Le niveau effectif a monté : ma demande est soldée, on relit les cercles — pas les noms des niveaux, qu'une montée
+    /// ne change pas.
     func receive(levelRaised event: RelationLevelRaisedEvent) async {
         pendingTargets[event.userId] = nil
-        await load(forceNetwork: true)
+        await loadCircles(forceNetwork: true)
     }
 
     /// Le rituel s'est refermé (scellé ou abandonné) : la feuille part, les cercles se relisent.
     func ritualFinished() async {
         ritualTarget = nil
-        await load(forceNetwork: true)
+        await loadCircles(forceNetwork: true)
     }
 }
 
