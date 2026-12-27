@@ -84,6 +84,9 @@ object HttpPriority {
 
     /** Compte supprimé et refus d'âge : voit la réponse AVANT l'expiration, pour poser « en attente de retrait » d'abord. */
     const val SESSION_REFUSAL = 1_360
+
+    /** Après l'identité, les capacités et la langue : ce qui personnalise un corps gardé est dans la requête (#26655). */
+    const val KEPT_READS = 1_380
     const val AUTHENTICATOR = 1_400
     const val SLOW_REQUEST = 1_500
     const val LOGGING = 9_000
