@@ -16,7 +16,10 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.call.CallQualityStatsFeed
 import me.meeshy.sdk.call.WebRtcEngine
+import me.meeshy.sdk.model.call.CallParticipantLeftPayload
+import me.meeshy.sdk.model.call.CallQualityTick
 import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalPayload
@@ -676,6 +679,48 @@ class WebRtcCallCoordinatorTest {
         startAsCallee()
 
         coVerify(exactly = 0) { engine.setRemoteDescription(any()) }
+        coordinator.end()
+    }
+
+    // --- #21043 : la boucle adaptative ne lit que le lien d'un appel connecté ---
+
+    private val poorBitrate = 400_000
+
+    private fun poorTick(atMs: Long) = CallQualityTick(atMs, 600.0, 0.0, 5.0, 0L, 0L, relayed = false)
+
+    private fun CoroutineScope.startVideoCaller(feed: CallQualityStatsFeed, connected: () -> Boolean) {
+        coordinator = WebRtcCallCoordinator(engine, signals, context, GroupCallNameSource.NONE, statsFeed = feed)
+        coordinator.isCallConnected = connected
+        startAsCaller(isVideo = true)
+    }
+
+    @Test
+    fun `a poor tick rewrites the camera encoder only while the call is connected`() = runTest(UnconfinedTestDispatcher()) {
+        val feed = CallQualityStatsFeed()
+        var connected = false
+        startVideoCaller(feed) { connected }
+
+        feed.record(poorTick(0))
+        verify(exactly = 0) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, any()) }
+
+        connected = true
+        feed.record(poorTick(5_000))
+        verify(exactly = 1) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `the link of a primary that left a group which goes on no longer drives the encoder`() = runTest(UnconfinedTestDispatcher()) {
+        val feed = CallQualityStatsFeed()
+        startVideoCaller(feed) { true }
+        coordinator.onParticipantJoined("peer")
+        coordinator.onParticipantJoined("bob")
+        coordinator.onParticipantLeft(CallParticipantLeftPayload(callId = "call-9", userId = "peer"))
+        assertThat(coordinator.groupMesh.value.isPrimaryVacated).isTrue()
+
+        feed.record(poorTick(0))
+
+        verify(exactly = 0) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, any()) }
         coordinator.end()
     }
 
