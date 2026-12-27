@@ -34,6 +34,8 @@ import me.meeshy.sdk.net.api.TranslationQualityReportBody
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.translation.DeviceTranslator
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationEngine
 import me.meeshy.sdk.translation.TranslationEngineDecision
@@ -44,19 +46,27 @@ import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSuite
+import me.meeshy.sdk.translation.TranslationUnderWay
 import me.meeshy.sdk.translation.device.DeviceTranslationAvailability
 import me.meeshy.sdk.translation.device.DeviceTranslationEngine
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatTranslationControllerTest {
 
     private val viewer = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr", regionalLanguage = "es")
 
+    private val posted: Locale = Locale.getDefault()
+
     @Before
     fun setUp() {
+        // La langue du poste entre dans le prisme : elle ne doit pas décider de ce que cette suite lit.
+        Locale.setDefault(Locale.FRENCH)
         // Les réglages sont un objet du processus : un modèle de vue d'une autre suite peut encore les suivre sur Main.
         Dispatchers.setMain(UnconfinedTestDispatcher())
         TranslationDisplaySettings.adoptInterfaceLanguage("fr")
@@ -67,6 +77,7 @@ class ChatTranslationControllerTest {
         TranslationDisplaySettings.reset()
         TranslationDisplaySettings.adoptInterfaceLanguage(null)
         Dispatchers.resetMain()
+        Locale.setDefault(posted)
     }
 
     private fun hello(id: String = "m1", translations: List<String> = listOf("es"), content: String = "Hello there") = LocalMessage(
@@ -98,7 +109,7 @@ class ChatTranslationControllerTest {
         val fetched: MutableList<String>,
         val ledger: MutableStateFlow<TranslationRequestLedger>,
         val sheetContentId: MutableStateFlow<String?>,
-        val underWay: MutableStateFlow<Map<String, List<String>>>,
+        val underWay: MutableStateFlow<Map<String, TranslationUnderWay>>,
         val translationReceived: MutableSharedFlow<TranslationEvent>,
         val edited: MutableSharedFlow<ApiMessage>,
         val quality: List<TranslationQualityReportBody>,
@@ -128,11 +139,11 @@ class ChatTranslationControllerTest {
         every { socket.messageEdited } returns edited
         val ledger = MutableStateFlow(TranslationRequestLedger())
         val sheetContentId = MutableStateFlow<String?>(null)
-        val underWay = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+        val underWay = MutableStateFlow<Map<String, TranslationUnderWay>>(emptyMap())
         val requests = mockk<TranslationRequestCenter>(relaxed = true)
         every { requests.ledger } returns ledger
         every { requests.sheetContentId } returns sheetContentId
-        every { requests.underWay("c1") } returns underWay
+        every { requests.underWay("c1", any()) } returns underWay
         val told = mutableListOf<TranslationQualityReportBody>()
         every { requests.quality } returns TranslationQualityReporter(screenScope()) { told += it }
         val engine = mockk<DeviceTranslationEngine>()
@@ -253,10 +264,67 @@ class ChatTranslationControllerTest {
     fun `#24663 the gesture of a run shows every message that can follow, and asks only for those that can be translated`() = runTest {
         val r = rig(loaded = listOf(hello(), hello("m2", translations = listOf("fr")), hello("s1", translations = emptyList(), content = "")))
 
-        r.controller.showGroup(listOf("m1", "m2", "s1"), "fr")
+        r.controller.showGroup(
+            listOf(
+                TranslationSuite.Member("m1", TranslationAction.Translate("fr", TranslationAction.State.REQUEST)),
+                TranslationSuite.Member("m2", TranslationAction.Translate("fr", TranslationAction.State.READY)),
+                TranslationSuite.Member("s1", TranslationAction.None),
+            ),
+            "fr",
+        )
 
         assertThat(r.choices()).containsExactly("m1", "fr", "m2", "fr")
         verify(exactly = 1) { r.requests.ask(any(), any(), any()) }
+    }
+
+    @Test
+    fun `#26433 the original of a run is given back to who is translated or was asked, never to who was read as is`() = runTest {
+        val r = rig(loaded = listOf(hello(), hello("m2"), hello("m3")))
+        r.controller.show("m1", "es")
+        r.controller.show("m2", "fr")
+
+        r.controller.showGroup(
+            listOf(
+                TranslationSuite.Member("m1", TranslationAction.ShowOriginal),
+                TranslationSuite.Member("m2", TranslationAction.Translate("fr", TranslationAction.State.FAILED)),
+                TranslationSuite.Member("m3", TranslationAction.Translate("fr", TranslationAction.State.REQUEST)),
+            ),
+            null,
+        )
+
+        assertThat(r.choices()).containsExactly("m1", "en", "m2", "en")
+    }
+
+    private fun Rig.entry(at: String = "2027-01-15T08:00:00Z") = TranslationRequestLedger().begin(
+        messageTarget(), "fr", TranslationPlace.Message("c1", "m1"), TranslationEngine.MEESHY, mayReachServer = true,
+        nowMillis = Instant.parse(at).toEpochMilli(),
+    )
+
+    private suspend fun Rig.action(message: ApiMessage = hello().message) =
+        reading().offerFor(message)!!.action(ContentKind.MESSAGE, "en", listOf("es"), choices()["m1"])
+
+    @Test
+    fun `#26426 a request kept offline waits for the network, a refused one offers to try again`() = runTest {
+        val r = rig()
+        r.controller.show("m1", "fr")
+
+        r.underWay.value = mapOf("m1" to TranslationUnderWay.of(r.entry().entries.values.toList(), isOnline = false))
+        assertThat(r.action()).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.WAITING))
+
+        val refused = r.entry().let { it.settle(it.entries.keys.single(), TranslationRequest.Failure.TIMEOUT, nowMillis = 0L) }
+        r.underWay.value = mapOf("m1" to TranslationUnderWay.of(refused.entries.values.toList(), isOnline = true))
+        assertThat(r.action()).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.FAILED))
+    }
+
+    @Test
+    fun `#26426 a request made before the last edit says nothing of the new text`() = runTest {
+        val r = rig()
+        r.underWay.value = mapOf("m1" to TranslationUnderWay.of(r.entry().entries.values.toList(), isOnline = true))
+
+        val edited = hello().message.copy(editedAt = "2027-01-15T09:00:00Z")
+
+        assertThat(r.reading().offerFor(edited)!!.requests).isEmpty()
+        assertThat(r.reading().offerFor(hello().message)!!.requests).hasSize(1)
     }
 
     @Test

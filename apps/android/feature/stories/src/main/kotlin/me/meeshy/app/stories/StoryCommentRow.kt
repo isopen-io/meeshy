@@ -146,7 +146,7 @@ internal fun StoryCommentRow(
                 StoryCommentBody(comment.readText(row), comment.effectFlags)
             }
             StoryCommentPieces(comment, row)
-            row?.let { SocialTranslationMark(it, tint = MeeshyMediaChromeColors.OnMedia) }
+            row?.let { SocialTranslationMark(it, tint = MeeshyMediaChromeColors.OnMedia, statusInk = MeeshyMediaChromeColors.OnMedia) }
             comment.location?.let { place -> StoryCommentPlace(place.name ?: place.address.orEmpty()) }
             StoryCommentActions(comment, reactions, menu, authorColor, callbacks, onEdit = { editing = true })
         }

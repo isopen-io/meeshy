@@ -32,6 +32,7 @@ import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationUnderWay
 
 /** Une version qui vient d'arriver du serveur pour un texte social. */
 data class SocialTranslationArrival(val target: TranslationRequest.Target, val language: String, val text: String)
@@ -98,11 +99,17 @@ class SocialTranslations(
 
     private val ledger: StateFlow<TranslationRequestLedger> = requests?.ledger ?: MutableStateFlow(TranslationRequestLedger())
 
+    /** Le dernier état du réseau : une demande qui attend de partir le dit (#26426). */
+    private val online = MutableStateFlow(true)
+
     /** Tout ce qui change ce qu'une rangée montre. */
-    private val changes: Flow<Unit> =
-        combine(known, ledger, TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage, reader) { _, _, _, _, _ -> }
+    private val changes: Flow<Unit> = combine(
+        combine(known, ledger, online) { _, _, _ -> },
+        TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage, reader,
+    ) { _, _, _, _ -> }
 
     fun start() {
+        scope.launch { isOnline.collect { online.value = it } }
         requests?.attach(this)
         scope.launch { arrivals.collect(::keep) }
         requests?.let { center -> scope.launch { followPillSheets(center) } }
@@ -122,7 +129,7 @@ class SocialTranslations(
             action = current.action(chosenOf(content), offer),
             canExplore = content.hasText && (offer.canRequest || current.translations.isNotEmpty()),
             isChosen = choice != null,
-            missing = choice?.language?.takeIf { it !in offer.runningLanguages && current.isMissing(it) },
+            missing = choice?.language?.takeIf { !offer.isUnderWay(it) && current.isMissing(it) },
         )
     }
 
@@ -148,13 +155,17 @@ class SocialTranslations(
     private fun arrivedOf(content: TranslatableContent): Map<String, String> =
         known.value.held[content.target]?.takeIf { it.text == content.text }?.versions.orEmpty()
 
-    private fun offerFor(content: TranslatableContent) = TranslationOffer(
-        settings = TranslationDisplaySettings.settings(null),
-        interfaceLanguage = TranslationDisplaySettings.interfaceLanguage.value ?: Locale.getDefault().language,
-        readerLanguages = ReaderPrism.resolve(reader.value ?: EmptyContentPreferences, Locale.getDefault()),
-        canRequest = mayRequest(content),
-        runningLanguages = ledger.value.requestsFor(content.target).filterNot { it.state.isSettled }.map { it.targetLanguage },
-    )
+    private fun offerFor(content: TranslatableContent): TranslationOffer {
+        val news = TranslationUnderWay.of(ledger.value.entries.values.filter { it.request.target == content.target }, online.value)
+        return TranslationOffer(
+            settings = TranslationDisplaySettings.settings(null),
+            interfaceLanguage = TranslationDisplaySettings.interfaceLanguage.value ?: Locale.getDefault().language,
+            readerLanguages = ReaderPrism.resolve(reader.value ?: EmptyContentPreferences, Locale.getDefault()),
+            canRequest = mayRequest(content),
+            requests = news.requests,
+            isOnline = news.isOnline,
+        )
+    }
 
     /** Un contenu protégé ne se traduit pas, une publication pas encore partie n'existe pas chez le serveur. */
     private fun mayRequest(content: TranslatableContent): Boolean =

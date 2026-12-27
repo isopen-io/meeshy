@@ -3,6 +3,7 @@ package me.meeshy.sdk.translation
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -76,7 +77,25 @@ class TranslationRequestCenterTest {
         sut.ask(target, "fr", place)
         sut.ask(target, "fr", place)
         assertThat(service.asked).containsExactly(target to "fr")
-        assertThat(sut.underWay("c1").first()).containsExactly("m1", listOf("fr"))
+        val underWay = sut.underWay("c1", flowOf(true)).first()
+        assertThat(underWay.mapValues { (_, news) -> news.requests.map { it.request.targetLanguage } }).containsExactly("m1", listOf("fr"))
+        assertThat(sut.underWay("c2", flowOf(true)).first()).isEmpty()
+    }
+
+    @Test
+    fun `the network changes only what waits to leave, a refusal stays told and a success goes quiet`() = runTest {
+        val sut = center()
+        sut.ask(target, "fr", place)
+        assertThat(sut.underWay("c1", flowOf(false)).first().getValue("m1").isOnline).isTrue()
+
+        service.answer = { _, _ -> TranslationAskOutcome.NoAnswer }
+        sut.ask(target, "de", place)
+        assertThat(sut.underWay("c1", flowOf(false)).first().getValue("m1").isOnline).isFalse()
+
+        service.answer = { _, _ -> TranslationAskOutcome.Refused(Failure.REJECTED) }
+        sut.ask(target, "it", place)
+        sut.receive(served(target, State.READY, "fr"))
+        assertThat(sut.underWay("c1", flowOf(true)).first().getValue("m1").requests.map { it.request.targetLanguage }).containsExactly("de", "it")
     }
 
     @Test

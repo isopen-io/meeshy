@@ -323,7 +323,7 @@ internal fun ChatListHost(
             onReplyPreviewClick = { messageId -> actions.onReplyPreviewTap(messageId) },
             onShowLanguage = { messageId, language -> actions.showLanguage(messageId, language) },
             onShowGroupLanguage = { messageId, language ->
-                actions.showGroupLanguage(ChatGroupBearers.members(currentMessages, messageId), language)
+                actions.showGroupLanguage(ChatGroupBearers.followers(currentMessages, messageId), language)
             },
             onReplyCountTap = { messageId -> actions.onReplyCountTap(messageId) },
             onReplyCountLongPress = { messageId -> actions.openReplyThread(messageId) },

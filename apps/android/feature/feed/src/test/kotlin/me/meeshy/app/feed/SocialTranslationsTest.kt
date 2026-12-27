@@ -86,7 +86,23 @@ class SocialTranslationsTest {
             reader = MutableStateFlow(reader),
             requests = center(),
             arrivals = arrivals,
+            isOnline = online,
         ).also(SocialTranslations::start)
+
+    private val online = MutableStateFlow(true)
+
+    @Test
+    fun `#26426 une demande gardee hors ligne attend le reseau, puis court des qu il revient`() = runTest {
+        val sut = sut()
+        val content = post()
+        sut.show(content, "fr")
+
+        online.value = false
+        assertThat(sut.view(content).action).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.WAITING))
+
+        online.value = true
+        assertThat(sut.view(content).action).isEqualTo(TranslationAction.Translate("fr", TranslationAction.State.PENDING))
+    }
 
     @Test
     fun `par defaut l original se lit, meme quand une traduction est la`() = runTest {

@@ -103,6 +103,7 @@ internal fun BoxScope.StoryCommentsOverlayHost(
         SocialTranslationMark(
             row = row,
             tint = MeeshyPalette.White,
+            statusInk = MeeshyPalette.White,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = StoryCaptionPlacement.SIDE_INSET_DP.dp, bottom = bottomInset)
