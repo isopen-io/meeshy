@@ -27,6 +27,7 @@ import me.meeshy.sdk.translation.TranslationRequest.Kind
 import me.meeshy.sdk.translation.TranslationRequest.Target
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestsProviding
+import me.meeshy.sdk.translation.TranslationSheetLaw
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -87,9 +88,26 @@ class SocialTranslationsTest {
             requests = center(),
             arrivals = arrivals,
             isOnline = online,
+            writeSetting = { setting, conversationId -> written += setting to conversationId },
         ).also(SocialTranslations::start)
 
     private val online = MutableStateFlow(true)
+    private val written = mutableListOf<Pair<TranslationSheetLaw.Setting, String?>>()
+
+    @Test
+    fun `#26428 sous un post la feuille regle le compte, et l interrupteur ecrit ce que la loi dit`() = runTest {
+        val sut = sut()
+        val setting = sut.sheetLaw(post(), isOnline = true).setting
+
+        assertThat(setting).isEqualTo(TranslationSheetLaw.Setting.Account(isOn = false, language = "fr", writes = "translated"))
+        sut.changeSetting(setting!!, post())
+        assertThat(written).containsExactly(setting to null)
+    }
+
+    @Test
+    fun `#26428 sans compte la feuille ne regle rien`() = runTest {
+        assertThat(sut(reader = null).sheetLaw(post(), isOnline = true).setting).isNull()
+    }
 
     @Test
     fun `#26426 une demande gardee hors ligne attend le reseau, puis court des qu il revient`() = runTest {

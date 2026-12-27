@@ -4,6 +4,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import {
   decodeAck,
   decodeCallId,
+  decodeTakenOver,
   decodeForceLeave,
   decodeEnded,
   decodeError,
@@ -28,6 +29,7 @@ import {
   callStore,
   CONNECT_TIMEOUT,
   isCallLive,
+  TAKEN_OVER,
   meshPhase,
   patchMember,
   withMember,
@@ -197,11 +199,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : fin EN SILENCE pour le serveur — ni départ ni `call:analytics` (iOS `reportsAnalytics: false`), jointures en vol comprises ; la PERSONNE voit le panneau « Appel terminé » (#25744). */
-  const yieldToOtherDevice = (callId: string): void => {
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) ou repris l'appel (#26276) : fin EN SILENCE pour le serveur — ni départ ni `call:analytics` (iOS `reportsAnalytics: false`), jointures en vol comprises ; la PERSONNE voit le panneau de fin (#25744). */
+  const yieldToOtherDevice = (callId: string, detail: string | null): void => {
     joinFlights.renounce(callId);
     generation += 1;
-    finish('remote', null, null, false);
+    finish('remote', detail, null, false);
   };
 
   /**
@@ -226,21 +228,21 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * `call:leave` en groupe) n'est pas écrasée — `abandon` ne rend `true` qu'avec une
    * jointure COURANTE.
    */
-  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null, reported = true): void => {
+  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null, owned = true): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
     joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
-    if (reported && call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
+    if (owned && call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
     teardownMedia();
     deps.tones.stop();
-    if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
+    if (owned && (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting')) deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
     const closed: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false, members: withoutPeerReconnecting(call.members) };
     const ended: ActiveCall = { ...closed, voicemail: voicemailOfferOf(closed, deps.servesPlaintext) };
     write(ended);
-    const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
+    const feedback = !owned ? null : feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
     const retryable = retry !== null && canRetry(ended);
@@ -725,8 +727,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         const call = read();
         if (call?.callId !== callId) return;
         if (call.phase.kind === 'incoming') resetToIdle();
-        else if (event === SERVER_EVENTS.CALL_ALREADY_ANSWERED && call.phase.kind === 'connecting') yieldToOtherDevice(callId);
-        else if (event === SERVER_EVENTS.CALL_MISSED && call.phase.kind === 'outgoing') finish('missed');
+        else if (event === SERVER_EVENTS.CALL_MISSED) {
+          if (call.phase.kind === 'outgoing') finish('missed');
+        } else if (decodeTakenOver(payload)) yieldToOtherDevice(callId, TAKEN_OVER);
+        else if (call.phase.kind === 'connecting') yieldToOtherDevice(callId, null);
         return;
       }
       case SERVER_EVENTS.CALL_FORCE_LEAVE: {

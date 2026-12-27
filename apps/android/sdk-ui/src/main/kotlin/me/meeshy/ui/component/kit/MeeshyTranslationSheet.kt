@@ -58,6 +58,8 @@ public class MeeshyTranslationSheetActions(
     public val report: (() -> Unit)? = null,
     /** Donner l'accord de traiter sa voix, quand c'est lui qui manque. */
     public val configureVoice: (() -> Unit)? = null,
+    /** Basculer le réglage en tête de feuille (#26428) ; la valeur à écrire est dans [TranslationSheetLaw.Setting.writes]. */
+    public val changeSetting: ((TranslationSheetLaw.Setting) -> Unit)? = null,
 )
 
 /** La feuille s'ouvre à mi-hauteur et monte jusqu'à la liste entière. Jumeau iOS : `MeeshyTranslationSheetMetrics`. */
@@ -149,6 +151,8 @@ private fun SheetLoading() {
 
 @Composable
 private fun SheetSections(law: TranslationSheetLaw, actions: MeeshyTranslationSheetActions, inks: SheetInks) {
+    val setting = law.setting
+    if (setting != null && actions.changeSetting != null) SheetSetting(setting, actions.changeSetting, inks)
     law.original?.let { original ->
         SheetSection(stringResource(R.string.kit_translation_sheet_original), inks) {
             SheetRow(original, actions, inks)
@@ -163,6 +167,27 @@ private fun SheetSections(law: TranslationSheetLaw, actions: MeeshyTranslationSh
     law.privacy?.let { MeeshyNote(privacyText(it), kind = MeeshyNoteKind.Security) }
     actions.report?.takeIf { law.canReport }?.let { SheetVerb(stringResource(R.string.kit_translation_sheet_report), inks, it) }
     if (law.others.isNotEmpty()) SheetDirectory(law.others, actions, inks)
+}
+
+/** « Toujours traduire cette conversation », ou « Traduire automatiquement en français » : l'interrupteur, avant les langues. */
+@Composable
+private fun SheetSetting(setting: TranslationSheetLaw.Setting, onChange: (TranslationSheetLaw.Setting) -> Unit, inks: SheetInks) {
+    MeeshyToggleRow(
+        title = translationSettingText(setting),
+        onClick = { onChange(setting) },
+        accessory = MeeshyToggleRowAccessory.Toggle(isOn = setting.isOn),
+        tone = inks.tone,
+    )
+}
+
+/** Le nom du réglage : le même partout où il se propose (la feuille, l'offre au-dessus du champ). */
+@Composable
+public fun translationSettingText(setting: TranslationSheetLaw.Setting): String = when (setting) {
+    is TranslationSheetLaw.Setting.Conversation -> stringResource(R.string.kit_translation_sheet_setting_conversation)
+    is TranslationSheetLaw.Setting.Account -> stringResource(
+        R.string.kit_translation_sheet_setting_account,
+        MeeshyTranslationSheetMetrics.spokenLanguage(setting.language, LocalConfiguration.current.locales[0]),
+    )
 }
 
 @Composable

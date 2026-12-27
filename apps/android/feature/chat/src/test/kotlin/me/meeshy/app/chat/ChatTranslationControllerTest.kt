@@ -18,9 +18,14 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.conversation.ConversationPreferenceActions
+import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.MessageTranslationsFetcher
+import me.meeshy.sdk.conversation.PreferenceWrite
+import me.meeshy.sdk.model.conversationoptions.ConversationTranslationChoice
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiMessage
@@ -31,8 +36,11 @@ import me.meeshy.sdk.model.TranslationEntry
 import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.translation.DeviceTranslationPair
 import me.meeshy.sdk.net.api.TranslationQualityReportBody
+import me.meeshy.sdk.preferences.InMemoryPreferenceSnapshotStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.translation.ConversationTranslationOffer
+import me.meeshy.sdk.translation.ConversationTranslationOfferMemory
 import me.meeshy.sdk.translation.DeviceTranslator
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
@@ -113,6 +121,7 @@ class ChatTranslationControllerTest {
         val translationReceived: MutableSharedFlow<TranslationEvent>,
         val edited: MutableSharedFlow<ApiMessage>,
         val quality: List<TranslationQualityReportBody>,
+        val preferences: ConversationPreferenceActions,
     ) {
         val sheet: TranslationSheetLaw? get() = flow.value.translationSheet
 
@@ -152,15 +161,18 @@ class ChatTranslationControllerTest {
         }
         val device = mockk<DeviceTranslator>()
         coEvery { device.translate(any(), any(), any()) } answers { "device:${thirdArg<String>()}" }
+        val preferences = mockk<ConversationPreferenceActions>()
+        coEvery { preferences.setTranslationDisplay(any(), any()) } returns PreferenceWrite.Queued
+        val offerMemory = ConversationTranslationOfferMemory(InMemoryPreferenceSnapshotStore(), object : CacheClock { override fun nowMillis() = 0L })
         val fetched = mutableListOf<String>()
         val fetcher = mockk<MessageTranslationsFetcher>()
         coEvery { fetcher.fetch(any()) } answers { fetched += firstArg<String>(); 0 }
         val controller = ChatTranslationController(
             scope = screenScope(), state = ChatStateAccess(flow), messages = messages, messageRepository = repo,
             sessionRepository = session, messageSocketManager = socket, conversationId = "c1",
-            services = ChatTranslationServices(requests, engine, device, fetcher),
+            services = ChatTranslationServices(requests, engine, device, fetcher, preferences, offerMemory),
         )
-        return Rig(controller, flow, messages, repo, requests, fetched, ledger, sheetContentId, underWay, translationReceived, edited, told)
+        return Rig(controller, flow, messages, repo, requests, fetched, ledger, sheetContentId, underWay, translationReceived, edited, told, preferences)
     }
 
     private fun Rig.verifyNothingAsked() {
@@ -338,6 +350,62 @@ class ChatTranslationControllerTest {
         advanceUntilIdle()
 
         assertThat(r.choices()).isEmpty()
+    }
+
+    @Test
+    fun `#26428 the sheet of a message switches the translation of its conversation`() = runTest {
+        val r = rig()
+        r.controller.start()
+        r.controller.openSheet("m1")
+        advanceUntilIdle()
+        val setting = r.sheet?.setting
+
+        assertThat(setting).isEqualTo(TranslationSheetLaw.Setting.Conversation(isOn = false, writes = "translated"))
+        r.controller.changeSetting(setting!!)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.preferences.setTranslationDisplay("c1", ConversationTranslationChoice.TRANSLATED) }
+    }
+
+    @Test
+    fun `#26428 the switch follows the setting adopted elsewhere while the sheet is open`() = runTest {
+        val r = rig()
+        r.controller.start()
+        r.controller.openSheet("m1")
+        TranslationDisplaySettings.adoptConversations(mapOf("c1" to "translated"))
+        advanceUntilIdle()
+
+        assertThat(r.sheet?.setting).isEqualTo(TranslationSheetLaw.Setting.Conversation(isOn = true, writes = "inherit"))
+    }
+
+    @Test
+    fun `#26427 the second suite translated by a gesture offers to translate the conversation, and a send takes it away`() = runTest {
+        val r = rig(loaded = listOf(hello(), hello("m2")))
+        r.controller.start()
+        advanceUntilIdle()
+        r.controller.visit.placeIs(onScreen = true)
+
+        r.controller.show("m1", "es")
+        assertThat(r.controller.visit.offer.value).isEqualTo(ConversationTranslationOffer.None)
+        r.controller.show("m2", "es")
+        assertThat(r.controller.visit.offer.value).isEqualTo(ConversationTranslationOffer.Offer)
+
+        r.messages.value += LocalMessage(hello("mine").message, sendState = LocalSendState.SENDING)
+        advanceUntilIdle()
+        assertThat(r.controller.visit.offer.value).isEqualTo(ConversationTranslationOffer.None)
+    }
+
+    @Test
+    fun `#26427 a guest has no setting to offer`() = runTest {
+        val r = rig(loaded = listOf(hello(), hello("m2")), user = null)
+        r.controller.start()
+        advanceUntilIdle()
+        r.controller.visit.placeIs(onScreen = true)
+
+        r.controller.show("m1", "es")
+        r.controller.show("m2", "es")
+
+        assertThat(r.controller.visit.offer.value).isEqualTo(ConversationTranslationOffer.None)
     }
 
     // Ce qui a le droit de partir

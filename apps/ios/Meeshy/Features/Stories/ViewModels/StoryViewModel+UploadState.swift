@@ -28,12 +28,7 @@ extension StoryViewModel {
         /// crédite ses vues. `nil` pour une publication nominale.
         var repostOfId: String?
         /// E5 — le VM détient-il la revendication de son item en queue ?
-        /// Posée au write-ahead, CONSERVÉE à l'échec dès qu'une slide est
-        /// commise (`releaseQueueClaimIfNothingCommitted`). Un retry ne doit
-        /// re-revendiquer que s'il l'a relâchée : sinon `markInFlight`
-        /// refuserait sa PROPRE revendication et la ligne resterait en
-        /// `.queued`, hors de portée du drain comme du geste « Réessayer ».
-        var ownsQueueClaim: Bool = false
+        var queueClaim = StoryQueueClaim()
         var phase: UploadPhase
 
         let authorId: String

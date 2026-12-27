@@ -28,6 +28,7 @@ import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationEngineDecision
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.translation.TranslationReading
+import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
@@ -77,6 +78,8 @@ class SocialTranslations(
     private val arrivals: Flow<SocialTranslationArrival> = emptyFlow(),
     private val isOnline: Flow<Boolean> = flowOf(true),
     private val reread: suspend (TranslatableContent, String) -> String? = { _, _ -> null },
+    /** Écrit le réglage : celui du compte, ou celui de la conversation dont l'identifiant est donné. */
+    private val writeSetting: suspend (TranslationSheetLaw.Setting, String?) -> Unit = { _, _ -> },
 ) : TranslationContentHost, PerAccountCache {
 
     /** La version choisie d'un contenu ; [language] `null` : l'original. */
@@ -266,9 +269,29 @@ class SocialTranslations(
                 profileLanguages = offer.readerLanguages,
                 supportedLanguages = if (offer.canRequest) LanguageData.serverTranslationCodes else emptyList(),
                 engine = engineFor(content, offer.canRequest, isOnline),
+                setting = settingContext(content),
             ),
         )
     }
+
+    /** Un texte d'une conversation se règle avec elle ; un post, un commentaire, un réel ou une story, avec le compte. */
+    private fun settingContext(content: TranslatableContent): TranslationSheetLaw.SettingContext {
+        val conversationId = content.conversationId
+        val settings = TranslationDisplaySettings.settings(conversationId)
+        val hasAccount = reader.value != null
+        return if (conversationId == null) {
+            TranslationSheetLaw.SettingContext.Account(settings.account, hasAccount)
+        } else {
+            TranslationSheetLaw.SettingContext.Conversation(settings.conversation, settings.account, hasAccount)
+        }
+    }
+
+    /** L'interrupteur en tête de la feuille (#26428) : la loi dit ce qui s'écrit. */
+    fun changeSetting(setting: TranslationSheetLaw.Setting, content: TranslatableContent) {
+        scope.launch { writeSetting(setting, content.conversationId) }
+    }
+
+    private val TranslatableContent.conversationId: String? get() = (place as? TranslationPlace.Message)?.conversationId
 
     private fun engineFor(content: TranslatableContent, canRequest: Boolean, isOnline: Boolean): TranslationEngineDecision =
         if (!canRequest && !content.isProtected) {
