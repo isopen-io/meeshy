@@ -51,6 +51,15 @@ class ConversationCallRecordingEncryptionGateTest {
     }
 
     @Test
+    fun `only a sealed conversation is remembered end to end, without any read`() {
+        ledger.learn("conv")
+
+        assertThat(gate.remembersEndToEnd("conv")).isTrue()
+        assertThat(gate.remembersEndToEnd("other")).isFalse()
+        assertThat(gate.remembersEndToEnd(null)).isFalse()
+    }
+
+    @Test
     fun `no id, a refused answer or a network failure leave the regime unknown`() = runTest {
         assertThat(gate.isEndToEnd(null)).isNull()
         assertThat(gate.isEndToEnd(" ")).isNull()

@@ -20,6 +20,20 @@ final class ConversationWindowFetcherTests: XCTestCase {
 
     private struct ServiceDown: Error {}
 
+    /// #26651 — une fenêtre sautée ne transporte que les langues du lecteur.
+    func test_everyJumpedWindow_asksForTheReadersLanguages() async throws {
+        let service = MockMessageService()
+        let sut = ConversationWindowFetcher(
+            messageService: service, persistence: UpsertSpy(), requestedLanguages: { ["de", "fr"] }
+        )
+
+        _ = try await sut.around("m-target", in: "conv-1", limit: 30, readerPrism: [], label: "test.around")
+        _ = try await sut.fetchAfter(Date(timeIntervalSince1970: 5_000), in: "conv-1", limit: 30)
+
+        XCTAssertEqual(service.lastListAroundLanguages, ["de", "fr"])
+        XCTAssertEqual(service.lastListAfterLanguages, ["de", "fr"])
+    }
+
     func test_around_upsertsServedPageWithReaderPrism_andReturnsResponse() async throws {
         let (sut, service, spy) = makeSUT()
 

@@ -23,6 +23,7 @@ import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
 import { EngagementService } from './engagement/EngagementService';
 import { creditPostEngagement, creditSource, reclaimContentCredits, removalReclaimsAuthorCredits, type PostEngagementRecorder } from './posts/postEngagementCredits';
 import { creditEngagedReaderView } from './posts/postViewCredit';
+import { LISTED_COMMENT_SELECT, withReaderReactions } from './posts/commentListing';
 import { separatedCommentAuthors, withoutSeparatedAuthors } from './posts/separatedCommentAuthors';
 import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
 
@@ -465,27 +466,7 @@ export class PostCommentService {
 
     const comments = await this.prisma.postComment.findMany({
       where,
-      select: {
-        id: true,
-        content: true,
-        originalLanguage: true,
-        translations: true,
-        likeCount: true,
-        reactionSummary: true,
-        replyCount: true,
-        reactionCount: true,
-        effectFlags: true,
-        parentId: true,
-        createdAt: true,
-        metadata: true,
-        // `postId` est REQUIS par le service de la citation (#6578) : la
-        // re-lecture du média cité revérifie son appartenance au post commenté
-        // sur la LIGNE relue — une garde d'écriture ne dit rien des lignes
-        // écrites avant elle.
-        postId: true,
-        author: { select: postAuthorSelect },
-        media: commentMediaInclude,
-      },
+      select: LISTED_COMMENT_SELECT,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     });
@@ -496,34 +477,7 @@ export class PostCommentService {
       ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
       : null;
 
-    const commentIds = items.map((c) => c.id);
-    const userReactions = currentUserId && commentIds.length > 0
-      ? await this.prisma.commentReaction.findMany({
-          where: { userId: currentUserId, commentId: { in: commentIds } },
-          select: { commentId: true, emoji: true },
-        })
-      : [];
-    const userReactionsMap = new Map<string, string[]>();
-    userReactions.forEach((r) => {
-      const list = userReactionsMap.get(r.commentId) ?? [];
-      list.push(r.emoji);
-      userReactionsMap.set(r.commentId, list);
-    });
-    // `isLikedByMe` DÉRIVÉ des réactions déjà lues — aucune requête de plus : le
-    // like d'un commentaire EST une `CommentReaction`, exactement comme celui
-    // d'un post (`PostFeedService.enrichWithLikeStatus`).
-    //
-    // Servi EXPLICITEMENT, y compris `false`, et y compris pour un lecteur
-    // anonyme : c'est l'ABSENCE du champ qui faisait mentir le client (le SDK
-    // décode un champ manquant en `?? false`), donc un commentaire liké
-    // s'affichait éteint. Même défaut que celui corrigé le même jour sur les
-    // posts, une couche plus bas.
-    const enriched = items.map((c) => {
-      const reactions = userReactionsMap.get(c.id) ?? [];
-      return { ...c, currentUserReactions: reactions, isLikedByMe: reactions.length > 0 };
-    });
-
-    return { items: enriched, nextCursor, hasMore };
+    return { items: await withReaderReactions(this.prisma, items, currentUserId), nextCursor, hasMore };
   }
 
   async getReplies(commentId: string, cursor?: string, limit: number = 20, currentUserId?: string) {
@@ -559,27 +513,7 @@ export class PostCommentService {
 
     const replies = await this.prisma.postComment.findMany({
       where,
-      select: {
-        id: true,
-        content: true,
-        originalLanguage: true,
-        translations: true,
-        likeCount: true,
-        reactionSummary: true,
-        replyCount: true,
-        reactionCount: true,
-        effectFlags: true,
-        parentId: true,
-        createdAt: true,
-        metadata: true,
-        // `postId` est REQUIS par le service de la citation (#6578) : la
-        // re-lecture du média cité revérifie son appartenance au post commenté
-        // sur la LIGNE relue — une garde d'écriture ne dit rien des lignes
-        // écrites avant elle.
-        postId: true,
-        author: { select: postAuthorSelect },
-        media: commentMediaInclude,
-      },
+      select: LISTED_COMMENT_SELECT,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
     });
@@ -590,26 +524,7 @@ export class PostCommentService {
       ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
       : null;
 
-    const replyIds = items.map((r) => r.id);
-    const userReactions = currentUserId && replyIds.length > 0
-      ? await this.prisma.commentReaction.findMany({
-          where: { userId: currentUserId, commentId: { in: replyIds } },
-          select: { commentId: true, emoji: true },
-        })
-      : [];
-    const userReactionsMap = new Map<string, string[]>();
-    userReactions.forEach((r) => {
-      const list = userReactionsMap.get(r.commentId) ?? [];
-      list.push(r.emoji);
-      userReactionsMap.set(r.commentId, list);
-    });
-    // Même règle que `getComments` : une réponse est un commentaire.
-    const enriched = items.map((r) => {
-      const reactions = userReactionsMap.get(r.id) ?? [];
-      return { ...r, currentUserReactions: reactions, isLikedByMe: reactions.length > 0 };
-    });
-
-    return { items: enriched, nextCursor, hasMore };
+    return { items: await withReaderReactions(this.prisma, items, currentUserId), nextCursor, hasMore };
   }
 
   async deleteComment(

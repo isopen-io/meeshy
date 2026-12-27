@@ -15,7 +15,7 @@ const { mount, render, act } = kitMount();
 const readTokens = (file: string): Record<string, string> =>
   Object.fromEntries([...readFileSync(join(dirname(IOS_TOKENS_PATH), file), 'utf8').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1] ?? '', (match[2] ?? '').trim()]));
 
-const WORDS: MeeshyTranslationMarkWords = { translated: 'Traduit', original: 'Original', showOriginal: 'Voir l’original', showTranslation: 'Voir la traduction' };
+const WORDS: MeeshyTranslationMarkWords = { translated: 'Traduit', original: 'Original', showOriginal: 'Voir l’original', showTranslation: 'Voir la traduction', saidOriginal: 'Original affiché', saidTranslation: 'Traduit en français' };
 
 describe('MeeshyTranslationMark — les textes', () => {
   test('traduit : « Traduit de l’italien », avec la bascule « Voir l’original »', () => {
@@ -278,11 +278,12 @@ describe('MeeshyTranslationMark — elle dit ce qui se passe (#26426, loi 4)', (
       expect(toggleOf(container)?.hasAttribute('aria-busy')).toBe(false);
     });
 
-  test('un état qui change se dit poliment, une fois ; la marque qui paraît ne dit rien', () => {
+  test('après un toucher, un état qui change se dit poliment, une fois ; la marque qui paraît ne dit rien', () => {
     const container = mount(markOf('failed'));
     const said = () => container.querySelector('[role="status"]');
     expect(said()?.getAttribute('aria-live')).toBe('polite');
     expect(said()?.textContent).toBe('');
+    act(() => toggleOf(container)?.click());
     render(markOf('pending'));
     expect(said()?.textContent).toBe('Traduction en cours…');
     render(markOf('waiting'));
@@ -301,6 +302,132 @@ describe('MeeshyTranslationMark — elle dit ce qui se passe (#26426, loi 4)', (
     expect(legend?.getAttribute('aria-label')).toBe('Traduction en cours…');
     expect(legend?.getAttribute('aria-busy')).toBe('true');
     expect(container.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+  });
+});
+
+describe('MeeshyTranslationMark — le résultat d’un geste se dit une fois (#26430)', () => {
+  const VERBS = { pending: 'Traduction en cours…', waiting: 'En attente du réseau', failed: 'Réessayer', unavailable: 'Indisponible en français' } as const;
+  type Shown = { readonly status?: MeeshyTranslationMarkStatus; readonly translated?: boolean; readonly verb?: string; readonly onExplore?: () => void };
+  const markOf = ({ status, translated = false, verb, onExplore }: Shown = {}) => (
+    <MeeshyTranslationMark
+      isShowingOriginal={!translated}
+      status={status}
+      words={{ ...WORDS, showTranslation: verb ?? (status === undefined ? 'Voir en français' : VERBS[status]) }}
+      onToggle={() => {}}
+      {...(onExplore === undefined ? {} : { onExplore })}
+    />
+  );
+  const saidIn = (container: HTMLElement) => container.querySelector('[role="status"]')?.textContent;
+  const touch = (container: HTMLElement) => act(() => container.querySelector<HTMLButtonElement>('button')?.click());
+
+  test('la version déjà là : « Traduit en français », puis « Original affiché » au retour', () => {
+    const container = mount(markOf());
+    touch(container);
+    render(markOf({ translated: true }));
+    expect(saidIn(container)).toBe('Traduit en français');
+    touch(container);
+    expect(saidIn(container)).toBe('');
+    render(markOf());
+    expect(saidIn(container)).toBe('Original affiché');
+  });
+
+  test('la version demandée : en cours, puis traduite ; l’étape et la mesure ne se disent pas', () => {
+    const container = mount(markOf());
+    touch(container);
+    render(markOf({ status: 'pending' }));
+    expect(saidIn(container)).toBe('Traduction en cours…');
+    render(markOf({ status: 'pending', verb: 'Traduction de la voix…' }));
+    expect(saidIn(container)).toBe('Traduction en cours…');
+    render(markOf({ translated: true }));
+    expect(saidIn(container)).toBe('Traduit en français');
+  });
+
+  test('l’attente du réseau se dit une fois : le réseau qui va et vient ne répète rien', () => {
+    const container = mount(markOf());
+    touch(container);
+    render(markOf({ status: 'waiting' }));
+    expect(saidIn(container)).toBe('En attente du réseau');
+    render(markOf({ status: 'pending' }));
+    expect(saidIn(container)).toBe('En attente du réseau');
+    render(markOf({ status: 'failed' }));
+    expect(saidIn(container)).toBe('Réessayer');
+  });
+
+  test('rien de ce que ce lecteur n’a pas demandé ici : ni une traduction automatique, ni l’échec d’une autre fois', () => {
+    const container = mount(markOf());
+    render(markOf({ translated: true }));
+    expect(saidIn(container)).toBe('');
+    render(markOf({ status: 'pending' }));
+    expect(saidIn(container)).toBe('');
+    render(markOf({ status: 'failed' }));
+    expect(saidIn(container)).toBe('');
+  });
+
+  test('un échec dit, le geste est conclu : ce qui suit sans toucher se tait et n’affirme plus l’échec', () => {
+    const container = mount(markOf());
+    touch(container);
+    render(markOf({ status: 'failed' }));
+    expect(saidIn(container)).toBe('Réessayer');
+    render(markOf({ translated: true }));
+    expect(saidIn(container)).toBe('');
+  });
+
+  describe('un choix fait dans la feuille', () => {
+    type Picked = { readonly chosen?: string; readonly status?: MeeshyTranslationMarkStatus; readonly translated?: boolean; readonly said?: string };
+    const picked = ({ chosen, status, translated = false, said = 'Traduit en allemand' }: Picked = {}) => (
+      <MeeshyTranslationMark
+        isShowingOriginal={!translated}
+        status={status}
+        chosen={chosen}
+        words={{ ...WORDS, saidTranslation: said, showTranslation: status === undefined ? 'Voir en français' : VERBS[status] }}
+        onToggle={() => {}}
+        onExplore={() => {}}
+      />
+    );
+
+    test('la langue choisie se nomme, en cours puis traduite, une fois', () => {
+      const container = mount(picked());
+      render(picked({ chosen: 'de', status: 'pending' }));
+      expect(saidIn(container)).toBe('Traduction en cours…');
+      render(picked({ chosen: 'de', translated: true }));
+      expect(saidIn(container)).toBe('Traduit en allemand');
+    });
+
+    test('d’une traduction à une autre, la nouvelle langue se dit', () => {
+      const container = mount(picked({ chosen: 'fr', translated: true, said: 'Traduit en français' }));
+      expect(saidIn(container)).toBe('');
+      render(picked({ chosen: 'de', translated: true }));
+      expect(saidIn(container)).toBe('Traduit en allemand');
+    });
+
+    test('l’original rechoisi se dit', () => {
+      const container = mount(picked({ chosen: 'de', translated: true }));
+      render(picked({ chosen: 'es' }));
+      expect(saidIn(container)).toBe('Original affiché');
+    });
+
+    test('la feuille refermée sans choix ne promet rien : ce qui change ensuite tout seul se tait', () => {
+      const container = mount(picked());
+      act(() => void container.querySelector('button')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      render(picked({ translated: true }));
+      expect(saidIn(container)).toBe('');
+    });
+
+    test('un choix oublié (changement de compte) n’est pas un geste', () => {
+      const container = mount(picked({ chosen: 'de', translated: true }));
+      render(picked());
+      expect(saidIn(container)).toBe('');
+    });
+  });
+});
+
+describe('MeeshyTranslationMark — sa langue (#26430)', () => {
+  test('la marque dit ses mots dans la langue de l’interface, même posée sous un texte d’une autre langue', () => {
+    const container = mount(<MeeshyTranslationMark lang="fr" isShowingOriginal onToggle={() => {}} words={WORDS} />);
+    const mark = container.querySelector('[data-kit-translation-mark]');
+    expect(mark?.getAttribute('lang')).toBe('fr');
+    expect(mark?.querySelector('button')?.closest('[lang]')).toBe(mark);
+    expect(mark?.querySelector('[role="status"]')?.closest('[lang]')).toBe(mark);
   });
 });
 

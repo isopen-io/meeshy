@@ -148,6 +148,59 @@ final class NotificationGapResyncCoordinatorTests: XCTestCase {
         XCTAssertEqual(count, 0, "sans session, le premier plan ne déclenche aucune lecture")
     }
 
+    // MARK: - #26645 — un retour d'arrière-plan ne relit qu'une fois
+
+    private func makeResumeSUT(
+        reconnect: PassthroughSubject<Void, Never>, counter: ResyncCounter, grace: TimeInterval, isAuthenticated: Bool = true
+    ) -> NotificationGapResyncCoordinator {
+        let sut = NotificationGapResyncCoordinator(
+            gapPublisher: Empty().eraseToAnyPublisher(),
+            reconnectPublisher: reconnect.eraseToAnyPublisher(),
+            debounce: 0.05,
+            reconnectionGrace: grace,
+            isAuthenticated: { isAuthenticated },
+            resync: { await counter.increment(); return true }
+        )
+        sut.start()
+        return sut
+    }
+
+    func test_resume_whenTheSocketReconnects_readsTheListOnce() async {
+        let reconnect = PassthroughSubject<Void, Never>()
+        let counter = ResyncCounter()
+        let sut = makeResumeSUT(reconnect: reconnect, counter: counter, grace: 0.4)
+
+        sut.refreshAfterReconnection()
+        reconnect.send(())
+
+        let first = await waitForCount(counter, toReach: 1)
+        _ = await cancellableSleep(for: .milliseconds(600))
+        let final = await counter.count
+        XCTAssertEqual(first, 1)
+        XCTAssertEqual(final, 1, "la relecture du retour se retire devant celle de la reconnexion")
+    }
+
+    func test_resume_whenNoReconnectionComes_stillReadsTheList() async {
+        let counter = ResyncCounter()
+        let sut = makeResumeSUT(reconnect: PassthroughSubject(), counter: counter, grace: 0.1)
+
+        sut.refreshAfterReconnection()
+
+        let count = await waitForCount(counter, toReach: 1)
+        XCTAssertEqual(count, 1)
+    }
+
+    func test_resume_whenSignedOut_doesNothing() async {
+        let counter = ResyncCounter()
+        let sut = makeResumeSUT(reconnect: PassthroughSubject(), counter: counter, grace: 0.05, isAuthenticated: false)
+
+        sut.refreshAfterReconnection()
+
+        _ = await cancellableSleep(for: .milliseconds(250))
+        let count = await counter.count
+        XCTAssertEqual(count, 0)
+    }
+
     // MARK: - #18916 — la cloche ouverte apprend que la liste a été relue
 
     /// Le cache et le compteur sont remplacés par la resync, mais une cloche
@@ -241,6 +294,15 @@ final class NotificationGapResyncCoordinatorTests: XCTestCase {
             source.contains("NotificationGapResyncCoordinator.shared.refreshOnForeground()"),
             "le retour au premier plan doit RELIRE la boîte — sinon cloche et badge restent périmés"
         )
+    }
+
+    /// #26645 — au retour d'un vrai arrière-plan, c'est la reconnexion qui relit ; sauf pendant un appel, où les
+    /// sockets n'ont pas été coupés et où aucune reconnexion ne viendra.
+    func test_meeshyApp_leavesTheResumeReadToTheReconnection() throws {
+        let source = AppSourceGuard.stripComments(try meeshyAppSource())
+
+        XCTAssertTrue(source.contains("if returnsFromBackground, !CallManagerHost.shared.isCallActiveForAudioGuard {"))
+        XCTAssertTrue(source.contains("NotificationGapResyncCoordinator.shared.refreshAfterReconnection()"))
     }
 
     /// `MeeshyApp.swift` et `MeeshyApp+Lifecycle.swift`, où vivent les crochets

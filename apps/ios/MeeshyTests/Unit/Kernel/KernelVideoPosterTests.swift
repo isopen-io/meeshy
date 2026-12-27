@@ -234,6 +234,49 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertEqual(Double(try XCTUnwrap(model.entries[.video]?.first?.manifest.durationMs)), 10_000, accuracy: 200)
     }
 
+    /// La fenêtre du chargeur se fermait au milieu des fragments : AVFoundation y voyait parfois la fin du fichier et
+    /// annonçait de 1 à 8 s pour dix. Plusieurs lectures ensemble le provoquaient presque à chaque fois (#26640).
+    func test_aFragmentedVideo_saysItsWholeDuration_howeverManyAreReadTogether() async throws {
+        let movie = try await KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000, fragmented: true)
+        let durations = await withTaskGroup(of: Int?.self) { group in
+            for _ in 0..<32 {
+                group.addTask { await KernelVideoPoster.read(from: movie, mimeType: "video/mp4", withPoster: false)?.durationMs }
+            }
+            var all: [Int?] = []
+            for await duration in group { all.append(duration) }
+            return all
+        }
+        XCTAssertEqual(durations.count, 32)
+        XCTAssertTrue(durations.allSatisfy { abs(($0 ?? 0) - 10_000) <= 200 }, "\(durations)")
+    }
+
+    /// Le lecteur du Kernel passe par le même chargeur : une vidéo plus lourde qu'une fenêtre se lit jusqu'à sa fin.
+    @MainActor
+    func test_aFragmentedVideo_playsToItsEnd() async throws {
+        let movie = try await KernelNoiseMovie.make(side: 256, frames: 90, bitRate: 24_000_000, fragmented: true)
+        XCTAssertGreaterThan(movie.count, KernelMemoryResourceLoader.window)
+        let loader = KernelMemoryResourceLoader(data: movie, mimeType: "video/mp4")
+        let item = AVPlayerItem(asset: try XCTUnwrap(loader.asset(scheme: "kernel-memory")))
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        let ended = expectation(forNotification: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+        player.play()
+        await fulfillment(of: [ended], timeout: 30)
+        XCTAssertEqual(player.currentTime().seconds, 3, accuracy: 0.2)
+        withExtendedLifetime(loader) { player.pause() }
+    }
+
+    func test_onlyAFragmentedVideo_isServedWithoutWindow() async throws {
+        let fragmented = try await KernelNoiseMovie.make(side: 64, frames: 60, bitRate: 1_000_000, fragmented: true)
+        XCTAssertTrue(KernelMemoryResourceLoader.isFragmented(fragmented))
+        XCTAssertTrue(KernelMemoryResourceLoader.isFragmented((Data([9, 9, 9]) + fragmented).dropFirst(3)), "une tranche de Data ne commence pas à zéro")
+        let ordinary = try await KernelNoiseMovie.make(side: 64, frames: 60, bitRate: 1_000_000)
+        XCTAssertFalse(KernelMemoryResourceLoader.isFragmented(ordinary))
+        for unreadable in [Data(), Data([1, 2, 3]), Data(count: 64), Data(repeating: 0xFF, count: 64)] {
+            XCTAssertFalse(KernelMemoryResourceLoader.isFragmented(unreadable))
+        }
+    }
+
     func test_contentReadByItsEnds_tellsItsDuration_onlyWithItsWholeIndexAndNoFragment() {
         let part = KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
         func movie(_ boxes: (String, Int)...) -> Data {
@@ -316,8 +359,37 @@ final class KernelVideoPosterTests: XCTestCase {
 /// Hors de la classe de test : une méthode statique `async` à paramètres `Int` d'une sous-classe d'`XCTestCase`
 /// reçoit un thunk Objective-C, et sa génération fait planter le compilateur Swift 6.2.1 de la CI.
 enum KernelNoiseMovie {
-    /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul.
+    /// Une vidéo de bruit, assez lourde pour peser plusieurs tranches, écrite par le TÉMOIN seul. L'écrivain d'un Mac chargé
+    /// peut s'arrêter en route sans le dire : une vidéo plus courte que demandé se réécrit, elle n'accuse pas qui la lit.
     static func make(side: Int, frames: Int, bitRate: Int, fragmented: Bool = false) async throws -> Data {
+        var failure: any Error = URLError(.cannotCreateFile)
+        for _ in 0..<3 {
+            do {
+                let movie = try await write(side: side, frames: frames, bitRate: bitRate, fragmented: fragmented)
+                let (written, asked) = (try await seconds(of: movie), Double(frames) / 30)
+                if abs(written - asked) < 0.2 { return movie }
+                failure = Truncated(written: written, asked: asked)
+            } catch {
+                failure = error
+            }
+        }
+        throw failure
+    }
+
+    private struct Truncated: Error {
+        let written: Double
+        let asked: Double
+    }
+
+    /// Sa durée, lue d'un FICHIER : pas par le chargeur en mémoire que ces témoins jugent.
+    private static func seconds(of movie: Data) async throws -> Double {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("whole-\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try movie.write(to: url)
+        return try await AVURLAsset(url: url).load(.duration).seconds
+    }
+
+    private static func write(side: Int, frames: Int, bitRate: Int, fragmented: Bool) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let fragments = KernelMovieFragments()
@@ -341,7 +413,7 @@ enum KernelNoiseMovie {
         writer.startSession(atSourceTime: .zero)
         var seed: UInt32 = 0x9E37_79B9
         for frame in 0..<frames {
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            while !input.isReadyForMoreMediaData, writer.status == .writing { try await Task.sleep(for: .milliseconds(5)) }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, side, side, kCVPixelFormatType_32BGRA, nil, &buffer)
             guard let buffer else { throw URLError(.cannotCreateFile) }
@@ -353,10 +425,13 @@ enum KernelNoiseMovie {
                 base?[index] = seed
             }
             CVPixelBufferUnlockBaseAddress(buffer, [])
-            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30))
+            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)) else {
+                throw writer.error ?? URLError(.cannotWriteToFile)
+            }
         }
         input.markAsFinished()
         await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? URLError(.cannotWriteToFile) }
         return fragmented ? fragments.movie : try Data(contentsOf: url)
     }
 }

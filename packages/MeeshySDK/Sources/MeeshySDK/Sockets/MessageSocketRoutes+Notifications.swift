@@ -6,7 +6,6 @@ extension MessageSocketRoutes {
 
     static func notifications(_ m: MessageSocketManager, presentedToken: String?) -> [SocketInboundRoute] {
         [
-            heartbeatAck(m),
             tokenExpired(presentedToken: presentedToken),
             // La passerelle a RÉVOQUÉ la session (mot de passe changé, révocation de tous les appareils, action
             // admin) puis coupe la socket : `handleSessionRevoked`, jamais `handleUnauthorized` — son
@@ -34,14 +33,6 @@ extension MessageSocketRoutes {
                 Task { await FriendRequestRealtimeSync.applyFriendRequestRejection(rejecterId: event.rejecterId) }
             },
         ]
-    }
-
-    private static func heartbeatAck(_ m: MessageSocketManager) -> SocketInboundRoute {
-        .raw(.heartbeatAck) { [weak m] data in
-            guard let rtt = SocketHeartbeatAck.rtt(from: data) else { return }
-            Logger.socket.debug("heartbeat:ack RTT=\(rtt, format: .fixed(precision: 1))ms")
-            m?.connectionRTT.send(rtt)
-        }
     }
 
     /// Le jeton de CE socket, capturé à l'inscription : un socket d'une session quittée (encore en sursis parmi les

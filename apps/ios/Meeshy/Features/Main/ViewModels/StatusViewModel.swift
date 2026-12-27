@@ -66,6 +66,7 @@ class StatusViewModel: ObservableObject {
     // Cursor pagination
     private var nextCursor: String?
     private var hasMore = true
+    private var networkRead: Task<Void, Never>?
 
     static let moodOptions: [String] = [
         "😴", "🎉", "💪", "☕", "🔥",
@@ -167,7 +168,16 @@ class StatusViewModel: ObservableObject {
         myStatus = (mine.expiresAt ?? .distantFuture) > Date() ? mine : nil
     }
 
+    /// Une lecture à la fois : deux écrans qui se montent ensemble partagent la même (#26655).
     private func fetchStatusesFromNetwork(cacheKey: String) async {
+        if let networkRead { return await networkRead.value }
+        let read = Task { await self.readStatuses(cacheKey: cacheKey) }
+        networkRead = read
+        await read.value
+        networkRead = nil
+    }
+
+    private func readStatuses(cacheKey: String) async {
         nextCursor = nil
         hasMore = true
 

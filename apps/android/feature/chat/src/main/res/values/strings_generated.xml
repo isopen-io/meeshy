@@ -397,6 +397,9 @@
     <string name="conversation_stats_type_text">Text</string>
     <string name="conversation_stats_type_video">Videos</string>
     <string name="conversation_stats_words">Words</string>
+    <string name="conversation_translation_offer_activate">Turn on</string>
+    <string name="conversation_translation_offer_active">This conversation is translated</string>
+    <string name="conversation_translation_offer_undo">Undo</string>
     <string name="dashboard_health">Health</string>
     <string name="dashboard_period_all">All time</string>
     <string name="dashboard_period_month">Last 30 days</string>

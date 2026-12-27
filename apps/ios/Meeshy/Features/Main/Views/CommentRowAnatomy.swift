@@ -1,29 +1,28 @@
 import Foundation
 import MeeshySDK
 
-/// **How a comment row is laid out** (#24936) — one law for the post sheet, the
-/// post detail and the story viewer. Three tiers: the author (avatar, name, « … »
-/// at the trailing edge, then the time · « Voir en français » under the name), the
-/// text right under the avatar, then the reactions on the leading edge and
-/// Reply with its legend, then the wand, on the trailing edge. The rows render
-/// these lists through `ForEach`, so the order lives here and only here.
+/// **How a comment row is laid out** (#24936, #26425) — one law for the post sheet, the
+/// post detail and the story viewer. The author (avatar, name, « … » at the
+/// trailing edge, the time under the name), the text right under the avatar,
+/// « Voir en français » at the foot of that text when it translates, then the
+/// reactions on the leading edge and Reply with its legend, then the wand, on
+/// the trailing edge. The rows render these lists through `ForEach`, so the
+/// order lives here and only here.
 nonisolated enum CommentRowAnatomy {
-    enum Tier: Hashable { case identity, body, actions }
+    enum Tier: Hashable { case identity, body, translation, actions }
 
     enum Slot: Hashable {
         case name, spacer, more
-        case time, dot, translate
         case reactions, reply, seeReplies, imager
     }
 
-    static let tiers: [Tier] = [.identity, .body, .actions]
+    /// The translation mark sits under the text it translates and before Reply;
+    /// with nothing to translate, its tier does not exist.
+    static func tiers(showsTranslation: Bool) -> [Tier] {
+        showsTranslation ? [.identity, .body, .translation, .actions] : [.identity, .body, .actions]
+    }
 
     static let nameLine: [Slot] = [.name, .spacer, .more]
-
-    /// The time always leads; the dot only separates it from something.
-    static func metaLine(showsTranslation: Bool) -> [Slot] {
-        showsTranslation ? [.time, .dot, .translate] : [.time]
-    }
 
     static let leadingActions: [Slot] = [.reactions]
 

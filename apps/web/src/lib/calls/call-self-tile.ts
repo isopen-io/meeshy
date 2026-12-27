@@ -113,11 +113,11 @@ export type TileFootprint = TileBox & { readonly corner: SelfTileCorner; readonl
  * centré sur toute sa hauteur, et ma vignette glisse vers l'intérieur, contre lui ; les rails rangés, elle revient à son
  * coin. Debout, rien ne change : le rail se pose sous elle (P2, `call-rails-clearance.ts`).
  *
- * Le pas est celui du rail : posé à 12 du bord (`call-rails.tsx`, `EDGE`), large de 60 (un bouton de 44 et 8 de verre
- * de chaque côté, `railLength(1)`), plus l'écart de 8 (`RAIL_TILE_GAP`), moins la marge de ma vignette — recopiés ici,
+ * Le pas est celui du rail : posé à 12 du bord (`call-rails.tsx`, `EDGE`), large de 80 (une cellule de 64 et 8 de verre
+ * de chaque côté, `RAIL_WIDTH`), plus l'écart de 8 (`RAIL_TILE_GAP`), moins la marge de ma vignette — recopiés ici,
  * car le chunk des rails n'importe rien de l'écran d'appel ; un témoin tient les deux ensemble.
  */
-export const RAIL_YIELD = 64;
+export const RAIL_YIELD = 84;
 
 /** Le décalage horizontal de ma vignette, en pixels : vers la gauche pour un coin droit, vers la droite pour un coin gauche. Les coins sont physiques, le sens de lecture n'y change rien. */
 export function selfTileRailShift({ corner, viewport, railsOpen }: { readonly corner: SelfTileCorner; readonly viewport: TileSize; readonly railsOpen: boolean }): number {

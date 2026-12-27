@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.FriendRequest
-import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.friend.ConnectionFeedback
 import me.meeshy.sdk.model.friend.resolvedName
 import me.meeshy.sdk.model.relation.CirclePerson
@@ -123,7 +122,12 @@ class CirclesViewModel internal constructor(
     fun load(forceNetwork: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            if (forceNetwork) _state.update { it.copy(isRefreshing = true) } else paintFromCache()
+            if (forceNetwork) {
+                gateway.linksChanged()
+                _state.update { it.copy(isRefreshing = true) }
+            } else {
+                paintFromCache()
+            }
             revalidate()
             _state.update { it.copy(isRefreshing = false) }
             resolveMissingPeople()
@@ -162,11 +166,12 @@ class CirclesViewModel internal constructor(
 
     private suspend fun loadRequests() {
         val links = _state.value.links
-        gateway.pendingRequests(FriendRequestDirection.Received)?.let { received ->
-            _state.update { it.copy(incomingRaises = CirclesLayout.raises(received, links, incoming = true)) }
-        }
-        gateway.pendingRequests(FriendRequestDirection.Sent)?.let { sent ->
-            _state.update { it.copy(outgoingRaises = CirclesLayout.raises(sent, links, incoming = false)) }
+        val pending = gateway.pendingBothWays() ?: return
+        _state.update {
+            it.copy(
+                incomingRaises = CirclesLayout.raises(pending, links, incoming = true),
+                outgoingRaises = CirclesLayout.raises(pending, links, incoming = false),
+            )
         }
     }
 

@@ -121,7 +121,7 @@ describe('notifyMessageRecipients — un compte supprimé ou désactivé ne reç
       conversationId: CONV_ID,
       processedContent: 'salut',
     });
-    expect(prisma.conversation.findUnique.mock.calls[0][0].select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true } });
+    expect(prisma.conversation.findUnique.mock.calls[0][0].select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true, username: true, role: true } });
   });
 
   it('rétrocompatibilité : des membres vivants sont notifiés comme avant', async () => {

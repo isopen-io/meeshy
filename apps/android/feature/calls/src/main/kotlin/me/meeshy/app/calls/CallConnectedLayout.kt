@@ -59,8 +59,8 @@ import me.meeshy.sdk.model.call.group.GroupCallStageLaw
 import me.meeshy.ui.theme.MeeshySpacing
 
 /** What the rails leave free at the foot of the screen: the pill and its margins in portrait, nothing when it fits between them. */
-private fun callRailsBottomClearance(widthDp: Float): Dp {
-    val clearance = CallRailsLayout.bottomClearance(containerWidthDp = widthDp, safeHorizontalDp = 0f)
+private fun callRailsBottomClearance(widthDp: Float, fontScale: Float): Dp {
+    val clearance = CallRailsLayout.bottomClearance(containerWidthDp = widthDp, safeHorizontalDp = 0f, fontScale = fontScale)
     return if (clearance == 0f) 0.dp else MeeshySpacing.xl * 2 + clearance.dp
 }
 
@@ -375,7 +375,7 @@ internal fun CallConnectedColumn(
                 items = pill.items,
                 dimmed = if (state.isOnHold) HOLD_DIMMED_ACTIONS else emptySet(),
                 onAction = pill.onAction,
-                bottomClearance = callRailsBottomClearance(maxWidth.value),
+                bottomClearance = callRailsBottomClearance(maxWidth.value, LocalDensity.current.fontScale),
                 onRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
             )
         }

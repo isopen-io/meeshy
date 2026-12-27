@@ -23,6 +23,7 @@ final class UnwellCenter: ObservableObject {
     @Published private(set) var ownDeclaration: UnwellOwnDeclaration?
 
     private let service: UnwellServiceProviding
+    private let states: CircleStateSource<UnwellState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let now: () -> Date
@@ -46,11 +47,13 @@ final class UnwellCenter: ObservableObject {
         declaredEvents: AnyPublisher<UnwellDeclared, Never> = UnwellEvents.declared,
         clearedEvents: AnyPublisher<UnwellCleared, Never> = UnwellEvents.cleared,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: UnwellCacheOwnerStoring = UserDefaultsUnwellCacheOwner()
+        cacheOwner: UnwellCacheOwnerStoring = UserDefaultsUnwellCacheOwner(),
+        states: CircleStateSource<UnwellState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.now = now
@@ -65,6 +68,9 @@ final class UnwellCenter: ObservableObject {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        self.states.opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
@@ -95,7 +101,7 @@ final class UnwellCenter: ObservableObject {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard viewer != nil, let items = try? await service.snapshot(), generation == accountGeneration, viewer == viewerId() else { return }
+        guard viewer != nil, let items = try? await states.read(), generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
 
@@ -185,7 +191,10 @@ extension UnwellCenter {
         service: UnwellService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.unwell, from: { $0.unwell }, unit: {
+            try await UnwellService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

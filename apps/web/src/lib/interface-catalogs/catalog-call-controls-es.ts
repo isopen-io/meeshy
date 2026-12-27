@@ -52,6 +52,7 @@ const es = {
   'callControls.banner.stow': 'Guardar la llamada',
   'callControls.banner.handleHint': 'Arrastra hacia abajo para contestar a pantalla completa, hacia arriba para guardar la llamada',
   'callControls.banner.filter': 'Filtro',
+  'callControls.banner.fullScreen': 'Pantalla completa',
   'callControls.error.invite': 'No se pudo invitar a {name}',
   'callControls.error.mute': 'No se pudo silenciar a {name}',
   'callControls.error.remove': 'No se pudo quitar a {name}',
@@ -125,6 +126,10 @@ const es = {
   'callControls.layers.genre.face': 'Rostro',
   'callControls.layers.genre.landscape': 'Paisaje',
   'callControls.layers.genre.voice': 'Voz',
+  'callControls.more.short': 'Más',
+  'callControls.mic.short': 'Micrófono',
+  'callControls.output.short': 'Salida',
+  'callControls.hangup.short': 'Colgar',
 } satisfies CallControlsCatalog;
 
 export default es;

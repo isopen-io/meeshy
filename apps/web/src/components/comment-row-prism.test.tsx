@@ -2,9 +2,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
+
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { type PostComment } from '@/lib/api/publication-comments';
-import { clearTranslationChoices } from '@/lib/translation/choices';
+import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
+import { translationRequestStore } from '@/lib/translation/request-store';
 import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -254,6 +257,26 @@ describe('un commentaire VOCAL se lit comme le vocal d’un message (#24125)', (
     await act(async () => segment(host, 'tout le monde')?.click());
     expect(audio.currentTime).toBeCloseTo(0.7, 5);
     expect(plays).toBe(1);
+  });
+});
+
+/** Ce que le serveur dit d'une demande vers l'allemand, sur ce contenu. */
+const versLAllemand = (target: TranslationRequest['target'], state: 'running' | 'failed'): TranslationRequest => ({
+  target, sourceLanguage: 'es', targetLanguage: 'de', contentVersion: 'v1', engine: 'meeshy',
+  stages: [{ kind: 'text', state }], state, failure: state === 'failed' ? 'timeout' : null,
+  requestedAt: '2026-09-19T12:00:00.000Z', updatedAt: '2026-09-19T12:00:00.000Z',
+});
+
+describe('Une autre langue choisie, dont la demande échoue (#26433)', () => {
+  test('le texte et la marque reviennent ensemble au réglage', async () => {
+    translationRequestStore.bind('u-moi');
+    const host = await monter(enFrancais());
+    await act(async () => chooseContentLanguage('c-prisme', 'de'));
+    await act(async () => translationRequestStore.receive(versLAllemand({ kind: 'comment', id: 'c-prisme' }, 'running')));
+    expect([texteLu(host), action(host)?.textContent]).toEqual([ORIGINAL_ES, 'Traduction en cours…']);
+    await act(async () => translationRequestStore.receive(versLAllemand({ kind: 'comment', id: 'c-prisme' }, 'failed')));
+    expect([texteLu(host), action(host)?.textContent]).toEqual([SERVI_FR, 'Voir l’original']);
+    translationRequestStore.bind(null);
   });
 });
 

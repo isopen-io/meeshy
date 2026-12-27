@@ -394,14 +394,7 @@ struct CommentsSheetView: View {
             )
         }
         .withStatusBubble()
-        .task {
-            // Hydrate repliesMap from cache before hitting the network so
-            // auto-preview rows are visible instantly on re-present.
-            await seedingThread().preloadReplyPreviews()
-        }
-        .task {
-            await loadFullCommentsIfNeeded()
-        }
+        .task { await openThread() }
     }
 
 

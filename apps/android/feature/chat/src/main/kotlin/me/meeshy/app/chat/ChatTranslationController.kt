@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.LanguageCodeNormalizer
 import me.meeshy.sdk.lang.PrismRank
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.model.conversationoptions.ConversationTranslationChoice
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.isAudio
@@ -27,12 +29,15 @@ import me.meeshy.sdk.socket.collectArrived
 import me.meeshy.sdk.translation.TranslationContentHost
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationReading
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSpeech
+import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.component.bubble.translatedLanguages
 import java.util.Locale
 
@@ -73,7 +78,8 @@ internal class ChatTranslationController(
 
     /** Ce que la projection des bulles lit. */
     val reading: Flow<ChatReading> = combine(
-        choices, services?.requests?.underWay(conversationId) ?: flowOf(emptyMap()), deviceTexts, offers, accesses, ::ChatReading,
+        choices, services?.requests?.underWay(conversationId, state.flow.map { !it.isOffline }.distinctUntilChanged()) ?: flowOf(emptyMap()),
+        deviceTexts, offers, accesses, ::ChatReading,
     ).distinctUntilChanged()
 
     /** Ce que lit la première image d'un fil, avant que rien n'ait encore parlé : les gestes y sont déjà. */
@@ -87,7 +93,36 @@ internal class ChatTranslationController(
         messageOf(id)?.let { language isSame it.originalLanguage || language isIn it.translatedLanguages } == true
     }
 
+    /** L'offre n'a pas encore été relue : elle passe pour déjà montrée, et ne paraît pas pour rien. */
+    private var wasOffered = true
+
+    /** Cette visite du fil, qui propose de tout traduire après une deuxième suite traduite d'un geste (#26427). */
+    val visit = ChatTranslationVisit(scope, object : ChatTranslationVisit.Port {
+        override fun settings() = TranslationDisplaySettings.settings(conversationId)
+        override fun wasShown() = wasOffered
+        override fun remember() {
+            wasOffered = true
+            val services = services ?: return
+            val accountId = sessionRepository.currentUser.value?.id ?: return
+            quietly { services.offerMemory.remember(conversationId, accountId) }
+        }
+        override suspend fun write(choice: ConversationTranslationChoice) = services?.writeDisplay(conversationId, choice) ?: true
+    })
+
+    private val speech = TranslationSpeech()
+
+    /** Ce que donnent les gestes de ce fil, à dire une fois à voix haute (#26430). */
+    val news: Flow<TranslationNews> = speech.news
+
     fun start() {
+        scope.launch {
+            state.flow.map { it.messages }.distinctUntilChanged().collect { bubbles ->
+                speech.follow(isOnScreen = { ids -> ids.any(shown.value::contains) }) { ids -> ChatGroupBearers.speechStateOf(bubbles, ids) }
+            }
+        }
+        scope.launch { TranslationDisplaySettings.state.collect { visit.settingsChanged() } }
+        scope.launch { followSends() }
+        quietly { readOfferMemory() }
         scope.launch { sheetLaws().collect { law -> state.update { it.copy(translationSheet = law) } } }
         scope.launch { messages.collect { adoptAwaited(it) } }
         scope.launch { followDeviceTargets() }
@@ -120,17 +155,60 @@ internal class ChatTranslationController(
 
     /** [language] `null` : l'original. Une langue qui manque se demande. */
     fun show(messageId: String, language: String?) {
+        speakOf(setOf(messageId), language)
+        present(messageId, language)
+    }
+
+    /** Une suite est UN contenu : son geste ne se dit qu'une fois. */
+    private fun speakOf(messageIds: Set<String>, language: String?) =
+        speech.ask(language, messageIds, ChatGroupBearers.speechStateOf(state.value.messages, messageIds))
+
+    private fun present(messageId: String, language: String?) {
         val message = messageOf(messageId) ?: return
         val chosen = language ?: message.originalLanguage ?: return
         noteReading(message, language)
         choices.update { it + (messageId to chosen) }
         if (language != null) requestWhatIsMissing(message, language)
+        if (language != null) noteTranslated(message, language)
     }
 
-    /** Le geste d'une rangée plate vaut pour toute la suite (#24663) : chaque message y prend la version qu'il peut avoir. */
-    fun showGroup(messageIds: List<String>, language: String?) = messageIds.forEach { id ->
-        val message = messageOf(id) ?: return@forEach
-        if (language == null || language isIn message.translatedLanguages || access().mayTranslate(message, language)) show(id, language)
+    /** Un geste vient de montrer ou de demander cette version : la visite compte la suite de ce message. */
+    private fun noteTranslated(message: ApiMessage, language: String) {
+        val access = access()
+        val isThere = language isIn message.translatedLanguages
+        if (!access.isAccount || language isSame message.originalLanguage || !(isThere || access.mayTranslate(message, language))) return
+        visit.translated(
+            suite = ChatGroupBearers.suiteOf(state.value.messages, message.id).ifEmpty { listOf(message.id) },
+            engine = ChatTranslationSheet.conversationEngine(
+                message, messages.value.map { it.message }, access, offer().interfaceLanguage, isOnline = !state.value.isOffline,
+            ),
+        )
+    }
+
+    private suspend fun readOfferMemory() {
+        val memory = services?.offerMemory ?: return
+        val accountId = sessionRepository.currentUser.value?.id ?: return
+        wasOffered = memory.wasShown(conversationId, accountId)
+    }
+
+    /** Tout ce qui part (texte, vocal, média, sticker) retire l'offre : un message en cours d'envoi que ce fil n'avait pas. */
+    private suspend fun followSends() {
+        val seen = HashSet<String>()
+        messages.collect { loaded ->
+            val sending = loaded.filter { it.sendState == LocalSendState.SENDING }.map { it.message.id }
+            if (seen.addAll(sending)) visit.tell(ChatTranslationVisit.Gesture.SENT)
+        }
+    }
+
+    /**
+     * Le geste d'une rangée plate vaut pour toute la suite (#24663) : chacun prend la version que SA propre action propose
+     * (`TranslationSuite.follows`). « Voir l'original » retire aussi le choix de qui n'a pas abouti ; un message que la
+     * personne sait lire, ou voilé, ne bouge pas.
+     */
+    fun showGroup(members: List<TranslationSuite.Member>, language: String?) {
+        val followers = members.filter { TranslationSuite.follows(it.action, isChosen = it.id in choices.value, tapped = language) }.map { it.id }
+        speakOf(followers.toSet(), language)
+        followers.forEach { present(it, language) }
     }
 
     private fun requestWhatIsMissing(message: ApiMessage, language: String) {
@@ -211,6 +289,13 @@ internal class ChatTranslationController(
 
     fun closeSheet() = state.update { it.copy(translationSheetMessageId = null) }
 
+    /** L'interrupteur en tête de la feuille (#26428) : la loi dit ce qui s'écrit. */
+    fun changeSetting(setting: TranslationSheetLaw.Setting) {
+        val services = services ?: return
+        if (setting !is TranslationSheetLaw.Setting.Conversation) return
+        scope.launch { services.writeDisplay(conversationId, ConversationTranslationChoice.of(setting.writes)) }
+    }
+
     private suspend fun followPillSheets(services: ChatTranslationServices) {
         combine(services.requests.sheetContentId, messages) { id, _ -> id?.takeIf { messageOf(it) != null } }
             .distinctUntilChanged()
@@ -247,6 +332,11 @@ internal class ChatTranslationController(
                 },
                 engine = ChatTranslationSheet.engine(message, reading.access, offer.interfaceLanguage, isOnline),
                 transcript = ChatTranslationSheet.transcript(message, serverReads),
+                setting = TranslationSheetLaw.SettingContext.Conversation(
+                    conversationDisplay = offer.settings.conversation,
+                    accountDisplay = offer.settings.account,
+                    hasAccount = reading.access.isAccount,
+                ),
             ),
         )
     }

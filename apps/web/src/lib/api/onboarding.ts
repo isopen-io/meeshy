@@ -138,6 +138,23 @@ export async function patchOnboarding(deps: OnboardingDeps, body: OnboardingPatc
  */
 export const ONBOARDING_STALE_TIME = 5 * 60_000;
 
+type HeldOnboarding = { readonly state: { readonly data?: OnboardingState | undefined; readonly dataUpdatedAt: number } };
+
+const isOver = (query: HeldOnboarding): boolean => (query.state.data?.completedAt ?? null) !== null;
+
+/** Un parcours TERMINÉ ne bouge plus (#26652) : il ne se relit jamais. */
+export const onboardingStaleTime = (query: HeldOnboarding): number => (isOver(query) ? Infinity : ONBOARDING_STALE_TIME);
+
+/** Le temps de passer de l'atterrissage, qui vient de lire l'état, à l'écran du parcours. */
+const JUST_READ_MS = 10_000;
+
+/**
+ * L'ÉCRAN RELIT À CHAQUE OUVERTURE (#7910) — ce qui avance le parcours ailleurs (une demande acceptée, l'adresse
+ * vérifiée) doit rattraper la carte sans attendre cinq minutes. Sauf si l'état vient d'être lu, ou si le parcours est fini.
+ */
+export const rereadsOnboardingOnMount = (query: HeldOnboarding): boolean | 'always' =>
+  isOver(query) || Date.now() - query.state.dataUpdatedAt < JUST_READ_MS ? false : 'always';
+
 export function onboardingQueryOptions(deps: OnboardingDeps) {
   return {
     queryKey: ONBOARDING_QUERY_KEY,

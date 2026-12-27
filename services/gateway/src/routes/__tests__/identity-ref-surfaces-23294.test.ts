@@ -224,8 +224,17 @@ describe('les surfaces réelles passent par la réduction (#23294)', () => {
     ['posts/nearby.ts', 'feed', 1],
     ['posts/sounds.ts', 'feed', 1],
     ['posts/comments.ts', 'comments', 2],
-  ])('%s envoie ses listes par sendSurfaceSuccess(…, %s)', (file, surface, expected) => {
-    expect(count(source(file), `sendSurfaceSuccess(fastify, request, reply, '${surface}'`)).toBe(expected);
+  ])('%s envoie ses listes par sendSurfaceSuccess(…, %s) ou par sendListingPage, qui réduit aussi', (file, surface, expected) => {
+    const text = source(file);
+    const sites = count(text, `sendSurfaceSuccess(fastify, request, reply, '${surface}'`) + count(text, 'sendListingPage({ fastify, request, reply,');
+    expect(sites).toBe(expected);
+  });
+
+  it('la page de listing réduit AVANT son ETag', () => {
+    const text = source('posts/listing-response.ts');
+    const reduced = text.indexOf("servedPeopleForSurface(fastify, request, reply, 'feed',");
+    expect(reduced).toBeGreaterThan(0);
+    expect(reduced).toBeLessThan(text.indexOf('sendWithETag(request, reply, { data,'));
   });
 
   it('la fenêtre de messages réduit AVANT son ETag', () => {

@@ -114,14 +114,14 @@ class OwnProfileViewModelFriendRequestsTest {
         viewModel(FriendshipCache(), session)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { session.refresh() }
+        coVerify(exactly = 1) { session.revalidateIfStale() }
     }
 
     @Test
     fun `a failed refresh keeps the identity on screen`() = runTest(dispatcher) {
         val shown = MeeshyUser(id = "me", username = "ada")
         val session = session(MutableStateFlow(shown))
-        coEvery { session.refresh() } throws IllegalStateException("offline")
+        coEvery { session.revalidateIfStale() } throws IllegalStateException("offline")
 
         val vm = viewModel(FriendshipCache(), session)
         advanceUntilIdle()

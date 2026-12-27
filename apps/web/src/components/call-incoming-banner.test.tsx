@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 
 import { callActions } from '@/lib/calls/call-actions';
 import { takeBanner } from '@/lib/calls/call-bubble-handoff';
-import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-store';
+import { forgetIncomingForm, incomingChoiceOf, incomingFormOf } from '@/lib/calls/call-store';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -220,6 +220,79 @@ describe('répondre depuis la bannière réduit l’appel', () => {
     act(() => control('decline').click());
     act(() => control('answer').click());
     expect(names()).toEqual(['decline']);
+  });
+});
+
+describe('toucher l’aperçu ouvre le plein écran sans décrocher (#26272, `actions.expand` d’iOS)', () => {
+  const expand = (): HTMLButtonElement => host.querySelector('[data-call-banner-expand]') as HTMLButtonElement;
+
+  test('un bouton nommé « Plein écran », atteignable au clavier, qui enveloppe l’aperçu (76 × 104, bien au-delà de 44 px)', () => {
+    mount(ringing());
+    const button = expand();
+    expect(button.tagName).toBe('BUTTON');
+    expect(button.getAttribute('type')).toBe('button');
+    expect(button.getAttribute('aria-label')).toBe('Plein écran');
+    expect(button.getAttribute('tabindex')).toBeNull();
+    expect(button.querySelector('[data-call-banner-preview]')?.getAttribute('aria-hidden')).toBe('true');
+    expect((button.querySelector('[data-call-banner-preview]') as HTMLElement).style.width).toBe('76px');
+  });
+
+  test('il n’est ni Décrocher ni Refuser : rien n’est accepté ni refusé, l’appel sonne encore, en plein écran', () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    act(() => expand().click());
+    expect(names()).toEqual([]);
+    expect(callStore.getState().call?.phase.kind).toBe('incoming');
+    expect(incomingFormOf(callStore.getState().call)).toBe('full');
+  });
+
+  test('sans vidéo de l’appelant, l’avatar reste le seul aperçu : un seul bouton d’ouverture, rien d’autre de cliquable en plus', () => {
+    mount(ringing());
+    expect(host.querySelectorAll('[data-call-banner-expand]').length).toBe(1);
+    expect(host.querySelector('[data-call-banner-backdrop]')).toBeNull();
+    expect(expand().querySelectorAll('button, a, input').length).toBe(0);
+  });
+
+  test('le micro et la caméra choisis dans la bannière sont gardés pour le plein écran', () => {
+    const call = ringing({ media: 'video' });
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    act(() => control('microphone').click());
+    act(() => control('camera').click());
+    act(() => expand().click());
+    expect(incomingChoiceOf(callStore.getState().call as ActiveCall)).toEqual({ micOn: false, cameraOn: false });
+  });
+
+  test('un autre appel ne reprend pas les choix du précédent', () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    act(() => control('microphone').click());
+    act(() => expand().click());
+    expect(incomingChoiceOf(ringing({ callId: 'call-2' }))).toBeNull();
+  });
+
+  test('tirer depuis l’aperçu tire la carte : le glissé vers le bas décroche toujours (#24324)', () => {
+    mount(ringing());
+    const preview = expand();
+    act(() => void preview.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void preview.dispatchEvent(pointer('pointermove', 530, 384)));
+    act(() => void preview.dispatchEvent(pointer('pointerup', 530, 400)));
+    expect(names()).toEqual(['accept']);
+  });
+
+  test('l’écran d’appel s’ouvre depuis le cadre de la carte', () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    callStore.setState({ call });
+    mount(call);
+    takeBanner();
+    act(() => expand().click());
+    expect(takeBanner()).toMatch(/^inset\(.* round 28px\)$/);
   });
 });
 
@@ -481,6 +554,37 @@ describe('dans l’étage de l’appel', () => {
     await stage(ringing(), false);
     expect(banner()).toBeNull();
     expect(document.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+  });
+
+  test('toucher l’aperçu : la bannière laisse l’écran de sonnerie plein écran, avec ses réponses (#26272)', async () => {
+    await stage(ringing({ media: 'video' }), true);
+    act(() => (document.querySelector('[data-call-banner-control="microphone"]') as HTMLButtonElement).click());
+    await act(async () => (document.querySelector('[data-call-banner-expand]') as HTMLButtonElement).click());
+    await settle();
+    expect(banner()).toBeNull();
+    expect(document.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+    expect(document.querySelector('[data-call-incoming-accept]')).not.toBeNull();
+    expect(document.querySelector('[data-call-incoming-decline]')).not.toBeNull();
+    expect(document.querySelector('[data-call-incoming-mic]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual([]);
+  });
+
+  test('ouvert au clavier, le focus passe aux réponses de l’écran : il ne retombe pas sur la page sous l’appel (#26272)', async () => {
+    await stage(ringing(), true);
+    const button = document.querySelector('[data-call-banner-expand]') as HTMLButtonElement;
+    act(() => button.focus());
+    await act(async () => button.click());
+    await settle();
+    const answers = document.querySelector('[data-call-incoming-answers]');
+    expect(answers).not.toBeNull();
+    expect(document.activeElement).toBe(answers);
+    expect(answers?.getAttribute('tabindex')).toBe('-1');
+  });
+
+  test('ouvert sans la bannière (onglet masqué à l’arrivée), l’écran ne prend pas le focus', async () => {
+    await stage(ringing({ callId: 'hidden-arrival' }), false);
+    expect(document.querySelector('[data-call-incoming-answers]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.querySelector('[data-call-incoming-answers]'));
   });
 
   test('décrocher depuis la bannière : elle se retire quand l’appel quitte la sonnerie', async () => {

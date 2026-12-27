@@ -26,7 +26,7 @@
  */
 import { readFileSync } from 'node:fs';
 
-import { mediaGridCurveFailures } from './lib/curve-media-grid.mjs';
+import { MEDIA_GRID_COTES, mediaGridCurveFailures } from './lib/curve-media-grid.mjs';
 import { MOSAIC_LAYOUT_COTES, mosaicLayoutCurveFailures } from './lib/curve-mosaic-layout.mjs';
 import { SCENE_FRAMING_COTES, sceneFramingCurveFailures } from './lib/curve-scene-framing.mjs';
 import { STORY_READER_COTES, storyReaderCurveFailures } from './lib/curve-story-reader.mjs';
@@ -182,15 +182,50 @@ for (const [swiftName, downstreamName, what] of SWIFT_MAPPINGS) {
  * lues dans les `enum` nichés (`Row`, `Avatar`, `Focus`, `Quote`, `MetaText`)
  * de la même façon : `nom: Type = valeur`.
  */
-const focalNumber = (name) => {
-  const m = new RegExp(`\\b${name}\\s*(?::\\s*\\w+\\s*)?=\\s*(-?[0-9.]+)`).exec(focalSwift);
+/**
+ * Le corps de `enum <nom> { … }`, accolades appariées et commentaires `//`
+ * retirés (une accolade de doc-comment ne doit pas désapparier le bloc), ou
+ * `null` si l'`enum` n'existe pas.
+ *
+ * #25144 : `Row` et `AiredRow` répètent les MÊMES noms de cote
+ * (`paddingVertical`, `groupTopPadding`). Lire la première occurrence du fichier
+ * — ce que fait `focalNumber(nom)` seul — rendrait la cote de l'un pour celle
+ * de l'autre dès que l'ordre des deux blocs changerait, sans qu'aucun vert ne
+ * le dise. Une cote qui porte un nom répété se lit donc DANS son bloc.
+ */
+const swiftEnumBody = (text, enumName) => {
+  const uncommented = text.replace(/\/\/.*$/gm, '');
+  const open = new RegExp(`\\benum\\s+${enumName}\\s*\\{`).exec(uncommented);
+  if (open === null) return null;
+  const from = open.index + open[0].length;
+  let depth = 1;
+  let end = from;
+  for (; end < uncommented.length && depth > 0; end += 1) {
+    if (uncommented[end] === '{') depth += 1;
+    else if (uncommented[end] === '}') depth -= 1;
+  }
+  return depth === 0 ? uncommented.slice(from, end - 1) : null;
+};
+
+const focalNumber = (name, block) => {
+  const haystack = block === undefined ? focalSwift : swiftEnumBody(focalSwift, block);
+  if (haystack === null) return null;
+  const m = new RegExp(`\\b${name}\\s*(?::\\s*\\w+\\s*)?=\\s*(-?[0-9.]+)`).exec(haystack);
   return m === null ? null : Number(m[1]);
 };
 
 const FOCAL_MAPPINGS = [
-  ['paddingVertical', 'ROW_PADDING_VERTICAL', 'padding vertical de rangée (Row.paddingVertical)'],
+  ['paddingVertical', 'ROW_PADDING_VERTICAL', 'padding vertical de rangée (Row.paddingVertical)', 'Row'],
   ['paddingHorizontal', 'ROW_PADDING_HORIZONTAL', 'padding horizontal de rangée (Row.paddingHorizontal)'],
-  ['groupTopPadding', 'GROUP_TOP_PADDING', 'respiration entre deux groupes (Row.groupTopPadding)'],
+  ['groupTopPadding', 'GROUP_TOP_PADDING', 'respiration entre deux groupes (Row.groupTopPadding)', 'Row'],
+  // --- #25144 : Script = lecture dense (`Row`, ci-dessus), Focal = lecture aérée (`AiredRow`).
+  //     La cote de Script `flagLineTuck` n'a pas de pendant Swift : elle est gardée
+  //     par les vecteurs de `row-rhythm.vectors.json`, rejoués par `metrics.test.ts`.
+  ['paddingVertical', 'ROW_PADDING_VERTICAL_AIRED', 'padding vertical de la rangée aérée (AiredRow.paddingVertical, #25144)', 'AiredRow'],
+  ['groupTopPadding', 'GROUP_TOP_PADDING_AIRED', 'respiration en tête de suite aérée (AiredRow.groupTopPadding, #25144)', 'AiredRow'],
+  ['flagLineTuck', 'FLAG_LINE_TUCK_AIRED', 'ce que la ligne de drapeaux rend à la rangée aérée (AiredRow.flagLineTuck, #25144)', 'AiredRow'],
+  // --- #25144 : le filet de MES messages en rangée plate (iOS `FocalOwnMarker`, Android `FlatRowOwnStripe`).
+  ['width', 'OWN_ROW_RAIL_WIDTH', 'largeur du filet de mes messages (OwnMarker.width, #25144)', 'OwnMarker'],
   ['size', 'AVATAR_SIZE', 'taille de la pastille (Avatar.size)'],
   ['avatarSize', 'AVATAR_FRAME', 'cadre de pastille réservé (Focus.avatarSize)'],
   ['railWidth', 'QUOTE_RAIL_WIDTH', 'filet de citation (Quote.railWidth)'],
@@ -212,10 +247,10 @@ const FOCAL_MAPPINGS = [
   ['marginVertical', 'FOCUS_CARD_MARGIN_VERTICAL', 'écrêtage vertical de la loupe du message élu (FocusCard.marginVertical, #6588)'],
 ];
 
-for (const [swiftName, downstreamName, what] of FOCAL_MAPPINGS) {
-  const expectedFocal = focalNumber(swiftName);
+for (const [swiftName, downstreamName, what, block] of FOCAL_MAPPINGS) {
+  const expectedFocal = focalNumber(swiftName, block);
   const actualFocal = count(focalDerived, downstreamName);
-  if (expectedFocal === null) failures.push(`${what} : « ${swiftName} » est introuvable dans FocalMetrics.swift`);
+  if (expectedFocal === null) failures.push(`${what} : « ${block === undefined ? swiftName : `${block}.${swiftName}`} » est introuvable dans FocalMetrics.swift`);
   else if (actualFocal === null) failures.push(`${what} : « ${downstreamName} » est introuvable dans reading-mode/metrics.ts`);
   else if (expectedFocal !== actualFocal) failures.push(`${what} : Swift ${expectedFocal}, dérivée ${actualFocal}`);
 }
@@ -821,7 +856,8 @@ console.log(
     ` (3 tailles d'emoji seul + 2 cotes de sticker en bulle).` +
     `\n  Le seuil du tirer-pour-rafraîchir est conforme à MeeshyRefreshableScroll.swift (1 cote).` +
     `\n  La grille de médias du Fil est conforme à FocalAttachmentBlock.swift/BubbleStandardLayout+Media.swift/` +
-    `ConversationMediaFilmstrip.swift/+Geometry.swift/+Pages.swift (21 cotes).` +
+    `ConversationMediaFilmstrip.swift/+Geometry.swift/+Pages.swift (${MEDIA_GRID_COTES} cotes : le solo, le voile, la lecture,` +
+    ` la visionneuse, et la loi partagée de la grille LUE, jamais réécrite — #25144).` +
     `\n  L'agencement d'une publication est conforme à CanvasV3.swift/MosaicLayout.swift/PostSceneMosaic.swift/ComposerMosaicChoice.swift` +
     ` et à canvas-v3.ts (${MOSAIC_LAYOUT_COTES} cotes ; les valeurs sont gardées par mosaic-layout.test.ts).` +
     `\n  Le cadrage d'une scène de fil est conforme à SceneFraming.swift` +

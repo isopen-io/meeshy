@@ -4,7 +4,7 @@ import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 
 import { bubbleOwnsEnd, ENDING_EXIT_SCALE, ENDING_HOLD_MS, endingExit, endingFarewell } from './call-reduced-ending';
 import { ENDED_SCREEN_MS } from './engine';
-import type { ActiveCall } from './call-store';
+import { type ActiveCall, CONNECT_TIMEOUT, TAKEN_OVER } from './call-store';
 
 type Shape = Pick<ActiveCall, 'phase' | 'display' | 'endedDurationSec' | 'media' | 'callId' | 'direction' | 'conversationId' | 'isGroup' | 'connectedAt' | 'voicemail'>;
 
@@ -67,6 +67,11 @@ describe('la loi de tenue de la fin d’un appel réduit (#24394, miroir de Call
 
   test('un échec, dont le détail ne tient pas dans une vignette, s’y dit « terminé »', () => {
     expect(endingFarewell(ended({ phase: { kind: 'ended', reason: 'failed', detail: 'NO_ACK' } }))?.titleKey).toBe('call.ended.remote');
+  });
+
+  test('un appel repris par un autre appareil du compte s’y dit « continue ailleurs », comme l’écran de fin (#26276)', () => {
+    expect(endingFarewell(ended({ phase: { kind: 'ended', reason: 'remote', detail: TAKEN_OVER } }))?.titleKey).toBe('call.ended.takenOver');
+    expect(endingFarewell(ended({ phase: { kind: 'ended', reason: 'failed', detail: CONNECT_TIMEOUT } }))?.titleKey).toBe('call.ended.remote');
   });
 
   test('rien à dire tant que l’appel vit', () => {

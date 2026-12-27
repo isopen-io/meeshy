@@ -34,11 +34,19 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
     private var _asked: [Asked] = []
     private var _answer: Result<TranslationRequest.State, Error> = .success(.pending)
     private var _mine: [TranslationRequest] = []
+    private var _answeredAt = Date(timeIntervalSince1970: 10_000)
+    private var _listings = 0
 
+    var listings: Int { lock.withLock { _listings } }
     var asked: [Asked] { lock.withLock { _asked } }
     var answer: Result<TranslationRequest.State, Error> {
         get { lock.withLock { _answer } }
         set { lock.withLock { _answer = newValue } }
+    }
+    /// La date des réponses. Ancienne par défaut : une synchronisation juge alors la demande périmée.
+    var answeredAt: Date {
+        get { lock.withLock { _answeredAt } }
+        set { lock.withLock { _answeredAt = newValue } }
     }
     var served: [TranslationRequest] {
         get { lock.withLock { _mine } }
@@ -47,10 +55,13 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
 
     func ask(_ target: TranslationRequest.Target, language: String) async throws -> TranslationRequest {
         lock.withLock { _asked.append(Asked(target: target, language: language)) }
-        return .fixture(target, language: language, state: try answer.get())
+        return .fixture(target, language: language, state: try answer.get(), at: answeredAt)
     }
 
-    func mine() async throws -> [TranslationRequest] { served }
+    func mine() async throws -> [TranslationRequest] {
+        lock.withLock { _listings += 1 }
+        return served
+    }
 }
 
 final class MockTranslationQualityService: TranslationQualityProviding, @unchecked Sendable {
@@ -80,6 +91,20 @@ extension TranslationRequest {
             stages: [Stage(kind: .text, state: stage, failure: failure)], state: state, failure: failure,
             requestedAt: date, updatedAt: date
         )
+    }
+}
+
+extension TranslationRequestLedger.Entry {
+    /// La demande d'un message, reçue par Meeshy et pas encore commencée.
+    static func underWay(message id: String, to language: String) -> Self {
+        Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .pending),
+             place: .message(conversationId: "c1", messageId: id), isAnnounced: false, isUnsent: false)
+    }
+
+    /// La demande d'un message, qui a échoué et peut se retenter.
+    static func failed(message id: String, to language: String) -> Self {
+        Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .failed, failure: .timeout),
+             place: .message(conversationId: "c1", messageId: id), isAnnounced: true, isUnsent: false)
     }
 }
 
@@ -113,12 +138,14 @@ extension TranslationRequestCenter {
         account: @escaping @MainActor () -> String? = { "lecteur" },
         now: @escaping () -> Date = Date.init,
         announcer: (any TranslationAnnouncing)? = nil,
-        quality: MockTranslationQualityService = MockTranslationQualityService()
+        quality: MockTranslationQualityService = MockTranslationQualityService(),
+        isAppActive: @escaping @MainActor () -> Bool = { true },
+        sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { _ in false }
     ) -> TranslationRequestCenter {
         TranslationRequestCenter(
             service: service, storage: storage ?? UserDefaults(suiteName: "meeshy.tests.translation.\(UUID().uuidString)")!,
             currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer(),
-            quality: TranslationQualityReporter(service: quality, thank: {})
+            quality: TranslationQualityReporter(service: quality, thank: {}), isAppActive: isAppActive, sleep: sleep
         )
     }
 }

@@ -338,7 +338,7 @@ class NotificationRepositoryTest {
 
     @Test
     fun loadMore_appendsTheNextPageAfterTheCurrentCache() = runTest {
-        coEvery { api.list(0, any(), any()) } returns
+        coEvery { api.list(null, any(), any()) } returns
             ApiResponse(success = true, data = listOf(notification("n1")), pagination = Pagination(hasMore = true))
         coEvery { api.unreadCount() } returns UnreadCountResponse(success = true, count = 1)
         val repo = NotificationRepository(api)
@@ -358,7 +358,7 @@ class NotificationRepositoryTest {
 
     @Test
     fun loadMore_setsHasMoreFalseWhenTheServerSaysSo() = runTest {
-        coEvery { api.list(0, any(), any()) } returns
+        coEvery { api.list(null, any(), any()) } returns
             ApiResponse(success = true, data = listOf(notification("n1")), pagination = Pagination(hasMore = true))
         coEvery { api.unreadCount() } returns UnreadCountResponse(success = true, count = 1)
         val repo = NotificationRepository(api)
@@ -392,7 +392,7 @@ class NotificationRepositoryTest {
 
     @Test
     fun loadMore_leavesTheCacheAndHasMoreUnchangedOnFailure() = runTest {
-        coEvery { api.list(0, any(), any()) } returns
+        coEvery { api.list(null, any(), any()) } returns
             ApiResponse(success = true, data = listOf(notification("n1")), pagination = Pagination(hasMore = true))
         coEvery { api.unreadCount() } returns UnreadCountResponse(success = true, count = 1)
         val repo = NotificationRepository(api)
@@ -732,7 +732,7 @@ class NotificationRepositoryTest {
 
         NotificationRepository(api).list(offset = 0, limit = 20)
 
-        coVerify(exactly = 1) { api.list(0, 20, null, null, null, null) }
+        coVerify(exactly = 1) { api.list(null, 20, null, null, null, null) }
     }
 
     @Test

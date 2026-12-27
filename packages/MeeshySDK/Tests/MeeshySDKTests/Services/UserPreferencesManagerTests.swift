@@ -15,6 +15,8 @@ final class UserPreferencesManagerTests: XCTestCase {
     override func setUp() {
         super.setUp()
         manager = UserPreferencesManager.shared
+        // La relecture gardée, l'écho attendu et la synchro en attente d'un témoin précédent ne survivent pas.
+        manager.resetSession()
         manager.resetToDefaults()
         // Test-only cleanup: a previous test's `scheduleSyncToBackend` may
         // still be inside its 1s debounce when this test starts (no network
@@ -554,6 +556,80 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertTrue(Set(body.keys).isDisjoint(with: refused), "clés refusées dans le corps : \(Set(body.keys).intersection(refused).sorted())")
     }
 
+    // MARK: - Un réglage refusé revient à ce que la passerelle sert (#26428)
+
+    /// Le corps mis en file pour `application`, et l'identifiant sous lequel son issue se dira.
+    private func queuedApplicationMutation(in pool: DatabaseQueue) async throws -> String {
+        let records = try await pool.read { db in try OutboxRecord.fetchAll(db) }
+        let payloads = try records.map { try JSONDecoder().decode(UpdateSettingsPayload.self, from: $0.payload) }
+        return try XCTUnwrap(payloads.last { $0.category == PreferenceCategory.application.rawValue }).clientMutationId
+    }
+
+    private func chooseAutomaticTranslation(serving mock: MockPreferenceService) async throws -> String {
+        let pool = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: pool)
+        await OfflineQueue.shared.configure(pool: pool)
+        await OfflineQueue.shared.clearAll()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        manager.updateApplication { $0.translationDisplay = "translated" }
+        await manager.resumeOrphanedPendingSyncs([.application])
+        return try await queuedApplicationMutation(in: pool)
+    }
+
+    func test_sync_refusedForGood_returnsToWhatTheGatewayServes() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        XCTAssertEqual(manager.application.translationDisplay, "translated")
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        for _ in 0..<200 where manager.application.translationDisplay != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+
+        XCTAssertNil(manager.application.translationDisplay)
+    }
+
+    /// Une lecture qui vient d'aboutir dispense les autres déclencheurs de relire, jamais un refus (#26646).
+    func test_sync_refusedRightAfterAFullRead_rereadsOnlyItsCategory() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        mock.namedPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        manager.lastReadAt = Date()
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        for _ in 0..<200 where manager.application.translationDisplay != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+
+        XCTAssertNil(manager.application.translationDisplay)
+        XCTAssertEqual(mock.namedReads, [[.application]])
+    }
+
+    func test_sync_refusedForGood_keepsANewerChoice() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        manager.updateApplication { $0.translationDisplay = "original" }
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(manager.application.translationDisplay, "original")
+    }
+
+    /// Le choix plus récent est déjà en file, donc plus « en attente d'envoi » : la passerelle sert encore l'ancien.
+    func test_sync_refusedForGood_keepsANewerChoiceAlreadyQueued() async throws {
+        let mock = MockPreferenceService()
+        mock.allPreferencesResult = .defaults
+        let cmid = try await chooseAutomaticTranslation(serving: mock)
+        manager.updateApplication { $0.translationDisplay = "original" }
+        await manager.resumeOrphanedPendingSyncs([.application])
+
+        await OfflineQueue.shared.publishOutcome(.exhausted(cmid: cmid))
+        try await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(manager.application.translationDisplay, "original")
+    }
+
     // MARK: - namesUserLevelCategory (scope de la diffusion — décision pure)
     //
     // `user:preferences-updated` est une UNION de trois scopes sur un seul nom
@@ -626,9 +702,8 @@ final class UserPreferencesManagerTests: XCTestCase {
         let subject = PassthroughSubject<UserPreferencesUpdatedEvent, Never>()
         manager.observeRemotePreferenceBroadcast(subject.eraseToAnyPublisher())
 
-        // `DELETE /me/preferences` émet UNE FOIS PAR CATÉGORIE effacée, et il
-        // n'existe pas de GET par catégorie : sans regroupement, une remise à
-        // zéro globale coûte sept lectures complètes.
+        // `DELETE /me/preferences` émet UNE FOIS PAR CATÉGORIE effacée : sans
+        // regroupement, une remise à zéro globale coûte sept lectures.
         for category in PreferenceCategory.allCases {
             subject.send(UserPreferencesUpdatedEvent(userId: "u1", category: category.rawValue))
         }
@@ -636,6 +711,72 @@ final class UserPreferencesManagerTests: XCTestCase {
 
         XCTAssertEqual(mock.getAllPreferencesCallCount, 1,
                        "sept événements pour un geste ⇒ une seule relecture")
+    }
+
+    func test_remoteBroadcast_readsOnlyTheAnnouncedCategory_andLeavesTheOthersAlone() async throws {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        var held = UserPreferences.defaults
+        held.audio.ttsEnabled.toggle()
+        mock.allPreferencesResult = held
+        await manager.fetchFromBackend()
+        var served = UserPreferences.defaults
+        served.notification.newMessageEnabled = false
+        mock.namedPreferencesResult = served
+        let consents = MockConsentService()
+        manager.consentService = consents
+
+        let subject = PassthroughSubject<UserPreferencesUpdatedEvent, Never>()
+        manager.observeRemotePreferenceBroadcast(subject.eraseToAnyPublisher())
+        subject.send(UserPreferencesUpdatedEvent(userId: "u1", category: "notification"))
+        await Self.settleCoalescingWindow()
+
+        XCTAssertEqual(mock.namedReads, [[.notification]])
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 1, "la lecture complète du départ, et aucune autre")
+        XCTAssertEqual(consents.consentsCallCount, 0, "une catégorie qui bouge ne relit pas les consentements")
+        XCTAssertFalse(manager.notification.newMessageEnabled)
+        XCTAssertEqual(manager.audio.ttsEnabled, held.audio.ttsEnabled,
+                       "les défauts d'une catégorie non servie n'écrasent jamais la valeur tenue")
+    }
+
+    /// Un interrupteur basculé ici coûtait un PATCH puis trois lectures : la passerelle renvoie l'annonce à l'émetteur.
+    func test_remoteBroadcast_theEchoOfMyWrite_readsNothing_andTheNextAnnouncementReads() async throws {
+        let mock = MockPreferenceService()
+        mock.namedPreferencesResult = .defaults
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        let subject = PassthroughSubject<UserPreferencesUpdatedEvent, Never>()
+        manager.observeRemotePreferenceBroadcast(subject.eraseToAnyPublisher())
+        manager.updateVideo { $0.mirrorLocalVideo.toggle() }
+        await manager.resumeOrphanedPendingSyncs([.video])
+
+        subject.send(UserPreferencesUpdatedEvent(userId: "u1", category: "video"))
+        await Self.settleCoalescingWindow()
+        XCTAssertEqual(mock.namedReads, [])
+
+        subject.send(UserPreferencesUpdatedEvent(userId: "u1", category: "video"))
+        await Self.settleCoalescingWindow()
+        XCTAssertEqual(mock.namedReads, [[.video]], "un second appareil a changé la même catégorie")
+    }
+
+    func test_remoteBroadcast_theEchoAfterAStaleRead_readsAgain() async throws {
+        let mock = MockPreferenceService()
+        mock.namedPreferencesResult = .defaults
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        let subject = PassthroughSubject<UserPreferencesUpdatedEvent, Never>()
+        manager.observeRemotePreferenceBroadcast(subject.eraseToAnyPublisher())
+        manager.updateVideo { $0.mirrorLocalVideo.toggle() }
+        await manager.resumeOrphanedPendingSyncs([.video])
+        // Lue avant l'écriture : elle rend l'ancienne valeur.
+        mock.allPreferencesResult = .defaults
+        await manager.fetchFromBackend()
+
+        subject.send(UserPreferencesUpdatedEvent(userId: "u1", category: "video"))
+        await Self.settleCoalescingWindow()
+
+        XCTAssertEqual(mock.namedReads, [[.video]])
     }
 
     func test_remoteBroadcast_conversationScope_doesNotRefetch() async throws {
@@ -730,6 +871,43 @@ final class UserPreferencesManagerTests: XCTestCase {
                        "et la valeur relue atteint le bloc en mémoire")
     }
 
+    /// Un retour dans l'app donne deux déclencheurs dans la même seconde : une seule relecture.
+    func test_foregroundThenReconnect_readsOnce() async throws {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+        mock.allPreferencesResult = .defaults
+        let consents = MockConsentService()
+        manager.consentService = consents
+        let subject = PassthroughSubject<Void, Never>()
+        manager.observeSocketReconnection(subject.eraseToAnyPublisher())
+
+        let preferences: UserPreferencesManager = manager
+        async let foreground = preferences.fetchFromBackend()
+        async let settings = preferences.fetchFromBackend()
+        let answers = await [foreground, settings]
+        subject.send(())
+        await Self.settleReconnect()
+
+        XCTAssertEqual(answers, [true, true])
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 1)
+        XCTAssertEqual(consents.consentsCallCount, 1)
+    }
+
+    func test_fetchFromBackend_aFailedReadIsNotKept() async {
+        let mock = MockPreferenceService()
+        manager.service = mock
+        manager.isAuthenticatedOverride = { true }
+
+        let failed = await manager.fetchFromBackend()
+        mock.allPreferencesResult = .defaults
+        let served = await manager.fetchFromBackend()
+
+        XCTAssertFalse(failed)
+        XCTAssertTrue(served)
+        XCTAssertEqual(mock.getAllPreferencesCallCount, 2)
+    }
+
     func test_socketReconnect_twoBursts_fetchesInArrivalOrder() async throws {
         let mock = MockPreferenceService()
         manager.service = mock
@@ -744,6 +922,8 @@ final class UserPreferencesManagerTests: XCTestCase {
         manager.observeSocketReconnection(subject.eraseToAnyPublisher())
 
         subject.send(())
+        await Self.settleReconnect()
+        manager.lastReadAt = .distantPast
         subject.send(())
         await Self.settleReconnect()
 
@@ -841,6 +1021,16 @@ private final class MockPreferenceService: PreferenceServiceProviding, @unchecke
         if !queuedResults.isEmpty { return queuedResults.removeFirst() }
         guard let allPreferencesResult else { throw MockPreferenceServiceError.notStubbed }
         return allPreferencesResult
+    }
+
+    /// Posé, `GET /me/preferences?categories=` répond ceci ; `nil`, il répond comme la lecture complète.
+    var namedPreferencesResult: UserPreferences?
+    private(set) var namedReads: [Set<PreferenceCategory>] = []
+
+    func getPreferences(_ categories: Set<PreferenceCategory>) async throws -> UserPreferences {
+        guard let namedPreferencesResult else { return try await getAllPreferences() }
+        namedReads.append(categories)
+        return namedPreferencesResult
     }
 
     func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws {}

@@ -8,10 +8,19 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, relationLimiter } from '../relations/shared';
+import { oncePerServer } from '../../utils/aggregate-blocks';
+import type { DeviceSettingsBlock } from './device-settings-block';
 
 const envelope = (data: Record<string, unknown>) => ({ type: 'object', properties: { success: { type: 'boolean' }, data } }) as const;
 const sessionIdOfRequest = (request: FastifyRequest): string | null => (request as UnifiedAuthRequest).authContext?.sessionId ?? null;
 const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { type: 'boolean' } } } as const;
+
+/** Ce que `GET /me/device/call/settings` sert, tel que `GET /me/device/settings` le réunit (#26646). */
+export const callSettingsBlock = oncePerServer((fastify): DeviceSettingsBlock => ({
+  schema: emitterSettingsSchema,
+  limiter: relationLimiter(fastify, 'me:call:s', 30),
+  read: ({ prisma, userId }) => readPhoneCallEmitterSettings(prisma, userId),
+}));
 
 /**
  * « En appel » côté ÉMETTEUR (#18753) : le rapport du téléphone suivi (un booléen, jamais
@@ -20,7 +29,8 @@ const emitterSettingsSchema = { type: 'object', properties: { sharingEnabled: { 
  */
 export default async function deviceCallMeRoutes(fastify: FastifyInstance): Promise<void> {
   const reports = relationLimiter(fastify, 'me:call:r', 30);
-  const settingsLimiter = relationLimiter(fastify, 'me:call:s', 30);
+  const served = callSettingsBlock(fastify);
+  const settingsLimiter = served.limiter;
   const relayOf = () => phoneCallRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
 
   fastify.post('/device/call', {
@@ -57,7 +67,7 @@ export default async function deviceCallMeRoutes(fastify: FastifyInstance): Prom
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await readPhoneCallEmitterSettings(fastify.prisma, request.user!.userId));
+      return sendSuccess(reply, await served.read({ prisma: fastify.prisma, userId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Phone call settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

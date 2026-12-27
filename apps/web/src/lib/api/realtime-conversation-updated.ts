@@ -8,6 +8,7 @@ import type {
 
 import { patchConversation, patchConversationDetail } from './conversations';
 import { acceptsLastMessage, isListProtected, listSafeLastMessage, withListRank, withNature, withSideband } from './list-preview';
+import { applyActiveCall } from './realtime-active-call';
 import { applyEncryptionAnnounced, encryptionAnnounced } from './realtime-encryption-regime';
 import type { Conversation, Message, Participant } from './types';
 
@@ -181,6 +182,7 @@ export function applyConversationUpdated(queryClient: QueryClient, data: Convers
   /* L'AVIS D'ACTIVATION DU CHIFFREMENT voyage aussi par la ligne (#11373). */
   applyEncryptionAnnounced(queryClient, data.conversationId, encryptionAnnounced({ messageType: 'system', systemEvent: data.lastMessageSystemEvent }));
   applyServedMetadata(queryClient, data);
+  if (data.activeCall !== undefined) applyActiveCall(queryClient, data.conversationId, data.activeCall);
   const speaksOfPreview = 'lastMessageId' in data;
   const speaksOfSideband = 'lastReaction' in data || 'activeCall' in data;
   const speaksOfRank = 'listRankAt' in data;

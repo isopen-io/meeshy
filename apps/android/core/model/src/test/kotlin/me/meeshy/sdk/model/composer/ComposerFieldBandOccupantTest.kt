@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.composer
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.translation.ConversationTranslationOffer
 import org.junit.Test
 
 /**
@@ -17,6 +18,7 @@ class ComposerFieldBandOccupantTest {
         mentionsOpen: Boolean = false,
         mentionTyped: Boolean = false,
         noticeShowing: Boolean = false,
+        translationOffer: ConversationTranslationOffer = ConversationTranslationOffer.None,
         textEmojis: List<String> = listOf("🎂"),
         emojisAtRest: Boolean = true,
         engaged: Boolean = true,
@@ -27,6 +29,7 @@ class ComposerFieldBandOccupantTest {
         mentionsOpen = mentionsOpen,
         mentionTyped = mentionTyped,
         noticeShowing = noticeShowing,
+        translationOffer = translationOffer,
         textEmojis = textEmojis,
         emojisAtRest = emojisAtRest,
         engaged = engaged,
@@ -67,5 +70,14 @@ class ComposerFieldBandOccupantTest {
     fun `a host over a media still shows an armed protection at rest`() {
         assertThat(resolve(noticeShowing = true, emojisAtRest = false, engaged = false))
             .isEqualTo(ComposerFieldBandOccupant.ProtectionNotice)
+    }
+
+    @Test
+    fun `#26427 the offer to translate comes after the protection detail and before the emojis`() {
+        val offer = ConversationTranslationOffer.Offer
+        assertThat(resolve(translationOffer = offer, noticeShowing = true)).isEqualTo(ComposerFieldBandOccupant.ProtectionNotice)
+        assertThat(resolve(translationOffer = offer, optionsOpen = true)).isEqualTo(ComposerFieldBandOccupant.ToolOptions)
+        assertThat(resolve(translationOffer = offer)).isEqualTo(ComposerFieldBandOccupant.TranslationOffer(offer))
+        assertThat(resolve(translationOffer = offer, recording = true)).isEqualTo(ComposerFieldBandOccupant.Empty)
     }
 }

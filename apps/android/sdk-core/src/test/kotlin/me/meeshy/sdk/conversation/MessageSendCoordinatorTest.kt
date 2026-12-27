@@ -122,6 +122,20 @@ class MessageSendCoordinatorTest {
     }
 
     @Test
+    fun `#22297 retrying a sealed bubble that has no outbox row never queues its placeholder in clear`() = runHarnessTest { harness ->
+        val sealed = ApiMessage(
+            id = "cid_kept", conversationId = "c1", senderId = "me", content = "[Encrypted]",
+            clientMessageId = "cid_kept", isEncrypted = true, encryptionMode = "e2ee",
+        )
+        harness.database.messageDao().upsertAll(listOf(MessageEntityFactory.local(sealed, harness.clock.now, LocalSendState.FAILED)))
+
+        coordinator(harness).retrySend("cid_kept")
+
+        assertThat(harness.cachedSendState("cid_kept")).isEqualTo(LocalSendState.FAILED.name)
+        assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
+    }
+
+    @Test
     fun `#22993 a GIF by its reference is queued offline as it is drawn, with no piece to wait for`() = runHarnessTest { harness ->
         val gif = MessageSticker.of(ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!)
         val coordinator = coordinator(harness)

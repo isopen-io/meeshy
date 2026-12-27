@@ -52,6 +52,8 @@ import me.meeshy.ui.component.audio.AudioPlayerState
 import me.meeshy.ui.component.audio.AudioPlayerView
 import me.meeshy.ui.component.audio.AudioTranscriptionSlot
 import me.meeshy.ui.component.audio.AudioTranscriptionText
+import me.meeshy.ui.component.audio.HeardVoice
+import me.meeshy.ui.component.audio.VoiceOriginCaption
 import me.meeshy.ui.component.media.rememberMediaAvailability
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.DarkMeeshyTokens
@@ -88,6 +90,8 @@ public fun BubbleVoicePlayer(
     chrome: AudioPlayerChrome = LocalBubbleAudioChrome.current,
     autoRevealTranscription: Boolean = true,
     receivedAtEpochMs: Long? = null,
+    /** Le nom de l'auteur, dit quand la voix qu'on entend imite la sienne (#26429). */
+    authorName: String? = null,
 ) {
     val reservesTranscript = rememberTranscriptReservation(audio, receivedAtEpochMs)
     val request by rememberTranscriptionRequest(audio, callbacks)
@@ -124,44 +128,48 @@ public fun BubbleVoicePlayer(
     }
     val onLightInk = onColor.luminance() > INK_LUMINANCE_THRESHOLD
     val playerAccent = if (onLightInk) onColor else accent
+    val heard = HeardVoice.of(state.isPlaying, audio.isAudioTranslated, audio.audioLanguage, audio.isVoiceCloned, authorName)
     val content: @Composable () -> Unit = {
-        AudioPlayerView(
-            state = state,
-            context = MediaPlayerContext.MESSAGE_BUBBLE,
-            accent = playerAccent,
-            actions = actions,
-            chrome = chrome,
-            modifier = modifier,
-            liveLevel = TalkieLevelMeter.playback.takeIf { audio.presentation == AudioPresentation.TALKIE },
-            bottomSlot = if (block == AudioTranscriptionBlock.Kind.NONE) null else ({
-                AudioTranscriptionSlot(
-                    kind = block,
-                    skeleton = { PendingTranscriptSkeleton(inFlight = request == MessageTranscriptionFiche.Request.IN_FLIGHT) },
-                    request = {
-                        RevealTranscriptionCta(
-                            onColor = onColor,
-                            onReveal = {
-                                haptics.light()
-                                latestCallbacks.onRequestTranscription?.invoke(audio)
-                            },
-                        )
-                    },
-                    transcript = {
-                        BubbleVoiceTranscript(
-                            audio = audio,
-                            playback = playback,
-                            chrome = chrome,
-                            onColor = onColor,
-                            accent = playerAccent,
-                            autoReveal = autoRevealTranscription,
-                            onReveal = haptics::light,
-                            onSeek = callbacks.onAudioSeek?.let { seek -> { seconds: Double -> seek(audio, seconds) } },
-                            onFullscreen = if (opensFullscreen) ({ latestCallbacks.onAudioFullscreen?.invoke(audio) }) else null,
-                        )
-                    },
-                )
-            }),
-        )
+        Column {
+            AudioPlayerView(
+                state = state,
+                context = MediaPlayerContext.MESSAGE_BUBBLE,
+                accent = playerAccent,
+                actions = actions,
+                chrome = chrome,
+                modifier = modifier,
+                liveLevel = TalkieLevelMeter.playback.takeIf { audio.presentation == AudioPresentation.TALKIE },
+                bottomSlot = if (block == AudioTranscriptionBlock.Kind.NONE) null else ({
+                    AudioTranscriptionSlot(
+                        kind = block,
+                        skeleton = { PendingTranscriptSkeleton(inFlight = request == MessageTranscriptionFiche.Request.IN_FLIGHT) },
+                        request = {
+                            RevealTranscriptionCta(
+                                onColor = onColor,
+                                onReveal = {
+                                    haptics.light()
+                                    latestCallbacks.onRequestTranscription?.invoke(audio)
+                                },
+                            )
+                        },
+                        transcript = {
+                            BubbleVoiceTranscript(
+                                audio = audio,
+                                playback = playback,
+                                chrome = chrome,
+                                onColor = onColor,
+                                accent = playerAccent,
+                                autoReveal = autoRevealTranscription,
+                                onReveal = haptics::light,
+                                onSeek = callbacks.onAudioSeek?.let { seek -> { seconds: Double -> seek(audio, seconds) } },
+                                onFullscreen = if (opensFullscreen) ({ latestCallbacks.onAudioFullscreen?.invoke(audio) }) else null,
+                            )
+                        },
+                    )
+                }),
+            )
+            VoiceOriginCaption(heard, color = onColor.copy(alpha = 0.75f), modifier = Modifier.padding(vertical = MeeshySpacing.xs))
+        }
     }
     if (onLightInk) {
         CompositionLocalProvider(LocalMeeshyTokens provides DarkMeeshyTokens, content = content)

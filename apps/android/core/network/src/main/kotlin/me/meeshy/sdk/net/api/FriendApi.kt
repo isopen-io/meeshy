@@ -41,6 +41,7 @@ interface FriendApi {
         @Query("q") q: String? = null,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
+        @Query("peerId") peerId: String? = null,
     ): ApiResponse<List<FriendRequest>>
 
     // #4162 — UN geste, UN verbe : accepter, refuser, annuler, écarter sont un

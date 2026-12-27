@@ -67,14 +67,6 @@ extension StoryCardView {
                 CaptionWithContentCard(caption: description, excludedPostId: currentStory?.id,
                                        horizontalInset: 20) { shown in
                     MediaCaptionOverlay(caption: shown, isExpanded: isCaptionExpanded,
-                                        // #9075 — une adresse de la légende s'ouvre par
-                                        // le lien suivi `/l/<token>` de la carte servie.
-                                        // Le lien est rendu par le `Text` de la légende,
-                                        // montée AU-DESSUS de la couche de gestes
-                                        // (`zIndex(60)`) : le toucher qui l'ouvre n'avance
-                                        // pas la story.
-                                        trackedLinks: currentStory?.trackedLinkMap ?? [:],
-                                        validUsernames: currentStory?.validMentionUsernames,
                                         horizontalInset: 20,
                                         // Le rail d'actions occupe la bande droite
                                         // (x ≈ 318 → 386 sur un écran de 402).
@@ -99,7 +91,7 @@ extension StoryCardView {
                                         // pour un seul effet, dont l'un venait
                                         // remplacer l'autre.
                                         dimsBackgroundWhenExpanded: false,
-                                        onToggle: onCaptionExpansionToggled)
+                                        onToggle: onCaptionExpansionToggled) { text, size in captionText(text, size: size) }
                         // **Le bord SUPÉRIEUR de la zone défilante, publié au
                         // lecteur** (#4831) — c'est lui qui sépare « geste né
                         // dans le corpus » (au défilement) de « geste né dans la
@@ -166,6 +158,13 @@ extension StoryCardView {
         }
     }
 
+    /// #9075 — une adresse de la légende s'ouvre par le lien suivi `/l/<token>` de la carte servie, rendu AU-DESSUS de la
+    /// couche de gestes : le toucher n'avance pas la story. Le texte se lit dans la langue servie (#26430).
+    private func captionText(_ text: String, size: CGFloat) -> some View {
+        MediaCaptionRichText(text, size: size, trackedLinks: currentStory?.trackedLinkMap ?? [:], validUsernames: currentStory?.validMentionUsernames)
+            .modifier(SpokenLanguage(currentStory.flatMap { SpokenVersion(story: $0, preferredLanguages: resolvedViewerLanguageChain).language }))
+    }
+
     /// **La transcription d'un vocal, l'autre texte posé sur la scène.**
     ///
     /// Elle vit à côté de la légende parce qu'elle en est l'EXCLUSIVE : le
@@ -178,7 +177,7 @@ extension StoryCardView {
         if let transcription = currentVoiceCaption {
             VStack {
                 Spacer()
-                Text(transcription)
+                Text(transcription.content).modifier(SpokenLanguage(transcription.language))
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
                     .foregroundStyle(Color.white)
                     .multilineTextAlignment(.center)

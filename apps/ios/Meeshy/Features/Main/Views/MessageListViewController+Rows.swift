@@ -214,7 +214,7 @@ extension MessageListViewController {
             translations: inputs.translations,
             preferredTranslation: inputs.preferred,
             translatedAudios: inputs.translatedAudios,
-            translationOffer: inputs.translationOffer,
+            translationOffer: inputs.translationOffer, suiteMark: inputs.suiteMark,
             activeDisplayLangCode: languageSelection?.activeDisplayLangCode,
             preferredAudioLangCode: inputs.preferredAudioLang,
             currentUserId: row.currentUserId,
@@ -302,10 +302,7 @@ extension MessageListViewController {
         focalActions.onSetActiveDisplayLanguage = { [weak self] msgId, code in
             self?.conversationViewModel?.showLanguage(code, for: msgId)
         }
-        focalActions.onSetActiveDisplayLanguageForGroup = { [weak self] msgId, code in
-            guard let self else { return }
-            self.conversationViewModel?.showLanguage(code, inGroup: self.rowGroups.messageIds(inGroupEndingAt: msgId))
-        }
+        focalActions.onSetActiveDisplayLanguageForGroup = { _, code in handlers.setActiveDisplayLanguageForGroup(code) }
         focalActions.onPlayAudio = handlers.playAudio
         focalActions.audioQueueTailProvider = handlers.audioQueueTail
         focalActions.onTapConsentNotice = handlers.consentNotice
@@ -478,6 +475,7 @@ extension MessageListViewController {
             translationOffer: inputs.translationOffer,
             activeDisplayLangCode: languageSelection?.activeDisplayLangCode,
             onSetActiveDisplayLanguage: handlers.setActiveDisplayLanguage,
+            carriesGroupLanguageFlags: inputs.carriesGroupLanguageFlags, suiteMark: inputs.suiteMark, onSetActiveDisplayLanguageForGroup: handlers.setActiveDisplayLanguageForGroup,
             onOpenProfile: handlers.openProfile,
             onOpenParticipantProfile: handlers.openParticipantProfile, onGreetArrivals: callbacks.greetArrivals,
             voiceConsentMissing: inputs.voiceConsentMissing,

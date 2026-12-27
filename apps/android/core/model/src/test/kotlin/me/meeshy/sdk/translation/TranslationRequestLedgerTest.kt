@@ -34,7 +34,7 @@ class TranslationRequestLedgerTest {
     @Test
     fun `une demande se voit tout de suite et repart tant que le serveur ne l'a pas`() {
         val ledger = asked()
-        assertThat(ledger.runningLanguages("m1")).containsExactly("fr")
+        assertThat(ledger.requestsFor("m1").map { it.targetLanguage }).containsExactly("fr")
         assertThat(ledger.unsent).hasSize(1)
         val received = ledger.receive(served(State.RUNNING))
         assertThat(received.unsent).isEmpty()

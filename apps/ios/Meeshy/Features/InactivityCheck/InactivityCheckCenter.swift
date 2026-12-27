@@ -19,6 +19,7 @@ final class InactivityCheckCenter {
     let announcer: CloseOneAnnouncing
 
     private let service: InactivityCheckServiceProviding
+    private let states: CircleStateSource<InactivityAlertState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let now: () -> Date
@@ -36,11 +37,13 @@ final class InactivityCheckCenter {
         now: @escaping () -> Date = { Date() },
         alertEvents: AnyPublisher<InactivityAlertRaised, Never> = InactivityEvents.alert,
         clearedEvents: AnyPublisher<InactivityAlertCleared, Never> = InactivityEvents.cleared,
-        connected: AnyPublisher<Bool, Never>
+        connected: AnyPublisher<Bool, Never>,
+        states: CircleStateSource<InactivityAlertState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.now = now
@@ -54,6 +57,9 @@ final class InactivityCheckCenter {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        self.states.opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
@@ -77,7 +83,7 @@ final class InactivityCheckCenter {
 
     /// Le rattrapage à chaque socket accrochée : l'instantané fait foi.
     func catchUp() async {
-        guard let items = try? await service.snapshot() else { return }
+        guard let items = try? await states.read() else { return }
         let viewer = viewerId()
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
@@ -119,7 +125,10 @@ extension InactivityCheckCenter {
         service: InactivityCheckService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.inactivity, from: { $0.inactivity }, unit: {
+            try await InactivityCheckService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

@@ -33,6 +33,7 @@ import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.listConditionalResult
 import me.meeshy.sdk.net.rawApiCall
+import me.meeshy.sdk.net.withoutReplay
 
 /** Thrown when a message-list revalidation fails; carries the API error message. */
 internal class MessageSyncException(message: String) : Exception(message)
@@ -182,9 +183,17 @@ internal class MessageCacheSource(
      */
     suspend fun revalidatePresent() = inFlight { revalidateNow(Sweeping.SKIPPED) }
 
-    private suspend fun inFlight(work: suspend () -> Unit) {
+    /**
+     * #26651 — the list's preload IS the opening's read: the same request, its whole write (prune, contiguity, validator)
+     * and its sync instant, so opening the thread inside its freshness window asks for nothing, and a 304 after it. It
+     * reads one page whatever was missed — a gap under it is recorded, as « back to the present » does — and never
+     * replays a refusal: the next pass asks again.
+     */
+    suspend fun preload() = inFlight(background = true) { withoutReplay { revalidateNow(Sweeping.SKIPPED) } }
+
+    private suspend fun inFlight(background: Boolean = false, work: suspend () -> Unit) {
         val flights = revalidations ?: return work()
-        flights.join(ThreadRevalidations.Key(conversationId, fence?.currentTicket()), work)
+        flights.join(ThreadRevalidations.Key(conversationId, fence?.currentTicket()), background, work)
     }
 
     private enum class Sweeping { TO_THE_WINDOW, SKIPPED }

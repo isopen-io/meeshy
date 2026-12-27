@@ -482,6 +482,7 @@ struct AudioFullscreenPage: View, Equatable {
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
         }
+        .modifier(VoiceOriginCaption(attachmentId: attachment.id, tracks: translatedAudios, isDark: isDark, alignment: .center))
     }
 
     // MARK: - Transport

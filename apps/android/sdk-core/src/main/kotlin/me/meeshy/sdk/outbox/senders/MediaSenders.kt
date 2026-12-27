@@ -62,6 +62,8 @@ import javax.inject.Inject
  * #15969): what follows the piece across its acknowledgement — the voice-note player — finds it under its new name.
  * The bridge is written BEFORE the piece leaves the progress ledger (#16133): a bubble of several pieces reads the
  * landed ones there, and would otherwise fall back to zero for an instant at the end of each.
+ *
+ * The small photos of one bubble leave in ONE request ([MessagePhotoUploading], #26656): each row still settles in its turn.
  */
 public class UploadMediaHandler @Inject constructor(
     private val mediaBlobStore: MediaBlobStore,
@@ -73,6 +75,7 @@ public class UploadMediaHandler @Inject constructor(
     private val acknowledged: UploadedAttachmentIds = UploadedAttachmentIds(),
     /** Sans défaut : une pièce du Kernel ne se dit « sans réseau » que si le réseau manque vraiment. */
     private val network: NetworkMonitor,
+    private val photos: MessagePhotoUploading = MessagePhotoUploading.None,
 ) : OutboxKindHandler {
 
     override suspend fun send(row: OutboxEntity): SendResult {
@@ -90,7 +93,8 @@ public class UploadMediaHandler @Inject constructor(
             } else {
                 val destination = payload?.conversationId?.takeIf { it.isNotBlank() }
                 MediaUploadSender.send(item, refusal = { failure = it.error; destinationRefusal(it, destination) }) {
-                    mediaRepository.upload(listOf(it), destination, provenanceOf(payload)) { sent, total -> progressLedger.report(row.cmid, sent, total) }
+                    photos.upload(row, it)
+                        ?: mediaRepository.upload(listOf(it), destination, provenanceOf(payload)) { sent, total -> progressLedger.report(row.cmid, sent, total) }
                 }
             }
             if (outcome is SendResult.SuccessWithId) acknowledged.record(row.cmid, outcome.producedId)
@@ -166,4 +170,7 @@ public interface MediaSendersModule {
     @IntoMap
     @OutboxKindKey(OutboxKind.UPLOAD_MEDIA)
     public fun uploadMedia(handler: UploadMediaHandler): OutboxKindHandler
+
+    @Binds
+    public fun messagePhotos(uploader: MessagePhotoUploader): MessagePhotoUploading
 }

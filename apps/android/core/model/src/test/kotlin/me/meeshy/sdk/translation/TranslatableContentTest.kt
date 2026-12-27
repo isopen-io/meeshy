@@ -17,8 +17,12 @@ class TranslatableContentTest {
 
     private fun offer(running: List<String> = emptyList()) = TranslationOffer(
         settings = TranslationDisplaySettings.Settings(), interfaceLanguage = "fr", readerLanguages = listOf("fr", "en"),
-        canRequest = true, runningLanguages = running,
+        canRequest = true, requests = running.map(::running),
     )
+
+    private fun running(language: String) = TranslationRequestLedger().begin(
+        TranslationRequest.Target(TranslationRequest.Kind.POST, "p1"), language, place, TranslationEngine.MEESHY, mayReachServer = true, nowMillis = 0L,
+    ).entries.values.single()
 
     @Test
     fun `sans choix ni reglage l original se lit meme quand une traduction est la`() {

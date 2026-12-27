@@ -13,6 +13,8 @@ struct RiverConversationHost: View {
     /// Texte PRISME du message (traduction préférée ou original) — résolu par
     /// l'appelant (`ConversationViewModel.preferredTranslation(for:)`).
     let text: (MeeshyMessage) -> String
+    /// La langue de ce texte et son origine, pour la voix de lecture (#26430).
+    let version: (MeeshyMessage) -> SpokenVersion
     /// Bande haute réservée à l'en-tête FLOTTANT du fil (îlot + barre de
     /// boutons). Sans elle, la bande de couloirs se posait sous l'îlot
     /// dynamique et derrière le bouton « Retour » — l'appelant est le seul à
@@ -94,6 +96,7 @@ struct RiverConversationHost: View {
         onMediaTap: ((MessageAttachment) -> Void)? = nil,
         onPlayQuotedAudio: ((ReplyReference) -> Bool)? = nil,
         onReachPresent: (() -> Void)? = nil,
+        version: @escaping (MeeshyMessage) -> SpokenVersion = { _ in SpokenVersion() },
         text: @escaping (MeeshyMessage) -> String
     ) {
         self.messages = messages
@@ -113,6 +116,7 @@ struct RiverConversationHost: View {
         self.onPlayQuotedAudio = onPlayQuotedAudio
         self.onReachPresent = onReachPresent
         self.text = text
+        self.version = version
         let geometry = RiverConversationMapping.resolveGeometry(messages: messages, viewerId: viewerId)
         _geometry = State(initialValue: geometry)
         _fingerprint = State(initialValue: RiverConversationMapping.fingerprint(messages: messages))
@@ -186,6 +190,7 @@ struct RiverConversationHost: View {
                 messages: messages,
                 viewerId: viewerId,
                 text: text,
+                version: version,
                 time: { TimeStringCache.shared.format($0) },
                 presence: presence,
                 here: here,

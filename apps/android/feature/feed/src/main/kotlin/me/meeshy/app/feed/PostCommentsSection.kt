@@ -1,8 +1,12 @@
 package me.meeshy.app.feed
 
+import androidx.compose.ui.semantics.text
 import me.meeshy.sdk.model.CommentQuotedMedia
 import me.meeshy.sdk.model.CommentThreadLayout
 import me.meeshy.sdk.translation.ComposeLanguagePrompt
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
+import me.meeshy.ui.accessibility.rememberSpokenTag
+import me.meeshy.ui.accessibility.spokenPhrase
 import me.meeshy.ui.component.comments.CommentQuotationChip
 import me.meeshy.ui.component.comments.CommentQuotedMediaBanner
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -30,6 +34,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -181,6 +186,7 @@ private fun CommentsColumn(state: PostCommentsUiState, viewModel: PostCommentsVi
                     thread = state.replyThreads[comment.id],
                     mentionDisplayNames = state.mentionDisplayNames,
                     onToggleReplies = viewModel::toggleReplies,
+                    onLoadMoreReplies = viewModel::loadMoreReplies,
                     onToggleLike = viewModel::toggleLike,
                     onReply = viewModel::beginReply,
                     onDelete = viewModel::deleteComment,
@@ -272,10 +278,17 @@ private fun CommentRow(
     val replyLabelFormat = stringResource(R.string.post_comments_reply_a11y_label)
     val veiledLabel = stringResource(me.meeshy.ui.R.string.a11y_message_blurred)
     val menuActions = Modifier.commentMenuCustomActions(rememberCommentMenuEntries(comment, onDelete, imaging))
+    val spokenTag = rememberSpokenTag(translation?.textLanguage)
     val textBlockSemantics = if (comment.isReply) {
         Modifier.semantics(mergeDescendants = true) {
             val spoken = if (comment.isBlurred) comment.copy(content = veiledLabel) else comment
-            contentDescription = spoken.accessibilityLabel(replyLabelFormat, timeText.orEmpty(), unknownAuthor)
+            val label = spoken.accessibilityLabel(replyLabelFormat, timeText.orEmpty(), unknownAuthor)
+            // Une description n'a pas de langue ; un texte en a une, et le commentaire seul la prend (#26430).
+            if (spokenTag == null || comment.isBlurred) {
+                contentDescription = label
+            } else {
+                text = spokenPhrase(label, spoken.content, spokenTag)
+            }
         }.then(menuActions)
     } else {
         Modifier.semantics(mergeDescendants = true) {}.then(menuActions)
@@ -326,13 +339,15 @@ private fun CommentRow(
                 comment.sticker?.let { MessageStickerArtwork(it, Modifier.padding(bottom = MeeshySpacing.xs), side = COMMENT_STICKER_SIDE) }
                 if (comment.hasBody) {
                     SelectionContainer {
-                        RichMessageText(
-                            text = comment.content,
-                            color = MeeshyTheme.tokens.textPrimary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            linkColor = MeeshyPalette.Indigo500,
-                            mentionDisplayNames = mentionDisplayNames.ifEmpty { null },
-                        )
+                        ProvideSpokenLanguage(translation?.textLanguage) {
+                            RichMessageText(
+                                text = comment.content,
+                                color = MeeshyTheme.tokens.textPrimary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                linkColor = MeeshyPalette.Indigo500,
+                                mentionDisplayNames = mentionDisplayNames.ifEmpty { null },
+                            )
+                        }
                     }
                 }
                 CommentMediaStrip(comment.media)
@@ -393,6 +408,7 @@ private fun ReplyThread(
     thread: ReplyThreadUiState?,
     mentionDisplayNames: Map<String, String>,
     onToggleReplies: (String) -> Unit,
+    onLoadMoreReplies: (String) -> Unit,
     onToggleLike: (String) -> Unit,
     onReply: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -485,7 +501,23 @@ private fun ReplyThread(
                     )
                 }
             }
+            if (thread.canLoadMore) {
+                MoreRepliesRow(thread.hiddenReplyCount, enabled = !thread.isLoading) { onLoadMoreReplies(comment.id) }
+            }
         }
+    }
+}
+
+/** « Voir N réponses de plus » au bas d'un fil déplié : la page suivante (#26661). */
+@Composable
+private fun MoreRepliesRow(count: Int, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(
+            text = pluralStringResource(R.plurals.post_comments_load_more_replies, count, count),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (MeeshyTheme.isDark) MeeshyPalette.Indigo400 else MeeshyPalette.Indigo500,
+        )
     }
 }
 

@@ -5,8 +5,8 @@ import Foundation
 /// `ReaderPrism.resolve(for:)` reste entier : il dit ce que la personne sait lire,
 /// donc ce qu'on lui PROPOSE. Ce qu'un écran affiche, joue ou grave descend
 /// `displayed(…)` — vide par défaut, et une liste vide fait servir l'original par
-/// tous les résolveurs. Miroir de `displayPrism` (`apps/web/src/lib/view/display-prism.ts`) ;
-/// la loi est `TranslationDisplay` (`packages/shared/utils/translation-display.ts`).
+/// tous les résolveurs. Miroir de `packages/shared/utils/translation-display-gate.ts`, qui fait foi
+/// (vecteurs `translation-display-gate.vectors.json`).
 public extension ReaderPrism {
 
     static func displayed(

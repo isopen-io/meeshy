@@ -47,7 +47,6 @@ import { sendAttachmentReaction } from './attachment-reaction-socket';
 import { setTypingEmitter } from './typing-emit';
 import { keepRealtimeConnection } from './realtime-identity';
 import { leaveThreadOfGoneConversation } from './realtime-conversation-gone';
-import { relaunchConversationList } from './realtime-thread-catch-up';
 import { appProfileActionDeps } from './profile-action-deps';
 import { followServedProfile } from './served-profile-session';
 import { sessionStore } from './session';
@@ -138,11 +137,11 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   }
   const unbridge = callsAvailable() ? bridgeCallEvents(next.socket, { queryClient: appQueryClient }) : () => undefined;
   /* `presence:app-state` (B8) : la passerelle choisit la sonnerie socket ou la poussée selon que l'onglet est visible.
-     Un onglet réveillé d'un long sommeil rouvre sa connexion et relit la liste (#10573). */
+     Un onglet réveillé d'un long sommeil fait prouver sa connexion, ou la rouvre (#10573, #26647). */
   const unwatch =
     typeof document === 'undefined'
       ? () => undefined
-      : bindAppStatePresence({ socket: next.socket, visibility: documentVisibility(document), onWake: () => relaunchConversationList(appQueryClient) });
+      : bindAppStatePresence({ socket: next.socket, visibility: documentVisibility(document), returns: next.returns });
   /* « est dans la conversation » (#8892) : l'écran de fil s'annonce, les pairs annoncés portent le point primaire. */
   const unview = typeof document === 'undefined' ? () => undefined : bindConversationViewing({ socket: next.socket, visibility: documentVisibility(document), store: viewingStore, viewerId: currentViewerId });
   /* 👀 (#26258) : l'aperçu s'annonce, et chaque liste montre qui épie une conversation tant qu'il dure. */

@@ -34,14 +34,13 @@ import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.callavailability.CallAvailabilityEvent
 import me.meeshy.sdk.model.callavailability.CallAvailabilityRoster
 import me.meeshy.sdk.model.callavailability.CallAvailabilityRosterSnapshot
+import me.meeshy.sdk.model.callavailability.CallAvailabilitySnapshotWire
 import me.meeshy.sdk.model.callavailability.CallAvailabilityState
-import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.net.api.CallAvailabilityApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 import me.meeshy.sdk.socket.CallAvailabilitySocketEventsManager
 
 /** Une annonce à faire défiler : « Awa est dispo pour un appel ». Rien pour une fin. */
@@ -133,15 +132,15 @@ class CallAvailabilityRepository internal constructor(
         @ApplicationContext context: Context,
         api: CallAvailabilityApi,
         sockets: CallAvailabilitySocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         CallAvailabilitySources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.CALL_AVAILABILITY),
+            snapshot = { states.read(RelativeStateKind.CALL_AVAILABILITY, CallAvailabilitySnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileCallAvailabilityRosterCache(context, json),
             now = System::currentTimeMillis,

@@ -249,6 +249,20 @@ final class FallDetectionCenterTests: XCTestCase {
         XCTAssertEqual(rig.source.startedAccounts, ["me"])
     }
 
+    /// Une détection inactive se réessaie à chaque socket, même quand l'accord vient d'être lu (#26646).
+    func test_reconnection_whileTheDetectionIsBlocked_triesAgain() async {
+        let rig = makeSUT()
+        rig.service.consentSettingsResult = .success(consented)
+        rig.source.authorizationIsReady = false
+        rig.sut.accountChanged(to: "me")
+        await rig.sut.settle()
+        XCTAssertTrue(rig.sut.isDetectionBlocked)
+        rig.source.authorizationIsReady = true
+        rig.connected.send(true)
+        await rig.sut.settle()
+        XCTAssertTrue(rig.sut.isObserving)
+    }
+
     func test_resume_whileAlreadyObservingTheSameAccount_doesNotRestartTheSource() async {
         let rig = makeSUT()
         rig.service.consentSettingsResult = .success(consented)

@@ -9,13 +9,14 @@ import { loadFallSnapshot } from '@/lib/api/fall';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { bindFallLive, type FallPillKind } from '@/lib/fall/fall-live';
 import { announceFallOnPill } from '@/lib/fall/fall-pill';
 import { fallAnnouncementText } from '@/lib/fall/fall-view';
 import { loadFallCatalog } from '@/lib/i18n-fall-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 /**
@@ -27,7 +28,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly FallState[]>> => loadFallSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly FallState[]>> => loadFallSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('falls');
 
 export function announceFall({
   client,
@@ -57,7 +59,7 @@ export function announceFall({
 export function FallHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
 }: {

@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.reading.focal.FocalRowDensity
 import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -124,7 +126,7 @@ class FocalFlatRowRobolectricTest {
         val row = compose.onNodeWithTag("row").getUnclippedBoundsInRoot()
         val text = compose.onNodeWithText("Bonsoir à tous", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val gapUnderText = row.bottom - text.bottom
-        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowMetrics.paddingVertical.value)
+        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowRhythm.of(FocalRowDensity.SCRIPT).paddingVertical.value)
     }
 
     @Test
@@ -165,5 +167,21 @@ class FocalFlatRowRobolectricTest {
         compose.onNodeWithText(verb, useUnmergedTree = true).performClick()
         assertThat(group).containsExactly("fr")
         assertThat(single).isEmpty()
+    }
+
+    @Test
+    fun `#26433 the mark of a group tells the failed request of another member, and explores that member`() {
+        val failed = TranslationSuite.Mark(bearer = "m1", about = "m0", action = TranslationAction.Translate("fr", TranslationAction.State.FAILED))
+        val group = mutableListOf<String?>()
+        var explored = 0
+        show(
+            content(bearsGroupTranslation = true, translation = inFrench).copy(suiteMark = failed),
+            BubbleCallbacks(onShowGroupLanguage = { group += it }, onTranslate = {}, onTranslateGroup = { explored++ }),
+        )
+        compose.onNodeWithText(verb, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Try again", useUnmergedTree = true).performClick()
+        assertThat(group).containsExactly("fr")
+        compose.onNodeWithText("Try again", useUnmergedTree = true).performTouchInput { longClick() }
+        assertThat(explored).isEqualTo(1)
     }
 }

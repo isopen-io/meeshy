@@ -9,7 +9,7 @@ import { PostFeedService } from '../../services/PostFeedService';
 import { FeedQuerySchema, UserParams, CommunityParams } from './types';
 import { sendUnauthorized, sendBadRequest, sendInternalError, sendError } from '../../utils/response';
 import { validatePagination } from '../../utils/pagination';
-import { RANKING_SOURCE_OF_SCOPE, newFeedRequestId, rankedListingPage, withRankingSource, type RankedScope } from '../../services/social/listingContext';
+import type { RankedScope } from '../../services/social/listingContext';
 import { getCacheStore } from '../../services/CacheStore';
 import { wireReaderFromRequest, type WireReader } from '../../services/posts/storyEffectsV3';
 import { viewerFromRequest } from '../users/presence-gate';
@@ -20,6 +20,7 @@ import { NearbyQuerySchema, chargerPostsProches, verifierPlafondDecouverteScope 
 import { MineQuerySchema as SoundPostsQuerySchema, OBJECT_ID as SOUND_ID_PATTERN, chargerPostsParSon } from './sounds';
 import { logError } from '../../utils/logger.js';
 import { sendSurfaceSuccess } from '../identity-ref-surfaces';
+import { sendListingPage } from './listing-response';
 import { admitProfileIdentity, personLookupOf } from '../users/profile-identity-budget';
 
 /**
@@ -127,8 +128,6 @@ type CursorPaginationAvecForme = CursorPaginationMeta & {
 type MetaAvecTombstonesGeneralises = ResponseMeta & {
   readonly deletedIds: string[];
   readonly deletedIdsTruncated: boolean;
-  /** Identifiant opaque de la page (#10501), recopié par l'impression du client. */
-  readonly feedRequestId: string;
 };
 
 /** Résultat commun aux huit lecteurs `charger*` — la forme que `PostFeedService`
@@ -145,10 +144,7 @@ type ScopedFeedResult = {
 
 /**
  * Enveloppe UNIQUE de `GET /social/posts` — huit scopes, une seule sortie.
- * `Cache-Control` est posé sans condition de scope : les neuf alias
- * divergeaient déjà sans raison écrite (statuses seul n'en portait aucun) ;
- * la route neuve n'a aucune compatibilité à préserver et n'a pas de raison
- * de reconduire cet oubli.
+ * `sendListingPage` pose `Cache-Control`, le validateur et l'identifiant de page.
  */
 function envoyerFeedUnifie(
   fastify: FastifyInstance,
@@ -158,7 +154,6 @@ function envoyerFeedUnifie(
   limit: number,
   scope: RankedScope,
 ): Promise<void> {
-  reply.header('Cache-Control', 'private, no-cache');
   const pagination: CursorPaginationAvecForme = {
     limit,
     hasMore: resultat.hasMore,
@@ -168,10 +163,8 @@ function envoyerFeedUnifie(
   const meta: MetaAvecTombstonesGeneralises = {
     deletedIds: resultat.deletedIds ?? [],
     deletedIdsTruncated: resultat.deletedIdsTruncated ?? false,
-    feedRequestId: newFeedRequestId(),
   };
-  // #23294 — un client `identity-ref-feed` reçoit les personnes connues réduites (`routes/identity-ref-surfaces.ts`).
-  return sendSurfaceSuccess(fastify, request, reply, 'feed', withRankingSource(resultat.items, RANKING_SOURCE_OF_SCOPE[scope]), { pagination, meta });
+  return sendListingPage({ fastify, request, reply, scope, items: resultat.items, pagination, meta });
 }
 
 /** Même tolérance que l'alias historique de `/posts/feed/stories` (G1) :
@@ -864,12 +857,11 @@ export function registerFeedRoutes(
         // `envoyerFeedUnifie` : leur réponse doit rester IDENTIQUE, clé à
         // clé, à celle de leur route historique (témoin de parité, § tête de
         // fichier) — l'enveloppe `form`/tombstones casserait cette parité.
-        // Le contexte de listing (#10501) passe par `rankedListingPage`, que
-        // les routes historiques appellent aussi.
+        // Le contexte de listing (#10501) vient de `sendListingPage`, que les
+        // routes historiques appellent aussi.
         case 'hashtag': {
           const resultat = await chargerPostsParHashtag(prisma, q.tag, viewerId, { cursor: q.cursor, limit: q.limit }, reader);
-          const page = rankedListingPage(resultat, 'hashtag');
-          return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+          return await sendListingPage({ fastify, request, reply, scope: 'hashtag', items: resultat.data, pagination: resultat.pagination });
         }
         case 'sound': {
           // Même garde de forme que l'alias historique (`OBJECT_ID.test`,
@@ -878,8 +870,7 @@ export function registerFeedRoutes(
             return sendBadRequest(reply, 'Invalid sound id', { code: 'VALIDATION_ERROR' });
           }
           const resultat = await chargerPostsParSon(prisma, q.soundId, { cursor: q.cursor, limit: q.limit });
-          const page = rankedListingPage(resultat, 'sound');
-          return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+          return await sendListingPage({ fastify, request, reply, scope: 'sound', items: resultat.data, pagination: resultat.pagination });
         }
         case 'nearby': {
           // Plafond de débit INDÉPENDANT de celui de `GET /posts/nearby`
@@ -901,8 +892,7 @@ export function registerFeedRoutes(
             { lat: q.lat, lng: q.lng, radiusKm: q.radiusKm, cursor: q.cursor, limit: q.limit, q: q.q, viewerUserId: viewerId },
             reader,
           );
-          const page = rankedListingPage(resultat, 'nearby');
-          return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+          return await sendListingPage({ fastify, request, reply, scope: 'nearby', items: resultat.data, pagination: resultat.pagination });
         }
       }
     } catch (error) {

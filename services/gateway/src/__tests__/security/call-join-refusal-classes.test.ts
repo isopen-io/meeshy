@@ -94,6 +94,7 @@ const APPELS_POST_ECRITURE_DECLARES: Readonly<Record<string, { readonly verdict:
   'deps.cancelDisconnectGrace': { verdict: 'aucune-levee', raison: 'lit une Map, annule un minuteur, journalise — aucune levée possible' },
   'socket.join': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
   'deps.callHolders.refusesJoin': { verdict: 'aucune-levee', raison: 'lit une Map ; un échec de `fetchSockets` est avalé et rend faux (#25742)' },
+  'deps.callHolders.joinsBesideHolder': { verdict: 'aucune-levee', raison: 'lecture de la tenue et de la salle, échecs avalés (magasin, `fetchSockets`) : rend faux, l’arrivée s’annonce (#26717)' },
   'hasUserAlreadyAnswered': { verdict: 'aucune-levee', raison: 'fonction pure sur la session déjà lue : dit si ce compte avait décroché, pour marquer la reprise (#26247)' },
   'socket.emit': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
   'socket.leave': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },

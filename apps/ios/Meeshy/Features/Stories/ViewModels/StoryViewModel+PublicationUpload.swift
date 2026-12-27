@@ -530,7 +530,7 @@ extension StoryViewModel {
         // reprendre). Re-revendiquer refuserait sa propre claim et figerait la
         // ligne — plus aucune affordance ne l'atteindrait. Rien n'est en vol
         // ici : `.queued` puis drain se suivent sur le même tour de MainActor.
-        guard !upload.ownsQueueClaim, let queueId = upload.queueId else {
+        guard !upload.queueClaim.isHeld, let queueId = upload.queueId else {
             mutateUpload(id: id) { $0.phase = .queued }
             drainUploadsIfNeeded()
             return
@@ -541,12 +541,12 @@ extension StoryViewModel {
             // entre-temps, publier en parallèle dupliquerait la story. On rend
             // la ligne à son état ROUGE — `.queued` la sortirait de l'overlay
             // (gestes gatés sur `.failed`) et de la reprise à la reconnexion.
-            guard await StoryPublishQueue.shared.markInFlight(queueId) else {
+            guard let claim = await upload.queueClaim.reclaimed(queueId) else {
                 self.mutateUpload(id: id) { $0.phase = .failed(previousError) }
                 return
             }
             self.mutateUpload(id: id) {
-                $0.ownsQueueClaim = true
+                $0.queueClaim = claim
                 $0.phase = .queued
             }
             self.drainUploadsIfNeeded()

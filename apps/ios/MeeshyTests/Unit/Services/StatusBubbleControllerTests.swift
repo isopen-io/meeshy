@@ -100,7 +100,7 @@ final class StatusBubbleControllerTests: XCTestCase {
 
     func test_show_eachOpening_countsAView() async {
         let service = MockPostService()
-        let sut = StatusBubbleController(postService: service, currentUserId: { "reader" })
+        let sut = StatusBubbleController(audience: service, currentUserId: { "reader" })
         let entry = makeStatusEntry()
 
         sut.show(entry: entry, anchor: .zero)
@@ -119,7 +119,7 @@ final class StatusBubbleControllerTests: XCTestCase {
 
     func test_show_ownMood_countsNoView() async {
         let service = MockPostService()
-        let sut = StatusBubbleController(postService: service, currentUserId: { "user1" })
+        let sut = StatusBubbleController(audience: service, currentUserId: { "user1" })
 
         sut.show(entry: makeStatusEntry(), anchor: .zero)
         try? await Task.sleep(nanoseconds: 200_000_000)

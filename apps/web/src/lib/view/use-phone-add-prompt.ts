@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { PhoneCodeDeps } from '@/components/phone-code-form';
-import { loadMyPhonePresence, requestPhoneCode, verifyPhoneCode } from '@/lib/api/activation';
+import { loadPhonePresence } from '@/lib/activation/launch-me';
+import { requestPhoneCode, verifyPhoneCode } from '@/lib/api/activation';
 import { apiDeps } from '@/lib/api/deps';
+import { MY_PROFILE_QUERY_KEY } from '@/lib/api/profile';
+import { appQueryClient } from '@/lib/api/query-client';
 
 /**
  * **« AJOUTEZ VOTRE NUMÉRO » DANS « DÉCOUVRIR »** (#8843) — la décision, et
- * ce qui l'alimente. Le numéro est MESURÉ (`loadMyPhonePresence`) ; tant qu'on
+ * ce qui l'alimente. Le numéro est MESURÉ (`loadPhonePresence`) ; tant qu'on
  * ne sait pas, rien n'est proposé. « Plus tard » est retenu dans CE
  * navigateur : une préférence de lecteur, pas un état de compte.
  */
@@ -47,7 +50,7 @@ export function usePhoneAddPrompt(enabled: boolean): {
   useEffect(() => {
     if (!enabled || dismissed) return undefined;
     let live = true;
-    void loadMyPhonePresence(apiDeps).then((result) => {
+    void loadPhonePresence({ client: appQueryClient, deps: apiDeps }).then((result) => {
       if (live && result.ok) setPresence(result.data ? 'present' : 'absent');
     });
     return () => {
@@ -70,6 +73,9 @@ export function usePhoneAddPrompt(enabled: boolean): {
       writeDismissed();
       setDismissed(true);
     },
-    verified: () => setJustVerified(true),
+    verified: () => {
+      setJustVerified(true);
+      void appQueryClient.invalidateQueries({ queryKey: MY_PROFILE_QUERY_KEY });
+    },
   };
 }

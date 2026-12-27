@@ -13,6 +13,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoMap
 import dagger.multibindings.IntoSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.CallRecordingController
 import me.meeshy.sdk.call.CallRecordingHost
@@ -56,6 +63,9 @@ class CallRecordingCallHost @Inject constructor(
             return bound.conversationId.takeIf { bound.callId == callId && it.isNotBlank() } ?: configuredConversationId
         }
 
+    /** La conversation de l'appel à chaque pose et à chaque bascule. */
+    val conversations: Flow<CallConversationBound> get() = binding.bound
+
     fun update(callId: String, conversationId: String, established: Boolean) {
         recordingCallId = callId.ifBlank { null }
         configuredConversationId = conversationId.ifBlank { null }
@@ -77,6 +87,11 @@ class CallRecordingFeatureController @Inject constructor(
 ) : CallFeatureController {
     init {
         recording.host = host
+        // sans file d'attente : la capture apprend la bascule avant que la fin de l'appel ne l'efface
+        host.conversations
+            .filter { it.callId.isNotBlank() && it.conversationId.isNotBlank() }
+            .onEach { recording.conversationMoved(it.callId, it.conversationId) }
+            .launchIn(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
     }
 
     override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {

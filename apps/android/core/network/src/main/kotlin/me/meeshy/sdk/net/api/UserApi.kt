@@ -25,9 +25,11 @@ import me.meeshy.sdk.model.VerifyEmailChangeResponse
 import me.meeshy.sdk.model.VerifyPhoneChangeRequest
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.sdk.model.VerifyPhoneChangeResponse
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -224,9 +226,9 @@ interface UserApi {
         @Body body: VerifyPhoneChangeRequest,
     ): ApiResponse<VerifyPhoneChangeResponse>
 
-    /** Les statistiques de SOI — jamais `users/{monId}/stats`. */
+    /** Les statistiques de SOI — jamais `users/{monId}/stats` ; 304 quand [ifNoneMatch] vaut encore (#26652). */
     @GET("users/me/stats")
-    suspend fun getMyStats(): ApiResponse<UserStats>
+    suspend fun getMyStats(@Header("If-None-Match") ifNoneMatch: String? = null): Response<ApiResponse<UserStats>>
 
     @GET("users/me/stats/achievements")
     suspend fun getMyAchievements(): ApiResponse<List<Achievement>>
@@ -247,5 +249,8 @@ interface UserApi {
     suspend fun getUserStats(@Path("userId") userId: String): ApiResponse<UserStats>
 
     @GET("users/me/stats/timeline")
-    suspend fun getUserStatsTimeline(@Query("days") days: Int): ApiResponse<List<TimelinePoint>>
+    suspend fun getUserStatsTimeline(
+        @Query("days") days: Int,
+        @Header("If-None-Match") ifNoneMatch: String? = null,
+    ): Response<ApiResponse<List<TimelinePoint>>>
 }

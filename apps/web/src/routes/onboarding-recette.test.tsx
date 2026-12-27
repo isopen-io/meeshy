@@ -250,7 +250,7 @@ describe('#7910 — les demandes d’ami suivent le serveur', () => {
       askable: false,
       recap: null,
     });
-    deps.queryClient.setQueryData(['me', 'onboarding'], cached);
+    deps.queryClient.setQueryData(['me', 'onboarding'], cached, { updatedAt: Date.now() - 60_000 });
     const host = await mount(<OnboardingJourney deps={deps} search={new URLSearchParams()} clearSearch={() => undefined} />);
     await settle();
     expect(onboardingReads()).toBeGreaterThan(0);

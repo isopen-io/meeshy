@@ -36,7 +36,9 @@ struct KernelUnlockView: View {
             ?? model.closedBy?.notice
             ?? Self.reservedLine
         Group {
-            if line.nextFailureDestroys && !confirmedLastChance {
+            // L'état se relit pendant le calcul du code : montré avant la fin de l'essai, l'avertissement accepté revenait une
+            // seconde fois quand l'essai retenu répondait.
+            if line.nextFailureDestroys && !confirmedLastChance && !submitting {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
             } else {
                 // La place du coffre et du pavé ensemble se lit dans la MÊME passe : le coffre prend ce que le pavé laisse

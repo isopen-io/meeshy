@@ -298,6 +298,188 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1"])
     }
 
+    // MARK: - Previews served with the page of roots (#26655)
+
+    private static func servedComment(_ id: String, replyCount: Int = 0, preview: String? = nil) -> String {
+        let served = preview.map { ",\"repliesPreview\":\($0)" } ?? ""
+        return "{\"id\":\"\(id)\",\"content\":\"c-\(id)\",\"replyCount\":\(replyCount),\"createdAt\":\"2026-01-01T00:00:00.000Z\","
+            + "\"author\":{\"id\":\"a1\",\"username\":\"alice\"}\(served)}"
+    }
+
+    private static func preview(_ ids: [String], cursor: String? = nil) -> String {
+        let next = cursor.map { "\"\($0)\"" } ?? "null"
+        let items = ids.map { servedComment($0) }.joined(separator: ",")
+        return "{\"items\":[\(items)],\"hasMore\":\(cursor != nil),\"nextCursor\":\(next)}"
+    }
+
+    private static func servedPage(_ comments: [String]) -> Result<PaginatedAPIResponse<[APIPostComment]>, Error> {
+        .success(JSONStub.decode("""
+        {"success":true,"data":[\(comments.joined(separator: ","))],"pagination":null,"error":null}
+        """))
+    }
+
+    func test_loadRoots_servedPreviews_showWithoutReadingAnyThread() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        var seeded: [String] = []
+        sut.onRepliesLoaded = { seeded += $0.map(\.id) }
+        mock.getCommentsResult = Self.servedPage([
+            Self.servedComment("c1", replyCount: 1, preview: Self.preview(["r1"])),
+            Self.servedComment("c2", replyCount: 9, preview: Self.preview(["r2", "r3"], cursor: "suite")),
+            Self.servedComment("c3"),
+        ])
+
+        await sut.loadRoots()
+        await sut.preloadReplyPreviews()
+
+        XCTAssertEqual(mock.lastGetCommentsReplies, 2)
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 0, "the page of roots brought every preview")
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1"])
+        XCTAssertEqual(sut.repliesFor("c1").map(\.parentId), ["c1"])
+        XCTAssertEqual(sut.repliesFor("c2").map(\.id), ["r2", "r3"])
+        XCTAssertEqual(seeded, ["r1", "r2", "r3"])
+        XCTAssertEqual(store.saved["replies-c1"]?.map(\.id), ["r1"])
+    }
+
+    func test_toggleThread_onAWholePreview_asksNothing_onAnUnfinishedOne_readsOnlyTheRest() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResult = Self.servedPage([
+            Self.servedComment("c1", replyCount: 1, preview: Self.preview(["r1"])),
+            Self.servedComment("c2", replyCount: 4, preview: Self.preview(["r2", "r3"], cursor: "suite")),
+        ])
+        await sut.loadRoots()
+
+        await sut.toggleThread("c1")
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 0)
+
+        mock.getCommentRepliesResult = Self.page(["r4", "r5"])
+        await sut.toggleThread("c2")
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 1)
+        XCTAssertEqual(mock.lastGetCommentRepliesCursor, "suite")
+        XCTAssertEqual(sut.repliesFor("c2").map(\.id), ["r2", "r3", "r4", "r5"])
+        XCTAssertEqual(sut.repliesHasMore["c2"], false)
+
+        await sut.toggleThread("c2")
+        await sut.toggleThread("c2")
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 1, "a thread read to its end is not read again")
+    }
+
+    func test_toggleThread_offlineOnAnUnfinishedPreview_keepsItsRowsAndTheWayToTheRest() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResult = Self.servedPage([
+            Self.servedComment("c1", replyCount: 4, preview: Self.preview(["r1"], cursor: "suite")),
+        ])
+        await sut.loadRoots()
+        mock.getCommentRepliesResult = .failure(Offline())
+
+        await sut.toggleThread("c1")
+
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1"])
+        XCTAssertEqual(sut.repliesHasMore["c1"], true)
+    }
+
+    func test_preloadReplyPreviews_olderGateway_readsEachThreadOnce() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResult = Self.servedPage([
+            Self.servedComment("c1", replyCount: 1), Self.servedComment("c2", replyCount: 2), Self.servedComment("c3"),
+        ])
+        mock.getCommentRepliesResult = Self.page(["r1"])
+
+        await sut.loadRoots()
+        await sut.preloadReplyPreviews()
+
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 2)
+        XCTAssertEqual(Set(sut.replies.keys), ["c1", "c2"])
+    }
+
+    /// An empty preview says "no reply you may read" (blocked authors): only a thread served WITHOUT one is read.
+    func test_preloadReplyPreviews_servedEmpty_asksNothing_onlyTheMissingPreviewIsRead() async {
+        for entity in [CommentThreadEntity.post("p1"), .story("s1")] {
+            let (sut, mock, _) = makeSUT(entity)
+            mock.getCommentsResult = Self.servedPage([
+                Self.servedComment("c1", replyCount: 2, preview: Self.preview([])),
+                Self.servedComment("c2", replyCount: 1),
+            ])
+            mock.getCommentRepliesResult = Self.page(["r2"])
+
+            await sut.loadRoots()
+            await sut.preloadReplyPreviews()
+
+            XCTAssertEqual(mock.getCommentRepliesCallCount, 1)
+            XCTAssertEqual(sut.repliesFor("c1").map(\.id), [])
+            XCTAssertEqual(sut.repliesFor("c2").map(\.id), ["r2"])
+        }
+    }
+
+    /// A cached copy is never final: the served preview replaces its beginning, the rest stays readable offline.
+    func test_loadRoots_servedPreview_overACachedThread_replacesItsBeginning() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        store.cached["post-p1"] = .stale([Self.comment("c1", replies: 3)], age: 300)
+        store.cached["replies-c1"] = .stale([
+            FeedComment(id: "gone", author: "a", content: "r", timestamp: .distantPast, parentId: "c1"),
+            FeedComment(id: "later", author: "a", content: "r", parentId: "c1"),
+        ], age: 300)
+        sut.roots = [Self.comment("c1", replies: 3)]
+        await sut.restoreCachedReplies()
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["gone", "later"])
+        mock.getCommentsResult = Self.servedPage([
+            Self.servedComment("c1", replyCount: 3, preview: Self.preview(["r1"], cursor: "suite")),
+        ])
+
+        await sut.loadRoots()
+
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1", "later"])
+        XCTAssertNil(store.saved["replies-c1"], "the beginning of a thread never overwrites a longer copy")
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 0)
+    }
+
+    func test_toggleThread_onACachedCopyShorterThanItsRoot_readsTheRest() async {
+        let (sut, mock, store) = makeSUT(.post("p1"))
+        sut.roots = [Self.comment("c1", replies: 2)]
+        store.cached["replies-c1"] = .fresh([FeedComment(id: "r1", author: "a", content: "r", parentId: "c1")], age: 1)
+        await sut.preloadReplyPreviews()
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 0)
+        mock.getCommentRepliesResult = Self.page(["r1", "r2"])
+
+        await sut.toggleThread("c1")
+
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1", "r2"])
+    }
+
+    func test_preloadReplyPreviews_onAStory_servedWithTheRoots_refetchesNothing() async {
+        let (sut, mock, _) = makeSUT(.story("s1"))
+        mock.getCommentsResult = Self.servedPage([
+            Self.servedComment("c1", replyCount: 1, preview: Self.preview(["r1"])),
+        ])
+
+        await sut.loadRoots()
+        await sut.preloadReplyPreviews()
+
+        XCTAssertEqual(mock.getCommentRepliesCallCount, 0)
+        XCTAssertEqual(sut.repliesFor("c1").map(\.id), ["r1"])
+    }
+
+    // MARK: - The rows the feed card already carried (#26655)
+
+    func test_loadRoots_nothingInCache_showsTheCarriedRowsWhileThePageArrives() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResult = .failure(Offline())
+
+        let outcome = await sut.loadRoots(carried: [Self.comment("e1"), Self.comment("e2")])
+
+        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(sut.roots.map(\.id), ["e1", "e2"])
+    }
+
+    func test_loadRoots_aServedPage_dropsTheCarriedRowsItNoLongerServes() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResult = Self.page(["e1", "c2"])
+
+        await sut.loadRoots(carried: [Self.comment("e1"), Self.comment("deleted")])
+
+        XCTAssertEqual(sut.roots.map(\.id), ["e1", "c2"])
+        XCTAssertEqual(mock.getCommentsCallCount, 1)
+    }
+
     // MARK: - The sheet's live rows
 
     func test_init_theEmbeddedRows_areTheTopLevelRootsAtOnce() {

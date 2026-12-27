@@ -38,6 +38,8 @@ export function makeSyncCollectionSchema(itemSchema: object) {
 /** Ce qu'une fonction de collection `/sync` rend TOUJOURS — la même forme pour
  *  les quatre, quel que soit ce que porte un élément. */
 export type SyncCollectionResult<TItem> = {
+  /** #26660 — la ligne servie, quand ce n'est pas celle que la collection sert par défaut. */
+  readonly row?: string;
   readonly added: TItem[];
   readonly modified: TItem[];
   readonly deleted: ReadonlyArray<{ id: string; conversationId: string; deletedAt: Date }>;

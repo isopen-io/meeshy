@@ -13,6 +13,7 @@ public enum class SettingsHubStratum { LIFE, ANNEX, FOOTER }
 public enum class SettingsHubSectionId {
     ACCOUNT,
     NOTIFICATIONS,
+    AGENT,
     APPEARANCE,
     VOICE,
     TRANSCRIPTION,
@@ -31,6 +32,7 @@ public enum class SettingsHubRowId {
     SECURITY,
     BLOCKED_USERS,
     NOTIFICATIONS,
+    AGENT,
     THEME,
     INTERFACE_LANGUAGE,
     AUTO_TRANSLATION,
@@ -87,6 +89,7 @@ public object SettingsHubCatalog {
             nav(SettingsHubRowId.PRIVACY), nav(SettingsHubRowId.SECURITY), nav(SettingsHubRowId.BLOCKED_USERS),
         ),
         section(SettingsHubSectionId.NOTIFICATIONS, SettingsHubStratum.LIFE, nav(SettingsHubRowId.NOTIFICATIONS)),
+        section(SettingsHubSectionId.AGENT, SettingsHubStratum.LIFE, nav(SettingsHubRowId.AGENT)),
         section(
             SettingsHubSectionId.APPEARANCE, SettingsHubStratum.LIFE,
             nav(SettingsHubRowId.THEME), nav(SettingsHubRowId.INTERFACE_LANGUAGE),

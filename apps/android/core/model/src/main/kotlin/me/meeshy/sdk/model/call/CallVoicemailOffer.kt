@@ -44,7 +44,9 @@ object CallVoicemailOfferLaw {
 
     private fun unanswered(reason: CallEndReason?): Boolean = when (reason) {
         CallEndReason.Missed, CallEndReason.Rejected, is CallEndReason.Failed -> true
-        null, CallEndReason.Local, CallEndReason.Remote, CallEndReason.ConnectionLost -> false
+        null, CallEndReason.Local, CallEndReason.Remote, CallEndReason.ConnectionLost,
+        CallEndReason.ContinuedElsewhere,
+        -> false
     }
 }
 

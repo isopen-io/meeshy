@@ -41,6 +41,9 @@ public interface AudioFullscreenTranscriptPort {
     /** Le geste de traduction de [source], le même que dans le fil (#26314) ; [TranslationAction.None] n'en pose aucun. */
     public fun translation(source: AudioFullscreenSource): TranslationAction = TranslationAction.None
 
+    /** Ce que ce geste donne s'écoute : « Écouter en français » plutôt que « Voir » (#26429). */
+    public fun listens(source: AudioFullscreenSource): Boolean = false
+
     /** La transcription locale et la demande de [source], suivies en direct. */
     public fun transcript(source: AudioFullscreenSource): StateFlow<AudioFullscreenTranscriptState> = IdleTranscript
 
