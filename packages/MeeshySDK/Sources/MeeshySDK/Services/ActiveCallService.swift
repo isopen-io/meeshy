@@ -47,11 +47,20 @@ public final class ActiveCallService: ActiveCallServiceProviding, OwnActiveCallP
         }
     }
 
-    /// `nil` when the gateway answers 404 `NO_ACTIVE_CALL` — no call to resume.
+    /// « Aucun appel » se demande en réponse (`200`, `data: null`) plutôt qu'en erreur (#26649).
+    /// Une passerelle plus ancienne ignore la demande et garde son `404 NO_ACTIVE_CALL`.
+    static let absenceIsAnAnswer = [URLQueryItem(name: "absence", value: "ok")]
+
+    /// `nil` — no call to resume — on `data: null`, and on the 404 of a gateway
+    /// that predates `absence=ok`.
     public func ownActiveCall() async throws -> ActiveCallSession? {
         do {
-            let response: APIResponse<ActiveCallSession> = try await api.request(CallsEndpoint.active)
+            let response: APIResponse<ActiveCallSession?> = try await api.request(
+                CallsEndpoint.active, queryItems: Self.absenceIsAnAnswer
+            )
             return response.data
+        } catch MeeshyError.server(statusCode: 404, message: _) {
+            return nil
         } catch APIError.serverError(404, _) {
             return nil
         }

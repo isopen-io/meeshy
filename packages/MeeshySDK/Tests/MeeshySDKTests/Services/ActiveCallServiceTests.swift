@@ -109,7 +109,7 @@ final class ActiveCallServiceTests: XCTestCase {
 
     func test_ownActiveCall_hitsTheUserScopedEndpoint() async throws {
         let (sut, api) = makeSUT()
-        api.stub("/calls/active", result: APIResponse<ActiveCallSession>(success: true, data: makeSession(), error: nil))
+        api.stub("/calls/active", result: APIResponse<ActiveCallSession?>(success: true, data: makeSession(), error: nil))
 
         let result = try await sut.ownActiveCall()
 
@@ -135,6 +135,108 @@ final class ActiveCallServiceTests: XCTestCase {
             XCTFail("Expected ownActiveCall to throw")
         } catch {
             XCTAssertTrue(error is APIError)
+        }
+    }
+
+    // MARK: - #26649 — « aucun appel » se demande en réponse, plus en erreur
+
+    /// Les réponses de `GET /calls/active`, relevées sur la vraie route
+    /// (`services/gateway/src/routes/calls-consultation.ts`, sous Fastify).
+    private enum Wire {
+        static let noCall = #"{"success":true,"data":null}"#
+
+        /// Une passerelle d'avant `absence=ok` ignore le paramètre et garde son 404.
+        static let olderGatewayNoCall = #"{"success":false,"error":"NO_ACTIVE_CALL","message":"NO_ACTIVE_CALL"}"#
+
+        static let outage = #"{"success":false,"error":"INTERNAL_ERROR","message":"INTERNAL_ERROR"}"#
+
+        static let liveCall = """
+        {"success":true,"data":{"id":"507f1f77bcf86cd799439033","conversationId":"507f1f77bcf86cd799439044",
+        "initiatorId":"p-2","mode":"p2p","status":"active","metadata":{"type":"video"},
+        "startedAt":"2026-12-27T10:00:00.000Z","answeredAt":"2026-12-27T10:00:05.000Z","endedAt":null,
+        "reactionCounts":{},"participants":[
+        {"id":"line-1","userId":"507f1f77bcf86cd799439022","role":"participant",
+        "joinedAt":"2026-12-27T10:00:05.000Z","leftAt":null,"isMuted":false,"isVideoOff":false,
+        "user":{"id":"507f1f77bcf86cd799439022","username":"alice","displayName":"Alice","avatar":null}},
+        {"id":"line-2","userId":"507f1f77bcf86cd799439055","role":"initiator",
+        "joinedAt":"2026-12-27T10:00:00.000Z","leftAt":null,"isMuted":false,"isVideoOff":false,
+        "user":{"id":"507f1f77bcf86cd799439055","username":"bob","displayName":"Bob","avatar":null}}],
+        "participantCount":2}}
+        """
+    }
+
+    private static let absenceIsAnAnswer = [URLQueryItem(name: "absence", value: "ok")]
+
+    /// Le refus tel que le VRAI client le lève : la charge servie passe par son classifieur.
+    private func refusalThrownByTheClient(status: Int, body: String) -> Error? {
+        let verdict = APIFailureVerdict.classify(
+            statusCode: status, data: Data(body.utf8),
+            authKind: CallsEndpoint.active.authKind, rejectionPolicy: CallsEndpoint.active.rejectionPolicy,
+            dailyLimit: nil, slowMode: nil, decoder: MeeshyCoders.decoder(.api)
+        )
+        guard case .thrown(let error) = verdict else { return nil }
+        return error
+    }
+
+    func test_ownActiveCall_asksForAbsenceAsAnAnswer_inASingleRequest() async throws {
+        let (sut, api) = makeSUT()
+        api.stubWire("/calls/active", json: Wire.noCall)
+
+        _ = try await sut.ownActiveCall()
+
+        XCTAssertEqual(api.requestCount, 1)
+        XCTAssertEqual(api.lastRequest?.path, "/calls/active")
+        XCTAssertEqual(api.lastRequest?.method, "GET")
+        XCTAssertEqual(api.lastRequest?.queryItems, Self.absenceIsAnAnswer)
+    }
+
+    func test_ownActiveCall_whenTheGatewayServesNoCall_returnsNil() async throws {
+        let (sut, api) = makeSUT()
+        api.stubWire("/calls/active", json: Wire.noCall)
+
+        let result = try await sut.ownActiveCall()
+
+        XCTAssertNil(result)
+    }
+
+    func test_ownActiveCall_whenAnOlderGatewayAnswers404_returnsNil() async throws {
+        let (sut, api) = makeSUT()
+        let refusal = try XCTUnwrap(refusalThrownByTheClient(status: 404, body: Wire.olderGatewayNoCall))
+        api.stubError("/calls/active", error: refusal)
+
+        let result = try await sut.ownActiveCall()
+
+        XCTAssertNil(result)
+        XCTAssertEqual(api.requestCount, 1, "le repli ne redemande rien : le 404 est la réponse")
+        XCTAssertEqual(api.lastRequest?.queryItems, Self.absenceIsAnAnswer)
+    }
+
+    func test_ownActiveCall_whenACallIsServed_decodesIt() async throws {
+        let (sut, api) = makeSUT()
+        api.stubWire("/calls/active", json: Wire.liveCall)
+
+        let session = try await sut.ownActiveCall()
+
+        XCTAssertEqual(session?.id, "507f1f77bcf86cd799439033")
+        XCTAssertEqual(session?.conversationId, "507f1f77bcf86cd799439044")
+        XCTAssertEqual(session?.isVideo, true)
+        XCTAssertEqual(session?.isStillIn(currentUserId: "507f1f77bcf86cd799439022"), true)
+        XCTAssertEqual(session?.remoteParticipant(currentUserId: "507f1f77bcf86cd799439022")?.user?.username, "bob")
+    }
+
+    /// Une panne n'est pas une absence : seul le 404 se lit « aucun appel ».
+    func test_ownActiveCall_whenTheGatewayFails_propagatesTheError() async throws {
+        let (sut, api) = makeSUT()
+        let outage = try XCTUnwrap(refusalThrownByTheClient(status: 500, body: Wire.outage))
+        api.stubError("/calls/active", error: outage)
+
+        do {
+            _ = try await sut.ownActiveCall()
+            XCTFail("une panne doit remonter")
+        } catch {
+            guard case MeeshyError.server(statusCode: 500, message: _) = error else {
+                return XCTFail("attendu : la panne servie, reçu \(error)")
+            }
         }
     }
 }
