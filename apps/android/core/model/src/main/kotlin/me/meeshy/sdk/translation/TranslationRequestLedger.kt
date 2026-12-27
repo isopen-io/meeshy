@@ -54,6 +54,10 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
 
     val unsent: List<Entry> get() = entries.values.filter { it.isUnsent && it.request.engine == TranslationEngine.MEESHY }
 
+    /** Le serveur traite une demande dont cet appareil attend la fin : le seul cas où lui redemander la liste apprend quelque chose. */
+    val isAwaitingServer: Boolean
+        get() = entries.values.any { it.request.engine == TranslationEngine.MEESHY && !it.request.state.isSettled }
+
     /** Conclues, et pas encore dites à la personne. */
     val toAnnounce: List<Entry>
         get() = entries.values.filter { it.request.state.isSettled && !it.isAnnounced }.sortedBy { it.request.updatedAt }

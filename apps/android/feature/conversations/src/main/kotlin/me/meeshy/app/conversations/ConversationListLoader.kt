@@ -14,7 +14,6 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.chat.ExplicitUnreadMarks
-import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.ListRefreshCoordinator
 import me.meeshy.sdk.model.ApiConversation
@@ -22,6 +21,7 @@ import me.meeshy.sdk.model.conversationlist.ConversationListCacheReading
 import me.meeshy.sdk.model.conversationlist.ConversationListLoadState
 import me.meeshy.sdk.model.conversationlist.ConversationListLoadStates
 import me.meeshy.sdk.notification.ActiveConversationStore
+import me.meeshy.sdk.sync.ConversationSyncCompletions
 
 /**
  * The injected collaborators of the list's loading slice, bundled so the ViewModel takes ONE
@@ -29,14 +29,14 @@ import me.meeshy.sdk.notification.ActiveConversationStore
  */
 class ConversationListLoadingDeps @Inject constructor(
     val refreshCoordinator: ListRefreshCoordinator,
-    val foreground: AppForegroundSignal,
+    val syncCompletions: ConversationSyncCompletions,
     val explicitUnreadMarks: ExplicitUnreadMarks,
     val activeConversation: ActiveConversationStore,
 ) {
     companion object {
         fun detached(): ConversationListLoadingDeps = ConversationListLoadingDeps(
             refreshCoordinator = ListRefreshCoordinator(emptySet()),
-            foreground = AppForegroundSignal(),
+            syncCompletions = ConversationSyncCompletions(),
             explicitUnreadMarks = ExplicitUnreadMarks(),
             activeConversation = ActiveConversationStore(),
         )
@@ -52,7 +52,9 @@ class ConversationListLoadingDeps @Inject constructor(
  *   silent sync so a change made while the app was closed lands;
  * - a sync failure over data is never an error ([ConversationListLoadStates.onSyncFailed]);
  * - a failed load repairs itself on a rising edge of the network or of the socket;
- * - the return to the foreground re-syncs silently (Room re-reads the cache by itself);
+ * - the return to the foreground and the socket reconnection are re-read ONCE, by the app-level
+ *   [ConversationSyncCoordinator][me.meeshy.sdk.sync.ConversationSyncCoordinator] (#26647): this
+ *   loader only settles its state when that pass lands (Room re-reads the cache by itself);
  * - pull-to-refresh reloads everything in parallel through [ListRefreshCoordinator];
  * - every successful sync reconciles the unread counters with the open conversation and the
  *   explicit « mark unread » gestures.
@@ -76,7 +78,7 @@ internal class ConversationListLoader(
     fun start(networkOnline: Flow<Boolean>, socketConnected: Flow<Boolean>) {
         repairOnRisingEdge(networkOnline)
         repairOnRisingEdge(socketConnected)
-        scope.launch { deps.foreground.entered.collect { syncSilently() } }
+        scope.launch { deps.syncCompletions.passes.collect { onSynced() } }
     }
 
     /** Every emission of the cache-first stream. */
