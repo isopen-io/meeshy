@@ -1,10 +1,12 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -1066,6 +1068,27 @@ class CallViewModelTest {
         assertThat(vm.state.value.canRetry).isFalse()
         // Only the original initiate — retry did NOT re-dial.
         coVerify(exactly = 1) { signalManager.emitInitiate(any(), any()) }
+    }
+
+    // --- #21043 : la survie vidéo n'avance que sur un appel connecté ---
+
+    @Test
+    fun `the video loop is told the call is connected, and no longer while it reconnects`() = runTest {
+        val connected = slot<() -> Boolean>()
+        every { coordinator.isCallConnected = capture(connected) } just Runs
+        val vm = vm()
+        vm.start(incomingAudio)
+        vm.onSignal(CallEvent.LocalAnswer)
+        assertThat(connected.captured()).isFalse()
+
+        vm.onSignal(CallEvent.MediaConnected)
+        assertThat(connected.captured()).isTrue()
+
+        vm.onSignal(CallEvent.ConnectionStalled)
+        assertThat(connected.captured()).isFalse()
+
+        vm.onSignal(CallEvent.MediaConnected)
+        assertThat(connected.captured()).isTrue()
     }
 
     // --- Reconnect budget watchdog: ReconnectFailed enfin tiré (parité iOS) ---
