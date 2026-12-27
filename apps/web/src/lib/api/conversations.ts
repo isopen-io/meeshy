@@ -7,6 +7,7 @@ import { unwrap } from './client';
 import { deltaWatermark, FULL_RECONCILE_INTERVAL_MS, loadConversationsDelta, mergeConversationsDelta } from './conversations-delta';
 import type { ConversationsInfiniteData, ConversationsPage, ConversationsPageParam } from './conversations-pages';
 import { flattenConversationPages, nextConversationsCursor } from './conversations-pages';
+import { beginDeltaRead, beginFullRead, CONVERSATIONS_QUERY_KEY, requestFullConversationRead, settledFullReadAt } from './conversations-reread';
 import type { DataSource } from './config';
 import { decodeConversation } from './decode';
 import { readListRows } from './list-identity-refs';
@@ -32,7 +33,7 @@ import type { CreationEncryptionMode } from '@meeshy/shared/utils/conversation-c
  * identifiant inexistant ET pour une conversation dont le lecteur n'est pas
  * membre (#8099, anti-énumération) ; 401 sans session.
  */
-export const CONVERSATIONS_QUERY_KEY = ['conversations'] as const;
+export { CONVERSATIONS_QUERY_KEY, relistConversations, requestFullConversationRead } from './conversations-reread';
 export const conversationQueryKey = (id: string) => ['conversations', id] as const;
 /** Les catégories du lecteur (#10103, `conversation-categories.ts`) — leur clé vit
  * ICI, à côté de celle de la liste qu'elles sectionnent : la socket l'invalide sur
@@ -146,19 +147,19 @@ export async function loadConversation(
  * vide cet état, et ses pages suivantes partent au réseau comme avant.
  */
 const mergedPages = new WeakMap<QueryClient, Map<string, ConversationsPage>>();
-const lastFullReadAt = new WeakMap<QueryClient, number>();
-const fullReadRequested = new WeakSet<QueryClient>();
 
-function deltaBasis(client: QueryClient, deps: ConversationsDeps): { readonly data: ConversationsInfiniteData; readonly since: string } | undefined {
+function heldPages(client: QueryClient): ConversationsInfiniteData | undefined {
+  const data = client.getQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY);
+  return data === undefined || !Array.isArray(data.pages) || data.pages.length === 0 ? undefined : data;
+}
+
+function deltaSince(client: QueryClient, deps: ConversationsDeps): string | undefined {
   if (deps.source !== 'gateway') return undefined;
-  if (fullReadRequested.delete(client)) return undefined;
-  const lastFull = lastFullReadAt.get(client);
+  const lastFull = settledFullReadAt(client);
   const now = (deps.now ?? Date.now)();
   if (lastFull === undefined || now - lastFull > FULL_RECONCILE_INTERVAL_MS) return undefined;
-  const data = client.getQueryData<ConversationsInfiniteData>(CONVERSATIONS_QUERY_KEY);
-  if (data === undefined || !Array.isArray(data.pages) || data.pages.length === 0) return undefined;
-  const since = deltaWatermark(data);
-  return since === undefined ? undefined : { data, since };
+  const data = heldPages(client);
+  return data === undefined ? undefined : deltaWatermark(data);
 }
 
 async function loadFirstPage(
@@ -167,27 +168,32 @@ async function loadFirstPage(
   signal: AbortSignal | undefined,
 ): Promise<ConversationsPage> {
   if (client !== undefined) mergedPages.delete(client);
-  const basis = client === undefined ? undefined : deltaBasis(client, deps);
+  const since = client === undefined ? undefined : deltaSince(client, deps);
   const identityRefs = deps.identityRefs;
-  if (client !== undefined && basis !== undefined) {
+  if (client !== undefined && since !== undefined) {
+    beginDeltaRead(client);
     const delta = unwrap(
       await loadConversationsDelta({
         transport: deps.transport,
-        since: basis.since,
+        since,
         ...(identityRefs !== undefined ? { identityRefs } : {}),
         ...(signal !== undefined ? { signal } : {}),
       }),
     );
-    const merged = delta.complete ? mergeConversationsDelta(basis.data, delta) : null;
+    /* La fusion part de la liste telle qu'elle est À L'ARRIVÉE de la réponse
+       (#26643) : une ligne que le delta ne sert pas garde ce que le temps réel
+       lui a écrit pendant la requête, y compris un delta relatif que le
+       journal ne rejoue pas. */
+    const held = heldPages(client);
+    const merged = delta.complete && held !== undefined ? mergeConversationsDelta(held, delta) : null;
     const [first, ...rest] = merged?.pages ?? [];
     if (merged !== null && first !== undefined) {
       mergedPages.set(client, new Map(rest.map((page, index) => [String(merged.pageParams[index + 1]), page] as const)));
       return first;
     }
   }
-  const page = unwrap(await loadConversationsPage({ ...deps, ...(signal !== undefined ? { signal } : {}) }));
-  if (client !== undefined) lastFullReadAt.set(client, (deps.now ?? Date.now)());
-  return page;
+  if (client !== undefined) beginFullRead(client, (deps.now ?? Date.now)());
+  return unwrap(await loadConversationsPage({ ...deps, ...(signal !== undefined ? { signal } : {}) }));
 }
 
 /** Les lignes que la liste en cache tient, par identifiant — lues AVANT que la relecture ne la remplace. */
@@ -229,10 +235,10 @@ function takeMergedPage(client: QueryClient | undefined, pageParam: string): Con
  * **UNE LISTE QUE LE TEMPS RÉEL VIENT D'ÉCRIRE NE SE RELIT PAS EN ENTIER**
  * (#19117) — au remontage ni au retour d'onglet, pendant `LIVE_LIST_GRACE_MS`
  * après sa dernière écriture vive. Une écriture temps réel ne rajeunit plus la
- * liste (WEB-08) ; tant que le delta est mort (#9638 : la passerelle ne sert
- * pas `updatedAt`), revenir sur une liste lue il y a plus de 30 s la relisait
- * page après page, même mise à jour une seconde plus tôt. Une reconnexion la
- * relit toujours : des évènements ont pu se perdre.
+ * liste (WEB-08) ; contre une passerelle qui ne sert pas `updatedAt` (#9638),
+ * le delta ne s'active pas et revenir sur une liste lue il y a plus de 30 s la
+ * relisait page après page, même mise à jour une seconde plus tôt. Une
+ * reconnexion la relit toujours : des évènements ont pu se perdre.
  */
 export const LIVE_LIST_GRACE_MS = 30_000;
 
@@ -331,16 +337,6 @@ export function patchConversationDetail(
   options: LiveWriteOptions = {},
 ): void {
   writeLive<Conversation>(queryClient, conversationQueryKey(conversationId), (data) => (data === undefined ? data : updater(data)), options);
-}
-
-/**
- * LA PROCHAINE RELECTURE DE LA LISTE SERA COMPLÈTE (#18914) — pas le delta :
- * ce qui a changé ne bouge pas `Conversation.updatedAt` (une conversation
- * restaurée pour soi, `conversation:restored`), donc `updatedSince` ne le
- * ramènerait pas. Consommé par la relecture qui suit, une fois.
- */
-export function requestFullConversationRead(queryClient: QueryClient): void {
-  fullReadRequested.add(queryClient);
 }
 
 /**

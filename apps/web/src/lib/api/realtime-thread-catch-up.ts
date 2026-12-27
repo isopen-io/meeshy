@@ -63,8 +63,21 @@ export const relaunchConversationList = (queryClient: QueryClient): void => rela
  * ne coûte qu'UNE relecture, partie après elle. */
 export const UNKNOWN_ROW_COALESCE_MS = 500;
 
+/**
+ * **LE RELEVÉ DES NON-LUS N'EST PAS UNE ARRIVÉE** (#26643) — juste après chaque
+ * `authenticated`, la passerelle émet un `conversation:unread-updated` par
+ * conversation du lecteur, zéros compris. Un compte de plus d'une page relisait
+ * donc sa liste à chaque connexion, pour des lignes que cette relecture ne
+ * ramène pas. Un compteur ne vaut une arrivée qu'une fois ce relevé passé ; une
+ * vraie arrivée se dit aussi par `message:new` et `conversation:updated`.
+ */
+export const UNREAD_SNAPSHOT_MS = 10_000;
+
 export type UnknownRowCatchUp = {
   readonly note: (conversationId: string) => void;
+  readonly noteUnread: (count: { readonly conversationId: string; readonly unreadCount: number }) => void;
+  /** La connexion vient de s'authentifier : le relevé des non-lus arrive. */
+  readonly authenticated: () => void;
   readonly dispose: () => void;
 };
 
@@ -77,20 +90,29 @@ export function createUnknownRowCatchUp(params: {
   readonly queryClient: QueryClient;
   readonly scheduleTimeout: (fn: () => void, ms: number) => unknown;
   readonly clearTimeoutFn: (handle: unknown) => void;
+  readonly now: () => number;
 }): UnknownRowCatchUp {
   const { queryClient } = params;
   let pending: { readonly handle: unknown } | null = null;
+  let snapshotUntil = Number.NEGATIVE_INFINITY;
+  const note = (conversationId: string): void => {
+    if (pending !== null) return;
+    if (queryClient.getQueryData(CONVERSATIONS_QUERY_KEY) === undefined) return;
+    if (findCachedConversation(queryClient, conversationId) !== undefined) return;
+    pending = {
+      handle: params.scheduleTimeout(() => {
+        pending = null;
+        relaunchConversationList(queryClient);
+      }, UNKNOWN_ROW_COALESCE_MS),
+    };
+  };
   return {
-    note: (conversationId) => {
-      if (pending !== null) return;
-      if (queryClient.getQueryData(CONVERSATIONS_QUERY_KEY) === undefined) return;
-      if (findCachedConversation(queryClient, conversationId) !== undefined) return;
-      pending = {
-        handle: params.scheduleTimeout(() => {
-          pending = null;
-          relaunchConversationList(queryClient);
-        }, UNKNOWN_ROW_COALESCE_MS),
-      };
+    note,
+    noteUnread: ({ conversationId, unreadCount }) => {
+      if (unreadCount > 0 && params.now() > snapshotUntil) note(conversationId);
+    },
+    authenticated: () => {
+      snapshotUntil = params.now() + UNREAD_SNAPSHOT_MS;
     },
     dispose: () => {
       if (pending !== null) params.clearTimeoutFn(pending.handle);

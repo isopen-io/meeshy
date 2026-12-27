@@ -8,7 +8,7 @@ import { PendingLabel } from '@/routes/link-page-parts';
 import { endRevokedSession } from '@/lib/api/account-caches';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { cardWithMembership, conversationCardQueryKey, conversationCardsFilter, leaveConversation, loadConversationCard } from '@/lib/api/conversation-card';
-import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { relistConversations } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { guestAccessEndedOf, type GuestAccessEnd } from '@/lib/api/guest-access-end';
 import type { ApiResult } from '@/lib/api/http';
@@ -163,7 +163,7 @@ const DEFAULT_DEPS: ChatJoinDeps = {
   },
   go: navigate,
   joined: () => {
-    void appQueryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    relistConversations(appQueryClient);
   },
   expireSession: () => endRevokedSession(sessionStore),
   copyText: (url) => copyLinkText(url, portailDuNavigateur()),
@@ -185,7 +185,7 @@ const DEFAULT_DEPS: ChatJoinDeps = {
       card === undefined || card === null ? card : cardWithMembership(card, { isMember: false, conversationId: null }),
     );
     void appQueryClient.invalidateQueries(conversationCardsFilter(conversationId));
-    void appQueryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    relistConversations(appQueryClient);
   },
 };
 

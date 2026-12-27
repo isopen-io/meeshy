@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useStore } from 'zustand/react';
 
-import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { relistConversations } from '@/lib/api/conversations';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import { endToEndRegimeLedger, endToEndSealed, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
@@ -64,7 +64,7 @@ export function useWriteRestriction(params: {
     if (refused === 0) return;
     writeRestrictionStore.getState().learn(conversationId);
     dropGlobalRefusals(outboxStore, conversationId);
-    void appQueryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    relistConversations(appQueryClient);
   }, [refused, conversationId]);
 
   const sealed = seenEndToEnd || threadHolds || endToEndSealed({ sealed: sealedIds, held: heldIds }, { conversationId });

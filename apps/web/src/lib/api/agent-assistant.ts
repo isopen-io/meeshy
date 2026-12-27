@@ -4,7 +4,7 @@ import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import { AGENT_REPLY_LENGTHS, AGENT_TONES } from '@meeshy/shared/types/agent-assistant-options';
 
 import { unwrap } from './client';
-import { CONVERSATIONS_QUERY_KEY } from './conversations';
+import { relistConversations } from './conversations';
 import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from './http';
 import { boundToIdentity, type BoundTransport } from './identity-bound';
 import { applyConversationGone } from './realtime-conversation-gone';
@@ -151,7 +151,7 @@ export async function switchAgent(params: { readonly granted: boolean; readonly 
   }
   const opened = result.data.conversationId !== null && result.data.conversationId !== known(client)?.conversationId;
   patchKnown(client, (state) => ({ ...result.data, settings: state.settings }));
-  if (opened) void client.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true }).catch(() => undefined);
+  if (opened) relistConversations(client, { exact: true });
   return { status: 'saved', state: result.data };
 }
 

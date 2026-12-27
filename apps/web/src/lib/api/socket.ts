@@ -21,7 +21,7 @@ import type { OutboxState } from '@/lib/send/outbox-store';
 import { deletedAccountOf, deletedAccountOfRevocation, ownDeletedAccount } from './account-deleted';
 import { attachmentStatusDetailsQueryKey } from './attachments';
 import { guestAccessEndOfSocketError, type GuestAccessEnd } from './guest-access-end';
-import { CONVERSATION_CATEGORIES_QUERY_KEY, CONVERSATIONS_QUERY_KEY, requestFullConversationRead } from './conversations';
+import { CONVERSATION_CATEGORIES_QUERY_KEY, CONVERSATIONS_QUERY_KEY, relistConversations } from './conversations';
 import { messagesQueryKey } from './messages';
 import { applyAttachmentDeleted, decodeAttachmentDeletedEvent } from './realtime-attachment-deleted';
 import { applyAttachmentReactionUpdate, isAttachmentReactionUpdate } from './realtime-attachment-reactions';
@@ -94,7 +94,7 @@ import {
   isMessageExpiredEvent,
   noteEphemeralDelivery,
 } from './realtime-ephemeral';
-import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp, relaunchConversationList } from './realtime-thread-catch-up';
+import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp } from './realtime-thread-catch-up';
 import { participantRightsUpdatedListener } from './realtime-participant-rights';
 import { viewerRoleUpdatedListener } from './realtime-viewer-role';
 import { bindSocialRealtime } from './realtime-social';
@@ -444,7 +444,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const clearTimeoutFn = deps.clearTimeoutFn ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const windowTarget = deps.windowTarget ?? defaultWindow();
   /* Une conversation hors de la liste en cache la fait relire (#10573). */
-  const unknownRows = createUnknownRowCatchUp({ queryClient: deps.queryClient, scheduleTimeout, clearTimeoutFn });
+  const unknownRows = createUnknownRowCatchUp({ queryClient: deps.queryClient, scheduleTimeout, clearTimeoutFn, now });
 
   const socket = deps.socketFactory({
     base: deps.base,
@@ -558,7 +558,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const onUnreadUpdated = (payload: unknown): void => {
     if (!isConversationUnreadUpdated(payload)) return;
     applyConversationUnreadUpdated(deps.queryClient, deps.conversationStore, payload);
-    unknownRows.note(payload.conversationId);
+    unknownRows.noteUnread(payload);
   };
 
   /** `conversation:updated` (revue-correction #5793, défaut 1) — la
@@ -727,8 +727,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     const restored = viewerMembershipRestoredOf(payload, deps.viewerId());
     if (restored !== null) {
       applyViewerMembershipRestored(deps.queryClient, restored);
-      requestFullConversationRead(deps.queryClient);
-      relaunchConversationList(deps.queryClient);
+      relistConversations(deps.queryClient, { exact: true });
     }
     applyMembershipCount(payload, 'unbanned');
   };
@@ -752,8 +751,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   /** `conversation:restored` (#18914) — restaurée pour moi : la liste se relit EN ENTIER, `updatedAt` n'ayant pas bougé. */
   const onConversationRestoredForMe = (payload: unknown): void => {
     if (viewerConversationOf(payload, deps.viewerId()) === null) return;
-    requestFullConversationRead(deps.queryClient);
-    relaunchConversationList(deps.queryClient);
+    relistConversations(deps.queryClient, { exact: true });
   };
 
   /** `message:restored-for-me` (#18914) — le fil de chaque conversation nommée se relit. Règle : `realtime-message-hidden.ts`. */
@@ -937,7 +935,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * pages du fil ouvert, qu'une conversation NEUVE ne change pas.
    */
   const onConversationNew = (): void => {
-    void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+    relistConversations(deps.queryClient, { exact: true });
   };
 
   const onTokenExpired = (_payload: AuthTokenExpiredEventData): void => (deps.onTokenExpired ?? deps.onClearSession)();
@@ -1002,6 +1000,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   let authenticatedOnce = false;
   const onAuthenticated = (): void => {
     publicationRooms.rejoin();
+    unknownRows.authenticated();
     if (!authenticatedOnce) {
       authenticatedOnce = true;
       catchUpFirstAuthentication(deps.queryClient, CATCH_UP_FAMILIES);
