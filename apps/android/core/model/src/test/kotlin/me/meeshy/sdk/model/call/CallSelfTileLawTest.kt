@@ -256,6 +256,17 @@ class CallSelfTileLawTest {
     }
 
     @Test
+    fun `#24248 la place de repos que lisent les rails est la vignette posee, depuis le haut de la zone sure`() {
+        val insets = CallSafeInsets(topDp = 40f, bottomDp = 24f)
+        val high = CallSelfTileLaw.restSpan(CallSelfTileCorner.TopEnd, phone, insets, CallSelfTileScale.X2)
+        assertThat(high).isEqualTo(CallVerticalSpan(CallSelfTileLaw.TOP_CLEARANCE_DP, CallSelfTileLaw.TOP_CLEARANCE_DP + CallSelfTileScale.X2.heightDp))
+        val low = CallSelfTileLaw.restSpan(CallSelfTileCorner.BottomStart, phone, insets, CallSelfTileScale.X2)
+        val lowBottom = phone.heightDp - insets.topDp - insets.bottomDp - CallSelfTileLaw.BOTTOM_CLEARANCE_DP
+        assertThat(low.bottomDp).isWithin(0.001f).of(lowBottom)
+        assertThat(low.bottomDp - low.topDp).isWithin(0.001f).of(CallSelfTileScale.X2.heightDp)
+    }
+
+    @Test
     fun `L2_8 - les rails rentres ou le portrait, ma vignette reste a son coin`() {
         assertThat(CallSelfTileLaw.railYieldDp(isLandscape = true, railsShown = false)).isEqualTo(0f)
         assertThat(CallSelfTileLaw.railYieldDp(isLandscape = false, railsShown = true)).isEqualTo(0f)

@@ -201,6 +201,16 @@ object CallSelfTileLaw {
         }
     }
 
+    /**
+     * #24248 — où ma vignette se REPOSE, depuis le haut de la zone sûre : sa taille posée (pincement à 1) à son coin. Les
+     * rails du portrait la lisent ; un pincement en cours ne les fait pas bouger à chaque image.
+     */
+    fun restSpan(corner: CallSelfTileCorner, container: CallTileSize, insets: CallSafeInsets, scale: CallSelfTileScale): CallVerticalSpan {
+        val settled = tileSize(container, insets, scale, pinch = 1f)
+        val top = center(corner, container, settled, insets).yDp - settled.heightDp / 2 - insets.topDp
+        return CallVerticalSpan(top, top + settled.heightDp)
+    }
+
     /** Le coin dont le centre de repos est le plus proche de [point] (égalité : l'ordre de déclaration). */
     fun nearestCorner(
         point: CallTilePoint,

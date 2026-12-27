@@ -1,5 +1,7 @@
 package me.meeshy.app.calls
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
@@ -119,6 +122,31 @@ class CallActionRailsTest {
             assertThat(bounds.left).isAtLeast(rail.left)
             assertThat(bounds.right).isAtMost(rail.right)
         }
+    }
+
+    @Test
+    fun `#24248 a caption too long for its cell keeps one line, shrunk then cut, as iOS lineLimit(1)`() {
+        rule.setContent {
+            MeeshyTheme {
+                Row {
+                    listOf("Mic", "Subtitles translated live for everyone").forEach { caption ->
+                        CallPillButton(
+                            icon = MeeshyIcons.MagicWand,
+                            kind = CallPillKind.Normal,
+                            label = caption,
+                            caption = caption,
+                            onClick = {},
+                            modifier = Modifier.width(CallRailsLayout.CELL_WIDTH_DP.dp),
+                        )
+                    }
+                }
+            }
+        }
+        val short = rule.onNodeWithTag("$CALL_CAPTION_TAG:Mic", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val long = rule.onNodeWithTag("$CALL_CAPTION_TAG:Subtitles translated live for everyone", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertThat(long.height).isAtMost(short.height)
+        assertThat(long.width).isAtMost(with(rule.density) { CallRailsLayout.CELL_WIDTH_DP.dp.toPx() } + 0.5f)
     }
 
     @Test

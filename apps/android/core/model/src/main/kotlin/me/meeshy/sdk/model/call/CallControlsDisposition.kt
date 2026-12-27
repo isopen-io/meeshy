@@ -130,7 +130,7 @@ object CallRailsLayout {
 
 /**
  * #24248 — a caption that does not fit its cell shrinks, never below [MIN_SCALE] (iOS `minimumScaleFactor(0.7)`); past
- * that it wraps on a second line. No word is ever cut off by an ellipsis.
+ * that it is cut on its one line (iOS `lineLimit(1)`), so the captioned pill and the rail cells keep their height.
  */
 object CallCaptionFit {
     const val MIN_SCALE: Float = 0.7f

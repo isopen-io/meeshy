@@ -215,8 +215,8 @@ internal fun CallPillButton(
                     text = caption,
                     color = MeeshyMediaChromeColors.OnMediaSecondary,
                     fontSize = 11.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Visible,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .padding(top = MeeshySpacing.xs)
@@ -231,7 +231,10 @@ internal fun CallPillButton(
 /** A caption is drawn for the eye only: the button's label already says it to TalkBack. The tag lets a test see it. */
 internal const val CALL_CAPTION_TAG = "callCaption"
 
-/** #24248 — a caption wider than its cell shrinks into it ([CallCaptionFit]), so a large font keeps the word. */
+/**
+ * #24248 — a caption wider than its cell shrinks into it ([CallCaptionFit]), never under 0.7, then is cut on its ONE line
+ * (iOS `lineLimit(1)` + `minimumScaleFactor(0.7)`): a second line would outgrow the captioned pill the rails stop above.
+ */
 private fun Modifier.callCaptionFit(): Modifier = layout { measurable, constraints ->
     val scale = if (constraints.hasBoundedWidth) {
         val natural = measurable.maxIntrinsicWidth(constraints.maxHeight)

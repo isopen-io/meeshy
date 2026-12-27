@@ -72,8 +72,8 @@ import me.meeshy.sdk.model.call.CallSelfTilePlate
 import me.meeshy.sdk.model.call.CallSelfTileScale
 import me.meeshy.sdk.model.call.CallTilePoint
 import me.meeshy.sdk.model.call.CallTileSize
-import me.meeshy.sdk.model.call.CallVerticalSpan
 import me.meeshy.sdk.model.call.CallTopBannerStack
+import me.meeshy.sdk.model.call.CallVerticalSpan
 import me.meeshy.sdk.model.call.GroupStageTapRule
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -160,7 +160,7 @@ internal fun CallSelfTile(
             label = "callSelfTileStow",
         )
         val center = CallSelfTileLaw.center(corner, container, size, insets)
-        PublishesTileRest(center, size, insets.topDp)
+        PublishesTileRest(CallSelfTileLaw.restSpan(corner, container, insets, scale))
         val rotation = rememberCallSelfTileRotation(CallSelfTileLaw.isLandscape(container), size, reduceMotion)
 
         fun settle(target: CallSelfTileScale) {
@@ -315,10 +315,9 @@ private fun rememberCallSelfTileInsets(
 
 /** Ma vignette dit aux rails où elle se repose ; partie, elle ne gêne plus personne. */
 @Composable
-private fun PublishesTileRest(center: CallTilePoint, size: CallTileSize, safeTopDp: Float) {
+private fun PublishesTileRest(rest: CallVerticalSpan) {
     val neighbours = LocalCallSelfTileNeighbours.current ?: return
-    val top = center.yDp - size.heightDp / 2 - safeTopDp
-    SideEffect { neighbours.tileRest = CallVerticalSpan(top, top + size.heightDp) }
+    SideEffect { neighbours.tileRest = rest }
     DisposableEffect(neighbours) { onDispose { neighbours.tileRest = null } }
 }
 
