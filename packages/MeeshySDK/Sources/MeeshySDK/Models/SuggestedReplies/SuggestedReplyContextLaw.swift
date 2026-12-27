@@ -117,12 +117,10 @@ public enum SuggestedReplyContextLaw {
         }
     }
 
-    /// `m:ss`, ou rien pour une durée absente, infinie, négative ou au-delà de ce qu'un
-    /// entier représente sans perte (2^53 secondes).
+    /// `m:ss` en chiffres latins quelle que soit la langue de l'appareil : c'est le modèle qui le lit. Rien pour une durée
+    /// absente, infinie, négative ou au-delà de ce qu'un entier représente sans perte (2^53 secondes).
     private static func duration(_ seconds: Double?) -> String? {
         guard let seconds, seconds.isFinite, seconds >= 0, seconds < 9_007_199_254_740_992 else { return nil }
-        let whole = Int64(seconds.rounded(.down))
-        let remainder = whole % 60
-        return "\(whole / 60):" + (remainder < 10 ? "0\(remainder)" : "\(remainder)")
+        return MediaFormat.duration(seconds, locale: Locale(identifier: "en_US_POSIX"))
     }
 }
