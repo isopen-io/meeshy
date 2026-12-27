@@ -325,8 +325,10 @@ class ChatTranslationControllerTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { r.controller.news.collect { heard += it } }
         val request = TranslationAction.Translate("fr", TranslationAction.State.REQUEST)
         val pending = TranslationAction.Translate("fr", TranslationAction.State.PENDING)
-        fun paint(first: TranslationAction, second: TranslationAction) = r.flow.update {
-            it.copy(messages = listOf("m1" to first, "m2" to second).map { (id, action) -> bubble(id, action, "fr".takeIf { action == TranslationAction.ShowOriginal }) })
+        fun paint(first: TranslationAction, second: TranslationAction) {
+            val painted = listOf("m1" to first, "m2" to second).map { (id, action) -> bubble(id, action, "fr".takeIf { action == TranslationAction.ShowOriginal }) }
+            r.flow.update { it.copy(messages = painted) }
+            advanceUntilIdle()
         }
         paint(request, request)
         r.controller.noteShown(listOf("m1", "m2"))
