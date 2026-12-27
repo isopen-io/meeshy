@@ -242,20 +242,20 @@ final class KernelMediaOnceTests: XCTestCase {
 
     /// Un gros média tient en plusieurs parts : sa première seule ne prouve pas qu'il est entier.
     func test_theSameContent_whoseLastPartIsGone_isKeptAgain() async throws {
-        let film = photo("mer.mp4", Data(repeating: 4, count: KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize + 10), in: .video, mime: "video/mp4")
+        let large = photo("mer.jpg", Data(repeating: 4, count: KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize + 10))
         let phone = KernelPhone(KernelGatewayDouble())
-        try await phone.keep([film])
+        try await phone.keep([large])
         phone.gateway.forgetTape()
 
-        let whole = try await phone.keep([film])
+        let whole = try await phone.keep([large])
         XCTAssertEqual(whole?.message, KernelKeptCopy.alreadyKept)
         XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/i1/parts/0", "GET /me/kernel/items/i1/parts/1"])
 
         phone.gateway.dropPart(1)
-        let shortened = try await phone.keep([film])
+        let shortened = try await phone.keep([large])
 
         XCTAssertEqual(phone.gateway.items.count, 2)
-        XCTAssertEqual(shortened?.message, KernelKeepCopy.kept(in: .video))
+        XCTAssertEqual(shortened?.message, KernelKeepCopy.kept(in: .image))
     }
 
     func test_oneByteOfDifference_isAnotherMedia() async throws {
