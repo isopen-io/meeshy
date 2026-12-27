@@ -117,7 +117,7 @@ data class CallNetworkJournalRecorder(
         /** The wire spelling of iOS `CallNetworkJournalRecorder.label(of:)`, so both journals read alike. */
         fun endLabel(reason: CallEndReason): String = when (reason) {
             CallEndReason.Local -> "local"
-            CallEndReason.Remote -> "remote"
+            CallEndReason.Remote, CallEndReason.ContinuedElsewhere -> "remote"
             CallEndReason.Rejected -> "rejected"
             CallEndReason.Missed -> "missed"
             CallEndReason.ConnectionLost -> "connectionLost"

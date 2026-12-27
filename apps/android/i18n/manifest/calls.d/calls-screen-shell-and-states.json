@@ -43,6 +43,10 @@
           "status": "adopted"
         },
         {
+          "androidName": "call_ended_continues_elsewhere",
+          "status": "android-only"
+        },
+        {
           "androidName": "call_ended_local",
           "status": "android-only"
         },
