@@ -33,15 +33,16 @@ public interface FeedDiskCache {
     /**
      * Garde [posts] pour le compte de [ticket] sans jamais faire attendre l'appelant : publier la page relance le flux du
      * fil, qui annule le bloc appelant, et une écriture suspendue dans ce bloc n'atteindrait jamais le disque. Une
-     * écriture qui échoue ne garde rien et ne lève jamais.
+     * écriture qui échoue ne garde rien et ne lève jamais. [fetchedAt] est l'instant où le serveur a servi ce fil : une
+     * correction locale le transmet, pour ne pas se faire passer pour une lecture ; `null` : maintenant.
      */
-    public fun keep(posts: List<ApiPost>, ticket: AccountTicket?)
+    public fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long? = null)
 
     public companion object {
         /** Aucun disque : le fil ne vit qu'en mémoire (tests, aperçus). */
         public val NONE: FeedDiskCache = object : FeedDiskCache {
             override suspend fun read(): KeyedJsonDocument<List<ApiPost>>? = null
-            override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) = Unit
+            override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) = Unit
         }
     }
 }
@@ -60,7 +61,7 @@ public class KeyedFeedDiskCache(private val cache: KeyedJsonCache, scope: Corout
 
     private val serializer = ListSerializer(ApiPost.serializer())
 
-    private class Pending(val posts: List<ApiPost>, val ticket: AccountTicket?)
+    private class Pending(val posts: List<ApiPost>, val ticket: AccountTicket?, val fetchedAt: Long?)
 
     private val pending = Channel<Pending>(Channel.CONFLATED)
 
@@ -76,13 +77,13 @@ public class KeyedFeedDiskCache(private val cache: KeyedJsonCache, scope: Corout
         null
     }
 
-    override fun keep(posts: List<ApiPost>, ticket: AccountTicket?) {
-        pending.trySend(Pending(posts, ticket))
+    override fun keep(posts: List<ApiPost>, ticket: AccountTicket?, fetchedAt: Long?) {
+        pending.trySend(Pending(posts, ticket, fetchedAt))
     }
 
     private suspend fun write(page: Pending) {
         try {
-            cache.put(NAMESPACE, KEY, page.posts, serializer, page.ticket)
+            cache.put(NAMESPACE, KEY, page.posts, serializer, page.ticket, page.fetchedAt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

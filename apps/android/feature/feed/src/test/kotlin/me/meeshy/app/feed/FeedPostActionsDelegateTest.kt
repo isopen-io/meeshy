@@ -53,14 +53,14 @@ class FeedPostActionsDelegateTest {
     }
 
     @Test
-    fun `a delete the server accepted says so and refreshes`() {
+    fun `a delete the server accepted says so without reading the feed again`() {
         val f = fixture("a")
         coEvery { f.posts.delete("a") } returns NetworkResult.Success(Unit)
 
         f.delegate.delete("a")
 
         assertThat(f.notices).containsExactly(FeedNotice.DELETED)
-        coVerify(exactly = 1) { f.posts.refresh() }
+        coVerify(exactly = 0) { f.posts.refresh() }
     }
 
     @Test
