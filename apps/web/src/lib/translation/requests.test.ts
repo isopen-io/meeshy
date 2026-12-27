@@ -49,9 +49,21 @@ const setup = (options: { readonly storage?: SafeStorage; readonly replies?: Par
   } as unknown as HttpTransport;
   const requests = createTranslationRequestStore(options.storage ?? memoryStorage());
   requests.bind('user:u1');
-  const api = createTranslationRequests({ requests, transport, queryClient: new QueryClient(), announce: (entry) => void announced.push(entry), now: () => clock.now });
+  const queryClient = new QueryClient();
+  const threads: string[] = [];
+  queryClient.invalidateQueries = async (filters) => void threads.push(JSON.stringify(filters?.queryKey));
+  /** Les attentes du texte, en main. */
+  const waiting: (() => void)[] = [];
+  const api = createTranslationRequests({
+    requests,
+    transport,
+    queryClient,
+    announce: (entry) => void announced.push(entry),
+    now: () => clock.now,
+    afterTextGrace: (run) => void waiting.push(run),
+  });
   const entry = () => requestInto(requestsForContent(requests.store.getState().entries, target), 'fr');
-  return { api, requests, calls, announced, clock, entry };
+  return { api, requests, calls, announced, clock, entry, queryClient, threads, graceElapses: () => waiting.splice(0).forEach((run) => run()) };
 };
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -208,5 +220,76 @@ describe('Quand l’appareil traduit', () => {
     await api.sync();
     expect(entry()?.request).toMatchObject({ state: 'failed', failure: 'unavailable' });
     expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
+  });
+});
+
+/* UNE TRADUCTION QUI ARRIVE NE FAIT PAS RELIRE LE FIL (#26651) — le texte vient par `message:translation`, la piste par
+   `message:attachment-updated` ; la page ne se relit que si le cache ne les tient pas. */
+describe('la fin d’une demande et la page du fil (#26651)', () => {
+  const THREAD = JSON.stringify(['conversations', 'c1', 'messages']);
+  const inFrench = { targetLanguage: 'fr', translatedContent: 'Bonjour' };
+  const hold = (queryClient: QueryClient, message: Record<string, unknown>): void =>
+    void queryClient.setQueryData(['conversations', 'c1', 'messages'], {
+      pages: [{ messages: [{ id: 'm1', conversationId: 'c1', content: 'Hello', originalLanguage: 'en', translations: [], ...message }], hasOlder: false, nextCursor: null }],
+      pageParams: [undefined],
+    });
+  const asked = async (options: Parameters<typeof setup>[0] = {}) => {
+    const bench = setup(options);
+    hold(bench.queryClient, {});
+    bench.api.request({ target, language: 'fr', place });
+    await settled();
+    return bench;
+  };
+
+  test('le texte est déjà là : aucune relecture', async () => {
+    const { api, queryClient, threads, graceElapses } = await asked();
+    hold(queryClient, { translations: [inFrench] });
+    api.receive(ready());
+    graceElapses();
+    expect(threads).toEqual([]);
+  });
+
+  test('le texte suit la fin de la demande de peu : aucune relecture non plus', async () => {
+    const { api, queryClient, threads, graceElapses } = await asked();
+    api.receive(ready());
+    expect(threads).toEqual([]);
+    hold(queryClient, { translations: [inFrench] });
+    graceElapses();
+    expect(threads).toEqual([]);
+  });
+
+  test('le texte ne vient pas (contenu protégé, événement perdu) : le fil se relit, une fois', async () => {
+    const { api, threads, graceElapses } = await asked();
+    api.receive(ready());
+    graceElapses();
+    expect(threads).toEqual([THREAD]);
+  });
+
+  test('la traduction existait déjà : la réponse la dit prête, le fil se relit sans attendre', async () => {
+    const { threads } = await asked({ replies: { POST: () => ({ ok: true, data: ready() }) } });
+    expect(threads).toEqual([THREAD]);
+  });
+
+  test('le message n’est pas en cache : la page est marquée périmée tout de suite', async () => {
+    const { api, threads, queryClient } = await asked();
+    queryClient.removeQueries({ queryKey: ['conversations'] });
+    api.receive(ready());
+    expect(threads).toEqual([THREAD]);
+  });
+
+  test('un vocal attend son texte ET sa piste', async () => {
+    const { api, queryClient, threads, graceElapses } = await asked();
+    const voice = (track: Record<string, unknown>) => ({ content: '', attachments: [{ id: 'a1', mimeType: 'audio/webm', translations: { fr: { transcription: 'Bonjour', ...track } } }] });
+    hold(queryClient, voice({}));
+    const spoken = ready({ stages: [{ kind: 'text', state: 'ready' }, { kind: 'voice', state: 'ready' }] as TranslationRequest['stages'] });
+    api.receive(spoken);
+    graceElapses();
+    expect(threads).toEqual([THREAD]);
+
+    const other = await asked();
+    hold(other.queryClient, voice({ url: '/api/v1/attachments/file/fr.mp3' }));
+    other.api.receive(spoken);
+    other.graceElapses();
+    expect(other.threads).toEqual([]);
   });
 });
