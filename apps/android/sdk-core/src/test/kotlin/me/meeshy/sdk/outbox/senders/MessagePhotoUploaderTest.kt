@@ -16,6 +16,7 @@ import me.meeshy.sdk.media.UploadPiece
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.outbox.MediaUploadPayload
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxRepository
@@ -30,7 +31,7 @@ class MessagePhotoUploaderTest {
     private val media = mockk<MediaRepository>()
     private val progress = MediaUploadProgressLedger()
     private val photos = MessagePhotoUploader(outbox, blobs, media, progress, senderJson)
-    private val handler = UploadMediaHandler(blobs, media, mockk<TusUploadRepository>(), senderJson, progress, photos = photos)
+    private val handler = UploadMediaHandler(blobs, media, mockk<TusUploadRepository>(), senderJson, progress, photos = photos, network = InMemoryNetworkMonitor())
 
     private fun served(id: String) = UploadedMedia(id, "https://cdn/$id", "image/jpeg", 3L, null, null, null, null)
 

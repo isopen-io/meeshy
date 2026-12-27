@@ -51,7 +51,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * et hors ligne sous un bandeau qui le dit ; « rien » ne se dit qu'après une réponse.
  */
 @Composable
-internal fun ComposerSharedMediaPage(state: ComposerFilesState, accent: Color, onBrowse: () -> Unit, list: @Composable () -> Unit) {
+internal fun ComposerSharedMediaPage(state: ComposerFilesState, accent: Color, onBrowse: (() -> Unit)?, list: @Composable () -> Unit) {
     val retry = MeeshyStateBlockAction(title = stringResource(R.string.media_hub_retry), perform = state.shared::retry)
     when {
         state.ask?.asks != true -> SharedMediaBlock(
@@ -76,14 +76,13 @@ internal fun ComposerSharedMediaPage(state: ComposerFilesState, accent: Color, o
 }
 
 @Composable
-private fun NothingServed(state: ComposerFilesState, accent: Color, onBrowse: () -> Unit) {
+private fun NothingServed(state: ComposerFilesState, accent: Color, onBrowse: (() -> Unit)?) {
     when (state.outcome) {
         ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(state.chosen.label(), accent, state::searchEverywhere)
         ComposerPanelSearchOutcome.NOTHING -> ComposerPanelNothingFound(accent, state::clearSearch)
         ComposerPanelSearchOutcome.READING -> ComposerPanelReading()
         ComposerPanelSearchOutcome.LIST -> SharedMediaBlock(
-            MeeshyStateBlockKind.Empty, stringResource(R.string.composer_files_empty_family), accent,
-            MeeshyStateBlockAction(title = stringResource(R.string.composer_files_browse), perform = onBrowse),
+            MeeshyStateBlockKind.Empty, stringResource(R.string.composer_files_empty_family), accent, browseAction(onBrowse),
         )
     }
 }

@@ -43,6 +43,7 @@ class OwnProfileBodyTest {
 
     private fun show(
         state: OwnProfileUiState,
+        onOpenMeeshySpace: (() -> Unit)? = null,
         onOpenFriendRequests: () -> Unit = {},
     ) {
         compose.setContent {
@@ -55,6 +56,7 @@ class OwnProfileBodyTest {
                             onOpenStats = null,
                             onOpenProgression = null,
                             onOpenDecor = null,
+                            onOpenMeeshySpace = onOpenMeeshySpace,
                             onOpenFriendRequests = onOpenFriendRequests,
                             onViewPosts = {},
                         ),
@@ -69,6 +71,16 @@ class OwnProfileBodyTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `my page opens my Meeshy space (#24442)`() {
+        var opened = 0
+        show(OwnProfileUiState(user = ada, systemLanguage = "fr"), onOpenMeeshySpace = { opened++ })
+
+        compose.onNodeWithText("My Meeshy space").performScrollTo().performClick()
+
+        assertThat(opened).isEqualTo(1)
     }
 
     @Test

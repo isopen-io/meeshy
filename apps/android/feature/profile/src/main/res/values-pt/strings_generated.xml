@@ -51,6 +51,7 @@
     <string name="profile_language_primary">Idioma principal</string>
     <string name="profile_language_regional">Idioma regional</string>
     <string name="profile_last_name_label">Sobrenome</string>
+    <string name="profile_meeshy_space">Meu espaço Meeshy</string>
     <string name="profile_name_min_characters">Pelo menos %1$d caracteres.</string>
     <string name="profile_not_verified">Não verificado</string>
     <string name="profile_open_conversation_error">Não foi possível abrir a conversa</string>

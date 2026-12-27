@@ -19,10 +19,10 @@ struct ProfileQuickComposer: View {
     @StateObject private var model: ProfileQuickComposerModel
     @Environment(\.meeshyProfileAccent) private var profileAccent
 
-    init(request: ProfileLiveRequest) {
+    init(request: ProfileLiveRequest, model: ProfileQuickComposerModel? = nil) {
         self.request = request
         let name = request.displayName
-        _model = StateObject(wrappedValue: ProfileQuickComposerModel(userId: request.userId, onOutcome: { notice in
+        _model = StateObject(wrappedValue: model ?? ProfileQuickComposerModel(userId: request.userId, onOutcome: { notice in
             let text = ProfileQuickComposerCopy.notice(notice, name: name)
             guard notice != .queued else { return FeedbackToastManager.shared.show(text, type: .info) }
             GestureOutcomePill.show(text, succeeded: !notice.isFailure)

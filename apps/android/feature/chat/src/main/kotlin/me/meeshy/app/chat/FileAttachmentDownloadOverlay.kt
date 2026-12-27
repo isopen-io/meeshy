@@ -67,7 +67,7 @@ internal fun FileAttachmentDownloadOverlay(
     LaunchedEffect(download?.state, download?.attachmentId) {
         val present = download?.state as? FileAttachmentDownloadState.AlreadyPresent
         if (present != null) {
-            AlreadyInPhonePrompt.show(AlreadyInPhoneRequest(present.existingUri, present.mimeType, present.saveCopy))
+            AlreadyInPhonePrompt.show(AlreadyInPhoneRequest(present.existingUri, present.mimeType, saveCopy = present.saveCopy))
             onDismiss()
             return@LaunchedEffect
         }

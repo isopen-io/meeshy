@@ -39,9 +39,9 @@ export class KernelServiceError extends Error {
 /** Rien à relire, ou trop de conflits d'écriture : l'appareil recommence. */
 export const kernelRetryLater = (): KernelServiceError => new KernelServiceError('UNAVAILABLE', { retryAfter: 2 });
 
-/** Ce que l'appelant reçoit d'une écriture que la base n'a pas menée à bout : un refus du Kernel tel quel ; toute autre erreur se journalise, et se redemande. */
+/** Ce que l'appelant reçoit de ce que la base n'a pas mené à bout : un refus du Kernel tel quel ; toute autre erreur se journalise, et se redemande. */
 export function refusalOrRetry(error: unknown): KernelServiceError {
   if (error instanceof KernelServiceError) return error;
-  if (!isWriteConflict(error)) logger.error('kernel write not finished', loggablePrismaError(error));
+  if (!isWriteConflict(error)) logger.error('kernel database call not finished', loggablePrismaError(error));
   return kernelRetryLater();
 }

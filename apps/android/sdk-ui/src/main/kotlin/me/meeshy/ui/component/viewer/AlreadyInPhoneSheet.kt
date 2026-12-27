@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.media.AlreadyInPhonePrompt
 import me.meeshy.sdk.media.AlreadyInPhoneRequest
@@ -38,14 +39,15 @@ import me.meeshy.ui.theme.MeeshySpacing
 @Composable
 public fun AlreadyInPhoneHost() {
     val pending by AlreadyInPhonePrompt.pending.collectAsState()
-    MeeshySheetPresence(pending) { request -> AlreadyInPhoneSheet(request) }
+    // Celle de l'hôte : la feuille se referme avant la fin d'une longue copie, qui doit aboutir et se dire.
+    val scope = rememberCoroutineScope()
+    MeeshySheetPresence(pending) { request -> AlreadyInPhoneSheet(request, scope) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest) {
+private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest, scope: CoroutineScope) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val copySaved = stringResource(R.string.gallery_duplicate_copy_saved)
     val copyFailed = stringResource(R.string.gallery_duplicate_copy_failed)
     MeeshyModalSheet(onDismissRequest = AlreadyInPhonePrompt::dismiss) {
@@ -58,7 +60,8 @@ private fun AlreadyInPhoneSheet(request: AlreadyInPhoneRequest) {
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         ) {
             Text(text = stringResource(R.string.gallery_duplicate_title), style = MaterialTheme.typography.titleMedium)
-            Text(text = stringResource(R.string.gallery_duplicate_message), style = MaterialTheme.typography.bodyMedium)
+            val explained = if (request.count > 1) R.string.gallery_duplicate_message_several else R.string.gallery_duplicate_message
+            Text(text = stringResource(explained), style = MaterialTheme.typography.bodyMedium)
             request.existingUri?.let { uri ->
                 Button(
                     onClick = {

@@ -338,6 +338,14 @@ export function moodCitationOf(
   };
 }
 
+/** Qui a publié la story ou l'humeur citée ; `null` : la passerelle ne le dit pas, ou son auteur l'a retirée. */
+export function postCitationAuthorOf(message: Pick<Message, 'metadata'> & HoistedFields): string | null {
+  const raw = hoistedOf(message, 'postReplyTo');
+  if (raw === undefined || raw === null || typeof raw !== 'object' || isWithdrawnCitation(raw as MetadataRecord)) return null;
+  const { authorName } = raw as MetadataRecord;
+  return typeof authorName === 'string' && authorName !== '' ? authorName : null;
+}
+
 export type BodyKind =
   | { readonly kind: 'sticker'; readonly sticker: MessageSticker; readonly picture: Attachment | undefined }
   | { readonly kind: 'emoji-only'; readonly text: string; readonly fontSize: number }

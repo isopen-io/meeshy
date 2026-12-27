@@ -99,7 +99,7 @@ final class OfflineQueueRetryClaimTests: XCTestCase {
 
     func test_retryByClientMessageId_refusesTheSameFreshClaim() async throws {
         // Le chemin que la bulle média en échec emprunte
-        // (`ConversationViewModel.resetOutboxRowForRetry`) : il résout la ligne
+        // (`PlainPieceReplay.rearmQueuedRow`) : il résout la ligne
         // par `clientMessageId` puis délègue. La garde doit valoir là aussi,
         // sans être réécrite.
         let cmid = "cid_bubble_\(UUID().uuidString)"

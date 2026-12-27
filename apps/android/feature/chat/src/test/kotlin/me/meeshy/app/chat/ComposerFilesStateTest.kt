@@ -310,6 +310,26 @@ class ComposerFilesStateTest {
         assertThat(files.ids()).hasSize(3)
     }
 
+    private fun space(scenes: SceneSource? = scenes()) =
+        ComposerFilesState(searches, source, scenes, offering = SPACE) { clock }.also { runBlocking { it.follow { it.refresh() } } }
+
+    @Test
+    fun `l'espace plein écran n'offre que ses puces et s'ouvre sur mes scènes`() {
+        assertThat(space().filters).containsExactlyElementsIn(SPACE).inOrder()
+        assertThat(space().chosen).isEqualTo(ComposerFilesFilter.SCENES)
+        val withoutScenes = space(scenes = null)
+        assertThat(withoutScenes.filters).containsExactly(ComposerFilesFilter.MEDIA, ComposerFilesFilter.AUDIOS).inOrder()
+        assertThat(withoutScenes.chosen).isEqualTo(ComposerFilesFilter.MEDIA)
+    }
+
+    @Test
+    fun `dans l'espace plein écran, une recherche sans résultat ne renvoie pas vers une puce absente`() {
+        val files = space()
+        files.choose(ComposerFilesFilter.AUDIOS)
+        write("note")
+        assertThat(files.outcome).isEqualTo(ComposerPanelSearchOutcome.NOTHING)
+    }
+
     @Test
     fun `refermer le panneau rend Récents`() {
         val files = state()
@@ -372,6 +392,9 @@ class ComposerFilesStateTest {
         fun file(id: String, name: String, mime: String = "application/pdf") =
             ShareableFile(id, "c1", "lea", "Léa", name, mime, "/f/$id", 1L, ConversationMediaKind.ofMime(mime), 0L)
 
+        val SPACE = listOf(
+            ComposerFilesFilter.SCENES, ComposerFilesFilter.STORIES, ComposerFilesFilter.POSTS, ComposerFilesFilter.MEDIA, ComposerFilesFilter.AUDIOS,
+        )
         val ALL = listOf(file("contrat", "Contrat.pdf"), file("note", "Note.docx", "application/msword"), file("photos", "Photos.zip", "application/zip"))
     }
 }

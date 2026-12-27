@@ -58,6 +58,7 @@ async function mountSheet(
     readonly act?: {
       readonly onEdit?: (() => void) | null;
       readonly onCopy?: (() => void) | null;
+      readonly onKeep?: (() => void) | null;
       readonly onDelete?: (() => void) | null;
       readonly pin?: MessagePinEntry | null;
       readonly onReport?: (() => void) | null;
@@ -268,6 +269,28 @@ describe('« Plus… » offre « Copier », jumeau de l’entrée que le menu ra
   test('un message qui ne se copie pas ne l’offre pas', async () => {
     const host = await mountSheet('sent', SERVER_MESSAGE_ID, { act: { onCopy: null } });
     expect(host.querySelector('[data-message-act="copy"]')).toBeNull();
+  });
+});
+
+describe('« Plus… » offre « Ajouter au Kernel » (#26055), que le menu rapide rabat en premier', () => {
+  test('offert ⇒ après Imager, avant l’épingle ; il referme PUIS ouvre sa feuille', async () => {
+    const journal: string[] = [];
+    const host = await mountSheet('sent', SERVER_MESSAGE_ID, {
+      act: { onKeep: () => journal.push('keep'), pin: { action: 'pin', onToggle: () => undefined } },
+      create: { onCompose: null, onImage: () => undefined },
+      onClose: () => journal.push('close'),
+    });
+    const acts = [...host.querySelectorAll<HTMLElement>('[data-message-act], [data-message-create]')];
+    expect(acts.map((el) => el.getAttribute('data-message-act') ?? el.getAttribute('data-message-create'))).toEqual(['image', 'keep', 'pin']);
+    const entry = host.querySelector<HTMLElement>('[data-message-act="keep"]');
+    expect(entry?.textContent).toBe('Ajouter au Kernel');
+    await mounter.click(entry);
+    expect(journal).toEqual(['close', 'keep']);
+  });
+
+  test('un message qui ne se garde pas ne l’offre pas', async () => {
+    const host = await mountSheet('sent', SERVER_MESSAGE_ID, { act: { onKeep: null } });
+    expect(host.querySelector('[data-message-act="keep"]')).toBeNull();
   });
 });
 

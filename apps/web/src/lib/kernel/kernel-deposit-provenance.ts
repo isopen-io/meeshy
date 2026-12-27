@@ -19,12 +19,17 @@ export type KernelProvenance = {
   readonly validates: (sealed?: string) => void;
   /** Sa validation a pu partir : il est peut-être déjà gardé, et le chercher le trouverait lui-même. */
   readonly mayBeKept: () => boolean;
+  /** La passerelle vient de dire où il en est : le doute est levé. */
+  readonly settles: () => void;
+  /** Sa validation est partie sans qu'on sache sa réponse (#26055). */
+  readonly isUnconfirmed: () => boolean;
 };
 
 export function createKernelProvenance(): KernelProvenance {
   let current: KernelDepositProvenance = { kind: 'none' };
   let promised: string | null = null;
   let mayBeKept = false;
+  let isUnconfirmed = false;
   return {
     current: () => current,
     startsWithCode: (contentDigest = null) => {
@@ -43,8 +48,13 @@ export function createKernelProvenance(): KernelProvenance {
     },
     validates: (sealed) => {
       mayBeKept = true;
+      isUnconfirmed = true;
       promised ??= sealed ?? null;
     },
     mayBeKept: () => mayBeKept,
+    settles: () => {
+      isUnconfirmed = false;
+    },
+    isUnconfirmed: () => isUnconfirmed,
   };
 }

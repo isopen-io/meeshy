@@ -60,7 +60,7 @@ struct OutgoingMediaGroup {
                 let optimisticThumbHash = att.thumbHash ?? (isImage ? nil : thumbnails[att.id]?.toThumbHash())
                 let optimisticThumbnailUrl = isImage
                     ? fileURL.absoluteString
-                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id, pending: pending) }
+                    : thumbnails[att.id].flatMap { OptimisticVideoThumbnail.writeFile($0, attachmentId: att.id, pending: pending, isKernelPiece: kernelPieceIds.contains(att.id)) }
                 return MeeshyMessageAttachment(
                     id: att.id,
                     // Le NOM et le POIDS voyagent avec la bulle optimiste. Sans
@@ -100,17 +100,20 @@ struct OutgoingMediaGroup {
 /// optimiste lit comme `thumbnailUrl` jusqu'à l'écho. Le cache décodé est amorcé sous la même
 /// clé, de sorte que le premier rendu n'attend aucune lecture disque. Dans une conversation
 /// chiffrée de bout en bout (`pending`), il attend dans le dossier protégé des pièces, et part
-/// avec elles.
+/// avec elles ; celle d'une vidéo du Kernel reste dans le dossier de ses copies (#26581).
 enum OptimisticVideoThumbnail {
-    static func writeFile(_ image: UIImage, attachmentId: String, pending: EndToEndPendingPieces? = nil) -> String? {
+    static func writeFile(_ image: UIImage, attachmentId: String, pending: EndToEndPendingPieces? = nil, isKernelPiece: Bool = false) -> String? {
         guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
         let url: URL
         if let pending {
             guard let held = pending.hold(data, extension: "jpg") else { return nil }
             url = held
         } else {
-            url = FileManager.default.temporaryDirectory.appendingPathComponent("optimistic-thumb-\(attachmentId).jpg")
-            do { try data.write(to: url, options: .atomic) } catch { return nil }
+            do {
+                let folder = try isKernelPiece ? KernelExitFile.home() : FileManager.default.temporaryDirectory
+                url = folder.appendingPathComponent("optimistic-thumb-\(attachmentId).jpg")
+                try data.write(to: url, options: isKernelPiece ? [.atomic, .completeFileProtection] : .atomic)
+            } catch { return nil }
         }
         let key = url.absoluteString
         DiskCacheStore.cacheImageForPreview(image, key: key)
