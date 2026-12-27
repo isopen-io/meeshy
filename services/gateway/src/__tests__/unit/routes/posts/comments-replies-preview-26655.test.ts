@@ -10,6 +10,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { registerCommentRoutes } from '../../../../routes/posts/comments';
+import { REPLY_PREVIEW_PAGES_PER_MINUTE } from '../../../../routes/posts/reply-preview-budget';
 import { accountsByHandle } from '../../../helpers/accounts-by-handle';
 import { withBlockRawRead } from '../../../helpers/block-raw-read';
 
@@ -219,6 +220,19 @@ describe('GET /posts/:postId/comments?replies=N — les premières réponses ave
 
     expect(listed.data).toHaveLength(4);
     expect(listed.data.some((comment) => 'repliesPreview' in comment)).toBe(false);
+    await app.close();
+  });
+
+  it('au-delà de la limite du compte, la page part sans aperçu, jamais en 429, et une page simple ne la consomme pas', async () => {
+    const { app, prisma } = await world();
+    for (let read = 0; read < REPLY_PREVIEW_PAGES_PER_MINUTE; read += 1) await page(app);
+    for (let read = 0; read < REPLY_PREVIEW_PAGES_PER_MINUTE; read += 1) await page(app, '?replies=1');
+    expect(prisma.postComment.aggregateRaw).toHaveBeenCalledTimes(REPLY_PREVIEW_PAGES_PER_MINUTE);
+
+    const beyond = await page(app, '?replies=1');
+
+    expect(beyond).toEqual(await page(app));
+    expect(prisma.postComment.aggregateRaw).toHaveBeenCalledTimes(REPLY_PREVIEW_PAGES_PER_MINUTE);
     await app.close();
   });
 

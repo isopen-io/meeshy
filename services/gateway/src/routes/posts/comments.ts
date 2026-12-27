@@ -30,6 +30,7 @@ import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapsh
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
 import { hoistCommentCarriers } from './commentCarriers';
 import { servedCommentPage } from './comment-page';
+import { replyPreviewBudget } from './reply-preview-budget';
 import { readReplyPreviews } from '../../services/posts/commentReplyPreviews';
 import { stickerFromMetadata } from '../../services/stickers/messageSticker';
 import { commentCreationRefusal } from './commentCreationRefusals';
@@ -81,6 +82,7 @@ export function registerCommentRoutes(
   const mentionService = new MentionService(prisma);
   const engagementService = new EngagementService(prisma);
   const gestureGate = new DailyGestureGate(prisma);
+  const repliesWithin = replyPreviewBudget(fastify);
 
   // GET /posts/:postId/comments — Top-level comments, cursor-paginated
   fastify.get('/posts/:postId/comments', {
@@ -116,7 +118,8 @@ export function registerCommentRoutes(
 
       const result = await commentService.getComments(commentThreadOf(target), cursor, limit, currentUserId);
 
-      const previews = await readReplyPreviews(prisma, result.items, { perRoot: replies, readerId: currentUserId });
+      const perRoot = await repliesWithin(request, replies);
+      const previews = await readReplyPreviews(prisma, result.items, { perRoot, readerId: currentUserId });
       const { data, mentionedUsers } = await servedCommentPage(prisma, result.items, previews);
 
       reply.header('Cache-Control', 'private, no-cache');
