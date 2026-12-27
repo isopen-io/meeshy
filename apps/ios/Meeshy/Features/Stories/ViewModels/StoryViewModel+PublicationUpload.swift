@@ -535,7 +535,9 @@ extension StoryViewModel {
             drainUploadsIfNeeded()
             return
         }
+        let ownRelease = upload.queueClaimRelease
         Task { [weak self] in
+            await ownRelease?.value
             guard let self else { return }
             // Re-revendication ATOMIQUE : si le drain de fond a repris l'item
             // entre-temps, publier en parallèle dupliquerait la story. On rend

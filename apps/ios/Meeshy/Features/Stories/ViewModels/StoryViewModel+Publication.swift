@@ -680,8 +680,11 @@ extension StoryViewModel {
         // Le drapeau tombe SYNCHRONEMENT : un retry immédiat doit savoir qu'il
         // lui faut re-revendiquer, sans dépendre de l'ordonnancement du
         // `Task.detached` qui efface le marqueur côté acteur.
-        mutateUpload(id: uploadId) { $0.ownsQueueClaim = false }
-        Task.detached { await StoryPublishQueue.shared.clearInFlight(queueId) }
+        let release = Task.detached { await StoryPublishQueue.shared.clearInFlight(queueId) }
+        mutateUpload(id: uploadId) {
+            $0.ownsQueueClaim = false
+            $0.queueClaimRelease = release
+        }
     }
 }
 

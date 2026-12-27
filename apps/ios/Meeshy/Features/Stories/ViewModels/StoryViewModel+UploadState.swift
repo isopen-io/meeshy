@@ -34,6 +34,9 @@ extension StoryViewModel {
         /// refuserait sa PROPRE revendication et la ligne resterait en
         /// `.queued`, hors de portée du drain comme du geste « Réessayer ».
         var ownsQueueClaim: Bool = false
+        /// Le relâchement de cette revendication, en vol vers l'acteur de la file. « Réessayer » l'attend avant de
+        /// re-revendiquer : plus rapide que lui, il se voyait refuser la revendication qu'il venait de rendre (#5020).
+        var queueClaimRelease: Task<Void, Never>?
         var phase: UploadPhase
 
         let authorId: String

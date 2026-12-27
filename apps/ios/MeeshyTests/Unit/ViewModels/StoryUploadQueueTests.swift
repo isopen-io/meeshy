@@ -231,6 +231,31 @@ final class StoryUploadQueueTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mockPostService.createStoryCallCount - before, 2)
     }
 
+    /// #5020 : l'échec rend la revendication par une tâche à part. Un « Réessayer » plus rapide qu'elle retombait en
+    /// échec sans rien renvoyer.
+    func test_retryUpload_waitsForItsOwnClaimToBeReleased() async {
+        guard let failed = await failedUploadReleasedToTheQueue(), let queueId = failed.queueId else {
+            return XCTFail("Entrée en échec introuvable")
+        }
+        let before = mockPostService.createStoryCallCount
+        await StoryPublishQueue.shared.markInFlight(queueId)
+        let (gate, opening) = AsyncStream<Void>.makeStream()
+        let release = Task {
+            for await _ in gate {}
+            await StoryPublishQueue.shared.clearInFlight(queueId)
+        }
+        sut.mutateUpload(id: failed.id) { $0.queueClaimRelease = release }
+        mockPostService.createStoryResult = .success(Self.makeStoryAPIPost())
+
+        sut.retryUpload(id: failed.id)
+        await settle()
+        XCTAssertEqual(mockPostService.createStoryCallCount, before, "rien ne part tant que la file nous croit propriétaires")
+
+        opening.finish()
+        await waitUntil("le retry repasse par la file") { [self] in mockPostService.createStoryCallCount > before }
+        XCTAssertEqual(mockPostService.createStoryCallCount, before + 1)
+    }
+
     // MARK: - Reprise par le drain de fond
 
     func test_publishSucceededFromQueue_removesMatchingActiveUploadRow() async {
