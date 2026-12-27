@@ -58,6 +58,15 @@ object CallResumePolicy {
         state == CallState.Ringing(isOutgoing = false) || state == CallState.Connecting
 
     /**
+     * La loi complète de `call:already-answered`. [CallEvent.ContinuedElsewhere] est la marque `takenOver` de la
+     * passerelle (#26247) : cet appareil TENAIT l'appel et en a été sorti, il cède quelle que soit sa phase vivante
+     * (`Connected` et `Reconnecting` comprises, #26277). Sans la marque — serveur d'avant, course au décroché —
+     * [yieldsToAnotherDevice] reste seule juge : un appel établi n'est jamais coupé.
+     */
+    fun yieldsToAlreadyAnswered(event: CallEvent, state: CallState): Boolean =
+        if (event == CallEvent.ContinuedElsewhere) state.isActive else yieldsToAnotherDevice(state)
+
+    /**
      * Un autre appareil du compte a REFUSÉ (#25581) : seule une sonnerie entrante s'efface. Un appel déjà décroché ici
      * (`Connecting` compris) est un choix de cet appareil, qu'un refus donné ailleurs ne reprend pas.
      */
