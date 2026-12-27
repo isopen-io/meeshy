@@ -47,7 +47,6 @@ extension MeeshyApp {
             MessageSocketManager.shared.emitAppForeground(true)
             ConversationViewingReporter.shared.setForeground(true)
             ConversationPeekReporter.shared.setForeground(true)
-            Task { await AuthManager.shared.refreshCurrentUserProfile() }
             // Only rearm the socket + backfill if we ACTUALLY backgrounded.
             // A transient .inactive→.active (Control Center, notification
             // banner, app-switcher peek, Face ID) never suspended the
@@ -56,6 +55,10 @@ extension MeeshyApp {
             // Cold launch also lands here with the flag false: RootView's
             // own connect() handles the initial connection.
             if returnsFromBackground {
+                // Le rôle, l'e-mail vérifié et l'état du compte n'ont pas
+                // d'événement : le profil se relit au retour d'un VRAI
+                // arrière-plan, et la restauration le lit au lancement (#26652).
+                Task { await AuthManager.shared.refreshCurrentUserProfile() }
                 Task { await handleForegroundTransition() }
             }
             // Drain any mark-as-read actions the user tapped from the
