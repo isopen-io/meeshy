@@ -2424,7 +2424,7 @@ describe('PostCommentService', () => {
         { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: 1, stamped: false },
         { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: 0, stamped: true },
       ]);
-      expect(result).toEqual(reread);
+      expect(result).toEqual({ ...reread, isNewReaction: true });
     });
   });
 

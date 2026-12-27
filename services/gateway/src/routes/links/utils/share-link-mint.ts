@@ -314,8 +314,8 @@ export async function mintConversationShareLink(params: MintShareLinkParams): Pr
         ...(await implicitConversationRegime(prisma, { enabledBy: userId })),
         identifier: conversationIdentifier,
         type: 'public',
-        title: input.newConversation.title,
-        description: input.newConversation.description || null,
+        title: SecuritySanitizer.sanitizeText(input.newConversation.title),
+        description: input.newConversation.description ? SecuritySanitizer.sanitizeText(input.newConversation.description) : null,
         participants: { create: participantsToCreate }
       }
     });

@@ -38,6 +38,14 @@ export type ForwardedAttachmentUrls = {
 };
 
 /**
+ * Les autres encodages du MÊME fichier, rangés à côté de lui : leur adresse
+ * porte le même chemin. Aucune route ne les sert par identifiant, donc on les
+ * retire — le lecteur retombe sur `fileUrl`. Les pistes traduites restent :
+ * elles vivent sous `translated/<pièce>`, qui ne nomme personne.
+ */
+const VARIANT_FIELDS = ['imageVariants', 'avifVariants', 'renditions'] as const;
+
+/**
  * Littéral DÉLIBÉRÉ, et non un oubli de la migration `apiPath()` (#4324).
  *
  * Ce chemin ne COMPOSE aucune adresse : il DÉCOUPE une URL déjà STOCKÉE en
@@ -58,7 +66,7 @@ export type ForwardedAttachmentUrls = {
  */
 const FILE_ROUTE = '/api/v1/attachments/file/';
 
-const isForwardedCopy = (attachment: ForwardedAttachmentUrls): boolean =>
+export const isForwardedCopy = (attachment: ForwardedAttachmentUrls): boolean =>
   Boolean(attachment.isForwarded || attachment.forwardedFromAttachmentId);
 
 /**
@@ -102,6 +110,7 @@ export const redactForwardedAttachmentUrls = <T extends ForwardedAttachmentUrls>
 
   return {
     ...attachment,
+    ...Object.fromEntries(VARIANT_FIELDS.filter((field) => field in attachment).map((field) => [field, null])),
     fileUrl: base,
     thumbnailUrl: attachment.thumbnailUrl ? (base ? `${base}/thumbnail` : null) : attachment.thumbnailUrl ?? null,
   };

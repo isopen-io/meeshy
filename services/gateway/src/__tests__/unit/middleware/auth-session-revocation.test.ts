@@ -469,27 +469,55 @@ describe('createUnifiedAuthMiddleware — #4264 critère 4 sur une VRAIE requêt
     expect(res.json()).toEqual({ authenticated: false });
   });
 
-  it("#10328 — sur une route FACULTATIVE, une lecture de session qui lève retombe en visiteur (200), jamais en inscrit", async () => {
-    const prisma = createMockPrisma({ sessionFindFirst: jest.fn().mockRejectedValue(new Error('Mongo timeout')) });
-    const app = Fastify({ logger: false });
-    app.get(
-      '/optional',
-      { preValidation: [createUnifiedAuthMiddleware(prisma as never, { requireAuth: false, allowAnonymous: true })] },
-      async (request, reply) => reply.send({
-        authenticated: (request as unknown as { authContext: { isAuthenticated: boolean } }).authContext.isAuthenticated,
-      })
-    );
-    await app.ready();
+  describe('sur une route à authentification FACULTATIVE, pendant une panne de la base', () => {
+    const optionalRoute = async (prisma: unknown, headers: Record<string, string>) => {
+      const app = Fastify({ logger: false });
+      app.get(
+        '/optional',
+        { preValidation: [createUnifiedAuthMiddleware(prisma as never, { requireAuth: false, allowAnonymous: true })] },
+        async (request, reply) => reply.send({
+          authenticated: (request as unknown as { authContext: { isAuthenticated: boolean } }).authContext.isAuthenticated,
+        })
+      );
+      await app.ready();
+      const res = await app.inject({ method: 'GET', url: '/optional', headers });
+      await app.close();
+      return res;
+    };
+    const down = () => jest.fn(() => Promise.reject(new Error('Mongo timeout')));
+    const bearer = () => ({ authorization: `Bearer ${signJwt({ sid: LIVE_SESSION_ID })}` });
+    const unavailable = expect.objectContaining({ success: false, code: 'AUTH_UNAVAILABLE' });
 
-    const res = await app.inject({
-      method: 'GET',
-      url: '/optional',
-      headers: { authorization: `Bearer ${signJwt({ sid: LIVE_SESSION_ID })}` },
+    it("un inscrit dont la session ne se lit pas reçoit 503, jamais l'accueil d'un visiteur", async () => {
+      const res = await optionalRoute(createMockPrisma({ sessionFindFirst: down() }), bearer());
+
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual(unavailable);
     });
-    await app.close();
 
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ authenticated: false });
+    it('un inscrit dont le compte ne se lit pas reçoit 503 aussi, sans être déconnecté', async () => {
+      const res = await optionalRoute(createMockPrisma({ userFindUnique: down() }), bearer());
+
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual(unavailable);
+    });
+
+    it("un invité dont la participation ne se lit pas reçoit 503 : son client garde sa session", async () => {
+      const res = await optionalRoute(createMockPrisma({ participantFindFirst: down() }), { 'x-session-token': 'anon_jeton' });
+
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual(unavailable);
+    });
+
+    it('un visiteur sans jeton passe, sans aucune lecture', async () => {
+      const [sessionFindFirst, participantFindFirst] = [down(), down()];
+      const res = await optionalRoute(createMockPrisma({ sessionFindFirst, participantFindFirst }), {});
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ authenticated: false });
+      expect(sessionFindFirst).not.toHaveBeenCalled();
+      expect(participantFindFirst).not.toHaveBeenCalled();
+    });
   });
 
   it("#10328 — un jeton dont le userId n'est pas un identifiant de compte est refusé sans lecture de session", async () => {

@@ -8,6 +8,7 @@
 import { spawn } from 'child_process';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { guardedTimeout } from '../../utils/guarded-timer';
+import { withFfmpegPlace } from './ffmpeg-places';
 import { mediaInput } from './media-input';
 
 const logger = enhancedLogger.child({ module: 'media-probe' });
@@ -66,7 +67,7 @@ export function probedMediaOf(answer: unknown): ProbedMedia {
 }
 
 export function probeMedia(filePath: string, { timeoutMs, maxBytes = ANSWER_MAX_BYTES }: { readonly timeoutMs: number; readonly maxBytes?: number }): Promise<ProbedMedia> {
-  return new Promise((resolve, reject) => {
+  return withFfmpegPlace(() => new Promise((resolve, reject) => {
     const child = spawn('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', ...mediaInput(filePath)], { stdio: ['ignore', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
     let received = 0;
@@ -93,5 +94,5 @@ export function probeMedia(filePath: string, { timeoutMs, maxBytes = ANSWER_MAX_
         reject(error);
       }
     });
-  });
+  }));
 }

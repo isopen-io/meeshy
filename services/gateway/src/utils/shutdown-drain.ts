@@ -47,16 +47,22 @@ type TwoPhaseShutdown = {
   readonly drainMs: number;
   readonly sleep: (ms: number) => Promise<void>;
   readonly close: () => Promise<void>;
+  /** Efface les clés de la mémoire, en DERNIER : le travail que `close` laisse finir en a encore besoin. */
+  readonly wipeKeys: () => Promise<void>;
 };
 
 const shutdownsInFlight = new WeakMap<ShutdownDrain, Promise<void>>();
 
-const shutDown = async ({ drain, drainMs, sleep, close }: TwoPhaseShutdown): Promise<void> => {
+const shutDown = async ({ drain, drainMs, sleep, close, wipeKeys }: TwoPhaseShutdown): Promise<void> => {
   drain.begin();
   if (drainMs > 0) {
     await sleep(drainMs).catch(() => undefined);
   }
-  await close();
+  try {
+    await close();
+  } finally {
+    await wipeKeys();
+  }
 };
 
 /**

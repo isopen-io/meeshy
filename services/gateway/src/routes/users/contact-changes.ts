@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { scheduleContactJoinedAnnouncement } from '../../services/notifications/contact-joined';
 import { z } from 'zod';
 import { verifyPassword } from '../../utils/password-hash';
+import { passwordConfirmGuard } from '../../utils/password-confirm-guard';
 import { logError } from '../../utils/logger';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { normalizeEmail, normalizePhoneNumber } from '../../utils/normalize';
@@ -86,6 +87,7 @@ export async function initiateContactChange(fastify: FastifyInstance) {
   fastify.post('/users/me/contact-changes', {
     onRequest: [fastify.authenticate],
     config: { rateLimit: createContactChangeRateLimitConfig('initiate') },
+    preHandler: passwordConfirmGuard(fastify.redis ?? undefined),
     schema: {
       description: "Initiate an email or phone number change. Replaces POST /users/me/change-email and /change-phone (now legacy addresses): the channel is chosen in the body, and the current password is required — the last asymmetry with PATCH /users/me/username and /password, which already require it (#4341).",
       tags: ['users'],
@@ -200,7 +202,7 @@ export async function initiateContactChange(fastify: FastifyInstance) {
           language: recipientLanguage(user, 'fr'),
         });
 
-        logger.info(`[CONTACT_CHANGE] Verification email sent to ${newEmail} for user ${userId}`);
+        logger.info(`[CONTACT_CHANGE] Verification email sent for user ${userId}`, { email: newEmail });
         return sendSuccess(reply, { message: 'Verification email sent to new address', channel: 'email', pendingValue: newEmail });
       }
 
@@ -239,7 +241,7 @@ export async function initiateContactChange(fastify: FastifyInstance) {
         return sendInternalError(reply, 'Failed to send verification code');
       }
 
-      logger.info(`[CONTACT_CHANGE] Verification code sent to ${newPhoneNumber} for user ${userId} via ${smsResult.provider}`);
+      logger.info(`[CONTACT_CHANGE] Verification code sent for user ${userId} via ${smsResult.provider}`, { phoneNumber: newPhoneNumber });
       return sendSuccess(reply, { message: 'Verification code sent to new number', channel: 'phone', pendingValue: newPhoneNumber });
 
     } catch (error: unknown) {
@@ -533,7 +535,7 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
           language: recipientLanguage(user, 'fr'),
         });
 
-        logger.info(`[CONTACT_CHANGE] Verification email resent to ${user.pendingEmail} for user ${userId}`);
+        logger.info(`[CONTACT_CHANGE] Verification email resent for user ${userId}`, { email: user.pendingEmail });
         return sendSuccess(reply, { message: 'Verification email resent', channel: 'email', pendingValue: user.pendingEmail });
       }
 
@@ -563,7 +565,7 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
         return sendInternalError(reply, 'Failed to resend verification code');
       }
 
-      logger.info(`[CONTACT_CHANGE] Verification code resent to ${user.pendingPhoneNumber} for user ${userId} via ${smsResult.provider}`);
+      logger.info(`[CONTACT_CHANGE] Verification code resent for user ${userId} via ${smsResult.provider}`, { phoneNumber: user.pendingPhoneNumber });
       return sendSuccess(reply, { message: 'Verification code resent', channel: 'phone', pendingValue: user.pendingPhoneNumber });
 
     } catch (error: unknown) {

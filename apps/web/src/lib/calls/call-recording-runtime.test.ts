@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { compositeRects, createCallRecorder, recordingTilesOf, type CallRecordingLinkResult, type CompositeTile } from './call-recording-runtime';
+import { compositeRects, createCallRecorder, createRecordingUpload, recordingTilesOf, type CallRecordingLinkResult, type CompositeTile } from './call-recording-runtime';
 import { createCallStore, type ActiveCall, type CallMember } from './call-store';
+import { SMALL_FILE_THRESHOLD } from '@meeshy/shared/types/attachment';
 
 /**
  * CE QUI CAPTE, CHEZ L'ENREGISTREUR SEUL (#8064) — le mélange des voix (la
@@ -249,5 +250,29 @@ describe('conversation passée au bout en bout pendant l’enregistrement (#1296
     expect(await handle.stop()).toBe('save-failed');
     expect(h.uploads).toEqual([]);
     expect(h.links).toEqual([]);
+  });
+});
+
+describe('le chemin d’un enregistrement selon son poids', () => {
+  const sized = (size: number): File => ({ name: 'appel-call-1.webm', type: 'video/webm', size }) as unknown as File;
+  const paths = () => {
+    const taken: string[] = [];
+    const upload = createRecordingUpload({
+      direct: async (_file, durationMs) => (taken.push(`direct:${durationMs}`), 'att-direct'),
+      resumable: async (_file, durationMs) => (taken.push(`reprise:${durationMs}`), 'att-reprise'),
+    });
+    return { taken, upload };
+  };
+
+  test('jusqu’à la borne d’un envoi direct, une seule requête', async () => {
+    const { taken, upload } = paths();
+    expect(await upload(sized(SMALL_FILE_THRESHOLD), 1_000)).toBe('att-direct');
+    expect(taken).toEqual(['direct:1000']);
+  });
+
+  test('au-delà, l’envoi par tranches, avec la durée mesurée ici', async () => {
+    const { taken, upload } = paths();
+    expect(await upload(sized(SMALL_FILE_THRESHOLD + 1), 900_000)).toBe('att-reprise');
+    expect(taken).toEqual(['reprise:900000']);
   });
 });

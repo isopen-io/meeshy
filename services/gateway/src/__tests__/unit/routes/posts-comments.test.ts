@@ -18,7 +18,7 @@ import Fastify, { FastifyInstance } from 'fastify';
 const mockGetComments = jest.fn<any>().mockResolvedValue({ items: [], hasMore: false, nextCursor: null });
 const mockGetReplies = jest.fn<any>().mockResolvedValue({ items: [], hasMore: false, nextCursor: null });
 const mockAddComment = jest.fn<any>().mockResolvedValue({ id: 'comment-1', content: 'Test', authorId: '507f1f77bcf86cd799439011' });
-const mockLikeComment = jest.fn<any>().mockResolvedValue({ id: 'comment-1', authorId: '507f1f77bcf86cd799439011', likeCount: 1, reactionSummary: { '❤️': 1 } });
+const mockLikeComment = jest.fn<any>().mockResolvedValue({ id: 'comment-1', authorId: '507f1f77bcf86cd799439011', likeCount: 1, reactionSummary: { '❤️': 1 }, isNewReaction: true });
 const mockUnlikeComment = jest.fn<any>().mockResolvedValue({ id: 'comment-1', authorId: '507f1f77bcf86cd799439011', likeCount: 0, reactionSummary: {} });
 const mockDeleteComment = jest.fn<any>().mockResolvedValue({ success: true });
 const mockUpdateComment = jest.fn<any>().mockResolvedValue({

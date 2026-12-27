@@ -26,7 +26,7 @@ import { MessageTranslationStore } from './MessageTranslationStore';
 import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '../messaging/atRestTranslationSource';
 import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
-import { ConsentValidationService } from '../ConsentValidationService';
+import { voiceConsentOfSender } from './voiceConsentOfSender';
 import { voiceCloningAllowedFor, voiceOwnerOfAttachment } from '../voice-cloning-gate';
 import { MultiLevelJobMappingCache } from '../MultiLevelJobMappingCache';
 import type { AttachmentTranscription, AttachmentTranslations, TranscriptionSegment } from '@meeshy/shared/types/attachment-audio';
@@ -1947,7 +1947,9 @@ export class MessageTranslationService extends EventEmitter {
     messageId: string;
     attachmentId: string;
     conversationId: string;
+    /** `User.id`, ou `Participant.id` quand `senderIsGuest`. */
     senderId: string;
+    senderIsGuest?: boolean;
     audioUrl: string;
     audioPath: string;
     audioDurationMs: number;
@@ -1994,89 +1996,12 @@ export class MessageTranslationService extends EventEmitter {
         `UserLang: ${userLanguage || 'N/A'}`
       );
 
-      // ═══════════════════════════════════════════════════════════════════════════
-      // VÉRIFICATION DES CONSENTEMENTS VOCAUX
-      // ═══════════════════════════════════════════════════════════════════════════
-      // #4348 — il n'y a PLUS de dérogation par variable d'environnement.
-      //
-      // `BYPASS_VOICE_CONSENT_CHECK === 'true'` forçait ici les trois
-      // consentements à `true`, y compris dans le `catch` plus bas. C'était le
-      // jumeau exact du court-circuit `NODE_ENV === 'development'` que ce même
-      // lot retire de `ConsentValidationService` — même forme, même pipeline,
-      // à un appelant de distance.
-      //
-      // Un consentement se prouve par une DONNÉE, jamais par un environnement
-      // d'exécution : une variable mal positionnée suffisait à réputer toute
-      // la population consentante, sans trace, sans horodatage, et sans rien à
-      // montrer à un régulateur. Ce qu'elle rendait commode — un environnement
-      // de développement qui parle — est désormais fourni par la graine, qui
-      // écrit de vrais consentements horodatés.
-      logger.info(
-        `🔍 [VOICE-PROFILE-TRACE] Vérification consentements | ` +
-        `Sender: ${params.senderId} | GenerateClone: ${params.generateVoiceClone}`
-      );
-
-      let hasVoiceCloningConsent = false;
-      let hasVoiceProfileConsent = false;
-      let canGenerateTranslatedAudio = true;
-
-      try {
-        logger.info(`🔍 [VOICE-PROFILE-TRACE] Vérification consentements...`);
-
-        {
-          // Utilisation du ConsentValidationService pour vérifier les consentements
-          const consentService = new ConsentValidationService(this.prisma);
-          const consentStatus = await consentService.getConsentStatus(params.senderId);
-
-          logger.info(`🔍 [VOICE-PROFILE-TRACE] Statut des consentements récupéré:`, {
-            canTranscribeAudio: consentStatus.canTranscribeAudio,
-            canTranslateAudio: consentStatus.canTranslateAudio,
-            canGenerateTranslatedAudio: consentStatus.canGenerateTranslatedAudio,
-            canUseVoiceCloning: consentStatus.canUseVoiceCloning
-          });
-
-          // Vérifier que l'utilisateur a les consentements de base pour le traitement audio
-          if (!consentStatus.canTranscribeAudio) {
-            logger.error(`❌ User ${params.senderId} lacks voice data consent for audio transcription`);
-            logger.error(`   Required: dataProcessingConsentAt + voiceDataConsentAt + audioTranscriptionEnabledAt`);
-            return null;
-          }
-
-          if (!consentStatus.canTranslateAudio) {
-            logger.warn(`⚠️ User ${params.senderId} lacks consent for audio translation`);
-            logger.warn(`   Required: audioTranslationEnabledAt + audioTranscriptionEnabledAt + textTranslationEnabledAt`);
-          }
-
-          // Définir les consentements pour le profil vocal et le clonage
-          hasVoiceProfileConsent = consentStatus.hasVoiceDataConsent;
-          hasVoiceCloningConsent = consentStatus.canUseVoiceCloning;
-          canGenerateTranslatedAudio = consentStatus.canGenerateTranslatedAudio;
-
-          if (!canGenerateTranslatedAudio) {
-            logger.warn(`⚠️ User ${params.senderId} lacks consent for translated audio generation`);
-            logger.warn(`   Required: translatedAudioGenerationEnabledAt + audioTranslationEnabledAt`);
-            logger.warn(`   → Audio sera transcrit mais pas traduit en fichiers audio`);
-          }
-        }
-
-        logger.info(
-          `🔍 [VOICE-PROFILE-TRACE] Consentements finaux: ` +
-          `voiceProfile=${hasVoiceProfileConsent} | voiceCloning=${hasVoiceCloningConsent}`
-        );
-
-      } catch (consentError) {
-        logger.error(`🔍 [VOICE-PROFILE-TRACE] ❌ ERREUR vérification consentements: ${consentError}`);
-        logger.error(`🔍 [VOICE-PROFILE-TRACE] Stack: ${consentError instanceof Error ? consentError.stack : 'N/A'}`);
-        // FAIL-CLOSED, sans exception : une lecture qui ne conclut pas ne
-        // prouve aucun consentement. La branche de dérogation qui vivait ici
-        // était la pire des deux — elle s'appliquait précisément au moment où
-        // le service ne savait RIEN (#4348).
-        hasVoiceCloningConsent = false;
-        hasVoiceProfileConsent = false;
-      }
+      const consent = await voiceConsentOfSender(this.prisma, { id: params.senderId, isGuest: params.senderIsGuest === true });
+      if (consent === null) return null;
+      let hasVoiceCloningConsent = consent.voiceCloning;
 
       // 1. Les langues cibles : aucune quand la conversation a coupé la traduction, ou l'auteur les voix traduites.
-      const targetLanguages = canGenerateTranslatedAudio
+      const targetLanguages = consent.translatedAudio
         ? await this.conversationLanguages.forVoiceMessage(params.conversationId, params.targetLanguages)
         : [];
       logger.info(`🌍 Target languages: [${targetLanguages.join(', ')}]`);
@@ -2462,6 +2387,7 @@ export class MessageTranslationService extends EventEmitter {
         attachmentId: attachment.id,
         conversationId: attachment.message.conversationId,
         senderId: resolvedSenderId,
+        senderIsGuest: senderParticipant?.userId === null,
         audioUrl: attachment.fileUrl,
         audioPath: audioPath,
         audioDurationMs: attachment.duration || 0,

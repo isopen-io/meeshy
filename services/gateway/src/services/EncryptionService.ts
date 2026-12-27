@@ -15,7 +15,7 @@ import * as crypto from 'crypto';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { guardedInterval, guardedTimeout } from '../utils/guarded-timer';
 import type { SealedQueuedPayload } from '@meeshy/shared/types/delivery-queue';
-import { AT_REST_AAD_V1, atRestAad, ConversationKeyGenerationFailedError, DELIVERY_QUEUE_AAD_V1, DELIVERY_QUEUE_AAD_V2, deliveryQueueAad, deliveryQueueAadV2, type DeliveryQueueBinding, isServerAtRestUnavailable, openBytes, sealBytes, ServerAtRestUnavailableError, ServerAtRestUnreadableError, type AtRestEnvelope, type AtRestKeyring } from './messaging/serverAtRest';
+import { AT_REST_AAD_V1, atRestAad, ConversationKeyGenerationFailedError, DELIVERY_QUEUE_AAD_V1, DELIVERY_QUEUE_AAD_V2, deliveryQueueAad, deliveryQueueAadV2, type DeliveryQueueBinding, isServerAtRestUnavailable, isWipedKey, openBytes, sealBytes, ServerAtRestUnavailableError, ServerAtRestUnreadableError, type AtRestEnvelope, type AtRestKeyring } from './messaging/serverAtRest';
 import { ServerKeyVault } from './ServerKeyVault';
 
 // Create a child logger for encryption operations
@@ -470,6 +470,7 @@ export class EncryptionService implements AtRestKeyring {
     if (!this.keyVault.masterKeyAvailable) throw new ServerAtRestUnreadableError('master-key-unavailable');
     const key = await this.keyVault.getKeyFor(envelope.keyId, conversationId);
     if (!key) throw new ServerAtRestUnreadableError('data-key-unavailable');
+    if (isWipedKey(key)) throw new ServerAtRestUnreadableError('master-key-unavailable');
     try {
       return openBytes({
         key,
@@ -889,7 +890,8 @@ export class EncryptionService implements AtRestKeyring {
    * Securely shutdown encryption service
    *
    * SECURITY: This method clears all sensitive cryptographic material from memory
-   * Should be called during graceful server shutdown
+   * Called last during graceful server shutdown, once no work is left: an
+   * instance that was shut down refuses to seal or open anything
    */
   async shutdown(): Promise<void> {
     logger.info('Shutting down encryption service - clearing sensitive data');

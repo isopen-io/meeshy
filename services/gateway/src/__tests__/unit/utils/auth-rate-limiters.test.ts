@@ -74,7 +74,7 @@ describe('createLoginRateLimiter', () => {
     expect(createLoginRateLimiter()).toBeInstanceOf(RateLimiter);
   });
 
-  it('allows 5 attempts then blocks the 6th for the same IP+username prefix', async () => {
+  it('allows 5 attempts then blocks the 6th for the same IP+username', async () => {
     const mw = createLoginRateLimiter().middleware();
     const req = makeReq({ body: { username: 'bob' } } as any);
     await exhaust(mw, req, 5);
@@ -83,12 +83,42 @@ describe('createLoginRateLimiter', () => {
     expect(reply.statusCode).toBe(429);
   });
 
-  it('gives separate buckets for different username prefixes from the same IP', async () => {
+  it('gives separate buckets for different usernames from the same IP, even with a shared prefix', async () => {
     const mw = createLoginRateLimiter().middleware();
     await exhaust(mw, makeReq({ body: { username: 'bob' } } as any), 5);
+    const statuses = await Promise.all(['alice', 'bobby'].map(async (username) => {
+      const reply = makeReply();
+      await mw(makeReq({ body: { username } } as any), reply);
+      return reply.statusCode;
+    }));
+    expect(statuses).toEqual([200, 200]);
+  });
+
+  it('un numéro écrit autrement ne rend pas un seau neuf', async () => {
+    const mw = createLoginRateLimiter().middleware();
+    await exhaust(mw, makeReq({ body: { username: '0612345678' } } as any), 5);
+    const statuses = await Promise.all(['+33612345678', '06 12 34 56 78', '0033612345678', '(06)12345678'].map(async (username) => {
+      const reply = makeReply();
+      await mw(makeReq({ body: { username } } as any), reply);
+      return reply.statusCode;
+    }));
+    expect(statuses).toEqual([429, 429, 429, 429]);
+  });
+
+  it('une casse ou une espace de plus ne rend pas un seau neuf', async () => {
+    const mw = createLoginRateLimiter().middleware();
+    await exhaust(mw, makeReq({ body: { username: 'bob' } } as any), 5);
+    const statuses = await Promise.all(['BOB', 'bOb', '  bob'].map(async (username) => {
+      const reply = makeReply();
+      await mw(makeReq({ body: { username } } as any), reply);
+      return reply.statusCode;
+    }));
+    expect(statuses).toEqual([429, 429, 429]);
+  });
+
+  it('un identifiant qui n’est pas une chaîne ne fait pas tomber le limiteur', async () => {
     const reply = makeReply();
-    await mw(makeReq({ body: { username: 'alice' } } as any), reply);
-    expect(reply.statusCode).not.toBe(429);
+    await expect(createLoginRateLimiter().middleware()(makeReq({ body: { username: 42 } } as any), reply)).resolves.not.toThrow();
   });
 
   it('uses email as fallback identifier when username is absent', async () => {

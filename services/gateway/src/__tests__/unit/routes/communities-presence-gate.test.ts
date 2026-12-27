@@ -43,6 +43,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 }));
 
 import { communityRoutes } from '../../../routes/communities';
+import { communitySearchTables } from '../../helpers/community-search-tables';
 import { gateConversationParticipantsPresence } from '../../../routes/communities/member-presence';
 
 const VIEWER_ID = 'usr-viewer';
@@ -512,13 +513,7 @@ async function search(opts: {
   app.decorate('authenticate', async (req: any) => {
     req.authContext = opts.authContextOverride ?? authContextFor(VIEWER_ID, opts.viewerRole);
   });
-  app.decorate('prisma', {
-    community: {
-      findMany: jest.fn<any>().mockResolvedValue(opts.communities),
-      count: jest.fn<any>().mockResolvedValue(opts.communities.length),
-      findFirst: jest.fn<any>().mockResolvedValue(null),
-    },
-  } as any);
+  app.decorate('prisma', communitySearchTables(opts.communities) as any);
   await communityRoutes(app);
   await app.ready();
   const res = await app.inject({ method: 'GET', url: '/communities/search?q=tech' });

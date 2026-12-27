@@ -82,6 +82,8 @@ import { createUnifiedAuthMiddleware } from '../../../../../middleware/auth';
 import { userPreferencesRoutes } from '../../../../../routes/me/preferences/index';
 import { clearPrivacyPreferencesCache } from '../../../../../services/preferences/privacy-cache';
 import { PRIVACY_KEY_MAPPING } from '../../../../../config/user-preferences-defaults';
+import { keptKeysOf } from '../../../../../routes/me/preferences/preference-registry';
+import { makeUserPreferencesStore } from '../../../../helpers/user-preferences-store';
 
 const mockCreateAuth = createUnifiedAuthMiddleware as jest.MockedFunction<any>;
 
@@ -102,18 +104,12 @@ function makePrisma(opts: {
 } = {}) {
   const { privacyDocument = null, legacyRows = JANUARY_OPT_OUT } = opts;
 
-  const row = privacyDocument === null ? null : { id: 'pref-1', privacy: privacyDocument };
+  const store = makeUserPreferencesStore({ rows: privacyDocument === null ? {} : { [USER_ID]: { privacy: privacyDocument } } });
 
   return {
-    userPreferences: {
-      findUnique: jest.fn<any>().mockResolvedValue(row),
-      upsert: jest.fn<any>(async ({ create, update }: any) => ({
-        id: 'pref-1',
-        ...(update ?? create),
-      })),
-      update: jest.fn<any>().mockResolvedValue({}),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
-    },
+    store,
+    $runCommandRaw: store.$runCommandRaw,
+    userPreferences: store.userPreferences,
     userPreference: {
       findMany: jest.fn<any>().mockResolvedValue(legacyRows),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: legacyRows.length }),
@@ -241,7 +237,7 @@ describe('toucher un réglage sans rapport ne détruit pas l\'opt-out', () => {
 
     expect(res.statusCode).toBe(200);
 
-    const written = prisma.userPreferences.upsert.mock.calls[0][0].update.privacy;
+    const written = prisma.store.rowOf(USER_ID)?.privacy as Record<string, unknown>;
     expect(written.showReadReceipts).toBe(false);
     expect(written.showLastSeen).toBe(false);
     expect(written.blockScreenshots).toBe(true);
@@ -258,10 +254,16 @@ describe('toucher un réglage sans rapport ne détruit pas l\'opt-out', () => {
       payload: { showReadReceipts: true },
     });
 
-    const written = prisma.userPreferences.upsert.mock.calls[0][0].update.privacy;
+    const written = prisma.store.rowOf(USER_ID)?.privacy as Record<string, unknown>;
     expect(written.showReadReceipts).toBe(true);
     expect(written.showLastSeen).toBe(false);
     await app.close();
+  });
+});
+
+describe('un remplacement ne lit jamais les lignes de janvier', () => {
+  it('aucune clé gardée n’y est rangée : la colonne seule suffit à la retrouver', () => {
+    expect(keptKeysOf('privacy').filter((key) => key in PRIVACY_KEY_MAPPING)).toEqual([]);
   });
 });
 

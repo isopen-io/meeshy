@@ -14,7 +14,7 @@ import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 const mockGetComments = jest.fn<any>().mockResolvedValue({ items: [], hasMore: false, nextCursor: null });
 const mockGetReplies = jest.fn<any>().mockResolvedValue({ items: [], hasMore: false, nextCursor: null });
 const mockAddComment = jest.fn<any>().mockResolvedValue({ id: 'comment-001', content: 'Hello', authorId: 'user-001' });
-const mockLikeComment = jest.fn<any>().mockResolvedValue({ authorId: 'author-1', likeCount: 1, reactionSummary: { '❤️': 1 } });
+const mockLikeComment = jest.fn<any>().mockResolvedValue({ authorId: 'author-1', likeCount: 1, reactionSummary: { '❤️': 1 }, isNewReaction: true });
 const mockUnlikeComment = jest.fn<any>().mockResolvedValue({ authorId: 'author-1', likeCount: 0, reactionSummary: {} });
 // Le retrait rend le post DU COMMENTAIRE. Le défaut déclare donc le monde
 // nominal — celui où ce post est bien celui que l'URL nomme — et non un monde

@@ -97,14 +97,18 @@ function parsePending(raw: string): Pending | null {
 export function translatorForget(deps: ForgetDeps): TranslatorForget {
   const now = deps.now ?? Date.now;
   const replaying: { running: boolean } = { running: false };
-  const dispatch = (pending: Pending): void => {
-    deps.send({ requestId: pending.requestId, attachmentIds: pending.attachmentIds, messageIds: pending.messageIds }).catch((error: unknown) =>
-      logger.warn('oubli au translator non parti : il sera rejoué', { reason: error instanceof Error ? error.message : 'inconnu' })
-    );
-  };
-  const send = async (pending: Pending): Promise<void> => {
+  const counted = (pending: Pending, error: unknown) =>
+    ({ pieces: pending.attachmentIds.length, messages: pending.messageIds.length, reason: error instanceof Error ? error.message : 'inconnu' });
+  const inscribe = async (pending: Pending): Promise<void> => {
     if (deps.store) await bounded(deps.store.put(pending.requestId, JSON.stringify({ ...pending, sentAt: now() })), FORGET_STORE_TIMEOUT_MS);
-    dispatch(pending);
+  };
+  /** Seule une demande INSCRITE se rejoue : le journal ne promet un rejeu que dans ce cas. */
+  const dispatch = (pending: Pending, inscribed: boolean): void => {
+    deps.send({ requestId: pending.requestId, attachmentIds: pending.attachmentIds, messageIds: pending.messageIds }).catch((error: unknown) =>
+      inscribed
+        ? logger.warn('oubli au translator non parti : il sera rejoué', counted(pending, error))
+        : logger.error('oubli au translator ni parti ni inscrit avec certitude : il peut être perdu', counted(pending, error))
+    );
   };
   return {
     forget: async (ids) => {
@@ -112,9 +116,11 @@ export function translatorForget(deps: ForgetDeps): TranslatorForget {
       const messageIds = idsOf(ids.messageIds);
       if (attachmentIds.length === 0 && messageIds.length === 0) return;
       const pending: Pending = { requestId: randomUUID(), attachmentIds, messageIds, createdAt: now(), sentAt: now(), attempts: 1 };
-      await send(pending).catch((error: unknown) =>
-        logger.warn('oubli au translator différé : il sera rejoué', { pieces: attachmentIds.length, messages: messageIds.length, reason: error instanceof Error ? error.message : 'inconnu' })
-      );
+      const inscribed = await inscribe(pending).then(() => deps.store !== null, (error: unknown) => {
+        logger.warn('oubli au translator envoyé sans inscription confirmée : il peut ne pas être rejoué', counted(pending, error));
+        return false;
+      });
+      dispatch(pending, inscribed);
     },
     acknowledge: async (requestId) => {
       await deps.store?.remove(requestId).catch(() => undefined);
@@ -131,7 +137,12 @@ export function translatorForget(deps: ForgetDeps): TranslatorForget {
           .filter((entry) => !expired.includes(entry) && now() - entry.sentAt >= resendDelay(entry.attempts))
           .sort((a, b) => a.sentAt - b.sentAt)
           .slice(0, FORGET_REPLAY_BATCH);
-        await Promise.all(due.map((entry) => send({ ...entry, attempts: entry.attempts + 1 }).catch(() => undefined)));
+        await Promise.all(due.map(async (entry) => {
+          const again = { ...entry, attempts: entry.attempts + 1 };
+          // Déjà inscrite : si le nouvel horodatage ne s'écrit pas, elle repart quand même et reste à rejouer.
+          await inscribe(again).catch(() => undefined);
+          dispatch(again, true);
+        }));
         return due.length;
       } finally {
         replaying.running = false;

@@ -37,6 +37,7 @@ import { getRequestContext } from '../../services/GeoIPService';
 import { mintPendingTwoFactorChallenge, provenChallengeAdoption } from '../../services/auth/pending-two-factor';
 import { validatePasswordStrength } from '../../utils/password-strength';
 import { createVerifyEmailIpRateLimiter, createVerifyEmailAddressRateLimiter } from '../../utils/rate-limiter.js';
+import { phoneCodeGuards } from '../../utils/phone-code-rate-limiters';
 import { openSession } from './open-session';
 import { announceNewSession } from './announce-new-session';
 import { addressProofIsLogin } from '../../services/auth/new-session-email';
@@ -115,6 +116,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
   const { fastify, authService } = context;
   const verifyEmailIpLimiter = createVerifyEmailIpRateLimiter(context.redis);
   const verifyEmailAddressLimiter = createVerifyEmailAddressRateLimiter(context.redis);
+  const phoneGuards = phoneCodeGuards(context.redis);
 
   // GET /me — ALIAS de GET /api/v1/me (#4178). Le calcul est PARTAGÉ
   // (`handleGetMe`, `routes/me/get-me.ts`) : aucune réponse propre à cette
@@ -625,15 +627,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
 
       logger.info(`[AUTH] Demande de renvoi de vérification pour ${redactEmailForLog(email)}`);
 
-      const result = await authService.resendVerificationEmail(email);
-
-      if (!result.success) {
-        if (result.error?.includes('déjà vérifiée')) {
-          return sendBadRequest(reply, result.error);
-        }
-      }
-
-      logger.info('[AUTH] ✅ Email de vérification envoyé (si compte existe)');
+      // La réponse n'attend pas l'envoi : ni son issue ni sa durée ne disent si l'adresse a un compte, ou s'il est vérifié.
+      authService.resendVerificationEmail(email)
+        .then((result) => {
+          if (!result.success) logger.info('[AUTH] email de vérification non envoyé', { reason: result.error });
+        })
+        .catch((error: unknown) => logger.error('[AUTH] ❌ Erreur lors du renvoi de vérification', error));
 
       return sendSuccess(reply, { message: 'Si un compte existe avec cette adresse email, un email de vérification a été envoyé.' });
 
@@ -660,10 +659,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           }
         },
         400: errorResponseSchema,
+        429: errorResponseSchema,
         500: errorResponseSchema
       },
       security: []
-    }
+    },
+    preHandler: phoneGuards.send
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const validatedData = validateSchema(AuthSchemas.sendPhoneCode, request.body, 'send-phone-code');
@@ -671,14 +672,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
 
       logger.info(`[AUTH] Envoi code SMS pour ${redactPhoneForLog(phoneNumber)}`);
 
-      const result = await authService.sendPhoneVerificationCode(phoneNumber);
-
-      if (!result.success) {
-        logger.warn(`[AUTH] ❌ Échec envoi code SMS result.error=${result.error}`);
-        return sendBadRequest(reply, result.error as string);
-      }
-
-      logger.info('[AUTH] ✅ Code SMS envoyé');
+      // La réponse n'attend pas l'envoi : ni son issue ni sa durée ne disent si le numéro a un compte.
+      authService.sendPhoneVerificationCode(phoneNumber)
+        .then((result) => {
+          if (!result.success) logger.warn('[AUTH] code SMS non envoyé', { reason: result.reason, error: result.error });
+        })
+        .catch((error: unknown) => logger.error('[AUTH] ❌ Erreur envoi code SMS', error));
 
       return sendSuccess(reply, { message: 'Code de vérification envoyé par SMS.' });
 
@@ -705,10 +704,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           }
         },
         400: errorResponseSchema,
+        429: errorResponseSchema,
         500: errorResponseSchema
       },
       security: []
-    }
+    },
+    preHandler: phoneGuards.verify
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
       const validatedData = validateSchema(AuthSchemas.verifyPhone, request.body, 'verify-phone');

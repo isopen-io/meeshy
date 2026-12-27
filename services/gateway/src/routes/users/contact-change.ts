@@ -364,7 +364,7 @@ export async function initiateEmailChange(fastify: FastifyInstance) {
         language: recipientLanguage(user, 'fr')
       });
 
-      logger.info(`[EMAIL_CHANGE] Verification email sent to ${newEmail} for user ${userId}`);
+      logger.info(`[EMAIL_CHANGE] Verification email sent for user ${userId}`, { email: newEmail });
 
       return sendSuccess(reply, {
         message: 'Verification email sent to new address',
@@ -501,7 +501,7 @@ export async function verifyEmailChange(fastify: FastifyInstance) {
         await revokePasswordResetTokensForEmailChange(tx, userId);
       });
 
-      logger.info(`[EMAIL_CHANGE] Email changed successfully for user ${userId} to ${user.pendingEmail}`);
+      logger.info(`[EMAIL_CHANGE] Email changed successfully for user ${userId}`, { email: user.pendingEmail });
       // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
       scheduleContactJoinedAnnouncement(fastify.prisma, userId);
       creditContactProof({ prisma: fastify.prisma }, userId, 'profile.email_verified');
@@ -651,7 +651,7 @@ export async function resendEmailChangeVerification(fastify: FastifyInstance) {
         language: recipientLanguage(user, 'fr')
       });
 
-      logger.info(`[EMAIL_CHANGE] Verification email resent to ${user.pendingEmail} for user ${userId}`);
+      logger.info(`[EMAIL_CHANGE] Verification email resent for user ${userId}`, { email: user.pendingEmail });
 
       return sendSuccess(reply, {
         message: 'Verification email resent',
@@ -777,7 +777,7 @@ export async function initiatePhoneChange(fastify: FastifyInstance) {
         return sendInternalError(reply, 'Failed to send verification code');
       }
 
-      logger.info(`[PHONE_CHANGE] Verification code sent to ${newPhoneNumber} for user ${userId} via ${smsResult.provider}`);
+      logger.info(`[PHONE_CHANGE] Verification code sent for user ${userId} via ${smsResult.provider}`, { phoneNumber: newPhoneNumber });
 
       return sendSuccess(reply, {
         message: 'Verification code sent to new number',
@@ -927,7 +927,7 @@ export async function verifyPhoneChange(fastify: FastifyInstance) {
 
       await oublierEssais(userId);
 
-      logger.info(`[PHONE_CHANGE] Phone changed successfully for user ${userId} to ${user.pendingPhoneNumber}`);
+      logger.info(`[PHONE_CHANGE] Phone changed successfully for user ${userId}`, { phoneNumber: user.pendingPhoneNumber });
       // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
       scheduleContactJoinedAnnouncement(fastify.prisma, userId);
       creditContactProof({ prisma: fastify.prisma }, userId, 'profile.phone_verified');
