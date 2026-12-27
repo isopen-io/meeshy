@@ -326,11 +326,11 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// `POST /conversations/{id}/mark-as-received` ne porte AUCUN `messageId` :
     /// son corps est vide, donc dix messages d'une même rafale produisaient dix
     /// requêtes strictement identiques. Ce n'est pas qu'une question d'octets —
-    /// la route partage avec `mark-read` un quota de 30 requêtes/minute, qu'une
-    /// conversation animée épuise à elle seule, faisant rejeter des accusés de
-    /// LECTURE que rien ne rejouera. Une rafale devient donc un envoi unique par
-    /// conversation et par fenêtre ; le curseur de livraison étant monotone,
-    /// fusionner des requêtes identiques ne perd rien.
+    /// tous les accusés d'un compte partagent un quota de 120 écritures/minute.
+    /// Une rafale devient donc un envoi unique par conversation et par fenêtre ;
+    /// le curseur de livraison étant monotone, fusionner des requêtes identiques
+    /// ne perd rien. Devant une passerelle qui marque elle-même la remise, seuls
+    /// les avis système passent par ici (`marksDeliveredItself`, #26650).
     /* partagé entre les fichiers du moteur (#4172) */ let markAsReceivedWindow: TimeInterval
 
     // Cooldown between successive delta syncs. The gateway delta endpoint

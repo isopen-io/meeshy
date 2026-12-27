@@ -13,6 +13,7 @@ public enum SocketEvent: String, CaseIterable, Sendable {
     case audioTranslationReady = "audio:translation-ready"
     case audioTranslationsCompleted = "audio:translations-completed"
     case audioTranslationsProgressive = "audio:translations-progressive"
+    case authenticated = "authenticated"
     case authSessionRevoked = "auth:session-revoked"
     case authTokenExpired = "auth:token-expired"
     case batteryAsk = "battery:ask"

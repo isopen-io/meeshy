@@ -163,6 +163,9 @@ public protocol MessageSocketProviding: Sendable {
     var reactionSynced: PassthroughSubject<ReactionSyncEvent, Never> { get }
     var mentionCreated: PassthroughSubject<MentionCreatedEvent, Never> { get }
     var isConnected: Bool { get }
+    /// Vrai quand la passerelle marque elle-même « remis » ce qu'elle livre sur CETTE connexion (#26650) :
+    /// l'accusé REST n'y ajoute rien. Faux sans connexion, ou devant une passerelle qui ne l'annonce pas.
+    var marksDeliveredItself: Bool { get }
     var connectionState: ConnectionState { get }
     var activeConversationId: String? { get set }
     func connect()
@@ -224,6 +227,8 @@ public protocol MessageSocketProviding: Sendable {
 /// so the optimistic row, the ACK echo, and the `message:new` broadcast can
 /// be reconciled by the same end-to-end identifier.
 public extension MessageSocketProviding {
+    var marksDeliveredItself: Bool { false }
+
     /// Default no-op so existing conformers (test mocks) need not implement the
     /// quality-report emit added for call data/quality persistence.
     func emitCallQualityReport(

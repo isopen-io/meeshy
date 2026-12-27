@@ -8,6 +8,7 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     // MARK: - State
 
     var isConnected: Bool = false
+    var marksDeliveredItself = false
     var connectionState: ConnectionState = .disconnected
     var activeConversationId: String?
 

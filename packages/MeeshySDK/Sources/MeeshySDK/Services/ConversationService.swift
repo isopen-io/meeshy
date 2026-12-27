@@ -140,11 +140,14 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
     /// `GET /conversations` peut servir des personnes réduites (`identity-ref`, #23276) : chaque lecture de la
     /// route les complète ici, avant qu'un appelant ne les convertisse ou ne les écrive en cache.
     private let identities: ConversationIdentityHydrating
+    private let receipts: ConversationReceiptWriter
 
     init(api: APIClientProviding = APIClient.shared,
-         identities: ConversationIdentityHydrating = ConversationIdentityHydrator.shared) {
+         identities: ConversationIdentityHydrating = ConversationIdentityHydrator.shared,
+         capabilities: GatewayCapabilityMemory = .shared) {
         self.api = api
         self.identities = identities
+        self.receipts = ConversationReceiptWriter(api: api, capabilities: capabilities)
     }
 
     public func list(offset: Int = 0, limit: Int = 30) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
@@ -258,23 +261,15 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
         return response.data
     }
 
-    // Endpoints fire-and-forget : la reponse est ignoree (`let _`). Les trois
-    // handlers gateway ne renvoient PAS la meme forme de `data` — `/mark-read`
-    // et `/mark-unread` renvoient `{ markedCount }` / `{ unreadCount }` (Int),
-    // mais `/mark-as-received` renvoyait `{ message: String }`. Decoder un
-    // `APIResponse<[String: Int]>` strict cassait sur cette String avec
-    // `DecodingError: Type mismatch for type Int at path data.message` a
-    // chaque ouverture de conversation. `SimpleAPIResponse` n'a pas de champ
-    // `data` : il tolere n'importe quelle forme de corps, quel que soit
-    // l'endpoint et quelle que soit l'evolution future du gateway.
     public func markRead(conversationId: String) async throws {
-        let _: SimpleAPIResponse = try await api.request(ConversationsEndpoint.byIdMarkRead(id: conversationId), method: "POST")
+        try await receipts.write(.read, conversationId: conversationId)
     }
 
     public func markAsReceived(conversationId: String) async throws {
-        let _: SimpleAPIResponse = try await api.request(ConversationsEndpoint.byConversationIdMarkAsReceived(conversationId: conversationId), method: "POST")
+        try await receipts.write(.received, conversationId: conversationId)
     }
 
+    /// La reponse est ignoree : `SimpleAPIResponse` ne lit pas `data`, dont la forme varie d'un endpoint a l'autre.
     public func markUnread(conversationId: String) async throws {
         let _: SimpleAPIResponse = try await api.request(ConversationsEndpoint.byIdMarkUnread(id: conversationId), method: "POST")
     }

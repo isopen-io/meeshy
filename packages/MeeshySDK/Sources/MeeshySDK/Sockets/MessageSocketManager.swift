@@ -177,6 +177,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var reconnectTask: Task<Void, Never>?
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
+    let served = SocketServedCapabilities()
     private let transportRetirement = SocketTransportRetirement()
     private var lifecycleCancellables = Set<AnyCancellable>()
 
@@ -375,6 +376,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     func handleTransportConnected() {
         opening.settle()
+        served.forget()
         let wasReconnect = handleConnectionEstablished()
 
         Task { @MainActor in
@@ -413,6 +415,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     func handleTransportDisconnected(retries: Bool) {
         opening.settle()
+        served.forget()
         Task { @MainActor in
             self.isConnected = false
             if self.hadPreviousConnection {
@@ -431,6 +434,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     func handleTransportLost() {
         watchHandshake()
+        served.forget()
         Task { @MainActor in
             self.isConnected = false
             self.connectionState = .reconnecting(attempt: 0)
@@ -500,6 +504,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         reconnectTask?.cancel()
         reconnectTask = nil
         opening.settle()
+        served.forget()
         socket?.disconnect()
         transportRetirement.retire(manager)
         socket = nil

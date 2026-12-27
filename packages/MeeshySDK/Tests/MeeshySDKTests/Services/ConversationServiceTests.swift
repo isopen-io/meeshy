@@ -8,7 +8,10 @@ final class ConversationServiceTests: XCTestCase {
     override func setUp() {
         super.setUp()
         mock = MockAPIClient()
-        service = ConversationService(api: mock)
+        service = ConversationService(
+            api: mock,
+            capabilities: GatewayCapabilityMemory(defaults: UserDefaults(suiteName: "ConversationServiceTests.\(UUID().uuidString)")!)
+        )
     }
 
     override func tearDown() {
@@ -165,20 +168,18 @@ final class ConversationServiceTests: XCTestCase {
         } catch {}
     }
 
-    // MARK: - markRead
+    // MARK: - markRead / markAsReceived
 
-    func testMarkReadCallsCorrectEndpoint() async throws {
-        // Fire-and-forget : la réponse est ignorée, décodée en
-        // `SimpleAPIResponse` (body-agnostic). Le `data` du gateway varie
-        // selon l'endpoint — un type strict cassait le décodage.
-        let response = SimpleAPIResponse(success: true, message: nil, error: nil)
-        mock.stub("/conversations/conv1/mark-read", result: response)
+    /// La porte unique des accusés (#26650) ; ses replis se prouvent dans `ConversationReceiptWriterTests`.
+    func testReceipts_goThroughTheReceiptsDoor_nameTheirKind() async throws {
+        mock.stub("/conversations/conv1/receipts", result: SimpleAPIResponse(success: true, message: nil, error: nil))
 
         try await service.markRead(conversationId: "conv1")
+        try await service.markAsReceived(conversationId: "conv1")
 
-        XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/mark-read")
-        XCTAssertEqual(mock.lastRequest?.method, "POST")
+        XCTAssertEqual(mock.requests.map(\.endpoint), Array(repeating: "/conversations/conv1/receipts", count: 2))
+        XCTAssertEqual(mock.requests.map(\.method), ["POST", "POST"])
+        XCTAssertEqual(mock.requests.compactMap { $0.bodyJSON?["type"] as? String }, ["read", "received"])
     }
 
     // MARK: - markUnread
@@ -194,23 +195,18 @@ final class ConversationServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 
-    // MARK: - markAsReceived
-
     /// Regression guard for the production `DecodingError: Type mismatch for
-    /// type Int at path data.message`. The gateway `/mark-as-received`
-    /// endpoint historically returned `data: { message: "<String>" }`;
-    /// decoding that body as `APIResponse<[String: Int]>` threw on the
-    /// String. `markAsReceived` (like `markRead`/`markUnread`) must decode a
-    /// body-agnostic `SimpleAPIResponse` so it succeeds whatever shape the
-    /// gateway gives `data`.
+    /// type Int at path data.message` : le corps ne se decode jamais dans un
+    /// type strict, quelle que soit la forme de `data`.
     func testMarkAsReceivedCallsCorrectEndpoint() async throws {
-        let response = SimpleAPIResponse(success: true, message: "Messages marqués comme reçus", error: nil)
-        mock.stub("/conversations/conv1/mark-as-received", result: response)
+        mock.stubWire(
+            "/conversations/conv1/receipts",
+            json: #"{"success":true,"data":{"message":"Messages marqués comme reçus"}}"#)
 
         try await service.markAsReceived(conversationId: "conv1")
 
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/mark-as-received")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/receipts")
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 

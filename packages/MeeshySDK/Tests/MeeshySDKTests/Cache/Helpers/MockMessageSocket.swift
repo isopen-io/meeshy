@@ -2,6 +2,7 @@ import Combine
 @testable import MeeshySDK
 
 final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
+    var marksDeliveredItself = false
     let messageReceived = PassthroughSubject<APIMessage, Never>()
     let messageEdited = PassthroughSubject<APIMessage, Never>()
     let messageDeleted = PassthroughSubject<MessageDeletedEvent, Never>()
