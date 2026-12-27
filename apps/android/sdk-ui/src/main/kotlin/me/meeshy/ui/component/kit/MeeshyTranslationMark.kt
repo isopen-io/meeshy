@@ -66,6 +66,8 @@ internal fun rememberTranslationMarkWords(): MeeshyTranslationMarkWords {
             waiting = resources.getString(R.string.kit_translation_mark_waiting),
             retry = resources.getString(R.string.kit_translation_mark_retry),
             unavailableIn = { resources.getString(R.string.kit_translation_mark_unavailable_in, it) },
+            listenIn = { resources.getString(R.string.kit_translation_mark_listen_in, it) },
+            listenOriginal = resources.getString(R.string.kit_translation_mark_listen_original),
         )
     }
 }

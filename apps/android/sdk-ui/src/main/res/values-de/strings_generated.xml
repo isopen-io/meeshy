@@ -69,6 +69,9 @@
     <string name="audio_trim_play">Auswahl abspielen</string>
     <string name="audio_trim_stop">Stopp</string>
     <string name="audio_trim_strip">Zuschneide-Leiste</string>
+    <string name="audio_voice_cloned">Geklonte Stimme, auf %1$s</string>
+    <string name="audio_voice_cloned_of">Geklonte Stimme von %1$s, auf %2$s</string>
+    <string name="audio_voice_synthetic">Synthetische Stimme, auf %1$s</string>
     <string name="auth_password_strength_excellent">Ausgezeichnet</string>
     <string name="auth_password_strength_good">Gut</string>
     <string name="auth_password_strength_medium">Mittel</string>
@@ -334,6 +337,8 @@
     <string name="kit_progress_ring_countdown_minutes">noch %1$d Min.</string>
     <string name="kit_progress_ring_countdown_over">beendet</string>
     <string name="kit_translation_mark_explore">Sprachen erkunden</string>
+    <string name="kit_translation_mark_listen_in">Auf %1$s anhören</string>
+    <string name="kit_translation_mark_listen_original">Original anhören</string>
     <string name="kit_translation_mark_pending">Wird übersetzt…</string>
     <string name="kit_translation_mark_retry">Erneut versuchen</string>
     <string name="kit_translation_mark_see_in">Auf %1$s ansehen</string>

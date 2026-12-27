@@ -165,6 +165,8 @@ public data class BubbleAudio(
     val transcriptionLanguage: String? = null,
     val isTranscriptionTranslated: Boolean = false,
     val isAudioTranslated: Boolean = false,
+    /** La piste traduite imite la voix de l'auteur ; sinon c'est une voix de synthèse (#26429). */
+    val isVoiceCloned: Boolean = false,
     val audioLanguage: String? = null,
     /**
      * Les segments de [transcriptionText] que le karaoké allume pendant la lecture (#13878). Ils ne gardent leurs

@@ -34,6 +34,8 @@ internal fun frenchMarkWords() = MeeshyTranslationMarkWords(
     waiting = "En attente du réseau",
     retry = "Réessayer",
     unavailableIn = { "Indisponible en $it" },
+    listenIn = { "Écouter en $it" },
+    listenOriginal = "Écouter l'original",
 )
 
 /** Ce que la marque dit et fait dans chacun des six états (#26426). Jumeau de `TranslationMarkReadingTests` (iOS). */
@@ -67,6 +69,17 @@ class TranslationActionMarkTest {
             State.FAILED, "Réessayer" to Tap.Show("fr"),
             State.UNAVAILABLE, "Indisponible en français" to Tap.Explore,
         )
+    }
+
+    @Test
+    fun `sous un vocal, la marque ecoute, et ce qui court ou echoue garde son mot`() {
+        fun listened(action: TranslationAction) = TranslationMarkReading.of(action, frenchMarkWords(), listens = true) { "français" }!!
+        assertThat(listened(translate(State.READY)).verb).isEqualTo("Écouter en français")
+        assertThat(listened(translate(State.REQUEST)).verb).isEqualTo("Écouter en français")
+        assertThat(listened(TranslationAction.ShowOriginal).let { it.verb to it.tap }).isEqualTo("Écouter l'original" to Tap.Show(null))
+        listOf(State.PENDING, State.WAITING, State.FAILED, State.UNAVAILABLE).forEach {
+            assertThat(listened(translate(it))).isEqualTo(read(translate(it)))
+        }
     }
 
     @Test

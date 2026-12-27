@@ -31,9 +31,10 @@ internal data class TranslationSpokenOffer(val name: String, val does: Does) {
             action: TranslationAction,
             words: MeeshyTranslationMarkWords,
             explore: String?,
+            listens: Boolean = false,
             spoken: (String) -> String,
         ): List<TranslationSpokenOffer> {
-            val reading = TranslationMarkReading.of(action, words, spoken) ?: return emptyList()
+            val reading = TranslationMarkReading.of(action, words, listens, spoken) ?: return emptyList()
             val show = (reading.tap as? TranslationMarkReading.Tap.Show)?.let {
                 TranslationSpokenOffer(reading.verb ?: words.toggle(MeeshyTranslationMarkMode.Translated), Does.Show(it.language))
             }
@@ -43,12 +44,12 @@ internal data class TranslationSpokenOffer(val name: String, val does: Does) {
 }
 
 @Composable
-internal fun rememberTranslationSpokenOffers(action: TranslationAction, canExplore: Boolean): List<TranslationSpokenOffer> {
+internal fun rememberTranslationSpokenOffers(action: TranslationAction, canExplore: Boolean, listens: Boolean = false): List<TranslationSpokenOffer> {
     val locale = LocalConfiguration.current.locales[0]
     val words = rememberTranslationMarkWords()
     val explore = stringResource(R.string.kit_translation_mark_explore).takeIf { canExplore }
-    return remember(action, words, explore, locale) {
-        TranslationSpokenOffer.of(action, words, explore) { MeeshyTranslationSheetMetrics.spokenLanguage(it, locale) }
+    return remember(action, words, explore, listens, locale) {
+        TranslationSpokenOffer.of(action, words, explore, listens) { MeeshyTranslationSheetMetrics.spokenLanguage(it, locale) }
     }
 }
 
@@ -56,7 +57,7 @@ internal fun rememberTranslationSpokenOffers(action: TranslationAction, canExplo
 internal fun MeeshyTranslationMarkWords.said(news: TranslationNews, shownIn: (String) -> String, spoken: (String) -> String): String? = when (news) {
     TranslationNews.OriginalShown -> toggleValue(MeeshyTranslationMarkMode.Original)
     is TranslationNews.Shown -> shownIn(spoken(news.language))
-    is TranslationNews.Status -> TranslationMarkReading.of(news.action, this, spoken)?.verb
+    is TranslationNews.Status -> TranslationMarkReading.of(news.action, this, spoken = spoken)?.verb
 }
 
 /** Dit à voix haute ce que donnent les gestes de traduction d'un écran, sans déplacer le focus. */
