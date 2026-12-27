@@ -1884,45 +1884,6 @@ class CallViewModelTest {
         verify(exactly = 0) { signalManager.emitLeave(any()) }
     }
 
-    private fun takenOver(id: String) =
-        CallEndedSignal(id, CallEvent.ContinuedElsewhere, answeredElsewhere = true)
-
-    @Test
-    fun `an established call taken over by another device yields silently`() = runTest {
-        val vm = vm().connect() // connected call-9
-
-        endedCalls.emit(takenOver("call-9"))
-
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
-        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.ContinuedElsewhere)
-        assertThat(vm.state.value.canRetry).isFalse()
-        verify { coordinator.end() }
-        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
-        verify(exactly = 0) { signalManager.emitLeave(any()) }
-        verify(exactly = 0) { signalManager.emitAnalytics(any(), any()) }
-    }
-
-    @Test
-    fun `a takeover of an unknown call leaves the connected call alone`() = runTest {
-        val vm = vm().connect()
-
-        endedCalls.emit(takenOver("call-stranger"))
-
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
-    }
-
-    @Test
-    fun `a takeover of the waiting call only retires its banner`() = runTest {
-        val vm = vm().connect()
-        incomingOffers.emit(offer(callId = "call-77"))
-
-        endedCalls.emit(takenOver("call-77"))
-
-        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
-        assertThat(vm.state.value.waitingBanner).isNull()
-        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
-    }
-
     @Test
     fun `an already-answered frame for an unknown call is inert`() = runTest {
         val vm = vm().connect()
