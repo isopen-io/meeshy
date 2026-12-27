@@ -11,9 +11,12 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.DirectConversationResolution
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
 import kotlinx.coroutines.CoroutineScope
@@ -34,12 +37,48 @@ class CallDeclineMessengerTest {
     private var flushed = 0
     private val flush = OutboxFlushScheduler { flushed++ }
 
-    private var refusalsShown = 0
+    /** Ce que la file chiffrée et le coffre reçoivent : le seul chemin par lequel un texte scellé quitte le messager. */
+    private class RecordingThread(var seals: Boolean = true, var keeps: Boolean = true) : EndToEndThreadAccess by EndToEndThreadAccess.None {
+        val sealed = mutableListOf<List<String>>()
+        val kept = mutableListOf<List<String>>()
+
+        override suspend fun sendSealedOnly(
+            conversationId: String,
+            peerUserId: String,
+            text: String,
+            language: String?,
+            sender: MeeshyUser,
+        ): String? {
+            if (!seals) throw IllegalStateException("vault")
+            sealed += listOf(conversationId, peerUserId, text)
+            return "cid_1"
+        }
+
+        override suspend fun keepUnsent(conversationId: String, text: String, language: String?, sender: MeeshyUser): Boolean {
+            if (keeps) kept += listOf(conversationId, text)
+            return keeps
+        }
+    }
+
+    private val thread = RecordingThread()
+    private val notices = mutableListOf<CallDeclineOutcome>()
 
     private fun messenger() = CallDeclineMessenger(
-        messages, conversations, session, ledger, flush, CoroutineScope(Job()),
-        notifyRefusal = { refusalsShown++ },
+        messages, conversations, session, ledger, flush, thread, CoroutineScope(Job()),
+        notifyRefusal = { notices += it },
     )
+
+    private fun sealedDirect(id: String = "c1") = ApiConversation(
+        id = id,
+        encryptionMode = "e2ee",
+        participants = listOf(ApiParticipant(id = "p1", userId = "me"), ApiParticipant(id = "p2", userId = "peer")),
+    )
+
+    private fun sealedGroup() = sealedDirect().copy(type = "group")
+
+    private fun nothingLeftInClear() {
+        coVerify(exactly = 0) { messages.sendOptimistic(any(), any(), any(), any()) }
+    }
 
     @Test
     fun `le message part par la file d'envoi de la conversation de l'appel et reveille l'outbox`() = runTest {
@@ -69,27 +108,56 @@ class CallDeclineMessengerTest {
     }
 
     @Test
-    fun `vers une conversation chiffree de bout en bout, rien n'est ecrit ni mis en file`() = runTest {
-        coEvery { conversations.cachedById("c1") } returns ApiConversation(id = "c1", encryptionMode = "e2ee")
+    fun `#22297 vers une directe chiffree, le texte part scelle par la file chiffree et rien en clair`() = runTest {
+        coEvery { conversations.cachedById("c1") } returns sealedDirect()
 
         val outcome = messenger().send("peer", "c1", "Salut")
 
-        assertThat(outcome).isEqualTo(CallDeclineOutcome.EndToEndRefused)
-        coVerify(exactly = 0) { messages.sendOptimistic(any(), any(), any(), any()) }
-        assertThat(flushed).isEqualTo(0)
-        assertThat(refusalsShown).isEqualTo(1)
+        assertThat(outcome).isEqualTo(CallDeclineOutcome.Queued)
+        assertThat(thread.sealed).containsExactly(listOf("c1", "peer", "Salut"))
+        assertThat(thread.kept).isEmpty()
+        assertThat(notices).isEmpty()
+        assertThat(flushed).isEqualTo(1)
+        nothingLeftInClear()
     }
 
     @Test
-    fun `une conversation absente du cache est relue au serveur avant toute ecriture et refusee si chiffree`() = runTest {
-        coEvery { conversations.cachedById("c1") } returns null
-        coEvery { conversations.getById("c1") } returns NetworkResult.Success(ApiConversation(id = "c1", encryptionMode = "e2ee"))
+    fun `#22297 un groupe chiffre ne se scelle pas, le texte est garde sur l'appareil et cela se dit`() = runTest {
+        coEvery { conversations.cachedById("c1") } returns sealedGroup()
 
         val outcome = messenger().send("peer", "c1", "Salut")
 
-        assertThat(outcome).isEqualTo(CallDeclineOutcome.EndToEndRefused)
-        coVerify(exactly = 0) { messages.sendOptimistic(any(), any(), any(), any()) }
-        assertThat(refusalsShown).isEqualTo(1)
+        assertThat(outcome).isEqualTo(CallDeclineOutcome.EndToEndKept)
+        assertThat(thread.sealed).isEmpty()
+        assertThat(thread.kept).containsExactly(listOf("c1", "Salut"))
+        assertThat(notices).containsExactly(CallDeclineOutcome.EndToEndKept)
+        assertThat(flushed).isEqualTo(0)
+        nothingLeftInClear()
+    }
+
+    @Test
+    fun `#22297 un coffre qui refuse le scellement garde le texte, sinon dit qu'il n'est pas garde`() = runTest {
+        coEvery { conversations.cachedById("c1") } returns sealedDirect()
+        thread.seals = false
+
+        assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.EndToEndKept)
+        thread.keeps = false
+        assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.EndToEndLost)
+
+        assertThat(notices).containsExactly(CallDeclineOutcome.EndToEndKept, CallDeclineOutcome.EndToEndLost).inOrder()
+        assertThat(flushed).isEqualTo(0)
+        nothingLeftInClear()
+    }
+
+    @Test
+    fun `une conversation absente du cache est relue au serveur avant toute ecriture et scellee si chiffree`() = runTest {
+        coEvery { conversations.cachedById("c1") } returns null
+        coEvery { conversations.getById("c1") } returns NetworkResult.Success(sealedDirect())
+
+        assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.Queued)
+
+        assertThat(thread.sealed).hasSize(1)
+        nothingLeftInClear()
     }
 
     @Test
@@ -98,17 +166,20 @@ class CallDeclineMessengerTest {
         coEvery { conversations.getById("c1") } returns NetworkResult.Success(ApiConversation(id = "c1"))
 
         assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.Queued)
-        assertThat(refusalsShown).isEqualTo(0)
+        assertThat(notices).isEmpty()
+        assertThat(thread.sealed).isEmpty()
     }
 
     @Test
-    fun `le registre du compte scelle une conversation absente du cache`() = runTest {
+    fun `le registre du compte scelle une conversation introuvable, gardee sans clair`() = runTest {
         sealedByLedger = true
+        coEvery { conversations.cachedById("c1") } returns null
+        coEvery { conversations.getById("c1") } returns NetworkResult.Failure(ApiError("offline"))
 
-        val outcome = messenger().send("peer", "c1", "Salut")
+        assertThat(messenger().send("peer", "c1", "Salut")).isEqualTo(CallDeclineOutcome.EndToEndKept)
 
-        assertThat(outcome).isEqualTo(CallDeclineOutcome.EndToEndRefused)
-        coVerify(exactly = 0) { messages.sendOptimistic(any(), any(), any(), any()) }
+        assertThat(thread.kept).containsExactly(listOf("c1", "Salut"))
+        nothingLeftInClear()
     }
 
     @Test

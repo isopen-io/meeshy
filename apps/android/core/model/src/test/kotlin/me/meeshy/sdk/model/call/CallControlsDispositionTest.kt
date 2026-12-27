@@ -181,6 +181,59 @@ class CallControlsDispositionTest {
     }
 
     @Test
+    fun `#24248 the duo's open menu captions the base row, as the group's does, never at rest nor under an option`() {
+        assertThat(CallControlsDisposition.Rails.captionsBaseRow(CallScreenLayer.Menu)).isTrue()
+        assertThat(CallControlsDisposition.Rails.captionsBaseRow(CallScreenLayer.MenuOverJournal)).isTrue()
+        assertThat(CallControlsDisposition.Rows.captionsBaseRow(CallScreenLayer.Menu)).isTrue()
+        assertThat(CallControlsDisposition.Rails.captionsBaseRow(CallScreenLayer.Idle)).isFalse()
+        assertThat(CallControlsDisposition.Rows.captionsBaseRow(CallScreenLayer.Idle)).isFalse()
+        assertThat(CallControlsDisposition.Rails.captionsBaseRow(CallScreenLayer.Panel(CallScreenPanel.Record))).isFalse()
+        assertThat(CallControlsDisposition.Rails.captionsBaseRow(CallScreenLayer.Panel(CallScreenPanel.Journal))).isFalse()
+    }
+
+    @Test
+    fun `#24248 a captioned rail cell is 64 dp, grows with the font up to one and a half times, and the rail follows`() {
+        assertThat(CallRailsLayout.cellWidthDp(fontScale = 1f)).isEqualTo(64f)
+        assertThat(CallRailsLayout.cellWidthDp(fontScale = 0.85f)).isEqualTo(64f)
+        assertThat(CallRailsLayout.cellWidthDp(fontScale = 1.25f)).isEqualTo(80f)
+        assertThat(CallRailsLayout.cellWidthDp(fontScale = 2f)).isEqualTo(96f)
+        assertThat(CallRailsLayout.RAIL_WIDTH_DP).isEqualTo(80f)
+        assertThat(CallRailsLayout.railWidthDp(fontScale = 2f)).isEqualTo(112f)
+    }
+
+    @Test
+    fun `#24248 the captioned pill is 88 dp high and grows with the font, and the rails stop above it`() {
+        assertThat(CallRailsLayout.pillHeightDp(fontScale = 1f)).isEqualTo(88f)
+        assertThat(CallRailsLayout.pillHeightDp(fontScale = 2f)).isEqualTo(104f)
+        assertThat(CallRailsLayout.bottomClearance(containerWidthDp = 393f, safeHorizontalDp = 0f, fontScale = 2f))
+            .isEqualTo(104f + CallRailsLayout.PILL_GAP_DP)
+    }
+
+    @Test
+    fun `#24248 in portrait the rails center under my tile at the top, or above it at the foot`() {
+        fun bounds(tile: CallVerticalSpan?, landscape: Boolean = false) =
+            CallRailsLayout.bounds(containerHeightDp = 752f, topDp = 56f, bottomDp = 136f, isLandscape = landscape, tile = tile)
+        assertThat(bounds(CallVerticalSpan(60f, 200f))).isEqualTo(CallRailBounds(topDp = 208f, bottomDp = 136f))
+        assertThat(bounds(CallVerticalSpan(482f, 622f))).isEqualTo(CallRailBounds(topDp = 56f, bottomDp = 278f))
+        assertThat(bounds(null)).isEqualTo(CallRailBounds(topDp = 56f, bottomDp = 136f))
+        assertThat(bounds(CallVerticalSpan(60f, 200f), landscape = true)).isEqualTo(CallRailBounds(topDp = 56f, bottomDp = 136f))
+    }
+
+    @Test
+    fun `#24248 a tile that leaves no room for two buttons is not avoided, the rail would have nowhere to go`() {
+        val bounds = CallRailsLayout.bounds(containerHeightDp = 420f, topDp = 56f, bottomDp = 136f, isLandscape = false, tile = CallVerticalSpan(60f, 270f))
+        assertThat(bounds).isEqualTo(CallRailBounds(topDp = 56f, bottomDp = 136f))
+    }
+
+    @Test
+    fun `#24248 a caption shrinks to fit its cell and never below seven tenths`() {
+        assertThat(CallCaptionFit.scale(naturalWidth = 40f, availableWidth = 64f)).isEqualTo(1f)
+        assertThat(CallCaptionFit.scale(naturalWidth = 80f, availableWidth = 64f)).isWithin(0.001f).of(0.8f)
+        assertThat(CallCaptionFit.scale(naturalWidth = 200f, availableWidth = 64f)).isEqualTo(CallCaptionFit.MIN_SCALE)
+        assertThat(CallCaptionFit.scale(naturalWidth = 0f, availableWidth = 64f)).isEqualTo(1f)
+    }
+
+    @Test
     fun `every rail button is a 48 dp target`() {
         assertThat(CallRailsLayout.BUTTON_SIDE_DP).isAtLeast(48f)
     }

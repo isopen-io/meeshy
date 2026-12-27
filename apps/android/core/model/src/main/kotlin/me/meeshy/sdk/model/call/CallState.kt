@@ -11,6 +11,9 @@ sealed interface CallEndReason {
     data object Rejected : CallEndReason
     data object Missed : CallEndReason
     data object ConnectionLost : CallEndReason
+
+    /** The call lives on, on another device of the account: nothing to retry, nothing on the wire. */
+    data object ContinuedElsewhere : CallEndReason
     data class Failed(val message: String) : CallEndReason
 }
 
