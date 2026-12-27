@@ -78,20 +78,16 @@ export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = f
     ...(controls === undefined ? {} : { 'aria-controls': controls }),
     ...(popup ? { 'aria-haspopup': 'dialog' as const } : {}),
   };
-  if (caption === undefined)
-    return (
-      <div className="flex flex-col items-center gap-1">
-        <button ref={host} type="button" {...aria} title={label} onClick={press} disabled={disabled} {...data} className="call-button-press grid shrink-0 place-items-center rounded-full">
-          {face}
-        </button>
-      </div>
-    );
+  /* Un seul arbre, légendé ou non : la rangée de base gagne ses légendes à l’ouverture de `(…)` (#24247) et son bouton garde le focus. */
+  const captioned = caption !== undefined;
   return (
-    <button ref={host} type="button" {...aria} onClick={press} disabled={disabled} {...data} className="call-button-press flex shrink-0 flex-col items-center gap-1 rounded-2xl">
+    <button ref={host} type="button" {...aria} {...(captioned ? {} : { title: label })} onClick={press} disabled={disabled} {...data} className={`call-button-press flex shrink-0 flex-col items-center gap-1 ${captioned ? 'rounded-2xl' : 'rounded-full'}`}>
       {face}
-      <span aria-hidden className="max-w-[4.5rem] truncate text-mini text-on-media">
-        {caption}
-      </span>
+      {captioned ? (
+        <span aria-hidden className="max-w-[4.5rem] truncate text-mini leading-4 text-on-media" data-call-caption="">
+          {caption}
+        </span>
+      ) : null}
     </button>
   );
 }

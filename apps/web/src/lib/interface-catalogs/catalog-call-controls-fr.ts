@@ -129,6 +129,10 @@ const fr = {
   'callControls.layers.genre.face': 'Visage',
   'callControls.layers.genre.landscape': 'Paysage',
   'callControls.layers.genre.voice': 'Voix',
+  'callControls.more.short': 'Plus',
+  'callControls.mic.short': 'Micro',
+  'callControls.output.short': 'Sortie',
+  'callControls.hangup.short': 'Raccrocher',
 } as const;
 
 export default fr;
