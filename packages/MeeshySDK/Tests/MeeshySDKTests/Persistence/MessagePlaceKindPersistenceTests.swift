@@ -7,9 +7,10 @@ import GRDB
 final class MessagePlaceKindPersistenceTests: XCTestCase {
 
     private var actor: MessagePersistenceActor!
+    private var queue: DatabaseQueue!
 
     override func setUp() async throws {
-        let queue = try DatabaseQueue()
+        queue = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: queue)
         actor = MessagePersistenceActor(dbWriter: queue)
     }
@@ -64,5 +65,33 @@ final class MessagePlaceKindPersistenceTests: XCTestCase {
         try await upsert(metadata: ["liveLocation": ["durationMinutes": 60]])
         try await upsert(kind: "live")
         XCTAssertEqual(try storedPlace().live?.durationMinutes, 60)
+    }
+
+    /// Une version d'avant rangeait un partage en direct comme un lieu nu : un écho muet ne le dit pas fixe pour autant.
+    func test_aPlaceStoredByAnEarlierVersion_waitsForTheReadThatSettlesIt() async throws {
+        try await upsert(kind: "fixed")
+        let bare = String(decoding: try JSONSerialization.data(withJSONObject: Self.place), as: UTF8.self)
+        try await queue.write { try $0.execute(sql: "UPDATE messages SET locationJson = ?", arguments: [bare]) }
+        XCTAssertEqual(try storedPlace().latitude, 48.85)
+        XCTAssertFalse(try storedPlace().isFixed)
+
+        try await upsert()
+        XCTAssertFalse(try storedPlace().isFixed)
+
+        try await upsert(metadata: ["location": Self.place])
+        XCTAssertTrue(try storedPlace().isFixed)
+    }
+
+    func test_aPlaceInItsRow_comesBackAsItWas() throws {
+        let places = [
+            SharedPlace(latitude: 1, longitude: 2, name: "Lyon", id: "p1"),
+            SharedPlace(latitude: 1, longitude: 2, hint: .live),
+            SharedPlace(latitude: 1, longitude: 2, live: SharedPlaceLive(durationMinutes: 15))
+        ]
+
+        for place in places {
+            let row = try XCTUnwrap(MessageRecord.encodePlace(place, id: "m1"))
+            XCTAssertEqual(MessageRecord.decodePlace(row, id: "m1"), place)
+        }
     }
 }

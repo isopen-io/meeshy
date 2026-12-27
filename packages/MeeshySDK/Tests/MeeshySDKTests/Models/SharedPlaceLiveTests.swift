@@ -101,7 +101,8 @@ final class SharedPlaceLiveTests: XCTestCase {
         XCTAssertFalse(SharedPlace(latitude: 1, longitude: 2, live: SharedPlaceLive(durationMinutes: 15)).isFixed)
     }
 
-    /// Un lieu rangé par une version d'avant n'a pas la clé : il se relit comme hier.
+    /// Un lieu rangé par une version d'avant n'a pas la clé : il se relit comme hier. Celui d'un message exige en plus
+    /// sa preuve (`MessagePlaceKindPersistenceTests`).
     func test_cacheRoundTrip_keepsTheHint_andReadsARowWrittenBefore() throws {
         let unread = SharedPlace(latitude: 1, longitude: 2, hint: .unread)
 

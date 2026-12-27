@@ -136,7 +136,7 @@ extension APIMessageUpsert {
     /// Un écho qui ne prouve rien du lieu n'efface pas ce qu'une lecture en a déjà dit (#26614).
     static func mergedPlaceJson(_ served: String?, of api: APIMessage, over known: String?) -> String? {
         guard let place = api.location, let hint = place.hint,
-              let held = MessageRecord.decodeJSONText(SharedPlace.self, known, field: "locationJson", id: api.id),
+              let held = MessageRecord.decodePlace(known, id: api.id),
               held.latitude == place.latitude, held.longitude == place.longitude,
               held.live != nil || (hint == .unread && held.hint == nil)
         else { return served ?? known }
