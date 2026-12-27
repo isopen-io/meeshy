@@ -81,7 +81,7 @@ object TelecomCallPolicy {
     /** The telecom disconnect cause for [reason]. Total over every [CallEndReason]. */
     fun disconnectCauseFor(reason: CallEndReason): TelecomDisconnectCause = when (reason) {
         is CallEndReason.Local -> TelecomDisconnectCause.Local
-        is CallEndReason.Remote -> TelecomDisconnectCause.Remote
+        is CallEndReason.Remote, is CallEndReason.ContinuedElsewhere -> TelecomDisconnectCause.Remote
         is CallEndReason.Rejected -> TelecomDisconnectCause.Rejected
         is CallEndReason.Missed -> TelecomDisconnectCause.Missed
         is CallEndReason.ConnectionLost -> TelecomDisconnectCause.Error

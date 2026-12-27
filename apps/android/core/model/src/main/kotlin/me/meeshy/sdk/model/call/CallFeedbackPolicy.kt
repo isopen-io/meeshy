@@ -24,7 +24,9 @@ object CallFeedbackPolicy {
         return when (reason) {
             CallEndReason.ConnectionLost -> true
             CallEndReason.Local, CallEndReason.Remote -> troubled || random < SAMPLE_RATE
-            CallEndReason.Rejected, CallEndReason.Missed, is CallEndReason.Failed -> false
+            CallEndReason.Rejected, CallEndReason.Missed, CallEndReason.ContinuedElsewhere,
+            is CallEndReason.Failed,
+            -> false
         }
     }
 

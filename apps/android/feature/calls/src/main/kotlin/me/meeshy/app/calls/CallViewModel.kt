@@ -981,7 +981,7 @@ class CallViewModel @Inject constructor(
      * room); any other id is inert.
      */
     private fun onRemoteEnded(signal: CallEndedSignal) {
-        if (signal.answeredElsewhere) return yieldElsewhere(signal, CallResumePolicy::yieldsToAnotherDevice)
+        if (signal.answeredElsewhere) return yieldElsewhere(signal) { CallResumePolicy.yieldsToAlreadyAnswered(signal.event, it) }
         if (signal.declinedElsewhere || CallResumePolicy.isDeclineFromMyAccount(signal.event, callState)) {
             return yieldElsewhere(signal, CallResumePolicy::yieldsToADeclineElsewhere)
         }
