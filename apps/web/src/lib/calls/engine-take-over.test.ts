@@ -5,6 +5,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { DIRECT, flush, harness, PEER } from '@/test-support/call-engine-harness';
 
 import { resetCallTransportForTests } from './call-transport';
+import { joinPayload } from './join-flights';
 
 /**
  * LA REPRISE VOLONTAIRE SE DÉCLARE (#26715) : la passerelle ne reprend l'appel
@@ -79,5 +80,18 @@ describe('une jointure sans geste de reprise ne porte pas la marque', () => {
     await flush();
     expect(joins(h).map((payload) => payload.callId)).toEqual(['call-2']);
     expect('takeOver' in (joins(h)[0] ?? {})).toBe(false);
+  });
+});
+
+describe('la charge de call:join porte AU PLUS une marque', () => {
+  const settings = { audioEnabled: true, videoEnabled: false };
+
+  test('sans marque, ni onRing ni takeOver, jamais à false', () => {
+    expect(joinPayload('call-1', settings)).toEqual({ callId: 'call-1', settings });
+  });
+
+  test('la reprise ne dit pas la sonnerie, la sonnerie ne dit pas la reprise', () => {
+    expect(joinPayload('call-1', settings, 'takeOver')).toEqual({ callId: 'call-1', takeOver: true, settings });
+    expect(joinPayload('call-1', settings, 'onRing')).toEqual({ callId: 'call-1', onRing: true, settings });
   });
 });

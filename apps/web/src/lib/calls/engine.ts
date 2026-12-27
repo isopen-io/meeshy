@@ -23,7 +23,7 @@ import {
 import { RELAY_REQUIRED } from './call-address-privacy';
 import { createTelemetry, markCaptions, markConnected, markFirstMedia, markNegotiating, markReconnecting } from './call-analytics';
 import { mediaFailureOf, stopStream, whenMediaFlows, type Facing, type MediaFailure } from './call-media';
-import { createJoinFlights, type EffetDuRefus, type JoinMarks, type JoinSettings } from './join-flights';
+import { createJoinFlights, joinPayload, type EffetDuRefus, type JoinMark, type JoinSettings } from './join-flights';
 import {
   adoptJoinedSession,
   callStore,
@@ -508,16 +508,17 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * appelant d'une loi qu'il devait suivre : `settings` passe désormais tel quel, et
    * chaque appelant dit d'où il le tire.
    *
-   * `options.takeOver` (#26715) : la jointure est née d'un geste sur un appel en cours, la passerelle peut le reprendre à un autre
-   * appareil du compte. Ni la sonnerie, ni le décroché, ni la reconnexion ne la posent.
+   * `mark` : `'onRing'` pour la salle rejointe pendant la sonnerie (#24453) ; `'takeOver'` (#26715) pour une jointure née d'un
+   * geste sur un appel en cours, que la passerelle peut reprendre à un autre appareil du compte. Ni le décroché ni la reconnexion
+   * n'en posent.
    *
    * `call:join` attendu ; `null` quand l'appel a été abandonné pendant l'attente (#22196). Le départ
    * dû part alors UNE fois, après l'accusé, si la passerelle a pu admettre la jointure — jamais avant,
    * où il croiserait la participation qu'elle crée, ni sur une nouvelle jointure du même appel.
    */
-  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, options?: JoinMarks): Promise<ReturnType<typeof decodeAck> | null> => {
+  const requestJoin = async (callId: string, settings: JoinSettings, effetDuRefus: EffetDuRefus, mark?: JoinMark): Promise<ReturnType<typeof decodeAck> | null> => {
     const ticket = joinFlights.begin(callId, effetDuRefus);
-    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, { callId, ...options, settings }));
+    const ack = decodeAck(await request(CLIENT_EVENTS.CALL_JOIN, joinPayload(callId, settings, mark)));
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
@@ -525,21 +526,21 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return settled.kind === 'current' ? ack : null;
   };
 
-  const joinExisting = async (request_: JoinCallRequest, callId: string, marks?: JoinMarks): Promise<void> => {
+  const joinExisting = async (request_: JoinCallRequest, callId: string, mark?: JoinMark): Promise<void> => {
     const token = generation;
     session.telemetry = markNegotiating(session.telemetry, deps.now());
     const stream = await acquire(request_.media === 'video', 'user');
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
     update((call) => ({ ...call, callId, localStream: stream, cameraOn: stream.getVideoTracks().length > 0, phase: { kind: 'connecting' } }));
-    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel', marks);
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel', mark);
     if (ack === null || token !== generation) return;
     if (afterJoinAck(ack)) startHeartbeat(callId);
   };
 
   /** « Appeler » une conversation dont l'appel est en cours le REJOINT (#9111) — sans force-leave, qui quitterait sa propre ligne. */
   const joinLive = async (callId: string, stream: MediaStream, token: number): Promise<void> => {
-    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel', { takeOver: true });
+    const ack = await requestJoin(callId, mediaSettings(stream), 'ferme-l-appel', 'takeOver');
     if (ack === null || token !== generation) return;
     update((call) => ({ ...call, callId, phase: { kind: 'connecting' } }));
     if (afterJoinAck(ack)) startHeartbeat(callId);
@@ -626,7 +627,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       finish('remote', 'CALL_ENDED');
       return;
     }
-    await joinExisting(joinRequest, callId, { takeOver: true });
+    await joinExisting(joinRequest, callId, 'takeOver');
   };
 
   const onSignal = async (payload: unknown): Promise<void> => {
