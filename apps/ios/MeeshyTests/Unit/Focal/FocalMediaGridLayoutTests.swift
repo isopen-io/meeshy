@@ -2,77 +2,199 @@ import XCTest
 import MeeshySDK
 @testable import Meeshy
 
-/// F-082 (WS-3) — critère §7 « Grilles 1/2/3/4+ conservées (gridMaxWidth 300,
-/// spacing 2, radius 16) » : la table de slots de `FocalMediaGridLayout` est
-/// identique aux valeurs de `BubbleStandardLayout+Media.swift` (lu, jamais
-/// modifié — §1.3) pour `n ∈ {1,2,3,4,7}`.
+/// F-082 (WS-3), puis #25144 (décision porteur 2026-12-20 : « les grilles de
+/// médias suivent les ratios de leurs pièces ») — la table de cases de
+/// `FocalMediaGridLayout` traduit la loi PARTAGÉE `MediaGridLayout`, rejouée
+/// sur ses dix-neuf vecteurs par `MediaGridLayoutVectorTests` : chaque pièce
+/// garde le rapport de son média, et il n'existe plus de hauteur fixe de 180
+/// ou de 240.
 ///
-/// Les valeurs attendues sont RECALCULÉES ici depuis les MÊMES littéraux que
-/// la source réelle (`gridMaxWidth: CGFloat = 300`, `gridSpacing: CGFloat = 2`,
-/// `BubbleStandardLayout.swift:169-170`) — pas recopiées depuis
-/// `FocalMediaGridLayout` lui-même (ça ne prouverait rien) : un témoin qui
-/// rougit signale une dérive arithmétique dans `FocalMediaGridLayout`, pas
-/// une redéfinition circulaire de la même valeur.
+/// Les attendus sont écrits d'après les vecteurs partagés
+/// (`packages/shared/fixtures/reading-modes/media-grid.vectors.json`) ou
+/// déduits de la loi par des relations (la somme des largeurs et de
+/// l'interstice vaut la largeur de la grille ; deux cases empilées et leur
+/// interstice valent la hauteur du héros) — jamais recopiés depuis le code
+/// qu'ils gardent. Ce qui reste propre au Fil et se garde ici : la
+/// traduction de la loi en cases, le « +N » posé sur la dernière case
+/// visible, et la largeur de la colonne de contenu.
 final class FocalMediaGridLayoutTests: XCTestCase {
 
     private let gridMaxWidth: CGFloat = 300
     private let gridSpacing: CGFloat = 2
+    private let accuracy: CGFloat = 0.001
 
-    func test_count0_isEmpty() {
-        XCTAssertEqual(FocalMediaGridLayout.slots(for: 0), [])
+    private func assertSlot(
+        _ slot: FocalMediaSlot,
+        width: CGFloat,
+        height: CGFloat,
+        overflow: Int = 0,
+        _ context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(slot.width, width, accuracy: accuracy, "[\(context)] largeur", file: file, line: line)
+        XCTAssertEqual(slot.height, height, accuracy: accuracy, "[\(context)] hauteur", file: file, line: line)
+        XCTAssertEqual(slot.overflowCount, overflow, "[\(context)] « +N »", file: file, line: line)
     }
 
-    func test_count1_soloFullWidth() {
-        let slots = FocalMediaGridLayout.slots(for: 1)
-        XCTAssertEqual(slots, [FocalMediaSlot(width: gridMaxWidth, height: 240)])
+    // MARK: - Ce qui n'est pas une grille
+
+    func test_slots_withoutAnyPiece_isEmpty() {
+        XCTAssertEqual(FocalMediaGridLayout.slots(ratios: []), [])
     }
 
-    func test_count2_halfWidthPair() {
-        let halfW = (gridMaxWidth - gridSpacing) / 2
-        let slots = FocalMediaGridLayout.slots(for: 2)
-        XCTAssertEqual(slots, [
-            FocalMediaSlot(width: halfW, height: 180),
-            FocalMediaSlot(width: halfW, height: 180)
-        ])
+    /// Une pièce seule n'est pas une grille : son emplacement est celui de
+    /// `soloImageSlot` / `soloVideoSlot`, jamais une case de cette table.
+    func test_slots_aSinglePiece_isNotAGrid() {
+        XCTAssertEqual(FocalMediaGridLayout.slots(ratios: [1.5]), [])
     }
 
-    func test_count3_sixtyFortySplit() {
-        let leftW = (gridMaxWidth - gridSpacing) * 0.6
-        let rightW = (gridMaxWidth - gridSpacing) * 0.4
-        let slots = FocalMediaGridLayout.slots(for: 3)
-        XCTAssertEqual(slots.count, 3)
-        XCTAssertEqual(slots[0].width, leftW, accuracy: 0.001)
-        XCTAssertEqual(slots[1].width, rightW, accuracy: 0.001)
-        XCTAssertEqual(slots[2].width, rightW, accuracy: 0.001)
-        // Contrat : largeurs 300/149/178,8/119,2.
-        XCTAssertEqual(leftW, 178.8, accuracy: 0.001)
-        XCTAssertEqual(rightW, 119.2, accuracy: 0.001)
+    // MARK: - Deux pièces : une rangée justifiée
+
+    /// Deux paysages 4/3 se posent côte à côte SANS rognage : 149 de large
+    /// chacun, 111,75 de haut (vecteur « deux paysages 4/3 ») — et plus 180.
+    func test_slots_twoLandscapes_sitSideBySide_atTheirRatio() {
+        let slots = FocalMediaGridLayout.slots(ratios: [4.0 / 3.0, 4.0 / 3.0])
+        guard slots.count == 2 else { return XCTFail("deux pièces ⇒ deux cases, reçu \(slots.count)") }
+        assertSlot(slots[0], width: 149, height: 111.75, "paysage 1")
+        assertSlot(slots[1], width: 149, height: 111.75, "paysage 2")
     }
 
-    func test_count4_fourUpNoOverflow() {
-        let halfW = (gridMaxWidth - gridSpacing) / 2
-        let slots = FocalMediaGridLayout.slots(for: 4)
-        XCTAssertEqual(slots.count, 4)
-        slots.forEach { XCTAssertEqual($0.width, halfW, accuracy: 0.001) }
+    /// Deux portraits 3/4 montent à la hauteur de leur rapport (198,67), au lieu
+    /// d'être rognés dans un cadre de 180 (vecteur « deux portraits 3/4 »).
+    func test_slots_twoPortraits_riseToTheirRatio_notToAFixedHeight() {
+        let slots = FocalMediaGridLayout.slots(ratios: [0.75, 0.75])
+        guard slots.count == 2 else { return XCTFail("deux pièces ⇒ deux cases, reçu \(slots.count)") }
+        assertSlot(slots[0], width: 149, height: 198.666667, "portrait 1")
+        assertSlot(slots[1], width: 149, height: 198.666667, "portrait 2")
+        XCTAssertNotEqual(slots[0].height, 180, "plus aucune hauteur fixe de 180")
+    }
+
+    /// Le plancher d'une paire est 0,3 × largeur : deux panoramas 1,8 y touchent
+    /// (90 sur 300), à n'importe quelle largeur — jamais 0,5 × largeur.
+    func test_slots_twoPanoramas_touchTheFloorOfThreeTenthsOfTheWidth() {
+        let atNominalWidth = FocalMediaGridLayout.slots(ratios: [1.8, 1.8])
+        XCTAssertEqual(atNominalWidth.map(\.height).first ?? 0, 0.3 * gridMaxWidth, accuracy: accuracy)
+
+        let onAnIPhoneRow = FocalMediaGridLayout.slots(ratios: [1.8, 1.8], maxWidth: 249)
+        XCTAssertEqual(onAnIPhoneRow.map(\.height).first ?? 0, 0.3 * 249, accuracy: accuracy)
+    }
+
+    /// Les largeurs se partagent au PRORATA des rapports (ici 1,5 et 0,8, tous
+    /// deux dans les bornes de la loi) et les deux cases ont la même hauteur.
+    func test_slots_aLandscapeAndAPortrait_shareTheWidthInProportionToTheirRatios() {
+        let slots = FocalMediaGridLayout.slots(ratios: [1.5, 0.8])
+        guard slots.count == 2 else { return XCTFail("deux pièces ⇒ deux cases, reçu \(slots.count)") }
+        XCTAssertEqual(slots[0].width * 0.8, slots[1].width * 1.5, accuracy: 1e-6, "largeurs au prorata des rapports")
+        XCTAssertEqual(slots[0].width + gridSpacing + slots[1].width, gridMaxWidth, accuracy: accuracy)
+        XCTAssertEqual(slots[0].height, slots[1].height, accuracy: accuracy, "une rangée a une hauteur commune")
+    }
+
+    // MARK: - Trois pièces : un héros à gauche, deux cases empilées à droite
+
+    /// Le héros garde 60 % de la largeur utile (178,8 / 119,2, comme avant) et
+    /// SA hauteur suit son rapport : un portrait 3/4 donne 238,4 (vecteur
+    /// « un héros portrait »), les deux cases de droite s'en partagent la hauteur.
+    func test_slots_threePieces_aPortraitHero_fixesTheHeightOfTheTwoCellsOnTheRight() {
+        let slots = FocalMediaGridLayout.slots(ratios: [0.75, 4.0 / 3.0, 4.0 / 3.0])
+        guard slots.count == 3 else { return XCTFail("trois pièces ⇒ trois cases, reçu \(slots.count)") }
+        assertSlot(slots[0], width: 178.8, height: 238.4, "héros")
+        assertSlot(slots[1], width: 119.2, height: 118.2, "haut droite")
+        assertSlot(slots[2], width: 119.2, height: 118.2, "bas droite")
+        XCTAssertEqual(slots[1].height + gridSpacing + slots[2].height, slots[0].height, accuracy: accuracy,
+                       "les deux cases empilées et leur interstice valent la hauteur du héros")
+    }
+
+    /// Un héros paysage ne descend pas sous 0,55 × largeur (vecteur « un héros
+    /// paysage prend la hauteur plancher ») : 165 sur 300.
+    func test_slots_threePieces_aLandscapeHero_takesTheFloorHeight() {
+        let slots = FocalMediaGridLayout.slots(ratios: [16.0 / 9.0, 0.75, 0.75])
+        guard slots.count == 3 else { return XCTFail("trois pièces ⇒ trois cases, reçu \(slots.count)") }
+        XCTAssertEqual(slots[0].height, 0.55 * gridMaxWidth, accuracy: accuracy)
+        assertSlot(slots[1], width: 119.2, height: 81.5, "haut droite")
+    }
+
+    // MARK: - Quatre pièces : deux rangées justifiées
+
+    func test_slots_fourLandscapes_makeTwoRowsAtTheirRatio() {
+        let slots = FocalMediaGridLayout.slots(ratios: [4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0])
+        guard slots.count == 4 else { return XCTFail("quatre pièces ⇒ quatre cases, reçu \(slots.count)") }
+        for (index, slot) in slots.enumerated() {
+            assertSlot(slot, width: 149, height: 111.75, "paysage \(index + 1)")
+        }
+    }
+
+    /// Chaque rangée de quatre portraits est bornée à la moitié de la largeur
+    /// (150) : la bulle n'est pas haute de deux écrans (vecteur « quatre
+    /// portraits »).
+    func test_slots_fourPortraits_eachRowIsCappedAtHalfTheWidth() {
+        let slots = FocalMediaGridLayout.slots(ratios: [0.75, 0.75, 0.75, 0.75])
+        guard slots.count == 4 else { return XCTFail("quatre pièces ⇒ quatre cases, reçu \(slots.count)") }
+        for (index, slot) in slots.enumerated() {
+            assertSlot(slot, width: 149, height: 0.5 * gridMaxWidth, "portrait \(index + 1)")
+        }
+    }
+
+    // MARK: - Au-delà de quatre : le « +N » est posé sur la dernière case
+
+    /// Sept pièces : la géométrie de quatre (les trois dernières ne se dessinent
+    /// pas), et un « +3 » sur la DERNIÈRE case seulement.
+    func test_slots_sevenPieces_showFour_andCarryTheOverflowOnTheLastSlot() {
+        let landscape: CGFloat = 4.0 / 3.0
+        let seven = FocalMediaGridLayout.slots(ratios: [landscape, landscape, landscape, landscape, 0.75, 0.75, 0.75])
+        let four = FocalMediaGridLayout.slots(ratios: [landscape, landscape, landscape, landscape])
+
+        XCTAssertEqual(seven.count, 4)
+        XCTAssertEqual(seven.map(\.overflowCount), [0, 0, 0, 3])
+        XCTAssertEqual(seven.map(\.width), four.map(\.width), "même géométrie que quatre pièces")
+        XCTAssertEqual(seven.map(\.height), four.map(\.height), "même géométrie que quatre pièces")
+    }
+
+    func test_slots_exactlyFourPieces_carryNoOverflow() {
+        let slots = FocalMediaGridLayout.slots(ratios: [1, 1, 1, 1])
         XCTAssertEqual(slots.map(\.overflowCount), [0, 0, 0, 0])
     }
 
-    /// n=7 : même géométrie que n=4 (4 cellules visibles), overflow = 3 sur
-    /// la DERNIÈRE cellule seulement (`BubbleStandardLayout+Media.swift`
-    /// `default` branch : `overflow = items.count - 4`).
-    func test_count7_fourUpWithOverflowOnLastSlot() {
-        let halfW = (gridMaxWidth - gridSpacing) / 2
-        let slots = FocalMediaGridLayout.slots(for: 7)
-        XCTAssertEqual(slots.count, 4)
-        slots.forEach { XCTAssertEqual($0.width, halfW, accuracy: 0.001) }
-        XCTAssertEqual(slots.map(\.overflowCount), [0, 0, 0, 3])
+    func test_slots_fivePieces_carryAnOverflowOfOne() {
+        let slots = FocalMediaGridLayout.slots(ratios: [1, 1, 1, 1, 1])
+        XCTAssertEqual(slots.map(\.overflowCount), [0, 0, 0, 1])
     }
 
-    /// Toutes les cellules > 1 partagent le MÊME `gridSpacing` (2) — pas de
-    /// valeur ad hoc par arité.
-    func test_gridConstants_matchRealSource() {
+    /// Une colonne sans place (largeur nulle à la première mesure de la rangée)
+    /// ne vide pas la table : la rangée indexe `slots` par pièce visible, donc
+    /// chaque pièce garde sa case — de taille nulle — et le « +N » reste sur la
+    /// dernière.
+    func test_slots_withoutRoom_stillHoldOneEmptySlotPerVisiblePiece() {
+        let three = FocalMediaGridLayout.slots(ratios: [1, 1, 1], maxWidth: 0)
+        XCTAssertEqual(three, Array(repeating: FocalMediaSlot(width: 0, height: 0), count: 3))
+
+        let six = FocalMediaGridLayout.slots(ratios: [1, 1, 1, 1, 1, 1], maxWidth: -10)
+        XCTAssertEqual(six.map(\.width), [0, 0, 0, 0])
+        XCTAssertEqual(six.map(\.height), [0, 0, 0, 0])
+        XCTAssertEqual(six.map(\.overflowCount), [0, 0, 0, 2])
+    }
+
+    // MARK: - Rapports inconnus et largeur de la colonne
+
+    /// Un média dont la taille est inconnue (`nil`) vaut 4/3 — le rapport d'une
+    /// photo d'appareil, celui que la loi donne partout.
+    func test_slots_unknownRatios_areFourByThree() {
+        XCTAssertEqual(
+            FocalMediaGridLayout.slots(ratios: [nil, nil]),
+            FocalMediaGridLayout.slots(ratios: [4.0 / 3.0, 4.0 / 3.0])
+        )
+        XCTAssertEqual(
+            FocalMediaGridLayout.slots(ratios: [nil, nil, nil, nil]),
+            FocalMediaGridLayout.slots(ratios: [4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0])
+        )
+    }
+
+    /// Le Fil lit `gridMaxWidth` et l'interstice de la loi partagée : un seul
+    /// jeu de constantes pour les deux surfaces.
+    func test_gridConstants_matchTheSharedLaw() {
         XCTAssertEqual(FocalMediaGridLayout.gridMaxWidth, 300)
         XCTAssertEqual(FocalMediaGridLayout.gridSpacing, 2)
+        XCTAssertEqual(FocalMediaGridLayout.gridSpacing, MediaGridLayout.defaultSpacing)
     }
 }
 
@@ -142,11 +264,25 @@ extension FocalMediaGridLayoutTests {
         XCTAssertEqual(FocalMediaGridLayout.gridWidth(rowWidth: 0), gridMaxWidth)
     }
 
+    /// La grille suit la largeur donnée (la colonne de contenu) : à 249, la
+    /// rangée d'une paire et celles de quatre pièces la remplissent exactement,
+    /// et la vidéo seule reste dans la colonne.
     func test_slots_followTheGivenWidth() {
-        let width: CGFloat = 278
-        XCTAssertEqual(FocalMediaGridLayout.slots(for: 1, maxWidth: width), [FocalMediaSlot(width: width, height: 240)])
-        let half = (width - gridSpacing) / 2
-        XCTAssertEqual(FocalMediaGridLayout.slots(for: 2, maxWidth: width).map(\.width), [half, half])
+        let width: CGFloat = 249
+
+        let pair = FocalMediaGridLayout.slots(ratios: [4.0 / 3.0, 4.0 / 3.0], maxWidth: width)
+        guard pair.count == 2 else { return XCTFail("deux pièces ⇒ deux cases, reçu \(pair.count)") }
+        assertSlot(pair[0], width: 123.5, height: 92.625, "paire à 249")
+        XCTAssertEqual(pair[0].width + gridSpacing + pair[1].width, width, accuracy: accuracy)
+
+        let hero = FocalMediaGridLayout.slots(ratios: [0.75, 4.0 / 3.0, 4.0 / 3.0], maxWidth: width)
+        guard hero.count == 3 else { return XCTFail("trois pièces ⇒ trois cases, reçu \(hero.count)") }
+        XCTAssertEqual(hero[0].width + gridSpacing + hero[1].width, width, accuracy: accuracy)
+
+        let quad = FocalMediaGridLayout.slots(ratios: [4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0, 4.0 / 3.0], maxWidth: width)
+        guard quad.count == 4 else { return XCTFail("quatre pièces ⇒ quatre cases, reçu \(quad.count)") }
+        XCTAssertEqual(quad[2].width + gridSpacing + quad[3].width, width, accuracy: accuracy)
+
         XCTAssertLessThanOrEqual(FocalMediaGridLayout.soloVideoSlot(aspectRatio: 16.0 / 9.0, maxWidth: width).width, width)
     }
 }
@@ -224,5 +360,61 @@ extension FocalMediaGridLayoutTests {
         XCTAssertTrue(focal.contains("FocalMediaGridLayout.soloImageSlot("), "le Fil doit dimensionner l'image seule par la loi")
         XCTAssertTrue(bubble.contains("solo ? .fit : .fill"), "la case seule de la bulle pose l'image entière")
         XCTAssertTrue(focal.contains(".fit : .fill"), "la case seule du Fil pose l'image entière")
+    }
+}
+
+// MARK: - Une loi, deux surfaces : la bulle et le Fil posent la même grille (#25144)
+
+/// La bulle (`BubbleStandardLayout+Media`) et le Fil (`FocalAttachmentBlock`)
+/// posent leurs deux, trois et quatre pièces par la MÊME fonction
+/// (`MediaGridLayout.make`) nourrie des MÊMES rapports (`MediaGridLayout.ratios(of:)`),
+/// et ni l'une ni l'autre ne garde de hauteur fixe de grille. Ce témoin est de
+/// SOURCE parce que les deux grilles sont des vues SwiftUI : leur géométrie
+/// pure est éprouvée par `MediaGridLayoutVectorTests` et par les tests de
+/// cases ci-dessus, ce qui reste à garder est que les deux hôtes la LISENT.
+extension FocalMediaGridLayoutTests {
+
+    private func strippedSource(_ relativePath: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        return AppSourceGuard.stripComments(try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath), encoding: .utf8))
+    }
+
+    func test_bothSurfaces_readTheSharedGridLaw_andKeepNoFixedGridHeight() throws {
+        let bubble = try strippedSource("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift")
+        let focal = try strippedSource("Meeshy/Features/Focal/Row/FocalAttachmentBlock.swift")
+
+        XCTAssertTrue(bubble.contains("MediaGridLayout.make("), "la bulle pose sa grille par la loi partagée")
+        XCTAssertTrue(bubble.contains("MediaGridLayout.ratios(of: items)"), "la bulle donne à la loi le rapport de chaque pièce")
+        XCTAssertTrue(focal.contains("MediaGridLayout.make("), "le Fil pose sa grille par la loi partagée")
+        XCTAssertTrue(focal.contains("MediaGridLayout.ratios(of: items)"), "le Fil donne à la loi le rapport de chaque pièce")
+
+        XCTAssertFalse(bubble.contains(".frame(width: gridMaxWidth, height: 180)"), "la paire de la bulle n'a plus de hauteur fixe")
+        XCTAssertFalse(bubble.contains(".frame(width: gridMaxWidth, height: 240)"), "trois et quatre pièces n'ont plus de hauteur fixe")
+        XCTAssertFalse(focal.contains("height: 180"), "le Fil n'a plus de case de 180")
+        XCTAssertFalse(focal.contains("height: 240"), "le Fil n'a plus de case de 240")
+    }
+
+    /// La géométrie dépend de la taille déclarée de chaque pièce : une pièce
+    /// dont la taille arrive APRÈS coup (métadonnées de l'envoi) doit franchir
+    /// la porte `Equatable` du bloc, sans quoi la grille resterait posée sur le
+    /// rapport de repli (4/3).
+    @MainActor
+    func test_focalAttachmentBlock_equality_followsTheDeclaredSizeOfItsPieces() {
+        func block(width: Int?, height: Int?) -> FocalAttachmentBlock {
+            let first = MeeshyMessageAttachment(id: "p1", mimeType: "image/jpeg", fileUrl: "https://x/p1.jpg",
+                                                width: width, height: height, uploadedBy: "u")
+            let second = MeeshyMessageAttachment(id: "p2", mimeType: "image/jpeg", fileUrl: "https://x/p2.jpg",
+                                                 width: 800, height: 600, uploadedBy: "u")
+            return FocalAttachmentBlock(items: [first, second], accentHex: "#31B6BA", messageDeliveryStatus: .sent)
+        }
+
+        XCTAssertEqual(block(width: 800, height: 600), block(width: 800, height: 600))
+        XCTAssertNotEqual(block(width: nil, height: nil), block(width: 800, height: 600),
+                          "une taille qui arrive repose la grille")
+        XCTAssertNotEqual(block(width: 800, height: 600), block(width: 600, height: 800),
+                          "un portrait n'est pas un paysage : le rapport change, la grille aussi")
     }
 }

@@ -169,7 +169,7 @@ struct BubbleStandardLayout: View {
     // MARK: - Layout constants
 
     let gridMaxWidth: CGFloat = 300
-    let gridSpacing: CGFloat = 2
+    let gridSpacing: CGFloat = MediaGridLayout.defaultSpacing
 
     // MARK: - Theme accessor
 

@@ -31,7 +31,8 @@ Trois conséquences, chacune écrite à côté de la déclaration
 
 - **`.sent` est le repli, parce que c'est le seul état neutre.** `.draft`,
   `.queued` et `.sending` sont les `optimisticStates` de la liste
-  (`MessageListViewController`) : la bulle y tournerait indéfiniment pour un
+  (`MessageListViewController`, aujourd'hui `MessageSendLanding.inFlightStates`,
+  #25133) : la bulle y tournerait indéfiniment pour un
   envoi que personne ne reprendra. `.failed` afficherait une erreur sur un
   message probablement remis, et inviterait à le RENVOYER — un doublon payé
   pour une décoration. `.sent` sous-déclare au pire (une coche au lieu de deux)
