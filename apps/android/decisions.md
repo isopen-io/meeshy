@@ -1206,7 +1206,7 @@ iOS : `KnownPeopleCache`, `IdentityRefResolver`, `ConversationIdentityHydrator`.
 - **Rien de réduit n'atteint Room** : la page se complète AVANT écriture (`ConversationIdentities.hydrate`). Une personne non
   résolue (route d'identités en échec, `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`, absente)
   fait relire la MÊME page sans l'étiquette, servie entière (#23296). Ces deux refus ne sont jamais rejoués par
-  `RetryInterceptor` (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
+  la couche de rejeu (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
 - **Résolution** : `IdentityRefResolver`, lots de 100, une requête en vol par identifiant partagée entre appelants concurrents,
   cache intact sur échec.
 - **Drapeau** : `IdentityRefAnnouncement` (`SharedPreferences` `meeshy_flags`, clé `identity_ref`), actif par défaut comme
