@@ -172,6 +172,14 @@ class CallSignalMapperTest {
     }
 
     @Test
+    fun `an already-answered frame marked as a takeover says the call continues elsewhere`() {
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1","takenOver":true}"""))
+            .isEqualTo(CallEndedSignal("c1", CallEvent.ContinuedElsewhere, answeredElsewhere = true))
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1","takenOver":false}"""))
+            .isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
+    }
+
+    @Test
     fun `endedSignal drops an already-answered frame with a blank or absent id`() {
         assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":""}""")).isNull()
         assertThat(CallSignalMapper.endedSignal("call:already-answered", "{}")).isNull()
