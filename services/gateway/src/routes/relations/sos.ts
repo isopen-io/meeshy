@@ -7,6 +7,7 @@ import { isSosLockBusy } from '../../services/sos/sosStore';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type RelationStateBlock } from './blocks';
 import { errorResponses, otherUserOf, sealedRelationLimiter, userIdParams } from './shared';
 
 const positionSchema = {
@@ -40,10 +41,11 @@ const sosErrors = { ...errorResponses, 503: errorResponseSchema } as const;
  * LE SOS de mes proches (#14148, #21115) : le rattrapage des SOS en cours (au retour dans l'app), et
  * l'accusé en un geste — « Je l'ai vu », « J'arrive ». Le direct passe par `sos:started|updated|ended`.
  */
-export function registerRelationSos(fastify: FastifyInstance): void {
+export function registerRelationSos(fastify: FastifyInstance): RelationStateBlock {
   const reads = sealedRelationLimiter(fastify, 'me:hs9:r', 120);
   const acks = sealedRelationLimiter(fastify, 'me:hs9:a', 30);
   const relayOf = () => sosRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => sosSnapshotFor(relayOf(), readerId);
 
   fastify.get('/sos', {
     onRequest: [fastify.authenticate],
@@ -52,12 +54,12 @@ export function registerRelationSos(fastify: FastifyInstance): void {
       description: 'The SOS in progress that are served to me (as a Blood link, or as a designated Close link after escalation).',
       tags: ['relations'],
       summary: 'SOS in progress',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: sosStateResponseSchema } } }), ...sosErrors },
+      response: { 200: envelope(itemsOf(sosStateResponseSchema)), ...sosErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await sosSnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'SOS snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -90,4 +92,6 @@ export function registerRelationSos(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return { schema: itemsOf(sosStateResponseSchema), limiter: reads, read: states };
 }

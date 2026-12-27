@@ -91,6 +91,9 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         entries.sorted { ($0.request.requestedAt, $0.key) < ($1.request.requestedAt, $1.key) }
     }
 
+    /// Une demande de cet appareil attend encore sa réponse.
+    public var isWaiting: Bool { entries.values.contains { !$0.request.state.isSettled } }
+
     public var unsent: [Entry] { entries.values.filter(\.isToSend) }
 
     public mutating func begin(

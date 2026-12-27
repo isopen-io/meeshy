@@ -40,6 +40,28 @@ class DeltaApplyRulesTest {
         assertThat(applied.invalidatedMessageIds).containsExactly("x")
     }
 
+    /** #26660 — la ligne riche se suffit : elle s'écrit telle quelle, connue ou non, sans relire la route des conversations. */
+    @Test
+    fun `une ligne riche inconnue du cache ne demande rien de plus`() {
+        val applied = DeltaApplyRules.apply(emptyMap(), emptyList(), emptyList(), listed = listOf(cached("neuve")))
+
+        assertThat(applied.listed.map { it.id }).containsExactly("neuve")
+        assertThat(applied.merge.needsRichRefresh).isFalse()
+    }
+
+    @Test
+    fun `une ligne riche inactive ou disparue sort de la liste`() {
+        val applied = DeltaApplyRules.apply(
+            existing = emptyMap(),
+            rows = emptyList(),
+            tombstoneIds = listOf("c2"),
+            listed = listOf(cached("c1").copy(isActive = false), cached("c2"), cached("c3").copy(isActive = true)),
+        )
+
+        assertThat(applied.listed.map { it.id }).containsExactly("c3")
+        assertThat(applied.invalidatedMessageIds).containsExactly("c1", "c2")
+    }
+
     @Test
     fun `un delta tronque ou troue n est jamais pris pour complet`() {
         assertThat(DeltaApplyRules.verdict(complete = false, hasGap = false, needsRichRefresh = false))

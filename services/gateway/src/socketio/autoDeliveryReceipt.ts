@@ -122,6 +122,167 @@ async function receivedTogether(
 }
 
 /**
+ * Les reprises d'une remise que la base a refusée (#26650). Le client d'une passerelle qui annonce `auto-delivery` ne
+ * rattrape plus : sans reprise, le « remis » de l'auteur attendrait que le destinataire ouvre le fil.
+ */
+export const RECEIPT_RETRY_DELAYS_MS = [1_000, 5_000, 20_000] as const;
+
+type Reader = { readonly id: string; readonly userId: string | null };
+
+type Delivery = {
+  readonly conversationId: string;
+  readonly messageId: string;
+  /** L'audience vivante de la conversation, que la diffusion de l'accusé réutilise. */
+  readonly participants: Reader[];
+};
+
+/** Grave la remise de chacun ; rend ceux dont l'écriture est passée et ceux à reprendre. */
+async function writeReceipts(
+  deps: AutoDeliveryReceiptDeps,
+  { conversationId, messageId }: Delivery,
+  readers: readonly Reader[]
+): Promise<{ readonly written: readonly Reader[]; readonly unwritten: readonly Reader[] }> {
+  // La préférence décide de la DIFFUSION, jamais de l'ENREGISTREMENT. C'est la
+  // règle que `broadcastReadStatus` porte en toutes lettres et que les trois
+  // portes REST appliquent (`mark-as-received`, `delivery-receipt`,
+  // `mark-read`) : « le curseur est avancé par l'appelant avant d'arriver
+  // ici ». Filtrer AVANT l'écriture faisait dépendre l'ÉTAT du transport — le
+  // même message, livré au même destinataire, laissait une trace par REST et
+  // aucune par socket.
+  //
+  // Ce que ça coûtait : `showReadReceipts` est un réglage RÉVERSIBLE, et le
+  // gate qui protège vraiment est à la LECTURE (`_loadReadReceiptOptOuts`
+  // filtre l'opt-out sur les cinq sites qui servent un statut). Le jour où ce
+  // destinataire ré-active la préférence, il cesse d'être filtré et son
+  // arriéré ressort « jamais livré » : les coches de l'expéditeur régressent
+  // de ✓✓ à ✓ sur tout l'historique reçu pendant l'opt-out, jusqu'à ce que le
+  // destinataire rouvre chaque conversation. Rien de tout cela n'arrive sur la
+  // moitié REST du même trafic.
+  //
+  // Ceux dont la remise est à jour se gravent ensemble ; les autres un par un, sous une borne (#26466).
+  const together = await receivedTogether(deps, conversationId, messageId, readers.map((r) => r.id));
+  const results = await settleWithConcurrency(readers, UNIT_RECEIPTS_IN_FLIGHT, async (r) => {
+    if (!together.has(r.id)) await deps.readStatusService.markMessagesAsReceived(r.id, conversationId, messageId);
+  });
+  results.forEach((result, index) => {
+    if ('error' in result) {
+      handlerLogger.warn('auto-deliver markAsReceived failed', { participantId: readers[index].id, error: result.error });
+    }
+  });
+  return {
+    written: readers.filter((_, index) => results[index].ok),
+    unwritten: readers.filter((_, index) => !results[index].ok),
+  };
+}
+
+/**
+ * #21006 — la DIFFUSION passe par l'unité partagée, et elle lui déclare le
+ * message qu'elle vient de livrer.
+ *
+ * Ce site composait son accusé à la main, et son résumé venait de
+ * `getLatestMessageSummary(conversationId)` — qui ne reçoit PAS
+ * `messageId` et lit le DERNIER message non supprimé du fil. Deux messages
+ * A puis B envoyés dans la même fenêtre : l'éventail de A gelait la remise
+ * de A puis servait un résumé nommant B, et les clients appliquant le
+ * résumé PAR message (`findCachedThreadMessage(…, summary.messageId)` côté
+ * web), **la coche de A n'avançait jamais** par cet accusé. C'est le
+ * symptôme de #20978 par une cause différente : là un agrégat pour un LOT,
+ * ici un agrégat pour un AUTRE message.
+ *
+ * ## Pourquoi `messageIds` et non le repli agrégé que la table accorde
+ *
+ * La table de `ReadStatusBroadcastArgs.messageIds` donne à `received`
+ * **sans** périmètre d'écriture le repli agrégé — et l'écriture ci-dessus
+ * est bien la forme FENÊTRE, qui avance un curseur sur tout le préfixe. Son
+ * motif est que « servir les seuls ids rapportés décrirait MOINS que ce que
+ * l'appel a figé ». Vrai, et insuffisant ici : l'agrégat ne décrit pas
+ * *moins*, il décrit **autre chose** — un message que cet appel n'a pas
+ * livré. Entre « un message du préfixe, celui qui vient d'arriver » et « un
+ * message hors du préfixe », c'est le premier qui sert le lecteur, et les
+ * plus anciens du préfixe ont déjà reçu leur coche par leur propre
+ * éventail. La déclaration est donc délibérément plus ÉTROITE que
+ * l'écriture, et c'est écrit ici parce qu'un lecteur de la table y
+ * attendrait l'inverse.
+ *
+ * ## Ce que ce site garde, et qui n'est pas un second verdict
+ *
+ * La lecture GROUPÉE de préférence ci-dessus répond à « qui peut être
+ * NOMMÉ ? » — elle choisit l'acteur parmi N destinataires, et sans elle un
+ * acteur en opt-out tairait un accusé qu'un autre destinataire aurait
+ * autorisé. L'unité répond à « l'accusé de CET acteur peut-il partir ? ».
+ * Deux questions, deux lectures, un seul VERROU — et la seconde est servie
+ * par le cache partagé déjà chaud de la première (#21008).
+ */
+async function announceReceipt(
+  deps: AutoDeliveryReceiptDeps,
+  { conversationId, messageId, participants }: Delivery,
+  written: readonly Reader[]
+): Promise<void> {
+  if (written.length === 0) return;
+  // Les préférences se lisent sous la MÊME clé que la présence : un anonyme
+  // n'a pas d'id utilisateur à interroger, et `getPreferencesForUsers` le
+  // sert par les défauts dès que `isAnonymous` est vrai. Le déclarer inscrit
+  // enverrait un `Participant.id` à `fetchManyFromDatabase` comme s'il
+  // s'agissait d'un `User.id` — une requête payée pour rien, dont le résultat
+  // vide serait mis en cache sous un id qui n'est pas un utilisateur.
+  const preferences = await deps.privacyPreferencesService.getPreferencesForUsers(
+    written.map((r) => ({ id: presenceKey(r), isAnonymous: !r.userId }))
+  );
+
+  // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
+  // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
+  // `summary` qui l'accompagne applique déjà le même retrait côté service.
+  const firstAcker = written.find((r) => sharesTrace(preferences.get(presenceKey(r)), 'read'));
+  if (!firstAcker) {
+    handlerLogger.debug('auto-deliver receipt not broadcast', { conversationId, marked: written.length });
+    return;
+  }
+
+  await broadcastReadStatus(
+    {
+      io: deps.io,
+      prisma: deps.prisma,
+      readStatusService: deps.readStatusService,
+      privacyPreferencesService: deps.privacyPreferencesService
+    },
+    {
+      conversationId,
+      participantId: firstAcker.id,
+      // La clé que la préférence interroge — `User.id` pour un inscrit, la
+      // ligne `Participant` pour un participant sans compte. Le champ du
+      // CONTRAT (`userId`, nul pour un sans-compte) est dérivé par l'unité,
+      // pas recopié ici : c'est la règle des deux identités du `CLAUDE.md`.
+      userId: presenceKey(firstAcker),
+      isAnonymous: !firstAcker.userId,
+      type: 'received',
+      messageIds: [messageId],
+      // L'audience que ce site a DÉJÀ lue sous `PARTICIPATION_VIVANTE` : la
+      // faire relire ajouterait une requête sur le chemin de CHAQUE envoi de
+      // message.
+      participants
+    }
+  );
+  handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, messageId });
+}
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms).unref?.(); });
+
+async function retryUnwritten(deps: AutoDeliveryReceiptDeps, delivery: Delivery, readers: readonly Reader[]): Promise<void> {
+  let missing = readers;
+  for (const delay of RECEIPT_RETRY_DELAYS_MS) {
+    await pause(delay);
+    const { written, unwritten } = await writeReceipts(deps, delivery, missing);
+    await announceReceipt(deps, delivery, written).catch((error: unknown) =>
+      handlerLogger.warn('auto-deliver late receipt not broadcast', { conversationId: delivery.conversationId, error }));
+    if (unwritten.length === 0) return;
+    missing = unwritten;
+  }
+  handlerLogger.error('auto-deliver receipts abandoned', {
+    conversationId: delivery.conversationId, messageId: delivery.messageId, participantIds: missing.map((r) => r.id)
+  });
+}
+
+/**
  * Marque un message comme "delivered" pour chaque destinataire en ligne
  * (ayant une socket active) — sans exception, la préférence
  * `showReadReceipts` ne gouvernant que la DIFFUSION — puis émet, au nom d'un
@@ -142,11 +303,14 @@ async function receivedTogether(
  * complète, et demander ce dont on n'a pas besoin est précisément ce qui
  * rendait cette unité inatteignable depuis une route. Même raison et même
  * forme que `PostSaveMessage` (`services/messaging/messagePostSaveEffects.ts`).
+ *
+ * `among` : les seules lignes `Participant` à qui le message a été remis, quand il ne l'a pas été à toute la conversation.
  */
 export async function autoDeliverToOnlineRecipients(
-deps: AutoDeliveryReceiptDeps,
-message: { id: string; senderId: string | null },
-conversationId: string
+  deps: AutoDeliveryReceiptDeps,
+  message: { id: string; senderId: string | null },
+  conversationId: string,
+  among?: readonly string[]
 ): Promise<void> {
   const senderId = message.senderId;
   if (!senderId) return;
@@ -157,129 +321,16 @@ conversationId: string
   });
 
   const onlineRecipients = participants.filter(
-    (p) => !isSender(p, senderId) && deps.connectedUsers.has(presenceKey(p))
+    (p) => !isSender(p, senderId) && deps.connectedUsers.has(presenceKey(p)) && (!among || among.includes(p.id))
   );
   handlerLogger.debug('auto-deliver', { conversationId, messageId: message.id, participants: participants.length, onlineRecipients: onlineRecipients.length });
   if (onlineRecipients.length === 0) return;
 
-  // Les préférences se lisent sous la MÊME clé que la présence : un anonyme
-  // n'a pas d'id utilisateur à interroger, et `getPreferencesForUsers` le
-  // sert par les défauts dès que `isAnonymous` est vrai. Le déclarer inscrit
-  // enverrait un `Participant.id` à `fetchManyFromDatabase` comme s'il
-  // s'agissait d'un `User.id` — une requête payée pour rien, dont le résultat
-  // vide serait mis en cache sous un id qui n'est pas un utilisateur.
-  const preferences = await deps.privacyPreferencesService.getPreferencesForUsers(
-    onlineRecipients.map((r) => ({ id: presenceKey(r), isAnonymous: !r.userId }))
-  );
-
-  // La préférence décide de la DIFFUSION, jamais de l'ENREGISTREMENT. C'est la
-  // règle que `broadcastReadStatus` porte en toutes lettres et que les trois
-  // portes REST appliquent (`mark-as-received`, `delivery-receipt`,
-  // `mark-read`) : « le curseur est avancé par l'appelant avant d'arriver
-  // ici ». Filtrer AVANT l'écriture faisait dépendre l'ÉTAT du transport — le
-  // même message, livré au même destinataire, laissait une trace par REST et
-  // aucune par socket.
-  //
-  // Ce que ça coûtait : `showReadReceipts` est un réglage RÉVERSIBLE, et le
-  // gate qui protège vraiment est à la LECTURE (`_loadReadReceiptOptOuts`
-  // filtre l'opt-out sur les cinq sites qui servent un statut). Le jour où ce
-  // destinataire ré-active la préférence, il cesse d'être filtré et son
-  // arriéré ressort « jamais livré » : les coches de l'expéditeur régressent
-  // de ✓✓ à ✓ sur tout l'historique reçu pendant l'opt-out, jusqu'à ce que le
-  // destinataire rouvre chaque conversation. Rien de tout cela n'arrive sur la
-  // moitié REST du même trafic.
-  //
-  // Ceux dont la remise est à jour se gravent ensemble ; les autres un par un, sous une borne (#26466).
-  const together = await receivedTogether(deps, conversationId, message.id, onlineRecipients.map((r) => r.id));
-  const results = await settleWithConcurrency(onlineRecipients, UNIT_RECEIPTS_IN_FLIGHT, async (r) => {
-    if (!together.has(r.id)) await deps.readStatusService.markMessagesAsReceived(r.id, conversationId, message.id);
-  });
-  results.forEach((result, index) => {
-    if ('error' in result) {
-      handlerLogger.warn('auto-deliver markAsReceived failed', {
-        participantId: onlineRecipients[index].id,
-        error: result.error
-      });
-    }
-  });
-
-  // L'acteur NOMMÉ par l'accusé doit, lui, partager les siens : diffuser au nom
-  // d'un opt-out publierait précisément ce qu'il a demandé de taire. Le
-  // `summary` qui l'accompagne applique déjà le même retrait côté service.
-  const firstAckerIndex = results.findIndex(
-    (result, index) =>
-      result.ok &&
-      sharesTrace(preferences.get(presenceKey(onlineRecipients[index])), 'read')
-  );
-  if (firstAckerIndex === -1) {
-    handlerLogger.debug('auto-deliver receipt not broadcast', {
-      conversationId,
-      marked: results.filter((r) => r.ok).length,
-      onlineRecipients: onlineRecipients.length
-    });
-    return;
+  const delivery: Delivery = { conversationId, messageId: message.id, participants };
+  const { written, unwritten } = await writeReceipts(deps, delivery, onlineRecipients);
+  if (unwritten.length > 0) {
+    retryUnwritten(deps, delivery, unwritten).catch((error: unknown) =>
+      handlerLogger.warn('auto-deliver receipt retry failed', { conversationId, messageId: message.id, error }));
   }
-  const firstAcker = onlineRecipients[firstAckerIndex];
-
-  // #21006 — la DIFFUSION passe par l'unité partagée, et elle lui déclare le
-  // message qu'elle vient de livrer.
-  //
-  // Ce site composait son accusé à la main, et son résumé venait de
-  // `getLatestMessageSummary(conversationId)` — qui ne reçoit PAS
-  // `message.id` et lit le DERNIER message non supprimé du fil. Deux messages
-  // A puis B envoyés dans la même fenêtre : l'éventail de A gelait la remise
-  // de A puis servait un résumé nommant B, et les clients appliquant le
-  // résumé PAR message (`findCachedThreadMessage(…, summary.messageId)` côté
-  // web), **la coche de A n'avançait jamais** par cet accusé. C'est le
-  // symptôme de #20978 par une cause différente : là un agrégat pour un LOT,
-  // ici un agrégat pour un AUTRE message.
-  //
-  // ## Pourquoi `messageIds` et non le repli agrégé que la table accorde
-  //
-  // La table de `ReadStatusBroadcastArgs.messageIds` donne à `received`
-  // **sans** périmètre d'écriture le repli agrégé — et l'écriture ci-dessus
-  // est bien la forme FENÊTRE, qui avance un curseur sur tout le préfixe. Son
-  // motif est que « servir les seuls ids rapportés décrirait MOINS que ce que
-  // l'appel a figé ». Vrai, et insuffisant ici : l'agrégat ne décrit pas
-  // *moins*, il décrit **autre chose** — un message que cet appel n'a pas
-  // livré. Entre « un message du préfixe, celui qui vient d'arriver » et « un
-  // message hors du préfixe », c'est le premier qui sert le lecteur, et les
-  // plus anciens du préfixe ont déjà reçu leur coche par leur propre
-  // éventail. La déclaration est donc délibérément plus ÉTROITE que
-  // l'écriture, et c'est écrit ici parce qu'un lecteur de la table y
-  // attendrait l'inverse.
-  //
-  // ## Ce que ce site garde, et qui n'est pas un second verdict
-  //
-  // La lecture GROUPÉE de préférence ci-dessus répond à « qui peut être
-  // NOMMÉ ? » — elle choisit l'acteur parmi N destinataires, et sans elle un
-  // acteur en opt-out tairait un accusé qu'un autre destinataire aurait
-  // autorisé. L'unité répond à « l'accusé de CET acteur peut-il partir ? ».
-  // Deux questions, deux lectures, un seul VERROU — et la seconde est servie
-  // par le cache partagé déjà chaud de la première (#21008).
-  await broadcastReadStatus(
-    {
-      io: deps.io,
-      prisma: deps.prisma,
-      readStatusService: deps.readStatusService,
-      privacyPreferencesService: deps.privacyPreferencesService
-    },
-    {
-      conversationId,
-      participantId: firstAcker.id,
-      // La clé que la préférence interroge — `User.id` pour un inscrit, la
-      // ligne `Participant` pour un participant sans compte. Le champ du
-      // CONTRAT (`userId`, nul pour un sans-compte) est dérivé par l'unité,
-      // pas recopié ici : c'est la règle des deux identités du `CLAUDE.md`.
-      userId: presenceKey(firstAcker),
-      isAnonymous: !firstAcker.userId,
-      type: 'received',
-      messageIds: [message.id],
-      // L'audience que ce site a DÉJÀ lue sous `PARTICIPATION_VIVANTE` : la
-      // faire relire ajouterait une requête sur le chemin de CHAQUE envoi de
-      // message.
-      participants
-    }
-  );
-  handlerLogger.debug('auto-deliver read-status:updated emitted', { conversationId, messageId: message.id });
+  await announceReceipt(deps, delivery, written);
 }

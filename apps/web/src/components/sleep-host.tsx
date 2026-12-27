@@ -9,10 +9,11 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { loadSleepSnapshot } from '@/lib/api/sleep';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { loadSleepCatalog } from '@/lib/i18n-sleep-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { bindSleepLive } from '@/lib/sleep/sleep-live';
 import { announceSleepOnPill } from '@/lib/sleep/sleep-pill';
 import { sleepAnnouncementText } from '@/lib/sleep/sleep-view';
@@ -30,7 +31,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly SleepState[]>> => loadSleepSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly SleepState[]>> => loadSleepSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('sleep');
 
 export function announceSleep({
   client,
@@ -60,7 +62,7 @@ export function announceSleep({
 export function SleepHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
 }: {

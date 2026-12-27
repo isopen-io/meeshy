@@ -57,10 +57,7 @@ internal class FeedPostActionsDelegate(
         head.update { FeedRealtimeReducer.remove(it, postId) }
         scope.launch {
             when (attempt { posts.delete(postId) }) {
-                is NetworkResult.Success -> {
-                    notify(FeedNotice.DELETED)
-                    posts.refresh()
-                }
+                is NetworkResult.Success -> notify(FeedNotice.DELETED)
                 else -> {
                     head.update { FeedRealtimeReducer.restore(it, postId, arrival, index) }
                     notify(FeedNotice.DELETE_FAILED)

@@ -32,12 +32,14 @@ const wireSession = (overrides: Readonly<Record<string, unknown>> = {}) => ({
 
 const gatewayReplying = (reply: { readonly status: number; readonly body: unknown }) => {
   const paths: string[] = [];
+  const queries: string[] = [];
   const fetchImpl = async (input: RequestInfo | URL): Promise<Response> => {
     paths.push(new URL(String(input)).pathname);
+    queries.push(new URL(String(input)).search);
     return new Response(JSON.stringify(reply.body), { status: reply.status, headers: { 'content-type': 'application/json' } });
   };
   const transport = createHttpTransport({ base: 'https://gate.test', fetchImpl: fetchImpl as typeof fetch, timeoutMs: 0 });
-  return { paths, deps: { source: 'gateway' as const, transport } };
+  return { paths, queries, deps: { source: 'gateway' as const, transport } };
 };
 
 describe('une session d’appel décodée est une PROJECTION', () => {
@@ -96,6 +98,12 @@ describe('l’appel en cours du lecteur — `GET /calls/active`', () => {
     const result = await loadActiveCall(deps);
     expect(paths).toEqual(['/api/v1/calls/active']);
     expect(result.ok && result.data?.callId).toBe('64f0c0ffee00000000000a01');
+  });
+
+  test('l’absence d’appel se demande en réponse ordinaire, sans erreur à la console (#26649, #10136)', async () => {
+    const { queries, deps } = gatewayReplying({ status: 200, body: { success: true, data: null } });
+    expect(await loadActiveCall(deps)).toEqual({ ok: true, data: null });
+    expect(queries).toEqual(['?absence=ok']);
   });
 
   test('un 404 NO_ACTIVE_CALL est une RÉPONSE — aucun appel — jamais une erreur', async () => {

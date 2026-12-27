@@ -54,6 +54,8 @@ final class TranslationRequestCenter: ObservableObject {
     /// Un appareil qui ne répond plus après ce délai rend la main à Meeshy.
     static let deviceSilence: TimeInterval = 45
     static let syncInterval: TimeInterval = 15
+    /// La passerelle compte ces demandes à la minute.
+    static let throttleWindow: Duration = .seconds(60)
     static let storageKey = "meeshy.translation-requests"
 
     @Published private(set) var ledger = TranslationRequestLedger()
@@ -82,6 +84,8 @@ final class TranslationRequestCenter: ObservableObject {
     private var account: String?
     private var hosts: [WeakHost] = []
     private var lastSync: Date?
+    private let sleep: @Sendable @concurrent (Duration) async -> Bool
+    private var throttled: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -91,8 +95,10 @@ final class TranslationRequestCenter: ObservableObject {
         now: @escaping () -> Date = Date.init,
         announcer: any TranslationAnnouncing = TranslationAnnouncer(),
         quality: TranslationQualityReporter? = nil,
-        isAppActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
+        isAppActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
+        sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { await cancellableSleep(for: $0) }
     ) {
+        self.sleep = sleep
         self.quality = quality ?? TranslationQualityReporter()
         self.service = service
         self.storage = storage
@@ -193,8 +199,22 @@ final class TranslationRequestCenter: ObservableObject {
             receive(served)
         } catch {
             // Sans réponse du serveur, la demande reste « à envoyer » et repart au prochain retour.
-            guard account == owner, let failure = TranslationRequest.Failure.reading(error) else { return }
+            guard account == owner else { return }
+            if TranslationRequest.Failure.isThrottled(error) { resendAfterThrottle() }
+            guard let failure = TranslationRequest.Failure.reading(error) else { return }
             settle(TranslationRequestLedger.key(target, language: language), failure: failure)
+        }
+    }
+
+    /// Un frein n'a pas d'autre déclencheur que le temps : ni le réseau ni l'app ne sont partis. Une seule attente à la
+    /// fois ; une demande restée sans réponse trop longtemps finit par se dire échouée (`sync`).
+    private func resendAfterThrottle() {
+        guard throttled == nil else { return }
+        throttled = Task { [weak self, sleep] in
+            guard await sleep(TranslationRequestCenter.throttleWindow), !Task.isCancelled, let self else { return }
+            throttled = nil
+            lastSync = nil
+            await sync()
         }
     }
 
@@ -232,7 +252,8 @@ final class TranslationRequestCenter: ObservableObject {
 
     // MARK: - Revenir
 
-    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste.
+    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste. Sans
+    /// demande en cours sur cet appareil, il n'a rien à dire (#26647) : une demande d'ailleurs arrive par le socket.
     func sync() async {
         guard bindAccount() else { return }
         if let lastSync, now().timeIntervalSince(lastSync) < Self.syncInterval { return }
@@ -240,7 +261,7 @@ final class TranslationRequestCenter: ObservableObject {
         let owner = account
         relaySilentDevices()
         for entry in ledger.unsent { await send(entry.request.target, language: entry.request.targetLanguage) }
-        if let served = try? await service.mine(), account == owner { served.forEach(receive) }
+        if ledger.isWaiting, let served = try? await BackgroundCatchUp.withoutReplay({ try await service.mine() }), account == owner { served.forEach(receive) }
         guard account == owner else { return }
         ledger.expire(now: now())
         save()
@@ -303,6 +324,8 @@ final class TranslationRequestCenter: ObservableObject {
     }
 
     func resetForLogout() {
+        throttled?.cancel()
+        throttled = nil
         storage.removeObject(forKey: Self.storageKey)
         ledger = TranslationRequestLedger()
         account = nil

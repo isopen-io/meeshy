@@ -8,6 +8,7 @@ import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { ReachabilityBusyError } from '../../services/phoneReachability/phoneReachabilityStore';
 import { sendBadRequest, sendError, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties } from './blood-lock';
 
@@ -40,10 +41,13 @@ const activityErrors = { ...errorResponses, 403: errorResponseSchema, 503: error
  * LES PAS DU JOUR de mes Sangs (#18750) : le rattrapage des états en cours, et l'exclusion d'une personne
  * du mien. Le direct passe par `activity:updated` / `activity:cleared`.
  */
-export function registerRelationActivity(fastify: FastifyInstance): void {
+export function registerRelationActivity(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:activity:r', 120);
   const writes = relationLimiter(fastify, 'rel:activity:w', 30);
   const relayOf = () => activityRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => activitySnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readActivityPersonSettings(prisma, { ownerId, otherId, now })), ...(await activityLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/activity', {
     onRequest: [fastify.authenticate],
@@ -52,12 +56,12 @@ export function registerRelationActivity(fastify: FastifyInstance): void {
       description: 'The rounded steps (and distance when known) of the current local day of each Blood link who shares them with me, last changed to the minute, and until when it is served.',
       tags: ['relations'],
       summary: 'Steps of the day of my links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: activityStateResponseSchema } } }), ...activityErrors },
+      response: { 200: envelope(itemsOf(activityStateResponseSchema)), ...activityErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await activitySnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Activity snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -79,7 +83,7 @@ export function registerRelationActivity(fastify: FastifyInstance): void {
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readActivityPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await activityLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Activity settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -122,4 +126,9 @@ export function registerRelationActivity(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(activityStateResponseSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

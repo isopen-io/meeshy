@@ -3,6 +3,7 @@ package me.meeshy.sdk.preferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -11,10 +12,14 @@ import me.meeshy.sdk.model.PendingPreferenceCategories
 import me.meeshy.sdk.model.PreferenceCategory
 import me.meeshy.sdk.model.PreferenceCategoryCodec
 import me.meeshy.sdk.model.PreferenceCategoryCodecs
+import me.meeshy.sdk.model.preferences.PreferencesCatchUpLaw
+import me.meeshy.sdk.model.preferences.PreferencesValidator
 import me.meeshy.sdk.model.routeSegment
+import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PreferencesCategoryApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.net.conditionalApiCall
 import me.meeshy.sdk.outbox.OutboxEnqueueResult
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
@@ -122,13 +127,42 @@ public class CategorySyncRepository @Inject constructor(
         return refreshWith(codec)
     }
 
-    private suspend fun <T : Any> refreshWith(codec: PreferenceCategoryCodec<T>): Boolean {
+    /** Le compte au nom duquel on lit et on écrit. */
+    internal fun accountId(): String? = sessionRepository.currentUserId?.takeIf { it.isNotBlank() }
+
+    internal fun nowMillis(): Long = clock.nowMillis()
+
+    /** Toutes les catégories en une réponse, ou un 304 quand [ifNoneMatch] vaut encore. */
+    internal suspend fun readBlocks(ifNoneMatch: String?): ConditionalResult<JsonObject> =
+        conditionalApiCall { readApi.getBlocks(ifNoneMatch) }
+
+    /** Le cliché local d'un des quatre blocs que seul ce dépôt tient, tel que persisté. */
+    internal suspend fun heldBlock(category: PreferenceCategory): String? = store.observe(blockKey(category)).first()
+
+    /** Pose un bloc servi sur le cliché local. `false` pour une catégorie que ce dépôt ne tient pas. */
+    internal suspend fun foldServed(category: PreferenceCategory, served: JsonElement): Boolean {
+        val codec = codecFor(category) ?: return false
+        fold(codec, served)
+        return true
+    }
+
+    internal suspend fun keptValidator(): PreferencesValidator? =
+        PreferencesCatchUpLaw.decode(store.observe(VALIDATOR_KEY).first())
+
+    internal suspend fun keepValidator(validator: PreferencesValidator?) {
+        store.save(VALIDATOR_KEY, PreferencesCatchUpLaw.encode(validator), clock.nowMillis())
+    }
+
+    private suspend fun <T : Any> fold(codec: PreferenceCategoryCodec<T>, served: JsonElement) {
         val key = blockKey(codec.category)
-        return when (val result = apiCall { readApi.getBlock(codec.category.routeSegment) }) {
+        val local = codec.fromStorage(store.observe(key).first())
+        store.save(key, codec.storageValue(codec.mergeServed(local, codec.decode(served))), clock.nowMillis())
+    }
+
+    private suspend fun <T : Any> refreshWith(codec: PreferenceCategoryCodec<T>): Boolean =
+        when (val result = apiCall { readApi.getBlock(codec.category.routeSegment) }) {
             is NetworkResult.Success -> {
-                val local = codec.fromStorage(store.observe(key).first())
-                val merged = codec.mergeServed(local, codec.decode(result.data))
-                store.save(key, codec.storageValue(merged), clock.nowMillis())
+                fold(codec, result.data)
                 true
             }
             is NetworkResult.Failure -> {
@@ -136,7 +170,6 @@ public class CategorySyncRepository @Inject constructor(
                 false
             }
         }
-    }
 
     private suspend fun loaded(): Set<PreferenceCategory> =
         pending ?: PendingPreferenceCategories.decode(store.observe(PENDING_KEY).first()).also { pending = it }
@@ -148,6 +181,7 @@ public class CategorySyncRepository @Inject constructor(
 
     internal companion object {
         const val PENDING_KEY: String = "pending-categories"
+        const val VALIDATOR_KEY: String = "blocks-validator"
 
         fun blockKey(category: PreferenceCategory): String = "block:${category.routeSegment}"
 

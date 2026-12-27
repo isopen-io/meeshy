@@ -6,6 +6,8 @@ import os
 public enum GatewayCapability: String, CaseIterable, Codable, Sendable {
     case mediaLibrary
     case kernel
+    /// `POST /conversations/:id/receipts` (#26650).
+    case receipts
 
     private static let prefixes: [(prefix: String, capability: GatewayCapability)] = [
         (MeEndpoint.mediaLibrary.path, .mediaLibrary),
@@ -37,6 +39,13 @@ public enum GatewayRouteAbsence {
         guard status == 404,
               let parsed = try? JSONDecoder().decode(FastifyNotFound.self, from: body) else { return false }
         return parsed.statusCode == 404 && parsed.message.hasPrefix("Route ") && parsed.message.hasSuffix(" not found")
+    }
+
+    /// Le même 404, tel que le transport le lève : la phrase de Fastify nomme le verbe ET l'adresse, celle d'un
+    /// refus métier jamais.
+    public static func isRouteAbsent(_ error: any Error) -> Bool {
+        guard case MeeshyError.server(statusCode: 404, let message) = error else { return false }
+        return message.hasPrefix("Route ") && message.contains(":/") && message.hasSuffix(" not found")
     }
 }
 
@@ -92,6 +101,11 @@ public final class GatewayCapabilityMemory: Sendable {
     public func observe(_ capability: GatewayCapability, origin: String, status: Int, body: Data) {
         guard let learned = Self.verdict(status: status, body: body) else { return }
         record(learned, for: capability, origin: origin)
+    }
+
+    /// Une absence constatée par l'appelant lui-même (`GatewayRouteAbsence.isRouteAbsent(_:)`).
+    public func learnAbsence(of capability: GatewayCapability, origin: String) {
+        record(.absent, for: capability, origin: origin)
     }
 
     private static func verdict(status: Int, body: Data) -> GatewayCapabilityVerdict? {

@@ -116,6 +116,13 @@ describe('GET /conversations — ce qui survit à la sérialisation', () => {
   });
 });
 
+describe('GET /conversations — le filigrane des lectures différentielles (#9638)', () => {
+  it('sert `updatedAt` sur la ligne, tel que la base l’a écrit', () => {
+    const row = serializeList({ ...listRowFromHandler, updatedAt: new Date('2026-08-24T10:47:11.986Z') });
+    expect(row.updatedAt).toBe('2026-08-24T10:47:11.986Z');
+  });
+});
+
 describe('GET /conversations/:id — ce qui survit à la sérialisation', () => {
   it('sert le rôle du lecteur dans la conversation', () => {
     expect(serializeDetail(detailFromHandler).currentUserRole).toBe('creator');

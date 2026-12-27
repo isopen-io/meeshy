@@ -2,6 +2,7 @@ package me.meeshy.app.feed
 
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.composesScene
 
@@ -21,6 +22,8 @@ sealed interface ReelCover {
         val thumbHash: String?,
         val tintHex: String,
         val isVideo: Boolean,
+        val width: Int? = null,
+        val variants: List<MeeshyImageVariant> = emptyList(),
     ) : ReelCover
 
     /** Aucun visuel (réel audio seul, vidéo sans vignette) : l'aplat d'accent et son glyphe (iOS `ReelAudioBackdrop`). */
@@ -46,7 +49,16 @@ object ReelCoverResolver {
     private fun poster(media: FeedMediaItem): ReelCover.Poster? {
         val isVideo = media.type == FeedMediaType.VIDEO
         val url = (if (isVideo) media.thumbnailUrl else media.url ?: media.thumbnailUrl)?.takeIf { it.isNotBlank() }
-        return url?.let { ReelCover.Poster(url = it, thumbHash = media.thumbHash, tintHex = media.thumbnailColor, isVideo = isVideo) }
+        return url?.let {
+            ReelCover.Poster(
+                url = it,
+                thumbHash = media.thumbHash,
+                tintHex = media.thumbnailColor,
+                isVideo = isVideo,
+                width = media.width.takeIf { !isVideo },
+                variants = if (isVideo) emptyList() else media.variants,
+            )
+        }
     }
 
     /** Rapport largeur / hauteur de la carte d'un réel : 4:5 sans dimensions, bornée entre 4:5 (vertical) et 4:3 (paysage) (iOS `reelCardAspectRatio`). */

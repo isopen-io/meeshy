@@ -19,10 +19,9 @@ import { NEARBY_DENSITY_COUNTED_TYPES, nearbyDensityResponseSchema } from '@mees
 import { createSocialDiscoveryRateLimitConfig, checkSharedRateLimit, type SharedRateLimitVerdict } from './socialRateLimit';
 import { getCacheStore } from '../../services/CacheStore';
 import { depreciee } from '../../utils/deprecation';
-import { rankedListingPage } from '../../services/social/listingContext';
+import { sendListingPage } from './listing-response';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { logError } from '../../utils/logger.js';
-import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 
 /**
  * GET /posts/nearby + GET /posts/nearby/density — recherche géospatiale de
@@ -356,8 +355,7 @@ export function registerNearbyRoutes(
         wireReaderFromRequest(request as UnifiedAuthRequest),
       );
 
-      const page = rankedListingPage(resultat, 'nearby');
-      return await sendSurfaceSuccess(fastify, request, reply, 'feed', page.data, { pagination: page.pagination, meta: page.meta });
+      return await sendListingPage({ fastify, request, reply, scope: 'nearby', items: resultat.data, pagination: resultat.pagination });
     } catch (error) {
       logError(fastify.log, '[GET /posts/nearby] Error', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });

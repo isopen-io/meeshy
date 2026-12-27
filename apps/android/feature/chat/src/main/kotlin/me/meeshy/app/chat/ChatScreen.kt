@@ -52,6 +52,8 @@ import me.meeshy.ui.component.motion.rememberMotionCallGate
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.app.chat.appearance.rememberConversationAppearance
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesController
+import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesScreenEffect
 import me.meeshy.ui.component.bubble.BubbleSkin
 import me.meeshy.ui.component.bubble.LocalBubbleSkin
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
@@ -96,11 +98,10 @@ fun ChatScreen(
     val callEntry by viewModel.callEntry.collectAsStateWithLifecycle()
     val mayInviteFriends by viewModel.mayInviteFriends.collectAsStateWithLifecycle()
 
-    // Re-probe the server for a still-active call each time the screen resumes
-    // (returning from the call itself, an app relaunch mid-call) so the
-    // « Rejoindre » pill reflects the server truth. Parité iOS ConversationView.
+    // « Rejoindre » au retour sur le fil (de l'appel lui-même, de l'arrière-plan) : la ligne répond, la sonde ne part que
+    // si elle ne le peut pas (#26649).
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshActiveCall()
+        viewModel.onScreenResumed()
         onPauseOrDispose { }
     }
 
@@ -148,6 +149,8 @@ fun ChatScreen(
     val unreadAtOpening by viewModel.unreadAtOpening.collectAsStateWithLifecycle()
     val peerWithoutDevice = remember(viewModel) { viewModel.controllers.find<EndToEndPeerWithoutDeviceController>() }
     val peerSecurityKey = remember(viewModel) { viewModel.controllers.find<PeerSecurityKeyController>() }
+    val suggestedReplies = remember(viewModel) { viewModel.controllers.find<SuggestedRepliesController>() }
+    SuggestedRepliesScreenEffect(suggestedReplies)
     EndToEndPeerWithoutDeviceEffect(peerWithoutDevice, onOpenConversation)
     // « Peut-être au volant » (#18754, ACT-02) : un direct dont le pair roule en voiture fait précéder l'appel d'un second geste.
     val drivingGate = rememberMotionCallGate(
@@ -189,6 +192,7 @@ fun ChatScreen(
         unreadAtOpening = unreadAtOpening,
         peerWithoutDevice = peerWithoutDevice,
         peerSecurityKey = peerSecurityKey,
+        suggestedReplies = suggestedReplies,
     )
     val encryptionSwitched = stringResource(R.string.conversation_encryption_switched_enabled)
     EncryptionSwitchAnnouncementEffect(remember(viewModel) { viewModel.controllers.find<EncryptionSwitchAnnouncementController>() }) {
@@ -225,7 +229,7 @@ fun ChatScreen(
     )
     // Async OpenGraph link previews: the store dies with the screen — nothing leaks to the next user.
     val linkPreviewScope = rememberCoroutineScope()
-    val linkPreviews = remember { LinkPreviewStore(linkPreviewScope) }
+    val linkPreviews = rememberLinkPreviewStore(linkPreviewScope)
     CompositionLocalProvider(
         LocalLinkPreviews provides linkPreviews,
         LocalBubbleContactCardAccounts provides contactCards,

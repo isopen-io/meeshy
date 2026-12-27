@@ -45,6 +45,6 @@ internal object HttpClientModule {
 
     @Provides
     @Singleton
-    fun providesRetrofit(config: MeeshyConfig, client: OkHttpClient): Retrofit =
-        MeeshyApi.buildRetrofit(config, client)
+    fun providesRetrofit(config: MeeshyConfig, client: OkHttpClient, transition: SessionTransitionFlags): Retrofit =
+        MeeshyApi.buildRetrofit(config, client, transition)
 }

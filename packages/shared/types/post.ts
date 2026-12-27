@@ -210,6 +210,19 @@ export interface PostComment {
    * média ; la relation reste un tableau pour cohérence avec le pipeline posts.
    */
   readonly media?: readonly PostMedia[];
+  /**
+   * Les premières réponses de cette racine, jointes à la page quand le client la demande par
+   * `GET /posts/:postId/comments?replies=N` (#26655). Absent : non demandé, aucune réponse, ou
+   * passerelle qui ne les joint pas — la route des réponses fait alors foi.
+   */
+  readonly repliesPreview?: CommentRepliesPreview;
+}
+
+export interface CommentRepliesPreview {
+  readonly items: readonly PostComment[];
+  readonly hasMore: boolean;
+  /** La suite : se passe tel quel en `cursor` à `GET /posts/:postId/comments/:commentId/replies`. */
+  readonly nextCursor: string | null;
 }
 
 export interface Post {

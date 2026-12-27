@@ -7,12 +7,12 @@ import { BOOKMARKS_QUERY_KEY } from './bookmarked-posts';
 import { updateCardPost } from './card-caches';
 import { FEED_QUERY_KEY } from './feed';
 import type { FeedInfiniteData, FeedPost } from './feed-pages';
-import type { HttpTransport } from './http';
+import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { deletePost, editPost, pinPost } from './publication-actions';
 import { postQueryKey } from './publication-detail';
 import { reelsQueryKey } from './reels';
 import { reportPost } from './reports';
-import { STORY_TRAY_QUERY_KEY, type StoryTrayPost } from './stories';
+import { STORY_TRAY_QUERY_KEY, loadStoryTray, type StoryTrayPost } from './stories';
 
 /** LES GESTES DE L'AUTEUR (#7533) — ce qui PART, et ce que le fil montre. */
 const feedWith = (ids: readonly string[]) => {
@@ -134,6 +134,62 @@ describe('deletePost — une story quitte le plateau AVANT la réponse, et y rev
 
     expect(await pending).toBe('done');
     expect(trayIdsOf(queryClient)).toEqual(['s2']);
+  });
+
+  /**
+   * **LA QUESTION PRODUIT DE #24659, MESURÉE** — un rechargement pendant
+   * que le `DELETE` vole encore repart d'un cache neuf et relit la
+   * passerelle : tant que le `DELETE` n'a pas répondu, la passerelle sert
+   * encore `s1`, et la story réapparaît. Ce témoin le PROUVE par le
+   * comportement (transport différé, `GET` plateau servi selon l'état du
+   * serveur), sans correctif applicatif dans ce lot : la résurrection
+   * relevée ici relève d'une issue à part.
+   */
+  test('un rechargement pendant le vol relit la story tant que le DELETE n’a pas répondu', async () => {
+    const queryClient = trayWith(['s1', 's2']);
+    let deleted = false;
+    let answerDelete: (value: ApiResult<unknown>) => void = () => undefined;
+    const transport = {
+      request: (req: HttpRequest): Promise<ApiResult<unknown>> => {
+        if (req.method === 'DELETE' && req.path === '/api/v1/posts/s1') {
+          return new Promise<ApiResult<unknown>>((resolve) => {
+            answerDelete = resolve;
+          });
+        }
+        if (req.method === 'GET' && req.path.startsWith('/api/v1/social/posts?scope=stories')) {
+          const stories: readonly StoryTrayPost[] = (deleted ? ['s2'] : ['s1', 's2']).map((id) => ({
+            id,
+            type: 'STORY',
+            createdAt: '2026-09-24T10:00:00.000Z',
+          }));
+          return Promise.resolve({ ok: true, data: stories });
+        }
+        return Promise.resolve({ ok: false, status: 404, error: `non prévu : ${req.method} ${req.path}` });
+      },
+    } as unknown as HttpTransport;
+
+    const pending = deletePost({ postId: 's1', deps: { source: 'gateway', transport, queryClient } });
+    /* L'optimiste a déjà retiré la story du cache en vol. */
+    expect(trayIdsOf(queryClient)).toEqual(['s2']);
+
+    /* RECHARGEMENT — nouveau cache, relecture de la passerelle : elle sert
+       encore `s1` tant que le DELETE n'a pas répondu. */
+    const reloaded = new QueryClient();
+    const servedDuringFlight = await loadStoryTray({ source: 'gateway', transport });
+    expect(servedDuringFlight.ok).toBe(true);
+    if (servedDuringFlight.ok) reloaded.setQueryData(STORY_TRAY_QUERY_KEY, servedDuringFlight.data);
+    expect(trayIdsOf(reloaded)).toEqual(['s1', 's2']);
+
+    deleted = true;
+    answerDelete({ ok: true, data: null });
+    expect(await pending).toBe('done');
+
+    /* Après la réponse, la passerelle ne sert plus `s1`. */
+    const afterReload = new QueryClient();
+    const servedAfter = await loadStoryTray({ source: 'gateway', transport });
+    expect(servedAfter.ok).toBe(true);
+    if (servedAfter.ok) afterReload.setQueryData(STORY_TRAY_QUERY_KEY, servedAfter.data);
+    expect(trayIdsOf(afterReload)).toEqual(['s2']);
   });
 
   test('supprimer une carte du Flux ne touche à AUCUN corpus de stories', async () => {

@@ -71,6 +71,48 @@ final class MessageMenuFollowupsTests: XCTestCase {
         XCTAssertEqual(text, "Bonjour")
     }
 
+    // MARK: - #22908 — le texte affiché dit sa langue, d'une seule descente
+
+    func test_displayedVersion_flagSwitchedToAnotherLanguage_isThatTranslationInThatLanguage() {
+        let version = BubbleContent.displayedVersion(
+            of: message(), translations: translations,
+            preferredTranslation: translation("en", "Hello"), activeDisplayLangCode: "es"
+        )
+        XCTAssertEqual(version.text, "Hola")
+        XCTAssertEqual(version.language, "es")
+    }
+
+    func test_displayedVersion_flagSwitchedBackToTheOriginal_isTheOriginalInItsLanguage() {
+        let version = BubbleContent.displayedVersion(
+            of: message(), translations: translations,
+            preferredTranslation: translation("en", "Hello"), activeDisplayLangCode: "fr"
+        )
+        XCTAssertEqual(version.text, "Bonjour")
+        XCTAssertEqual(version.language, "fr")
+    }
+
+    func test_displayedVersion_activeLanguageWithoutTranslation_isTheOriginalInItsLanguage() {
+        let version = BubbleContent.displayedVersion(
+            of: message(), translations: [],
+            preferredTranslation: translation("en", "Hello"), activeDisplayLangCode: "de"
+        )
+        XCTAssertEqual(version.text, "Hello", "la traduction préférée reste ce que la bulle lit quand le drapeau vise une langue non servie")
+        XCTAssertEqual(version.language, "en")
+    }
+
+    func test_displayedText_isTheTextOfTheDisplayedVersion() {
+        let arguments = (translations, translation("en", "Hello"))
+        for flag in [nil, "fr", "en", "es", "de"] {
+            XCTAssertEqual(
+                BubbleContent.displayedText(of: message(), translations: arguments.0,
+                                            preferredTranslation: arguments.1, activeDisplayLangCode: flag),
+                BubbleContent.displayedVersion(of: message(), translations: arguments.0,
+                                               preferredTranslation: arguments.1, activeDisplayLangCode: flag).text,
+                "drapeau \(flag ?? "aucun")"
+            )
+        }
+    }
+
     func test_copySites_readTheDisplayedText_neverThePreferredTranslationAlone() throws {
         let sites = [
             "Features/Main/Views/ConversationView+OverlayMenu.swift",

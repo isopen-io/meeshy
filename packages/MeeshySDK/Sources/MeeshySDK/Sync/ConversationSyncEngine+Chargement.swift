@@ -37,6 +37,7 @@ extension ConversationSyncEngine {
                 return try await service.list(offset: offset, limit: limit)
             } catch {
                 lastError = error
+                guard !APIRetryPolicy.isAlreadyReplayed(error) else { break }
                 if attempt < 2 {
                     try await Task.sleep(for: .seconds(1 << attempt))
                 }
@@ -69,9 +70,9 @@ extension ConversationSyncEngine {
         let owner = await currentUserId()
         guard claimSync(for: owner) else { return await rejoinsLaSynchroEnVol(de: owner) }
         defer { releaseSync(for: owner) }
-        return await Self.$syncOwner.withValue(owner) {
-            await self.fullSyncForOwner()
-        }
+        let succeeded = await Self.$syncOwner.withValue(owner) { await self.fullSyncForOwner() }
+        if succeeded { engineState.mutate { $0.noteFullRead() } }
+        return succeeded
     }
 
     /// #10927 — une synchro du même compte tient déjà le verrou. Sur un cache
@@ -462,7 +463,8 @@ extension ConversationSyncEngine {
     /// `echouee` (retenter coûterait moins que rejouer ≈ 100 requêtes, et le
     /// cache garde la portion déjà peinte).
     private func fullSyncViaSyncPages() async -> IssueDuPleinParSync {
-        guard let creance = await creanceDeSync() else { return .indisponible(.creanceAbsente) }
+        let liste = listeParSync()
+        guard let creance = await liste.credential() else { return .indisponible(.creanceAbsente) }
 
         let userId = await currentUserId()
         let baseline = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
@@ -478,16 +480,7 @@ extension ConversationSyncEngine {
 
         while pages < maxPages {
             pages += 1
-            let demande = SyncDeltaRequest(
-                since: Self.sinceDeLEpoque,
-                collections: ["conversations"],
-                seq: await SyncSeqTracker.shared.lastSeq.flatMap { Int(exactly: $0) },
-                cursor: ancre
-            )
-            let issue: SyncDeltaOutcome<APIConversation> = await clientDeSync()
-                .demandeLeDelta(demande, creance: creance, rangeant: APIConversation.self)
-
-            switch issue {
+            switch await liste.page(since: Self.sinceDeLEpoque, cursor: ancre, credential: creance) {
             case .refuse:
                 return pages == 1 ? .indisponible(.syncRefuse) : .echouee
             case .muet:
@@ -599,13 +592,9 @@ extension ConversationSyncEngine {
         repeat {
             lastDeltaSyncAt = Date()
             outcome = await Self.$syncOwner.withValue(owner) {
-                await self.deltaSansGarde()
+                await BackgroundCatchUp.withoutReplay { await self.deltaSansGarde() }
             }
-            // Un ÉCHEC ne compte pas dans l'anti-rafale : au réveil, le premier
-            // essai tombe souvent sur un réseau pas encore rétabli, et le signal
-            // suivant (reconnexion du socket, coordinateur de premier plan) doit
-            // retenter au lieu d'être absorbé pendant `deltaSyncCooldown` (#7787).
-            if !outcome.succeeded { lastDeltaSyncAt = .distantPast }
+            engineState.mutate { [outcome] in $0.noteDelta(succeeded: outcome.succeeded, readAll: !outcome.mayHaveMore) }
             passes += 1
             catchUp = takeReconnectCatchUp()
         } while catchUp && passes < 3

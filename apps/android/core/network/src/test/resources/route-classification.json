@@ -473,13 +473,6 @@
   },
   {
    "status": "hors-perimetre-mobile",
-   "reason": "L'aperçu Open Graph d'un site externe lu par la passerelle (#25968) : écrit pour le navigateur, que CORS empêche de lire une page d'une autre origine. Une application native lit la page elle-même.",
-   "routes": [
-    "GET /api/v1/link-preview"
-   ]
-  },
-  {
-   "status": "hors-perimetre-mobile",
    "reason": "Relais de GIF déprécié (#22999, #23011) : Android appelle KLIPY lui-même (KlipyClient) avec la clé que GET /integrations lui sert (#22993).",
    "routes": [
     "GET /api/v1/gifs/search",

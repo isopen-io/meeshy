@@ -27,7 +27,9 @@ struct MessageCellInputs {
     let senderPresence: PresenceState?
     let isLastInGroup: Bool
     let carriesGroupLanguageFlags: Bool  // le DERNIER membre traduisible porte l'action de traduction du groupe (#24663)
-    let suiteMark: TranslationSuite.Mark?  // la marque du porteur dit la demande d'un autre membre (#26433)
+    let groupMark: TranslationSuite.Mark?
+    /// La marque du porteur dit la demande d'un autre membre (#26433) ; une rangée qui ne porte pas l'action n'en dit rien.
+    var suiteMark: TranslationSuite.Mark? { carriesGroupLanguageFlags ? groupMark : nil }
     let hasTimebasedMedia: Bool
     let voiceConsentMissing: Bool
     /// Arrivé EN CLAIR dans une conversation chiffrée (#11380) : marqué, sans traduction.
@@ -62,7 +64,6 @@ extension MessageListViewController {
             preferredLanguages: vm?.displayedLanguages ?? [],
             translatedAudios: translatedAudios
         )
-        let carriesFlags = MessageGroupFlagCarrier.noted(localId: localId, isLastReceived: vm?.lastReceivedMessageId == message.id, in: self)
         return MessageCellInputs(
             recipients: MessageCellInputs.recipientCount(
                 isDirect: row.isDirect,
@@ -90,7 +91,7 @@ extension MessageListViewController {
                 MessageRowGrouping.candidate(of: message),
                 localId: localId, prep: lastSnapshotPrep, store: store
             ),
-            carriesGroupLanguageFlags: carriesFlags, suiteMark: carriesFlags ? rowGroups.suiteMark(borneBy: localId) : nil,
+            carriesGroupLanguageFlags: MessageGroupFlagCarrier.noted(localId: localId, isLastReceived: vm?.lastReceivedMessageId == message.id, in: self), groupMark: rowGroups.suiteMark(borneBy: localId),
             hasTimebasedMedia: message.attachments.contains { AttachmentKind(mimeType: $0.mimeType).hasTimebasedTrack },
             voiceConsentMissing: vm?.voiceConsentMissing ?? false, isUnencrypted: UnencryptedMessageGate.isUnencrypted(message, in: vm)
         )

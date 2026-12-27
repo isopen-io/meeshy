@@ -130,6 +130,14 @@ extension PostService {
         try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit) }
     }
 
+    public func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        var queryItems = [URLQueryItem(name: "limit", value: "\(limit)"), URLQueryItem(name: "replies", value: "\(replies)")]
+        if let cursor { queryItems.append(URLQueryItem(name: "cursor", value: cursor)) }
+        return try await identities.comments {
+            try await api.request(PostsEndpoint.byPostIdComments(postId: postId), queryItems: queryItems)
+        }
+    }
+
     /// `DELETE …/comments/:commentId/like` — l'emoji VOYAGE, et ici il est
     /// INDISPENSABLE (#24722).
     ///

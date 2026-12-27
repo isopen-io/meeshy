@@ -3,7 +3,8 @@ package me.meeshy.sdk.preferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.audio.AudioPreferencesStore
 import me.meeshy.sdk.model.PreferenceCategory
@@ -37,7 +38,8 @@ import timber.log.Timber
  * ## Two triggers, because a broadcast only reaches a device that is there to hear it
  *
  * - **A broadcast** (`categoryPreferencesUpdated`) names one category that just changed.
- * - **A connection** re-reads both cached blocks. A phone is normally backgrounded or
+ * - **A connection** re-reads every cached block, in ONE conditional request ([PreferencesCatchUp], #26646) that the
+ *   return to the foreground and the opening of an account share instead of sending their own. A phone is normally backgrounded or
  *   offline when its owner changes a setting on the web or on their iPhone, so the
  *   broadcast for that change is simply never delivered — and nothing replays it: the
  *   socket manager registers a listener, it does not fetch a backlog. Without this second
@@ -111,6 +113,8 @@ class PreferencesSyncCoordinator(
     private val categorySync: CategorySyncRepository? = null,
 ) {
     private var job: Job? = null
+    private val catchUp: PreferencesCatchUp? =
+        categorySync?.let { PreferencesCatchUp(it, notificationStore, privacyStore, audioStore) }
 
     /** Idempotent: a second call while already collecting is a no-op, not a second collector. */
     @Synchronized
@@ -120,11 +124,7 @@ class PreferencesSyncCoordinator(
             launch {
                 socketManager.categoryPreferencesUpdated.collect { category -> refreshCategory(category) }
             }
-            launch {
-                connectionManager.connectionState
-                    .filter { it == SocketConnectionState.CONNECTED }
-                    .collect { hydrateCachedCategories() }
-            }
+            launch { hydrateOnEachConnection() }
         }
     }
 
@@ -133,18 +133,42 @@ class PreferencesSyncCoordinator(
     fun stop() {
         job?.cancel()
         job = null
+        catchUp?.invalidate()
+    }
+
+    /** Une coupure périme la lecture partagée : ce qui a changé pendant qu'elle durait n'est rejoué par personne. */
+    private suspend fun hydrateOnEachConnection() {
+        var wasConnected = false
+        connectionManager.connectionState.collect { state ->
+            val connected = state == SocketConnectionState.CONNECTED
+            if (wasConnected && !connected) catchUp?.invalidate()
+            wasConnected = connected
+            if (connected) hydrateCachedCategories()
+        }
+    }
+
+    /**
+     * Relit les préférences à chaque compte qui s'ouvre (démarrage à froid, connexion, changement de compte), sans
+     * attendre la socket : la bulle d'un vocal reçu suit le choix fait sur iOS ou le web dès l'ouverture. Une déconnexion
+     * (`null`) a remis les blocs aux défauts : la même personne qui revient relit aussi.
+     */
+    suspend fun hydrateOnEachAccount(accountIds: Flow<String?>) {
+        accountIds.distinctUntilChanged().collect { account ->
+            if (account == null) catchUp?.invalidate() else hydrateCachedCategories()
+        }
     }
 
     /**
      * Re-reads every block this device keeps a copy of — the catch-up a connection owes to
      * whatever changed while it was gone.
      *
-     * Sequential rather than concurrent: two small reads whose results are independent, on
-     * a path that fires at every reconnection. Spending one round trip at a time here costs
-     * nothing a user can perceive (no screen is waiting on it) and keeps a flapping
-     * connection from doubling its own burst.
+     * One conditional request for the seven of them, shared by every trigger that fires while
+     * it is in flight or just after it landed. A gateway that does not know that route gets the
+     * per-category reads instead, one at a time: no screen is waiting on them, and a flapping
+     * connection must not double its own burst.
      */
-    internal suspend fun hydrateCachedCategories() {
+    suspend fun hydrateCachedCategories() {
+        if (catchUp != null && catchUp.run() != PreferencesCatchUpOutcome.UNKNOWN_ROUTE) return
         CACHED_CATEGORIES.forEach { refreshCategory(it) }
     }
 

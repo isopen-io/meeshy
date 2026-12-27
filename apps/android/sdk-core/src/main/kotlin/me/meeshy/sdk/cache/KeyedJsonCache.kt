@@ -23,7 +23,8 @@ data class KeyedJsonDocument<T>(val value: T, val fetchedAt: Long)
  * #13560 — the account boundary: a writer takes [ticket] when its request LEAVES and hands it to [put]; the row then
  * lands only while that account is still the one signed in (a response of A arriving after A's purge writes nothing
  * into B's cache). [put] has no default ticket: a writer states which account it writes for, `null` (unfenced) being an
- * explicit choice of a test or a tool, never a forgotten argument.
+ * explicit choice of a test or a tool, never a forgotten argument. `fetchedAt` is when the server served the value, now
+ * by default: a writer that stores a locally corrected copy passes the instant of the original read.
  */
 class KeyedJsonCache(
     private val dao: KeyedJsonCacheDao,
@@ -39,9 +40,10 @@ class KeyedJsonCache(
         value: T,
         serializer: KSerializer<T>,
         ticket: AccountTicket?,
+        fetchedAt: Long? = null,
     ) {
         fence.commitOrWrite(ticket) {
-            dao.upsert(KeyedJsonCacheEntity(namespace, key, keyedJson.encodeToString(serializer, value), clock.nowMillis()))
+            dao.upsert(KeyedJsonCacheEntity(namespace, key, keyedJson.encodeToString(serializer, value), fetchedAt ?: clock.nowMillis()))
         }
     }
 

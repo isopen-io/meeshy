@@ -148,6 +148,19 @@ class ConversationPreviewLoaderTest {
     }
 
     @Test
+    fun `l apercu d un fil qui vient d etre lu ou precharge s ouvre sans rien demander au reseau`() = runTest {
+        val fresh = cached(message("m1"), reading = PreviewCacheReading.Fresh(hasMessages = true))
+        val f = fixture(FakeSource(cache = fresh, network = listOf(message("m1"))))
+
+        f.loader.load("c1", ConversationPreviewIntent.Open)
+        f.source.cache = cached(message("m1"), message("m2"), reading = PreviewCacheReading.Fresh(hasMessages = true))
+        f.loader.load("c1", ConversationPreviewIntent.Open)
+
+        assertThat(f.source.networkReads).isEqualTo(0)
+        assertThat(f.loader.state("c1").snapshot!!.messages.map { it.id }).containsExactly("m1", "m2").inOrder()
+    }
+
+    @Test
     fun `un cache perime servi par un prechargement se revalide encore par ensure`() = runTest {
         val f = fixture(FakeSource(cache = cached(message("m1")), network = listOf(message("m1", content = "edite"))))
         f.loader.load("c1", ConversationPreviewIntent.Prefetch)

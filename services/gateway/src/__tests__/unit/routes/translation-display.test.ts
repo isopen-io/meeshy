@@ -71,6 +71,23 @@ describe('GET /translation-display', () => {
     expect((await read(app)).defaultRules).toEqual([]);
   });
 
+  it('se relit en 304 tant que rien ne change, et en entier dès qu’une paire passe ou se retire (#26646)', async () => {
+    const app = await buildApp(makePrisma().prisma, 'BIGBOSS');
+    const reread = (etag?: string) => app.inject({ method: 'GET', url: '/translation-display', headers: etag ? { 'if-none-match': etag } : {} });
+    const first = await reread();
+    const etag = String(first.headers.etag);
+    expect(first.headers['cache-control']).toBe('private, no-cache');
+    const unchanged = await reread(etag);
+    expect([unchanged.statusCode, unchanged.body, unchanged.headers.etag]).toEqual([304, '', etag]);
+
+    await put(app, [RULE]);
+    const changed = await reread(etag);
+    expect(changed.statusCode).toBe(200);
+    expect(changed.json().data.defaultRules).toEqual([RULE]);
+    await put(app, []);
+    expect((await reread(String(changed.headers.etag))).statusCode).toBe(200);
+  });
+
   it('une ligne abîmée en base vaut « aucune paire »', async () => {
     const world = makePrisma();
     world.rows.set('default', { rules: [RULE, { source: 'es' }], updatedAt: new Date() });

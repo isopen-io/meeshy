@@ -29,6 +29,7 @@ import {
   type ConversationDetailParticipantRow,
 } from './core-selects';
 import { loadReadCursorBoundaries } from './read-cursor-projection';
+import { loadConversationActiveCall } from './utils/list-activity';
 import { loadViewerBirthDate } from './viewerWriteRestriction';
 import { loadViewerCapabilities, obsoleteViewerOf } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, type ServedMessageRequest } from '../../services/messaging/messageRequests';
@@ -122,9 +123,9 @@ export function registerCheckIdentifierRoute(
  * ### Ce que la requête chargeait avant
  *
  * La lecture était un `findFirst({ include })`. Un `include` ne nomme rien : il
- * charge TOUTES les colonnes scalaires de `Conversation` — y compris les
- * quatre que le contrat de fil ne déclare pas (`closedAt`, `closedBy`,
- * `firstMessageSentAt`, `activeCallId`), donc que `fast-json-stringify` jetait
+ * charge TOUTES les colonnes scalaires de `Conversation` — y compris celles
+ * que le contrat de fil ne déclare pas (`closedAt`, `closedBy`,
+ * `firstMessageSentAt`), donc que `fast-json-stringify` jetait
  * déjà. Ce littéral les remplace par un `select` qui NOMME ses colonnes : le
  * défaut de la REQUÊTE devient « le nécessaire » sans que le fil bouge d'un
  * octet, ce qui est la seule inversion que trois clients publiés tolèrent
@@ -167,6 +168,7 @@ const conversationDetailColumns = {
   encryptionEnabledBy: true,
   serverEncryptionKeyId: true,
   autoTranslateEnabled: true,
+  activeCallId: true,
   community: SALON_COMMUNITY_SELECT.community,
   participants: conversationDetailInclude.participants,
   _count: conversationDetailInclude._count,
@@ -229,6 +231,8 @@ export const CONVERSATION_DETAIL_SERVED_FIELDS = [
   // Le salon appartient-il à une communauté ouverte (#24603) ? L'option que la
   // loi de portée de mention lit (#24377) — composée, la communauté ne part pas.
   'openCommunity',
+  // L'appel en cours (#26649) — composé, même forme que la ligne de liste.
+  'activeCall',
   // Le fond et l'accent PERSONNELS du lecteur (#10736) — un fil ouvert par son
   // adresse (`/c/:id`) n'a que cette route : sans eux il se peint en Signature.
   'userPreferences',
@@ -269,6 +273,7 @@ export const conversationDetailPlan: ColumnPlan<typeof conversationDetailColumns
     viewerCapabilities: [],
     userPreferences: [],
     openCommunity: ['community'],
+    activeCall: ['activeCallId'],
   },
 };
 
@@ -582,7 +587,7 @@ export function registerConversationDetailRoute(
             });
           })();
 
-      const { _count, participants: _rawParticipants, userPreferences: rawPreferences, community, ...conversationData } = conversation;
+      const { _count, participants: _rawParticipants, userPreferences: rawPreferences, community, activeCallId, ...conversationData } = conversation;
 
       /**
        * La charge est COMPOSÉE de ce qui a été calculé, puis RESTREINTE par la
@@ -599,6 +604,7 @@ export function registerConversationDetailRoute(
       if (gatedParticipants !== undefined) charge.participants = membersServedToViewer(gatedParticipants, authRequest.authContext);
       if (sertTitre) charge.title = displayTitle;
       if (isFieldServed(champs, 'openCommunity')) charge.openCommunity = isOpenCommunity(community);
+      if (isFieldServed(champs, 'activeCall')) charge.activeCall = await loadConversationActiveCall(prisma, activeCallId);
       // `readingMode` ne sort pas d'ici (sa surface est `GET /user-preferences/conversations/:id`) ;
       // `clearHistoryBefore` sort depuis #18925, comme sur la ligne de liste : même lecteur, même enveloppe.
       if (sertPreferences) {

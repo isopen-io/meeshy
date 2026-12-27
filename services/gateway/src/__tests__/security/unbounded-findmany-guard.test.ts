@@ -248,7 +248,7 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // à l'origine, 1 depuis #5760 — la reconciliation d'appartenance de
   // communauté est passée dans `services/conversations/communityMembershipSync.ts`,
   // hors du périmètre balayé ici) et core-list.ts (3 à l'origine, 2 depuis
-  // #7198 — voir ci-dessous).
+  // #7198, 0 depuis #26660 — voir ci-dessous).
   'conversations/core-detail.ts': 3,
   'conversations/core-lifecycle.ts': 1,
   // 3 -> 2 : le troisieme n'a pas ete SUPPRIME, il a ete DEPLACE puis BORNE.
@@ -264,7 +264,9 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // extrait n'entre donc PAS dans cet inventaire, et la dette du depot
   // descend d'un site. Temoin de la borne :
   // `__tests__/routes/conversations.read-boundary.test.ts`.
-  'conversations/core-list.ts': 2,
+  // 2 -> 1, #26660 : la ligne de liste se compose dans `utils/list-row-*.ts`, que `/sync` partage. La lecture des
+  // participations du lecteur y a suivi ; la seconde, qui relisait les mêmes lignes pour les grands groupes, a disparu.
+  'conversations/utils/list-row-reader.ts': 1,
   // #16948 — la sortie d'un INVITÉ de lien, CINQUIÈME porte de fin
   // d'appartenance, relit les participants RESTANTS pour nommer leurs rooms et
   // annoncer l'effectif ABSOLU : même éventail, même raison que

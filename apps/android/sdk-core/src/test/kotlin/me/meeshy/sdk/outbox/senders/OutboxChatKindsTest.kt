@@ -10,11 +10,9 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ContentRemovalRequest
 import me.meeshy.sdk.model.DeletionAcknowledgement
-import me.meeshy.sdk.model.MarkedCountResult
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.ContentRemovalClient
-import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MediaApi
 import me.meeshy.sdk.net.api.MessageChatRestApi
 import me.meeshy.sdk.outbox.MessageHidingPayload
@@ -22,6 +20,7 @@ import me.meeshy.sdk.outbox.ModerationDeletePayload
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.RemoveAttachmentPayload
 import me.meeshy.sdk.outbox.SendResult
+import me.meeshy.sdk.sync.DeliveryReceiptSender
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -32,7 +31,7 @@ class OutboxChatKindsTest {
 
     private val messageApi = mockk<MessageChatRestApi>()
     private val mediaApi = mockk<MediaApi>()
-    private val conversationApi = mockk<ConversationApi>()
+    private val receipts = mockk<DeliveryReceiptSender>()
     private val removals = mockk<ContentRemovalClient>()
     private val messages = mockk<MessageRepository>(relaxed = true)
 
@@ -168,23 +167,23 @@ class OutboxChatKindsTest {
 
     @Test
     fun `mark received posts the delivery cursor of the conversation`() = runTest {
-        coEvery { conversationApi.markReceived("c1") } returns ApiResponse(success = true, data = MarkedCountResult(3))
+        coEvery { receipts.acknowledge("c1") } returns NetworkResult.Success(Unit)
 
-        val result = MarkReceivedHandler(conversationApi).send(outboxRow(OutboxKind.MARK_RECEIVED, "c1"))
+        val result = MarkReceivedHandler(receipts).send(outboxRow(OutboxKind.MARK_RECEIVED, "c1"))
 
         assertThat(result).isEqualTo(SendResult.Success)
-        coVerify(exactly = 1) { conversationApi.markReceived("c1") }
+        coVerify(exactly = 1) { receipts.acknowledge("c1") }
     }
 
     @Test
     fun `mark received is retried on a rate limit and refused for good on a 403`() = runTest {
-        val handler = MarkReceivedHandler(conversationApi)
+        val handler = MarkReceivedHandler(receipts)
         val row = outboxRow(OutboxKind.MARK_RECEIVED, "c1")
 
-        coEvery { conversationApi.markReceived("c1") } throws refusal(429, """{"success":false,"error":"slow","code":"RATE_LIMITED"}""")
+        coEvery { receipts.acknowledge("c1") } returns failure(429, "RATE_LIMITED")
         assertThat(handler.send(row)).isEqualTo(SendResult.TransientFailure)
 
-        coEvery { conversationApi.markReceived("c1") } throws refusal(403)
+        coEvery { receipts.acknowledge("c1") } returns failure(403, "GONE")
         assertThat(handler.send(row)).isInstanceOf(SendResult.PermanentFailure::class.java)
     }
 }

@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.battery.BatteryReceiveMode
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** Les réglages de la batterie des Proches (#14147) : partage optimiste, fiche d'une personne, demande de relevé bornée. */
@@ -28,10 +29,9 @@ class BatterySettingsRepositoryTest {
         BatterySettingsCalls(
             emitter = { NetworkResult.Success(BatteryEmitterSettings(sharingEnabled = true)) },
             setEmitter = setEmitter,
-            person = { NetworkResult.Success(BatteryPersonSettingsWire("u2", shared = true, receive = "critical")) },
+            person = { LeveledSettings(RelationLevel.of(level), BatteryPersonSettingsWire("u2", shared = true, receive = "critical")) },
             setPerson = setPerson,
             pull = pull,
-            level = { level },
         ),
     )
 

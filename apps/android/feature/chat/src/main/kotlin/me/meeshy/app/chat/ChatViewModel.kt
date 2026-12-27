@@ -103,7 +103,7 @@ class ChatViewModel @Inject constructor(
     private val config: MeeshyConfig,
     private val clock: CacheClock,
     draftStore: ConversationDraftStore,
-    private val activeCallRepository: ActiveCallRepository,
+    activeCallRepository: ActiveCallRepository,
     private val reportRepository: ReportRepository,
     mediaUploadQueue: MediaUploadQueue,
     mentionSearch: MentionSearch,
@@ -134,6 +134,8 @@ class ChatViewModel @Inject constructor(
     @me.meeshy.core.common.DefaultDispatcher
     private val projectionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
     regimeLedger: me.meeshy.sdk.e2ee.EndToEndRegimeLedger = me.meeshy.sdk.e2ee.EndToEndRegimeLedger.None,
+    /** La ligne du fil ne vaut réponse que socket ouverte (#26649) ; absente (témoins), l'appel en cours se demande toujours. */
+    socketManager: me.meeshy.sdk.socket.SocketManager? = null,
 ) : ViewModel() {
 
     private val conversationId: String = checkNotNull(savedStateHandle[CONVERSATION_ID_ARG]) {
@@ -235,7 +237,7 @@ class ChatViewModel @Inject constructor(
         endToEnd = endToEnd,
         clearance = { regimeLedger.clearance(conversationId, _state.value.encryptionMode) },
         pendingPreviews = pendingPreviews,
-        readMentionOpenness = { id -> conversationRepository.getById(id).getOrNull()?.openCommunity },
+        readMentionOpenness = { id -> conversationRepository.isInOpenCommunity(id).getOrNull() },
     )
 
     private val reactions = ChatReactionController(
@@ -279,6 +281,14 @@ class ChatViewModel @Inject constructor(
         workManager = workManager,
         outOfThread = outOfThreadSendGate,
         blockedUserIds = { blockCache.currentBlockedIds },
+    )
+
+    private val activeCall = ChatActiveCallController(
+        scope = viewModelScope,
+        state = screenState,
+        rows = conversationRepository.conversationStream(conversationId),
+        isRealtimeConnected = { socketManager?.isConnected == true },
+        probe = { activeCallRepository.activeCallFor(conversationId) },
     )
 
     private val fileDownload = ChatFileDownloadController(
@@ -325,7 +335,7 @@ class ChatViewModel @Inject constructor(
 
         viewModelScope.launch { composer.loadComposerPermissions() }
 
-        refreshActiveCall()
+        activeCall.start()
 
         viewModelScope.launch { composer.restoreStoredDraft() }
 
@@ -605,24 +615,18 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Re-probe the server for a still-active call in this conversation. Called
-     * on init and by the screen when it resumes (returning from the call, an
-     * app relaunch) so the « Rejoindre » pill reflects the server truth: it
-     * appears when a call the local session lost is still live, and clears once
-     * the call is over. The probe never breaks the screen — a failure degrades
-     * to `null` (see [ActiveCallRepository]).
-     */
     /** L'auteur que les cadres de la retouche écrivent (#12734), lu de la session à l'ouverture. */
     fun selfAuthor(): ComposerLookPerson? =
         sessionRepository.currentUser.value?.let { user -> ComposerLookPerson.author(user.id, user.displayName, user.username) }
 
-    fun refreshActiveCall() {
-        viewModelScope.launch {
-            val active = activeCallRepository.activeCallFor(conversationId)
-            _state.update { it.copy(activeCall = active) }
-        }
-    }
+    /** Demande l'appel en cours à la passerelle (une carte « en cours » qu'elle n'a pas confirmée). Voir [ChatActiveCallController]. */
+    fun refreshActiveCall() = activeCall.refresh()
+
+    /** L'écran revient au premier plan : l'appel en cours ne se redemande que si la ligne ne peut pas répondre. */
+    fun onScreenResumed() = activeCall.onResumed()
+
+    /** « Rejoindre » vient de trouver l'appel fini. */
+    fun onActiveCallEnded() = activeCall.ended()
 
     private fun removeTypingUser(userId: String) {
         _state.update { s -> s.copy(typingParticipants = TypingParticipants.stopped(s.typingParticipants, userId)) }

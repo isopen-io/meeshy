@@ -345,6 +345,44 @@ describe('POST /links — allowViewHistory default', () => {
   });
 });
 
+// #19503 — `allowedCountries` redevient une loi (base GeoIP locale #9609) :
+// la porte de création accepte une liste non vide, la persiste telle quelle
+// et la sert dans la réponse. Avant ce lot, la validation Zod refusait toute
+// liste non vide (CHAMP_PAYS_INERTE) et la réponse n'en servait pas trace.
+describe('POST /links — allowedCountries (#19503)', () => {
+  it('persiste et sert allowedCountries: ["FR"]', async () => {
+    const prisma = makePrisma();
+    prisma.participant.findFirst = jest.fn<any>().mockResolvedValue({ id: 'part-1', role: 'moderator' });
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'POST', url: '/links',
+      payload: { conversationId: CONV_ID, allowedCountries: ['FR'] },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prisma.conversationShareLink.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ allowedCountries: ['FR'] }) })
+    );
+    expect(res.json().data.shareLink.allowedCountries).toEqual(['FR']);
+    await app.close();
+  });
+
+  it('normalise les codes : majuscules, déduplication, ordre de première occurrence', async () => {
+    const prisma = makePrisma();
+    prisma.participant.findFirst = jest.fn<any>().mockResolvedValue({ id: 'part-1', role: 'moderator' });
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'POST', url: '/links',
+      payload: { conversationId: CONV_ID, allowedCountries: ['fr', 'FR', 'us', 'fr'] },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(prisma.conversationShareLink.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ allowedCountries: ['FR', 'US'] }) })
+    );
+    expect(res.json().data.shareLink.allowedCountries).toEqual(['FR', 'US']);
+    await app.close();
+  });
+});
+
 describe('POST /links — success with existing conversation', () => {
   it('returns 201 with linkId when creating link for group conversation', async () => {
     // #4169 — `makePrisma()` par défaut ne pose aucun `role` sur la ligne

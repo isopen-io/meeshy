@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.commentsClosed
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MosaicLayoutMode
 import me.meeshy.sdk.model.PostMediaPresentation
 import me.meeshy.sdk.model.PostType
@@ -49,6 +50,8 @@ data class FeedPostImage(
      * none; consumers fall back to a generic localized label in that case.
      */
     val alt: String? = null,
+    /** Les largeurs réduites servies, adresses résolues ([FeedCardImage]). */
+    val variants: List<MeeshyImageVariant> = emptyList(),
 )
 
 /**
@@ -208,6 +211,7 @@ object FeedPostBuilder {
                     thumbHash = item.thumbHash,
                     caption = item.caption,
                     alt = item.alt,
+                    variants = item.variants,
                 )
             }
         val isReel = post.type.equals("reel", ignoreCase = true)

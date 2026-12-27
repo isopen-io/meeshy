@@ -8,6 +8,7 @@ import { commentsQueryKey } from '../api/publication-comments';
 import { loadPost, type PublicationDeps } from '../api/publication-detail';
 
 import { loadStoryPost, STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from '../api/stories';
+import { rereadWhole } from '../api/whole-reads';
 
 import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
@@ -46,7 +47,7 @@ export async function refreshTranslatedPublication({ request, place }: Translati
   if (place?.kind !== 'post') return;
   const { queryClient, source, transport } = deps;
   const { postId, commentId } = place;
-  if (commentId !== undefined) return queryClient.invalidateQueries({ queryKey: commentsQueryKey(postId) });
+  if (commentId !== undefined) return rereadWhole(queryClient, { queryKey: commentsQueryKey(postId) });
   const known = Object.keys(buildPostTranslationRecord(findCardPost(queryClient, postId)?.translations));
   if (request.target.kind === 'post' && known.some((language) => isSameLanguage(language, request.targetLanguage))) return;
   const read = await loadPost({ source, transport, postId });

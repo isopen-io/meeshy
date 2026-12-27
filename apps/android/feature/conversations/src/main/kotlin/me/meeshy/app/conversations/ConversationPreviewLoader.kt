@@ -170,7 +170,7 @@ internal class ConversationPreviewLoader(
         } else if (cached.messages.isEmpty()) {
             coldPrefetched += id
         }
-        if (!ConversationPreviewLaw.needsNetwork(request.intent, cached.reading)) return
+        if (!ConversationPreviewLaw.needsNetwork(request.intent, cached.reading, provenance[id])) return
         refresh(request)
     }
 

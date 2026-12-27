@@ -28,6 +28,7 @@ import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.notification.NotificationRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.session.SessionRepository
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -71,6 +72,46 @@ class RequestsViewModelTest {
         coEvery { lists.cachedReceived() } returns cachedReceived
         coEvery { lists.cachedSent() } returns cachedSent
         return RequestsViewModel(friends, lists, coordinator, cache, notifications, BlockCache(), socket)
+    }
+
+    private fun signedIn(both: NetworkResult<FriendRequestPage>): RequestsViewModel {
+        val session: SessionRepository = mockk(relaxed = true)
+        every { session.currentUserId } returns "me"
+        coEvery { friends.pendingBothWays() } returns both
+        coEvery { friends.pendingRequests(FriendRequestDirection.Received, null, any()) } returns page(incoming("r9"), next = "c9")
+        coEvery { friends.pendingRequests(FriendRequestDirection.Sent, null, any()) } returns page(outgoing("s9"))
+        coEvery { lists.cachedReceived() } returns null
+        coEvery { lists.cachedSent() } returns null
+        return RequestsViewModel(friends, lists, coordinator, FriendshipCache(), notifications, sessionRepository = session)
+    }
+
+    @Test
+    fun `both tabs come from one reading (#26653)`() = runTest {
+        val vm = signedIn(page(incoming("r1"), outgoing("s1").copy(senderId = "me"), incoming("r2")))
+
+        assertThat(vm.state.value.received.rows.map { it.id }).containsExactly("r1", "r2").inOrder()
+        assertThat(vm.state.value.sent.rows.map { it.id }).containsExactly("s1")
+        assertThat(vm.state.value.showSkeleton).isFalse()
+        coVerify(exactly = 1) { friends.pendingBothWays() }
+        coVerify(exactly = 0) { friends.pendingRequests(any(), any(), any()) }
+    }
+
+    @Test
+    fun `beyond one shared page each tab keeps its own cursor`() = runTest {
+        val vm = signedIn(page(incoming("r1"), next = "c1"))
+
+        assertThat(vm.state.value.received.rows.map { it.id }).containsExactly("r9")
+        assertThat(vm.state.value.received.hasMore).isTrue()
+        assertThat(vm.state.value.sent.rows.map { it.id }).containsExactly("s9")
+    }
+
+    @Test
+    fun `a failing shared reading is told on both tabs and asks nothing more`() = runTest {
+        val vm = signedIn(NetworkResult.Failure(ApiError("offline")))
+
+        assertThat(vm.state.value.received.shownError).isEqualTo("offline")
+        assertThat(vm.state.value.sent.shownError).isEqualTo("offline")
+        coVerify(exactly = 0) { friends.pendingRequests(any(), any(), any()) }
     }
 
     @Test

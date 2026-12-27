@@ -54,7 +54,7 @@ class CommentQuotationFlowTest {
         every { socket.commentReactionRemoved } returns MutableSharedFlow()
         every { socket.commentTranslationUpdated } returns MutableSharedFlow()
         val search: MentionSearch = mockk(relaxed = true)
-        coEvery { repository.getComments(any(), any(), any()) } returns NetworkResult.Success(emptyList())
+        coEvery { repository.commentPage(any(), any(), any()) } returns servedPage(emptyList())
         coEvery { uploader.upload(any()) } coAnswers { awaitCancellation() }
         return PostCommentsViewModel(
             repository, session, socket, MeeshyConfig(), search, SavedStateHandle(mapOf("postId" to postId)), mediaUploader = uploader, commentQuotations = quotations,

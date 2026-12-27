@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.phonereachability.PhoneReachabilityPersonSettingsWire
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** Les réglages du téléphone injoignable (#18737) : interrupteur global optimiste, partage par personne, signe de vie. */
@@ -25,9 +26,8 @@ class PhoneReachabilitySettingsRepositoryTest {
         PhoneReachabilitySettingsCalls(
             emitter = { NetworkResult.Success(PhoneReachabilityEmitterSettings(sharingEnabled = true)) },
             setEmitter = setEmitter,
-            person = { NetworkResult.Success(PhoneReachabilityPersonSettingsWire("u2", shared = false)) },
+            person = { LeveledSettings(RelationLevel.of(level), PhoneReachabilityPersonSettingsWire("u2", shared = false)) },
             setPerson = setPerson,
-            level = { level },
         ),
     )
 

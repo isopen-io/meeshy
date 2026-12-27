@@ -14,9 +14,10 @@ import {
 
 import { ApiError, unwrap } from '../api/client';
 import type { HttpTransport } from '../api/http';
-import { messagesQueryKey } from '../api/messages';
+import { findCachedThreadMessage, messagesQueryKey } from '../api/messages';
 
 import { decodeTranslationRequest } from './decode-request';
+import { holdsTranslation } from './delivered-in-thread';
 import type { TranslationRequestStore } from './request-store';
 
 /**
@@ -34,6 +35,9 @@ export function translationFailureOf(error: unknown): TranslationFailureCode | n
 /** Au-delà, l'appareil n'a pas su traduire : la demande passe à Meeshy. */
 export const DEVICE_SILENCE_MS = 45_000;
 
+/** Le texte et la fin de la demande voyagent par deux événements, à peu d'écart : la relecture du fil laisse au premier le temps d'arriver. */
+const TEXT_GRACE_MS = 1_500;
+
 export type TranslationRequestDeps = {
   readonly requests: TranslationRequestStore;
   readonly transport: HttpTransport;
@@ -43,27 +47,56 @@ export type TranslationRequestDeps = {
   /** Relit la publication dont la traduction vient d'aboutir. */
   readonly refreshPublication?: (entry: TranslationEntry) => Promise<void>;
   readonly now?: () => number;
+  readonly afterTextGrace?: (run: () => void) => void;
 };
 
-export function createTranslationRequests({ requests, transport, queryClient, announce, refreshPublication, now = Date.now }: TranslationRequestDeps) {
+export function createTranslationRequests({
+  requests,
+  transport,
+  queryClient,
+  announce,
+  refreshPublication,
+  now = Date.now,
+  afterTextGrace = (run) => void setTimeout(run, TEXT_GRACE_MS),
+}: TranslationRequestDeps) {
   const { store } = requests;
+  /** Le compte dont on a lu ce que le serveur tient, demandes d'un autre appareil comprises. */
+  let readFor: string | null = null;
 
-  const conclude = (key: string): void => {
+  const awaitsServer = (): boolean =>
+    Object.values(store.getState().entries).some(({ request }) => request.engine === 'meeshy' && !isTranslationRequestSettled(request.state));
+
+  /**
+   * La page du fil ne se relit que si le cache ne tient pas ce que la demande a
+   * produit (#26651). Une fin apprise par le socket laisse un instant au texte ;
+   * une demande déjà prête à la réponse n'en enverra aucun : relue tout de suite.
+   */
+  const rereadThread = ({ request, place }: TranslationEntry, isLive: boolean): void => {
+    if (place?.kind !== 'message') return;
+    const held = () => findCachedThreadMessage(queryClient, place.conversationId, place.messageId);
+    const reread = (): void => {
+      const message = held();
+      if (message === undefined || !holdsTranslation(message, request)) void queryClient.invalidateQueries({ queryKey: messagesQueryKey(place.conversationId) });
+    };
+    if (isLive && held() !== undefined) afterTextGrace(reread);
+    else reread();
+  };
+
+  const conclude = (key: string, isLive = false): void => {
     const entry = store.getState().entries[key];
     if (entry === undefined || !isTranslationEndToAnnounce(entry)) return;
     requests.markAnnounced(key);
     announce(entry);
-    /* Le texte arrive d'ordinaire par son propre événement ; un fil rouvert ou un événement manqué le relit. */
     if (entry.request.state === 'failed') return;
-    if (entry.place?.kind === 'message') void queryClient.invalidateQueries({ queryKey: messagesQueryKey(entry.place.conversationId) });
+    rereadThread(entry, isLive);
     if (entry.place?.kind === 'post') void refreshPublication?.(entry);
   };
 
-  const receive = (raw: unknown): void => {
+  const learn = (raw: unknown, isLive: boolean): void => {
     const served = decodeTranslationRequest(raw);
     if (served === null) return;
     requests.receive(served);
-    conclude(translationEntryKey(served.target, served.targetLanguage));
+    conclude(translationEntryKey(served.target, served.targetLanguage), isLive);
   };
 
   const send = async (target: TranslationTarget, language: string): Promise<void> => {
@@ -72,7 +105,7 @@ export function createTranslationRequests({ requests, transport, queryClient, an
     const isSameAccount = () => store.getState().identity === identity;
     try {
       const served = unwrap(await transport.request<TranslationRequest>({ method: 'POST', path: translationRequestsEndpoints.root, body: { target, targetLanguage: language } }));
-      if (isSameAccount()) receive(served);
+      if (isSameAccount()) learn(served, false);
     } catch (error) {
       const failure = translationFailureOf(error);
       if (failure === null || !isSameAccount()) return;
@@ -98,7 +131,7 @@ export function createTranslationRequests({ requests, transport, queryClient, an
 
   const expire = (): void => {
     requests.expire(now());
-    Object.keys(store.getState().entries).forEach(conclude);
+    Object.keys(store.getState().entries).forEach((key) => conclude(key));
   };
 
   return {
@@ -121,16 +154,23 @@ export function createTranslationRequests({ requests, transport, queryClient, an
       requests.settle(key, { state: 'ready' }, now());
       conclude(key);
     },
-    receive,
-    /** Au retour du réseau ou de l'app : ce qui n'est jamais parti repart, puis on relit ce que le serveur sait. */
+    /** `translation-request:updated`. */
+    receive: (raw: unknown): void => learn(raw, true),
+    /**
+     * Au retour du réseau ou de l'app : ce qui n'est jamais parti repart, puis on relit ce que le serveur sait — une fois par
+     * compte, ensuite seulement si une demande est en cours (#26647) : une fin arrive d'elle-même par `translation-request:updated`.
+     */
     sync: async (): Promise<void> => {
       const { identity, entries } = store.getState();
       if (identity === null) return;
       Object.keys(entries).forEach(relaySilentDevice);
       await Promise.all(Object.values(entries).filter(isTranslationRequestToSend).map(({ request }) => send(request.target, request.targetLanguage)));
       try {
+        if (readFor === identity && !awaitsServer()) return;
         const served = unwrap(await transport.request<readonly unknown[]>({ method: 'GET', path: translationRequestsEndpoints.root }));
-        if (store.getState().identity === identity && Array.isArray(served)) served.forEach(receive);
+        if (store.getState().identity !== identity) return;
+        readFor = identity;
+        if (Array.isArray(served)) served.forEach((raw) => learn(raw, false));
       } catch {
         return;
       } finally {

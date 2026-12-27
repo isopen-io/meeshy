@@ -21,6 +21,7 @@ final class PhoneReachabilityCenter {
     private let announcer: PhoneReachabilityAnnouncing
 
     private let service: PhoneReachabilityServiceProviding
+    private let states: CircleStateSource<PhoneReachabilityState>
     private let viewerId: () -> String?
     private let displayName: @Sendable @concurrent (String) async -> String?
     private let now: () -> Date
@@ -37,11 +38,13 @@ final class PhoneReachabilityCenter {
         now: @escaping () -> Date = { Date() },
         unreachableEvents: AnyPublisher<PhoneReachabilityChanged, Never> = PhoneReachabilityEvents.unreachable,
         reachableEvents: AnyPublisher<PhoneReachabilityCleared, Never> = PhoneReachabilityEvents.reachable,
-        connected: AnyPublisher<Bool, Never>
+        connected: AnyPublisher<Bool, Never>,
+        states: CircleStateSource<PhoneReachabilityState>? = nil
     ) {
         self.store = store
         self.announcer = announcer
         self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.displayName = displayName
         self.now = now
@@ -55,6 +58,9 @@ final class PhoneReachabilityCenter {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        self.states.opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
@@ -78,7 +84,7 @@ final class PhoneReachabilityCenter {
 
     /// Le rattrapage à chaque socket accrochée : l'instantané fait foi.
     func catchUp() async {
-        guard let items = try? await service.snapshot() else { return }
+        guard let items = try? await states.read() else { return }
         let viewer = viewerId()
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
@@ -143,7 +149,10 @@ extension PhoneReachabilityCenter {
         service: PhoneReachabilityService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
         displayName: { userId in await BatteryCenter.cachedDisplayName(of: userId) },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.phoneReachability, from: { $0.phoneReachability }, unit: {
+            try await PhoneReachabilityService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

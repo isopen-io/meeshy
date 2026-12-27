@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -123,6 +124,10 @@ internal fun ProfileSheetLoadedContent(
     val face = ProfileFaceRule.shown(ProfileFace.restored(savedFace), faces)
     var circleOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
     var shareOpen by rememberSaveable(profile.id) { mutableStateOf(false) }
+    val showsCircleDetail = face == ProfileFace.ACTIONS || circleOpen
+    LaunchedEffect(profile.id, actionsState.userId, showsCircleDetail) {
+        if (showsCircleDetail && actionsState.userId == profile.id) actions.onActionsShown()
+    }
     val circle = actionsState.circle?.takeIf { actionsState.userId == profile.id }
     val share = remember(profile) { ProfileShareBuilder.build(profile) }
     val reduceMotion = LocalReduceMotion.current

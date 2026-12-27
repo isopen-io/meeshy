@@ -9,8 +9,9 @@ import { loadMotionSnapshot } from '@/lib/api/motion';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { bindMotionLive } from '@/lib/motion/motion-live';
+import { relationStates } from '@/lib/relations/relation-states';
 
 /**
  * **LE MODE DE DÉPLACEMENT DE MES SANGS, REÇU SUR CET ONGLET** (#18742, TEL-06) — même forme que l'hôte du sommeil
@@ -24,11 +25,12 @@ import { bindMotionLive } from '@/lib/motion/motion-live';
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly MotionState[]>> => loadMotionSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly MotionState[]>> => loadMotionSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('motion');
 
 export function MotionHost({
   client = appQueryClient,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
 }: {
   readonly client?: QueryClient;

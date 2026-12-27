@@ -97,7 +97,7 @@ describe('loadMessages — fixtures', () => {
 });
 
 describe('loadMessages — gateway', () => {
-  test('data en DESC ⇒ messages ASCENDANT ; hasOlder ET nextCursor lus ; URL ?limit=50', async () => {
+  test('data en DESC ⇒ messages ASCENDANT ; hasOlder ET nextCursor lus ; URL ?limit=50, sans demander le total (#26651)', async () => {
     const { impl, calls } = fakeFetch({
       status: 200,
       body: {
@@ -117,7 +117,7 @@ describe('loadMessages — gateway', () => {
          jamais porté : la moitié utile du curseur mourait ici. */
       expect(result.data.nextCursor).toBe('m1');
     }
-    expect(calls[0]?.url).toBe('/api/v1/conversations/c-a/messages?limit=50');
+    expect(calls[0]?.url).toBe('/api/v1/conversations/c-a/messages?limit=50&total=false');
   });
 
   test('`before` est CONCATÉNÉ à l’URL (miroir `conversations.ts`)', async () => {
