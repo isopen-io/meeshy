@@ -695,24 +695,39 @@ describe('resolveRiverLanes — la tête de groupe porte l’identité, à l’i
   });
 
   it('rouvre un groupe au changement de jour, même sans changer d’expéditeur', () => {
+    // 23:59 UTC puis 00:01 UTC : deux minutes d'écart, mais deux jours en UTC.
     const geometry = resolveRiverLanes(
-      input([message('a', 'mia', 0), message('b', 'mia', 20 * 60)], { silenceWindowMs: DAY }),
+      input([message('a', 'mia', 14 * 60 + 59), message('b', 'mia', 15 * 60 + 1)]),
     );
 
-    // 09:00 UTC puis 05:00 UTC le lendemain : deux jours en UTC.
     expect(geometry.bubbles.map((bubble) => bubble.isFirstInGroup)).toEqual([true, true]);
   });
 
   it('lit la frontière du jour dans le calendrier du lecteur, pas dans celui du serveur', () => {
     const geometry = resolveRiverLanes(
-      input([message('a', 'mia', 0), message('b', 'mia', 20 * 60)], {
-        silenceWindowMs: DAY,
-        // Fuseau à −8 h : les deux messages retombent dans la même journée locale.
+      input([message('a', 'mia', 14 * 60 + 59), message('b', 'mia', 15 * 60 + 1)], {
+        // Fuseau à −8 h : minuit UTC tombe à 16:00 locale, les deux messages restent dans la même journée.
         dayBoundaryOffsetMinutes: -8 * 60,
       }),
     );
 
     expect(geometry.bubbles.map((bubble) => bubble.isFirstInGroup)).toEqual([true, false]);
+  });
+
+  it('un silence de trois minutes rompt la suite, deux minutes la gardent (#25144)', () => {
+    const kept = resolveRiverLanes(input([message('a', 'mia', 0), message('b', 'mia', 2)]));
+    const broken = resolveRiverLanes(input([message('a', 'mia', 0), message('b', 'mia', 3)]));
+
+    expect(kept.bubbles.map((bubble) => bubble.isFirstInGroup)).toEqual([true, false]);
+    expect(broken.bubbles.map((bubble) => bubble.isFirstInGroup)).toEqual([true, true]);
+  });
+
+  it('la fenêtre se mesure de voisin à voisin : une suite espacée de deux minutes reste UNE suite', () => {
+    const geometry = resolveRiverLanes(
+      input([message('a', 'mia', 0), message('b', 'mia', 2), message('c', 'mia', 4), message('d', 'mia', 6)]),
+    );
+
+    expect(geometry.bubbles.map((bubble) => bubble.isFirstInGroup)).toEqual([true, false, false, false]);
   });
 });
 

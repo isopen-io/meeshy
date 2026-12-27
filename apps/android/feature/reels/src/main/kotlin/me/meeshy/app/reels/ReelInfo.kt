@@ -219,6 +219,6 @@ private fun ReelMetaRow(
         timestamp?.let {
             Text(text = it, color = MeeshyPalette.White.copy(alpha = 0.7f), style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
         }
-        translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it, tint = MeeshyPalette.White) }
+        translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it, tint = MeeshyPalette.White, statusInk = MeeshyPalette.White) }
     }
 }

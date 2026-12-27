@@ -34,6 +34,11 @@
  * transparaît, elles diffèrent — et l'écart se mesure sans seuil arbitraire sur
  * le contenu du chrome, qui est le même dans les deux prises.
  *
+ * Cet écart est jugé CONTRE LE SIGNAL (#26599) : ce que le même texte donne aux
+ * mêmes positions quand le matériau des îlots est retiré. Un écart absolu dépend
+ * de l'endroit où le geste pose le texte, donc du rythme du fil ; la part qui
+ * traverse le verre, non (`FUITE_*`, ci-dessous).
+ *
  * Le chrome est laissé au REPOS (≥ 2 s après `touchend`) dans les deux cas :
  * on ne mesure pas un escamotage en cours, mais la bande telle qu'on la lit.
  */
@@ -100,9 +105,65 @@ const MODE_KEY = `meeshy.reading-mode.u_u-viewer.${CONVERSATION}`;
  * Captures REGARDÉES dans les deux schémas (`composeur-repos-*`,
  * `composeur-remonte-*`) : le rail, la pilule « Message… » et les réactions
  * sont nets ; ce qui passe dessous ne se lit plus.
+ *
+ * **MAIS CES DEUX PLAFONDS ÉTAIENT ABSOLUS, ET UN ABSOLU DÉPEND DE L'ENDROIT OÙ
+ * LE TEXTE ATTERRIT** (#26599). Ils ont été arbitrés sur le CHAMP seul — la
+ * pilule, remplissage 0,94 (`themeDenseFill`) — puis étendus tels quels aux
+ * portes rondes, dont le remplissage est de 0,80 (`themeFill`) : leur fuite
+ * nominale est 3,3 fois celle du champ (20 % contre 6 %). Elles passaient parce
+ * que le geste (`remonterJusquAuTexte`, des pas de 90 px) posait « À demain. »
+ * à cheval sur le bord haut de la porte du micro, avec peu d'encre dans son
+ * carré. Un lot qui change le rythme vertical du fil (#25144 : 3 px de marge en
+ * Focal, 8 px en tête de suite) déplace ce pas de 26 px : le MÊME paragraphe
+ * tombe alors entièrement sous le carré, et le MÊME verre rend un écart moyen de
+ * 4,5 au lieu de 1,5 — sans qu'un pixel du matériau ait bougé.
+ *
+ * Mesuré sur les deux arbres (`dev` à `1ac40a2b677` et le lot), même paragraphe,
+ * même porte, en clair comme en sombre :
+ *
+ * ```
+ *                          fuite moyenne   signal moyen   fuite / signal
+ *   porte du micro, dev        1,52           10,31          0,15   (clair)
+ *   porte du micro, lot        4,49           21,44          0,21   (clair)
+ *   porte du micro, dev        1,33           10,98          0,12   (sombre)
+ *   porte du micro, lot        4,74           24,13          0,20   (sombre)
+ * ```
+ *
+ * L'écart absolu double avec l'encre ; la PART qui traverse ne bouge pas. C'est
+ * donc elle, et non l'écart, que le verre contrôle — et la seule grandeur que le
+ * gate puisse tenir sans qu'un changement de rythme du fil le rougisse. **Le
+ * SIGNAL est ce que le même texte donne SANS le verre** (les fonds, ombres et
+ * flous de la bande retirés, aux deux positions) : il dit combien d'encre il y a
+ * sous l'îlot, et la fuite est jugée contre lui.
+ *
+ * Le plancher absorbe ce que le verre ne contrôle pas : l'antialiasing, et le
+ * papier peint qui défile derrière le fond de l'îlot (0,1 à 0,5 de moyenne et
+ * jusqu'à 2,6 de maximum là où il n'y a aucun texte, mesuré). La part de chaque
+ * matériau est sa fuite NOMINALE, 1 − le remplissage : 0,06 pour le champ, dont
+ * la fuite mesurée en vaut la moitié, 0,20 pour une porte, multipliée par 1,5.
+ * Mesurées sur les deux arbres, en clair et en sombre, les parts réelles valent
+ * 0,03 à 0,09 pour le champ et 0,12 à 0,21 pour une porte.
+ *
+ * **LE CRITÈRE A ÉTÉ MIS À L'ÉPREUVE, par la variable `--glass-density`
+ * (`glass.css`)** : le champ à 0,80 au lieu de 0,94 rougit, en clair et en
+ * sombre ; une porte à 0,70 passe encore, et à 0,60 la porte du micro rougit ;
+ * une porte sans aucun fond rougit (la part vaut 1). Et il verdit sur les deux
+ * arbres, qui posent le même texte à 26 px d'écart.
  */
-const ECART_MAX = 40;
-const ECART_MOYEN = 3;
+const CHAMP = '[data-composer-field]';
+const FUITE_DU_CHAMP = 0.06;
+const FUITE_D_UNE_PORTE = 0.3;
+const fuiteMaxDe = (selecteur) => (selecteur === CHAMP ? FUITE_DU_CHAMP : FUITE_D_UNE_PORTE);
+const PLANCHER_MOYEN = 1;
+const PLANCHER_MAX = 4;
+/** Sous cette quantité d'encre (écart moyen sans verre, tous îlots), le geste n'a rien posé sous la bande. */
+const SIGNAL_MINIMUM = 5;
+/** Ce qui retire le MATÉRIAU des îlots et laisse tout le reste : les icônes, le texte, leurs couleurs et leur place. */
+const SANS_VERRE = `
+  .thread-composer-chrome *, .thread-composer-chrome *::before, .thread-composer-chrome *::after {
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    background: transparent !important; box-shadow: none !important; border-color: transparent !important;
+  }`;
 
 const browser = await launchChromium();
 
@@ -202,6 +263,25 @@ const ilots = async (page, etat, scheme) => {
   return prises;
 };
 
+/** Deux images peintes, puis les animations de la bande finies : un ÉTAT, pas un délai (#25719). */
+const peintureFinie = async (page) => {
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await reposDe(page, { selecteur: BANDE, timeout: 5000 });
+};
+
+/**
+ * LES MÊMES ÎLOTS SANS LEUR MATÉRIAU (`SANS_VERRE`) : ce que le texte donne quand rien ne le voile. Le style est posé,
+ * la peinture attendue, la prise faite, puis le style RETIRÉ — la suite du gate relit la bande telle qu'elle est.
+ */
+const ilotsSansVerre = async (page, etat, scheme) => {
+  const style = await page.addStyleTag({ content: SANS_VERRE });
+  await peintureFinie(page);
+  const prises = await ilots(page, `${etat}-nu`, scheme);
+  await style.evaluate((el) => el.remove());
+  await peintureFinie(page);
+  return prises;
+};
+
 /** Un ÉTAT, jamais un délai (#25719) : vrai dès qu'il tient, faux s'il ne tient pas dans le temps imparti. */
 const tient = (page, predicat) =>
   page.waitForFunction(predicat, null, { timeout: 5000, polling: 'raf' }).then(
@@ -228,7 +308,7 @@ const close = async (page) => {
 /** Le carré inscrit dans un rond de 44 px : l'arrondi ne montre rien de ce qui est derrière. */
 const INSCRIT = 7;
 const BANDE = '.thread-composer-chrome';
-const ILOTS = ['[data-composer-field]', '[data-composer-reduce]', '[data-composer-beside-door]:has([data-composer-mic])', '[data-composer-beside-door]:has([data-composer-photo])', '[data-composer-send-slot]'];
+const ILOTS = [CHAMP, '[data-composer-reduce]', '[data-composer-beside-door]:has([data-composer-mic])', '[data-composer-beside-door]:has([data-composer-photo])', '[data-composer-send-slot]'];
 
 /** La bande (ou un de ses îlots) telle qu'on la LIT : chrome révélé, au repos. */
 const bande = async (page, nom, selecteur = BANDE, marge = 0) => {
@@ -473,6 +553,7 @@ for (const scheme of ['light', 'dark']) {
   const auRepos = await bande(page, `composeur-repos-${scheme}`);
   expect(auRepos !== null, `${scheme} · la bande du composeur est mesurable au repos`);
   const ilotsAuRepos = await ilots(page, 'repos', scheme);
+  const ilotsAuReposNus = await ilotsSansVerre(page, 'repos', scheme);
   expect((await plaque(page)) === 0, `${scheme} · au repos, aucune plaque de verre derrière la barre (#25712)`);
   expect((await texteSousLaBande(page)) === 0, `${scheme} · au repos, la réserve basse laisse la bande vide (contre-épreuve)`);
 
@@ -486,14 +567,25 @@ for (const scheme of ['light', 'dark']) {
   const remonte = await bande(page, `composeur-remonte-${scheme}`);
   expect(remonte !== null, `${scheme} · la bande reste mesurable le fil remonté`);
   const ilotsRemontes = await ilots(page, 'remonte', scheme);
+  const ilotsRemontesNus = await ilotsSansVerre(page, 'remonte', scheme);
+  const encres = [];
   for (const selecteur of ILOTS) {
     const [avant, apres] = [ilotsAuRepos[selecteur], ilotsRemontes[selecteur]];
-    const ecart = avant !== null && apres !== null ? await ecartLuminance(page, avant.base64, apres.base64) : null;
+    const [avantNu, apresNu] = [ilotsAuReposNus[selecteur], ilotsRemontesNus[selecteur]];
+    const fuite = avant !== null && apres !== null ? await ecartLuminance(page, avant.base64, apres.base64) : null;
+    const signal = avantNu !== null && apresNu !== null ? await ecartLuminance(page, avantNu.base64, apresNu.base64) : null;
+    const part = fuiteMaxDe(selecteur);
+    if (signal !== null) encres.push(signal.moyen);
     expect(
-      ecart !== null && ecart.max <= ECART_MAX && ecart.moyen <= ECART_MOYEN,
-      `${scheme} · GESTE : ce qui passe sous ${selecteur} n'y est plus LISIBLE — écart ${JSON.stringify(ecart)} (plafonds ${ECART_MAX} / ${ECART_MOYEN})`,
+      fuite !== null && signal !== null && fuite.moyen <= PLANCHER_MOYEN + part * signal.moyen && fuite.max <= PLANCHER_MAX + part * signal.max,
+      `${scheme} · GESTE : ce qui passe sous ${selecteur} n'y est plus LISIBLE — fuite ${JSON.stringify(fuite)} pour un signal sans verre ${JSON.stringify(signal)} (au plus ${part} du signal, plus un plancher de ${PLANCHER_MOYEN} / ${PLANCHER_MAX})`,
     );
   }
+  /* La contre-épreuve : sans encre sous aucun îlot, les fuites sont nulles QUOI QU'IL ARRIVE et le gate verdirait en ne mesurant rien. */
+  expect(
+    Math.max(0, ...encres) >= SIGNAL_MINIMUM,
+    `${scheme} · GESTE : du texte passe sous au moins un îlot (signal sans verre ${JSON.stringify(encres)}, au moins ${SIGNAL_MINIMUM}) — sans quoi ce gate ne mesure RIEN`,
+  );
 
   /* ------------------------------------- 2. le texte reste ATTEIGNABLE dessus */
   const atteignable = await page.evaluate(() => {

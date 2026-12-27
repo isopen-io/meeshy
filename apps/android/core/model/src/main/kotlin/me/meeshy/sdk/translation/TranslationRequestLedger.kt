@@ -51,6 +51,9 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
         val key: String get() = keyOf(request.target, request.targetLanguage)
         val contentId: String get() = place?.contentId ?: request.target.id
 
+        /** Elle attend de partir vers Meeshy. */
+        val isToSend: Boolean get() = isUnsent && request.engine == TranslationEngine.MEESHY
+
         /**
          * Le registre ne range pas la version du texte : une demande d'avant la dernière modification ne dit plus rien de ce
          * qu'on lit (#26426).
@@ -58,7 +61,7 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
         fun speaksOfText(editedAt: String?): Boolean = editedAt == null || Instant.parse(request.requestedAt) >= Instant.parse(editedAt)
     }
 
-    val unsent: List<Entry> get() = entries.values.filter { it.isUnsent && it.request.engine == TranslationEngine.MEESHY }
+    val unsent: List<Entry> get() = entries.values.filter(Entry::isToSend)
 
     /** Le serveur traite une demande dont cet appareil attend la fin : le seul cas où lui redemander la liste apprend quelque chose. */
     val isAwaitingServer: Boolean
@@ -74,9 +77,6 @@ data class TranslationRequestLedger(val entries: Map<String, Entry> = emptyMap()
     /** Les demandes d'UN texte : une légende et le texte de sa publication se lisent au même endroit sans se mélanger. */
     fun requestsFor(target: TranslationRequest.Target): List<TranslationRequest> =
         entries.values.filter { it.request.target == target }.map { it.request }.sortedBy { it.requestedAt }
-
-    fun runningLanguages(contentId: String): List<String> =
-        requestsFor(contentId).filterNot { it.state.isSettled }.map { it.targetLanguage }.distinct()
 
     fun begin(
         target: TranslationRequest.Target,

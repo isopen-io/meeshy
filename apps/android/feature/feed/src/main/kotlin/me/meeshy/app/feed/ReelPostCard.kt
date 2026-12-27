@@ -139,7 +139,7 @@ internal fun ReelPostCard(
                     modifier = Modifier.testTag(REEL_CARD_CAPTION_TAG),
                 )
             }
-            translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it, tint = MeeshyPalette.White) }
+            translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it, tint = MeeshyPalette.White, statusInk = MeeshyPalette.White) }
             if (showsActions) {
                 PostStatsRow(
                     post = post,

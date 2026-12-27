@@ -1,15 +1,23 @@
 package me.meeshy.app.calls
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
@@ -18,6 +26,7 @@ import me.meeshy.sdk.model.call.CallAction
 import me.meeshy.sdk.model.call.CallActionFamily
 import me.meeshy.sdk.model.call.CallActionFamilyRow
 import me.meeshy.sdk.model.call.CallRailsLayout
+import me.meeshy.sdk.model.call.CallVerticalSpan
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -78,6 +87,78 @@ class CallActionRailsTest {
         rule.onNodeWithContentDescription("Effects").assertHasClickAction().performClick()
         rule.onNodeWithContentDescription("Speaker").performClick()
         assertThat(actions).containsExactly(CallAction.Effects, CallAction.Captions).inOrder()
+    }
+
+    @Test
+    fun `#24248 every rail action shows its caption under its icon`() {
+        show(both)
+        listOf("Camera", "Effects", "Speaker").forEach {
+            rule.onNodeWithTag("$CALL_CAPTION_TAG:$it", useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `#24248 the caption is drawn once for the eye and never read a second time by TalkBack`() {
+        show(both)
+        listOf("Camera", "Effects", "Speaker").forEach {
+            rule.onNodeWithText(it, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription(it).assertExists()
+        }
+    }
+
+    @Test
+    fun `#24248 at twice the font size the caption stays whole inside its wider cell`() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                MeeshyTheme { CallActionRails(both, items, emptySet(), {}, bottomClearance = 0.dp) }
+            }
+        }
+        val rail = rule.onNodeWithContentDescription("My image").fetchSemanticsNode().boundsInRoot
+        listOf("Camera", "Effects").forEach {
+            val caption = rule.onNodeWithTag("$CALL_CAPTION_TAG:$it", useUnmergedTree = true)
+            caption.assertIsDisplayed()
+            val bounds = caption.fetchSemanticsNode().boundsInRoot
+            assertThat(bounds.left).isAtLeast(rail.left)
+            assertThat(bounds.right).isAtMost(rail.right)
+        }
+    }
+
+    @Test
+    fun `#24248 a caption too long for its cell keeps one line, shrunk then cut, as iOS lineLimit(1)`() {
+        rule.setContent {
+            MeeshyTheme {
+                Row {
+                    listOf("Mic", "Subtitles translated live for everyone").forEach { caption ->
+                        CallPillButton(
+                            icon = MeeshyIcons.MagicWand,
+                            kind = CallPillKind.Normal,
+                            label = caption,
+                            caption = caption,
+                            onClick = {},
+                            modifier = Modifier.width(CallRailsLayout.CELL_WIDTH_DP.dp),
+                        )
+                    }
+                }
+            }
+        }
+        val short = rule.onNodeWithTag("$CALL_CAPTION_TAG:Mic", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val long = rule.onNodeWithTag("$CALL_CAPTION_TAG:Subtitles translated live for everyone", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertThat(long.height).isAtMost(short.height)
+        assertThat(long.width).isAtMost(with(rule.density) { CallRailsLayout.CELL_WIDTH_DP.dp.toPx() } + 0.5f)
+    }
+
+    @Test
+    fun `#24248 in portrait the rails stay clear of my tile`() {
+        val neighbours = CallSelfTileNeighbours().apply { tileRest = CallVerticalSpan(60f, 200f) }
+        rule.setContent {
+            CompositionLocalProvider(LocalCallSelfTileNeighbours provides neighbours) {
+                MeeshyTheme { CallActionRails(both, items, emptySet(), {}, bottomClearance = 0.dp) }
+            }
+        }
+        val rail = rule.onNodeWithContentDescription("My image").fetchSemanticsNode().boundsInRoot
+        assertThat(rail.top).isAtLeast(with(rule.density) { 200.dp.toPx() })
     }
 
     @Test

@@ -33,6 +33,7 @@ import me.meeshy.sdk.translation.TranslationReading
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.component.bubble.translatedLanguages
 import java.util.Locale
 
@@ -73,7 +74,8 @@ internal class ChatTranslationController(
 
     /** Ce que la projection des bulles lit. */
     val reading: Flow<ChatReading> = combine(
-        choices, services?.requests?.underWay(conversationId) ?: flowOf(emptyMap()), deviceTexts, offers, accesses, ::ChatReading,
+        choices, services?.requests?.underWay(conversationId, state.flow.map { !it.isOffline }.distinctUntilChanged()) ?: flowOf(emptyMap()),
+        deviceTexts, offers, accesses, ::ChatReading,
     ).distinctUntilChanged()
 
     /** Ce que lit la première image d'un fil, avant que rien n'ait encore parlé : les gestes y sont déjà. */
@@ -127,11 +129,14 @@ internal class ChatTranslationController(
         if (language != null) requestWhatIsMissing(message, language)
     }
 
-    /** Le geste d'une rangée plate vaut pour toute la suite (#24663) : chaque message y prend la version qu'il peut avoir. */
-    fun showGroup(messageIds: List<String>, language: String?) = messageIds.forEach { id ->
-        val message = messageOf(id) ?: return@forEach
-        if (language == null || language isIn message.translatedLanguages || access().mayTranslate(message, language)) show(id, language)
-    }
+    /**
+     * Le geste d'une rangée plate vaut pour toute la suite (#24663) : chacun prend la version que SA propre action propose
+     * (`TranslationSuite.follows`). « Voir l'original » retire aussi le choix de qui n'a pas abouti ; un message que la
+     * personne sait lire, ou voilé, ne bouge pas.
+     */
+    fun showGroup(members: List<TranslationSuite.Member>, language: String?) = members
+        .filter { TranslationSuite.follows(it.action, isChosen = it.id in choices.value, tapped = language) }
+        .forEach { show(it.id, language) }
 
     private fun requestWhatIsMissing(message: ApiMessage, language: String) {
         val requests = services?.requests ?: return
