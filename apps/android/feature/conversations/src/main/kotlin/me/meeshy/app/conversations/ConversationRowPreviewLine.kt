@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
@@ -28,10 +29,14 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.preview.PreviewFinish
 import me.meeshy.ui.component.media.rememberMediaKindStrings
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+
+/** The test tag of the translation glyph before a translated preview. */
+internal const val PREVIEW_TRANSLATED_TAG: String = "conversationPreviewTranslated"
 
 /**
  * Kind-aware preview line — the Compose surface for [RowPreview.kind]. Standard
@@ -113,6 +118,18 @@ internal fun ConversationRowPreviewLine(
                 color = MeeshyPalette.Error,
                 maxLines = 1,
                 modifier = Modifier.padding(end = MeeshySpacing.xs),
+            )
+        }
+        if (preview.isTranslated) {
+            // #26432 : le glyphe seul de K51, sans geste. La rangée dit « Traduit » dans son libellé.
+            Icon(
+                imageVector = MeeshyIcons.Translate,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier
+                    .padding(end = MeeshySpacing.xs)
+                    .size(12.dp)
+                    .testTag(PREVIEW_TRANSLATED_TAG),
             )
         }
         if (icon != null) {

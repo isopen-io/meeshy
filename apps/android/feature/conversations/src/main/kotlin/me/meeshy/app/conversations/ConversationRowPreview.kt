@@ -25,6 +25,8 @@ data class RowPreview(
     val messageId: String? = null,
     /** Set when the line says the call in progress (#24314): [text] is then its name, painted in the success green. */
     val call: RowCallLine? = null,
+    /** The last message is shown translated (#26432): the bare translation glyph precedes [text], with no gesture. */
+    val isTranslated: Boolean = false,
 )
 
 private fun DraftPreview.asRowPreview(): RowPreview =
@@ -83,5 +85,6 @@ fun conversationRowPreview(
         kind = summary.kind,
         effect = summary.effect,
         messageId = summary.messageId,
+        isTranslated = summary.isTranslated,
     )
 }

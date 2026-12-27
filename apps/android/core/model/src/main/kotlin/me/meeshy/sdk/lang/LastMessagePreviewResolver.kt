@@ -48,13 +48,20 @@ fun resolveLastMessagePreview(
     translations: Map<String, String>?,
     originalLanguage: String?,
     preferredLanguages: List<String>,
+): String? = servedPreviewTranslation(translations, originalLanguage, preferredLanguages) ?: preview
+
+/** The translation the reader is served, by the same descent; `null` ⇒ the row shows the original (#26432). */
+fun servedPreviewTranslation(
+    translations: Map<String, String>?,
+    originalLanguage: String?,
+    preferredLanguages: List<String>,
 ): String? {
-    if (translations.isNullOrEmpty()) return preview
+    if (translations.isNullOrEmpty()) return null
 
     val preferred = PrismRank.admissible(preferredLanguages, originalLanguage)
         .filter { it.isNotBlank() }
         .map(LanguageCodeNormalizer::normalizeForDedup)
-    if (preferred.isEmpty()) return preview
+    if (preferred.isEmpty()) return null
 
     val original = originalLanguage?.let(LanguageCodeNormalizer::normalizeForDedup)
 
@@ -69,9 +76,9 @@ fun resolveLastMessagePreview(
     }
 
     for (lang in preferred) {
-        if (original != null && lang == original) return preview
+        if (original != null && lang == original) return null
         byCanonicalKey[lang]?.let { return it }
     }
 
-    return preview
+    return null
 }
