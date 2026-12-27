@@ -340,7 +340,9 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
 
     expect(joined.success).toBe(true);
     expect(joined.data?.callSession).toBeDefined();
+    expect(joined.data?.iceServers).toBeDefined();
     expect(arrivalsOf(callerDevice)).toBe(before);
+    expect(arrivalsOf(web)).toBe(0);
   }, 20_000);
 
   it.each([
