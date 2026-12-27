@@ -569,6 +569,24 @@ describe('dans l’étage de l’appel', () => {
     expect(names()).toEqual([]);
   });
 
+  test('ouvert au clavier, le focus passe aux réponses de l’écran : il ne retombe pas sur la page sous l’appel (#26272)', async () => {
+    await stage(ringing(), true);
+    const button = document.querySelector('[data-call-banner-expand]') as HTMLButtonElement;
+    act(() => button.focus());
+    await act(async () => button.click());
+    await settle();
+    const answers = document.querySelector('[data-call-incoming-answers]');
+    expect(answers).not.toBeNull();
+    expect(document.activeElement).toBe(answers);
+    expect(answers?.getAttribute('tabindex')).toBe('-1');
+  });
+
+  test('ouvert sans la bannière (onglet masqué à l’arrivée), l’écran ne prend pas le focus', async () => {
+    await stage(ringing({ callId: 'hidden-arrival' }), false);
+    expect(document.querySelector('[data-call-incoming-answers]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(document.querySelector('[data-call-incoming-answers]'));
+  });
+
   test('décrocher depuis la bannière : elle se retire quand l’appel quitte la sonnerie', async () => {
     await stage(ringing(), true);
     expect(banner()).not.toBeNull();

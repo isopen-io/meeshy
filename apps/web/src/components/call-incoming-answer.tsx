@@ -120,7 +120,14 @@ function ConsentBar({ name, choice, filming, language, onMic, onCamera }: { read
 
 export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDeclineMessage, selfPreview = browserSelfPreview }: Props) {
   const video = call.media === 'video';
-  const [choice, setChoice] = useState<IncomingChoice>(() => incomingChoiceOf(call) ?? { micOn: !call.micMuted, cameraOn: video });
+  const fromBanner = useRef(incomingChoiceOf(call));
+  const [choice, setChoice] = useState<IncomingChoice>(() => fromBanner.current ?? { micOn: !call.micMuted, cameraOn: video });
+  const answers = useRef<HTMLDivElement>(null);
+  /* Ouvert depuis l'aperçu de la bannière (#26272), l'écran la remplace : le focus qu'elle tenait ne retombe pas sur la page sous l'appel. */
+  useEffect(() => {
+    const active = document.activeElement;
+    if (fromBanner.current !== null && (active === null || active === document.body)) answers.current?.focus({ preventScroll: true });
+  }, []);
   const [answered, setAnswered] = useState(false);
   const preview = useSelfPreview(video && choice.cameraOn && !answered && call.localStream === null, selfPreview);
   const mine = call.localStream ?? preview.stream;
@@ -134,7 +141,7 @@ export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDecl
     onAccept(incomingAcceptOptions(next));
   };
   return (
-    <div className="relative flex flex-col gap-6">
+    <div ref={answers} tabIndex={-1} className="relative flex flex-col gap-6 outline-none" data-call-incoming-answers="">
       {/* Hors du flux, au-dessus des réponses : la vignette qui arrive ne déplace rien, et elle arrive comme elle repart, en fondu (P17.5). */}
       <HeldSwap value={tile} shape="fade" className="pointer-events-none absolute bottom-full end-3 z-10 mb-6 h-32 w-[5.75rem]" data-call-incoming-self-slot="">
         {(held) => <SelfTile stream={held} label={translate(language, 'call.you')} />}
