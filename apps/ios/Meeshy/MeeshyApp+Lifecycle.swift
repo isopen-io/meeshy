@@ -35,7 +35,12 @@ extension MeeshyApp {
             // Le geste juste est l'inverse : relire (liste + compteur).
             // Les bannières ne partent plus qu'à la consommation de ce
             // qu'elles annoncent.
-            NotificationGapResyncCoordinator.shared.refreshOnForeground()
+            // Quand la reprise va rebâtir les sockets, leur reconnexion joue ce rattrapage (#26645).
+            if returnsFromBackground, !CallManagerHost.shared.isCallActiveForAudioGuard {
+                NotificationGapResyncCoordinator.shared.refreshAfterReconnection()
+            } else {
+                NotificationGapResyncCoordinator.shared.refreshOnForeground()
+            }
             // IL8 (#11286) — lancement à froid ET retour au premier plan :
             // une autre application a pu remplir le volume pendant que la
             // nôtre ne faisait que lire. Passe hors du fil principal, bornée
@@ -145,7 +150,7 @@ extension MeeshyApp {
         case .promptPushPermission:
             Task { await PushPermissionPrompt.onSessionOpened(origin: AuthManager.shared.sessionOrigin) }
         case .refreshUnreadCount:
-            Task { await NotificationToastManager.shared.refreshUnreadCount() }
+            Task { await NotificationToastManager.shared.awaitUnreadCount() }
         case .reRegisterPushTokens:
             PushNotificationManager.shared.reRegisterTokenIfNeeded()
             VoIPPushManager.shared.forceReregister()
