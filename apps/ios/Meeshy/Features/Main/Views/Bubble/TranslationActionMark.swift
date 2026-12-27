@@ -19,17 +19,20 @@ struct TranslationMarkReading: Equatable {
     /// `nil` : la marque dit elle-même « Voir l'original ».
     let verb: String?
 
-    init?(_ action: TranslationAction, locale: Locale) {
+    /// - Parameter listens: ce que le geste donne s'écoute : la marque dit « Écouter » au lieu de « Voir » (#26429).
+    init?(_ action: TranslationAction, listens: Bool = false, locale: Locale) {
         switch action {
         case .none:
             return nil
         case .showOriginal:
-            (status, isShowingOriginal, tap, verb) = (.ready, false, .show(nil), nil)
+            (status, isShowingOriginal, tap) = (.ready, false, .show(nil))
+            verb = listens ? MeeshyTranslationMarkWords.listenOriginal(locale: locale) : nil
         case .translate(let language, let state, let stage, let progress):
             isShowingOriginal = true
             switch state {
             case .ready, .request:
-                (status, tap, verb) = (.ready, .show(language), MeeshyTranslationMarkWords.see(in: language, locale: locale))
+                (status, tap) = (.ready, .show(language))
+                verb = listens ? MeeshyTranslationMarkWords.listen(in: language, locale: locale) : MeeshyTranslationMarkWords.see(in: language, locale: locale)
             case .pending:
                 (status, tap, verb) = (.pending(progress: progress), .nothing, Self.running(stage, locale: locale))
             case .waiting:
@@ -62,6 +65,8 @@ struct TranslationMarkReading: Equatable {
 /// la feuille dans tous les états, au seuil du fil (#26431).
 struct TranslationActionMark: View {
     let action: TranslationAction
+    /// Ce que le geste donne s'écoute (#26429).
+    var listens: Bool = false
     var tint: Color? = nil
     /// L'encre des états sur une couleur ou un média ; `nil` : celle du texte, et celle d'un échec (#26426).
     var statusInk: Color? = nil
@@ -86,7 +91,7 @@ struct TranslationActionMark: View {
 
     @ViewBuilder
     private var mark: some View {
-        if let reading = TranslationMarkReading(action, locale: locale) {
+        if let reading = TranslationMarkReading(action, listens: listens, locale: locale) {
             MeeshyTranslationMark(
                 sourceLanguageName: nil, isShowingOriginal: reading.isShowingOriginal, onToggle: { act(on: reading.tap) },
                 density: .action, status: reading.status, statusInk: statusInk, tint: tint,

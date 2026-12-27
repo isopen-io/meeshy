@@ -166,6 +166,8 @@ nonisolated struct BubbleContent: Equatable {
         let action: TranslationAction
         /// La marque de la suite parle d'un AUTRE de ses membres : sa demande court, attend le réseau ou a échoué (#26433).
         var suiteMark: TranslationSuite.Mark? = nil
+        /// Ce que le geste donne s'écoute (#26429).
+        var listens = false
 
         /// Ce que montre la marque au pied du porteur ; `action` reste ce que propose CE message.
         var markAction: TranslationAction { suiteMark?.action ?? action }

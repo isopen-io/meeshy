@@ -186,7 +186,7 @@ struct BubbleFooter: View, Equatable {
     private var metaLeading: some View {
         if let onToggle = actions.onToggleTranslation {
             TranslationActionMark(
-                action: model.translation, tint: model.isMe ? skin.ink(MeeshyOpacity.intense) : readColor,
+                action: model.translation, listens: model.listensToTranslation, tint: model.isMe ? skin.ink(MeeshyOpacity.intense) : readColor,
                 statusInk: model.isMe ? skin.sentInk.color : nil,
                 onToggle: onToggle, onExplore: actions.onExploreTranslation
             )
