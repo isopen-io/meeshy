@@ -230,8 +230,12 @@ export function notificationCountsQueryOptions(deps: NotificationsDeps, options:
   return {
     queryKey: NOTIFICATION_COUNTS_QUERY_KEY,
     queryFn: async ({ signal, client }: { readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
-      const pushed = client !== undefined && (await countsPushArrives(client, signal)) ? client.getQueryData<NotificationCounts>(NOTIFICATION_COUNTS_QUERY_KEY) : undefined;
-      if (pushed !== undefined) return pushed;
+      /* Un nombre est déjà à l'écran : la relecture peut attendre celui qui arrive. Sans lui, elle part. */
+      const held = () => client?.getQueryData<NotificationCounts>(NOTIFICATION_COUNTS_QUERY_KEY);
+      if (client !== undefined && held() !== undefined && (await countsPushArrives(client, signal))) {
+        const pushed = held();
+        if (pushed !== undefined) return pushed;
+      }
       const counts = unwrap(await loadNotificationCounts({ ...deps, ...(signal === undefined ? {} : { signal }) }));
       return options.pendingReadsOf === undefined ? counts : withoutPendingReads(options.pendingReadsOf, counts);
     },

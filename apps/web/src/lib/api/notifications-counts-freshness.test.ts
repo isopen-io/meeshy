@@ -167,6 +167,14 @@ describe('le compte de la cloche à la connexion (#26645)', () => {
     await app.openScreen();
     expect(app.reads.count).toBe(1);
   });
+
+  test('rien à montrer encore : la première lecture part tout de suite, sans attendre un compte qui ne viendrait pas', async () => {
+    const app = await openedApp();
+    await app.authenticate();
+    await app.openScreen();
+    expect(app.reads.count).toBe(1);
+    expect(app.unread()).toBe(3);
+  });
 });
 
 describe('ouvrir un écran', () => {
