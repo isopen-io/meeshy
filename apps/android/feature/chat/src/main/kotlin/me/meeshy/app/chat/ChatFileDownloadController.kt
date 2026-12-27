@@ -106,19 +106,22 @@ internal class ChatFileDownloadController(
     }
 
     /** Ce qu'on a demandé de la pièce : l'ouvrir, l'enregistrer, ou la partager — avec sa légende affichée. */
-    private data class Purpose(val openWhenDone: Boolean, val saveOnly: Boolean = false, val caption: String? = null)
+    private data class Purpose(val openWhenDone: Boolean, val saveOnly: Boolean = false, val caption: String? = null) {
+        val shares: Boolean get() = !openWhenDone && !saveOnly
+    }
 
-    private fun show(messageId: String, attachmentId: String, fileName: String, purpose: Purpose, progress: FileAttachmentDownloadState) =
+    private fun show(messageId: String, attachment: ApiMessageAttachment?, fileName: String, purpose: Purpose, progress: FileAttachmentDownloadState) =
         state.update {
             it.copy(
                 fileDownload = FileAttachmentDownloadUiState(
                     messageId = messageId,
-                    attachmentId = attachmentId,
+                    attachmentId = attachment?.id.orEmpty(),
                     fileName = fileName,
                     state = progress,
                     openWhenDone = purpose.openWhenDone,
                     saveOnly = purpose.saveOnly,
                     caption = purpose.caption,
+                    withoutRow = purpose.shares && attachment != null && (attachment.isVisual || attachment.isAudio),
                 ),
             )
         }
@@ -135,34 +138,41 @@ internal class ChatFileDownloadController(
             (carrier != null && !MediaHubRowExit.of(carrier, state.value.isEndToEnd).mayLeave)
         if (withheld) {
             downloadJob?.cancel()
-            show(messageId, attachment?.id.orEmpty(), fileName, purpose, FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.Protected))
+            show(messageId, attachment, fileName, purpose, FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.Protected))
             return
         }
         if (attachment == null || fileUrl.isNullOrBlank()) {
-            show(messageId, attachment?.id.orEmpty(), fileName, purpose, FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.NotAvailable))
+            show(messageId, attachment, fileName, purpose, FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.NotAvailable))
             return
         }
         downloadJob?.cancel()
 
-        val alreadyLocal = if (purpose.saveOnly) savedDownloads[attachment.id] else completedDownloads[attachment.id]
+        // La copie prêtée d'une photo ou d'une vidéo est temporaire : la suivante l'efface, donc elle ne se retient pas (#25206).
+        val lendsCopy = purpose.shares && attachment.isVisual
+        val received = when {
+            purpose.saveOnly -> savedDownloads
+            lendsCopy -> null
+            else -> completedDownloads
+        }
+        val alreadyLocal = received?.get(attachment.id)
         if (alreadyLocal != null) {
-            show(messageId, attachment.id, fileName, purpose, alreadyLocal)
+            show(messageId, attachment, fileName, purpose, alreadyLocal)
             return
         }
 
         val resolvedUrl = resolveMediaUrl(fileUrl, config.apiBaseUrl)
         val mimeType = MimeTypeResolver.resolve(attachment.mimeType, fileName)
-        show(messageId, attachment.id, fileName, purpose, FileAttachmentDownloadState.InProgress(progressPercent = null))
+        show(messageId, attachment, fileName, purpose, FileAttachmentDownloadState.InProgress(progressPercent = null))
         downloadJob = scope.launch {
-            val transfer = if (purpose.saveOnly) downloader.save(resolvedUrl, fileName, mimeType) else downloader.download(resolvedUrl, fileName, mimeType)
+            val transfer = when {
+                purpose.saveOnly -> downloader.save(resolvedUrl, fileName, mimeType)
+                lendsCopy -> downloader.copyForShare(resolvedUrl, fileName, mimeType)
+                else -> downloader.download(resolvedUrl, fileName, mimeType)
+            }
             transfer.collect { downloadState ->
                 if (downloadState is FileAttachmentDownloadState.Completed) {
-                    if (purpose.saveOnly) {
-                        savedDownloads[attachment.id] = downloadState
-                    } else {
-                        completedDownloads[attachment.id] = downloadState
-                        _downloadedIds.updateFlow { it + attachment.id }
-                    }
+                    received?.put(attachment.id, downloadState)
+                    if (received === completedDownloads) _downloadedIds.updateFlow { it + attachment.id }
                 }
                 state.update { current ->
                     val active = current.fileDownload
@@ -188,4 +198,5 @@ internal class ChatFileDownloadController(
 
     private val ApiMessageAttachment.isImage: Boolean get() = mimeType?.startsWith("image/") == true
     private val ApiMessageAttachment.isLocation: Boolean get() = mimeType == "application/x-location"
+    private val ApiMessageAttachment.isVisual: Boolean get() = isImage || mimeType?.startsWith("video/") == true
 }

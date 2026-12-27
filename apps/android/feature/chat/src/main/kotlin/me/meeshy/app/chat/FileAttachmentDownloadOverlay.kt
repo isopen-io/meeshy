@@ -90,6 +90,20 @@ internal fun FileAttachmentDownloadOverlay(
 }
 
 /**
+ * L'avancement ou l'échec d'une pièce partagée depuis son plein écran (« Envoyer », puis « Partager » : #25206), dit DANS ce
+ * plein écran, qui recouvre le fil et son bandeau. Seules les pièces montrées ([pieceIds]) y parlent ; la remise au partage du
+ * système reste à l'overlay du fil.
+ */
+@Composable
+internal fun PieceShareBanner(host: ChatHostContext, pieceIds: List<String>) {
+    FileAttachmentDownloadBanner(
+        download = host.state.fileDownload?.takeIf { it.attachmentId in pieceIds },
+        onDismiss = host.actions.dismissFileDownload,
+        onRetry = { host.actions.retryFileDownload() },
+    )
+}
+
+/**
  * Le bandeau seul — avancement d'un « Enregistrer », échecs —, sans l'effet d'ouverture ni de partage : une fenêtre posée
  * au-dessus du fil (le plein écran audio) le rend chez elle, l'overlay du fil restant le seul à agir à la fin.
  */
@@ -195,12 +209,13 @@ private fun fileAttachmentDownloadLabel(download: FileAttachmentDownloadUiState)
 
 /**
  * Le bandeau du bas ne double plus la rangée : l'avancement d'un fichier du fil vit sur sa rangée (#13492). Il garde
- * les échecs (que la rangée ne retente pas toujours) et l'avancement d'un « Enregistrer », dont la tuile n'a pas de badge.
+ * les échecs (que la rangée ne retente pas toujours) et l'avancement de ce qui n'a pas de rangée : un « Enregistrer », une
+ * photo, une vidéo ou un vocal qu'on partage.
  */
 internal object FileDownloadBanner {
     fun shows(download: FileAttachmentDownloadUiState): Boolean = when (download.state) {
         is FileAttachmentDownloadState.Completed, is FileAttachmentDownloadState.AlreadyPresent -> false
-        is FileAttachmentDownloadState.InProgress -> download.saveOnly
+        is FileAttachmentDownloadState.InProgress -> download.saveOnly || download.withoutRow
         is FileAttachmentDownloadState.Failed -> true
     }
 }

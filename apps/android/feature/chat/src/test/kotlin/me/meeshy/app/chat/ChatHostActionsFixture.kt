@@ -1,6 +1,6 @@
 package me.meeshy.app.chat
 
-/** Les entrées du fil, sans ViewModel : rien ne se passe, sauf refermer une feuille, que [closes] applique à l'état. */
+/** Les entrées du fil, sans ViewModel : rien ne se passe, sauf refermer une feuille ou un bandeau, que [closes] applique à l'état. */
 internal fun chatHostActions(closes: ((ChatUiState) -> ChatUiState) -> Unit = {}): ChatHostActions = ChatHostActions(
     refreshActiveCall = { },
     onScrollHandled = { },
@@ -57,7 +57,7 @@ internal fun chatHostActions(closes: ((ChatUiState) -> ChatUiState) -> Unit = {}
     toggleStar = { _ -> },
     openReport = { _ -> },
     dismissMessageActions = { closes { it.copy(actionMessageId = null) } },
-    dismissFileDownload = { },
+    dismissFileDownload = { closes { it.copy(fileDownload = null) } },
     retryFileDownload = { },
     selectReportReason = { _ -> },
     onReportDetailsChange = { _ -> },

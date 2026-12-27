@@ -90,6 +90,9 @@ import me.meeshy.ui.theme.MeeshySpacing
  * referment la vidéo pour laisser voir la conversation, Réagir ouvre la rangée d'émojis sur place. `null` : aucune colonne.
  * « Ajouter au Kernel » (#24445), à la colonne et au menu ⋯, se montre quand l'hôte a l'adresse en clair de la vidéo, qu'elle n'est pas
  * protégée et que le Kernel est là ; le toucher remet la garde à l'application et referme la vidéo.
+ *
+ * [overlay] : ce que l'hôte dit par-dessus la vidéo (un partage qui avance ou échoue), que cette fenêtre lui cacherait ; rien
+ * dans la fenêtre flottante du Picture-in-Picture.
  */
 @Composable
 public fun MeeshyVideoViewer(
@@ -101,6 +104,7 @@ public fun MeeshyVideoViewer(
     isBusy: Boolean = false,
     notice: ViewerExitNotice? = null,
     actions: ImageViewerActions? = null,
+    overlay: @Composable () -> Unit = {},
 ) {
     ViewerDialog(
         onDismissRequest = onDismiss,
@@ -258,6 +262,7 @@ public fun MeeshyVideoViewer(
                 )
             }
             ImageViewerMenuHost(menu = menu, entries = menuEntries, onSelect = ::runAction)
+            if (!pip.inPip) overlay()
         }
     }
 }

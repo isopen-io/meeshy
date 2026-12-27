@@ -46,6 +46,7 @@ class ChatFileDownloadControllerTest {
         val downloader = mockk<FileAttachmentDownloader>()
         every { downloader.download(any(), any(), any()) } returns emptyFlow()
         every { downloader.save(any(), any(), any()) } returns emptyFlow()
+        every { downloader.copyForShare(any(), any(), any()) } returns emptyFlow()
         val controller = ChatFileDownloadController(
             scope = screenScope(),
             state = ChatStateAccess(flow),
@@ -370,5 +371,57 @@ class ChatFileDownloadControllerTest {
 
         r.controller.open("m1", attachmentId = "a1")
         assertThat(r.download?.caption).isNull()
+    }
+
+    @Test
+    fun `sharing a photo or a video lends a temporary copy, nothing enters the system downloads and nothing is remembered as received`() = runTest {
+        val r = rig(listOf(message(attachment("p1", "image/jpeg", name = "plage.jpg"), attachment("v1", "video/mp4", name = "clip.mp4"))))
+        val copy = FileAttachmentDownloadState.Completed(localUri = "content://me.meeshy/shared-media/plage.jpg", mimeType = "image/jpeg")
+        every { r.downloader.copyForShare(any(), any(), any()) } returns flowOf(copy)
+
+        r.controller.share("m1", attachmentId = "p1")
+        advanceUntilIdle()
+        assertThat(r.download?.state).isEqualTo(copy)
+        r.controller.share("m1", attachmentId = "v1")
+        advanceUntilIdle()
+        r.controller.share("m1", attachmentId = "p1")
+        advanceUntilIdle()
+
+        verify(exactly = 2) { r.downloader.copyForShare("https://cdn/p1", "plage.jpg", "image/jpeg") }
+        verify(exactly = 1) { r.downloader.copyForShare("https://cdn/v1", "clip.mp4", "video/mp4") }
+        verify(exactly = 0) { r.downloader.download(any(), any(), any()) }
+        assertThat(r.controller.downloadedIds.value).isEmpty()
+    }
+
+    @Test
+    fun `the progress of a shared photo is said by the banner, the one of a file stays on its row`() = runTest {
+        val r = rig(listOf(message(attachment("p1", "image/jpeg"), attachment("v1", "video/mp4"), attachment("d1", "application/pdf"))))
+
+        r.controller.share("m1", attachmentId = "p1")
+        assertThat(FileDownloadBanner.shows(checkNotNull(r.download))).isTrue()
+        r.controller.share("m1", attachmentId = "v1")
+        assertThat(FileDownloadBanner.shows(checkNotNull(r.download))).isTrue()
+
+        r.controller.share("m1", attachmentId = "d1")
+        assertThat(FileDownloadBanner.shows(checkNotNull(r.download))).isFalse()
+        r.controller.save("m1", attachmentId = "d1")
+        assertThat(FileDownloadBanner.shows(checkNotNull(r.download))).isTrue()
+    }
+
+    @Test
+    fun `a photo whose share failed is shared again by a retry, never downloaded`() = runTest {
+        val r = rig(listOf(message(attachment("p1", "image/jpeg"))))
+        every { r.downloader.copyForShare(any(), any(), any()) } returns flowOf(
+            FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.NetworkError),
+        )
+        r.controller.share("m1", attachmentId = "p1")
+        advanceUntilIdle()
+        assertThat(FileDownloadBanner.shows(checkNotNull(r.download))).isTrue()
+
+        r.controller.retry()
+        advanceUntilIdle()
+
+        verify(exactly = 2) { r.downloader.copyForShare(any(), any(), any()) }
+        verify(exactly = 0) { r.downloader.download(any(), any(), any()) }
     }
 }

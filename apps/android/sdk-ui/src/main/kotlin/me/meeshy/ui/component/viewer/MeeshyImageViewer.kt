@@ -108,6 +108,8 @@ public fun MeeshyImageViewer(
     secure: Boolean = false,
     /** Réagir, Répondre, Transférer, Imager sur la page (#21926) ; `null` : aucune colonne, le menu ⋯ seul porte les sorties. */
     actions: ImageViewerActions? = null,
+    /** Ce que l'hôte dit PAR-DESSUS la photo : cette fenêtre recouvre la sienne, un avancement ou un échec resterait caché dessous. */
+    overlay: @Composable () -> Unit = {},
 ) {
     if (imageUrls.isEmpty()) return
     ViewerDialog(
@@ -320,6 +322,7 @@ public fun MeeshyImageViewer(
                 )
             }
             ImageViewerMenuHost(menu = menu, entries = menuEntries, onSelect = ::runAction)
+            overlay()
         }
     }
 }

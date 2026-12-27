@@ -494,6 +494,7 @@ internal fun ChatListHost(
                 mayLeave = presented.mayLeave,
                 onDismiss = media::close,
                 actions = rememberVideoPieceActions(presented, host),
+                overlay = { PieceShareBanner(host, listOfNotNull(presented.attachmentId)) },
             )
         is MediaPresentation.Place -> LocationFullscreen(
             place = presented.place,

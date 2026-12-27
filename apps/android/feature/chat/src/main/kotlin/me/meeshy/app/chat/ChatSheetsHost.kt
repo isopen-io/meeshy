@@ -127,6 +127,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                 val message = if (result.isSuccess) savedMessage else saveFailedMessage
                 Toast.makeText(galleryContext, message, Toast.LENGTH_SHORT).show()
             },
+            overlay = { PieceShareBanner(host, gallery.pages.mapNotNull { it.attachmentId }) },
         )
     }
 
