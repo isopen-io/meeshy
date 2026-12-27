@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import me.meeshy.core.database.dao.KeyedJsonCacheDao
 import me.meeshy.sdk.cache.KeyedJsonCache
 import me.meeshy.sdk.friend.FriendListRepository
@@ -38,13 +39,18 @@ import me.meeshy.sdk.model.relation.RelationRitualConsents
 import me.meeshy.sdk.model.relation.RelationRitualPhase
 import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
+import me.meeshy.sdk.model.net.SharedRead
+import me.meeshy.sdk.net.ApiError
+import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.RelationLowerBody
 import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.net.conditionalApiCall
 import me.meeshy.sdk.outbox.OutboxOutcome
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountFence
+import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.user.UserRepository
 
 /**
@@ -56,12 +62,27 @@ interface CirclesGateway {
     /** Les derniers liens connus, ou `null` à froid (jamais synchronisés) : la peinture cache d'abord. */
     suspend fun cachedLinks(): List<RelationLink>?
 
-    /** Relit `GET /relations` et réécrit le disque ; un échec garde le cache. */
+    /**
+     * Relit `GET /relations` et réécrit le disque ; un échec garde le cache. Une seule lecture pour tous ceux qui la
+     * demandent ensemble, réutilisée quelques secondes (#26653) : [linksChanged] la périme.
+     */
     suspend fun refreshLinks(): NetworkResult<List<RelationLink>>
+
+    /** Un lien a pu changer (événement, geste, tirer pour rafraîchir) : la prochaine [refreshLinks] repart au serveur. */
+    fun linksChanged() = Unit
 
     suspend fun config(): RelationsConfig?
 
     suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>?
+
+    /** Toutes mes demandes en attente, reçues et envoyées, en une lecture (#26653) ; `null` en panne. */
+    suspend fun pendingBothWays(): List<FriendRequest>? =
+        listOf(FriendRequestDirection.Received, FriendRequestDirection.Sent).mapNotNull { pendingRequests(it) }
+            .takeIf { it.isNotEmpty() }?.flatten()
+
+    /** Ma demande encore en attente auprès de [userId] ; `null` s'il n'y en a pas, ou en panne. */
+    suspend fun pendingRequestTo(userId: String): FriendRequest? =
+        pendingRequests(FriendRequestDirection.Sent)?.firstOrNull { it.receiverId == userId }
 
     /** Met la demande d'un cran en file durable (hors ligne : elle attend la reconnexion). Rend son `cmid`, ou `null`. */
     suspend fun enqueueRaise(userId: String, target: RelationLevel): String?
@@ -93,8 +114,9 @@ interface CirclesGateway {
     suspend fun raiseGate(userId: String): RelationRaiseGate?
 
     /**
-     * Nomme les personnes des cercles : `GET /relations` ne sert jamais un nom (RG-07). Le cache des amis d'abord (sur
-     * disque, aucune requête), puis le profil des autres, borné. Un profil illisible laisse la personne ABSENTE.
+     * Nomme les personnes des cercles : le cache des amis d'abord (sur disque, aucune requête), puis l'identité que la liste
+     * des liens porte déjà (`?expand=identity`, #26653), puis le profil des autres, borné — une passerelle plus ancienne, ou
+     * une personne hors de mes liens. Un profil illisible laisse la personne ABSENTE.
      */
     suspend fun people(ids: List<String>): Map<String, CirclePerson>
 
@@ -116,6 +138,8 @@ class RelationsRepository internal constructor(
     private val outbox: OutboxRepository,
     private val users: UserRepository,
     private val flush: OutboxFlushScheduler,
+    viewerId: () -> String? = { null },
+    now: () -> Long = System::currentTimeMillis,
 ) : CirclesGateway {
 
     @Inject
@@ -129,26 +153,74 @@ class RelationsRepository internal constructor(
         outbox: OutboxRepository,
         users: UserRepository,
         flush: OutboxFlushScheduler,
-    ) : this(api, KeyedJsonCache(dao, fence = fence), friends, friendList, friendshipCache, outbox, users, flush)
+        session: SessionRepository,
+    ) : this(
+        api,
+        KeyedJsonCache(dao, fence = fence),
+        friends,
+        friendList,
+        friendshipCache,
+        outbox,
+        users,
+        flush,
+        viewerId = { session.currentUserId },
+    )
 
-    override suspend fun cachedLinks(): List<RelationLink>? =
-        cache.get(NAMESPACE, LINKS_KEY, LINKS_SERIALIZER)?.value?.map(RelationLinkWire::toLink)
+    private val linksRead = SharedRead<List<RelationLinkWire>>(LINKS_FRESH_MILLIS, now, viewerId)
+    private val configRead = SharedRead<RelationsConfig>(CONFIG_FRESH_MILLIS, now, viewerId)
+
+    override suspend fun cachedLinks(): List<RelationLink>? = heldLinks()?.map(RelationLinkWire::toLink)
 
     override suspend fun refreshLinks(): NetworkResult<List<RelationLink>> {
-        val ticket = cache.ticket()
-        return when (val served = apiCall { api.links() }) {
-            is NetworkResult.Success -> {
-                cache.put(NAMESPACE, LINKS_KEY, served.data, LINKS_SERIALIZER, ticket)
-                NetworkResult.Success(served.data.map(RelationLinkWire::toLink))
+        var refusal: NetworkResult.Failure? = null
+        val served = linksRead.get {
+            when (val read = readLinks()) {
+                is NetworkResult.Success -> read.data
+                is NetworkResult.Failure -> {
+                    refusal = read
+                    null
+                }
             }
-            is NetworkResult.Failure -> served
+        }
+        if (served != null) return NetworkResult.Success(served.map(RelationLinkWire::toLink))
+        return refusal ?: NetworkResult.Failure(ApiError(message = "Relations unavailable"))
+    }
+
+    override fun linksChanged() = linksRead.invalidate()
+
+    private suspend fun heldLinks(): List<RelationLinkWire>? = cache.get(NAMESPACE, LINKS_KEY, LINKS_SERIALIZER)?.value
+
+    /**
+     * L'ETag gardé est celui de la liste gardée, jamais d'une autre : il s'efface AVANT que la liste ne change et ne se
+     * range qu'après elle. Une écriture coupée au milieu coûte une réponse complète, pas une liste périmée.
+     */
+    private suspend fun readLinks(): NetworkResult<List<RelationLinkWire>> {
+        val ticket = cache.ticket()
+        val held = heldLinks()
+        val etag = held?.let { cache.get(NAMESPACE, LINKS_ETAG_KEY, String.serializer())?.value }
+        return when (val read = conditionalApiCall { api.links(ifNoneMatch = etag, expand = EXPAND_IDENTITY) }) {
+            is ConditionalResult.Fresh -> {
+                cache.clear(NAMESPACE, LINKS_ETAG_KEY)
+                cache.put(NAMESPACE, LINKS_KEY, read.data, LINKS_SERIALIZER, ticket)
+                read.etag?.let { cache.put(NAMESPACE, LINKS_ETAG_KEY, it, String.serializer(), ticket) }
+                NetworkResult.Success(read.data)
+            }
+            ConditionalResult.NotModified -> NetworkResult.Success(held.orEmpty())
+            is ConditionalResult.Failure -> NetworkResult.Failure(read.error)
         }
     }
 
-    override suspend fun config(): RelationsConfig? = (apiCall { api.config() } as? NetworkResult.Success)?.data
+    override suspend fun config(): RelationsConfig? =
+        configRead.get { (apiCall { api.config() } as? NetworkResult.Success)?.data }
 
     override suspend fun pendingRequests(direction: FriendRequestDirection): List<FriendRequest>? =
         (friends.pendingRequests(direction, limit = REQUESTS_PAGE) as? NetworkResult.Success)?.data?.requests
+
+    override suspend fun pendingBothWays(): List<FriendRequest>? =
+        (friends.pendingBothWays() as? NetworkResult.Success)?.data?.requests
+
+    override suspend fun pendingRequestTo(userId: String): FriendRequest? =
+        (friends.pendingWith(userId) as? NetworkResult.Success)?.data?.firstOrNull { it.receiverId == userId }
 
     /** Une ligne mise en file réveille le vidage de l'outbox, comme `ConnectionActionController` : sinon elle attendrait. */
     override suspend fun enqueueRaise(userId: String, target: RelationLevel): String? =
@@ -187,9 +259,13 @@ class RelationsRepository internal constructor(
             is NetworkResult.Success -> {
                 val link = served.data.toLink()
                 val kept = link.effectiveLevel >= RelationLevel.ACQUAINTANCE
+                cache.clear(NAMESPACE, LINKS_ETAG_KEY)
                 cache.update(NAMESPACE, LINKS_KEY, LINKS_SERIALIZER, ticket) { links ->
-                    links.mapNotNull { if (it.userId != userId) it else served.data.takeIf { kept } }
+                    links.mapNotNull { held ->
+                        if (held.userId != userId) held else served.data.copy(identity = held.identity).takeIf { kept }
+                    }
                 }
+                linksChanged()
                 if (link.effectiveLevel < RelationLevel.FRIEND) friendshipCache.didRemoveFriend(userId)
                 NetworkResult.Success(link)
             }
@@ -204,6 +280,7 @@ class RelationsRepository internal constructor(
                     canRaise = it.canRaise,
                     raiseBlockedUntil = it.raiseBlockedUntil,
                     accessLevel = it.accessLevel?.let(RelationLevel::of),
+                    link = it.link(),
                 )
             }
 
@@ -213,14 +290,18 @@ class RelationsRepository internal constructor(
         val fromFriends = quietly { friendList.cachedSnapshot() }.orEmpty()
             .filter { it.id in wanted }
             .associate { it.id to CirclePerson(it.id, it.resolvedName, it.username, it.avatar, ServedProfileDecor.of(it.profileDecor).avatarRing) }
-        val cold = wanted.filterNot { it in fromFriends }.take(PROFILE_FETCH_CAP)
+        val fromLinks = quietly { heldLinks() }.orEmpty()
+            .filter { it.userId in wanted && it.userId !in fromFriends }
+            .mapNotNull(RelationLinkWire::person)
+            .associateBy { it.id }
+        val cold = wanted.filterNot { it in fromFriends || it in fromLinks }.take(PROFILE_FETCH_CAP)
         val fetched = coroutineScope {
             cold.map { id -> async { quietly { users.getPublicProfile(id, emptySet()) as? NetworkResult.Success }?.data?.user } }
                 .awaitAll()
                 .filterNotNull()
                 .associate { it.id to it.toCirclePerson() }
         }
-        return fromFriends + fetched
+        return fromFriends + fromLinks + fetched
     }
 
     private suspend fun <T> quietly(block: suspend () -> T): T? = try {
@@ -234,6 +315,12 @@ class RelationsRepository internal constructor(
     private companion object {
         const val NAMESPACE = "relations"
         const val LINKS_KEY = "links"
+        const val LINKS_ETAG_KEY = "links-etag"
+        const val EXPAND_IDENTITY = "identity"
+
+        /** Le temps que durent ensemble une ouverture d'écran et ses voisins ; au-delà, un 304 suffit à dire « rien de neuf ». */
+        const val LINKS_FRESH_MILLIS = 30_000L
+        const val CONFIG_FRESH_MILLIS = 60_000L
         const val REQUESTS_PAGE = 50
 
         /** Une liste de cercles est bornée : jamais une rafale de centaines de profils d'un coup. */

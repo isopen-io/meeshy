@@ -49,12 +49,12 @@ class ImpressionBatcherTest {
     )
 
     @Test
-    fun record_schedulesAFlushAfterTheDebounceDelay() = runTest {
+    fun record_schedulesAFlushAtTheEndOfTheWindow() = runTest {
         val delivery = Delivery()
         val batcher = batcher(delivery)
 
         batcher.record("p1")
-        advanceTimeBy(2_000)
+        advanceTimeBy(14_000)
         assertThat(delivery.batches).isEmpty()
         advanceTimeBy(1_001)
 
@@ -69,11 +69,37 @@ class ImpressionBatcherTest {
         batcher.record("p1")
         advanceTimeBy(1_000)
         batcher.record("p2")
-        advanceTimeBy(2_000)
+        advanceTimeBy(13_000)
         assertThat(delivery.batches).isEmpty()
         advanceTimeBy(1_001)
 
         assertThat(delivery.postIds).containsExactly(listOf("p1", "p2"))
+    }
+
+    @Test
+    fun aSlowReaderSendsFourBatchesAMinuteInsteadOfOnePerPost() = runTest {
+        val delivery = Delivery()
+        val batcher = batcher(delivery)
+
+        repeat(15) {
+            batcher.record("p$it")
+            advanceTimeBy(4_000)
+        }
+        advanceTimeBy(15_001)
+
+        assertThat(delivery.batches.size).isAtMost(4)
+        assertThat(delivery.postIds.flatten()).hasSize(15)
+    }
+
+    @Test
+    fun aFastScrollLeavesBeforeTheEndOfTheWindow() = runTest {
+        val delivery = Delivery()
+        val batcher = batcher(delivery)
+
+        repeat(SocialEventBatcher.FLUSH_AT) { batcher.record("p$it") }
+        advanceTimeBy(1)
+
+        assertThat(delivery.batches.single()).hasSize(SocialEventBatcher.FLUSH_AT)
     }
 
     @Test
@@ -83,7 +109,7 @@ class ImpressionBatcherTest {
 
         batcher.record("p1")
         batcher.record("p1")
-        advanceTimeBy(3_001)
+        advanceTimeBy(15_001)
 
         assertThat(delivery.postIds).containsExactly(listOf("p1", "p1"))
         assertThat(delivery.eventIds.single().toSet()).hasSize(2)
@@ -95,7 +121,7 @@ class ImpressionBatcherTest {
         val batcher = batcher(delivery)
 
         batcher.record("")
-        advanceTimeBy(3_001)
+        advanceTimeBy(15_001)
 
         assertThat(delivery.batches).isEmpty()
     }
@@ -121,7 +147,7 @@ class ImpressionBatcherTest {
 
         batcher.record("p1")
         batcher.flushNow()
-        advanceTimeBy(3_001)
+        advanceTimeBy(15_001)
 
         assertThat(delivery.postIds).containsExactly(listOf("p1"))
     }

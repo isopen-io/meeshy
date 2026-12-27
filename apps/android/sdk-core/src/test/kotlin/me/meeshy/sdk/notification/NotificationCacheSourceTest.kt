@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -50,12 +51,16 @@ class NotificationCacheSourceTest {
     private fun TestScope.newRepo(store: NotificationCacheStore) =
         NotificationRepository(api, clock, store, StandardTestDispatcher(testScheduler))
 
+    /** La page met du temps à arriver : ce que le dépôt montre AVANT elle ne vient que du disque. */
     private fun serve(vararg items: ApiNotification) {
-        coEvery { api.list(any(), any(), any(), any()) } returns ApiResponse(
-            success = true,
-            data = items.toList(),
-            pagination = Pagination(limit = 30, hasMore = false, nextCursor = null),
-        )
+        coEvery { api.list(any(), any(), any(), any()) } coAnswers {
+            delay(50)
+            ApiResponse(
+                success = true,
+                data = items.toList(),
+                pagination = Pagination(limit = 30, hasMore = false, nextCursor = null),
+            )
+        }
         coEvery { api.unreadCount() } returns UnreadCountResponse(success = true, count = items.size)
     }
 

@@ -2,9 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
-import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
-import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress } from '@/lib/api/engagement';
+import { ambientEngagementQueryOptions } from '@/lib/api/engagement';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { myProfileQueryOptions } from '@/lib/api/profile';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -457,14 +456,7 @@ export default function PlayerBannerHost() {
   const prefs = useGamePrefs();
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiDeps.source === 'fixtures';
   useGameSettings(signedIn);
-  const query = useQuery(
-    {
-      queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY,
-      enabled: signedIn && !prefs.hidden,
-      queryFn: async ({ signal }) => unwrap(await loadEngagementProgress({ ...apiDeps, signal })),
-    },
-    appQueryClient,
-  );
+  const query = useQuery({ ...ambientEngagementQueryOptions(apiDeps), enabled: signedIn && !prefs.hidden }, appQueryClient);
   const profile = useQuery({ ...myProfileQueryOptions(apiDeps), enabled: signedIn && !prefs.hidden }, appQueryClient);
   const game = query.data?.game;
   const model = game === undefined || prefs.hidden || !signedIn ? null : playerBannerModel(game);

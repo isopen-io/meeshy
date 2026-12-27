@@ -66,8 +66,18 @@ class ConversationPreviewPhaseTest {
     }
 
     @Test
-    fun `l ouverture revalide toujours`() {
-        assertThat(ConversationPreviewLaw.needsNetwork(Open, PreviewCacheReading.Fresh(hasMessages = true))).isTrue()
+    fun `l ouverture ne relit pas un fil qui vient d etre lu ou precharge, et revalide le reste`() {
+        assertThat(ConversationPreviewLaw.needsNetwork(Open, PreviewCacheReading.Fresh(hasMessages = true))).isFalse()
+        assertThat(ConversationPreviewLaw.needsNetwork(Open, PreviewCacheReading.Fresh(hasMessages = false))).isTrue()
+        assertThat(ConversationPreviewLaw.needsNetwork(Open, PreviewCacheReading.Stale)).isTrue()
+        assertThat(ConversationPreviewLaw.needsNetwork(Open, PreviewCacheReading.Absent)).isTrue()
+    }
+
+    @Test
+    fun `un apercu qui montre deja une page du reseau la relit, le cache ne la remplacant pas`() {
+        val fresh = PreviewCacheReading.Fresh(hasMessages = true)
+        assertThat(ConversationPreviewLaw.needsNetwork(Open, fresh, held = Network)).isTrue()
+        assertThat(ConversationPreviewLaw.needsNetwork(Open, fresh, held = FreshCache)).isFalse()
     }
 
     @Test

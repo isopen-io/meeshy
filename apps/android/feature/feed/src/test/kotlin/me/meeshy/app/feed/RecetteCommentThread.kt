@@ -15,7 +15,6 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.sdk.model.card.PostCommentCardPost
 import me.meeshy.sdk.net.MeeshyConfig
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -91,8 +90,8 @@ internal object RecetteCommentThread {
         every { socket.commentReactionAdded } returns MutableSharedFlow()
         every { socket.commentReactionRemoved } returns MutableSharedFlow()
         every { socket.commentTranslationUpdated } returns MutableSharedFlow()
-        coEvery { repository.getComments(POST_ID, null, any()) } returns NetworkResult.Success(listOf(rootGrace, rootElvira))
-        coEvery { repository.getCommentReplies(POST_ID, "c-elvira", null, any()) } returns NetworkResult.Success(listOf(reply))
+        coEvery { repository.commentPage(POST_ID, null, any()) } returns servedPage(listOf(rootGrace, rootElvira))
+        coEvery { repository.replyPage(POST_ID, "c-elvira", null, any()) } returns servedPage(listOf(reply))
         val vm = PostCommentsViewModel(repository, session, socket, MeeshyConfig(), noMentions, SavedStateHandle(mapOf("postId" to POST_ID)))
         vm.toggleReplies("c-elvira")
         return vm

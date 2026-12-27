@@ -8,8 +8,12 @@ import java.time.format.DateTimeParseException
 
 /**
  * Les DÉCISIONS de réessai du pipeline HTTP, sans état et sans réseau — miroir de
- * `APIRetryPolicy` (iOS, `APIRequestPipeline.swift`). L'intercepteur ne fait
+ * `APIRetryPolicy` (iOS, `APIRequestPipeline.swift`). La couche réseau ne fait
  * qu'enchaîner ces réponses ; elles s'éprouvent donc sans serveur.
+ *
+ * L'échelle couvre un redéploiement de la passerelle (#26657) : elle se vide en 20 s en répondant `503` avec
+ * `Retry-After: 5`, puis le nouveau conteneur démarre. 5, 10 puis 20 s, avec une gigue pour que les appareils ne
+ * reviennent pas tous au même instant.
  *
  * [attempt] compte les réessais DÉJÀ faits : 0 devant la première réponse, 3 devant
  * la quatrième, qui remonte telle quelle à l'appelant.
@@ -18,6 +22,12 @@ public object RetryDecision {
 
     public const val MAX_ATTEMPTS: Int = 3
     public const val RETRY_AFTER_CEILING_MILLIS: Long = 30_000L
+
+    /** L'attente avant chacun des [MAX_ATTEMPTS] rejeux. */
+    private val LADDER_MILLIS: List<Long> = listOf(5_000L, 10_000L, 20_000L)
+
+    /** La gigue s'AJOUTE à l'attente : personne ne revient avant l'heure que la passerelle a dite. */
+    private const val JITTER_SHARE: Double = 0.2
 
     public val RETRYABLE_STATUS_CODES: Set<Int> = setOf(429, 503)
 
@@ -57,22 +67,23 @@ public object RetryDecision {
             refusalCode !in NEVER_REPLAYED_IDENTITY_BUDGET_CODES
 
     /**
-     * Délai avant le prochain essai, en millisecondes, ou `null` quand on ne rejoue pas.
-     * `Retry-After` (entier, décimal ou date HTTP) plafonné à 30 s ; absent, négatif ou
-     * illisible, `2^attempt` secondes.
+     * Délai avant le prochain essai, en millisecondes, ou `null` quand on ne rejoue pas : le barreau de l'échelle, ou
+     * `Retry-After` (entier, décimal ou date HTTP, plafonné à 30 s) quand il demande plus. [jitter], de 0 à 1, y ajoute
+     * jusqu'à un cinquième.
      */
     public fun delayMillis(
         statusCode: Int,
         attempt: Int,
         retryAfter: String?,
         nowEpochMillis: Long,
+        jitter: Double = 0.0,
     ): Long? {
-        if (statusCode !in RETRYABLE_STATUS_CODES || attempt >= MAX_ATTEMPTS) return null
-        val served = retryAfter?.trim()?.let { parseRetryAfterMillis(it, nowEpochMillis) }
-        return served?.coerceIn(0L, RETRY_AFTER_CEILING_MILLIS) ?: backoffMillis(attempt)
+        if (statusCode !in RETRYABLE_STATUS_CODES) return null
+        val step = LADDER_MILLIS.getOrNull(attempt) ?: return null
+        val served = retryAfter?.trim()?.let { parseRetryAfterMillis(it, nowEpochMillis) } ?: 0L
+        val wait = maxOf(step, served.coerceAtMost(RETRY_AFTER_CEILING_MILLIS))
+        return wait + (wait * JITTER_SHARE * jitter.coerceIn(0.0, 1.0)).toLong()
     }
-
-    private fun backoffMillis(attempt: Int): Long = (1L shl attempt) * 1_000L
 
     private fun parseRetryAfterMillis(raw: String, nowEpochMillis: Long): Long? {
         raw.toDoubleOrNull()?.let { seconds ->

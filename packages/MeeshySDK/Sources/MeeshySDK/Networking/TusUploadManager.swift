@@ -353,25 +353,27 @@ public actor TusUploadManager {
             patchURL = url
             offset = cp.byteOffset
         } else {
-            let location = try await postCreateUpload(
-                fileSize: fileSize,
-                fileName: fileName,
-                mimeType: mimeType,
-                credential: credential,
-                uploadContext: uploadContext,
-                thumbHash: thumbHash,
-                transcription: transcription,
-                capturedInApp: capturedInApp, provenance: provenance, blobDigest: uploadContext == Self.endToEndBlobContext ? try Self.blobDigest(of: fileURL) : nil
+            let declaration = TusUploadDeclaration(
+                fileSize: fileSize, fileName: fileName, mimeType: mimeType, uploadContext: uploadContext,
+                thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp, provenance: provenance,
+                blobDigest: uploadContext == Self.endToEndBlobContext ? try Self.blobDigest(of: fileURL) : nil
             )
+            let location: String
+            switch try await openUpload(declaration, fileURL: fileURL, fileId: fileId, credential: credential, checkpointKey: checkpointKey) {
+            case .finished(let attachment):
+                return attachment
+            case .opened(let served, let received):
+                location = served
+                offset = received
+            }
             guard let url = URL(string: location, relativeTo: baseURL) else {
                 throw URLError(.badURL)
             }
             patchURL = url
-            offset = 0
             await store.save(TusUploadCheckpoint(
                 checkpointKey: checkpointKey,
                 uploadURL: location,
-                byteOffset: 0,
+                byteOffset: offset,
                 fileSize: fileSize,
                 fileName: fileName,
                 mimeType: mimeType,
@@ -433,33 +435,11 @@ public actor TusUploadManager {
 
                 // Last chunk → server's onUploadFinish hook returned the
                 // attachment metadata in the response body.
-                if offset >= fileSize, let responseBody = String(data: responseData, encoding: .utf8),
-                   !responseBody.isEmpty {
-                    let decoder = JSONDecoder()
-                    struct TusResponse: Decodable {
-                        let success: Bool
-                        let data: TusResponseData?
-                    }
-                    struct TusResponseData: Decodable {
-                        let attachment: TusUploadResult
-                    }
-                    do {
-                        let parsed = try decoder.decode(TusResponse.self, from: responseData)
-                        if let attachment = parsed.data?.attachment {
-                            await store.delete(checkpointKey: checkpointKey)
-                            record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .complete,
-                                   bytesUploaded: fileSize, attachmentId: attachment.id)
-                            return attachment
-                        }
-                        Self.logger.error("TUS finish body decoded but carried no attachment — upload succeeded server-side, client will retry the whole file")
-                    } catch {
-                        // Le fichier EST bien monté côté serveur : sans cette
-                        // trace, l'échec de parsing se traduit par un
-                        // ré-upload complet et silencieux.
-                        Self.logger.error(
-                            "TUS finish body undecodable — upload succeeded server-side, client will retry the whole file: \(error.localizedDescription, privacy: .public)"
-                        )
-                    }
+                if offset >= fileSize, let attachment = Self.finishedAttachment(in: responseData) {
+                    await store.delete(checkpointKey: checkpointKey)
+                    record(fileId: fileId, fileName: fileName, fileSize: fileSize, status: .complete,
+                           bytesUploaded: fileSize, attachmentId: attachment.id)
+                    return attachment
                 }
 
             case 409:
@@ -578,47 +558,37 @@ public actor TusUploadManager {
 
     // MARK: - TUS HTTP helpers
 
-    private func postCreateUpload(
-        fileSize: Int64,
-        fileName: String,
-        mimeType: String,
-        credential: MeeshyRequestCredential,
-        uploadContext: String?,
-        thumbHash: String?,
-        transcription: TusUploadTranscriptionMetadata?,
-        capturedInApp: Bool,
-        provenance: UploadProvenance,
-        blobDigest: String? = nil
-    ) async throws -> String {
+    /// Ouvre la session. Un petit fichier part avec elle, une seule fois : une tentative coupée a pu perdre tous ses
+    /// octets, la suivante ouvre donc une session reprenable, dont le serveur garde l'avancée.
+    private func openUpload(
+        _ declaration: TusUploadDeclaration, fileURL: URL, fileId: String,
+        credential: MeeshyRequestCredential, checkpointKey: String
+    ) async throws -> TusUploadOpening {
         let uploadURL = baseURL.appendingPathComponent("api/v1/uploads")
         var createReq = URLRequest(url: uploadURL)
         createReq.httpMethod = "POST"
         Self.applyClientHeaders(await ClientInfoProvider.shared.buildHeaders(), to: &createReq)
         createReq.setValue(credential.value, forHTTPHeaderField: credential.header)
         createReq.setValue("1.0.0", forHTTPHeaderField: "Tus-Resumable")
-        createReq.setValue("\(fileSize)", forHTTPHeaderField: "Upload-Length")
+        createReq.setValue("\(declaration.fileSize)", forHTTPHeaderField: "Upload-Length")
+        createReq.setValue(declaration.metadataValue, forHTTPHeaderField: "Upload-Metadata")
 
-        let metadataValue = Self.creationMetadata(
-            fileName: fileName, mimeType: mimeType, uploadContext: uploadContext,
-            thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp,
-            provenance: provenance, blobDigest: blobDigest
-        )
-        createReq.setValue(metadataValue, forHTTPHeaderField: "Upload-Metadata")
-
-        let (createBody, createResponse) = try await urlSession.data(for: createReq)
-        // #10006 — le refus d'une pièce jointe d'INVITÉ est définitif et dit
-        // pourquoi (famille fermée, taille) : il remonte typé, jamais en
-        // `badServerResponse` que l'appelant rejouerait.
-        if let http = createResponse as? HTTPURLResponse,
-           let refusal = GuestAttachmentRefusal(statusCode: http.statusCode, body: createBody) {
-            throw refusal
+        guard let bytes = Self.wholeFile(at: fileURL, size: declaration.fileSize),
+              TusUploadLeases.shared.claimWholeSend(checkpointKey) else {
+            let (body, response) = try await urlSession.data(for: createReq)
+            return try Self.opening(from: body, response)
         }
-        guard let httpResponse = createResponse as? HTTPURLResponse,
-              httpResponse.statusCode == 201,
-              let location = httpResponse.value(forHTTPHeaderField: "Location") else {
-            throw URLError(.badServerResponse)
+        createReq.setValue("application/offset+octet-stream", forHTTPHeaderField: "Content-Type")
+        createReq.httpBody = bytes
+        let (body, response) = try await sendChunk(
+            createReq, fileId: fileId, fileName: declaration.fileName, fileSize: declaration.fileSize, offset: 0)
+        let opening = try Self.opening(from: body, response)
+        TusUploadLeases.shared.releaseWholeSend(checkpointKey)
+        if case .finished(let attachment) = opening {
+            record(fileId: fileId, fileName: declaration.fileName, fileSize: declaration.fileSize, status: .complete,
+                   bytesUploaded: declaration.fileSize, attachmentId: attachment.id)
         }
-        return location
+        return opening
     }
 
     /// Issues a HEAD against the upload URL to discover the server-side

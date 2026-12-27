@@ -19,12 +19,16 @@ import me.meeshy.sdk.model.dailyactivity.DailyActivityPersonSettingsBody
 import me.meeshy.sdk.model.dailyactivity.DailyActivityPersonSettingsWire
 import me.meeshy.sdk.model.dailyactivity.DailyActivityRefusal
 import me.meeshy.sdk.model.dailyactivity.DailyActivityShareOutcome
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.DailyActivityApi
-import me.meeshy.sdk.net.api.RelationsApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.LeveledSettings
+import me.meeshy.sdk.relation.OwnSettingsReader
+import me.meeshy.sdk.relation.PersonSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que je partage à une personne, avec le niveau qui décide si on peut le régler. */
@@ -56,9 +60,8 @@ internal class DailyActivitySettingsCalls(
     val read: suspend () -> NetworkResult<DailyActivityConsentWire>,
     val grant: suspend (DailyActivityConsentGrantBody) -> NetworkResult<DailyActivityConsentWire>,
     val withdraw: suspend (DailyActivityConsentWithdrawBody) -> NetworkResult<DailyActivityConsentWire>,
-    val person: suspend (String) -> NetworkResult<DailyActivityPersonSettingsWire>,
+    val person: suspend (String) -> LeveledSettings<DailyActivityPersonSettingsWire>?,
     val setPerson: suspend (String, DailyActivityPersonSettingsBody) -> NetworkResult<DailyActivityPersonSettingsWire>,
-    val level: suspend (String) -> String?,
     val nowMillis: () -> Long,
 )
 
@@ -73,16 +76,15 @@ class DailyActivitySettingsRepository internal constructor(
 ) : DailyActivitySettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: DailyActivityApi, relations: RelationsApi) : this(
+    constructor(api: DailyActivityApi, settings: PersonSettingsReader, own: OwnSettingsReader) : this(
         DailyActivitySettingsCalls(
-            read = { apiCall { api.consent() } },
+            read = { own.read(OwnSettingsDomain.ACTIVITY, DailyActivityConsentWire.serializer()) { api.consent() } },
             grant = { body -> apiCall { api.grantConsent(body) } },
             withdraw = { body -> apiCall { api.withdrawConsent(body) } },
-            person = { userId -> apiCall { api.personSettings(userId) } },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
-            level = { userId ->
-                (apiCall { relations.byUserId(userId) } as? NetworkResult.Success)?.data?.let { it.accessLevel ?: it.effectiveLevel }
+            person = { userId ->
+                settings.read(userId, PersonSettingsDomain.ACTIVITY, DailyActivityPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
+            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
             nowMillis = System::currentTimeMillis,
         ),
     )
@@ -111,8 +113,8 @@ class DailyActivitySettingsRepository internal constructor(
     }
 
     override suspend fun personSettings(userId: String): DailyActivityPersonSettings? {
-        val wire = calls.person(userId).getOrNull() ?: return null
-        return DailyActivityPersonSettings(RelationLevel.of(calls.level(userId)), wire.shared)
+        val (level, wire) = calls.person(userId) ?: return null
+        return DailyActivityPersonSettings(level, wire.shared)
     }
 
     override suspend fun setShared(userId: String, shared: Boolean): DailyActivityShareOutcome =

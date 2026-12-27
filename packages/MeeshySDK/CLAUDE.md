@@ -48,7 +48,7 @@ Ce code va dans `apps/ios/Meeshy/Features/Main/Views/` (ou ViewModels selon le c
 ## Tech Stack
 - Swift 6 (swift-tools-version 6.2), iOS 16.0+
 - Swift Package Manager (SPM)
-- Dépendances externes déclarées par `Package.swift` : Socket.IO Client 16.1.1, GRDB 6.29.3 (cache SQLite), WebRTC 146.0.0 (appels), Lottie 4.6.1 (MeeshyUI), `LibSignalClient` (paquet local, MeeshyE2EE) ; swift-snapshot-testing pour les tests seulement
+- Dépendances externes déclarées par `Package.swift` : Socket.IO Client 16.1.1, Starscream 4.0.8 (la version que Socket.IO résout déjà, pour vérifier le serveur du WebSocket, #26648), GRDB 6.29.3 (cache SQLite), WebRTC 146.0.0 (appels), Lottie 4.6.1 (MeeshyUI), `LibSignalClient` (paquet local, MeeshyE2EE) ; swift-snapshot-testing pour les tests seulement
 - Cibles : `MeeshyCore`, `MeeshySDK`, `MeeshyUI`, `MeeshyE2EE` (+ le support de test)
 - URLSession natif (HTTP)
 - Combine (streams ractifs)
@@ -396,7 +396,7 @@ swift test --filter MeeshySDKTests   # Tests SDK uniquement
 
 ## Rgles cls
 1. **Pas de dpendance SwiftUI dans MeeshySDK** (uniquement dans MeeshyUI)
-2. **Dépendances externes au minimum** : celles de `Package.swift` (Socket.IO, GRDB, WebRTC, Lottie, `LibSignalClient`) et aucune autre sans décision dans `decisions.md`
+2. **Dépendances externes au minimum** : celles de `Package.swift` (Socket.IO, Starscream, GRDB, WebRTC, Lottie, `LibSignalClient`) et aucune autre sans décision dans `decisions.md`
 3. **Actor pour le cache** (pas class, pour thread safety)
 4. **Combine pour les streams**, async/await pour le single-value
 5. **Modles Decodable** avec CodingKeys explicites

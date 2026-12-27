@@ -64,10 +64,16 @@ extension APIMessage {
 }
 
 extension APIPostComment {
+    /// Les personnes du commentaire : son auteur et ceux des réponses servies avec lui.
+    var people: [APIAuthor] { [author] + (repliesPreview?.items ?? []).map(\.author) }
+
     func hydratingIdentity(from lookup: (String) -> KnownPerson?) -> APIPostComment {
-        guard author.identityRef != nil else { return self }
+        guard people.contains(where: { $0.identityRef != nil }) else { return self }
         var comment = self
         comment.author = author.hydrated(from: lookup)
+        if let preview = repliesPreview {
+            comment.repliesPreview?.items = preview.items.map { $0.hydratingIdentity(from: lookup) }
+        }
         return comment
     }
 }
@@ -139,8 +145,8 @@ public final class SurfaceIdentityHydrator: SurfaceIdentityHydrating {
     }
 
     public func hydrate(_ comments: [APIPostComment]) async throws -> [APIPostComment] {
-        let lookup = try await known(comments.compactMap(\.author.identityRef),
-                                     learning: comments.compactMap(\.author.servedIdentity))
+        let people = comments.flatMap(\.people)
+        let lookup = try await known(people.compactMap(\.identityRef), learning: people.compactMap(\.servedIdentity))
         return comments.map { $0.hydratingIdentity(from: lookup) }
     }
 

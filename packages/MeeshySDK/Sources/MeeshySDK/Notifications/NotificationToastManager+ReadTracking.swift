@@ -14,7 +14,7 @@ extension NotificationToastManager {
         // SwiftUI un `ConversationViewModel` jetable → un `ConversationSocketHandler`
         // jetable → un nouvel appel à `onConversationOpened` pour la conversation DÉJÀ
         // ouverte. Sans ce gate, chaque tour relance `markConversationRead` +
-        // `refreshUnreadCount` ET re-publie `activeConversationId`/`unreadCount`, ce
+        // `ensureUnreadCount` ET re-publie `activeConversationId`/`unreadCount`, ce
         // qui re-render le parent → boucle auto-entretenue (storm 429 sur `/read`).
         // Re-ouvrir réellement une autre conversation, ou la même après
         // `onConversationClosed()` (→ nil), passe normalement.
@@ -168,11 +168,11 @@ extension NotificationToastManager {
         if let last = lastPostReadAt[postId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
             // #7000 — le cooldown protège le POST, jamais la LECTURE du
-            // compteur. Sortir sec sautait aussi `refreshUnreadCount()` : une
+            // compteur. Sortir sec sautait aussi `ensureUnreadCount()` : une
             // réouverture dans les cinq secondes laissait la pastille sur sa
             // valeur d'avant, et rien d'autre ne la recalait tant qu'aucune
             // mutation ne provoquait de `notification:counts`.
-            Task { [weak self] in await self?.refreshUnreadCount() }
+            Task { [weak self] in await self?.ensureUnreadCount() }
             return
         }
         postReadTasks[postId] = Task { [weak self] in
@@ -191,7 +191,7 @@ extension NotificationToastManager {
             } catch {
                 logger.error("Failed to mark post \(postId) read: \(error.localizedDescription)")
             }
-            await self?.refreshUnreadCount()
+            await self?.ensureUnreadCount()
             self?.stampPostRead(postId)
             self?.postReadTasks[postId] = nil
         }
@@ -216,10 +216,10 @@ extension NotificationToastManager {
         if let last = lastConversationReadAt[conversationId],
            Date().timeIntervalSince(last) < Self.conversationReadMinInterval {
             // #7000 — même correction que sur le chemin post : le cooldown
-            // protège le POST, pas la LECTURE. `refreshUnreadCount()` est
+            // protège le POST, pas la LECTURE. `ensureUnreadCount()` est
             // lui-même coalescé (1,5 s + tâche partagée), donc le redemander
             // ici ne rouvre aucune rafale.
-            Task { [weak self] in await self?.refreshUnreadCount() }
+            Task { [weak self] in await self?.ensureUnreadCount() }
             return
         }
         conversationReadTasks[conversationId] = Task { [weak self] in
@@ -228,7 +228,7 @@ extension NotificationToastManager {
             } catch {
                 logger.error("Failed to mark conversation \(conversationId) read: \(error.localizedDescription)")
             }
-            await self?.refreshUnreadCount()
+            await self?.ensureUnreadCount()
             if let self {
                 self.lastConversationReadAt = Self.stampingCooldown(
                     self.lastConversationReadAt, key: conversationId, at: Date(), window: Self.conversationReadMinInterval)

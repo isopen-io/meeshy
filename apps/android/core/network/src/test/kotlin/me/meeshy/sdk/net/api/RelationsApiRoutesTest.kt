@@ -2,7 +2,9 @@ package me.meeshy.sdk.net.api
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.relation.PersonSettingsDomain
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualConsents
 import me.meeshy.sdk.model.relation.RelationRitualPhase
@@ -59,12 +61,54 @@ class RelationsApiRoutesTest {
                 "since":null,"progress":{"activeWeeks":2,"needed":4,"missing":[]},"eligibleFor":null}]}""",
         )
 
-        val served = http.serve(RelationsApi::class.java).links().data!!.single().toLink()
+        val served = http.serve(RelationsApi::class.java).links().body()!!.data!!.single().toLink()
 
         assertThat(http.only.method).isEqualTo("GET")
         assertThat(http.only.path).isEqualTo("/api/v1/relations")
         assertThat(served.effectiveLevel).isEqualTo(RelationLevel.FRIEND)
         assertThat(served.progress.needed).isEqualTo(4)
+    }
+
+    @Test
+    fun `mes cercles rejouent leur validateur et demandent les identites (#26653)`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":[{"userId":"u","effectiveLevel":"FRIEND","identity":{"username":"awa",
+                "displayName":"Awa","avatar":null,"avatarRing":{"pack":"rings","item":"aurora","origin":"builtin"}}}]}""",
+        )
+
+        val link = http.serve(RelationsApi::class.java).links(ifNoneMatch = "\"e1\"", expand = "identity").body()!!.data!!.single()
+
+        assertThat(http.only.header("If-None-Match")).isEqualTo("\"e1\"")
+        assertThat(http.only.query).isEqualTo("expand=identity")
+        assertThat(link.person()?.name).isEqualTo("Awa")
+        assertThat(link.person()?.ring?.item).isEqualTo("aurora")
+    }
+
+    @Test
+    fun `les etats de proches se lisent en une requete (#26659)`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":{"states":{"battery":{"items":[]},"sleep":{"items":[]}}}}""",
+        )
+
+        val served = http.serve(RelationsApi::class.java).states("battery,sleep").data!!.blocks()
+
+        assertThat(http.only.path).isEqualTo("/api/v1/relations/states")
+        assertThat(http.only.queryParameter("kinds")).isEqualTo("battery,sleep")
+        assertThat(served.keys).containsExactly(RelativeStateKind.BATTERY, RelativeStateKind.SLEEP)
+    }
+
+    @Test
+    fun `mes reglages pour une personne se lisent en une requete (#26646)`() = runTest {
+        val http = RecordingHttp(
+            responseBody = """{"success":true,"data":{"userId":"u2","accessLevel":"CLOSE","domains":{"battery":{"shared":true}}}}""",
+        )
+
+        val served = http.serve(RelationsApi::class.java).groupedSettings("u2", "battery,sleep").data!!
+
+        assertThat(http.only.path).isEqualTo("/api/v1/relations/u2/settings")
+        assertThat(http.only.queryParameter("include")).isEqualTo("battery,sleep")
+        assertThat(served.level()).isEqualTo(RelationLevel.CLOSE)
+        assertThat(served.blocks()?.keys).containsExactly(PersonSettingsDomain.BATTERY)
     }
 
     @Test

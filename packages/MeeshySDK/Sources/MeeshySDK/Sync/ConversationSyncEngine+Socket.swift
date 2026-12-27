@@ -280,9 +280,15 @@ extension ConversationSyncEngine {
 
         // Auto mark-as-received for messages from other users — coalescé par
         // conversation (voir `OpenConversationLedger.markAsReceivedTasks`).
-        if !isMe {
+        if !isMe, awaitsReceipt(msg) {
             scheduleMarkAsReceived(for: msg.conversationId)
         }
+    }
+
+    /// #26650 — un message livré par une passerelle qui marque elle-même la remise n'attend rien de cet appareil.
+    /// Un avis système, si : elle ne le marque pas.
+    private func awaitsReceipt(_ message: MeeshyMessage) -> Bool {
+        message.messageSource == .system || !messageSocket.marksDeliveredItself
     }
 
     /// Ouvre (ou rejoint) la fenêtre de coalescence d'une conversation. Le

@@ -131,6 +131,29 @@ final class SyncDeltaClientTests: XCTestCase {
         XCTAssertNil(parametre(transport, "seq"))
         XCTAssertNil(parametre(transport, "scope"))
         XCTAssertNil(parametre(transport, "fields"))
+        XCTAssertNil(parametre(transport, "conversationRow"))
+    }
+
+    /// #26660 — la demande de lignes complètes, et la réponse qui dit si elle a été honorée.
+    private func lignesServies(_ forme: String) async throws -> (url: String?, complete: Bool) {
+        let transport = MockSyncDeltaTransport()
+        transport.resultat = .success((Data("""
+        {"success":true,"data":{"collections":{"conversations":{\(forme)"added":[],"modified":[],"deleted":[]}}}}
+        """.utf8), reponse(200)))
+        let issue = await demande(transport, requete: SyncDeltaRequest(
+            since: "s", collections: ["conversations"], conversationRow: .list
+        ))
+        guard case let .delta(delta, _) = issue else { throw URLError(.cannotParseResponse) }
+        return (parametre(transport, "conversationRow"), delta.collections["conversations"]?.servesListRows == true)
+    }
+
+    func test_conversationRow_partDansLUrl_etLaReponseDitSiElleEstHonoree() async throws {
+        let honoree = try await lignesServies("\"row\":\"list\",")
+        let ancienne = try await lignesServies("")
+
+        XCTAssertEqual(honoree.url, "list")
+        XCTAssertTrue(honoree.complete)
+        XCTAssertFalse(ancienne.complete, "une passerelle antérieure ignore la demande : ses lignes restent maigres")
     }
 
     func test_url_porteSeqScopeEtFields_quandLAppelantLesNomme() async {

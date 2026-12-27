@@ -658,6 +658,14 @@ export const FeedQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+/** Au-delà, déplier un fil est un geste : la route des réponses le sert (#26655). */
+const MAX_REPLIES_PREVIEW = 3;
+
+/** Les commentaires d'un post : `replies` = combien de premières réponses joindre à chaque racine (#26655). */
+export const CommentsQuerySchema = FeedQuerySchema.extend({
+  replies: z.coerce.number().int().min(0).max(MAX_REPLIES_PREVIEW).default(0),
+});
+
 /**
  * Feed Reels : comme FeedQuery, plus `seed` = id du réel touché dans le Feed.
  * Présent → thread d'affinité « basé sur ce réel » ; absent → onglet « Pour toi ».

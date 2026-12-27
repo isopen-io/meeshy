@@ -18,9 +18,10 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.push.PushPayload
 import me.meeshy.sdk.net.InMemoryTokenStore
+import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.TokenStore
-import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MessageApi
+import me.meeshy.sdk.sync.DeliveryReceiptSender
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,7 +37,7 @@ class PushPrefetchRepositoryTest {
             ApplicationProvider.getApplicationContext(), MeeshyDatabase::class.java,
         ).allowMainThreadQueries().build()
         val messageApi = mockk<MessageApi>()
-        val conversationApi = mockk<ConversationApi>(relaxed = true)
+        val receipts = mockk<DeliveryReceiptSender> { coEvery { acknowledge(any()) } returns NetworkResult.Success(Unit) }
         val prefetchedPosts = mutableListOf<String>()
         val tokens: TokenStore = InMemoryTokenStore().apply {
             if (signedIn) {
@@ -49,7 +50,7 @@ class PushPrefetchRepositoryTest {
             clock = object : CacheClock { override fun nowMillis() = 42L },
             signal = ConversationRefreshSignal(),
             messageApi = messageApi,
-            conversationApi = conversationApi,
+            receipts = receipts,
             posts = PushPostPrefetcher { prefetchedPosts += it },
             tokenStore = tokens,
             lockStore = locks,
@@ -73,7 +74,7 @@ class PushPrefetchRepositoryTest {
         s.repository.prefetch(push("new_message"))
 
         assertThat(s.database.messageDao().find("m1")?.payload).contains("Hello")
-        coVerify { s.conversationApi.markReceived("c1") }
+        coVerify { s.receipts.acknowledge("c1") }
     }
 
     @Test
@@ -94,7 +95,7 @@ class PushPrefetchRepositoryTest {
 
         assertThat(s.database.messageDao().find("m1")).isNull()
         coVerify(exactly = 0) { s.messageApi.listAround(any(), any(), any()) }
-        coVerify(exactly = 0) { s.conversationApi.markReceived(any()) }
+        coVerify(exactly = 0) { s.receipts.acknowledge(any()) }
     }
 
     @Test
@@ -137,7 +138,7 @@ class PushPrefetchRepositoryTest {
 
         assertThat(s.database.messageDao().find("m1")).isNull()
         coVerify(exactly = 0) { s.messageApi.listAround(any(), any(), any()) }
-        coVerify { s.conversationApi.markReceived("c1") }
+        coVerify { s.receipts.acknowledge("c1") }
     }
 
     @Test

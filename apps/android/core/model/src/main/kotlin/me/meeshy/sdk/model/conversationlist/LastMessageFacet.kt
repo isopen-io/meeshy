@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.ApiConversationLastMessage
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiMessageCount
+import me.meeshy.sdk.model.CaptureNoticeMetadata
 import me.meeshy.sdk.model.LastMessageNature
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
@@ -13,6 +14,7 @@ import me.meeshy.sdk.model.preview.LastMessageAttachmentSummary
 import me.meeshy.sdk.model.preview.LastMessageSystemEvent
 import me.meeshy.sdk.model.preview.PreviewParam
 import me.meeshy.sdk.model.preview.previewTruncated
+import me.meeshy.sdk.model.text
 
 /**
  * Facette « dernier message » d'une ligne de liste : TOUT ce qui décrit UN message, écrit d'un bloc.
@@ -195,13 +197,22 @@ fun ApiConversation.admitsLastMessage(id: String?, createdAtMillis: Long?, alias
 }
 
 /**
- * Le dernier message de la ligne vient d'être SUPPRIMÉ : elle revient au message PRÉCÉDENT que le
- * serveur sert désormais ([server], la ligne relue ; il filtre les messages supprimés). Seul un
- * remplaçant inconnu (`null`, ou qui sert encore le supprimé) vide la ligne. `null` rendu quand la
- * ligne ne décrit plus le message supprimé : un `conversation:updated` plus récent fait autorité.
+ * Le dernier message de la ligne vient d'être SUPPRIMÉ : elle revient au message PRÉCÉDENT tenu en cache
+ * ([previous], sans requête — #26658). Un remplaçant inconnu, ou qui est encore le supprimé, vide la ligne.
+ * `null` rendu quand la ligne ne décrit plus le message supprimé : le `conversation:updated` recalculé par le
+ * serveur fait autorité, qu'il arrive avant ou après.
  */
-fun ApiConversation.revertingDeletion(deletedMessageId: String, server: ApiConversation?): ApiConversation? {
+fun ApiConversation.revertingDeletion(deletedMessageId: String, previous: LastMessageFacet?): ApiConversation? {
     if (lastMessage?.id != deletedMessageId) return null
-    val replacement = server?.lastMessageFacet()?.takeIf { it.id != null && it.id != deletedMessageId }
+    val replacement = previous?.takeIf { it.id != null && it.id != deletedMessageId }
     return replacement?.let(::applyingLastMessage) ?: clearingLastMessage()
 }
+
+/**
+ * Ce message peut-il être l'aperçu d'une ligne ? Les mêmes filtres que le dernier message servi : ni supprimé, ni expiré,
+ * ni avis de capture (#9630).
+ */
+fun ApiMessage.isListPreviewCandidate(nowMillis: Long): Boolean =
+    deletedAt.isNullOrBlank() &&
+        isoToEpochMillisOrNull(expiresAt).let { it == null || it > nowMillis } &&
+        metadata.text("kind") != CaptureNoticeMetadata.KIND

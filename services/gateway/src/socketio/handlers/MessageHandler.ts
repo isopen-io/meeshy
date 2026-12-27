@@ -1327,7 +1327,7 @@ export class MessageHandler {
    */
   async autoDeliverToOnlineRecipients(
     message: { id: string; senderId: string | null },
-    conversationId: string
+    conversationId: string, among?: readonly string[]
   ): Promise<void> {
     await autoDeliverToOnlineRecipients(
       {
@@ -1338,7 +1338,7 @@ export class MessageHandler {
         privacyPreferencesService: this.privacyPreferencesService
       },
       message,
-      conversationId
+      conversationId, among
     );
   }
 

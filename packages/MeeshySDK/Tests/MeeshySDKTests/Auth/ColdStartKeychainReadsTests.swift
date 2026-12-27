@@ -187,12 +187,16 @@ final class ColdStartSessionRestoreKeychainTests: XCTestCase {
 
     private static let userId = "64f000000000000000000a11"
 
-    private func storedSession(headAccount: SavedAccount) throws -> CountingKeychainStore {
-        let user = MeeshyUser(
+    private func storedUser() -> MeeshyUser {
+        MeeshyUser(
             id: Self.userId, username: "lea", email: "lea@test.com",
             displayName: "Léa", role: "USER", systemLanguage: "fr",
             createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z"
         )
+    }
+
+    private func storedSession(headAccount: SavedAccount) throws -> CountingKeychainStore {
+        let user = storedUser()
         let accounts = String(decoding: try JSONEncoder().encode([headAccount]), as: UTF8.self)
         return CountingKeychainStore([
             PersistedActiveUser.key: Self.userId,
@@ -222,6 +226,42 @@ final class ColdStartSessionRestoreKeychainTests: XCTestCase {
         XCTAssertEqual(keychain.loads(of: AuthStorageKeys.sessionToken(for: Self.userId)), 1)
         XCTAssertEqual(keychain.saves(of: PersistedActiveUser.key), 0)
         XCTAssertEqual(keychain.saves(of: "meeshy_saved_accounts"), 0, "le compte est déjà en tête, sous le même nom")
+    }
+
+    /// Le lancement lit le profil ; le passage actif qui le suit ne le relit pas (#26652).
+    func test_restoredSession_readsTheProfileOnce_untilTheMinuteIsOver() async throws {
+        let gateway = OfflineRestoreAuthService()
+        AuthManager.shared.authService = gateway
+        let user = storedUser()
+        gateway.servedUser.mutate { $0 = user }
+        AuthManager.shared.keychain = try storedSession(headAccount: head())
+        await AuthManager.shared.checkExistingSession()
+        await waitUntil { gateway.profileReads.read { $0 } == 1 }
+
+        await AuthManager.shared.refreshCurrentUserProfile()
+
+        XCTAssertEqual(gateway.profileReads.read { $0 }, 1)
+    }
+
+    /// Un lancement hors ligne ne prive pas le retour suivant de sa lecture.
+    func test_restoredSession_aFailedProfileRead_isTriedAgainOnTheNextReturn() async throws {
+        let gateway = OfflineRestoreAuthService()
+        AuthManager.shared.authService = gateway
+        AuthManager.shared.keychain = try storedSession(headAccount: head())
+        await AuthManager.shared.checkExistingSession()
+        await waitUntil { gateway.profileReads.read { $0 } == 1 && AuthManager.shared.lastProfileRefreshAt == nil }
+
+        await AuthManager.shared.refreshCurrentUserProfile()
+
+        XCTAssertEqual(gateway.profileReads.read { $0 }, 2)
+    }
+
+    /// La reprise lit le profil dans SA tâche.
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<200 where !condition() {
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
+        }
+        XCTAssertTrue(condition())
     }
 
     func test_checkExistingSession_renamedAccount_stillRefreshesTheSelector() async throws {
@@ -546,8 +586,14 @@ private final class OfflineRestoreAuthService: AuthServiceProviding, @unchecked 
     func refreshToken(_ currentToken: String, sessionToken: String?) async throws -> LoginResponseData {
         throw MeeshyError.network(.noConnection)
     }
+    /// Posé, `GET /me` répond ce profil ; `nil`, l'appareil est hors ligne.
+    let servedUser = Locked<MeeshyUser?>(nil)
+    let profileReads = Locked(0)
+
     func me() async throws -> MeeshyUser {
-        throw MeeshyError.network(.noConnection)
+        profileReads.mutate { $0 += 1 }
+        guard let user = servedUser.read({ $0 }) else { throw MeeshyError.network(.noConnection) }
+        return user
     }
     func logout() async {}
 }

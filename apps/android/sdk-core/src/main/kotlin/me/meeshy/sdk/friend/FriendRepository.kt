@@ -26,6 +26,8 @@ import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
 import me.meeshy.sdk.outbox.OutboxRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.encodeToString
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -153,32 +155,52 @@ class FriendRepository @Inject constructor(
     /**
      * The whole friend graph of [currentUserId], shaped for [FriendshipCache.hydrate]: the
      * accepted relations of [acceptedFriendRequests] split by who sent them, plus every
-     * pending request received and sent. The friend list and the friendship cache read
-     * this ONE graph, so an accepted relation the user received is a friend in both. Any
-     * read that fails fails the graph — a partial graph would erase relations on hydrate.
+     * pending request received and sent, both ways in ONE reading (#26653). The friend list
+     * and the friendship cache read this ONE graph, so an accepted relation the user
+     * received is a friend in both. The two independent readings travel together (#26648).
+     * Any read that fails fails the graph — a partial graph would erase relations on hydrate.
      */
-    suspend fun friendshipGraph(currentUserId: String): NetworkResult<FriendshipPages> {
-        val accepted = when (val read = acceptedFriendRequests()) {
-            is NetworkResult.Success -> read.data
-            is NetworkResult.Failure -> return read
+    suspend fun friendshipGraph(currentUserId: String): NetworkResult<FriendshipPages> = coroutineScope {
+        val readings = listOf(
+            async { acceptedFriendRequests() },
+            async { allPending() },
+        )
+        val pages = readings.map { reading ->
+            when (val read = reading.await()) {
+                is NetworkResult.Success -> read.data
+                is NetworkResult.Failure -> {
+                    readings.forEach { it.cancel() }
+                    return@coroutineScope read
+                }
+            }
         }
-        val received = when (val read = allPending(FriendRequestDirection.Received)) {
-            is NetworkResult.Success -> read.data
-            is NetworkResult.Failure -> return read
-        }
-        val sent = when (val read = allPending(FriendRequestDirection.Sent)) {
-            is NetworkResult.Success -> read.data
-            is NetworkResult.Failure -> return read
-        }
+        val (accepted, pending) = pages
         val (acceptedSent, acceptedReceived) = accepted.partition { it.senderId == currentUserId }
-        return NetworkResult.Success(FriendshipPages(sent = acceptedSent + sent, received = acceptedReceived + received))
+        val (sent, received) = pending.partition { it.senderId == currentUserId }
+        NetworkResult.Success(FriendshipPages(sent = acceptedSent + sent, received = acceptedReceived + received))
     }
 
-    private suspend fun allPending(direction: FriendRequestDirection): NetworkResult<List<FriendRequest>> =
-        drainByCursor(cap = FRIENDS_FETCH_CAP) { cursor ->
-            readPage(direction, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
+    /** Received and sent share the pages, so the cap leaves room for both. */
+    private suspend fun allPending(): NetworkResult<List<FriendRequest>> =
+        drainByCursor(cap = 2 * FRIENDS_FETCH_CAP) { cursor ->
+            readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor, FRIENDS_PAGE_SIZE)
                 .map { DrainedPage(it.requests, it.nextCursor, it.hasMore) }
         }
+
+    /**
+     * Everything pending, received AND sent, in one reading (#26653). Both ways share the page: when
+     * [FriendRequestPage.hasMore], one of them may be cut short — read each way with [pendingRequests].
+     */
+    suspend fun pendingBothWays(): NetworkResult<FriendRequestPage> =
+        readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor = null, limit = FRIENDS_PAGE_SIZE)
+
+    /**
+     * The requests still pending between the user and [peerId]. A gateway that does not know the filter
+     * answers its whole page, so the rows about someone else are left out here.
+     */
+    suspend fun pendingWith(peerId: String): NetworkResult<List<FriendRequest>> =
+        readPage(FriendRequestDirection.Any, STATUS_PENDING, cursor = null, limit = FRIENDS_PAGE_SIZE, peerId = peerId)
+            .map { page -> page.requests.filter { it.senderId == peerId || it.receiverId == peerId } }
 
     /**
      * One page of PENDING requests, received or sent, by cursor — the replacement for
@@ -266,6 +288,7 @@ class FriendRepository @Inject constructor(
         status: String,
         cursor: String?,
         limit: Int,
+        peerId: String? = null,
     ): NetworkResult<FriendRequestPage> =
         pagedApiCall {
             friendApi.friendRequests(
@@ -273,6 +296,7 @@ class FriendRepository @Inject constructor(
                 status = status,
                 cursor = cursor,
                 limit = limit,
+                peerId = peerId,
             )
         }.map { paged ->
             FriendRequestPage(

@@ -86,6 +86,26 @@ describe('loadConversationTombstones', () => {
     expect([...result.ids].sort()).toEqual(['c-ban', 'c-left']);
   });
 
+  it('keeps a conversation the reader is a living member of, whatever an older participation says (#26643)', async () => {
+    // Deux lignes `Participant` pour une même personne (l'unicité porte aussi le
+    // jeton de session invité) : l'une est partie, l'autre siège. Annoncer la
+    // sortie ferait retirer du cache une ligne que la page delta vient de servir.
+    const prisma = makePrisma({
+      closed: [{ id: 'c-closed' }],
+      deletedForMe: [{ conversationId: 'c-dfm' }],
+      leftOrBanned: [{ conversationId: 'c-left' }, { conversationId: 'c-still-in' }],
+    });
+
+    const result = await loadConversationTombstones(prisma as never, {
+      userId: USER_ID,
+      since: SINCE,
+      isLivingMember: (id) => id === 'c-still-in' || id === 'c-closed',
+    });
+
+    // Une conversation FERMÉE sort de la liste même pour qui y siège encore.
+    expect([...result.ids].sort()).toEqual(['c-closed', 'c-dfm', 'c-left']);
+  });
+
   it('bounds every stream strictly after `since`', async () => {
     const prisma = makePrisma();
 

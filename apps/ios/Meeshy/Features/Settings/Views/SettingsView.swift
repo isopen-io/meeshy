@@ -66,7 +66,7 @@ struct SettingsView: View {
             }
         }
         .overlay { SettingsLogoutVeil(isVisible: isLoggingOut) }
-        .task { await prefs.fetchFromBackend() }
+        .task { await prefs.fetchFromBackend(maximumAge: 60) }
     }
 
     // MARK: - Presentations

@@ -143,6 +143,64 @@ final class FriendsCircleSignalsTests: XCTestCase {
         XCTAssertEqual(sut.levels, [.acquaintance])
     }
 
+    func test_refresh_aBurstOfReasons_readsOnce() async {
+        let sources = StubSources(cached: facts(), fresh: facts(requests: [.friend]))
+        let sut = FriendsCircleSignalsStore(sources: sources, settle: .milliseconds(100))
+
+        async let first: Void = sut.refresh()
+        async let second: Void = sut.refresh()
+        async let third: Void = sut.refresh()
+        _ = await (first, second, third)
+
+        XCTAssertEqual(sources.freshReads, 1)
+        XCTAssertEqual(sut.levels, [.friend])
+    }
+
+    // MARK: - Ce que le bouton lit (#26653)
+
+    private func makeSources(viewerId: String?) -> (LiveFriendsCircleSignalSources, MockFriendService, MockNotificationListService) {
+        let friends = MockFriendService()
+        let relations = MockRelationsService()
+        relations.linksResult = .success([])
+        let notifications = MockNotificationListService()
+        let empty: NotificationListResponse = JSONStub.decode("""
+        {"success":true,"data":[],"pagination":null,"unreadCount":0}
+        """)
+        notifications.pages = [empty]
+        let sut = LiveFriendsCircleSignalSources(friends: friends, relations: relations, notifications: notifications,
+                                                 cachedReceived: ReceivedCircleRequests.none, viewerId: { viewerId })
+        return (sut, friends, notifications)
+    }
+
+    private func served(_ requests: [FriendRequest]) -> Result<OffsetPaginatedAPIResponse<[FriendRequest]>, Error> {
+        .success(OffsetPaginatedAPIResponse(success: true, data: requests, pagination: nil, error: nil))
+    }
+
+    func test_freshFacts_readsTheRequestsOnce_andKeepsMineOut() async {
+        let (sut, friends, notifications) = makeSources(viewerId: "me")
+        friends.allFriendRequestsResult = served([
+            request("r1", level: "CLOSE"), request("s1", from: "me", to: "them", level: "BLOOD"),
+        ])
+
+        let facts = await sut.freshFacts()
+
+        XCTAssertEqual(facts?.receivedRequestLevels, [.close], "ma propre demande ne me signale rien")
+        XCTAssertEqual(friends.allFriendRequestsCallCount, 1)
+        XCTAssertEqual(friends.receivedRequestsCallCount + friends.sentRequestsCallCount, 0)
+        XCTAssertEqual(notifications.appels.count, 1)
+    }
+
+    func test_freshFacts_withoutKnowingWhoReads_asksForEachDirection() async {
+        let (sut, friends, _) = makeSources(viewerId: nil)
+        friends.receivedRequestsResult = served([request("r1", level: "CLOSE")])
+
+        let facts = await sut.freshFacts()
+
+        XCTAssertEqual(facts?.receivedRequestLevels, [.close])
+        XCTAssertEqual(friends.allFriendRequestsCallCount, 0)
+        XCTAssertEqual(friends.receivedRequestsCallCount + friends.sentRequestsCallCount, 2)
+    }
+
     // MARK: - Ce que VoiceOver lit
 
     func test_accessibilityValue_saysEachCircleReasonAfterTheOtherSignals() {
@@ -222,6 +280,7 @@ final class FriendsCircleSignalsTests: XCTestCase {
 private final class StubSources: FriendsCircleSignalSourcesProviding, @unchecked Sendable {
     var cachedFacts: FriendsCircleSignalFacts
     var fresh: FriendsCircleSignalFacts?
+    private(set) var freshReads = 0
 
     init(cached: FriendsCircleSignalFacts, fresh: FriendsCircleSignalFacts?) {
         self.cachedFacts = cached
@@ -229,5 +288,8 @@ private final class StubSources: FriendsCircleSignalSourcesProviding, @unchecked
     }
 
     func cached() async -> FriendsCircleSignalFacts { cachedFacts }
-    func freshFacts() async -> FriendsCircleSignalFacts? { fresh }
+    func freshFacts() async -> FriendsCircleSignalFacts? {
+        freshReads += 1
+        return fresh
+    }
 }

@@ -6,7 +6,7 @@ import { LanguageSelect } from '@/landing/site-chrome';
 
 import { ThreadSkeleton } from '@/components/thread-states';
 import { apiDeps } from '@/lib/api/deps';
-import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { relistConversations } from '@/lib/api/conversations';
 import type { ApiResult } from '@/lib/api/http';
 import { guestRefusalOf, joinLinkAsGuest, linkRefusalOf, type GuestJoinBody, type LinkGuestJoined, type LinkRefusal } from '@/lib/api/link-join';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -86,7 +86,7 @@ const DEFAULT_DEPS: WorldEntryDeps = {
   signedIn: () => sessionStore.getState().session.status === 'authenticated',
   go: navigate,
   joined: () => {
-    void appQueryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    relistConversations(appQueryClient);
   },
   canGoBack: () => reelsExitOf(currentHistory()) === 'back',
   back: () => window.history.back(),

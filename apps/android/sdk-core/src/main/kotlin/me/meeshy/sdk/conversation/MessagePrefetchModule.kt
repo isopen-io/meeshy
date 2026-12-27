@@ -12,5 +12,5 @@ internal interface MessagePrefetchModule {
     fun store(impl: RoomMessagePrefetchStore): MessagePrefetchStore
 
     @Binds
-    fun pageSource(impl: ApiMessagePrefetchPageSource): MessagePrefetchPageSource
+    fun reader(impl: ThreadPreloadReader): MessagePrefetchReader
 }

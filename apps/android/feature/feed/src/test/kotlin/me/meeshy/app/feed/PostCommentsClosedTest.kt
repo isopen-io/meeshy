@@ -56,7 +56,7 @@ class PostCommentsClosedTest {
     }
 
     private fun viewModel(): PostCommentsViewModel {
-        coEvery { repository.getComments("p1", null, any()) } returns NetworkResult.Success(listOf(existing))
+        coEvery { repository.commentPage("p1", null, any()) } returns servedPage(listOf(existing))
         every { session.currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
         every { socialSocket.commentAdded } returns MutableSharedFlow<SocketCommentAddedData>(extraBufferCapacity = 8)
         every { socialSocket.commentUpdated } returns MutableSharedFlow<SocketCommentUpdatedData>(extraBufferCapacity = 8)

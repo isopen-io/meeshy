@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -17,6 +16,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOptionalRoute } from '@/lib/router';
 import { impact } from '@/lib/view/haptics';
 import { reportCallResumeShown } from '@/lib/view/top-band';
+import { useCoveredPoll } from '@/lib/view/use-covered-poll';
 
 import '@/styles/call-dial.css';
 
@@ -33,8 +33,11 @@ import { CALLS_GLYPHS } from './glyphs-calls';
  *
  * **Cache d'abord.** `GET /calls/active` est une requête TanStack persistée
  * (`query-client.ts`) : au rechargement, la bannière se peint depuis le disque
- * AVANT toute réponse, puis la lecture se refait au montage, au retour du
- * focus et toutes les 30 s. La charge persistée est une PROJECTION
+ * AVANT toute réponse, puis la lecture se refait au montage, à chaque
+ * réauthentification et quand `conversation:updated` annonce un appel
+ * (`realtime-active-call.ts`). Elle ne se SONDE plus au repos (#26649) : toutes
+ * les 30 s tant qu'un appel est à reprendre ou que le temps réel est coupé, et
+ * au bout de cinq minutes sinon. La charge persistée est une PROJECTION
  * (`call-sessions.ts`) : ni présence ni numéro.
  *
  * Dans le fil de la conversation de l'appel, elle se TAIT : la pastille
@@ -59,21 +62,19 @@ export default function CallResumeBanner() {
   const openThread = route?.key === 'thread' ? (route.params.conversation ?? null) : null;
   const localPhase = local?.phase.kind ?? null;
   const localCallId = local?.callId ?? null;
+  const inCall = localPhase !== null && localPhase !== 'ended';
   const previous = useRef(localPhase);
   const previousCallId = useRef(localCallId);
   const endedCallIds = useRef<readonly string[]>([]);
 
-  const active = useQuery(
-    {
-      queryKey: ACTIVE_CALL_QUERY_KEY,
-      queryFn: async ({ signal }) => unwrap(await loadActiveCall(apiDeps, signal)),
-      enabled: signedIn,
-      refetchInterval: ACTIVE_CALL_POLL_MS,
-      staleTime: 0,
-      retry: false,
-    },
-    appQueryClient,
-  );
+  const active = useCoveredPoll({
+    queryClient: appQueryClient,
+    queryKey: ACTIVE_CALL_QUERY_KEY,
+    queryFn: async ({ signal }) => unwrap(await loadActiveCall(apiDeps, signal)),
+    periodMs: ACTIVE_CALL_POLL_MS,
+    staleTime: 0,
+    enabled: signedIn && !inCall,
+  });
 
   useEffect(() => {
     const was = previous.current;
@@ -87,7 +88,7 @@ export default function CallResumeBanner() {
       endedCallIds.current = [endedCallId, ...endedCallIds.current.filter((id) => id !== endedCallId)].slice(0, ENDED_CALLS_KEPT);
       appQueryClient.setQueryData<CallSession | null>(ACTIVE_CALL_QUERY_KEY, (cached) => forgetEndedCall(cached, endedCallId));
     }
-    void appQueryClient.invalidateQueries({ queryKey: ACTIVE_CALL_QUERY_KEY });
+    void appQueryClient.invalidateQueries({ queryKey: ACTIVE_CALL_QUERY_KEY }, { cancelRefetch: false });
   }, [localPhase, localCallId]);
 
   const viewerId = resolveViewer({ source: apiDeps.source, session }).id ?? '';

@@ -280,10 +280,11 @@ struct ReelFeedCard: View, Equatable {
             // Un réel audio avec image de couverture montre sa couverture ; le
             // dégradé animé n'est le repli que lorsqu'il n'y a aucun visuel.
             if let cover = audioCover {
+                let source = FeedImageSource.of(cover)
                 ProgressiveCachedImage(
                     thumbHash: cover.thumbHash,
-                    thumbnailUrl: cover.thumbnailUrl,
-                    fullUrl: cover.url,
+                    thumbnailUrl: source.thumbnailURL,
+                    fullUrl: source.url,
                     autoLoad: true
                 ) {
                     Color(hex: cover.thumbnailColor)

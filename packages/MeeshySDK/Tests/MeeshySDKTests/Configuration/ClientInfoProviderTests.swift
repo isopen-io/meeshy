@@ -183,6 +183,14 @@ final class ClientInfoProviderTests: XCTestCase {
         XCTAssertTrue(declared.contains("onboarding-profile"))
     }
 
+    /// #9638 — sans cette capacité, la passerelle tait `updatedAt` sur la ligne de `GET /conversations` et la relecture
+    /// différentielle repart de la date de création.
+    func test_buildHeaders_declaresTheListDeltaCapability() async {
+        let headers = await ClientInfoProvider.shared.buildHeaders()
+        let declared = headers["X-Meeshy-Capabilities"]?.split(separator: ",").map(String.init) ?? []
+        XCTAssertTrue(declared.contains("list-delta"))
+    }
+
     func test_identityHeaders_declareTheSameCapabilitiesForExtensions() {
         XCTAssertEqual(ClientInfoProvider.identityHeaders()["X-Meeshy-Capabilities"], ClientCapabilities.headerValue())
     }

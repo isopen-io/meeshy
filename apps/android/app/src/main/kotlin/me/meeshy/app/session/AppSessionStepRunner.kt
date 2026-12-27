@@ -24,7 +24,6 @@ import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.model.auth.SessionClosingStep
 import me.meeshy.sdk.model.auth.SessionOpeningStep
 import me.meeshy.sdk.model.auth.SessionTransitionContext
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.notification.NotificationRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.session.SessionStepRunner
@@ -63,8 +62,7 @@ class AppSessionStepRunner @Inject constructor(
                 friendRepository.friendshipGraph(sessionRepository.currentUserId.orEmpty()).getOrNull()
             })
             SessionOpeningStep.ReconnectSockets -> realtime.openRealtime()
-            SessionOpeningStep.RefreshUnreadCount ->
-                (notificationRepository.unreadCount() as? NetworkResult.Success)?.let { notificationRepository.applyCounts(it.data) }
+            SessionOpeningStep.RefreshUnreadCount -> notificationRepository.ensureUnreadCount()
             SessionOpeningStep.ReRegisterPushTokens -> reRegisterPushToken()
             is SessionOpeningStep.TagCrashReports,
             SessionOpeningStep.ReplayShareLinkAwaitingAccount,

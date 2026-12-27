@@ -13,16 +13,26 @@ object DeltaApplyRules {
     /** Ce que le delta prouve : il règle la synchro, ou il faut retomber sur le balayage complet. */
     enum class Verdict { SETTLED, FALL_BACK_TO_FULL }
 
-    /** Le résultat d'application : le fusion et les conversations dont les messages en cache sont à invalider. */
-    data class Applied(val merge: ConversationDeltaRules.Merge, val invalidatedMessageIds: List<String>)
+    /**
+     * Le résultat d'application : la fusion des lignes maigres, les lignes riches à écrire telles quelles ([listed], celles de
+     * `GET /conversations`), et les conversations dont les messages en cache sont à invalider.
+     */
+    data class Applied(
+        val merge: ConversationDeltaRules.Merge,
+        val invalidatedMessageIds: List<String>,
+        val listed: List<ApiConversation> = emptyList(),
+    )
 
     fun apply(
         existing: Map<String, ApiConversation>,
         rows: List<SyncConversationRow>,
         tombstoneIds: List<String>,
+        listed: List<ApiConversation> = emptyList(),
     ): Applied {
-        val merge = ConversationDeltaRules.merge(existing, rows, tombstoneIds)
-        return Applied(merge, invalidatedMessageIds = merge.removedIds)
+        val (closed, live) = listed.partition { it.isActive == false }
+        val merge = ConversationDeltaRules.merge(existing, rows, tombstoneIds + closed.map { it.id })
+        val gone = merge.removedIds.toHashSet()
+        return Applied(merge, invalidatedMessageIds = merge.removedIds, listed = live.filterNot { it.id in gone })
     }
 
     /**

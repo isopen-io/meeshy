@@ -80,7 +80,7 @@ final class FeedMediaPrefetcher {
             let allowVideo = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .video, condition: condition, prefs: prefs)
             let allowAudio = MediaDownloadPolicyEngine.shouldAutoDownload(kind: .audio, condition: condition, prefs: prefs)
 
-            let imageStore = await CacheCoordinator.shared.images
+            let imageStore = CacheCoordinator.shared.images
             let thumbStore = await CacheCoordinator.shared.thumbnails
 
             // Parallel prefetch: images/thumbnails in TaskGroup, video preroll separate
@@ -98,12 +98,8 @@ final class FeedMediaPrefetcher {
 
                         switch media.type {
                         case .image:
-                            if let thumbUrl = media.thumbnailUrl,
-                               let resolved = MeeshyConfig.resolveMediaURL(thumbUrl)?.absoluteString {
-                                group.addTask { _ = await imageStore.image(for: resolved) }
-                            }
-                            if let url = media.url,
-                               let resolved = MeeshyConfig.resolveMediaURL(url)?.absoluteString {
+                            for address in FeedImageSource.of(media).addresses {
+                                guard let resolved = MeeshyConfig.resolveMediaURL(address)?.absoluteString else { continue }
                                 group.addTask { _ = await imageStore.image(for: resolved) }
                             }
 
