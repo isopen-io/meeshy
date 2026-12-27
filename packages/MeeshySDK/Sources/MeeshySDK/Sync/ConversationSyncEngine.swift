@@ -221,7 +221,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// changement de compte, la synchronisation du compte suivant rendait
     /// `true` sans rien lire, pendant que celle de l'ancien, arrivée en retard,
     /// écrivait SA liste dans le cache fraîchement purgé.
-    private let engineState = Locked(SyncEngineState())
+    /* partagé entre les fichiers du moteur (#4172) */ let engineState = Locked(SyncEngineState())
 
     /// Réserve la synchronisation pour `owner`. Refusée seulement quand CE
     /// compte en a déjà une en vol ; celle d'un autre compte est périmée et
@@ -369,7 +369,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /// arrive entre son instantané et le retour des salles n'était relu par
     /// personne. La demande reste posée jusqu'à ce qu'une passe la consomme.
     /* partagé entre les fichiers du moteur (#4172) */ func requestReconnectCatchUp() {
-        engineState.mutate { $0.reconnectCatchUpPending = true }
+        engineState.mutate { $0.noteReconnection() }
     }
     /* partagé entre les fichiers du moteur (#4172) */ func takeReconnectCatchUp() -> Bool {
         engineState.mutate { $0.takeReconnectCatchUp() }
@@ -377,6 +377,8 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     /* partagé entre les fichiers du moteur (#4172) */ var hasReconnectCatchUpPending: Bool {
         engineState.read { $0.reconnectCatchUpPending }
     }
+    /// Les lignes du cache suivent la passerelle : socket ouvert, liste rattrapée depuis la dernière coupure (#26649).
+    public var listIsCurrent: Bool { messageSocket.isConnected && engineState.read { $0.listIsCaughtUp } }
 
     // Dependencies
     /* partagé entre les fichiers du moteur (#4172) */ let cache: CacheCoordinator
@@ -469,7 +471,7 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
         UserDefaults.standard.removeObject(forKey: syncTimestampKey)
         UserDefaults.standard.removeObject(forKey: cleanupDateKey)
         UserDefaults.standard.removeObject(forKey: fullReconcileKey)
-        lastDeltaSyncAt = .distantPast
+        engineState.mutate { $0.forgetDelta() }
     }
 
     /// #8674 — le point de reprise du compte ACTIF, pour le garder avec son

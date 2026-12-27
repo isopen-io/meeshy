@@ -40,6 +40,7 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
     private var mockAPI: MockAPIClient!
     private var mockSync: MockSyncDeltaClient!
     private var mockService: MockConversationService!
+    private var mockSocket: MockMessageSocket!
     private var engine: ConversationSyncEngine!
 
     override func setUp() {
@@ -48,11 +49,12 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         mockAPI.authToken = "jeton-de-test"
         mockSync = MockSyncDeltaClient()
         mockService = MockConversationService()
+        mockSocket = MockMessageSocket()
         engine = ConversationSyncEngine(
             cache: .shared,
             conversationService: mockService,
             messageService: MockMessageService(),
-            messageSocket: MockMessageSocket(),
+            messageSocket: mockSocket,
             socialSocket: MockSocialSocket(),
             api: mockAPI,
             syncDelta: mockSync
@@ -427,6 +429,26 @@ final class ConversationSyncEngineDeltaViaSyncTests: XCTestCase {
         await engine.syncSinceLastCheckpoint()
         XCTAssertEqual(mockSync.demandes.count, 2, "la reconnexion relit, anti-rafale ou non")
         XCTAssertFalse(engine.hasReconnectCatchUpPending)
+    }
+
+    // MARK: - La ligne de la liste fait-elle foi ? (#26649)
+
+    func test_listIsCurrent_needsAnOpenSocketAndADeltaSinceTheLastCut() async {
+        _ = await semeLeCache()
+        mockSync.scripte = .inchange
+        XCTAssertFalse(engine.listIsCurrent, "aucun delta encore")
+
+        await engine.syncSinceLastCheckpoint()
+        XCTAssertFalse(engine.listIsCurrent, "le socket est coupé : rien ne tient la ligne à jour")
+
+        mockSocket.isConnected = true
+        XCTAssertTrue(engine.listIsCurrent)
+
+        engine.requestReconnectCatchUp()
+        XCTAssertFalse(engine.listIsCurrent, "le socket revient d'une coupure : la liste date d'avant elle")
+
+        await engine.syncSinceLastCheckpoint()
+        XCTAssertTrue(engine.listIsCurrent)
     }
 
     // MARK: - La fusion, à l'unité

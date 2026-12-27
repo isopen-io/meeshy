@@ -69,9 +69,9 @@ extension ConversationSyncEngine {
         let owner = await currentUserId()
         guard claimSync(for: owner) else { return await rejoinsLaSynchroEnVol(de: owner) }
         defer { releaseSync(for: owner) }
-        return await Self.$syncOwner.withValue(owner) {
-            await self.fullSyncForOwner()
-        }
+        let succeeded = await Self.$syncOwner.withValue(owner) { await self.fullSyncForOwner() }
+        if succeeded { engineState.mutate { $0.noteFullRead() } }
+        return succeeded
     }
 
     /// #10927 — une synchro du même compte tient déjà le verrou. Sur un cache
@@ -593,11 +593,7 @@ extension ConversationSyncEngine {
             outcome = await Self.$syncOwner.withValue(owner) {
                 await self.deltaSansGarde()
             }
-            // Un ÉCHEC ne compte pas dans l'anti-rafale : au réveil, le premier
-            // essai tombe souvent sur un réseau pas encore rétabli, et le signal
-            // suivant (reconnexion du socket, coordinateur de premier plan) doit
-            // retenter au lieu d'être absorbé pendant `deltaSyncCooldown` (#7787).
-            if !outcome.succeeded { lastDeltaSyncAt = .distantPast }
+            engineState.mutate { [outcome] in $0.noteDelta(succeeded: outcome.succeeded, readAll: !outcome.mayHaveMore) }
             passes += 1
             catchUp = takeReconnectCatchUp()
         } while catchUp && passes < 3
