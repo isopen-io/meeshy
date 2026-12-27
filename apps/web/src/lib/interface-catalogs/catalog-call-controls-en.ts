@@ -52,6 +52,7 @@ const en = {
   'callControls.banner.stow': 'Stow the call',
   'callControls.banner.handleHint': 'Drag down to answer full screen, up to stow the call',
   'callControls.banner.filter': 'Filter',
+  'callControls.banner.fullScreen': 'Full screen',
   'callControls.error.invite': 'Couldn’t invite {name}',
   'callControls.error.mute': 'Couldn’t mute {name}',
   'callControls.error.remove': 'Couldn’t remove {name}',

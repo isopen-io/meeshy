@@ -62,7 +62,9 @@ def _assert_linear(call, make):
 
 def test_the_witness_reddens_on_a_quadratic_scan():
     def quadratic(text):
-        return [text[:i].count(".") for i in range(0, len(text), 8)]
+        # Coût payé par l'interpréteur, pas par un balayage en C : sur un runner
+        # rapide, `str.count` restait sous FLOOR_SECONDS et le témoin ne tombait pas.
+        return [sum(1 for _ in range(i)) for i in range(0, len(text), 50)]
 
     with pytest.raises(AssertionError):
         _assert_linear(quadratic, HOSTILE["points-colles"])

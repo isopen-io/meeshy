@@ -7,6 +7,7 @@ import type { CallFeedbackPrompt } from './call-feedback';
 import type { CallJournalNote } from './call-journal-notes';
 import type { SurvivalStage } from './call-survival';
 import type { VoicemailOffer } from './voicemail-offer';
+import type { IncomingChoice } from './incoming-self-preview';
 
 /**
  * **L'ÉTAT D'UN APPEL** (#6382) — le magasin que lisent l'écran d'appel, la
@@ -289,7 +290,7 @@ export type IncomingForm = 'banner' | 'full';
 
 type Ringing = Pick<ActiveCall, 'callId' | 'conversationId' | 'phase' | 'display'>;
 
-let decided: { readonly key: string; readonly form: IncomingForm } | null = null;
+let decided: { readonly key: string; readonly form: IncomingForm; readonly choice?: IncomingChoice } | null = null;
 
 export const forgetIncomingForm = (): void => {
   decided = null;
@@ -306,6 +307,20 @@ export function incomingFormOf(call: Ringing | null, visible: boolean = tabVisib
   if (decided?.key !== key) decided = { key, form: visible ? 'banner' : 'full' };
   return decided.form;
 }
+
+/**
+ * Toucher l'aperçu de la bannière (#26272, `actions.expand` d'iOS) : la sonnerie passe au plein écran SANS décrocher,
+ * micro et caméra choisis gardés. La copie de l'appel réveille ceux qui lisent la forme dans le magasin.
+ */
+export function expandIncomingForm(choice: IncomingChoice): void {
+  const { call } = callStore.getState();
+  if (call === null || call.phase.kind !== 'incoming') return;
+  decided = { key: keyOf(call), form: 'full', choice };
+  callStore.setState({ call: { ...call } });
+}
+
+/** Les choix faits sur la bannière de CET appel, pour l'écran qui la remplace ; `null` s'il n'y en a pas eu. */
+export const incomingChoiceOf = (call: Ringing): IncomingChoice | null => (decided?.key === keyOf(call) ? (decided.choice ?? null) : null);
 
 /* Décidée à l'ARRIVÉE, pas à la première lecture : l'étage qui la lit est un chunk, qui peut venir après un retour sur l'onglet. */
 callStore.subscribe((state) => void incomingFormOf(state.call));

@@ -52,6 +52,7 @@ const ar = {
   'callControls.banner.stow': 'إخفاء المكالمة',
   'callControls.banner.handleHint': 'اسحب لأسفل للرد بملء الشاشة، ولأعلى لإخفاء المكالمة',
   'callControls.banner.filter': 'الفلتر',
+  'callControls.banner.fullScreen': 'ملء الشاشة',
   'callControls.error.invite': 'تعذّرت دعوة {name}',
   'callControls.error.mute': 'تعذّر كتم ميكروفون {name}',
   'callControls.error.remove': 'تعذّرت إزالة {name}',
