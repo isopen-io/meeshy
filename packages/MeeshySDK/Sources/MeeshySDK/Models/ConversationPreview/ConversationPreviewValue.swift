@@ -167,4 +167,14 @@ public struct ConversationPreview: Sendable, Hashable {
         self.direction = direction
         self.effect = effect
     }
+
+    /// La ligne porte-t-elle la marque de traduction (#26432) ? Miroir de `isTranslatedPreview` : le texte montré est la
+    /// traduction d'un message, jamais celle d'un éphémère.
+    public var isTranslated: Bool {
+        guard kind == .message, icon != .ephemeral else { return false }
+        return segments.contains { segment in
+            guard case .text(_, let language) = segment else { return false }
+            return language != nil
+        }
+    }
 }
