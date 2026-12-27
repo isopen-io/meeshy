@@ -69,7 +69,7 @@ type Shape = {
   readonly joinThrows?: boolean;
 };
 
-async function buildApp(joins: Joined[], shape: Shape = {}): Promise<FastifyInstance> {
+async function buildApp(joins: Joined[], shape: Shape = {}, touched: unknown[] = []): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
   app.decorate('prisma', {
@@ -84,6 +84,7 @@ async function buildApp(joins: Joined[], shape: Shape = {}): Promise<FastifyInst
       update: jest.fn(async () => ({})),
       findMany: jest.fn(async () => [{ id: PART_ID, userId: USER_ID }]),
     },
+    conversation: { updateMany: jest.fn(async (args: unknown) => { touched.push(args); return { count: 1 }; }) },
     message: { findFirst: jest.fn(async () => null) },
     userConversationPreferences: {
       findUnique: jest.fn(async () => null),
@@ -127,6 +128,26 @@ describe('#16964 — restaurer une conversation remet les sockets dans la room d
     expect(res.statusCode).toBe(200);
     expect(joins).toEqual([{ userId: USER_ID, conversationId: CONV_ID }]);
 
+    await app.close();
+  });
+
+  it('la ligne rendue se revoit au delta suivant des autres appareils (#26643)', async () => {
+    const touched: unknown[] = [];
+    const app = await buildApp(joins, {}, touched);
+
+    await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
+
+    expect(touched).toEqual([{ where: { id: CONV_ID }, data: { updatedAt: expect.any(Date) } }]);
+    await app.close();
+  });
+
+  it('un REFUS ne fait revoir la ligne à personne', async () => {
+    const touched: unknown[] = [];
+    const app = await buildApp(joins, { deletedForMe: null }, touched);
+
+    await app.inject({ method: 'POST', url: `/api/conversations/${CONV_ID}/restore-for-me`, headers: AUTH });
+
+    expect(touched).toEqual([]);
     await app.close();
   });
 

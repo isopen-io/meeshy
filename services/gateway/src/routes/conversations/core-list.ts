@@ -254,7 +254,8 @@ export function registerConversationListRoute(
       const tombstonesPromise = deltaSince
         ? loadConversationTombstones(prisma, {
             userId: authRequest.authContext.type === 'anonymous' ? null : userId,
-            since: deltaSince
+            since: deltaSince,
+            isLivingMember: (id) => scope.roleIn.has(id)
           }).catch(() => ({ ids: [] as string[], truncated: true }))
         : null;
 
