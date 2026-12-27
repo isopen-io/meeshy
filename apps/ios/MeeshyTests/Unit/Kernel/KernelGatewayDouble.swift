@@ -82,6 +82,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     func forgetTape() { lock.withLock { recorded = [] } }
     /// Les fichiers partent, les lignes restent servies.
     func dropParts() { lock.withLock { for index in stored.indices { stored[index].parts = [:] } } }
+    func dropPart(_ part: Int) { lock.withLock { for index in stored.indices { stored[index].parts[part] = nil } } }
 
     /// `after` : les premiers appels passent.
     func refuse(_ call: String, _ status: Int, _ code: String, times: Int = 1, after: Int = 0, retryAfter: Int? = nil) {
