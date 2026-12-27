@@ -112,11 +112,17 @@ class WebRtcCallCoordinator @Inject constructor(
             mesh.setSurvivalFloor(it)
             videoHealth?.setAutoPaused(it)
         },
-        isConnected = { isCallConnected() && !mesh.isPrimaryVacated },
+        isConnected = { survivalAdvances },
     )
 
     /** L'appel est en `Connected` (ni « Connexion… » ni « Reconnexion… ») : l'hôte, qui tient la FSM, le dit. */
     var isCallConnected: () -> Boolean = { true }
+
+    /**
+     * La survie vidéo ne lit que le lien d'un appel connecté, jamais celui d'un principal parti d'un groupe qui continue
+     * (#21043, iOS `didCollectStats` : `.connected` et `!isGroupPrimaryVacated`).
+     */
+    internal val survivalAdvances: Boolean get() = isCallConnected() && !mesh.isPrimaryVacated
 
     init {
         negotiator.router = mesh::claims

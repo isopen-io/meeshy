@@ -682,7 +682,7 @@ class WebRtcCallCoordinatorTest {
         coordinator.end()
     }
 
-    // --- #21043 : la boucle adaptative ne lit que le lien d'un appel connecté ---
+    // --- #21043 : la survie vidéo ne lit que le lien d'un appel connecté, le palier suit le lien comme iOS ---
 
     private val poorBitrate = 400_000
 
@@ -695,32 +695,38 @@ class WebRtcCallCoordinatorTest {
     }
 
     @Test
-    fun `a poor tick rewrites the camera encoder only while the call is connected`() = runTest(UnconfinedTestDispatcher()) {
+    fun `a poor tick received while reconnecting still moves the camera tier, as iOS adjustBitrate does`() = runTest(UnconfinedTestDispatcher()) {
         val feed = CallQualityStatsFeed()
-        var connected = false
-        startVideoCaller(feed) { connected }
+        startVideoCaller(feed) { false }
 
         feed.record(poorTick(0))
-        verify(exactly = 0) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, any()) }
 
-        connected = true
-        feed.record(poorTick(5_000))
-        verify(exactly = 1) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, any()) }
+        verify(exactly = 1) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, false) }
         coordinator.end()
     }
 
     @Test
-    fun `the link of a primary that left a group which goes on no longer drives the encoder`() = runTest(UnconfinedTestDispatcher()) {
-        val feed = CallQualityStatsFeed()
-        startVideoCaller(feed) { true }
+    fun `the survival advances only while the host says the call is connected`() = runTest(UnconfinedTestDispatcher()) {
+        var connected = false
+        startVideoCaller(CallQualityStatsFeed()) { connected }
+        assertThat(coordinator.survivalAdvances).isFalse()
+
+        connected = true
+        assertThat(coordinator.survivalAdvances).isTrue()
+        coordinator.end()
+    }
+
+    @Test
+    fun `the link of a primary that left a group which goes on no longer feeds the survival`() = runTest(UnconfinedTestDispatcher()) {
+        startVideoCaller(CallQualityStatsFeed()) { true }
         coordinator.onParticipantJoined("peer")
         coordinator.onParticipantJoined("bob")
+        assertThat(coordinator.survivalAdvances).isTrue()
+
         coordinator.onParticipantLeft(CallParticipantLeftPayload(callId = "call-9", userId = "peer"))
+
         assertThat(coordinator.groupMesh.value.isPrimaryVacated).isTrue()
-
-        feed.record(poorTick(0))
-
-        verify(exactly = 0) { engine.setCameraVideoBudget(match { it.maxBitrateBps == poorBitrate }, any()) }
+        assertThat(coordinator.survivalAdvances).isFalse()
         coordinator.end()
     }
 

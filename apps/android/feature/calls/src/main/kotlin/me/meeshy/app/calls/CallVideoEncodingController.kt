@@ -26,8 +26,9 @@ import me.meeshy.sdk.model.call.VideoSurvivalState
  * survie (#21044) : sa chauffe de 30 s part de la connexion du média et repart à chaque reconnexion
  * ([mediaConnected], iOS `startQualityMonitor`) ; avant toute connexion, elle est ignorée.
  *
- * Un tick reçu hors [isConnected] (« Reconnexion… », principal parti d'un groupe) ne fait rien avancer (#21043, iOS
- * `didCollectStats`) : ni palier, ni gel, ni dégel, ni réécriture de l'encodeur.
+ * La survie n'avance que sur un appel connecté (#21043) : un tick reçu hors [isConnected] (« Reconnexion… », principal
+ * parti d'un groupe) déplace encore le palier, comme iOS `adjustBitrate` que rien ne garde, mais n'ouvre ni ne lève
+ * aucun gel, comme iOS `didCollectStats` qui ne nourrit `videoSurvivalController` qu'en `.connected`.
  */
 internal class CallVideoEncodingController(
     private val ticks: Flow<CallQualityTick>,
@@ -79,7 +80,6 @@ internal class CallVideoEncodingController(
     }
 
     private fun onTick(tick: CallQualityTick) {
-        if (!isConnected()) return
         val now = nowSeconds()
         val heuristic = VideoQualityLevel.from(tick.rttMs, tick.packetLossPercent / PERCENT)
         val sample = AdaptiveBitrateLaw.effectiveLevel(
@@ -88,7 +88,7 @@ internal class CallVideoEncodingController(
             isSendingVideo = userWantsVideo,
             secondsSinceMonitorStart = mediaConnectedAtSeconds?.let { now - it } ?: 0.0,
         )
-        val step = ladder.recording(sample, thermal(), now, userWantsVideo, survivalSample = heuristic)
+        val step = ladder.recording(sample, thermal(), now, userWantsVideo, survivalSample = heuristic.takeIf { isConnected() })
         ladder = step.ladder
         if (step.reapply) apply(ladder.budget, ladder.isFrozen)
         if (step.frozenChanged) onSurvivalFloor(ladder.isFrozen)

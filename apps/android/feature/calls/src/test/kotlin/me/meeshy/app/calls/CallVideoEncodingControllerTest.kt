@@ -207,16 +207,18 @@ class CallVideoEncodingControllerTest {
     }
 
     @Test
-    fun `bad ticks received while reconnecting neither freeze nor rewrite the encoder (#21043)`() = runTest(UnconfinedTestDispatcher()) {
+    fun `bad ticks received while reconnecting move the tier, as iOS adjustBitrate does, but never freeze (#21043)`() = runTest(UnconfinedTestDispatcher()) {
         val rig = Rig()
         rig.controller.begin(backgroundScope, wantsVideo = true)
         rig.connected = false
 
         rig.tick(0.0, rttMs = 900.0)
         rig.tick(6.0, rttMs = 900.0)
+        rig.tick(30.0, rttMs = 900.0)
 
         assertThat(rig.survival).isEmpty()
-        assertThat(rig.applied).isEmpty()
+        val degraded = CallVideoEncodingLadder.forLevel(VideoQualityLevel.from(rttMs = 900.0, packetLoss = 0.0), ThermalState.NOMINAL)
+        assertThat(rig.applied).containsExactly(degraded to false)
         rig.controller.end()
     }
 
@@ -233,13 +235,14 @@ class CallVideoEncodingControllerTest {
         rig.tick(24.0, rttMs = 40.0)
 
         assertThat(rig.survival).containsExactly(true)
-        assertThat(rig.applied).hasSize(appliedAtFreeze)
+        assertThat(rig.applied.drop(appliedAtFreeze)).containsExactly(CallVideoBudget.SURVIVAL_FLOOR to true)
 
         rig.connected = true
         rig.tick(30.0, rttMs = 40.0)
         assertThat(rig.survival).containsExactly(true)
         rig.tick(41.0, rttMs = 40.0)
         assertThat(rig.survival).containsExactly(true, false).inOrder()
+        assertThat(rig.applied.last()).isEqualTo(CallVideoBudget.CAMERA to false)
         rig.controller.end()
     }
 
