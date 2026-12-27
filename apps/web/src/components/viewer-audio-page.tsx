@@ -29,7 +29,7 @@ import { nextPlaybackSpeed } from './audio-speed-pill';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
 import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
-import { VoiceKindHeading } from './voice-bubble-parts';
+import { VoiceKindHeading, VoiceOriginLine } from './voice-bubble-parts';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { OnDemandNotice, TranscribeAction, ViewerAudioChip } from './viewer-audio-tools';
 
@@ -75,6 +75,8 @@ export type ViewerAudioPageProps = {
   readonly railClearance?: boolean;
   /** Le geste de traduction du message qui porte ce vocal ; absent, la page n'offre que les versions déjà là. */
   readonly translation?: ReactNode;
+  /** L'auteur du vocal : une voix clonée se nomme par lui (#26429). */
+  readonly author?: string | undefined;
 };
 
 const WAVE_BARS = 48;
@@ -116,6 +118,7 @@ export default function ViewerAudioPage({
   transcribable = true,
   railClearance = false,
   translation,
+  author,
 }: ViewerAudioPageProps) {
   const [explored, setExplored] = useState<string | undefined>(displayLanguage);
   const onDemand = useAudioOnDemand({ attachment: received, fallbackLanguage, transcribable, ...(deps !== undefined ? { deps } : {}) });
@@ -428,6 +431,8 @@ export default function ViewerAudioPage({
             {translate(language, 'media.playback.failed')}
           </p>
         ) : null}
+
+        <VoiceOriginLine track={track} author={author} isPlaying={isPlaying} language={language} className="text-center font-semibold" />
 
         {hasTranscript ? (
           <p

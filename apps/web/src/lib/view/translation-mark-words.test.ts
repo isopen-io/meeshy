@@ -82,6 +82,26 @@ describe('ce que la marque dit d’un geste, et dans quelle langue (#26430, loi 
   });
 });
 
+describe('sous un vocal, la version s’écoute (#26429, loi 7)', () => {
+  test('« Écouter en français », puis « Écouter l’original »', () => {
+    for (const state of ['ready', 'request'] as const) expect(translationMarkOf('fr', into(state), undefined, true).words.showTranslation).toBe('Écouter en français');
+    expect(translationMarkOf('fr', ORIGINAL, 'fr', true).words.showOriginal).toBe('Écouter l’original');
+  });
+
+  test('ce qui court, attend ou échoue garde son mot', () => {
+    for (const state of ['pending', 'waiting', 'failed', 'unavailable'] as const) {
+      expect(translationMarkOf('fr', into(state), undefined, true).words.showTranslation).toBe(translationMarkOf('fr', into(state)).words.showTranslation);
+    }
+  });
+
+  test('les sept langues disent « écouter » autrement que « voir »', () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      expect(translationMarkOf(language, into('ready'), undefined, true).words.showTranslation).not.toBe(translationMarkOf(language, into('ready')).words.showTranslation);
+      expect(translationMarkOf(language, ORIGINAL, 'fr', true).words.showOriginal).not.toBe(translationMarkOf(language, ORIGINAL, 'fr').words.showOriginal);
+    }
+  });
+});
+
 describe('ce que fait un toucher, état par état (#26426, loi 4)', () => {
   test('à un geste et après un échec à retenter : on montre la langue, donc on la demande si elle manque', () => {
     for (const state of ['ready', 'request', 'failed'] as const) expect(translationMarkTap(into(state))).toEqual({ does: 'show', language: 'fr' });
