@@ -242,13 +242,14 @@ class PostDetailViewModel: ObservableObject {
         }
     }
 
-    func loadComments(_ postId: String) async {
-        await outlivingItsView { await self.readComments(postId) }
+    /// `carried` : les commentaires que la carte portait déjà, montrés d'emblée quand rien n'est en cache (#26655).
+    func loadComments(_ postId: String, carried: [FeedComment] = []) async {
+        await outlivingItsView { await self.readComments(postId, carried: carried) }
     }
 
-    private func readComments(_ postId: String) async {
+    private func readComments(_ postId: String, carried: [FeedComment]) async {
         guard !ClientMutationId.isValid(postId) else { return }
-        let outcome = await onThread(postId).loadRoots()
+        let outcome = await onThread(postId).loadRoots(carried: carried)
         guard outcome != .skipped else { return }
         if outcome == .failed { warnIfNoComments() }
         schedulePreloadReplyPreviews(postId: postId)

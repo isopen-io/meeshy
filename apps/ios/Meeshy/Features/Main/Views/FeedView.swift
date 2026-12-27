@@ -652,11 +652,7 @@ struct FeedView: View {
                             actions: postRowActions
                         )
                             .equatable().id(post.id)
-                            .onAppear {
-                                Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
-                                viewModel.prefetchMediaForPost(post.id)
-                                viewModel.prefetchComments(post.id)
-                            }
+                            .onAppear { viewModel.cardAppeared(post) }
                             .countsListedImpression(of: post.id, isVideo: post.isReel, in: impressions) { posts.firstIndex { $0.id == post.id } }
                     }
 

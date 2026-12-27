@@ -240,6 +240,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var lastGetCommentsPostId: String?
     var lastGetCommentsCursor: String?
     var lastGetCommentsLimit: Int?
+    /// Les réponses demandées par racine (#26655) ; `nil` tant que personne n'en demande.
+    var lastGetCommentsReplies: Int?
     /// File de pages pour les tests multi-pages (chasse paginée d'un
     /// commentaire notifié) : consommée en priorité, une entrée par appel.
     var getCommentsResultsQueue: [Result<PaginatedAPIResponse<[APIPostComment]>, Error>] = []
@@ -824,6 +826,11 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         return try getCommentsResult.get()
     }
 
+    func getComments(postId: String, cursor: String?, limit: Int, replies: Int) async throws -> PaginatedAPIResponse<[APIPostComment]> {
+        lastGetCommentsReplies = replies
+        return try await getComments(postId: postId, cursor: cursor, limit: limit)
+    }
+
     func recordSocialEventsV2(body: Data, credential: SocialEventsCredential) async throws -> SocialEventsV2Receipt {
         recordedSocialEventsV2Bodies.append((try? JSONSerialization.jsonObject(with: body) as? [String: Any]) ?? [:])
         return try recordSocialEventsV2Result.get()
@@ -984,6 +991,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = nil
         lastGetCommentsCursor = nil
         lastGetCommentsLimit = nil
+        lastGetCommentsReplies = nil
 
         recordSocialEventsCallCount = 0
         recordedSocialEventBatches = []

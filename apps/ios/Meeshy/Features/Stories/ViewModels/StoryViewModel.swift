@@ -159,14 +159,11 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     // MARK: - Load Stories
 
     func loadStories(forceNetwork: Bool = false) async {
-        guard !isLoading else { return }
-
-        if forceNetwork {
-            isLoading = true
-            await fetchStoriesFromNetwork()
-            isLoading = false
+        guard !isLoading else {
+            await fullTrayRead?.value
             return
         }
+        guard !forceNetwork else { return await readFullTray() }
 
         let cached = await CacheCoordinator.shared.stories.load(for: Self.storiesCacheKey)
         switch cached {
@@ -194,16 +191,11 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             // encore. Le dériver d'une story qu'on vient de retirer avancerait
             // le curseur au-delà de notre état réel — le delta suivant sauterait
             // alors les tombstones de cet intervalle.
-            let since = Self.deltaSince(for: storyGroups)
-            Task { [weak self] in await self?.fetchStoriesFromNetwork(deltaSince: since) }
+            revalidateTray()
             return
         case .expired, .empty:
-            break
+            await readFullTray()
         }
-
-        isLoading = true
-        await fetchStoriesFromNetwork()
-        isLoading = false
     }
 
     private var trayPager: StoryTrayPager { StoryTrayPager(storyService: storyService) }
@@ -243,6 +235,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
                         prefetchAllStoryMedia(storyGroups)
                         renderMissingReceiverCovers()
                     }
+                    trayDelta.settledAt = Date()
                     return
                 }
             } catch {
@@ -550,6 +543,9 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     /// sink de reconnexion posé à l'init) — garde d'idempotence resettable,
     /// même idiome que `FeedViewModel.subscribeToSocketEvents`.
     private var socketCancellables = Set<AnyCancellable>()
+    /// Ce que le tray a relu, et quand (#26655).
+    var trayDelta = StoryTrayDelta()
+    var fullTrayRead: Task<Void, Never>?
     /// Stories annoncées en direct, rejouées par une passe complète partie avant elles.
     var trayAnnouncements = StoryTrayAnnouncements()
 
@@ -569,7 +565,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
                 guard let self, !self.isLoading else { return }
-                Task { await self.fetchStoriesFromNetwork(deltaSince: Self.deltaSince(for: self.storyGroups)) }
+                self.catchUpTray()
             }
             .store(in: &socketCancellables)
 

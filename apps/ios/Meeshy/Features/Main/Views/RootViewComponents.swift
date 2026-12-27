@@ -383,9 +383,10 @@ struct ThemedFeedOverlay: View {
                 // glides up under the header on scroll. Mirrors `FeedView`.
                 MeeshyRefreshableScroll(
                     onRefresh: {
-                        await viewModel.refresh()
-                        await storyViewModel.loadStories()
-                        await statusViewModel.loadStatuses()
+                        async let feedRefresh: Void = viewModel.refresh()
+                        async let storyRefresh: Void = storyViewModel.loadStories(forceNetwork: true)
+                        async let statusRefresh: Void = statusViewModel.loadStatuses()
+                        _ = await (feedRefresh, storyRefresh, statusRefresh)
                     },
                     coordinateSpaceName: "feedScroll",
                     onScrollOffsetChange: { offset in
@@ -428,11 +429,7 @@ struct ThemedFeedOverlay: View {
                             }
                         }
                         .id(post.id)
-                        .onAppear {
-                            Task { await viewModel.loadMoreIfNeeded(currentPost: post) }
-                            viewModel.prefetchMediaForPost(post.id)
-                            viewModel.prefetchComments(post.id)
-                        }
+                        .onAppear { viewModel.cardAppeared(post) }
                         .countsListedImpression(of: post.id, isVideo: post.isReel, in: impressions) {
                             viewModel.posts.firstIndex { $0.id == post.id }
                         }
@@ -494,8 +491,9 @@ struct ThemedFeedOverlay: View {
             }
             await hydrateBookmarkSeeding()
             viewModel.subscribeToSocketEvents()
-            await storyViewModel.loadStories()
-            await statusViewModel.loadStatuses()
+            async let storiesLoad: Void = storyViewModel.loadStories()
+            async let statusesLoad: Void = statusViewModel.loadStatuses()
+            _ = await (storiesLoad, statusesLoad)
         }
         .adaptiveOnChange(of: viewModel.posts) { _, newPosts in
             for post in newPosts where postLikeDelta[post.id] == nil && !postHeartInFlightIds.contains(post.id) {

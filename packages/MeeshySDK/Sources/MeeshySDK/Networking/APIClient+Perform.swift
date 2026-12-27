@@ -229,7 +229,8 @@ extension APIClient {
         _ exchange: Exchange, request: URLRequest, method: String, label: String
     ) async throws -> T {
         let decodeStart = CFAbsoluteTimeGetCurrent()
-        let result = try await Self.decodeOffMain(T.self, from: exchange.data)
+        let decoded = try await Self.decodeOffMain(T.self, from: exchange.data)
+        let result = Self.completed(decoded) { exchange.response.value(forHTTPHeaderField: $0) }
         let decodeMs = (CFAbsoluteTimeGetCurrent() - decodeStart) * 1000
         let totalMs = exchange.networkMs + decodeMs
         if totalMs > 1000 {
