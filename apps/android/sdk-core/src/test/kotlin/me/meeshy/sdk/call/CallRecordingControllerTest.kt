@@ -65,10 +65,12 @@ class CallRecordingControllerTest {
         override val isAvailable get() = available
         val started = mutableListOf<File>()
         var stopCount = 0
+        var whileStarting: () -> Unit = {}
         var whileStopping: () -> Unit = {}
         val output = File.createTempFile("rec", ".m4a")
         override fun start(file: File, kind: CallRecordingKind): Boolean {
             started += file
+            whileStarting()
             return starts
         }
         override fun stop(): File? {
@@ -480,6 +482,17 @@ class CallRecordingControllerTest {
         val rig = rig { host.conversationId = null }
         rig.signals.flow.emit(started("me"))
         rig.moveTo("group")
+
+        rig.controller.stop()
+
+        rig.assertKeptAndErased()
+    }
+
+    @Test
+    fun `a call that moves while the recorder starts has its new conversation read too`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = rig { sealedServed = setOf("group") }
+        rig.capturer.whileStarting = { rig.moveTo("group") }
+        rig.capturingAsMe()
 
         rig.controller.stop()
 
