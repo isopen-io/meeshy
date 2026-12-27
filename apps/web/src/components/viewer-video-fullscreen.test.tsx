@@ -69,7 +69,8 @@ afterEach(() => {
 });
 
 async function mount(items: readonly Attachment[], onClose: () => void = () => {}): Promise<HTMLElement> {
-  const { play, pause } = HTMLMediaElement.prototype;
+  const play = HTMLMediaElement.prototype.play;
+  const pause = HTMLMediaElement.prototype.pause;
   HTMLMediaElement.prototype.play = function stubbedPlay(this: HTMLMediaElement) {
     this.dispatchEvent(new Event('play'));
     return Promise.resolve();

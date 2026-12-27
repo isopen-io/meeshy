@@ -128,6 +128,9 @@ async function buildApp(): Promise<FastifyInstance> {
       count: jest.fn().mockResolvedValue(1),
       aggregate: jest.fn().mockResolvedValue({ _sum: { totalClicks: 5, uniqueClicks: 3 } }),
     },
+    trackingLinkClick: {
+      aggregateRaw: jest.fn().mockResolvedValue([]),
+    },
     participant: {
       findFirst: jest.fn().mockResolvedValue({ id: 'part-1' }),
     },

@@ -16,38 +16,34 @@ import { StoryMediaLayer } from './story-parts';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const lecture = new WeakMap<HTMLMediaElement, 'lit' | 'pause'>();
 const ready = new WeakMap<HTMLMediaElement, number>();
-const PATCHED = ['play', 'pause'] as const;
-let rendreAccesseurs: () => void = () => undefined;
-let originals: ReadonlyArray<readonly [string, PropertyDescriptor | undefined]> = [];
+let rendreProto: () => void = () => undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   const proto = window.HTMLMediaElement.prototype;
-  originals = PATCHED.map((name) => [name, Object.getOwnPropertyDescriptor(proto, name)] as const);
-  proto.play = function play(this: HTMLMediaElement) {
-    lecture.set(this, 'lit');
-    this.dispatchEvent(new window.Event('play'));
-    return Promise.resolve();
-  };
-  proto.pause = function pause(this: HTMLMediaElement) {
-    lecture.set(this, 'pause');
-    this.dispatchEvent(new window.Event('pause'));
-  };
-  rendreAccesseurs = patchPrototypes([
+  rendreProto = patchPrototypes([
+    [proto, 'play', {
+      value: function play(this: HTMLMediaElement) {
+        lecture.set(this, 'lit');
+        this.dispatchEvent(new window.Event('play'));
+        return Promise.resolve();
+      },
+    }],
+    [proto, 'pause', {
+      value: function pause(this: HTMLMediaElement) {
+        lecture.set(this, 'pause');
+        this.dispatchEvent(new window.Event('pause'));
+      },
+    }],
     [proto, 'paused', { get(this: HTMLMediaElement) { return lecture.get(this) !== 'lit'; } }],
     [proto, 'readyState', { get(this: HTMLMediaElement) { return ready.get(this) ?? 4; } }],
   ]);
 });
 
 afterAll(async () => {
+  rendreProto();
   await act(async () => {});
-  const proto = window.HTMLMediaElement.prototype;
-  rendreAccesseurs();
-  for (const [name, descriptor] of originals) {
-    if (descriptor !== undefined) Object.defineProperty(proto, name, descriptor);
-    else Reflect.deleteProperty(proto, name);
-  }
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });

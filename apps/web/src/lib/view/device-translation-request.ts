@@ -2,7 +2,6 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import type { Message } from '@/lib/api/types';
 import { offeredMessagesOf } from '@/lib/device-translation/offer';
-import { opusMtSupports } from '@/lib/device-translation/opus-mt-routes';
 import { offeredMessageTarget } from '@/lib/device-translation/target';
 import { navigate } from '@/lib/router';
 
@@ -35,6 +34,41 @@ export const deviceTranslationPorts: DeviceTranslationPorts = {
 };
 
 /**
+ * LE PRÉDICAT OPUS-MT NE VOYAGE PAS AVEC LE FIL (#24667) — la table des paires
+ * se charge par `import()`, au repos ou au premier geste, et se garde pour la
+ * session de page. Tant qu'il n'est pas là, `deviceTranslationWanted` vaut
+ * `false` : jamais un « oui » prématuré. Un `import()` en échec ne rejette
+ * pas et laisse le chargement suivant retenter.
+ */
+type OpusMtSupportsModule = { readonly opusMtSupports: (source: string, target: string) => boolean };
+type SupportImporter = () => Promise<OpusMtSupportsModule>;
+
+let cachedSupports: ((source: string, target: string) => boolean) | null = null;
+let pendingSupport: Promise<void> | null = null;
+
+export function loadDeviceTranslationSupport(importer: SupportImporter = () => import('@/lib/device-translation/opus-mt-routes')): Promise<void> {
+  if (cachedSupports !== null) return Promise.resolve();
+  if (pendingSupport !== null) return pendingSupport;
+  const task = (async (): Promise<void> => {
+    try {
+      cachedSupports = (await importer()).opusMtSupports;
+    } catch {
+      /* Chunk absent ou illisible : rien n'est gardé, la prochaine tentative recharge. */
+    }
+  })();
+  pendingSupport = task.finally(() => {
+    pendingSupport = null;
+  });
+  return pendingSupport;
+}
+
+/** Pour les témoins : oublier le prédicat chargé, comme une page neuve. */
+export function resetDeviceTranslationSupportForTests(): void {
+  cachedSupports = null;
+  pendingSupport = null;
+}
+
+/**
  * L'APPAREIL A-T-IL UNE RAISON DE TRADUIRE CE MESSAGE ? (#11372) — la loi de
  * la file, et elle seule : ce que le fil confie (`offeredMessagesOf` : ni les
  * miens, ni les protégés, ni les floutés, ni les supprimés, ni un chiffré sans
@@ -48,7 +82,9 @@ export function deviceTranslationWanted(
   message: Message,
   reader: { readonly viewerId: string; readonly languages: readonly string[]; readonly conversationEncryptionMode: string | null },
 ): boolean {
+  const supports = cachedSupports;
+  if (supports === null) return false;
   return offeredMessagesOf([message], reader.viewerId, reader.conversationEncryptionMode).some(
-    (offered) => offeredMessageTarget({ message: offered, preferredLanguages: reader.languages, canTranslate: opusMtSupports }) !== null,
+    (offered) => offeredMessageTarget({ message: offered, preferredLanguages: reader.languages, canTranslate: supports }) !== null,
   );
 }
