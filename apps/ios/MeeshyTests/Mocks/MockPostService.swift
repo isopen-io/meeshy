@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+@testable import Meeshy
 import XCTest
 
 nonisolated(unsafe) private let emptyPaginatedPosts: PaginatedAPIResponse<[APIPost]> = JSONStub.decode("""
