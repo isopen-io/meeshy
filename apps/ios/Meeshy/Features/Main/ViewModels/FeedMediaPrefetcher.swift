@@ -98,12 +98,8 @@ final class FeedMediaPrefetcher {
 
                         switch media.type {
                         case .image:
-                            if let thumbUrl = media.thumbnailUrl,
-                               let resolved = MeeshyConfig.resolveMediaURL(thumbUrl)?.absoluteString {
-                                group.addTask { _ = await imageStore.image(for: resolved) }
-                            }
-                            if let url = media.url,
-                               let resolved = MeeshyConfig.resolveMediaURL(url)?.absoluteString {
+                            for address in FeedImageSource.of(media).addresses {
+                                guard let resolved = MeeshyConfig.resolveMediaURL(address)?.absoluteString else { continue }
                                 group.addTask { _ = await imageStore.image(for: resolved) }
                             }
 

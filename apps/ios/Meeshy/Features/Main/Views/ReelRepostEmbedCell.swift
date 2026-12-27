@@ -242,11 +242,12 @@ struct ReelRepostEmbedCell: View {
             // shows only the poster while inactive.
             ReelFeedVideoSurface(media: videoMedia, isActive: isActive, isEngineOwned: $isEngineOwned, isSoundAudible: $isSoundAudible)
                 .aspectRatio(contentMode: .fill)
-        } else if let media = repost.primaryReelMedia, media.type != .audio, posterURL(media) != nil {
+        } else if let media = repost.primaryReelMedia, media.type != .audio,
+                  case let source = FeedImageSource.of(media), let still = source.url {
             ProgressiveCachedImage(
                 thumbHash: media.thumbHash,
-                thumbnailUrl: media.thumbnailUrl,
-                fullUrl: posterURL(media),
+                thumbnailUrl: source.thumbnailURL,
+                fullUrl: still,
                 autoLoad: true
             ) {
                 Color(hex: media.thumbnailColor).shimmer()
@@ -307,14 +308,6 @@ struct ReelRepostEmbedCell: View {
             .accessibilityLabel(String(localized: "feed.reel.repost.likes", defaultValue: "\(repost.likes) j'aime", bundle: .main))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    // MARK: - Helpers
-
-    /// Poster (still) URL for the preview: a video's thumbnail, or an image's
-    /// own URL falling back to its thumbnail.
-    private func posterURL(_ media: FeedMedia) -> String? {
-        media.type == .image ? (media.url ?? media.thumbnailUrl) : media.thumbnailUrl
     }
 }
 
