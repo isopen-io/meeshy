@@ -18,6 +18,7 @@ import { validatePagination, buildCursorPaginationMeta } from '../../utils/pagin
 import { sendUnauthorized, sendInternalError, sendBadRequest } from '../../utils/response';
 import { conversationListWithEngagementResponseSchema } from './engagement';
 import { resolveListCursor } from './list-cursor';
+import { rowsForDeltaReader } from './list-delta-watermark';
 import { rowsForClient } from './list-identity-refs';
 import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from './list-querystring';
 import { loadConversationTombstones } from './utils/delta-tombstones';
@@ -280,7 +281,7 @@ export function registerConversationListRoute(
       const tombstones = tombstonesPromise ? await tombstonesPromise : null;
 
       // #23242 — un client qui garde les personnes les reçoit réduites ; `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
-      const data = await rowsForClient(fastify, prisma, request, { viewerId: userId, rows: conversationsWithUnreadCount });
+      const data = rowsForDeltaReader(request, await rowsForClient(fastify, prisma, request, { viewerId: userId, rows: conversationsWithUnreadCount }));
       const responseBody = {
         success: true,
         data,

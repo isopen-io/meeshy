@@ -19,6 +19,8 @@ const SINCE = '2026-12-01T00:00:00.000Z';
 const URL_LIST = '/conversations';
 const URL_LEAN = `/sync?collections=conversations&since=${SINCE}`;
 const URL_RICH = `${URL_LEAN}&conversationRow=list`;
+/** `/sync?conversationRow=list` sert toujours `updatedAt` ; la liste ne le sert qu'au client qui l'annonce. */
+const LIST_DELTA = { 'x-meeshy-capabilities': 'list-delta' };
 
 const mockUnread = new Map([[DM, 3]]);
 let mockAuthContext: Record<string, unknown> = {};
@@ -177,7 +179,7 @@ afterEach(async () => {
 describe('#26660 — la ligne de /sync est celle de la liste', () => {
   it('sert, ligne pour ligne, ce que GET /conversations sert au même lecteur', async () => {
     const app = await gateway(database([dm(), viewOnce()]));
-    const list = byId((await read(app, URL_LIST)).data);
+    const list = byId((await read(app, URL_LIST, LIST_DELTA)).data);
     const page = await collectionOf(app, URL_RICH);
 
     expect(page.row).toBe('list');
@@ -205,10 +207,28 @@ describe('#26660 — la ligne de /sync est celle de la liste', () => {
   it('réduit les personnes pour un client identity-ref, comme la liste', async () => {
     const app = await gateway(database([dm()]));
     const headers = { 'x-meeshy-capabilities': 'identity-ref' };
-    const list = (await read(app, URL_LIST, headers)).data[0];
+    const list = (await read(app, URL_LIST, { 'x-meeshy-capabilities': 'identity-ref,list-delta' })).data[0];
     const [row] = (await collectionOf(app, URL_RICH, headers)).modified;
     expect(row).toEqual(list);
     expect(row.participants[1].user).not.toHaveProperty('username');
+  });
+});
+
+describe('#9638 — le filigrane du delta ne va qu’au client qui l’annonce', () => {
+  const list = async (headers: Record<string, string>) => (await gateway(database([dm()]))).inject({ method: 'GET', url: URL_LIST, headers });
+
+  it.each([['sans en-tête', {}], ['avec les capacités du web déjà livré', { 'x-meeshy-capabilities': 'onboarding-age,onboarding-profile,identity-ref' }]])(
+    'un ancien client, %s, reçoit la ligne d’avant, sans `updatedAt`', async (_label, headers) => {
+      const res = await list(headers as Record<string, string>);
+      expect(res.json().data[0]).toMatchObject({ id: DM, unreadCount: 3 });
+      expect(res.json().data[0]).not.toHaveProperty('updatedAt');
+    });
+
+  it('un client `list-delta` reçoit l’horloge de la ligne, sous une réponse qui varie avec ses capacités', async () => {
+    const res = await list(LIST_DELTA);
+    expect(res.json().data[0].updatedAt).toBe('2026-12-20T10:00:00.000Z');
+    expect(String(res.headers.vary).toLowerCase()).toContain('x-meeshy-capabilities');
+    expect(res.headers.etag).not.toBe((await list({})).headers.etag);
   });
 });
 
