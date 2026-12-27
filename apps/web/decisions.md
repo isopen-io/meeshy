@@ -6804,3 +6804,22 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** Tout ce que D-283 excepte, et : le mode base n'authentifie pas qui dépose (le détail dit « Ajouté sans code ») ; X25519 n'est pas post-quantique, d'où la remise sous la clé du dossier à chaque ouverture ; la mémoire du module WASM ne s'efface pas de façon garantie. Une revue cryptographique externe reste nécessaire.
 
 **Gardes.** `lib/kernel/kernel-deposit*.test.ts`, `components/kernel/kernel-deposit*.test.tsx`, `packages/shared/fixtures/kernel-deposit.vectors.json`.
+
+## D-285 — Ce que la connexion temps réel tient ne se relit pas : une vague au retour, un filet de cinq minutes (2026-12-27, #26643, #26645, #26647, #26648, #26649, #26650, #26651, #26657)
+
+**Pourquoi.** L'audit des appels réseau a mesuré des lectures dont la réponse était déjà là : trois par famille au retour, dix sondages d'appel en cinq minutes de repos, sept relectures du compteur de la cloche. Chacune venait d'un filet posé sans regarder si la connexion tenait.
+
+**Ce qui est décidé.**
+- **Une seule autorité dit si le temps réel tient** (`return-rereads.ts`, alimentée par `live-coverage.ts`). Connecté, les relectures automatiques des familles de `CATCH_UP_FAMILIES` s'effacent, au focus comme au retour du réseau. La reconnexion les relit une fois. Coupé, tout part comme avant.
+- **Un filet reste toujours.** Une expiration ou une purge ne s'annonce pas : passé cinq minutes (`LIVE_NET_MS`), la lecture suivante repart. Une famille ne perd sa relecture que si elle garde un événement, une reprise de connexion et ce filet.
+- **Un onglet qui revient fait prouver la connexion, il ne la recycle plus.** `presence:app-state` attend son accusé deux secondes. Sans accusé, ou refusé, la connexion se refait.
+- **WebSocket d'abord, le long-polling en repli**, sur erreur ou après cinq secondes : un proxy qui laisse pendre la montée ne lève aucune erreur.
+- **Une clé absente n'est pas un « non ».** `activeCall`, `viewerEngagement` ou le compteur poussé manquent chez une passerelle d'avant : l'ancienne lecture part alors.
+- **Seul le confirmé dispense d'écrire.** L'accusé de lecture se tait quand la passerelle a déjà confirmé cette frontière, jamais sur l'état optimiste.
+- **Une passerelle absente (429, 502, 503, 504) se rappelle à 5, 10 puis 20 s, avec gigue** (`query-retry.ts`), jamais avant son `Retry-After`. Une première lecture attend donc jusqu'à cinquante secondes avant de dire l'erreur ; une relecture de fond, dont l'écran montre déjà le cache, laisse la reconnexion la relancer.
+
+**Ce qui est refusé.**
+- **`?languages=` sur les fenêtres de messages.** La feuille de traduction liste les langues DÉJÀ traduites, et un invité ou un contenu protégé ne peut lire que celles-là. Une fenêtre réduite aux langues du lecteur les ferait disparaître. Il faudrait que la passerelle serve la liste des langues sans leurs textes.
+- **La capacité `live-receipts`.** Elle interdit le cache HTTP du navigateur, donc la seule copie hors ligne d'un fil chiffré (seau du service worker), et oblige à tenir l'ETag à la main avec une lecture entière après chaque reprise. Elle n'économise aucune requête : des octets, sur le seul fil rouvert dont rien d'autre n'a bougé.
+
+**Gardes.** `live-coverage.test.ts`, `active-call-probes.test.tsx`, `notifications-counts-freshness.test.ts`, `receipts-already-read.test.ts`, `query-retry.test.ts`, `socket-io-transport.test.ts`, `conversations-reread.test.ts`.
