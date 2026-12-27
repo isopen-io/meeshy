@@ -109,6 +109,11 @@ const READERS: Readonly<Record<string, Reader>> = {
     quand: 'apres-auth',
     role: 'adresse attestée — l’authentification MANUELLE y limite son débit, APRÈS la porte automatique',
   },
+  'socketio/call-device-signature.ts#headers': {
+    cles: ['user-agent', 'x-meeshy-platform'],
+    quand: 'apres-auth',
+    role: 'signature d’appareil d’un appel repris, lue aussi sur les sockets DISTANTES d’un `fetchSockets()` (#26712)',
+  },
   'socketio/utils/handshake-credentials.ts#auth': {
     cles: [...HANDSHAKE_AUTH_SERVED_KEYS],
     quand: 'apres-auth',
@@ -117,7 +122,7 @@ const READERS: Readonly<Record<string, Reader>> = {
   'socketio/utils/handshake-credentials.ts#headers': {
     cles: [...HANDSHAKE_HEADERS_SERVED_KEYS],
     quand: 'apres-auth',
-    role: 'le retrait lui-même : la liste blanche des en-têtes, réduite au seul `x-forwarded-for`',
+    role: 'le retrait lui-même : la liste blanche des en-têtes : adresse attestée et signature d’appareil, aucune créance',
   },
   'socketio/utils/handshake-credentials.ts#query': {
     cles: [...HANDSHAKE_QUERY_SERVED_KEYS],

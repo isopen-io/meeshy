@@ -20,6 +20,7 @@ import { AddressInfo } from 'net';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 import { CallEventsHandler } from '../CallEventsHandler';
+import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
 import { LOSING_DEVICE_WINDOW_MS } from '../call-device-holders';
 import { getSocketRateLimiter } from '../../utils/socket-rate-limiter';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
@@ -166,6 +167,8 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
       const userId = socket.handshake.auth.userId as string;
       // Une seule horloge, comme en production : la naissance de la socket suit le même `Date.now` que la tenue.
       socket.handshake.issued = Date.now();
+      // La porte d'authentification réelle assainit le handshake : la règle ne doit lire que ce qui survit.
+      scrubHandshakeCredentials(socket);
       userBySocket.set(socket.id, userId);
       void socket.join(ROOMS.user(userId));
       handler.setupCallEvents(socket, io, (socketId) => userBySocket.get(socketId));
@@ -208,7 +211,7 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
   /** Un appel qui sonne : l'appelant a invité, et `rejoint` chaque appareil donné. */
   const ringing = async (options: { readonly callees?: number; readonly others?: number } = {}) => {
     const n = ++sequence;
-    const callId = `507f1f77bcf86cd7994390${String(70 + n)}`;
+    const callId = `507f1f77bcf86cd79943${9000 + n}`;
     const caller = `caller-${n}`;
     const callee = `callee-${n}`;
     const others = Array.from({ length: options.others ?? 0 }, (_, i) => `member${i}-${n}`);
@@ -673,7 +676,8 @@ describe('#26105 — deux appareils du même compte décrochent, sur de vraies s
       expect(toldTakenOver(phone)).toBe(false);
       expect(arrivalsOf(other)).toBe(before);
 
-      skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
+      // Sous le battement engine.io (45 s) au total : au-delà, le client de test se coupe tout seul.
+      if (!('wait' in cut)) skewMs += LOSING_DEVICE_WINDOW_MS + 1_000;
       const heard = signalsOf(other).length;
       await send(back, callId, signal(owner, peer, 'offer'));
       await send(back, callId, candidate(owner, peer, 7));

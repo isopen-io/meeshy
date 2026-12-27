@@ -546,3 +546,59 @@ describe('mirrorAnsweredElsewhere (#25742)', () => {
     expect(sendToUser).toHaveBeenCalledWith(expect.objectContaining({ userId: USER_ID }));
   });
 });
+
+describe('#26712 — le retour d’un autre appareil après une reprise par geste', () => {
+  const hands = (userAgent: string, issued: number) => ({ issued, headers: { 'user-agent': userAgent } });
+  const laptop = hands('laptop', 10);
+  const phone = hands('phone', 0);
+  const socketsOf = (...entries: ReadonlyArray<readonly [string, ReturnType<typeof hands>]>): FetchSockets =>
+    async () => entries.map(([id, handshake]) => ({ id, handshake }));
+  const seat = (socketId: string, handshake: ReturnType<typeof hands>, fetchSockets: FetchSockets) =>
+    ({ io: ioListing(fetchSockets), callId: CALL_ID, userId: USER_ID, socketId, handshake });
+  const both = socketsOf(['socket-phone', phone], ['socket-back', laptop]);
+  const chosenPhone = async (holders = inMemory(clock(5).now)) => {
+    await holders.choose(seat('socket-phone', phone, both));
+    return holders;
+  };
+
+  it('refuse le retour, et cette socket ne signale plus rien', async () => {
+    const holders = await chosenPhone();
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+    expect(holders.wasTakenFrom({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-back' })).toBe(true);
+    expect(await holders.refusesSignal(claim('socket-back', { io: ioListing(both) }))).toBe(true);
+  });
+
+  it.each([
+    ['une socket ouverte avant la reprise (un geste d’un client d’avant)', hands('laptop', 1), both],
+    ['l’appareil choisi lui-même, reconnecté', hands('phone', 10), both],
+    ['l’appareil choisi absent de la salle', laptop, socketsOf(['socket-back', laptop])],
+    ['une salle illisible', laptop, async () => { throw new Error('adapter down'); }],
+  ])('n’écarte pas %s', async (_label, handshake, fetchSockets) => {
+    const holders = await chosenPhone();
+
+    expect(await holders.refusesReturn(seat('socket-back', handshake, fetchSockets))).toBe(false);
+  });
+
+  it('sans geste, personne n’est tenu pour un revenant', async () => {
+    const holders = inMemory(clock(5).now);
+    await holders.refusesAnswer({ ...claim('socket-phone'), alreadyAnswered: false });
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, both))).toBe(false);
+  });
+
+  it('le choix survit à une nouvelle prise de l’appel sans geste', async () => {
+    const holders = await chosenPhone();
+    await holders.takeOver({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-phone-2' }, ['socket-phone']);
+
+    expect(await holders.refusesReturn(seat('socket-back', laptop, socketsOf(['socket-phone-2', phone], ['socket-back', laptop])))).toBe(true);
+  });
+
+  it('le choix se lit d’un autre nœud, par le magasin partagé', async () => {
+    const shared = flakyStore();
+    await chosenPhone(createCallDeviceHolders({ store: shared.store, now: clock(5).now }));
+    const elsewhere = createCallDeviceHolders({ store: shared.store, now: clock(5).now });
+
+    expect(await elsewhere.refusesReturn(seat('socket-back', laptop, both))).toBe(true);
+  });
+});
