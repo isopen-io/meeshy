@@ -34,7 +34,9 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
     private var _asked: [Asked] = []
     private var _answer: Result<TranslationRequest.State, Error> = .success(.pending)
     private var _mine: [TranslationRequest] = []
+    private var _listings = 0
 
+    var listings: Int { lock.withLock { _listings } }
     var asked: [Asked] { lock.withLock { _asked } }
     var answer: Result<TranslationRequest.State, Error> {
         get { lock.withLock { _answer } }
@@ -50,7 +52,10 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
         return .fixture(target, language: language, state: try answer.get())
     }
 
-    func mine() async throws -> [TranslationRequest] { served }
+    func mine() async throws -> [TranslationRequest] {
+        lock.withLock { _listings += 1 }
+        return served
+    }
 }
 
 final class MockTranslationQualityService: TranslationQualityProviding, @unchecked Sendable {

@@ -72,6 +72,26 @@ final class TranslationRequestCenterTests: XCTestCase {
         XCTAssertEqual(relaunched.ledger.unsent, [])
     }
 
+    func test_sync_withNothingUnderWay_readsNothing() async {
+        let service = MockTranslationRequestsService()
+        let sut = TranslationRequestCenter.isolated(service: service)
+
+        await sut.sync()
+
+        XCTAssertEqual(service.listings, 0)
+    }
+
+    func test_sync_whileARequestWaits_asksTheServerWhereItIs() async throws {
+        let service = MockTranslationRequestsService()
+        let sut = TranslationRequestCenter.isolated(service: service)
+        sut.ask(target, language: "fr", place: place)
+        try await eventually("la demande part") { sut.ledger.unsent.isEmpty }
+
+        await sut.sync()
+
+        XCTAssertEqual(service.listings, 1)
+    }
+
     func test_ask_refusedByTheServer_saysTheFailure() async throws {
         let service = MockTranslationRequestsService()
         service.answer = .failure(MeeshyError.server(statusCode: 422, message: ""))

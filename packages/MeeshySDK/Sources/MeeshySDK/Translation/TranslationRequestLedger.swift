@@ -69,6 +69,9 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         requests(forContent: contentId).filter { !$0.state.isSettled }.map(\.targetLanguage)
     }
 
+    /// Une demande de cet appareil attend encore sa réponse.
+    public var isWaiting: Bool { entries.values.contains { !$0.request.state.isSettled } }
+
     public var unsent: [Entry] { entries.values.filter { $0.isUnsent && $0.request.engine == .meeshy } }
 
     public mutating func begin(

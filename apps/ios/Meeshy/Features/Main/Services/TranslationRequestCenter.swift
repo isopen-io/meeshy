@@ -205,7 +205,8 @@ final class TranslationRequestCenter: ObservableObject {
 
     // MARK: - Revenir
 
-    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste.
+    /// Au retour du réseau ou de l'app : ce qui n'est pas parti repart, et le serveur dit où en est le reste. Sans
+    /// demande en cours sur cet appareil, il n'a rien à dire (#26647) : une demande d'ailleurs arrive par le socket.
     func sync() async {
         guard bindAccount() else { return }
         if let lastSync, now().timeIntervalSince(lastSync) < Self.syncInterval { return }
@@ -213,7 +214,7 @@ final class TranslationRequestCenter: ObservableObject {
         let owner = account
         relaySilentDevices()
         for entry in ledger.unsent { await send(entry.request.target, language: entry.request.targetLanguage) }
-        if let served = try? await service.mine(), account == owner { served.forEach(receive) }
+        if ledger.isWaiting, let served = try? await service.mine(), account == owner { served.forEach(receive) }
         guard account == owner else { return }
         ledger.expire(now: now())
         save()
