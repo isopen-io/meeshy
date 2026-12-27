@@ -85,6 +85,40 @@ final class KernelKeptPollTests: XCTestCase {
         XCTAssertFalse(phone.hasRetried)
     }
 
+    /// Une autre feuille est ouverte : le toucher ne lit rien, mais « Réessayer » reste proposé et sert une fois la feuille fermée.
+    func test_retryWhileAnotherSheetIsOpen_isOfferedAgain_andWorksOnceItIsClosed() async {
+        let phone = KernelPhone(KernelGatewayDouble()), bench = Bench()
+        bench.answers = [nil, poll()]
+        let coordinator = coordinator(of: phone)
+        await keep(bench, with: coordinator, on: phone)
+        coordinator.kernelBatch = KernelKeepBatch(items: [.photo("quai.jpg")], owner: phone.around.account)
+
+        phone.said.retry?()
+        await until { phone.said.stops.count == 2 }
+
+        XCTAssertEqual(phone.said.stops, [PollCardCopy.unavailable, PollCardCopy.unavailable])
+        XCTAssertEqual(bench.reads, 1)
+
+        coordinator.kernelBatch = nil
+        phone.said.retry?()
+        await until { phone.hasRetried }
+
+        XCTAssertEqual(bench.reads, 2)
+        XCTAssertTrue(phone.hasRetried)
+    }
+
+    /// Le même geste, lui, reste muet : la feuille déjà ouverte dit ce qui se passe.
+    func test_aFirstTryWhileAnotherSheetIsOpen_saysNothing() async {
+        let phone = KernelPhone(KernelGatewayDouble()), bench = Bench()
+        let coordinator = coordinator(of: phone)
+        coordinator.kernelBatch = KernelKeepBatch(items: [.photo("quai.jpg")], owner: phone.around.account)
+
+        await keep(bench, with: coordinator, on: phone)
+
+        XCTAssertTrue(phone.said.stops.isEmpty)
+        XCTAssertEqual(bench.reads, 0)
+    }
+
     /// Le message est au compte du geste : un autre ne le relit pas.
     func test_retryUnderAnotherAccount_readsNothing() async {
         let phone = KernelPhone(KernelGatewayDouble()), bench = Bench()

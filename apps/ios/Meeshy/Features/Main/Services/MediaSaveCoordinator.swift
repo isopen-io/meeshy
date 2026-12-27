@@ -189,9 +189,20 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     /// Un message, ou le lien d'une publication ou d'une communauté, pour `owner`, le compte du geste.
-    private func keepWhole(_ messageId: String, subject: KernelKeptParcel.Subject, owner: String?, keeper: KernelBackgroundKeep, isAgain: Bool = false,
+    /// `unread` : ce que le toast disait quand « Réessayer » a été touché.
+    private func keepWhole(_ messageId: String, subject: KernelKeptParcel.Subject, owner: String?, keeper: KernelBackgroundKeep, unread: String? = nil,
                            preparing prepare: @escaping @MainActor (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
-        guard !isProcessing, kernelBatch == nil else { return }
+        func offerRetry(_ reason: String) {
+            keeper.announcer.stopped(reason) { [self] in
+                guard let owner, isUnder(owner) else { return }
+                Task { await keepWhole(messageId, subject: subject, owner: owner, keeper: keeper, unread: reason, preparing: prepare) }
+            }
+        }
+        guard !isProcessing, kernelBatch == nil else {
+            // Le toucher a fermé le toast : sans un autre, la relecture se perdrait en silence.
+            if let unread { offerRetry(unread) }
+            return
+        }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
@@ -203,14 +214,10 @@ final class MediaSaveCoordinator: ObservableObject {
         switch await prepare(resolver) {
         case .ready(let parcel):
             let batch = KernelKeepBatch(items: [], message: parcel, owner: owner)
-            guard isAgain else { return await routeKernelBatch(batch) }
+            guard unread != nil else { return await routeKernelBatch(batch) }
             if isStillMine(batch) { keeper.resume(parcel) }
         case .refused(let reason): lastOutcome = .failed(reason)
-        case .unread(let reason):
-            keeper.announcer.stopped(reason) { [self] in
-                guard let owner, isUnder(owner) else { return }
-                Task { await keepWhole(messageId, subject: subject, owner: owner, keeper: keeper, isAgain: true, preparing: prepare) }
-            }
+        case .unread(let reason): offerRetry(reason)
         }
     }
 
