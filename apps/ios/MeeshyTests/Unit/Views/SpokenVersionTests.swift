@@ -195,6 +195,7 @@ final class VeiledContentSpeechTests: XCTestCase {
             MessageAttachment(id: "a1", fileName: "contrat-secret.pdf", originalName: "contrat-secret.pdf", mimeType: "application/pdf", fileSize: 1)
         ])
         blurred.replyTo = ReplyReference(messageId: "m0", authorName: "Lucía", previewText: "¿Cuál es el código?")
+        blurred.isBlurred = true
 
         let veiled = label(bubble(blurred))
         XCTAssertFalse(veiled.contains("contrat-secret"), veiled)
