@@ -6,9 +6,8 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.PostTranslationMerge
-import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.SocketPostRepostedData
-import me.meeshy.sdk.model.postTypeFromWire
+import me.meeshy.sdk.model.belongsToTray
 import me.meeshy.sdk.model.profile.PostEngagementPatches
 import me.meeshy.sdk.socket.SocialSocketManager
 
@@ -47,7 +46,7 @@ internal object ProfilePostsRealtime {
         val (overlay, fresh) = model.overlay.afterRepostEcho(data.repost.id, data.originalPostId, byMe = data.repost.author?.id == me)
         if (!fresh) return model
         val counted = model.posts.mapPost(data.originalPostId) { PostEngagementPatches.reposted(it, byMe = data.repost.author?.id == me) }
-        val belongsToTray = postTypeFromWire(data.repost.type) in TRAY_TYPES
+        val belongsToTray = data.repost.belongsToTray()
         val joinsHead = !belongsToTray && data.repost.author?.id == profileUserId && counted.none { it.id == data.repost.id }
         return model.copy(overlay = overlay, posts = if (joinsHead) listOf(data.repost) + counted else counted)
     }
@@ -74,8 +73,6 @@ internal object ProfilePostsRealtime {
         if (model.posts.none { it.id == postId }) return model
         return model.copy(posts = model.posts.mapPost(postId) { PostTranslationMerge.mergeTranslation(it, language, entry) ?: it })
     }
-
-    private val TRAY_TYPES = setOf(PostType.STORY, PostType.STATUS)
 }
 
 private inline fun List<ApiPost>.mapPost(postId: String, transform: (ApiPost) -> ApiPost): List<ApiPost> =

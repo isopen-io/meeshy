@@ -32,7 +32,7 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-const photo = (name = 'plage.jpg'): KernelIncoming => secretFile({ name, mimeType: 'image/jpeg', text: 'sable' });
+const photo = (name = 'plage.jpg', text = name): KernelIncoming => secretFile({ name, mimeType: 'image/jpeg', text });
 const itemOf = (read: KernelKeepItem['read'], id = 'm1'): KernelKeepItem => ({ id, name: 'plage.jpg', category: 'IMAGE', read });
 
 /** Un navigateur qui a déjà ouvert son coffre une fois, refermé ; et ce que la porte répond. */
@@ -48,7 +48,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
   let who: string | null = LEA;
   const watchers = new Set<(account: string | null) => void>();
   const leftover = createKernelLeftover();
-  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelFolder[])[], busy: 0, refreshed: 0 };
+  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelFolder[])[], isMessage: [] as boolean[], busy: 0, refreshed: 0 };
   const keep = (items: readonly KernelKeepItem[]): Promise<boolean> =>
     keepWithoutCode({
       session: { leftover, refreshOpen: async () => void (seen.refreshed += 1), account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
@@ -57,7 +57,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
       items,
       onBusy: () => void (seen.busy += 1),
       onEnd: (end) => void seen.ends.push(end),
-      onCode: (rest, kept) => void (seen.code.push(rest), seen.keptBefore.push(kept)),
+      onCode: (rest, kept, isMessage) => void (seen.code.push(rest), seen.keptBefore.push(kept), seen.isMessage.push(isMessage)),
     });
   const become = (next: string | null): void => {
     who = next;
@@ -89,6 +89,59 @@ describe('garder sans code (#25160)', () => {
     expect(d.watchers.size).toBe(0);
   });
 
+  test('un jumeau dans le même lot ne part qu’une fois, et la fin dit « Gardé » sans compter (#26489)', async () => {
+    const d = await door();
+    const twin = photo('copie.jpg', 'sable');
+    const other = secretFile({ name: 'sable.pdf', mimeType: 'application/pdf', text: 'sable' });
+    await d.keep([itemOf(async () => photo('plage.jpg', 'sable')), itemOf(async () => twin, 'm2'), itemOf(async () => other, 'm3')]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['IMAGE', 'DOCUMENT'], rest: [] });
+    expect([d.bench.gateway.items.size, twin.itemKey(), d.leftover.underWay.getState().size, d.leftover.store.getState()]).toEqual([2, null, 0, []]);
+  });
+
+  test('réseau coupé avant la validation, puis repris : le jumeau ne part toujours qu’une fois (#26489)', async () => {
+    const d = await door();
+    d.bench.gateway.answer('/api/v1/me/kernel/deposits', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    await d.keep([itemOf(async () => photo('plage.jpg', 'sable')), itemOf(async () => photo('copie.jpg', 'sable'), 'm2')]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    d.bench.gateway.restore();
+    await d.keep(d.leftover.among(['m1', 'm2']));
+    await until('repris', () => d.seen.ends.length === 2);
+    expect([d.seen.ends[1]?.kept, d.bench.gateway.items.size, d.leftover.store.getState()]).toEqual([['IMAGE'], 1, []]);
+  });
+
+  test('déjà dans le Kernel ou non, l’ajout sans code demande les mêmes choses et dit la même : il ne cherche rien (#26489)', async () => {
+    const d = await door();
+    const askedFor = async (file: KernelIncoming, times: number): Promise<readonly string[]> => {
+      const from = d.bench.gateway.seen.length;
+      await d.keep([itemOf(async () => file)]);
+      await until('gardé', () => d.seen.ends.length === times);
+      await settle(20);
+      return d.bench.gateway.paths().slice(from).map((path) => path.replace(/[0-9a-f-]{16,}|item-\d+|\/\d+/gi, '/#'));
+    };
+    const unknown = await askedFor(photo('plage.jpg', 'sable'), 1);
+    const known = await askedFor(photo('plage.jpg', 'sable'), 2);
+    expect(known).toEqual(unknown);
+    expect(d.seen.ends[1]).toEqual(d.seen.ends[0]!);
+    expect(d.bench.gateway.items.size).toBe(2);
+  });
+
+  test('deux liens d’un même lot ne sont pas des jumeaux (#26489)', async () => {
+    const d = await door();
+    const vault = d.browser.open();
+    await vault.unlock(CODE);
+    await vault.library.add(kernelLink({ kind: 'community', id: 'c1' }, 'Photographes'));
+    await settled(vault);
+    await vault.leave();
+    const linkItem = (id: string): KernelKeepItem => {
+      const target = { kind: 'post', id, type: 'POST' } as const;
+      return { id: `link:post:${id}`, name: id, category: 'KEPT', link: target, read: async () => kernelLink(target, id) };
+    };
+    expect(await d.keep([linkItem('p1'), linkItem('p2')])).toBe(true);
+    await until('gardés', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.kept, d.bench.gateway.items.size]).toEqual([['KEPT', 'KEPT'], 3]);
+  });
+
   test('la passerelle ne l’annonce pas : le code, sans rien lire ni demander', async () => {
     const d = await door({ deposits: false });
     const from = d.bench.gateway.seen.length;
@@ -118,6 +171,27 @@ describe('garder sans code (#25160)', () => {
     await until('fini', () => d.seen.ends.length === 1);
     expect(said(d.seen.ends[0])).toMatchObject({ kind: 'success', message: 'Message gardé dans le Kernel' });
     expect([...d.bench.gateway.items.values()].map(({ json, state }) => [json.category ?? json.folder, state])).toEqual([['KEPT', 'COMMITTED'], ['KEPT', 'DEPOSITED']]);
+  });
+
+  test('deux messages d’un même lot aux contenus pareils ne sont pas des jumeaux : chacun part (#26055, #26489)', async () => {
+    const d = await doorWithFolder();
+    const other = frozenMessage({ ref: { conversationId: 'c-awa', messageId: 'm-2', wasE2EE: false } }).incoming;
+    await d.keep([messageItem(frozenMessage().incoming), { ...messageItem(other), id: 'message:m-2' }]);
+    await until('fini', () => d.seen.ends.length === 1);
+    expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['KEPT', 'KEPT'], isMessage: true, rest: [] });
+    expect(d.bench.gateway.items.size).toBe(3);
+  });
+
+  test('un message parti sans code, puis le code pour le reste : la suite sait que c’était un message (#26055, #26489)', async () => {
+    const d = await doorWithFolder();
+    const refused = async (): Promise<KernelIncoming> => {
+      d.bench.gateway.answer('/api/v1/me/kernel/deposits', () => d.bench.gateway.refuse(409, 'KERNEL_DEPOSIT_INBOX_FULL'));
+      return photo('soir.jpg');
+    };
+    await d.keep([messageItem(frozenMessage().incoming), itemOf(refused, 'm2')]);
+    await until('le code', () => d.seen.code.length === 1);
+    expect([d.seen.keptBefore, d.seen.isMessage]).toEqual([[['KEPT']], [true]]);
+    expect(said({ reason: 'kept', kept: ['KEPT'], already: 1, isMessage: true, rest: [] })?.message).toBe('Message gardé dans le Kernel · Déjà dans ton Kernel : 1');
   });
 
   test('supprimé pendant l’envoi, un message ne se garde pas ; on le dit, et ni le code ni « Réessayer » ne se proposent (#26055)', async () => {

@@ -75,6 +75,7 @@ import { ENCRYPTION_MODE_UNSUPPORTED_CODE } from '@meeshy/shared/utils/conversat
 import { E2EE_DIRECT_NOT_A_PAIR_MESSAGE, E2EE_ERROR_CODES, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE } from '@meeshy/shared/types/e2ee-directory';
 import { membersWithoutEndToEndDevice } from '../../services/e2ee/members-without-device';
 import { activeMembershipOf, COMMUNITY_NOT_FOUND, hiddenFromViewer } from '../communities/serialization';
+import { agentInvitationRefusal } from '../../services/official-agent/exclusions';
 import {
   composeConversationUpdate,
   broadcastConversationUpdated,
@@ -230,21 +231,18 @@ export function registerCreateConversationRoute(
       const spend = communityAdmission ? await spendCommunitySalonAdmissionUndoable(fastify, userId, communityAdmission) : null;
       if (spend && !spend.verdict.allowed) return refuseCommunityAddition(reply, spend.verdict);
       if (communityAdmission?.kind === 'refused') return sendNotFound(reply, 'User to invite not found');
-
+      let admissionWritten = false;
+      try {
       // Block enforcement applies to DIRECT conversations only (group / community /
       // public / global / broadcast are never block-enforced). Bidirectional: reject
       // if the creator blocked the other party OR the other party blocked the creator.
       if (type === 'direct' && uniqueParticipantIds.length === 1) {
         const blocked = await isBlockedBetween(prisma, userId, uniqueParticipantIds[0]);
-        if (blocked) { await spend?.rendre(); throw createError(ErrorCode.USER_BLOCKED); }
+        if (blocked) { throw createError(ErrorCode.USER_BLOCKED); }
 
         // Idempotence DM — une conversation directe entre deux users est
-        // UNIQUE. Sans ce check, chaque « Nouvelle conversation → Créer »
-        // fabriquait une DM de plus (2 DM identiques observées en prod le
-        // 2026-07-03 pendant les tests d'appel) : on rouvre l'existante
-        // (200) au lieu d'en créer une deuxième. Les archivées comptent —
-        // recréer la DM d'un contact archivé doit la ROUVRIR, pas la
-        // dupliquer. Groupes : jamais dédupliqués (même-membres légitime).
+        // UNIQUE : on rouvre l'existante (200) au lieu d'en créer une deuxième.
+        // Les archivées comptent. Groupes : jamais dédupliqués (même-membres légitime).
         //
         // #12966 — une paire a au plus UN tête-à-tête `e2ee` et au plus UN
         // que le serveur lit. Sans précision, le chiffré d'abord, puis le plus
@@ -334,7 +332,6 @@ export function registerCreateConversationRoute(
             }
           }
 
-          await spend?.rendre();
           const sealed = await sealReopenedDirect(prisma, nascentRegimeDeps(prisma), { conversation: existingDirect, enabledBy: userId });
 
           return sendSuccess(reply, {
@@ -348,7 +345,6 @@ export function registerCreateConversationRoute(
 
       // #20073 — un tête-à-tête chiffré ne naît que si chacun a un appareil chiffré ; personne n'est nommé.
       if (type === 'direct' && regime.mode === 'e2ee' && (await membersWithoutEndToEndDevice(prisma, [userId, ...uniqueParticipantIds])).length > 0) {
-        await spend?.rendre();
         return sendError(reply, 409, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE, { code: E2EE_ERROR_CODES.PARTICIPANT_WITHOUT_DEVICE });
       }
 
@@ -365,8 +361,10 @@ export function registerCreateConversationRoute(
       const allUserIds = [userId, ...uniqueParticipantIds];
       const allUsers = await prisma.user.findMany({
         where: { id: { in: allUserIds } },
-        select: { id: true, displayName: true, username: true, avatar: true, ...RECIPIENT_LANG_SELECT }
+        select: { id: true, displayName: true, username: true, avatar: true, role: true, ...RECIPIENT_LANG_SELECT }
       });
+      const agentRefusal = agentInvitationRefusal({ type, accounts: allUsers });
+      if (agentRefusal) { await spend?.rendre(); return sendError(reply, agentRefusal.statusCode, agentRefusal.error, { code: agentRefusal.code }); }
       const userMap = new Map(allUsers.map(u => [u.id, u]));
       // #9711 — la langue de chaque fondateur, descendue de SON prisme ; une
       // ligne sans `language` prenait le défaut `"en"` du schéma.
@@ -474,6 +472,7 @@ export function registerCreateConversationRoute(
       // entrent selon le plan admis plus haut (#16639, `planCommunityAdmission`).
       if (communityId && communityAdmission?.kind === 'admitted') {
         await applyCommunityAdmission(prisma, communityId, communityAdmission, communityMemberAnnouncerFrom(fastify));
+        admissionWritten = true;
       }
 
       // Pour les DMs, pas de titre — le frontend résout le nom de l'interlocuteur
@@ -588,7 +587,7 @@ export function registerCreateConversationRoute(
         participants: withoutRequestColumns(conversation.participants),
         title: displayTitle
       }, { statusCode: 201 });
-
+      } finally { if (!admissionWritten) await spend?.rendre().catch(() => undefined); }
     } catch (error) {
       if (isServerAtRestUnavailable(error)) {
         logger.error('conversation not created: server encryption unavailable', { reason: error.reason });

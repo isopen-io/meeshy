@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import me.meeshy.sdk.model.PrivacyPreferences
@@ -30,6 +31,9 @@ public interface PrivacyPreferencesStore {
 
     /** Persists the whole privacy preference block. */
     public suspend fun setPreferences(preferences: PrivacyPreferences)
+
+    /** Le bloc PERSISTÉ, en attendant la première lecture du disque ; un magasin sans disque rend [preferences]. */
+    public suspend fun awaitHydrated(): PrivacyPreferences = preferences.value
 }
 
 /** Volatile [PrivacyPreferencesStore] — for tests and previews. */
@@ -63,6 +67,9 @@ public class DataStorePrivacyPreferencesStore(
     override suspend fun setPreferences(preferences: PrivacyPreferences) {
         dataStore.edit { prefs -> prefs[KEY] = preferences.storageValue }
     }
+
+    override suspend fun awaitHydrated(): PrivacyPreferences =
+        privacyPreferencesFromStorage(dataStore.data.first()[KEY])
 
     private companion object {
         private val KEY = stringPreferencesKey("privacy_preferences")

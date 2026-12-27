@@ -29,6 +29,7 @@ import { announceTranslatedBios, startBioTranslation } from './services/profile/
 import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { skipEmptyLists } from './utils/prisma-empty-lists';
+import { accountsReadByParts } from './utils/prisma-member-accounts';
 import { GATEWAY_PRISMA_OPTIONS, logPrismaErrors } from './utils/prisma-error-log';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
 // logger sans importer `server.ts` (effets de bord au chargement du module —
@@ -56,7 +57,7 @@ import { redactReaderFileUrl } from './utils/redact-reader-file-url';
 import { createDeviceLocaleMiddleware } from './middleware/deviceLocale';
 import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
 import { requestIdPlugin } from './middleware/request-id';
-import { CORS_METHODS, CORS_EXPOSED_HEADERS } from './config/cors-methods';
+import { CORS_METHODS, CORS_EXPOSED_HEADERS, CORS_MAX_AGE_SECONDS } from './config/cors-methods';
 import { writeCrashLog } from './utils/crash-log';
 import { flushNotificationsAtShutdown } from './services/notifications/flushAtShutdown';
 import { runShutdownSteps } from './utils/run-shutdown-steps';
@@ -87,6 +88,7 @@ import { RedisDeliveryQueue } from './services/RedisDeliveryQueue';
 import { setSharedDeliveryQueue } from './services/delivery-queue-registry';
 import { gatewayDeliveryQueueSealer } from './services/deliveryQueueSealing';
 import { startGatewayInstanceCensus } from './services/gatewayInstanceCensus';
+import { setSoleInstanceWitness } from './socketio/serverCapabilities';
 import { TusCleanupService } from './services/TusCleanupService';
 import { ExpiredMessagesCleanupService } from './services/ExpiredMessagesCleanupService';
 import { EphemeralRecipientExpiryService } from './services/EphemeralRecipientExpiryService';
@@ -241,7 +243,7 @@ class MeeshyServer {
     }
 
     const stripDataUri = (v: string | null | undefined) => (v?.startsWith('data:') ? null : v ?? null);
-    this.prisma = skipEmptyLists(logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
+    this.prisma = accountsReadByParts(skipEmptyLists(logPrismaErrors(new PrismaClient(GATEWAY_PRISMA_OPTIONS)).$extends({
       result: {
         user: {
           avatar: { needs: { avatar: true }, compute: (u) => stripDataUri(u.avatar) },
@@ -251,7 +253,7 @@ class MeeshyServer {
           avatar: { needs: { avatar: true }, compute: (c) => stripDataUri(c.avatar) },
         },
       },
-    }) as unknown as PrismaClient);
+    }) as unknown as PrismaClient));
 
     registerEmailRecipientLookup(prismaRecipientAddressLookup(this.prisma)); // #8238 — garde centrale des e-mails
     configureAtRestFileAccess(atRestFileAccessFor(this.prisma)); // #13100 — les fichiers scellés au repos s'ouvrent par ce processus
@@ -281,6 +283,8 @@ class MeeshyServer {
 
     // Initialiser la delivery queue Redis
     // #19947 — le recensement atteste l'instance unique sans laquelle la file ne garde aucun clair dans le tas.
+    // #26650 — la même attestation décide si la socket annonce la remise automatique.
+    setSoleInstanceWitness(this.instanceCensus);
     this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma), { soleInstance: this.instanceCensus });
     // #16706 — l'instance VIVANTE est celle-ci : `manager.setDeliveryQueue` la fait descendre
     // jusqu'aux quatre handlers qui enfilent, donc la seule dont la tranche MÉMOIRE porte des
@@ -630,7 +634,8 @@ class MeeshyServer {
       }),
       credentials: true,
       methods: CORS_METHODS,
-      exposedHeaders: CORS_EXPOSED_HEADERS
+      exposedHeaders: CORS_EXPOSED_HEADERS,
+      maxAge: CORS_MAX_AGE_SECONDS
     });
 
     // #19280 — vidange de l'arrêt : 503 + CORS de la passerelle, santé unhealthy.
@@ -1019,7 +1024,6 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       if (this.agentClient) {
         const manager = this.socketIOHandler.getManager();
         if (manager) {
-          manager.setAgentClient(this.agentClient);
           this.agentClient.onResponse(async (response) => {
             await manager.handleAgentResponse(response as Parameters<typeof manager.handleAgentResponse>[0]);
           });

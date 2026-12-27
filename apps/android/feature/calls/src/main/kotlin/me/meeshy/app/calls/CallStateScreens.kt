@@ -49,6 +49,7 @@ internal fun endedMotiveLabel(motive: CallEndMotive): String = when (motive) {
     CallEndMotive.Rejected -> stringResource(R.string.call_ended_declined)
     CallEndMotive.Missed -> stringResource(R.string.call_ended_missed)
     CallEndMotive.ConnectionLost -> stringResource(R.string.call_ended_connection_lost)
+    CallEndMotive.ContinuedElsewhere -> stringResource(R.string.call_ended_continues_elsewhere)
 }
 
 @Composable

@@ -14,6 +14,7 @@ import { PeerAvatar } from '@/components/peer-avatar';
 import { callActions } from '@/lib/calls/call-actions';
 import { bannerHandoffStore, holdBanner, leaveBanner, leaveForm, releaseBannerHold } from '@/lib/calls/call-bubble-handoff';
 import {
+  BANNER_CORNER_RADIUS,
   bannerAnswerLanding,
   bannerClip,
   bannerDragOffset,
@@ -27,7 +28,7 @@ import {
   type BannerControl,
 } from '@/lib/calls/call-incoming-banner';
 import { personTint } from '@/lib/calls/call-speaker-color';
-import type { ActiveCall } from '@/lib/calls/call-store';
+import { expandIncomingForm, type ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
 import { cameraDenied, hasLiveVideo, incomingAcceptOptions, type IncomingChoice } from '@/lib/calls/incoming-self-preview';
 import { setVideoEffects, VIDEO_PRESET_CATALOG, videoEffectsStore, type VideoPreset } from '@/lib/calls/video-effects';
@@ -45,6 +46,7 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * son nom et l'état, puis les contrôles de la loi `call-incoming-banner.ts` ; l'écran d'en dessous reste
  * utilisable. Avant le décroché, micro et caméra sont des CHOIX locaux : rien ne part avant la réponse.
  *
+ * - Toucher l'aperçu ouvre le plein écran SANS décrocher (#26272), micro et caméra choisis gardés.
  * - « Répondre » décroche ET réduit l'appel : ma vidéo part ⇒ vignette, qui PART du cadre de la carte
  *   (#24401, `CallBannerAnswerMorph` d'iOS) ; audio ou caméra coupée ⇒ bandeau (#26271) ; la carte reste, muette, jusqu'à ce que la vignette en soit partie, puis
  *   son verre s'efface ;
@@ -86,7 +88,7 @@ const stageRaisedOverModal = (element: Element | null): boolean => {
 function Preview({ call }: { readonly call: ActiveCall }) {
   const playing = hasLiveVideo(call.preview);
   return (
-    <div aria-hidden="true" className="relative grid shrink-0 place-items-center call-frame-edge overflow-hidden rounded-card" style={{ ...PREVIEW, background: 'var(--color-scrim-soft)' }} data-call-banner-preview="">
+    <div aria-hidden="true" className="relative grid place-items-center call-frame-edge overflow-hidden rounded-card" style={{ ...PREVIEW, background: 'var(--color-scrim-soft)' }} data-call-banner-preview="">
       {playing && call.preview !== null ? (
         <StreamVideo stream={call.preview} mirrored={false} className="size-full" />
       ) : (
@@ -248,7 +250,9 @@ function useBannerDrag({ frame, handle, onOpen, onStow }: { readonly frame: RefO
     if (pull === null) stopSettling();
   }, [pull === null]);
   const onPointerDown = (event: PointerEvent<HTMLElement>): void => {
-    if ((event.target as HTMLElement).closest('button, input, textarea, a') !== null && (event.target as HTMLElement).closest('[data-call-banner-handle]') === null) return;
+    const target = event.target as HTMLElement;
+    /* La poignée et l'aperçu sont des boutons qui se tirent AUSSI : un toucher les active, un glissé emmène la carte. */
+    if (target.closest('button, input, textarea, a') !== null && target.closest('[data-call-banner-handle], [data-call-banner-expand]') === null) return;
     stopSettling();
     drag.current = {
       y: event.clientY,
@@ -408,6 +412,14 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     impact('medium');
     callActions.decline();
   };
+  /** Toucher l'aperçu : le plein écran grandit depuis le cadre de la carte, l'appel sonne toujours. */
+  const expand = (): void => {
+    if (answered) return;
+    impact('light');
+    const box = card.current?.getBoundingClientRect();
+    if (box !== undefined && !prefersReducedMotion()) leaveBanner(bannerReleasedClip(box, { width: window.innerWidth, height: window.innerHeight }, { top: 0, side: 0, bottom: 0, radius: BANNER_CORNER_RADIUS }));
+    expandIncomingForm(choice);
+  };
   const handle = useRef<HTMLButtonElement>(null);
   const { offset, pull, handlers } = useBannerDrag({
     frame: card,
@@ -533,7 +545,9 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
         >
           <PreviewBackdrop call={call} />
           <div className="flex items-center gap-3">
-            <Preview call={call} />
+            <button type="button" onClick={expand} aria-label={translateCallControls(language, 'callControls.banner.fullScreen')} className="call-button-press shrink-0 rounded-card" data-call-banner-expand="">
+              <Preview call={call} />
+            </button>
             <div className="min-w-0 flex-1" aria-live="polite">
               <p className="line-clamp-2 text-body font-semibold" data-call-banner-name="">
                 {name}

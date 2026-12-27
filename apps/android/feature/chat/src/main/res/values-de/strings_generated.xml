@@ -395,6 +395,9 @@
     <string name="conversation_stats_type_text">Text</string>
     <string name="conversation_stats_type_video">Videos</string>
     <string name="conversation_stats_words">Wörter</string>
+    <string name="conversation_translation_offer_activate">Aktivieren</string>
+    <string name="conversation_translation_offer_active">Diese Unterhaltung wird übersetzt</string>
+    <string name="conversation_translation_offer_undo">Rückgängig</string>
     <string name="dashboard_health">Gesundheit</string>
     <string name="dashboard_period_all">Gesamter Zeitraum</string>
     <string name="dashboard_period_month">Letzte 30 Tage</string>

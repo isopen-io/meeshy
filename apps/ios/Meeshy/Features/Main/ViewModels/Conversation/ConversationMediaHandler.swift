@@ -70,7 +70,7 @@ final class ConversationMediaHandler {
         }
         guard allowImage || allowVideo || allowAudio || snapshot.contains(where: { $0.attachments.contains(where: isSmall) }) else { return }
         inFlightTask = Task(priority: .utility) {
-            let imageStore = await CacheCoordinator.shared.images
+            let imageStore = CacheCoordinator.shared.images
 
             // Parallel prefetch: images / thumbnails / audio in a TaskGroup.
             await withTaskGroup(of: Void.self) { group in

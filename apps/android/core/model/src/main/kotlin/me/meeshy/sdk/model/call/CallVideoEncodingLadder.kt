@@ -20,6 +20,9 @@ data class CallVideoEncodingStep(
  * bornée par l'estimation de bande passante, [AdaptiveBitrateLaw.effectiveLevel]) et `survivalSample` l'heuristique
  * RTT/perte SEULE. Un lien bridé mais sain reste en vidéo continue au palier qu'il tient ; seul un lien réellement
  * dégradé gèle.
+ *
+ * Un `survivalSample` nul ne nourrit pas la survie (#21043, iOS `didCollectStats`) : le palier suit le lien, le gel
+ * reste où il est — ni ouvert, ni levé.
  */
 data class CallVideoEncodingLadder(
     val level: VideoQualityLevel = VideoQualityLevel.EXCELLENT,
@@ -39,9 +42,9 @@ data class CallVideoEncodingLadder(
         nowSeconds: Double,
         userWantsVideo: Boolean,
         policy: VideoSurvivalPolicy = VideoSurvivalPolicy(),
-        survivalSample: VideoQualityLevel = sample,
+        survivalSample: VideoQualityLevel? = sample,
     ): CallVideoEncodingStep {
-        val survivalNext = policy.reduce(survival, survivalSample, nowSeconds, userWantsVideo).state
+        val survivalNext = survivalSample?.let { policy.reduce(survival, it, nowSeconds, userWantsVideo).state } ?: survival
         val frozenChanged = survivalNext.isSending != survival.isSending
         val thermalChanged = thermal != this.thermal
         val debounced = levelChangedAtSeconds?.let { nowSeconds - it < DEBOUNCE_SECONDS } ?: false

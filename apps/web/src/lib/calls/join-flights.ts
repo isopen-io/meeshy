@@ -9,6 +9,20 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
  */
 export type JoinSettings = { readonly audioEnabled: boolean; readonly videoEnabled: boolean };
 
+/**
+ * La marque additive d'une jointure : la sonnerie (#24453) OU la reprise née d'un geste (#26715). Une seule à la fois :
+ * une jointure de sonnerie ne reprend jamais l'appel. Absente, la charge ne porte aucune des deux clés, jamais `false`.
+ */
+export type JoinMark = 'onRing' | 'takeOver';
+
+/** La charge de `call:join`, son seul site de composition. */
+export const joinPayload = (callId: string, settings: JoinSettings, mark?: JoinMark) => ({
+  callId,
+  ...(mark === 'onRing' ? { onRing: true as const } : {}),
+  ...(mark === 'takeOver' ? { takeOver: true as const } : {}),
+  settings,
+});
+
 export type JoinAckOutcome = { readonly ok: true } | { readonly ok: false; readonly code: string };
 
 export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly depart: string | null };

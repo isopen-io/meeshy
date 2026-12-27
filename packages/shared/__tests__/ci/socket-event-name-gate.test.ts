@@ -279,10 +279,13 @@ describe('socket event names spelled out by native clients', () => {
     expect(found.length).toBeGreaterThanOrEqual(floor);
   });
 
+  // Un nom sans deux-points (`authenticated`) n'est admis que si le contrat le DÉCLARE tel quel.
   it('reads every raw value of the iOS SocketEvent table as a product channel name', () => {
     const tableNames = occurrences.filter((o) => o.site === 'SocketEvent');
     expect(tableNames.length).toBeGreaterThanOrEqual(60);
-    expect(tableNames.filter((o) => !PRODUCT_EVENT_SHAPE.test(o.eventName)).map((o) => o.eventName)).toEqual([]);
+    expect(
+      tableNames.filter((o) => !PRODUCT_EVENT_SHAPE.test(o.eventName) && !DECLARED_EVENT_NAMES.has(o.eventName)).map((o) => o.eventName),
+    ).toEqual([]);
   });
 
   it('only ever names a channel the shared contract declares', () => {

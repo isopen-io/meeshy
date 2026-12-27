@@ -284,7 +284,7 @@ final class AttachmentDownloadCenter {
             let store: DiskCacheStore
             switch cacheStore {
             case .audio: store = await CacheCoordinator.shared.audio
-            case .image: store = await CacheCoordinator.shared.images
+            case .image: store = CacheCoordinator.shared.images
             case .video: store = await CacheCoordinator.shared.video
             case .document: store = await DocumentDownloadStore.store()
             }

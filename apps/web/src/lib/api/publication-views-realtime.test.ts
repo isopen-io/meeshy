@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 
-import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
+import { STORY_FEED_QUERY_KEY, STORY_TRAY_QUERY_KEY, storyPostQueryKey, type StoryFeedPost, type StoryTrayPost } from './stories';
 import { applyStoryViewedEvent } from './publication-views-realtime';
 import { storyViewersQueryKey } from './publication-viewers';
 
@@ -24,6 +24,7 @@ const story = (patch: Partial<StoryFeedPost> = {}): StoryFeedPost => ({
   viewCount: 8,
   ...patch,
 });
+const tile = (patch: Partial<StoryTrayPost> = {}): StoryTrayPost => ({ id: 'st-mienne', type: 'STORY', createdAt: '2026-09-24T08:00:00.000Z', viewCount: 8, ...patch });
 
 /* #20443 — la charge TELLE QUE LA PASSERELLE L'ÉMET : `story:viewed` ne nomme
    plus personne, les deux clés nominatives partant à la chaîne vide (elles
@@ -42,6 +43,21 @@ describe('applyStoryViewedEvent — le compte des vues et la liste suivent en di
 
     expect(queryClient.getQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY)?.map((s) => s.viewCount)).toEqual([9, 2]);
     expect(queryClient.getQueryData<StoryFeedPost>(storyPostQueryKey('st-mienne'))?.viewCount).toBe(9);
+  });
+
+  test('le compte arrive aussi au plateau, que « Mes stories » affiche', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData<readonly StoryTrayPost[]>(STORY_TRAY_QUERY_KEY, [tile(), tile({ id: 'st-autre', viewCount: 2 })]);
+    applyStoryViewedEvent(queryClient, event);
+    expect(queryClient.getQueryData<readonly StoryTrayPost[]>(STORY_TRAY_QUERY_KEY)?.map((s) => s.viewCount)).toEqual([9, 2]);
+  });
+
+  test('un plateau à relire le reste : le compte posé ne fait pas passer pour fraîche une story qui vient d’arriver', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData<readonly StoryTrayPost[]>(STORY_TRAY_QUERY_KEY, [tile()]);
+    void queryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY });
+    applyStoryViewedEvent(queryClient, event);
+    expect(queryClient.getQueryState(STORY_TRAY_QUERY_KEY)?.isInvalidated).toBe(true);
   });
 
   test('la liste des lecteurs est INVALIDÉE — la feuille ouverte se relit, sans squelette', () => {

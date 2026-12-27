@@ -85,7 +85,7 @@ struct ComposerLinksPage: View {
     private func row(_ item: ConversationMediaHubItem) -> some View {
         if case .link(let url, _, _) = item.payload {
             HStack(spacing: MeeshySpacing.sm) {
-                LinkPreviewCard(urlString: url, accentColor: links.accentHex, isDark: isDark)
+                LinkPreviewCard(urlString: url, accentColor: links.accentHex, isDark: isDark, reading: item.linkReading)
                 MeeshyGlassButton(systemImage: "plus", label: ComposerLinksCopy.add, size: .s36, tone: .theme, tint: tint) {
                     links.onLink(url)
                 }

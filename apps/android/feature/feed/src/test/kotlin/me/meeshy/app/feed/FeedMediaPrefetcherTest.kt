@@ -11,6 +11,7 @@ import me.meeshy.sdk.media.InMemoryMediaDownloadPreferencesStore
 import me.meeshy.sdk.media.InMemoryNetworkConditionMonitor
 import me.meeshy.sdk.model.AutoDownloadPolicy
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.MeeshyImageVariant
 import me.meeshy.sdk.model.MediaDownloadPreferences
 import me.meeshy.sdk.model.NetworkCondition
 import org.junit.Test
@@ -56,6 +57,8 @@ class FeedMediaPrefetcherTest {
         scope = this,
     )
 
+    private fun variant(width: Int) = MeeshyImageVariant(width = width, height = width, url = "https://cdn/$width.webp", size = 1)
+
     private val allowAll = FeedPrefetchAllowance(image = true, video = true, audio = true)
     private val allowNone = FeedPrefetchAllowance(image = false, video = false, audio = false)
 
@@ -78,9 +81,12 @@ class FeedMediaPrefetcherTest {
     }
 
     @Test
-    fun `une image tire sa vignette puis son original, un document rien`() {
-        assertThat(FeedMediaPrefetcher.targetsFor(item("i", FeedMediaType.IMAGE, "https://cdn/i.jpg"), allowAll))
-            .containsExactly(FeedPrefetchTarget.Image("https://cdn/i.jpg"), FeedPrefetchTarget.Image("https://cdn/i")).inOrder()
+    fun `une image ne tire que l adresse que la carte affichera, un document rien`() {
+        val image = item("i", FeedMediaType.IMAGE, "https://cdn/i.jpg").copy(width = 3000, variants = listOf(variant(640), variant(1080)))
+
+        assertThat(FeedMediaPrefetcher.targetsFor(image, allowAll, cardWidthPx = 1080))
+            .containsExactly(FeedPrefetchTarget.Image(image.cardUrl(1080)))
+        assertThat(image.cardUrl(1080)).isEqualTo("https://cdn/1080.webp")
         assertThat(FeedMediaPrefetcher.targetsFor(item("d", FeedMediaType.DOCUMENT), allowAll)).isEmpty()
     }
 

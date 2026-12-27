@@ -5,10 +5,11 @@ import { endToEndRegimeLedger, mayPersistConversationContent } from '@/lib/end-t
 import { createAccountCacheShelf } from './account-caches';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-order';
 import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
-import { ApiError } from './client';
 import { apiConfig } from './config';
 import { resetAbsentMedia } from './media-absent';
 import { reactionStore } from './reaction-store';
+import { retryDelay, shouldRetry, spareBackgroundRetries } from './query-retry';
+import { rereadsOnReturn } from './return-rereads';
 /* `souverain.ts` n'a AUCUNE dépendance — c'est ce qui le rend importable
    depuis le socle sans y tirer les décodeurs d'administration (#6862). */
 import { estClefNonPersistable } from './souverain';
@@ -28,22 +29,6 @@ import { sessionIdentityKey, sessionStore, type SessionState, type SessionStoreA
 
 const CACHE_KEY = 'meeshy.query-cache';
 const DEBOUNCE_MS = 250;
-
-/**
- * `shouldRetry` — LES DEUX MOITIÉS d'une même règle (§7.2, README) :
- *  - un `ApiError` 401/403/404 est un REFUS, jamais transitoire — retenter ne
- *    changera rien tant que l'identité ou le droit ne bougent pas ⇒ FAUX dès
- *    le premier échec ;
- *  - tout le reste (réseau, 5xx, `TIMEOUT`) EST transitoire ⇒ retenté jusqu'à
- *    DEUX fois (trois tentatives au total — même borne que le `retry: 2`
- *    numérique qu'il remplace dans `main.tsx`).
- */
-export function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404)) {
-    return false;
-  }
-  return failureCount < 2;
-}
 
 export type StorageLike = {
   getItem(key: string): string | null;
@@ -226,11 +211,13 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
         staleTime: 30_000,
         gcTime: 24 * 60 * 60 * 1000,
         retry: shouldRetry,
-        refetchOnWindowFocus: true,
-        refetchOnReconnect: true,
+        retryDelay,
+        refetchOnWindowFocus: rereadsOnReturn,
+        refetchOnReconnect: rereadsOnReturn,
       },
     },
   }) as AppQueryClient;
+  spareBackgroundRetries(client);
   /* L'état du jeu ne recule jamais (#10898, #10900) : une écriture plus ancienne que celle en cache est ignorée. */
   client.setQueryDefaults(ENGAGEMENT_PROGRESS_QUERY_KEY, { structuralSharing: keepNewerGameState });
 

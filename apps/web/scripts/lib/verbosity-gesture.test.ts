@@ -21,6 +21,13 @@ const VIEWS_PATH = new URL('../../verbosity-views.json', import.meta.url);
 type ListedView = { readonly name: string; readonly path: string; readonly scope?: string; readonly steps?: readonly VerbosityStep[]; readonly uncovered?: string };
 const listedViews = (): readonly ListedView[] => (JSON.parse(readFileSync(VIEWS_PATH, 'utf8')) as { views: readonly ListedView[] }).views;
 
+const BUDGETS_PATH = new URL('../../verbosity-budgets.json', import.meta.url);
+type ListedBudgets = {
+  readonly views: Readonly<Record<string, { readonly total: number; readonly firstScreen: number }>>;
+  readonly uncovered?: Readonly<Record<string, string>>;
+};
+const listedBudgets = (): ListedBudgets => JSON.parse(readFileSync(BUDGETS_PATH, 'utf8')) as ListedBudgets;
+
 describe('les gestes qui mènent à une vue sans adresse (#25825)', () => {
   test('un toucher, une saisie d’un seul tenant et une attente se jouent dans l’ordre, sur le premier élément désigné', async () => {
     const { calls, page } = recordingPage();
@@ -81,5 +88,39 @@ describe('les gestes qui mènent à une vue sans adresse (#25825)', () => {
       expect(steps.some((step) => 'type' in step)).toBe(true);
       expect(steps.at(-1)).toEqual({ waitFor: row });
     }
+  });
+});
+
+describe('les fiches paramétrées de /links/** ont un identifiant de fixture désigné (#17614)', () => {
+  const designated: readonly (readonly [string, string])[] = [
+    ['links-share-link', '/links/share/mshy_equipe-deploiement_7f3a'],
+    ['links-share-link-arrivals', '/links/share/mshy_equipe-deploiement_7f3a/arrivals'],
+    ['links-tracking-token', '/links/tracking/rentree'],
+    ['links-communities-community', '/links/communities/cm1'],
+  ];
+
+  for (const [name, path] of designated) {
+    test(`${name} est capturée sur l’identifiant de fixture ${path}, sans « non couverte », avec un budget total et premier écran`, () => {
+      const view = listedViews().find((candidate) => candidate.name === name);
+      expect(view?.path).toBe(path);
+      expect(view?.uncovered).toBeUndefined();
+
+      const budgets = listedBudgets();
+      const budget = budgets.views[name];
+      expect(budget).toBeDefined();
+      expect(Number.isInteger(budget?.total)).toBe(true);
+      expect(Number.isInteger(budget?.firstScreen)).toBe(true);
+      expect(budget?.total).toBeGreaterThan(0);
+      expect(budget?.firstScreen).toBeGreaterThan(0);
+      if (budget !== undefined) {
+        expect(budget.firstScreen).toBeLessThanOrEqual(budget.total);
+      }
+      expect(budgets.uncovered?.[name]).toBeUndefined();
+    });
+  }
+
+  test('aucune vue /links/** ne reste non couverte, ni dans la liste des vues ni dans les budgets', () => {
+    expect(listedViews().filter((view) => view.name.startsWith('links-') && view.uncovered !== undefined).map((view) => view.name)).toEqual([]);
+    expect(Object.keys(listedBudgets().uncovered ?? {}).filter((name) => name.startsWith('links-'))).toEqual([]);
   });
 });

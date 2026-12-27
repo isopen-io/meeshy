@@ -73,6 +73,8 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.truth)
     testImplementation(libs.okhttp.mockwebserver)
+    // Le refus d'une page de messages se joue avec l'exception que Retrofit lève (#26055).
+    testImplementation(libs.retrofit)
     testImplementation(libs.mockk)
     // Le sceau d'un ajout sans code (#25158) s'exécute dans ces tests : même natif de bureau que `:core:kernel`.
     testImplementation(libs.libsignal.client)

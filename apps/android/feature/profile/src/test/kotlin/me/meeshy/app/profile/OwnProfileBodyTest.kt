@@ -43,8 +43,8 @@ class OwnProfileBodyTest {
 
     private fun show(
         state: OwnProfileUiState,
-        onOpenFriendRequests: () -> Unit = {},
         onOpenMeeshySpace: (() -> Unit)? = null,
+        onOpenFriendRequests: () -> Unit = {},
     ) {
         compose.setContent {
             MeeshyTheme {

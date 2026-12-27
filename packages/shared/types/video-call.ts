@@ -413,6 +413,13 @@ export interface CallJoinEvent {
    * qu'il tient encore sa connexion média. Un client rechargé ne le pose pas.
    */
   readonly mediaConnectionKept?: boolean;
+  /**
+   * Marqueur ADDITIF (#24484) : la jointure est née d'un GESTE (« reprendre ici ») —
+   * l'appareil prend l'appel à l'autre appareil du compte qui le tient. Absent, une
+   * jointure ne reprend rien tant qu'elle n'a pas négocié (réponse SDP) : un appareil
+   * qui ne fait que sonner en retard n'enlève pas l'appel à celui qui a décroché.
+   */
+  readonly takeOver?: boolean;
   readonly settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;

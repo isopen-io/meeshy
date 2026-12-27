@@ -13,6 +13,9 @@ import Foundation
 
 public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case accountDeletion
+    case agent
+    case agentForget
+    case agentSettings
     case birthDate
     case callAvailability
     case categories
@@ -35,6 +38,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case deviceMotion
     case deviceMotionSettings
     case deviceReachabilitySettings
+    case deviceSettings
     case deviceSleep
     case deviceSleepSettings
     case deviceTimeZone
@@ -145,6 +149,9 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     public var path: String {
         switch self {
         case .accountDeletion: return "/api/v1/me/account/deletion"
+        case .agent: return "/api/v1/me/agent"
+        case .agentForget: return "/api/v1/me/agent/forget"
+        case .agentSettings: return "/api/v1/me/agent/settings"
         case .birthDate: return "/api/v1/me/birth-date"
         case .callAvailability: return "/api/v1/me/call-availability"
         case .categories: return "/api/v1/me/categories"
@@ -167,6 +174,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .deviceMotion: return "/api/v1/me/device/motion"
         case .deviceMotionSettings: return "/api/v1/me/device/motion/settings"
         case .deviceReachabilitySettings: return "/api/v1/me/device/reachability/settings"
+        case .deviceSettings: return "/api/v1/me/device/settings"
         case .deviceSleep: return "/api/v1/me/device/sleep"
         case .deviceSleepSettings: return "/api/v1/me/device/sleep/settings"
         case .deviceTimeZone: return "/api/v1/me/device/time-zone"

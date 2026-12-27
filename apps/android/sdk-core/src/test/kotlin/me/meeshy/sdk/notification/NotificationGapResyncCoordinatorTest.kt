@@ -1,6 +1,7 @@
 package me.meeshy.sdk.notification
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -112,5 +113,62 @@ class NotificationGapResyncCoordinatorTest {
         advanceTimeBy(400)
 
         assertThat(f.runs()).isEqualTo(2)
+    }
+
+    @Test
+    fun `un declencheur tardif n'annule pas la relecture deja partie, il en arme une autre`() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        var started = 0
+        var finished = 0
+        val gaps = MutableSharedFlow<Unit>()
+        val coordinator = NotificationGapResyncCoordinator(
+            runner = NotificationResyncRunner {
+                started++
+                answer.await()
+                finished++
+            },
+            gaps = gaps,
+            reconnections = MutableSharedFlow(),
+            foregrounds = MutableSharedFlow(),
+            scope = backgroundScope,
+        ).also { it.attach() }
+        runCurrent()
+        gaps.emit(Unit)
+        advanceTimeBy(400)
+
+        gaps.emit(Unit)
+        advanceTimeBy(400)
+        assertThat(started).isEqualTo(1)
+        answer.complete(Unit)
+        runCurrent()
+
+        assertThat(started).isEqualTo(2)
+        assertThat(finished).isEqualTo(2)
+    }
+
+    @Test
+    fun `la deconnexion abandonne aussi la relecture deja partie`() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        var finished = 0
+        val gaps = MutableSharedFlow<Unit>()
+        val coordinator = NotificationGapResyncCoordinator(
+            runner = NotificationResyncRunner {
+                answer.await()
+                finished++
+            },
+            gaps = gaps,
+            reconnections = MutableSharedFlow(),
+            foregrounds = MutableSharedFlow(),
+            scope = backgroundScope,
+        ).also { it.attach() }
+        runCurrent()
+        gaps.emit(Unit)
+        advanceTimeBy(400)
+
+        coordinator.detach()
+        answer.complete(Unit)
+        advanceTimeBy(1_000)
+
+        assertThat(finished).isEqualTo(0)
     }
 }

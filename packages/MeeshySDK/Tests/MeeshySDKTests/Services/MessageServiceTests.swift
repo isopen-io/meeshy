@@ -88,6 +88,16 @@ final class MessageServiceTests: XCTestCase {
         )
     }
 
+    /// #26651 — aucun lecteur n'affiche le nombre total de messages d'un fil : la passerelle n'a pas à le compter.
+    func testListAsksTheGatewayNotToCountTheThread() async throws {
+        mock.stub("/conversations/\(convId)/messages", result: makeMessagesResponse())
+
+        _ = try await service.list(conversationId: convId)
+
+        let queryItems = try XCTUnwrap(mock.lastRequest?.queryItems)
+        XCTAssertTrue(queryItems.contains(URLQueryItem(name: "total", value: "false")), "\(queryItems)")
+    }
+
     func testListDefaultsIncludeTranslationsToTrue() async throws {
         let expected = makeMessagesResponse()
         mock.stub("/conversations/\(convId)/messages", result: expected)

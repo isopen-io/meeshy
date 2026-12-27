@@ -54,6 +54,9 @@ sealed interface CallEvent {
      */
     data object RemoteReject : CallEvent
 
+    /** Another device of the account took over this call (`call:already-answered` marked `takenOver`, #26247). */
+    data object ContinuedElsewhere : CallEvent
+
     /** Ringing timed out with no answer (`call:missed`). */
     data object RingTimeout : CallEvent
 

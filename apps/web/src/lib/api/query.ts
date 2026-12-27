@@ -39,6 +39,7 @@ import { appQueryClient } from './query-client';
 import { performReaction, type PerformReactionResult } from './reactions';
 import { reportComment, reportPost, type ReportOutcome, type ReportReason } from './reports';
 import { STORIES_QUERY_PREFIX } from './stories';
+import { rereadWhole } from './whole-reads';
 
 export {
   commentSettingAction,
@@ -93,7 +94,7 @@ export function useConversationsSnapshot(): readonly Conversation[] | undefined 
 export function refreshListAction(): Promise<void> {
   return Promise.all([
     refreshConversations(appQueryClient, apiDeps),
-    appQueryClient.invalidateQueries({ queryKey: STORIES_QUERY_PREFIX }),
+    rereadWhole(appQueryClient, { queryKey: STORIES_QUERY_PREFIX }),
   ]).then(() => undefined);
 }
 

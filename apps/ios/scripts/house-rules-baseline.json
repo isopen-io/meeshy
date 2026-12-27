@@ -23,7 +23,7 @@
     "motion-raw-animation": 112,
     "motion-raw-animation-root": 4,
     "motion-reduced-raw-with-animation": 14,
-    "narrative-comment": 1042,
+    "narrative-comment": 1041,
     "nonisolated-unsafe": 56,
     "nse-full-sdk-import": 2,
     "nslock": 14,
@@ -33,7 +33,7 @@
     "onchange-single": 0,
     "plural-s": 0,
     "preconcurrency-import": 90,
-    "sink-task": 32,
+    "sink-task": 31,
     "sleep-nanoseconds": 0,
     "status-bar-hidden": 0,
     "task-detached": 97,
@@ -41,7 +41,7 @@
     "uiscreen-main": 1,
     "unchecked-sendable": 112,
     "unchecked-sendable-total": 205,
-    "viewmodel-shared": 525
+    "viewmodel-shared": 518
   },
   "version": 1
 }

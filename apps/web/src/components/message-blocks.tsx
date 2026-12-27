@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import type { Message } from '@/lib/api/types';
+import { agentGeneratedLabel } from '@/lib/view/agent-generated-label';
 import type { Delivery } from '@/lib/view/message';
 import { statusLabel } from '@/lib/view/message-status-label';
 import type { ReactionImpact } from '@/lib/view/fresh-reactions';
@@ -397,7 +398,7 @@ export function Check({
  * pas un raccourci pris dans web-v2.
  */
 export function Badges({ badges }: { readonly badges: readonly MessageBadge[] }) {
-  const head = badges.filter((badge) => badge.kind === 'pinned' || badge.kind === 'forwarded');
+  const head = badges.filter((badge) => badge.kind === 'pinned' || badge.kind === 'forwarded' || badge.kind === 'agentGenerated');
   if (head.length === 0) return null;
   return (
     /* `aria-hidden` (revue #5936, défaut majeur 8) — CE QUE CES BADGES
@@ -419,6 +420,16 @@ export function Badges({ badges }: { readonly badges: readonly MessageBadge[] })
             {/* L'ÉPINGLE SEULE, DROITE (#7599, miroir iOS #7603) — le mot vit
                 dans le nom accessible de la rangée. */}
             <Glyph name="pushPin" size={11} />
+          </span>
+        ) : badge.kind === 'agentGenerated' ? (
+          <span
+            key="agent-generated"
+            data-badge="agent-generated"
+            className="flex items-center gap-1 text-check"
+            style={{ color: 'var(--color-ios-ink-3)' }}
+          >
+            <GlyphSvg glyph={THREAD_STATES_GLYPHS.sparkle} size={11} />
+            {agentGeneratedLabel(currentInterfaceLanguage())}
           </span>
         ) : (
           <em

@@ -144,6 +144,19 @@ final class ConversationPreviewCasesTests: XCTestCase {
         }
     }
 
+    /// #26432 — la marque de traduction paraît sur les mêmes lignes que sur le web.
+    func test_everyCommonCase_marksTheSameLinesAsTranslated() throws {
+        let (cases, raw) = try casesFile()
+        let catalog = try appCatalog()
+        let expected = raw.filter { $0["translated"] as? Bool == true }.compactMap { $0["id"] as? String }
+        XCTAssertGreaterThan(expected.count, 2)
+
+        let marked = cases.filter {
+            ConversationPreviewComposer.compose($0.input, strings: strings($0.input.language, catalog: catalog)).isTranslated
+        }.map(\.id)
+        XCTAssertEqual(marked, expected)
+    }
+
     func test_theAppCatalogCarriesEveryKeyInTheSevenLanguages() throws {
         let catalog = try appCatalog()
         for language in ConversationPreviewLanguage.allCases {

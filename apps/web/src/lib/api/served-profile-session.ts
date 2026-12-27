@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { ownProfileSnapshotIsStale, type OwnProfileSnapshot, type ProfileUpdatedEventData } from '@meeshy/shared/types/own-profile-sync-order';
 
 import type { AccountVault } from './accounts';
-import { CONVERSATIONS_QUERY_KEY } from './conversations';
+import { relistConversations } from './conversations';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import type { MyProfile } from './profile';
 import type { SessionProfileFields, SessionStoreApi, SessionUser } from './session';
@@ -247,7 +247,7 @@ export function followServedProfile(params: {
     session.getState().updateUser(served.fields);
     const next = session.getState().session;
     if (next.status === 'authenticated') accounts.refreshUser(next.user);
-    if (relist) void queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY });
+    if (relist) relistConversations(queryClient);
   };
   projections.set(queryClient, project);
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {

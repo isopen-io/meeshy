@@ -37,6 +37,7 @@ object CallStateMachine {
         CallEvent.LocalHangUp -> CallState.Ended(CallEndReason.Local)
         CallEvent.RemoteHangUp, CallEvent.RemoteReject -> CallState.Ended(CallEndReason.Remote)
         is CallEvent.ConnectionFailed -> CallState.Ended(CallEndReason.Failed(event.message))
+        CallEvent.ContinuedElsewhere -> CallState.Ended(CallEndReason.ContinuedElsewhere)
         else -> null
     }
 

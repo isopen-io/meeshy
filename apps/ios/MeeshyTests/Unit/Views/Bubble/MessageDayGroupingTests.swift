@@ -5,6 +5,12 @@ import XCTest
 /// liste de groupes consécutifs partageant la même date locale. Cette
 /// structure alimente la datasource diffable du collectionView de messages :
 /// on insère un séparateur de jour entre chaque groupe.
+///
+/// Elle porte aussi la loi de regroupement des rangées (`isGroupHead` /
+/// `isGroupTail`), dont les cas communs aux trois plateformes sont rejoués par
+/// `MessageGroupingVectorTests` : ici, les témoins propres à iOS — la borne des
+/// 3 minutes encadrée des deux côtés, l'écart mesuré de voisin à voisin, et la
+/// comparaison en millisecondes ENTIÈRES (#25144).
 @MainActor
 final class MessageDayGroupingTests: XCTestCase {
 
@@ -105,18 +111,18 @@ final class MessageDayGroupingTests: XCTestCase {
         ))
     }
 
-    func test_isGroupHead_sameSenderSameDay_continuesGroup() {
+    func test_isGroupHead_sameSenderSameDayWithinTheSilenceWindow_continuesGroup() {
         XCTAssertFalse(MessageDayGrouping.isGroupHead(
             previous: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10)),
-            current: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 11)),
+            current: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10, 1)),
             calendar: makeCalendar()
         ))
     }
 
-    func test_isGroupHead_differentSender_opensGroup() {
+    func test_isGroupHead_differentSenderWithinTheSilenceWindow_opensGroup() {
         XCTAssertTrue(MessageDayGrouping.isGroupHead(
             previous: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10)),
-            current: .init(senderId: "b", isSystem: false, createdAt: date(2026, 5, 19, 11)),
+            current: .init(senderId: "b", isSystem: false, createdAt: date(2026, 5, 19, 10, 1)),
             calendar: makeCalendar()
         ))
     }
@@ -149,10 +155,10 @@ final class MessageDayGroupingTests: XCTestCase {
     }
 
     /// Deux auteurs inconnus ne sont pas la même personne.
-    func test_isGroupHead_bothSendersBlank_opensGroup() {
+    func test_isGroupHead_bothSendersBlankWithinTheSilenceWindow_opensGroup() {
         XCTAssertTrue(MessageDayGrouping.isGroupHead(
             previous: .init(senderId: "", isSystem: false, createdAt: date(2026, 5, 19, 10)),
-            current: .init(senderId: "", isSystem: false, createdAt: date(2026, 5, 19, 11)),
+            current: .init(senderId: "", isSystem: false, createdAt: date(2026, 5, 19, 10, 1)),
             calendar: makeCalendar()
         ))
     }
@@ -171,18 +177,18 @@ final class MessageDayGroupingTests: XCTestCase {
         ))
     }
 
-    func test_isGroupTail_sameSenderSameDay_doesNotClose() {
+    func test_isGroupTail_sameSenderSameDayWithinTheSilenceWindow_doesNotClose() {
         XCTAssertFalse(MessageDayGrouping.isGroupTail(
             current: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10)),
-            next: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 11)),
+            next: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10, 1)),
             calendar: makeCalendar()
         ))
     }
 
-    func test_isGroupTail_differentNextSender_closesGroup() {
+    func test_isGroupTail_differentNextSenderWithinTheSilenceWindow_closesGroup() {
         XCTAssertTrue(MessageDayGrouping.isGroupTail(
             current: .init(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10)),
-            next: .init(senderId: "b", isSystem: false, createdAt: date(2026, 5, 19, 11)),
+            next: .init(senderId: "b", isSystem: false, createdAt: date(2026, 5, 19, 10, 1)),
             calendar: makeCalendar()
         ))
     }
@@ -213,20 +219,21 @@ final class MessageDayGroupingTests: XCTestCase {
         ))
     }
 
-    func test_isGroupTail_bothSendersBlank_closesGroup() {
+    func test_isGroupTail_bothSendersBlankWithinTheSilenceWindow_closesGroup() {
         XCTAssertTrue(MessageDayGrouping.isGroupTail(
             current: .init(senderId: "", isSystem: false, createdAt: date(2026, 5, 19, 10)),
-            next: .init(senderId: "", isSystem: false, createdAt: date(2026, 5, 19, 11)),
+            next: .init(senderId: "", isSystem: false, createdAt: date(2026, 5, 19, 10, 1)),
             calendar: makeCalendar()
         ))
     }
 
     /// Tête et queue partagent la même continuité : dans une suite de trois du
-    /// même auteur, seul le premier est tête et seul le dernier est queue.
+    /// même auteur, une minute d'écart de l'un à l'autre, seul le premier est
+    /// tête et seul le dernier est queue.
     func test_headAndTail_agreeOnAThreeMessageRun() {
         let a = MessageDayGrouping.GroupCandidate(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10))
-        let b = MessageDayGrouping.GroupCandidate(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 11))
-        let c = MessageDayGrouping.GroupCandidate(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 12))
+        let b = MessageDayGrouping.GroupCandidate(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10, 1))
+        let c = MessageDayGrouping.GroupCandidate(senderId: "a", isSystem: false, createdAt: date(2026, 5, 19, 10, 2))
         let cal = makeCalendar()
 
         XCTAssertTrue(MessageDayGrouping.isGroupHead(previous: nil, current: a, calendar: cal))
@@ -237,5 +244,128 @@ final class MessageDayGroupingTests: XCTestCase {
 
         XCTAssertFalse(MessageDayGrouping.isGroupHead(previous: b, current: c, calendar: cal))
         XCTAssertTrue(MessageDayGrouping.isGroupTail(current: c, next: nil, calendar: cal))
+    }
+
+    // MARK: - Un silence de 3 minutes rompt la suite (#25144, porteur 2026-12-20)
+
+    /// Deux messages du MÊME auteur, le MÊME jour, écartés de `gap` secondes :
+    /// la seule variable est l'écart, donc seule la fenêtre peut rompre.
+    private func pair(
+        gap: TimeInterval
+    ) -> (earlier: MessageDayGrouping.GroupCandidate, later: MessageDayGrouping.GroupCandidate) {
+        let start = date(2026, 5, 19, 10)
+        return (
+            .init(senderId: "a", isSystem: false, createdAt: start),
+            .init(senderId: "a", isSystem: false, createdAt: start.addingTimeInterval(gap))
+        )
+    }
+
+    private func opensARun(afterGap gap: TimeInterval) -> Bool {
+        let (earlier, later) = pair(gap: gap)
+        return MessageDayGrouping.isGroupHead(previous: earlier, current: later, calendar: makeCalendar())
+    }
+
+    private func closesARun(beforeGap gap: TimeInterval) -> Bool {
+        let (earlier, later) = pair(gap: gap)
+        return MessageDayGrouping.isGroupTail(current: earlier, next: later, calendar: makeCalendar())
+    }
+
+    /// Les têtes et les queues d'une suite de messages du même auteur, posés
+    /// `offsets` secondes après 10 h.
+    private func headsAndTails(ofRunAt offsets: [TimeInterval]) -> (heads: [Bool], tails: [Bool]) {
+        let start = date(2026, 5, 19, 10)
+        let run = offsets.map {
+            MessageDayGrouping.GroupCandidate(senderId: "a", isSystem: false, createdAt: start.addingTimeInterval($0))
+        }
+        let calendar = makeCalendar()
+        let heads = run.indices.map {
+            MessageDayGrouping.isGroupHead(previous: $0 > 0 ? run[$0 - 1] : nil, current: run[$0], calendar: calendar)
+        }
+        let tails = run.indices.map {
+            MessageDayGrouping.isGroupTail(current: run[$0], next: $0 + 1 < run.count ? run[$0 + 1] : nil, calendar: calendar)
+        }
+        return (heads, tails)
+    }
+
+    func test_silenceWindow_isThreeMinutes() {
+        XCTAssertEqual(MessageDayGrouping.silenceWindow, 3 * 60)
+    }
+
+    func test_isGroupHead_justUnderTheSilenceWindow_continuesGroup() {
+        XCTAssertFalse(opensARun(afterGap: 179.999))
+    }
+
+    /// La borne est EXCLUE : à 180 000 ms pile, la suite se rompt.
+    func test_isGroupHead_exactlyTheSilenceWindow_opensGroup() {
+        XCTAssertTrue(opensARun(afterGap: 180))
+    }
+
+    func test_isGroupHead_justOverTheSilenceWindow_opensGroup() {
+        XCTAssertTrue(opensARun(afterGap: 180.001))
+    }
+
+    func test_isGroupHead_sameSenderSameDaySixHoursApart_opensGroup() {
+        XCTAssertTrue(opensARun(afterGap: 6 * 3600))
+    }
+
+    /// Une horloge d'appareil en avance range le message suivant AVANT le
+    /// précédent : l'écart est négatif, et un écart négatif ne rompt pas.
+    func test_isGroupHead_clockAheadOfThePreviousMessage_continuesGroup() {
+        XCTAssertFalse(opensARun(afterGap: -5))
+    }
+
+    /// `Date` porte des fractions de seconde. Un écart de 179,9999999 s est
+    /// 180 000 ms une fois arrondi à la milliseconde : il rompt. Comparé en
+    /// secondes flottantes, il aurait tenu la suite que la loi rompt.
+    func test_isGroupHead_gapOfAFloatingPointHairBelowTheBound_opensGroup() {
+        XCTAssertTrue(opensARun(afterGap: 180 - 1e-7))
+    }
+
+    func test_isGroupHead_gapOfAFloatingPointHairAboveTheBound_opensGroup() {
+        XCTAssertTrue(opensARun(afterGap: 180 + 1e-7))
+    }
+
+    /// Tête et queue lisent la MÊME continuité : à chaque écart, le message
+    /// qui ouvre une suite est celui que la précédente ferme.
+    func test_isGroupTail_followsTheSameBoundAsTheHead() {
+        let gaps: [TimeInterval] = [-5, 0, 30, 179.999, 180, 180.001, 6 * 3600]
+
+        for gap in gaps {
+            XCTAssertEqual(
+                closesARun(beforeGap: gap), opensARun(afterGap: gap),
+                "écart de \(gap) s : la tête et la queue ne lisent plus la même borne"
+            )
+        }
+    }
+
+    /// La fenêtre se mesure du message PRÉCÉDENT au suivant, jamais depuis la
+    /// tête : cinq messages à 150 s les uns des autres couvrent dix minutes et
+    /// restent UNE suite.
+    func test_run_windowIsMeasuredFromTheNeighbour_notFromTheHead() {
+        let run = headsAndTails(ofRunAt: [0, 150, 300, 450, 600])
+
+        XCTAssertEqual(run.heads, [true, false, false, false, false])
+        XCTAssertEqual(run.tails, [false, false, false, false, true])
+    }
+
+    /// Un silence au milieu d'une rafale ouvre une seconde suite, et ferme la
+    /// première.
+    func test_run_aSilenceInTheMiddleOpensASecondRun() {
+        let run = headsAndTails(ofRunAt: [0, 60, 120, 300, 360])
+
+        XCTAssertEqual(run.heads, [true, false, false, true, false])
+        XCTAssertEqual(run.tails, [false, false, true, false, true])
+    }
+
+    /// Le prédicat que la Rivière partage : la fenêtre en millisecondes
+    /// entières, borne exclue, écart négatif toléré.
+    func test_isWithinSilenceWindow_comparesWholeMilliseconds() {
+        XCTAssertTrue(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: 0))
+        XCTAssertTrue(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: 179_999))
+        XCTAssertFalse(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: 180_000))
+        XCTAssertFalse(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: 180_001))
+        XCTAssertTrue(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: -5_000))
+        XCTAssertTrue(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: 179_999.4))
+        XCTAssertFalse(MessageDayGrouping.isWithinSilenceWindow(gapMilliseconds: 179_999.6))
     }
 }

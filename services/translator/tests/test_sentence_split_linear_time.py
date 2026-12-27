@@ -42,18 +42,23 @@ HOSTILE = {
 }
 
 
-def _best(call, text):
-    def once():
-        start = time.perf_counter()
-        call(text)
-        return time.perf_counter() - start
-
-    return min(once() for _ in range(RUNS))
+def _elapsed(call, text):
+    start = time.perf_counter()
+    call(text)
+    return time.perf_counter() - start
 
 
-def _assert_linear(call, make):
-    small = _best(call, make(SIZE))
-    large = _best(call, make(SIZE * SCALE))
+def _best_pair(call, make, runs):
+    """Les deux tailles se mesurent EN ALTERNANCE : une rafale de charge du runner
+    frappe l'une comme l'autre, au lieu de gonfler toutes les mesures de la petite
+    (le témoin quadratique est tombé ainsi, ×6 au lieu de ×16, run 52151744024)."""
+    small_text, large_text = make(SIZE), make(SIZE * SCALE)
+    pairs = [(_elapsed(call, small_text), _elapsed(call, large_text)) for _ in range(runs)]
+    return min(small for small, _ in pairs), min(large for _, large in pairs)
+
+
+def _assert_linear(call, make, runs=RUNS):
+    small, large = _best_pair(call, make, runs)
     assert large < max(small * GROWTH_BOUND, FLOOR_SECONDS), (
         f"{SIZE} → {SIZE * SCALE} caractères : {small:.4f} s → {large:.4f} s "
         f"(×{large / max(small, 1e-9):.1f}, borne ×{GROWTH_BOUND})"
@@ -62,10 +67,12 @@ def _assert_linear(call, make):
 
 def test_the_witness_reddens_on_a_quadratic_scan():
     def quadratic(text):
-        return [text[:i].count(".") for i in range(0, len(text), 8)]
+        # Coût payé par l'interpréteur, pas par un balayage en C : sur un runner
+        # rapide, `str.count` restait sous FLOOR_SECONDS et le témoin ne tombait pas.
+        return [sum(1 for _ in range(i)) for i in range(0, len(text), 50)]
 
     with pytest.raises(AssertionError):
-        _assert_linear(quadratic, HOSTILE["points-colles"])
+        _assert_linear(quadratic, HOSTILE["points-colles"], runs=RUNS * 2)
 
 
 @pytest.mark.parametrize("name", sorted(HOSTILE))

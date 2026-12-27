@@ -96,6 +96,7 @@ const deKernel = {
   'kernel.bookmark.unreachable': 'Laden nicht möglich',
   'kernel.bookmark.signedOut': 'Melde dich erneut an, um ihn zu sehen',
   'kernel.kept.already': 'Schon in deinem Kernel',
+  'kernel.keep.already.count': 'Schon in deinem Kernel: {0}',
   'kernel.kept.done': 'Nachricht im Kernel aufbewahrt',
   'kernel.kept.notKept': 'Nachricht nicht aufbewahrt. Versuche es aus der Unterhaltung erneut.',
   'kernel.kept.maybeKept': 'Diese Nachricht ist vielleicht schon aufbewahrt. Versuche es erneut: Sie wird nicht doppelt aufbewahrt.',

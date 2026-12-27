@@ -67,6 +67,7 @@ final class ShareDirectoryPublisherTests: XCTestCase {
         }
         XCTAssertEqual(ShareSheetCopy.keepInKernel, ShareSheetCopy.keepInKernelLabel(in: .meeshyShare))
         XCTAssertEqual(MessageActionVerb.keepInKernel.label, MessageActionVerb.keepInKernelLabel(in: .main))
+        XCTAssertNotEqual(MessageActionVerb.keepInKernel.label, "kernel.keep.action")
         XCTAssertEqual(ShareSheetCopy.keepInKernelSymbol, MessageActionVerb.keepInKernel.symbol)
     }
 

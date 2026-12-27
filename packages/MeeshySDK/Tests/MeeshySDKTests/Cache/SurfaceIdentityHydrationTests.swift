@@ -276,6 +276,31 @@ final class SurfaceIdentityHydrationTests: XCTestCase {
         XCTAssertEqual(page.data.first?.author.name, "Ada Lovelace")
     }
 
+    /// #26655 — les réponses servies avec leur racine arrivent complétées, elles aussi, et sans requête de plus.
+    func test_postServiceGetComments_withReplies_servesThePreviewsAndTheirKnownAuthors() async throws {
+        let api = MockAPIClient()
+        api.stubWire("/posts/post1/comments", json: #"""
+        {"success":true,"data":[
+          {"id":"k1","content":"Bravo","replyCount":4,"createdAt":"2026-12-01T10:01:00.000Z","author":{"id":"cy","username":"cy"},
+           "repliesPreview":{"items":[{"id":"r1","parentId":"k1","content":"Merci","createdAt":"2026-12-01T10:02:00.000Z",
+                                       "author":{"id":"ada","identityVersion":"v-ada"}}],"hasMore":true,"nextCursor":"suite"}},
+          {"id":"k2","content":"Oui","createdAt":"2026-12-01T10:00:00.000Z","author":{"id":"cy","username":"cy"}}]}
+        """#)
+        let service = PostService(api: api, identities: makeSUT(cache: makeCache([ada()])))
+
+        let page = try await service.getComments(postId: "post1", cursor: "c0", limit: 20, replies: 2)
+
+        XCTAssertEqual(api.requestCount, 1)
+        XCTAssertEqual(api.lastRequest?.queryItems, [URLQueryItem(name: "limit", value: "20"),
+                                                     URLQueryItem(name: "replies", value: "2"),
+                                                     URLQueryItem(name: "cursor", value: "c0")])
+        let preview = try XCTUnwrap(page.data.first?.repliesPreview)
+        XCTAssertEqual(preview.items.map(\.author.name), ["Ada Lovelace"])
+        XCTAssertTrue(preview.hasMore)
+        XCTAssertEqual(preview.nextCursor, "suite")
+        XCTAssertNil(page.data.last?.repliesPreview, "une racine sans réponse, ou une passerelle antérieure")
+    }
+
     func test_postServiceGetComments_reducedPage_servesTheKnownAuthor() async throws {
         let api = MockAPIClient()
         api.stubWire("/posts/post1/comments", json: "{\"success\":true,\"data\":[\(reducedComment)]}")

@@ -55,6 +55,21 @@ final class ConversationMediaGalleryFullscreenSharpTests: XCTestCase {
         XCTAssertEqual(GalleryImageSource.fullscreenURL(for: source, on: phone), "")
     }
 
+    // MARK: - #26656 — la carte n'a chargé qu'une variante : elle couvre l'attente de l'original, et le hors-ligne
+
+    func test_sharpestOnDevice_isTheWidestVariantAlreadyHere() {
+        let source = attachment(fileUrl: "https://cdn.meeshy.me/o.jpg", width: 4000, variantWidths: [640, 1080, 1920])
+        let here: Set<String> = ["https://cdn.meeshy.me/v-640.webp", "https://cdn.meeshy.me/v-1080.webp"]
+
+        XCTAssertEqual(GalleryImageSource.sharpestOnDevice(for: source, isOnDevice: here.contains), "https://cdn.meeshy.me/v-1080.webp")
+    }
+
+    func test_sharpestOnDevice_withNothingHere_isNil_soTheServerThumbnailCoversTheWait() {
+        let source = attachment(fileUrl: "https://cdn.meeshy.me/o.jpg", width: 4000, variantWidths: [640, 1080])
+
+        XCTAssertNil(GalleryImageSource.sharpestOnDevice(for: source, isOnDevice: { _ in false }))
+    }
+
     // MARK: - Image : source d'affichage du plein écran
 
     func test_imageSource_residentFull_isDisplayedImmediately_withoutBackdrop() throws {

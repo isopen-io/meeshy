@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { scriptedGateway, scriptedTransport } from '@/test-support/scripted-transport';
 
+import { IDENTITY_REF_HEADER_VALUE } from '@/lib/people/identity-ref-read';
+
 import { CLIENT_CAPABILITIES, capabilitiesHeaderValue } from './capabilities';
 
 import { decodeOnboardingState, loadOnboarding, patchOnboarding, ONBOARDING_QUERY_KEY, ONBOARDING_STEPS, onboardingQueryOptions } from './onboarding';
@@ -123,13 +125,17 @@ describe('X-Meeshy-Capabilities — l’accueil déclare ce qu’il sait lire (#
     const { deps, calls } = scriptedGateway({ [`GET ${PATH}`]: { ok: true, data: served() }, [`PATCH ${PATH}`]: { ok: true, data: served() } });
     await loadOnboarding(deps);
     await patchOnboarding(deps, { step: 'age', outcome: 'skipped' });
-    expect(calls().map((call) => call.headers?.['X-Meeshy-Capabilities'])).toEqual(['onboarding-age,onboarding-profile', 'onboarding-age,onboarding-profile']);
+    expect(calls().map((call) => call.headers?.['X-Meeshy-Capabilities'])).toEqual(['onboarding-age,onboarding-profile,list-delta', 'onboarding-age,onboarding-profile,list-delta']);
   });
 
   test('la valeur est la liste déclarée, jointe par des virgules', () => {
     expect(capabilitiesHeaderValue(['onboarding-age', 'demain'])).toBe('onboarding-age,demain');
     expect(CLIENT_CAPABILITIES).toContain('onboarding-age');
     expect(CLIENT_CAPABILITIES).toContain('onboarding-profile');
+  });
+
+  test('la lecture de la liste annonce list-delta : sans lui, la passerelle tait updatedAt et le delta reste éteint (#9638)', () => {
+    expect(IDENTITY_REF_HEADER_VALUE.split(',')).toContain('list-delta');
   });
 });
 
@@ -138,7 +144,7 @@ describe('loadOnboarding — GET /me/onboarding', () => {
     const { deps, calls } = scriptedGateway({ [`GET ${PATH}`]: { ok: true, data: served() } });
     const result = await loadOnboarding(deps);
     expect(result.ok && result.data.eligible).toBe(true);
-    expect(calls()).toEqual([{ method: 'GET', path: PATH, headers: { 'X-Meeshy-Capabilities': 'onboarding-age,onboarding-profile' } }]);
+    expect(calls()).toEqual([{ method: 'GET', path: PATH, headers: { 'X-Meeshy-Capabilities': 'onboarding-age,onboarding-profile,list-delta' } }]);
   });
 
   test('une charge illisible est un échec nommé', async () => {
@@ -161,7 +167,7 @@ describe('patchOnboarding — PATCH /me/onboarding', () => {
     const { deps, calls } = scriptedGateway({ [`PATCH ${PATH}`]: { ok: true, data: served({ seenSteps: ['languages'] }) } });
     const result = await patchOnboarding(deps, { step: 'languages', outcome: 'done' });
     expect(result.ok && result.data.seenSteps).toEqual(['languages']);
-    expect(calls()).toEqual([{ method: 'PATCH', path: PATH, body: { step: 'languages', outcome: 'done' }, headers: { 'X-Meeshy-Capabilities': 'onboarding-age,onboarding-profile' } }]);
+    expect(calls()).toEqual([{ method: 'PATCH', path: PATH, body: { step: 'languages', outcome: 'done' }, headers: { 'X-Meeshy-Capabilities': 'onboarding-age,onboarding-profile,list-delta' } }]);
   });
 
   test('« Passer tout » part en { finish: true }', async () => {
@@ -170,7 +176,7 @@ describe('patchOnboarding — PATCH /me/onboarding', () => {
     });
     const result = await patchOnboarding(deps, { finish: true });
     expect(result.ok && result.data.completedAt).toBe('2026-09-24T10:00:00.000Z');
-    expect(calls()).toEqual([{ method: 'PATCH', path: PATH, body: { finish: true }, headers: { 'X-Meeshy-Capabilities': 'onboarding-age,onboarding-profile' } }]);
+    expect(calls()).toEqual([{ method: 'PATCH', path: PATH, body: { finish: true }, headers: { 'X-Meeshy-Capabilities': 'onboarding-age,onboarding-profile,list-delta' } }]);
   });
 
   test('en fixtures, l’étape est retenue pour la lecture suivante', async () => {

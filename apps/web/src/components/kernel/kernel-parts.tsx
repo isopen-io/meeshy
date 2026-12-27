@@ -91,12 +91,13 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);
 
-/** Ce qui vient d'être gardé, dit une fois : leur nombre, le dossier du média, le message ou le lien. */
-export function keptText(text: KernelText, { total, last, already, isMessage }: { readonly total: number; readonly last: KernelFolder; readonly already: boolean; readonly isMessage: boolean }): string {
-  if (total > 1) return text.count('kernel.web.keep.doneMany', total);
-  if (last !== 'KEPT') return text.say('kernel.keep.done', text.say(TAB_NAMES[last]));
-  if (already) return text.say('kernel.kept.already');
-  return text.say(isMessage ? 'kernel.kept.done' : 'kernel.bookmark.done');
+/** Ce qui vient d'être gardé, dit une fois : leur nombre, le dossier du média, le message ou le lien ; puis combien étaient déjà là. */
+export function keptText(text: KernelText, kept: readonly KernelFolder[], already: number, isMessage = false): readonly [string, ...string[]] {
+  const [folder] = kept;
+  if (folder === undefined) return [text.say('kernel.kept.already')];
+  const one = folder === 'KEPT' ? text.say(isMessage ? 'kernel.kept.done' : 'kernel.bookmark.done') : text.say('kernel.keep.done', text.say(TAB_NAMES[folder]));
+  const said = kept.length > 1 ? text.count('kernel.web.keep.doneMany', kept.length) : one;
+  return already === 0 ? [said] : [said, text.say('kernel.keep.already.count', already)];
 }
 
 /** Pourquoi un message n'a pas été gardé : son brouillon est effacé, on repart de la conversation. */
@@ -104,6 +105,9 @@ export function lossText(text: KernelText, loss: KernelKeepLoss): string {
   if (loss === 'not-kept') return text.say('kernel.kept.notKept');
   return loss === 'unconfirmed' ? text.say('kernel.kept.unconfirmed') : problemText(text, loss);
 }
+
+/** La même chose sur une ligne : la pilule des retours n'en montre qu'une. */
+export const keptPhrase = (...said: Parameters<typeof keptText>): string => keptText(...said).join(' · ');
 
 export const INK = { color: 'var(--color-ios-ink)' } as const;
 export const INK_2 = { color: 'var(--color-ios-ink-2)' } as const;

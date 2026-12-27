@@ -142,7 +142,7 @@ extension NotificationToastManager {
     ///   serveur est COALESCÉ (au plus un POST par fenêtre de cinq secondes,
     ///   voir `markConversationNotificationsRead`), donc ce qui est garanti au
     ///   retour est la consommation LOCALE — cache, vues, bannières — et le
-    ///   compteur se recale par `refreshUnreadCount()` puis par
+    ///   compteur se recale par `ensureUnreadCount()` puis par
     ///   `notification:counts`.
     @discardableResult
     public func consume(_ ref: NotificationRef) async -> Bool {
@@ -234,7 +234,7 @@ extension NotificationToastManager {
         }
         applyReadToCache(.types(types))
         typeNotificationsRead.send(types)
-        await refreshUnreadCount()
+        await ensureUnreadCount()
         return true
     }
 

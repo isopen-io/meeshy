@@ -8,7 +8,7 @@ import { loadVisitorCatalog, translateVisitor } from '@/lib/i18n-visitor-catalog
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { isTrackingToken } from '@/lib/links/tracking-redirect';
 import { useRoute } from '@/lib/router';
-import { safeNextPath } from '@/lib/session-guard';
+import { clampReturnPath } from '@/lib/view/return-path';
 import '@/styles/sheet-motion.css';
 import { participantAvatarOf, initialsOf } from '@/lib/view/conversation';
 import { DIALOG_MOTION_STYLE, useDialogExit } from '@/lib/view/dialog-exit';
@@ -49,7 +49,7 @@ export type VisitorContentKind = 'reel' | 'post' | 'story' | 'mood';
 export type VisitorContentState = 'pending' | 'served' | 'refused' | 'invite';
 
 export function visitorReturnPath(pathname: string, search: string): string | null {
-  return safeNextPath(`${pathname}${search}`);
+  return clampReturnPath(`${pathname}${search}`);
 }
 
 export function viaTokenOf(search: URLSearchParams): string | null {

@@ -26,19 +26,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import me.meeshy.core.common.DefaultDispatcher
+import me.meeshy.sdk.model.relation.RelativeStateKind
 import me.meeshy.sdk.model.sleep.SleepAnnouncement
 import me.meeshy.sdk.model.sleep.SleepEvent
 import me.meeshy.sdk.model.sleep.SleepRoster
 import me.meeshy.sdk.model.sleep.SleepRosterSnapshot
+import me.meeshy.sdk.model.sleep.SleepSnapshotWire
 import me.meeshy.sdk.model.sleep.SleepState
-import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.SleepApi
-import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.RelativeStatesReader
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SleepSocketEventsManager
-import me.meeshy.sdk.socket.SocketConnectionState
-import me.meeshy.sdk.socket.SocketManager
 
 /** Une annonce à faire défiler : « Awa : réveil à 7:05 » — [state] est l'état servi qui la porte. */
 data class SleepNotice(val state: SleepState, val announcement: SleepAnnouncement) {
@@ -121,15 +120,15 @@ class SleepRepository internal constructor(
         @ApplicationContext context: Context,
         api: SleepApi,
         sockets: SleepSocketEventsManager,
-        socketManager: SocketManager,
+        states: RelativeStatesReader,
         sessionRepository: SessionRepository,
         json: Json,
         @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         SleepSources(
             events = sockets.events,
-            connected = socketManager.connectionState.map { it == SocketConnectionState.CONNECTED },
-            snapshot = { (apiCall { api.snapshot() } as? NetworkResult.Success)?.data?.served(json) },
+            connected = states.catchUps(RelativeStateKind.SLEEP),
+            snapshot = { states.read(RelativeStateKind.SLEEP, SleepSnapshotWire.serializer()) { api.snapshot() }?.served(json) },
             viewerId = { sessionRepository.currentUserId },
             cache = FileSleepRosterCache(context, json),
             now = System::currentTimeMillis,

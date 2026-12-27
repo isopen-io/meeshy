@@ -53,6 +53,20 @@ final class TalkieHeaderTests: XCTestCase {
         XCTAssertFalse(TalkieOfferRule.reachable(links: [], role: nil))
     }
 
+    /// Un rôle d'équipe suffit à décider : mes liens ne se lisent pas pour rien (#26653).
+    func test_isReachable_readsTheLinksOnlyWhenTheyDecide() async {
+        let relations = MockRelationsService()
+        relations.linksResult = .success([link("b", .close)])
+
+        let team = await TalkiePushToTalkChannel.isReachable(role: "MODERATOR", relations: relations)
+        XCTAssertTrue(team)
+        XCTAssertEqual(relations.linksCallCount, 0)
+
+        let user = await TalkiePushToTalkChannel.isReachable(role: "USER", relations: relations)
+        XCTAssertTrue(user)
+        XCTAssertEqual(relations.linksCallCount, 1)
+    }
+
     func test_header_hidesTheTalkie_inAnEncryptedDirect() {
         XCTAssertFalse(TalkieOfferRule.mayShowInHeader(encryptionMode: "e2ee"))
         XCTAssertTrue(TalkieOfferRule.mayShowInHeader(encryptionMode: "server"))

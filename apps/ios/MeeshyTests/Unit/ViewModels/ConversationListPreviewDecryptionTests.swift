@@ -571,7 +571,8 @@ final class ConversationListPreviewDecryptionTests: XCTestCase {
         XCTAssertEqual(service.lastListLimit, ConversationListPreviewLoader.previewLimit)
         XCTAssertEqual(service.lastListIncludeReplies, false)
         XCTAssertEqual(service.lastListIncludeTranslations, true)
-        XCTAssertNil(service.lastListLanguages)
+        XCTAssertEqual(service.lastListLanguages, ReaderPrism.requestedLanguages(),
+                       "les langues que le lecteur a réglées, les mêmes pour toute conversation : jamais celle d'un clair")
         let otherCalls = service.sendCallCount + service.editCallCount + service.searchCallCount
             + service.searchWithCursorCallCount + service.consumeViewOnceCallCount + service.deleteCallCount
             + service.listBeforeCallCount + service.listAfterCallCount + service.listAroundCallCount

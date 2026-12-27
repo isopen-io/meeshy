@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.model.translation.DeviceTranslationEligibility
 import me.meeshy.sdk.model.translation.ServerTranslationAdmission
 import me.meeshy.sdk.translation.TranslationOffer
+import me.meeshy.sdk.translation.TranslationUnderWay
 
 /**
  * **Qui a le droit de traduire un message de ce fil (#26314)** : l'appareil quand il sait, Meeshy quand le serveur a le droit
@@ -42,17 +43,21 @@ internal data class ChatTranslationAccess(
 internal data class ChatReading(
     /** Message → la langue choisie ; sa langue d'origine vaut « l'original ». */
     val choices: Map<String, String> = emptyMap(),
-    val underWay: Map<String, List<String>> = emptyMap(),
+    val underWay: Map<String, TranslationUnderWay> = emptyMap(),
     /** Les textes traduits sur l'appareil que le serveur n'a pas le droit de lire : en mémoire, jamais rangés. */
     val deviceTexts: Map<String, Map<String, String>> = emptyMap(),
     /** `null` : aucun geste de traduction. */
     val offer: TranslationOffer? = null,
     val access: ChatTranslationAccess = ChatTranslationAccess(),
 ) {
-    fun offerFor(message: ApiMessage): TranslationOffer? = offer?.copy(
-        canRequest = access.mayTranslate(message, offer.interfaceLanguage),
-        runningLanguages = underWay[message.id].orEmpty(),
-    )
+    fun offerFor(message: ApiMessage): TranslationOffer? {
+        val news = underWay[message.id]
+        return offer?.copy(
+            canRequest = access.mayTranslate(message, offer.interfaceLanguage),
+            requests = news?.requests?.filter { it.speaksOfText(message.editedAt) }.orEmpty(),
+            isOnline = news?.isOnline ?: true,
+        )
+    }
 
     fun read(local: LocalMessage): LocalMessage {
         val texts = deviceTexts[local.message.id] ?: return local

@@ -29,7 +29,8 @@ class DisplayedLanguages(val languages: List<String>) : LanguageResolver.Content
  *
  * [ReaderPrism.resolve] reste entier : il dit ce que la personne sait lire, donc ce qu'on lui PROPOSE. Ce qu'un écran
  * affiche, joue ou grave descend [displayed] — vide par défaut, et une liste vide fait servir l'original par tous les
- * résolveurs. Des préférences déjà passées par la porte se rendent telles quelles. Jumeau de `ReaderPrism.displayed` (iOS).
+ * résolveurs. Des préférences déjà passées par la porte se rendent telles quelles. Miroir de
+ * `packages/shared/utils/translation-display-gate.ts`, qui fait foi (vecteurs `translation-display-gate.vectors.json`).
  */
 fun ReaderPrism.displayed(
     prefs: LanguageResolver.ContentLanguagePreferences?,

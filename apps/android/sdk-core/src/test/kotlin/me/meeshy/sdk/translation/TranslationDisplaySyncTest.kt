@@ -12,13 +12,14 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.dao.ConversationDao
-import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ApplicationPreferences
 import me.meeshy.sdk.model.PreferenceCategoryCodecs
 import me.meeshy.sdk.net.api.TranslationDisplayApi
 import me.meeshy.sdk.net.api.TranslationDisplayDocument
 import me.meeshy.sdk.preferences.CategorySyncRepository
+import me.meeshy.sdk.notModifiedResponse
 import me.meeshy.sdk.preferences.InMemoryPreferenceSnapshotStore
+import me.meeshy.sdk.servedResponse
 import me.meeshy.sdk.translation.TranslationDisplaySettings.ServedRule
 import org.junit.After
 import org.junit.Before
@@ -83,26 +84,52 @@ class TranslationDisplaySyncTest {
     @Test
     fun `the pairs opened by the server apply on return to the foreground and survive a failed read`() = runTest {
         val rule = ServedRule("es", "fr", "message", "meeshy")
-        coEvery { api.document() } returns ApiResponse(success = true, data = TranslationDisplayDocument(listOf(rule)))
+        coEvery { api.document(any()) } returns servedResponse(TranslationDisplayDocument(listOf(rule)))
         val sync = sync().also { it.onAppCreate() }
 
         sync.onForeground()
         assertThat(state.rules).containsExactly(rule)
 
-        coEvery { api.document() } throws IOException("offline")
+        coEvery { api.document(any()) } throws IOException("offline")
         sync.onForeground()
         assertThat(state.rules).containsExactly(rule)
 
-        coEvery { api.document() } returns ApiResponse(success = true, data = TranslationDisplayDocument())
+        coEvery { api.document(any()) } returns servedResponse(TranslationDisplayDocument())
         sync.onForeground()
         assertThat(state.rules).isEmpty()
+    }
+
+    @Test
+    fun `each return asks again under the kept validator and an unchanged answer keeps the rules`() = runTest {
+        val rule = ServedRule("es", "fr", "message", "meeshy")
+        coEvery { api.document(null) } returns servedResponse(TranslationDisplayDocument(listOf(rule)), etag = "\"r1\"")
+        coEvery { api.document("\"r1\"") } returns notModifiedResponse()
+        val sync = sync().also { it.onAppCreate() }
+
+        repeat(3) { sync.onForeground() }
+
+        assertThat(state.rules).containsExactly(rule)
+        coVerify(exactly = 1) { api.document(null) }
+        coVerify(exactly = 2) { api.document("\"r1\"") }
+    }
+
+    @Test
+    fun `an account change forgets the rules and their validator together`() = runTest {
+        coEvery { api.document(any()) } returns servedResponse(TranslationDisplayDocument(), etag = "\"r1\"")
+        val sync = sync()
+        sync.onForeground()
+        store.clearAll()
+
+        sync.onForeground()
+
+        coVerify(exactly = 2) { api.document(null) }
     }
 
     @Test
     fun `nobody signed in asks nothing to the server`() = runTest {
         sync(signedIn = false).onForeground()
 
-        coVerify(exactly = 0) { api.document() }
+        coVerify(exactly = 0) { api.document(any()) }
     }
 
     @Test

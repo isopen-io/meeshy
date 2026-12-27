@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototypes, type RendrePrototype } from '@/test-support/prototype-patch';
 import { attachmentDefaults, message } from '@/lib/api/fixtures-base';
 import type { Attachment, Message } from '@/lib/api/types';
 import { RecentMediaScopeContext, type RecentMediaScope } from '@/lib/media/recent-media-scope';
@@ -20,21 +21,30 @@ import ViewerVideoPage from './viewer-video-page';
  * message le déclare standard, en clair.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let rendreMedia: RendrePrototype = () => undefined;
 
 beforeAll(() => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  HTMLMediaElement.prototype.play = function play(this: HTMLMediaElement) {
-    this.dispatchEvent(new Event('play'));
-    return Promise.resolve();
-  };
-  HTMLMediaElement.prototype.pause = function pause(this: HTMLMediaElement) {
-    this.dispatchEvent(new Event('pause'));
-  };
-  HTMLMediaElement.prototype.load = function load() {};
+  const proto = HTMLMediaElement.prototype;
+  rendreMedia = patchPrototypes([
+    [proto, 'play', {
+      value: function play(this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('play'));
+        return Promise.resolve();
+      },
+    }],
+    [proto, 'pause', {
+      value: function pause(this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('pause'));
+      },
+    }],
+    [proto, 'load', { value: function load() {} }],
+  ]);
 });
 
 afterAll(async () => {
+  rendreMedia();
   await act(async () => {});
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();

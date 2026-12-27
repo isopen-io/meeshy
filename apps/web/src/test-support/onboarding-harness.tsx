@@ -171,6 +171,7 @@ export function harness(options: HarnessOptions = {}) {
     },
     loadRecap: () => (options.recap === 'hold' ? new Promise(() => undefined) : Promise.resolve(options.recap ?? null)),
     readScore: async () => (options.scoreUnavailable ? null : score),
+    readEntryScore: async () => (options.scoreUnavailable ? null : score),
     creditDelays: [0],
     resendVerification: async () => {
       resent += 1;

@@ -181,6 +181,14 @@ internal class MessageHistoryReader(
         cacheSource(conversationId).refresh()
     }
 
+    /** #26651 — the list's preload of the recent window ([MessageCacheSource.preload]). Throws on failure. */
+    suspend fun preload(conversationId: String) {
+        cacheSource(conversationId).preload()
+    }
+
+    /** #26651 — whether the thread's recent window was ever read from the server and is still held. */
+    suspend fun isWindowRead(conversationId: String): Boolean = syncMetaDao.lastSyncedAt(ThreadSyncKey.of(conversationId)) != null
+
     /**
      * Targeted completion of ONE message by its id (#13797): the socket payload of a received forward
      * carries `forwardedFromId` without the `forwardedFrom` preview the list route serves, so the
@@ -293,7 +301,9 @@ internal class MessageHistoryReader(
         if (!response.success || page == null) {
             throw MessageSyncException(response.error ?: response.message ?: "Unknown error")
         }
-        val hasMore = response.pagination?.hasMore ?: (page.size >= pageSize)
+        // #26651 — a cursor read is answered under `cursorPagination` alone: a last page as long as the limit used to
+        // look like more, and cost one empty request.
+        val hasMore = response.cursorPagination?.hasMore ?: response.pagination?.hasMore ?: (page.size >= pageSize)
         val now = clock.nowMillis()
         fence.commitOrWrite(ticket) {
             ingestion().ingest(page, now)

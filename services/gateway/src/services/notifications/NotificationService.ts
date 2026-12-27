@@ -2588,7 +2588,7 @@ export class NotificationService {
     return this.counts.request(userId);
   }
 
-  private readonly counts = new NotificationCountsEmitter(() => ({ prisma: this.prisma, io: this.io }));
+  readonly counts = new NotificationCountsEmitter(() => ({ prisma: this.prisma, io: this.io }));
 
   /**
    * Annonce aux AUTRES appareils le prédicat qu'un marquage en masse vient

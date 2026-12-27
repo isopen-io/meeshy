@@ -4,6 +4,7 @@ import { inAppBannerStore, offerInAppBanner, readsOnArrival, retractInAppBanner 
 import { decodeRealtimeNotification } from '@/lib/notifications/record';
 
 import { performReadOnArrival } from './notifications-actions';
+import { countsPushed, expectCountsPush } from './notifications-counts-push';
 import type { NotificationsDeps } from './notifications';
 import {
   applyNotificationCounts,
@@ -15,6 +16,7 @@ import {
   notificationIdOf,
 } from './notifications-realtime';
 import { catchUpThreadMessage } from './realtime-thread-catch-up';
+import { noteUnsettledNotification } from './unsettled-notifications';
 
 /**
  * **LES ÉVÉNEMENTS `notification:*` DE LA CONNEXION** (#6288, #8727) — le
@@ -50,6 +52,8 @@ export type NotificationLiveHandlers = {
   readonly onDeleted: (payload: unknown) => void;
   readonly onDeletedBulk: (payload: unknown) => void;
   readonly onCounts: (payload: unknown) => void;
+  /** Avant tout rattrapage : le compte de cette connexion est en route (#26645). */
+  readonly onAuthenticated: () => void;
 };
 
 export function createNotificationLiveHandlers(deps: {
@@ -81,6 +85,7 @@ export function createNotificationLiveHandlers(deps: {
     /* LA CLOCHE SONNE, LE FIL SUIT (#9291) — la notification d'un message
        absent du fil ouvert le relit. */
     const { conversationId, messageId } = notification.context;
+    if (conversationId !== undefined && !notification.state.isRead) noteUnsettledNotification(queryClient, conversationId);
     if (MESSAGE_ARRIVAL_NOTIFICATIONS.has(notification.type) && conversationId !== undefined && messageId !== undefined) {
       catchUpThreadMessage(queryClient, { conversationId, messageId });
     }
@@ -128,6 +133,9 @@ export function createNotificationLiveHandlers(deps: {
     onReadBulk: (payload) => applyNotificationReadBulk(queryClient, payload),
     onDeleted,
     onDeletedBulk: (payload) => applyNotificationDeletedBulk(queryClient, payload),
-    onCounts: (payload) => applyNotificationCounts(queryClient, payload),
+    onCounts: (payload) => {
+      if (applyNotificationCounts(queryClient, payload)) countsPushed(queryClient);
+    },
+    onAuthenticated: () => expectCountsPush(queryClient),
   };
 }

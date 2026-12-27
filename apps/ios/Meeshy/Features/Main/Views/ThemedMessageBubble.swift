@@ -244,6 +244,13 @@ struct ThemedMessageBubble: View {
     // a local @State so their flag taps keep working.
     var activeDisplayLangCode: String? = nil
     var onSetActiveDisplayLanguage: ((String?) -> Void)? = nil
+    /// **Une suite porte UNE marque de traduction** (#26424) : le fil dit si cette bulle est son porteur, le DERNIER
+    /// message traduisible (`MessageGroupFlagCarrier`). Hors du fil (menu d'appui long, aperçus), elle porte la sienne.
+    var carriesGroupLanguageFlags: Bool = true
+    /// La marque de la suite, quand elle dit la demande d'un AUTRE de ses membres (#26433) ; `nil` : elle dit l'action de cette bulle.
+    var suiteMark: TranslationSuite.Mark? = nil
+    /// Le toucher de la marque dans le fil : la langue vaut pour toute la suite du porteur ; `nil` rend l'original.
+    var onSetActiveDisplayLanguageForGroup: ((String?) -> Void)? = nil
 
     /// Tap on the sender avatar/name → open this user's profile. Replaces the
     /// former `@EnvironmentObject Router` dependency, which made EVERY visible
@@ -269,6 +276,19 @@ struct ThemedMessageBubble: View {
 
     private var resolvedActiveDisplayLangCode: String? {
         onSetActiveDisplayLanguage != nil ? activeDisplayLangCode : localActiveDisplayLangCode
+    }
+
+    /// L'offre que cette bulle montre à son pied : celle du porteur de la suite, aucune pour ses autres membres, qui
+    /// suivent son toucher (#26424).
+    static func carriedOffer(_ offer: TranslationOffer?, carriesGroupFlags: Bool) -> TranslationOffer? {
+        carriesGroupFlags ? offer : nil
+    }
+
+    /// La langue à montrer ; `nil` : l'original. Dans le fil, le toucher vaut pour la suite ; ailleurs, pour ce message.
+    private func showLanguage(_ language: String?) {
+        if let onSetActiveDisplayLanguageForGroup { return onSetActiveDisplayLanguageForGroup(language) }
+        if let onSetActiveDisplayLanguage { return onSetActiveDisplayLanguage(language) }
+        localActiveDisplayLangCode = language ?? message.originalLanguage
     }
 
     // MARK: - State (forwarded as bindings to BubbleStandardLayout)
@@ -307,7 +327,7 @@ struct ThemedMessageBubble: View {
             translations: textTranslations,
             preferredTranslation: preferredTranslation,
             translatedAudios: translatedAudios,
-            translationOffer: translationOffer,
+            translationOffer: Self.carriedOffer(translationOffer, carriesGroupFlags: carriesGroupLanguageFlags), suiteMark: suiteMark,
             activeDisplayLangCode: resolvedActiveDisplayLangCode,
             // Sans version affichée fournie, la même loi que la voix du fil (`AudioTrackLanguageResolver`).
             preferredAudioLangCode: preferredAudioLangCode ?? AudioTrackLanguageResolver.resolve(
@@ -528,16 +548,7 @@ struct ThemedMessageBubble: View {
             onScrollToMessage: onScrollToMessage,
             conversationName: conversationName,
             audioQueueTailProvider: audioQueueTailProvider,
-            activeDisplayLangCode: Binding(
-                get: { resolvedActiveDisplayLangCode },
-                set: { newValue in
-                    if let onSetActiveDisplayLanguage {
-                        onSetActiveDisplayLanguage(newValue)
-                    } else {
-                        localActiveDisplayLangCode = newValue
-                    }
-                }
-            ),
+            activeDisplayLangCode: Binding(get: { resolvedActiveDisplayLangCode }, set: { showLanguage($0) }),
             selectedProfileUser: $selectedProfileUser,
             showShareSheet: $showShareSheet,
             shareURL: $shareURL,
@@ -692,6 +703,8 @@ extension ThemedMessageBubble: @MainActor Equatable {
         lhs.senderStoryRingState == rhs.senderStoryRingState &&
         // Group state — recomputed by parent on neighbor changes
         lhs.isLastInGroup == rhs.isLastInGroup &&
+        lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags &&
+        lhs.suiteMark == rhs.suiteMark &&
         lhs.showAvatar == rhs.showAvatar &&
         // User-level prefs — flipped from settings without touching the message
         lhs.translationOffer == rhs.translationOffer &&

@@ -125,6 +125,7 @@ const arKernel = {
   'kernel.bookmark.unreachable': 'تعذّر التحميل',
   'kernel.bookmark.signedOut': 'سجّل الدخول من جديد لرؤيته',
   'kernel.kept.already': 'موجود بالفعل في Kernel',
+  'kernel.keep.already.count': 'موجود بالفعل في Kernel: {0}',
   'kernel.kept.done': 'حُفظت الرسالة في Kernel',
   'kernel.kept.notKept': 'لم تُحفظ الرسالة. أعد المحاولة من المحادثة.',
   'kernel.kept.maybeKept': 'ربما حُفظت هذه الرسالة بالفعل. أعد المحاولة: لن تُحفظ مرتين.',

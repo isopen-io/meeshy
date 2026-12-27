@@ -23,6 +23,13 @@ public sealed interface SessionOpeningStep {
     public data object MigrateLegacyKeys : SessionOpeningStep
 }
 
+/**
+ * L'etape suivante attend-elle la fin de celle-ci ? Les deux lectures reseau (amities, compteur de non-lus) partent a
+ * leur rang sans retenir personne : la socket s'attache aussitot, comme sur iOS qui ne les attend pas (#26648).
+ */
+public val SessionOpeningStep.isAwaited: Boolean
+    get() = this != SessionOpeningStep.HydrateFriendships && this != SessionOpeningStep.RefreshUnreadCount
+
 public sealed interface SessionClosingStep {
     /** Surfaces d'extension (hors de l'app) : elles montrent le compte quitte tant qu'on ne les vide pas. */
     public data object PurgeDynamicShortcuts : SessionClosingStep

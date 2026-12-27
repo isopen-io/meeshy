@@ -16,7 +16,8 @@ object AttachmentTranscriptPrism {
     data class Served(val text: String, val language: String?, val isTranslated: Boolean)
 
     /** La piste vocale élue : l'URL à jouer, la clé de langue servie et sa durée. */
-    data class Track(val url: String, val language: String, val durationMs: Int?)
+    /** [isCloned] : la voix de l'auteur, imitée ; sinon une voix de synthèse (#26429). */
+    data class Track(val url: String, val language: String, val durationMs: Int?, val isCloned: Boolean = false)
 
     fun served(
         transcription: ApiAttachmentTranscription?,
@@ -54,7 +55,7 @@ object AttachmentTranscriptPrism {
             preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
             isServable = { true },
         ) ?: return null
-        return Track(url = picked.value.url.orEmpty(), language = picked.language, durationMs = picked.value.durationMs)
+        return Track(url = picked.value.url.orEmpty(), language = picked.language, durationMs = picked.value.durationMs, isCloned = picked.value.cloned == true)
     }
 
     /**
@@ -114,7 +115,7 @@ object AttachmentTranscriptPrism {
             return ServedVoice(originalText, originalLanguage.takeIf { originalText != null }, isTranslated = false, track = null, segmentsLanguage = null)
         }
         val (language, entry) = picked
-        val track = Track(url = entry.url.orEmpty(), language = language, durationMs = entry.durationMs)
+        val track = Track(url = entry.url.orEmpty(), language = language, durationMs = entry.durationMs, isCloned = entry.cloned == true)
         val translatedText = entry.transcription?.trim()?.ifBlank { null }
             ?: return ServedVoice(originalText, originalLanguage.takeIf { originalText != null }, isTranslated = false, track = track, segmentsLanguage = null)
         return ServedVoice(translatedText, language, isTranslated = true, track = track, segmentsLanguage = language)

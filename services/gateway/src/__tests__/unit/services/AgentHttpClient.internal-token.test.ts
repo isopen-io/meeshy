@@ -34,6 +34,7 @@ const CALLS: ReadonlyArray<[string, (c: AgentHttpClient) => Promise<unknown>]> =
   ['stopScan', (c) => c.stopScan('0123456789abcdef01234567')],
   ['invalidateCache', (c) => c.invalidateCache({ global: true })],
   ['getRangeSummary', (c) => c.getRangeSummary({ conversationId: '0123456789abcdef01234567', fromMessageId: 'a', toMessageId: 'b' })],
+  ['assistantStatus', (c) => c.assistantStatus()],
 ];
 
 const saved = process.env.AGENT_INTERNAL_TOKEN;

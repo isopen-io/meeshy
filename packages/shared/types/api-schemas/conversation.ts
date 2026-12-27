@@ -539,6 +539,10 @@ export const conversationMinimalSchema = {
         "Aperçus traduits du dernier message, restreints aux langues du prisme du lecteur — `{ langue: texte tronqué }`. null si aucune traduction utile (le client affiche alors l'original)."
     },
     createdAt: { type: 'string', format: 'date-time', description: 'Creation timestamp' },
+    // #9638 — le filigrane des lectures différentielles (`?updatedSince=`, `GET /sync`) : sans lui, `fast-json-stringify`
+    // retirait du fil la seule horloge que la requête chargeait déjà, et le delta ne s'allumait jamais. `GET /conversations`
+    // ne le pose que pour un client `list-delta` (`X-Meeshy-Capabilities`) ; la recherche ne le pose pas.
+    updatedAt: { type: 'string', format: 'date-time', description: 'Last change of the conversation row — watermark for updatedSince' },
     unreadCount: { type: 'number', nullable: true, description: 'Unread count' },
     // Le pont ✦ (G-123, tasks/lentille-implementation-contract.md §3.2).
     // ABSENT — jamais `null`, jamais un objet vide — quand `unreadCount === 0`

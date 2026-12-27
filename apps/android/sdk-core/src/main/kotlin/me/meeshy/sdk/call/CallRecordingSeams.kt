@@ -50,6 +50,9 @@ interface CallRecordingUploader {
 /** La conversation de l'appel est-elle chiffrée de bout en bout ? `null` : illisible, ce qui refuse comme chiffrée. */
 interface CallRecordingEncryptionGate {
     suspend fun isEndToEnd(conversationId: String?): Boolean?
+
+    /** Ce que l'appareil sait déjà, sans lecture : de quoi refuser une capture au moment où elle démarre. */
+    fun remembersEndToEnd(conversationId: String?): Boolean
 }
 
 internal object UnavailableCallRecordingCapturer : CallRecordingCapturer {

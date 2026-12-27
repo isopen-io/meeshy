@@ -169,7 +169,7 @@ struct BubbleStandardLayout: View {
     // MARK: - Layout constants
 
     let gridMaxWidth: CGFloat = 300
-    let gridSpacing: CGFloat = 2
+    let gridSpacing: CGFloat = MediaGridLayout.defaultSpacing
 
     // MARK: - Theme accessor
 
@@ -333,21 +333,13 @@ struct BubbleStandardLayout: View {
     /// not a reply. The combined bubble element flattens the visual quote card's
     /// own sub-views, so this is the only way the reply reaches VoiceOver.
     var replyAccessibilityLabel: String? {
-        guard let reply = content.reply?.reference else { return nil }
-        let author: String = reply.isMe
-            ? String(localized: "a11y.bubble.replyTo.you", bundle: .main)
-            : (reply.authorName.isEmpty
-                ? String(localized: "a11y.bubble.replyTo.unknown", bundle: .main)
-                : reply.authorName)
-        let excerpt = reply.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excerpt.isEmpty {
-            return String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), author)
-        }
-        return String(format: String(localized: "a11y.bubble.replyTo.excerpt", bundle: .main), author, excerpt)
+        MessageAccessibilityLabelComposer.replyAccessibilityLabel(
+            content.reply?.reference, isVeiled: MessageAccessibilityLabelComposer.isVeiled(content)
+        )
     }
 
     private var accessibilityActionRows: some View {
-        Group { bubbleAccessibilityActions; quotedZoneAccessibilityActions }
+        Group { bubbleAccessibilityActions; translationAccessibilityActions; quotedZoneAccessibilityActions }
     }
 
     private var bubbleAccessibilityActions: some View {
@@ -380,9 +372,10 @@ struct BubbleStandardLayout: View {
     /// (cf. BubbleContentBuilder), donc la mention n'apparaît qu'une fois.
     static func nonMediaAccessibilityParts(
         hasSharedPlace: Bool,
-        nonMedia: [MessageAttachment]
+        nonMedia: [MessageAttachment],
+        isVeiled: Bool = false
     ) -> [String] {
-        MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: hasSharedPlace, nonMedia: nonMedia)
+        MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: hasSharedPlace, nonMedia: nonMedia, isVeiled: isVeiled)
     }
 
     // MARK: - Body
@@ -398,7 +391,7 @@ struct BubbleStandardLayout: View {
                     BubblePinnedIndicator()
                 }
 
-                if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
+                MessageOriginLabels(isBring: content.isBring, isAgentGenerated: content.isAgentGenerated, isDark: isDark).equatable()
 
                 // Forwarded indicator — la vue ne choisit plus qui nommer :
                 // ForwardBadgePolicy tranche (groupe au moins public nommé,
@@ -511,7 +504,7 @@ struct BubbleStandardLayout: View {
         }
         .padding(.bottom, bottomSpacing)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(messageAccessibilityLabel)
+        .accessibilityLabel(Text(messageAccessibilityLabel))
         .accessibilityActions { accessibilityActionRows }
         .sheet(isPresented: $showShareSheet) {
             if let url = shareURL {

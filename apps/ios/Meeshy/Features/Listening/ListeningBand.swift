@@ -41,9 +41,14 @@ extension ListeningCenter {
     /// Le câblage de production : le seul endroit qui nomme les singletons.
     static let shared = ListeningCenter(
         viewerId: { AuthManager.shared.currentUser?.id },
-        snapshot: { try await RelationsService.shared.nowPlaying() },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        snapshot: circleStates.read,
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        opened: circleStates.opened
     )
+
+    private static let circleStates = CircleStatesCatchUp.shared.source(.nowPlaying, from: { $0.nowPlaying }, unit: {
+        try await RelationsService.shared.nowPlaying()
+    })
 
     /// Dès l'ouverture de l'app : les écoutes servies arrivent à tout moment, pas seulement quand un avatar s'affiche.
     static func start() {

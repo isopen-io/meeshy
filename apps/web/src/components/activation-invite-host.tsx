@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { loadMyActivation, requestPhoneCode, verifyPhoneCode, type Activation, type MyActivation } from '@/lib/api/activation';
+import { requestPhoneCode, verifyPhoneCode, type Activation, type MyActivation } from '@/lib/api/activation';
 import { auth } from '@/lib/api/auth';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
@@ -8,6 +8,7 @@ import { MY_PROFILE_QUERY_KEY } from '@/lib/api/profile';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { inviteDue, rememberInviteShown, wasInviteShownToday } from '@/lib/activation/invite';
+import { loadLaunchActivation } from '@/lib/activation/launch-me';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
@@ -16,8 +17,8 @@ import { ActivationInviteDialog, type ActivationInviteDeps } from './activation-
 /**
  * **L'HÔTE DE L'INVITATION** (#8239) — chargé À LA DEMANDE par la coquille
  * quand une session est ouverte et que l'invitation n'a pas encore été
- * montrée aujourd'hui sur cet appareil (`useActivationInviteArmed`). Il relit
- * l'état servi UNE fois (`GET me.root`), n'ouvre la modal qu'en phase
+ * montrée aujourd'hui sur cet appareil (`useActivationInviteArmed`). Il lit
+ * l'état servi UNE fois (celui du profil, `launch-me.ts`), n'ouvre la modal qu'en phase
  * `invite`, et retient le jour dès qu'elle s'ouvre.
  *
  * Une preuve rendue dans la modal fait relire le profil (son adresse ou son
@@ -34,7 +35,7 @@ const defaultDialogDeps: ActivationInviteDeps = {
 type Shown = { readonly activation: Activation; readonly email: string | null };
 
 export function ActivationInviteHost({
-  load = () => loadMyActivation(apiDeps),
+  load = () => loadLaunchActivation({ client: appQueryClient, deps: apiDeps }),
   storage = safeLocalStorage(),
   now = Date.now,
   language = currentInterfaceLanguage(),

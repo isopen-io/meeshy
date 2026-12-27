@@ -270,7 +270,8 @@
           }
         ]
       },
-      "text": "Alice : Bonjour"
+      "text": "Alice : Bonjour",
+      "translated": true
     },
     {
       "id": "prism-original-at-its-rank",
@@ -356,7 +357,120 @@
           }
         ]
       },
-      "text": "Alice : Bonjour"
+      "text": "Alice : Bonjour",
+      "translated": true
+    },
+    {
+      "id": "photo-with-translated-caption",
+      "matrix": "Photo — légende traduite : la ligne porte la marque de traduction (#26432)",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "image",
+          "originalLanguage": "es",
+          "content": "A la orilla del lago",
+          "attachment": {
+            "mimeType": "image/jpeg",
+            "width": 450,
+            "height": 456,
+            "fileSize": 239616
+          },
+          "translations": {
+            "fr": "Au bord du lac"
+          }
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "photo",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "text",
+            "text": "Au bord du lac",
+            "language": "fr"
+          },
+          {
+            "kind": "label",
+            "text": "450 × 456"
+          },
+          {
+            "kind": "label",
+            "text": "234 Ko"
+          }
+        ]
+      },
+      "text": "Alice : 📷 Au bord du lac · 450 × 456 · 234 Ko",
+      "translated": true
+    },
+    {
+      "id": "ephemeral-translated-has-no-mark",
+      "matrix": "Éphémère traduit — un message protégé ne porte jamais la marque de traduction (#26432)",
+      "input": {
+        "viewerId": "u-me",
+        "language": "fr",
+        "preferredLanguages": [
+          "fr",
+          "en"
+        ],
+        "now": "2026-09-23T10:00:00.000Z",
+        "receivedAt": "2026-09-23T09:59:00.000Z",
+        "lastMessage": {
+          "id": "m-1",
+          "senderId": "u-alice",
+          "senderName": "Alice",
+          "createdAt": "2026-09-23T09:59:00.000Z",
+          "messageType": "text",
+          "originalLanguage": "es",
+          "content": "Quedamos a las 18",
+          "ephemeralDuration": 300,
+          "effectFlags": 1,
+          "translations": {
+            "fr": "Rendez-vous à 18h"
+          }
+        }
+      },
+      "expected": {
+        "tone": "default",
+        "icon": "ephemeral",
+        "author": {
+          "kind": "member",
+          "id": "u-alice",
+          "label": "Alice"
+        },
+        "kind": "message",
+        "segments": [
+          {
+            "kind": "countdown",
+            "text": "4 min",
+            "expiresAt": 1790157840000
+          },
+          {
+            "kind": "text",
+            "text": "Rendez-vous à 18h",
+            "language": "fr"
+          }
+        ],
+        "live": {
+          "expiresAt": 1790157840000
+        }
+      },
+      "text": "Alice : 🔥 4 min · Rendez-vous à 18h"
     },
     {
       "id": "forwarded",

@@ -50,6 +50,12 @@ export type CallDeviceClaim = {
   readonly onRing?: boolean;
   /** Candidat ICE : seul signal qui se contente d'une absence de tenue lue à l'instant (#26191). */
   readonly candidate?: boolean;
+  /**
+   * Jointure PROUVÉE (#24484) : née d'un geste (`takeOver`), ou d'un appareil qui
+   * tient encore son média. Seule elle reprend l'appel à un détenteur présent ;
+   * sans elle, un appareil qui ne fait que sonner entre sans rien prendre.
+   */
+  readonly takesOver?: boolean;
 };
 
 export type CallDeviceSeat = Pick<CallDeviceClaim, 'io' | 'callId' | 'userId' | 'socketId' | 'onRing'>;
@@ -59,8 +65,19 @@ export type CallDeviceHolders = {
   readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
   /** Vrai quand un autre signal (ICE, offre) vient d'un appareil perdant : il n'atteint pas le pair. Ne déplace jamais la désignation. */
   readonly refusesSignal: (claim: CallDeviceClaim) => Promise<boolean>;
-  /** Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle. */
+  /**
+   * Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle.
+   * Admis sans preuve (`takesOver`) alors qu'un autre appareil du compte tient l'appel,
+   * il entre sans le lui prendre (#24484).
+   */
   readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
+  /**
+   * #26717 — une jointure admise sans preuve ne s'annonce pas au pair quand un autre
+   * appareil du compte tient l'appel, prouvé présent dans la salle : l'annonce ferait
+   * renégocier un média qui marche. Passé `LOSING_DEVICE_WINDOW_MS`, la jointure est
+   * tenue pour un geste et s'annonce, aucun client ne posant encore `takeOver` (#26715).
+   */
+  readonly joinsBesideHolder: (seat: CallDeviceSeat) => Promise<boolean>;
   /** Vrai quand ce `call:end` / `call:leave` vient d'un appareil perdant (#26202) : il ne coupe rien. */
   readonly refusesHangup: (seat: CallDeviceSeat) => Promise<boolean>;
   /**
@@ -268,6 +285,13 @@ export function createCallDeviceHolders(
     dispossessed: [...new Set([...(hold?.dispossessed ?? []), ...from])].filter((id) => id !== socketId).slice(-MAX_DISPOSSESSED),
   });
 
+  /** Un autre appareil tient l'appel dans `room`. Salle illisible : on le croit présent, rien ne se reprend sur un doute. */
+  const heldElsewhere = async (claim: CallDeviceSeat, hold: CallHold, room: string): Promise<boolean> => {
+    if (hold.holder === claim.socketId) return false;
+    const present = await socketsIn(claim, room);
+    return present === null || present.some((s) => s.id === hold.holder);
+  };
+
   /** Un appareil dépossédé ne coupe ni ne signale rien tant que celui qui a repris l'appel est là. */
   const dispossessedBy = async (claim: CallDeviceSeat, hold: CallHold): Promise<boolean> => {
     if (hold.holder === claim.socketId || !hold.dispossessed?.includes(claim.socketId)) return false;
@@ -419,8 +443,19 @@ export function createCallDeviceHolders(
       if (claim.userId === claim.initiatorId) return false;
       const room = ROOMS.call(claim.callId);
       const stored = await read(claim);
+      const hold = stored === undefined ? known.get(keyOf(claim))?.hold : stored?.hold;
+      // #24484 — sonner en retard n'est pas reprendre : sans preuve, le détenteur présent garde l'appel.
+      if (hold && !claim.takesOver && (await heldElsewhere(claim, hold, room))) return refuses(claim, hold, room);
       if (stored === undefined) return refusesInMemory(claim, room, false);
       return !!stored && !(await admits(claim, stored, room));
+    },
+    joinsBesideHolder: async (seat) => {
+      const stored = await read(seat);
+      const hold = stored === undefined ? known.get(keyOf(seat))?.hold : stored?.hold;
+      if (!hold || hold.holder === seat.socketId || now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS) return false;
+      // Présence PROUVÉE : salle illisible, l'arrivée s'annonce.
+      const present = await socketsIn(seat, ROOMS.call(seat.callId));
+      return present?.some((s) => s.id === hold.holder) === true;
     },
     beat: async (beat) => {
       if (!beat.callId) return;

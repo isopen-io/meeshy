@@ -96,6 +96,7 @@ const esKernel = {
   'kernel.bookmark.unreachable': 'No se puede cargar',
   'kernel.bookmark.signedOut': 'Vuelve a iniciar sesión para verla',
   'kernel.kept.already': 'Ya está en tu Kernel',
+  'kernel.keep.already.count': 'Ya en tu Kernel: {0}',
   'kernel.kept.done': 'Mensaje guardado en el Kernel',
   'kernel.kept.notKept': 'Mensaje no guardado. Vuelve a intentarlo desde la conversación.',
   'kernel.kept.maybeKept': 'Puede que este mensaje ya esté guardado. Inténtalo de nuevo: no se guardará dos veces.',

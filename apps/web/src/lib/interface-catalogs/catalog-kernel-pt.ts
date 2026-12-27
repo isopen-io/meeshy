@@ -96,6 +96,7 @@ const ptKernel = {
   'kernel.bookmark.unreachable': 'Não foi possível carregar',
   'kernel.bookmark.signedOut': 'Entre novamente para vê-la',
   'kernel.kept.already': 'Já está no seu Kernel',
+  'kernel.keep.already.count': 'Já no seu Kernel: {0}',
   'kernel.kept.done': 'Mensagem guardada no Kernel',
   'kernel.kept.notKept': 'Mensagem não guardada. Tente de novo pela conversa.',
   'kernel.kept.maybeKept': 'Esta mensagem talvez já esteja guardada. Tente novamente: ela não será guardada duas vezes.',

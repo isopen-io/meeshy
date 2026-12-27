@@ -5,6 +5,7 @@ import { bloodDistanceSnapshotFor } from '../../services/bloodDistance/bloodDist
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendInternalError, sendSuccess } from '../../utils/response';
+import { itemsOf, type RelationStateBlock } from './blocks';
 import { errorResponses, relationLimiter } from './shared';
 
 /** L'état servi, déclaré CHAMP PAR CHAMP : rien d'autre que ce que `BloodDistanceState` porte ne quitte la passerelle — jamais une coordonnée. */
@@ -26,8 +27,10 @@ const envelope = (data: Record<string, unknown>) => ({ type: 'object', propertie
  * position du Sang (consentement, fantôme, coupure de réception), et le drapeau de la position — hors
  * drapeau, la liste est vide.
  */
-export function registerRelationDistances(fastify: FastifyInstance): void {
+export function registerRelationDistances(fastify: FastifyInstance): RelationStateBlock {
   const reads = relationLimiter(fastify, 'rel:distance:r', 120);
+  const states = ({ readerId }: { readonly readerId: string }) =>
+    bloodDistanceSnapshotFor(bloodDistanceDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Blood distance side effect:', error) }), readerId);
 
   fastify.get('/distances', {
     onRequest: [fastify.authenticate],
@@ -36,16 +39,17 @@ export function registerRelationDistances(fastify: FastifyInstance): void {
       description: 'How far each Blood link whose location I already see is from me, computed by the server from the two latest locations and rounded (near < 100 m, 100 m steps under 1 km, 0.1 km under 10 km, whole km beyond) — never a coordinate.',
       tags: ['relations'],
       summary: 'Distances to my Blood links',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: bloodDistanceStateSchema } } }), ...errorResponses, 403: errorResponseSchema },
+      response: { 200: envelope(itemsOf(bloodDistanceStateSchema)), ...errorResponses, 403: errorResponseSchema },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      const deps = bloodDistanceDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Blood distance side effect:', error) });
-      return sendSuccess(reply, await bloodDistanceSnapshotFor(deps, request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Blood distance snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return { schema: itemsOf(bloodDistanceStateSchema), limiter: reads, read: states };
 }

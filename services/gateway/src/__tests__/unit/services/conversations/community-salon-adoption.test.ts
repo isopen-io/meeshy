@@ -120,7 +120,7 @@ function prismaDouble(monde: Monde = {}) {
           return args.where.id.in.filter((id: string) => bloquentCreateur.has(id)).map((id: string) => ({ id }));
         }
         const comptes = (args.where.id.in as string[]).map((id) => (
-          morts.has(id) ? { id, isActive: true, deactivatedAt: UN_PASSE } : { id, isActive: true }
+          morts.has(id) ? { id, role: 'USER', isActive: true, deactivatedAt: UN_PASSE } : { id, role: 'USER', isActive: true }
         ));
         return findManyIn(comptes).findMany(args);
       }),

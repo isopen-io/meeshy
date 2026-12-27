@@ -145,10 +145,14 @@ struct ConversationPreviewLine: View {
             strings: strings
         )
         guard preview.kind != .empty else { return nil }
-        let spoken = BringMarkPresentation.spoken(spokenText(preview, strings: strings), mark: bringMark(of: conversation, preview))
+        let line = BringMarkPresentation.spoken(spokenText(preview, strings: strings), mark: bringMark(of: conversation, preview))
+        let spoken = preview.isTranslated ? "\(translatedMention), \(line)" : line
         guard isUnencrypted(conversation) else { return spoken }
         return "\(UnencryptedMessageCopy.notice), \(spoken)"
     }
+
+    /// « Traduit », le mot de la marque K51 : il dit à VoiceOver ce que le glyphe montre (#26432).
+    static var translatedMention: String { MeeshyTranslationMarkWords.mention(mode: .translated, languageName: nil) }
 
     /// Sans la notation (#7871) : VoiceOver dit « un mot », jamais
     /// « astérisque astérisque un mot », comme `plainTextOf` sur le web.
@@ -359,11 +363,13 @@ struct ConversationPreviewLine: View {
         let unencrypted = Self.isUnencrypted(conversation)
             ? Text(Image(systemName: UnencryptedMessageCopy.symbol)) + Text(" ")
             : Text("")
+        // #26432 — le glyphe seul de K51, sans geste : la rangée ouvre la conversation.
+        let translated = preview.isTranslated ? Text(Image(systemName: "translate")) + Text(" ") : Text("")
         let direction = preview.direction.map { direction -> Text in
             Text(Image(systemName: direction == .outgoing ? "arrow.up.right" : "arrow.down.left")) + Text(" ")
         } ?? Text("")
         let bring = BringMarkPresentation.lead(for: Self.bringMark(of: conversation, preview))
-        return author + unencrypted + (bring + glyphText(preview) + direction).foregroundColor(toneColor(preview.tone))
+        return author + unencrypted + (translated + bring + glyphText(preview) + direction).foregroundColor(toneColor(preview.tone))
     }
 
     /// La ligne montre-t-elle le message d'un Bring (#26042) ? Un brouillon, une frappe ou un appel en cours n'en est pas un.

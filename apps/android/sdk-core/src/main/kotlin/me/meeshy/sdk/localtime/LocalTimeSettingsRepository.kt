@@ -12,9 +12,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.meeshy.sdk.model.localtime.LocalTimeEmitterSettingsBody
 import me.meeshy.sdk.model.localtime.LocalTimeEmitterSettingsWire
+import me.meeshy.sdk.model.relation.OwnSettingsDomain
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.LocalTimeApi
 import me.meeshy.sdk.net.apiCall
+import me.meeshy.sdk.relation.OwnSettingsReader
 import me.meeshy.sdk.session.PerAccountCache
 
 /** Le réglage GLOBAL de l'émetteur (#18739) : « Partager mon heure locale avec mes Amis ». Pas de réglage par personne. */
@@ -40,9 +42,9 @@ class LocalTimeSettingsRepository internal constructor(
 ) : LocalTimeSettingsGateway, PerAccountCache {
 
     @Inject
-    constructor(api: LocalTimeApi) : this(
+    constructor(api: LocalTimeApi, own: OwnSettingsReader) : this(
         LocalTimeSettingsCalls(
-            read = { apiCall { api.emitterSettings() } },
+            read = { own.read(OwnSettingsDomain.TIME_ZONE, LocalTimeEmitterSettingsWire.serializer()) { api.emitterSettings() } },
             write = { body -> apiCall { api.setEmitterSettings(body) } },
         ),
     )

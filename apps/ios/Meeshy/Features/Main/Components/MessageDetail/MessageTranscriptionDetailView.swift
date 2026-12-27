@@ -95,7 +95,7 @@ struct MessageTranscriptionDetailView: View {
             .accessibilityLabel(transcriptionBannerA11yLabel(transcription))
 
             // Full text
-            Text(transcription.text)
+            Text(transcription.text).modifier(SpokenLanguage(transcription.language))
                 .font(.subheadline)
                 .foregroundStyle(theme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,6 +282,7 @@ struct MessageTranscriptionDetailView: View {
 
                     if !audio.transcription.isEmpty {
                         Text(audio.transcription)
+                            .modifier(SpokenLanguage(audio.targetLanguage))
                             .font(.footnote)
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(4)

@@ -789,6 +789,7 @@ export default function MediaViewer({
                       language={language}
                       pageIndex={i}
                       pageCount={items.length}
+                      author={(carrierAt?.(i) ?? carrier)?.sender?.displayName}
                       transcribable={actionsAt?.(i)?.transcribe ?? true}
                       railClearance={i === index && floatingRail !== null}
                       onToggleRef={(fn) => {

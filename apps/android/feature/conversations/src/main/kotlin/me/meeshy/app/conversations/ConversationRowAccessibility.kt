@@ -22,7 +22,12 @@ internal object ConversationRowAccessibility {
         .filter { !it.isNullOrBlank() }
         .joinToString(", ")
 
-    /** Ce que la rangée dit de son aperçu : le brouillon se lit avec son étiquette, comme il se voit. */
-    fun spokenPreview(preview: RowPreview): String =
-        listOfNotNull(preview.draftLabel, preview.text).joinToString(" ")
+    /**
+     * Ce que la rangée dit de son aperçu : le brouillon se lit avec son étiquette, comme il se voit, et une traduction
+     * s'annonce par [translated], le mot de la marque (#26432).
+     */
+    fun spokenPreview(preview: RowPreview, translated: String): String {
+        val line = listOfNotNull(preview.draftLabel, preview.text).joinToString(" ")
+        return if (preview.isTranslated) "$translated, $line" else line
+    }
 }

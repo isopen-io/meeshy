@@ -174,6 +174,20 @@ class CallControlsPillSemanticsTest {
     }
 
     @Test
+    fun `#24248 on a duo, the open menu captions the base row`() {
+        setPill(layer = CallScreenLayer.Menu, disposition = CallControlsDisposition.Rails)
+        listOf("More", "Mic", "Output", "Hang up").forEach {
+            rule.onNodeWithTag("$CALL_CAPTION_TAG:$it", useUnmergedTree = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `#24248 on a duo at rest, the base row carries no caption`() {
+        setPill(disposition = CallControlsDisposition.Rails)
+        rule.onNodeWithTag("$CALL_CAPTION_TAG:Hang up", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `each base button reports its tap`() {
         val taps = mutableListOf<String>()
         setPill(taps = taps)

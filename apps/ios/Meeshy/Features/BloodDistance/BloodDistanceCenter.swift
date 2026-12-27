@@ -16,7 +16,7 @@ final class BloodDistanceCenter {
 
     let store: BloodDistanceStateStore
 
-    private let service: BloodDistanceServiceProviding
+    private let states: CircleStateSource<BloodDistanceState>
     private let viewerId: () -> String?
     private let lane = OrderedEventLane()
     private var account: String?
@@ -34,10 +34,11 @@ final class BloodDistanceCenter {
         updatedEvents: AnyPublisher<BloodDistanceUpdated, Never> = BloodDistanceEvents.updated,
         clearedEvents: AnyPublisher<BloodDistanceCleared, Never> = BloodDistanceEvents.cleared,
         connected: AnyPublisher<Bool, Never>,
-        cacheOwner: BloodDistanceCacheOwnerStoring = UserDefaultsBloodDistanceCacheOwner()
+        cacheOwner: BloodDistanceCacheOwnerStoring = UserDefaultsBloodDistanceCacheOwner(),
+        states: CircleStateSource<BloodDistanceState>? = nil
     ) {
         self.store = store
-        self.service = service
+        self.states = states ?? .unit { try await service.snapshot() }
         self.viewerId = viewerId
         self.cacheOwner = cacheOwner
         let lane = self.lane
@@ -50,6 +51,9 @@ final class BloodDistanceCenter {
         connected
             .removeDuplicates()
             .filter { $0 }
+            .relay(through: lane) { [weak self] _ in await self?.catchUp() }
+            .store(in: &cancellables)
+        self.states.opened
             .relay(through: lane) { [weak self] _ in await self?.catchUp() }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
@@ -69,7 +73,7 @@ final class BloodDistanceCenter {
     func catchUp() async {
         let generation = accountGeneration
         let viewer = viewerId()
-        guard viewer != nil, let items = try? await service.snapshot(),
+        guard viewer != nil, let items = try? await states.read(),
               generation == accountGeneration, viewer == viewerId() else { return }
         store.reconcile(with: items.filter { $0.userId != viewer })
     }
@@ -99,7 +103,10 @@ extension BloodDistanceCenter {
         store: .shared,
         service: BloodDistanceService.shared,
         viewerId: { AuthManager.shared.currentUser?.id },
-        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher()
+        connected: MessageSocketManager.shared.$isConnected.eraseToAnyPublisher(),
+        states: CircleStatesCatchUp.shared.source(.distances, from: { $0.distances }, unit: {
+            try await BloodDistanceService.shared.snapshot()
+        })
     )
 
     private static var accountWatch: AnyCancellable?

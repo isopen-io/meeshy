@@ -80,6 +80,8 @@ public data class BubbleCallbacks(
     val onShowGroupLanguage: ((String?) -> Unit)? = null,
     /** L'appui long sur ce geste : la feuille de traduction du message. */
     val onTranslate: (() -> Unit)? = null,
+    /** Le même appui long sur la ligne basse d'une rangée plate : la feuille du membre dont sa marque parle (#26433). */
+    val onTranslateGroup: (() -> Unit)? = null,
     /** Tap sur le smiley d'ajout du dernier message reçu : la réaction rapide. */
     val onAddReaction: (() -> Unit)? = null,
     /** Appui long de 0,4 s sur le smiley d'ajout : le sélecteur complet. */

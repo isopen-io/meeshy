@@ -5,29 +5,6 @@ import CoreText
 import MeeshySDK
 import MeeshyUI
 
-/// Ce que la feuille d'export reçoit : la carte telle que le lecteur la lit,
-/// les autres langues où elle existe, et qui signe le filigrane.
-struct MessageCardExportRequest {
-    /// La carte telle que le lecteur la lit — ses médias compris (#8692).
-    let subject: MessageCardSubject
-    /// Les langues dans lesquelles la réponse existe — l'original d'abord.
-    let languages: [String]
-    let subjectIn: (String) -> MessageCardSubject?
-    /// Le pseudo de qui exporte — il signe le filigrane, anonymat ou pas.
-    let handle: String?
-    /// `nil` quand la conversation n'en a pas : l'option ne s'offre alors pas.
-    let conversationTitle: String?
-    let accentColor: String
-    /// « Export rapide » : le format par défaut, enregistré dès que la carte est peinte.
-    let quick: Bool
-    /// Le contenu vient d'un échange chiffré de bout en bout : aucun site externe
-    /// n'est interrogé pour un lien qu'il porte. Sans défaut — chaque porte répond.
-    let isEndToEndEncrypted: Bool
-    /// Un commentaire de post (#9686) : les compositions offertes au-dessus de l'aperçu.
-    var composition: MessageCardCommentComposition? = nil
-    var lead: MessageCardLead? = nil
-}
-
 /// **« IMAGINE » — UN MESSAGE OU UN COMMENTAIRE DEVIENT UNE IMAGE, UN GIF OU
 /// UNE VIDÉO** (#8692, ex « Exporter en image », #8667). Miroir natif de
 /// `apps/web/src/routes/thread-export-sheet.tsx` : l'atelier ne crée aucun
@@ -816,37 +793,4 @@ struct MessageCardExportSheet: View {
         formatter.timeStyle = .short
         return formatter
     }()
-}
-
-/// La progression d'une carte animée — écrite depuis l'encodeur, lue par le plateau.
-final class MessageCardMotionProgress: ObservableObject {
-    @Published private(set) var value: Double?
-    /// Le bouton qui a lancé l'animation : seul lui porte l'avancement.
-    @Published private(set) var destination: MessageCardExportSheet.Destination?
-    private(set) var run = 0
-
-    /// Commence un export : son avancement n'écrit plus rien dès qu'il est fini, annulé ou remplacé.
-    func begin(for destination: MessageCardExportSheet.Destination) -> @Sendable (Double) -> Void {
-        run += 1
-        value = 0
-        self.destination = destination
-        let started = run
-        let motion = self
-        return { fraction in
-            Task { @MainActor in motion.advance(to: fraction, run: started) }
-        }
-    }
-
-    func advance(to fraction: Double, run started: Int) {
-        guard isRunning(started) else { return }
-        value = fraction
-    }
-
-    func isRunning(_ started: Int) -> Bool { started == run && value != nil }
-
-    func end() { value = nil }
-
-    // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466) → double-free au démontage.
-    // Garde : MainActorDeinitSourceGuardTests.
-    nonisolated deinit {}
 }

@@ -176,6 +176,9 @@ public enum CacheMediaAttribution {
         for item in media {
             index.insert(item.url, declaredType: item.type)
             index.insertImage(item.thumbnailUrl)
+            for variant in item.imageVariants ?? [] {
+                index.insertImage(variant.url)
+            }
             for translated in item.translatedAudios {
                 index.insertAudio(translated.url)
             }

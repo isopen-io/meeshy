@@ -9,7 +9,8 @@ import MeeshyUI
 /// « un fichier hors budget se découpe par responsabilité AVANT qu'une vue lui
 /// ajoute quoi que ce soit ». L'en-tête est une responsabilité entière :
 /// l'identité de l'auteur, son attribution de republication, le crédit du son
-/// de fond, la ligne de méta et le menu.
+/// de fond, la portée pour l'auteur et le menu. La marque de traduction n'y est
+/// pas : elle est au pied du texte (#26425, `PostTextFoot`).
 ///
 /// Ce que la vue `1h` établit, et que cet en-tête porte :
 ///
@@ -63,10 +64,10 @@ extension FeedPostCard {
                     // Vue `1h` — l'heure appartient à la ligne du NOM, pas à la
                     // ligne de méta. Elle qualifie l'auteur (« Camille Roux, il
                     // y a 2 h »), tandis que la ligne de méta qualifie le
-                    // CONTENU (langues, traductions, portée). Les mettre
-                    // ensemble faisait lire « 2 h · 🇫🇷 · Impressions » comme une
-                    // seule énumération, où la donnée la plus consultée — quand
-                    // — se noyait dans la moins consultée.
+                    // CONTENU (sa portée). Les mettre ensemble faisait lire
+                    // « 2 h · Impressions » comme une seule énumération, où la
+                    // donnée la plus consultée — quand — se noyait dans la
+                    // moins consultée.
                     // Suivie des points que ce post a rapportés (#9571).
                     FeedPostCardTimestamp(post: post, color: theme.textMuted)
 
@@ -126,29 +127,22 @@ extension FeedPostCard {
                 )
                 .equatable()
 
-                // La ligne de méta qualifie le CONTENU — langues disponibles,
-                // traductions, portée pour l'auteur. L'heure l'a quittée pour
-                // la ligne du nom (vue `1h`) : elle qualifie l'auteur, pas le
-                // post. Ce qui reste ici est masqué entièrement quand il n'y a
-                // rien à dire, au lieu de laisser une ligne à un seul séparateur.
-                HStack(spacing: MeeshySpacing.xs) {
-                    SocialTranslationMark(content: translatable, translation: translation, tint: theme.textMuted)
-
-                    // Reach stats (impressions · views) — visible ONLY to the
-                    // post's author, after the meta row (private analytics).
-                    // Les NOMBRES seulement : toucher la portée n'ouvre « Vues »
-                    // que pour ADMIN/BIGBOSS (#9727).
-                    if isAuthor {
-                        if translation.action(for: translatable) != .none {
-                            MetaSeparator().font(.caption).foregroundStyle(theme.textMuted)
-                        }
-                        if canListViewers {
-                            Button { showViewersSheet = true } label: { reachMetrics }
-                                .buttonStyle(GameBounceButtonStyle())
-                                .accessibilityHint(String(localized: "viewer.engagement.openList.hint", defaultValue: "Ouvre la liste des personnes qui ont vu ce contenu", bundle: .main))
-                        } else {
-                            reachMetrics
-                        }
+                // La ligne de méta qualifie le CONTENU — sa portée, pour
+                // l'auteur. L'heure l'a quittée pour la ligne du nom (vue
+                // `1h`) et la marque de traduction pour le pied du texte
+                // (#26425). Sans rien à dire, la ligne n'existe pas.
+                //
+                // Reach stats (impressions · views) — visible ONLY to the
+                // post's author (private analytics). Les NOMBRES seulement :
+                // toucher la portée n'ouvre « Vues » que pour ADMIN/BIGBOSS
+                // (#9727).
+                if isAuthor {
+                    if canListViewers {
+                        Button { showViewersSheet = true } label: { reachMetrics }
+                            .buttonStyle(GameBounceButtonStyle())
+                            .accessibilityHint(String(localized: "viewer.engagement.openList.hint", defaultValue: "Ouvre la liste des personnes qui ont vu ce contenu", bundle: .main))
+                    } else {
+                        reachMetrics
                     }
                 }
             }

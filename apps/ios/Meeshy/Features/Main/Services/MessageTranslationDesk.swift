@@ -32,7 +32,7 @@ struct MessageTranslationDesk {
         serverMayTranslate(message) && DeviceTranslationEligibility.isUnprotected(message)
     }
 
-    private func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
+    func deviceMayTranslate(_ message: Message, to language: String) -> Bool {
         devices.requester(for: thread.conversationId)?.offersOnDemand(messageId: message.id, to: language) == true
     }
 
@@ -77,6 +77,11 @@ struct MessageTranslationDesk {
     }
 
     // MARK: - Ce qui se lit
+
+    /// Les demandes de ce message, dans sa version courante, pour la marque comme pour la feuille (#26426).
+    func requests(of message: Message) -> [TranslationRequestLedger.Entry] {
+        (thread.translationsUnderWay[message.id]?.requests ?? []).filter { $0.speaksOfText(editedAt: message.editedAt) }
+    }
 
     /// La langue de la traduction affichée ; `nil` pour l'original.
     func displayedTranslation(of message: Message) -> String? {
@@ -124,15 +129,14 @@ struct MessageTranslationDesk {
             originalLanguage: message.originalLanguage,
             displayedLanguage: displayedTranslation(of: message),
             availableLanguages: thread.translatedLanguages(of: message),
-            requests: thread.translationRequests.ledger.requests(forContent: message.id)
-                .filter { request in message.editedAt.map { request.requestedAt >= $0 } ?? true }
-                .map(TranslationSheetLaw.Request.init),
+            requests: requests(of: message).map { TranslationSheetLaw.Request($0.request) },
             interfaceLanguage: interfaceLanguage,
             profileLanguages: thread.preferredLanguages,
             supportedLanguages: serverReads ? LanguageData.serverTranslationCodes : LanguageData.allLanguages.map(\.code)
                 .filter { deviceMayTranslate(message, to: $0) },
             engine: translationEngine(for: message, serverReads: serverReads, isOnline: isOnline),
-            transcript: transcriptState(of: message, serverReads: serverReads)
+            transcript: transcriptState(of: message, serverReads: serverReads),
+            setting: settingContext
         ))
     }
 

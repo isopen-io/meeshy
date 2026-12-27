@@ -58,9 +58,11 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
+import me.meeshy.sdk.model.reading.focal.FocalRowDensity
 import me.meeshy.sdk.model.reading.mode.ConversationReadingMode
 import me.meeshy.app.chat.piece.MessagePieceOverlay
 import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
+import me.meeshy.ui.component.bubble.LocalFlatRowDensity
 import me.meeshy.ui.component.permission.rememberPermissionFlow
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.sdk.model.PermissionNature
@@ -127,7 +129,7 @@ internal fun ChatListHost(
     val scope = rememberCoroutineScope()
     // One screen-scoped store (see ChatScreen) dedupes fetches across bubbles and the card workshop.
     // Each bubble projects a pure outcome from this collected cache.
-    val linkPreviewStore = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
+    val linkPreviewStore = LocalLinkPreviews.current ?: rememberLinkPreviewStore(scope)
     val audioPlayer = LocalChatVoicePlayback.current
     androidx.compose.runtime.SideEffect {
         audioPlayer?.bind(ChatVoiceThread(state.conversationId, state.conversationTitle.orEmpty(), host.header.avatarUrl, accentColor.voiceHex(), state.messages))
@@ -325,7 +327,7 @@ internal fun ChatListHost(
             onReplyPreviewClick = { messageId -> actions.onReplyPreviewTap(messageId) },
             onShowLanguage = { messageId, language -> actions.showLanguage(messageId, language) },
             onShowGroupLanguage = { messageId, language ->
-                actions.showGroupLanguage(ChatGroupBearers.members(currentMessages, messageId), language)
+                actions.showGroupLanguage(ChatGroupBearers.followers(currentMessages, messageId), language)
             },
             onReplyCountTap = { messageId -> actions.onReplyCountTap(messageId) },
             onReplyCountLongPress = { messageId -> actions.openReplyThread(messageId) },
@@ -537,7 +539,13 @@ internal fun ChatListHost(
         FocalLiveCalls.unconfirmed(state.messages.mapNotNull { bubble -> bubble.callSummary?.takeIf { it.isLive }?.callId }, liveCallId)
     }
     LaunchedEffect(unconfirmedLive) { if (unconfirmedLive.isNotEmpty()) actions.refreshActiveCall() }
-    CompositionLocalProvider(LocalBubbleFileTransfers provides fileTransfers, LocalViewOnceConsumer provides viewOnceConsumer, LocalFocalLiveCallId provides liveCallId) {
+    // #25144 : Script se lit dense, Focal aéré — le fil dit sa densité à ses rangées plates, qui la lisent.
+    CompositionLocalProvider(
+        LocalBubbleFileTransfers provides fileTransfers,
+        LocalViewOnceConsumer provides viewOnceConsumer,
+        LocalFocalLiveCallId provides liveCallId,
+        LocalFlatRowDensity provides FocalRowDensity.of(host.readingMode?.state?.mode),
+    ) {
     Box(modifier = modifier.fillMaxSize()) {
         when {
             state.loadingPhase(host.landing.isLoadingNewer).isBlockingSpinnerNeeded -> Box(Modifier.padding(top = topInset, bottom = bottomInset)) { ChatSkeleton() }

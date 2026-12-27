@@ -49,21 +49,25 @@ extension BubbleStandardLayout {
     /// `.ips` device meurent ICI, sur
     /// `com.apple.uikit.datasource.diffing` — pile de 512 Ko, pas 1 Mo.
     /// L'extraction de `BubbleGridCell` (voir `makeGridCell`) avait borné les
-    /// CELLULES ; il restait à borner la GRILLE elle-même.
+    /// CELLULES ; il restait à borner la GRILLE elle-même. Depuis #25144 la
+    /// grille n'est plus un `switch` mais une `ZStack` de quatre cases au plus,
+    /// posées par la loi `MediaGridLayout` : l'érasure reste, elle borne le type
+    /// de `body` quel que soit le corps qu'elle enveloppe.
     var visualMediaGrid: AnyView {
         AnyView(visualMediaGridBody)
     }
 
+    /// **Les cases suivent les rapports de leurs pièces** (#25144) : de deux à
+    /// quatre pièces, `MediaGridLayout` — la loi partagée que lit aussi la
+    /// rangée plate du Fil — donne la position, la largeur et la hauteur de
+    /// chaque case, et la bulle les pose telles quelles. Plus de hauteur fixe
+    /// (180, 240) : un portrait n'est plus rogné en paysage. Le « +N » est posé
+    /// ici, sur la quatrième case, quand il reste des pièces.
     @ViewBuilder
     private var visualMediaGridBody: some View {
         let items = visualAttachments
 
-        // Largeur en points d'une cellule moitié (cases 2 & 4) — sert à choisir
-        // la variante d'image adaptée (5.2).
-        let halfW = (gridMaxWidth - gridSpacing) / 2
-
-        switch items.count {
-        case 1:
+        if items.count == 1 {
             let item = items[0]
             if item.type == .video {
                 // Video : the cell fills the bubble width, and the renderer's
@@ -78,38 +82,17 @@ extension BubbleStandardLayout {
                 let frame = BubbleSoloImageFrame.size(width: item.width, height: item.height, maxWidth: gridMaxWidth)
                 makeGridCell(item, cellPointWidth: frame.width, solo: true).frame(width: frame.width, height: frame.height)
             }
-        case 2:
-            HStack(spacing: gridSpacing) {
-                makeGridCell(items[0], cellPointWidth: halfW)
-                makeGridCell(items[1], cellPointWidth: halfW)
-            }
-            .frame(width: gridMaxWidth, height: 180)
-        case 3:
-            let leftW = (gridMaxWidth - gridSpacing) * 0.6
-            let rightW = (gridMaxWidth - gridSpacing) * 0.4
-            HStack(spacing: gridSpacing) {
-                makeGridCell(items[0], cellPointWidth: leftW)
-                    .frame(width: leftW)
-                VStack(spacing: gridSpacing) {
-                    makeGridCell(items[1], cellPointWidth: rightW)
-                    makeGridCell(items[2], cellPointWidth: rightW)
-                }
-                .frame(width: rightW)
-            }
-            .frame(width: gridMaxWidth, height: 240)
-        default:
-            let overflow = items.count - 4
-            VStack(spacing: gridSpacing) {
-                HStack(spacing: gridSpacing) {
-                    makeGridCell(items[0], cellPointWidth: halfW)
-                    makeGridCell(items[1], cellPointWidth: halfW)
-                }
-                HStack(spacing: gridSpacing) {
-                    makeGridCell(items[2], cellPointWidth: halfW)
-                    makeGridCell(items[3], cellPointWidth: halfW, overflowCount: max(0, overflow))
+        } else if let grid = MediaGridLayout.make(width: gridMaxWidth, ratios: MediaGridLayout.ratios(of: items), spacing: gridSpacing) {
+            let hidden = MediaGridLayout.hiddenCount(pieces: items.count)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(grid.cells.enumerated()), id: \.offset) { index, cell in
+                    makeGridCell(items[index], cellPointWidth: cell.width,
+                                 overflowCount: index == grid.cells.count - 1 ? hidden : 0)
+                        .frame(width: cell.width, height: cell.height)
+                        .offset(x: cell.x, y: cell.y)
                 }
             }
-            .frame(width: gridMaxWidth, height: 240)
+            .frame(width: gridMaxWidth, height: grid.height, alignment: .topLeading)
         }
     }
 

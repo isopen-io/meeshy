@@ -38,6 +38,30 @@ enum ConversationDeltaRules {
         return fusion
     }
 
+    /// CE QU'UNE PAGE DE `/sync` CHANGE À LA LISTE, et la fenêtre qu'il reste à
+    /// relire par la route riche.
+    ///
+    /// Des lignes COMPLÈTES (#26660) remplacent celles du cache, comme celles de
+    /// `GET /conversations`, et rien ne reste à relire. Des lignes MAIGRES —
+    /// passerelle antérieure — se fusionnent par champs servis ; une ligne neuve
+    /// et active n'entre alors que par la relecture, qui seule porte son aperçu
+    /// (une neuve inactive passe : elle ne fait que retirer).
+    static func lignesAAppliquer(
+        _ servies: [MeeshyConversation],
+        completes: Bool,
+        avant: [MeeshyConversation],
+        maintenant: [MeeshyConversation]
+    ) -> (deltas: [MeeshyConversation], aRelire: Date?) {
+        guard !completes else {
+            return (gardantLesFacettesEcritesPendantLaRequete(servies, avant: avant, maintenant: maintenant), nil)
+        }
+        let parId = Dictionary(maintenant.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let deltas = servies
+            .filter { parId[$0.id] != nil || !$0.isActive }
+            .map { fusionneLigneDeSync(existante: parId[$0.id], recue: $0) }
+        return (deltas, ConversationSyncEngine.fenetreDeRehydratation(servies: servies, cache: parId))
+    }
+
     /// LA RELECTURE NE FAIT JAMAIS RECULER UN APERÇU ÉCRIT PENDANT SA REQUÊTE
     /// (#18936) — comparer-et-échanger. La route riche se lit AVANT le cache, et
     /// les événements vivent sur une autre file que les rattrapages : un

@@ -1,7 +1,8 @@
 import { KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, KERNEL_KEPT_NAME, paddedKeptContentSize, type KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
+import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
 
 import { bytesOf, wipe, type Bytes } from './bytes';
-import { newClientItemId, randomKey } from './kernel-crypto';
+import { newClientItemId, partCount, randomKey, readPart } from './kernel-crypto';
 import { createKernelProvenance, type KernelProvenance } from './kernel-deposit-provenance';
 import type { KernelLinkTarget } from './kernel-kept';
 import type { KernelKeptRefusal } from './kernel-kept-gate';
@@ -47,15 +48,6 @@ export type KernelIncoming = KernelIncomingInput & {
   readonly release: () => void;
   /** Commencé avec le code, ou sans (#25160) : elle suit l'identifiant client, jusque dans une reprise. */
   readonly provenance: KernelProvenance;
-  readonly validation: KernelValidation;
-};
-
-/** Sa validation est partie sans qu'on sache sa réponse : il est peut-être déjà gardé. */
-export type KernelValidation = { readonly sent: () => void; readonly settled: () => void; readonly isPending: () => boolean };
-
-const createValidation = (): KernelValidation => {
-  let isPending = false;
-  return { sent: () => void (isPending = true), settled: () => void (isPending = false), isPending: () => isPending };
 };
 
 export function kernelCategoryOf(mimeType: string): KernelCategory {
@@ -77,7 +69,6 @@ function born(input: KernelIncomingInput, category: KernelFolder): KernelIncomin
       dek = null;
     },
     provenance: createKernelProvenance(),
-    validation: createValidation(),
   };
 }
 
@@ -129,3 +120,23 @@ export const manifestOf = (incoming: KernelIncoming, nowMs: number): KernelManif
     ...optional('kept', kept),
   };
 };
+
+/**
+ * L'empreinte de chaque part d'un contenu : la mémoire reste bornée à l'une d'elles. `check` arrête entre deux. Rien n'est
+ * retenu d'un essai à l'autre : un fichier de l'appareil peut changer.
+ */
+export async function partDigestsOf(source: Blob, check: () => void = () => undefined): Promise<readonly Uint8Array[]> {
+  const digests: Uint8Array[] = [];
+  for (let part = 0; part < partCount(source.size); part += 1) {
+    check();
+    const plain = await readPart(source, part);
+    try {
+      digests.push(await kernelPartDigest(plain));
+    } finally {
+      wipe(plain);
+    }
+  }
+  return digests;
+}
+
+export const contentDigestOf = async (source: Blob, check?: () => void): Promise<string> => kernelContentDigest(await partDigestsOf(source, check));

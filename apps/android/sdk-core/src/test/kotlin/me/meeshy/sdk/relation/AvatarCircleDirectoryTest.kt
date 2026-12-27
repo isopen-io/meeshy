@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -21,12 +22,14 @@ class AvatarCircleDirectoryTest {
         var cached: List<RelationLink>? = null
         var fresh: suspend () -> List<RelationLink>? = { null }
         var cachedReads = 0
+        var invalidations = 0
         val directory = AvatarCircleDirectory(
             AvatarCircleSources(
                 viewer = viewer,
                 cached = { cachedReads += 1; cached },
                 fresh = { fresh() },
                 raised = raised,
+                linksChanged = { invalidations += 1 },
             ),
             StandardTestDispatcher(scope.testScheduler),
         )
@@ -70,6 +73,51 @@ class AvatarCircleDirectoryTest {
         h.raised.emit(RelationLevelRaisedEvent(userId = "a", level = "CLOSE"))
         testScheduler.runCurrent()
         assertThat(h.directory.levels.value.level("a")).isEqualTo(RelationLevel.CLOSE)
+    }
+
+    @Test
+    fun `une elevation perime la lecture partagee et s'annonce avec le niveau quitte`() = runTest {
+        val h = Harness(this)
+        h.cached = listOf(link("a", RelationLevel.FRIEND))
+        h.viewer.value = "me"
+        testScheduler.runCurrent()
+        val raises = mutableListOf<CircleRaise>()
+        backgroundScope.launch { h.directory.raises.collect { raises += it } }
+        testScheduler.runCurrent()
+
+        h.raised.emit(RelationLevelRaisedEvent(userId = "a", level = "CLOSE"))
+        h.raised.emit(RelationLevelRaisedEvent(userId = "inconnu", level = "FRIEND"))
+        h.raised.emit(RelationLevelRaisedEvent(userId = "me", level = "BLOOD"))
+        testScheduler.runCurrent()
+
+        assertThat(raises).containsExactly(
+            CircleRaise("a", RelationLevel.FRIEND, RelationLevel.CLOSE),
+            CircleRaise("inconnu", RelationLevel.PUBLIC, RelationLevel.FRIEND),
+        ).inOrder()
+        assertThat(h.invalidations).isEqualTo(2)
+    }
+
+    @Test
+    fun `une relecture repeint la table et rend les niveaux tenus`() = runTest {
+        val h = Harness(this)
+        h.viewer.value = "me"
+        testScheduler.runCurrent()
+        h.fresh = { listOf(link("a", RelationLevel.CLOSE), link("me", RelationLevel.BLOOD)) }
+
+        assertThat(h.directory.revalidate()).containsExactly(RelationLevel.CLOSE)
+        assertThat(h.directory.levels.value.level("a")).isEqualTo(RelationLevel.CLOSE)
+    }
+
+    @Test
+    fun `des liens illisibles ne se lisent pas comme une absence de lien`() = runTest {
+        val h = Harness(this)
+        h.cached = listOf(link("a", RelationLevel.FRIEND))
+        h.viewer.value = "me"
+        testScheduler.runCurrent()
+
+        assertThat(h.directory.revalidate()).isNull()
+        h.fresh = { emptyList() }
+        assertThat(h.directory.revalidate()).isEmpty()
     }
 
     @Test

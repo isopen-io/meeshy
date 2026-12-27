@@ -24,7 +24,6 @@ import { createIntervalClock, type IntervalClock } from '@/lib/view/interval-clo
  */
 
 const ACQUAINTANCE_NOTIFICATION = 'relation_acquaintance';
-const LINKS_STALE_TIME = 5 * 60_000;
 
 const subscribe = (listener: () => void): (() => void) => appQueryClient.getQueryCache().subscribe(listener);
 
@@ -39,7 +38,7 @@ export function useFriendsDoorSignals(): readonly FriendsDoorLevel[] {
   const authenticated = useStore(sessionStore, (state) => state.session.status === 'authenticated');
   const received = useSyncExternalStore(subscribe, readReceived, readReceived);
   const bell = useSyncExternalStore(subscribe, readBell, readBell);
-  const links = useQuery({ ...relationLinksQueryOptions(apiDeps), staleTime: LINKS_STALE_TIME, enabled: apiDeps.source === 'fixtures' || authenticated }, appQueryClient);
+  const links = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled: apiDeps.source === 'fixtures' || authenticated }, appQueryClient);
   const requests = useMemo(() => flattenFriendRequests(received), [received]);
   const unreadAcquaintances = useMemo(() => unreadAcquaintancesOf(bell), [bell]);
   return useMemo(() => friendsDoorSignals({ requests, links: links.data ?? [], unreadAcquaintances }), [requests, links.data, unreadAcquaintances]);

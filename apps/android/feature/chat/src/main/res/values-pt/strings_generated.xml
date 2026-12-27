@@ -402,6 +402,9 @@
     <string name="conversation_stats_type_text">Texto</string>
     <string name="conversation_stats_type_video">Vídeos</string>
     <string name="conversation_stats_words">Palavras</string>
+    <string name="conversation_translation_offer_activate">Ativar</string>
+    <string name="conversation_translation_offer_active">Esta conversa é traduzida</string>
+    <string name="conversation_translation_offer_undo">Desfazer</string>
     <string name="dashboard_health">Saúde</string>
     <string name="dashboard_period_all">Desde o início</string>
     <string name="dashboard_period_month">Últimos 30 dias</string>

@@ -86,6 +86,7 @@ export interface SendMessageBody {
 export interface MessagesQuery {
   limit?: string;
   offset?: string;
+  total?: string; // 'false' ⇒ la page n'est pas comptée (#26651)
   before?: string; // messageId pour pagination
   after?: string; // ISO8601 watermark: messages créés strictement après cet instant (backfill incrémental local-first)
   around?: string; // messageId pour charger les messages autour d'un message spécifique

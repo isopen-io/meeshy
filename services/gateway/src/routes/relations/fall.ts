@@ -7,6 +7,7 @@ import { readFallPersonSettings, writeFallPersonSettings } from '../../services/
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendNotFound, sendSuccess } from '../../utils/response';
+import { itemsOf, type PersonSettingsParams, type RelationBlocks } from './blocks';
 import { errorResponses, otherUserOf, relationLimiter, userIdParams } from './shared';
 import { bloodLockFieldsOf, bloodLockResponseProperties } from './blood-lock';
 
@@ -38,10 +39,13 @@ const fallErrors = { ...errorResponses, 403: errorResponseSchema } as const;
  * LA CHUTE DÉTECTÉE de mes Sangs (#18748) : le rattrapage des alertes en cours (la SyncPill au retour),
  * et ce que je partage de la mienne à une personne. Le direct passe par `fall:detected` / `fall:cleared`.
  */
-export function registerRelationFall(fastify: FastifyInstance): void {
+export function registerRelationFall(fastify: FastifyInstance): RelationBlocks {
   const reads = relationLimiter(fastify, 'rel:fall:r', 120);
   const writes = relationLimiter(fastify, 'rel:fall:w', 30);
   const relayOf = () => fallRelayDepsOf({ prisma: fastify.prisma, io: relationIoOf(fastify) });
+  const states = ({ readerId }: { readonly readerId: string }) => fallSnapshotFor(relayOf(), readerId);
+  const personSettings = async ({ prisma, ownerId, otherId, now }: PersonSettingsParams) =>
+    ({ ...(await readFallPersonSettings(prisma, { ownerId, otherId, now })), ...(await fallLockFieldsOf(prisma, ownerId, otherId)) });
 
   fastify.get('/falls', {
     onRequest: [fastify.authenticate],
@@ -50,12 +54,12 @@ export function registerRelationFall(fastify: FastifyInstance): void {
       description: 'The fall alerts in progress among the Blood links who share them with me.',
       tags: ['relations'],
       summary: 'Fall alerts in progress',
-      response: { 200: envelope({ type: 'object', properties: { items: { type: 'array', items: fallStateSchema } } }), ...fallErrors },
+      response: { 200: envelope(itemsOf(fallStateSchema)), ...fallErrors },
       security: [{ bearerAuth: [] }],
     },
   }, async (request, reply) => {
     try {
-      return sendSuccess(reply, await fallSnapshotFor(relayOf(), request.user!.userId));
+      return sendSuccess(reply, await states({ readerId: request.user!.userId }));
     } catch (error) {
       logError(fastify.log, 'Fall snapshot error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -77,7 +81,7 @@ export function registerRelationFall(fastify: FastifyInstance): void {
     const otherId = otherUserOf(request, reply);
     if (!otherId) return reply;
     try {
-      return sendSuccess(reply, { ...(await readFallPersonSettings(fastify.prisma, { ownerId: request.user!.userId, otherId, now: new Date() })), ...(await fallLockFieldsOf(fastify.prisma, request.user!.userId, otherId)) });
+      return sendSuccess(reply, await personSettings({ prisma: fastify.prisma, ownerId: request.user!.userId, otherId, now: new Date() }));
     } catch (error) {
       logError(fastify.log, 'Fall settings read error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
@@ -113,4 +117,9 @@ export function registerRelationFall(fastify: FastifyInstance): void {
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
+
+  return {
+    states: { schema: itemsOf(fallStateSchema), limiter: reads, read: states },
+    personSettings: { schema: personSettingsSchema, limiter: reads, read: personSettings },
+  };
 }

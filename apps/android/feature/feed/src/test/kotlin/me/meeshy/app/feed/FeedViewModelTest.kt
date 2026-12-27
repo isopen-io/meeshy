@@ -264,7 +264,7 @@ class FeedViewModelTest {
     // --- repost / quote-repost (feed-quote-repost) ---
 
     @Test
-    fun `repost of an original post reposts its own id and refreshes`() = runTest {
+    fun `repost of an original post reposts its own id without reading the feed again`() = runTest {
         every { repository.feedStream(any(), any()) } returns
             flowOf(CacheResult.Fresh(listOf(post("p1")), 0L))
         coEvery { repository.repost(any(), any(), any(), any()) } returns
@@ -274,7 +274,8 @@ class FeedViewModelTest {
         vm.repost("p1")
 
         coVerify(exactly = 1) { repository.repost("p1", any(), null, false) }
-        coVerify(exactly = 1) { repository.refresh() }
+        assertThat(vm.state.value.notice).isEqualTo(FeedNotice.REPOSTED)
+        coVerify(exactly = 0) { repository.refresh() }
     }
 
     @Test
@@ -346,7 +347,7 @@ class FeedViewModelTest {
     }
 
     @Test
-    fun `submitQuote reposts with the commentary, closes the composer and refreshes`() = runTest {
+    fun `submitQuote reposts with the commentary and closes the composer`() = runTest {
         every { repository.feedStream(any(), any()) } returns
             flowOf(CacheResult.Fresh(listOf(post("p1")), 0L))
         coEvery { repository.repost(any(), any(), any(), any()) } returns
@@ -358,7 +359,7 @@ class FeedViewModelTest {
         vm.submitQuote()
 
         coVerify(exactly = 1) { repository.repost("p1", any(), "worth reading", true) }
-        coVerify(exactly = 1) { repository.refresh() }
+        coVerify(exactly = 0) { repository.refresh() }
         assertThat(vm.state.value.quoteComposer).isNull()
     }
 

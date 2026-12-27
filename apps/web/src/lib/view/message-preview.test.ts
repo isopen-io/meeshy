@@ -32,6 +32,12 @@ describe('pieceAspectRatio', () => {
     expect(pieceAspectRatio({})).toBe('1 / 1');
     expect(pieceAspectRatio({ width: 0, height: 800 })).toBe('1 / 1');
   });
+
+  test('le repli est CHOISI par l’appelant : une case de grille déclare le 4/3 de la loi, un solo garde son carré', () => {
+    expect(pieceAspectRatio({}, '4 / 3')).toBe('4 / 3');
+    expect(pieceAspectRatio({ width: 0, height: 800 }, '4 / 3')).toBe('4 / 3');
+    expect(pieceAspectRatio({ width: 1200, height: 800 }, '4 / 3')).toBe('1200 / 800');
+  });
 });
 
 describe('projectMessagePreview — la forme protégée', () => {

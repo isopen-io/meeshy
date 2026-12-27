@@ -14,6 +14,8 @@ public data class LinkMetadata(
     val description: String? = null,
     val imageUrl: String? = null,
     val siteName: String? = null,
+    /** The image itself, a base64 JPEG served with the metadata by the gateway (#26656): no address of the site is loaded. */
+    val imageJpeg: String? = null,
 ) {
     /** Host of the canonical [id], or `null` when [id] is not an absolute URL. */
     val host: String?
@@ -25,13 +27,17 @@ public data class LinkMetadata(
      * to the raw link" rule, exactly as iOS's `hasAnyVisibleField`.
      */
     val hasAnyVisibleField: Boolean
-        get() = !title.isNullOrBlank() || !description.isNullOrBlank() || !imageUrl.isNullOrBlank()
+        get() = !title.isNullOrBlank() || !description.isNullOrBlank() || !imageUrl.isNullOrBlank() || imageJpeg != null
 
     /**
-     * The [imageUrl] only when it is an http/https image safe to hand to an async image loader —
-     * `null` otherwise (absent, blank, or a non-web scheme like `data:`). Lets the rich card render
-     * its image band from one pure decision instead of branching in the Composable.
+     * The address to hand to an async image loader: the [imageJpeg] served with the metadata, else the [imageUrl] only when it
+     * is an http/https image — `null` otherwise (absent, blank, or a non-web scheme like `data:`, which a page could name
+     * itself). Lets the rich card render its image band from one pure decision instead of branching in the Composable.
      */
     val renderableImageUrl: String?
-        get() = imageUrl?.takeIf { LinkOpenPolicy.isRenderableWebImage(it) }
+        get() = imageJpeg?.let { "$JPEG_DATA_PREFIX$it" } ?: imageUrl?.takeIf { LinkOpenPolicy.isRenderableWebImage(it) }
+
+    private companion object {
+        const val JPEG_DATA_PREFIX = "data:image/jpeg;base64,"
+    }
 }

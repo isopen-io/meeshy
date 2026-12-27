@@ -63,7 +63,9 @@ const SURFACES: Record<string, Classification> = {
   // page viennent de plusieurs conversations, et `applyPersonalHistoryHiding` ne complète qu'un seul `where` : le
   // masquage y est jugé en mémoire (`loadPersonalHistoryHidingByConversation`), gardé par
   // `ROUTE_IN_MEMORY_HIDING_SURFACES` plus bas.
-  'conversations/messages-list.ts': { kind: 'applies', reads: 4, applications: 4 },
+  // 4 → 2 lectures (#26651) : « y a-t-il plus ancien / plus récent ? » en mode `around` lit UNE ligne (`findFirst`, hors
+  // de ce balayage) au lieu de compter le fil. Le masquage y reste posé : quatre applications, comme avant.
+  'conversations/messages-list.ts': { kind: 'applies', reads: 2, applications: 4 },
   // #16684 — la fenêtre `around`, sortie de `messages-list.ts`.
   //
   // `reads: 1` alors que le module ouvre DEUX requêtes de page (la moitié
@@ -258,10 +260,9 @@ const SURFACES: Record<string, Classification> = {
  * lecture vit dans `utils/list-rows.ts` : un dénombrement des lectures ne dit
  * rien de cela, d'où leur déclaration séparée.
  */
-// conversations/core.ts → conversations/core-list.ts (#4284 : GET
-// /conversations, seule route de ce fichier à porter l'aperçu).
+// #26660 — `GET /conversations` et `GET /sync?conversationRow=list` passent par un seul compositeur.
 const PREVIEW_SURFACES: Readonly<Record<string, string>> = {
-  'conversations/core-list.ts': 'conversations/core-list.ts',
+  'conversations/utils/list-row-composer.ts': 'conversations/utils/list-row-facts.ts',
   'conversations/search.ts': 'conversations/search.ts',
   'users/dashboardReads.ts': 'users/dashboardRecentPreview.ts',
 };
@@ -708,6 +709,12 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   'world/worldSeedOperations.ts': { kind: 'exempt', reads: 1, why:
       "Compte les messages d'UNE conversation (le seed World Wide) pour décider " +
       "si sa purge doit être refusée — aucun contenu, auteur ni aperçu servi." },
+
+  // #24284 — ce que l'agent lit de son tête-à-tête : ce que la personne a effacé n'en fait jamais partie.
+  'official-agent/assistantExchange.ts': { kind: 'applies', reads: 1, applications: 1 },
+  'official-agent/forgetExchange.ts': { kind: 'exempt', reads: 1, why:
+      "« Oublier notre échange » : les seuls identifiants des messages à effacer, pour retirer leurs copies " +
+      "en file. Rien n'est servi, et en masquer un laisserait sa copie derrière l'effacement." },
 };
 
 const walk = (dir: string): string[] =>

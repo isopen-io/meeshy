@@ -38,6 +38,7 @@ sourceSets {
     }
     test {
         kotlin.srcDirs(listOf(module.resolve("src/test/kotlin")) + cryptoSources.map { it.resolve("src/test/kotlin") })
+        kotlin.srcDir(rootDir.resolve("../../test-support/translation/kotlin"))
         kotlin.exclude(androidBoundCryptoTest)
         if (!modelOnly) resources.srcDir(crypto.resolve("src/test/resources"))
         resources.srcDir(module.resolve("src/test/resources"))
@@ -60,6 +61,10 @@ dependencies {
 tasks.test {
     useJUnit()
     workingDir = module
+    // #26620 : au tas par défaut, trois suites de :core:model échouent par manque de mémoire ou de temps
+    // (ImagerDoorSourceGuardTest, SyntaxLineClampTest, RiverVolumeTest : 8 échecs, identiques sur dev nu) ;
+    // à 3 Go la suite entière passe sans réglage manuel. Le maxHeapSize de la racine ne vaut pas pour ce build autonome.
+    maxHeapSize = "3g"
     systemProperty("jna.library.path", kernelOpaqueHost.absolutePath)
     testLogging {
         events("failed")

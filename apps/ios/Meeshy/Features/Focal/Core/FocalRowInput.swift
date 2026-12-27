@@ -65,6 +65,10 @@ struct FocalRowInput: Equatable {
     /// Les deux densités de la rangée plate (contrat Focal §3.1 :
     /// `ConversationReadingMode.usesFlatRow`). `.summary`/`.river`/`.bubbles`
     /// n'ont pas de rangée plate — jamais représentés ici.
+    ///
+    /// Script est la lecture dense, Focal la lecture aérée (#25144) : la densité
+    /// fixe le RYTHME vertical de la rangée (`FocalMetrics.Rhythm.of(_:)`), et
+    /// rien d'autre — la disposition est la même.
     enum Density: String, Equatable {
         case focal
         case script
