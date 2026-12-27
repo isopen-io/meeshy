@@ -44,6 +44,8 @@ final class KernelPhone {
         var isUnlocked = true
         var isAway = false
         var now = Date()
+        /// Les « Réessayer » en chemin, quand le témoin branche la vraie feuille.
+        var onTheirWay: @MainActor () -> [KernelKeepBatch] = { [] }
         /// Combien de fois les écrans du Kernel ont été refermés.
         fileprivate(set) var screensClosed = 0
         /// Les lots pour lesquels le pavé s'est ouvert, dans l'ordre.
@@ -77,7 +79,7 @@ final class KernelPhone {
             owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
             retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
             askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
-            released: released)
+            released: released, onTheirWay: { [around] in around.onTheirWay() })
     }
 
     var hasRetried: Bool { around.again != nil }

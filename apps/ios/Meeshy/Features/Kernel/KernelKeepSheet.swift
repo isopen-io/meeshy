@@ -211,11 +211,14 @@ struct KernelKeepSheet: View {
     /// L'hôte demande-t-il encore cette feuille ? Présentée pendant qu'une autre se ferme, elle disparaît un instant puis
     /// revient ; couverte par un appel, aussi. Seul l'hôte sait que ce n'est pas une fermeture.
     private let isStillAsked: @MainActor () -> Bool
+    /// La session finit et l'hôte referme lui-même : ce qu'on gardait s'oublie ici sans que personne y ait renoncé.
+    private let isSessionOver: @MainActor () -> Bool
 
     init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
          accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
          keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil,
-         isStillAsked: @escaping @MainActor () -> Bool = { false }) {
+         isStillAsked: @escaping @MainActor () -> Bool = { false },
+         isSessionOver: @escaping @MainActor () -> Bool = { false }) {
         self.keeper = keeper
         owner = batch.owner
         isRetry = batch.isRetry
@@ -225,6 +228,7 @@ struct KernelKeepSheet: View {
         message = batch.message
         self.onClose = onClose
         self.isStillAsked = isStillAsked
+        self.isSessionOver = isSessionOver
     }
 
     /// La garde en arrière-plan tient-elle ENCORE ce modèle ? Seulement alors ses clés lui appartiennent :
@@ -258,7 +262,7 @@ struct KernelKeepSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: tallestStage)
                 // VoiceOver dit ce qui s'ajoute avant de demander le code.
                 KernelKeepList(lines: KernelKeepLine.lines(items: items, message: message),
-                               note: note,
+                               note: note, noteKind: message == nil ? .info : .security,
                                available: available, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize,
                                canRemove: canRemove, onPreview: preview, onRemove: remove)
                     .dynamicTypeSize(...Self.besideTheKeypad)
@@ -309,12 +313,13 @@ struct KernelKeepSheet: View {
     /// Remis à la garde, le brouillon est à elle ; sinon la feuille qui se ferme y renonce, sauf s'il est peut-être déjà
     /// gardé : il retourne attendre, et l'app le redit.
     private func leave() {
+        if isSessionOver() { return forgetAndClose(saysDoubt: false) }
         if handedOff || isSettled { return _ = model.leave() }
         isSettled = true
         guard let message else {
             model.leave()
             // Présentée par la garde elle-même : la fermer renonce à ce partage. Sinon, c'est l'hôte qui le solde.
-            if onClose != nil, items.first?.mayBeKept != true, keeper.owner() == owner { items.forEach(keeper.released) }
+            if onClose != nil, !items.areInDoubt, keeper.owner() == owner { items.forEach(keeper.released) }
             return keeper.giveBack(items, to: owner)
         }
         guard message.draft.mayBeKept else { return _ = model.leave(abandoning: message) }
@@ -364,7 +369,7 @@ struct KernelKeepSheet: View {
     }
 
     private var note: String? {
-        guard let message else { return nil }
+        guard let message else { return items.contains(where: \.isPieceOnly) ? KernelKeptCopy.pieceOnly : nil }
         guard message.subject == .message else { return KernelBookmarkCopy.linkOnly }
         // Le dossier d'un fichier du message a son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre.
         return message.categories.contains { model.mode(of: $0) == .ownCode } ? KernelKeptCopy.opensWithKernelCode : nil
@@ -543,10 +548,11 @@ extension EnvironmentValues {
 struct KernelLocalKeepPort: ViewModifier {
     @Binding var files: [KernelLocalFile]?
     @StateObject private var coordinator = MediaSaveCoordinator(exitGate: .open)
+    @Environment(\.kernelPendingDesk) private var desk
 
     func body(content: Content) -> some View {
         content
-            .mediaSaveFlow(coordinator)
+            .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: desk.vault))
             .adaptiveOnChange(of: files) { _, pending in
                 guard let pending else { return }
                 files = nil
@@ -584,6 +590,12 @@ enum KernelKeepCopy {
 
     static func keptToast(count: Int) -> FeedbackToast {
         FeedbackToast(message: kept(count: count), type: .success, actionLabel: open, placement: .aboveBar)
+    }
+
+    /// Sans la feuille, qui le disait avant le code, le toast est seul à dire que le message n'est pas gardé (#26551).
+    static func sayingPieceOnly(after toast: FeedbackToast) -> FeedbackToast {
+        FeedbackToast(message: "\(toast.message). \(KernelKeptCopy.pieceOnly)", type: .success, actionLabel: toast.actionLabel,
+                      placement: toast.placement)
     }
 
     /// La fin d'un lot : ce qu'il a rangé, et combien étaient déjà là (#26486).

@@ -85,6 +85,16 @@
   min-height: 0;
 }
 
+/* Un message entier dit aussi, en toutes lettres, ce qui part avec lui (#26055). */
+.kernel-keep[data-kernel-keep-whole] {
+  --line: 5rem;
+}
+
+/* Et quel code l'ouvrira, quand ses pièces en ont d'ordinaire un à elles : la place qui reste, jamais celle d'une touche. */
+.kernel-keep[data-kernel-keep-whole='own-code'] {
+  --list: calc(min(var(--lines), var(--shown)) * 9rem + 1.25rem);
+}
+
 .kernel-keep-stage {
   flex: 0 1 auto;
   min-height: 0;

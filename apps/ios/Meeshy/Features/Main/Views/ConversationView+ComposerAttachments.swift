@@ -63,9 +63,8 @@ extension ConversationView {
 
     /// « Ajouter au Kernel » d'une pièce en attente (#23117), absent sinon (un lieu, une pièce encore en préparation).
     private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
-        KernelPendingKeep.file(type: attachment.type, at: composerState.pendingMediaFiles[attachment.id], originalName: attachment.originalName,
-                               mimeType: attachment.mimeType, viewerIsRegistered: menuAuthority.viewer.isRegistered,
-                               kernelAvailable: KernelEntryAvailability.isAvailable(), isFromPublication: composerState.isFromPublication(attachment.id)).map { file in { kernelKeepFiles = [file] } }
+        composerState.kernelFile(of: attachment, viewerIsRegistered: menuAuthority.viewer.isRegistered,
+                                 kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { kernelKeepFiles = [file] } }
     }
 
     /// Removes a staged attachment: drops it from the tray, deletes its temp

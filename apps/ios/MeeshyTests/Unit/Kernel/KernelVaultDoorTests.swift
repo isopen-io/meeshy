@@ -273,7 +273,7 @@ final class KernelVaultDoorTests: XCTestCase {
 
     private func enter(_ code: String, on screen: RenderedScreen) async throws {
         for key in code {
-            XCTAssertTrue(screen.activate(labeled: String(key)), "la touche \(key) ne répond pas")
+            XCTAssertTrue(screen.activate(labeled: String(key)), "la touche \(key) ne répond pas : \(screen.labels)")
             try await Task.sleep(for: .milliseconds(60))
         }
     }

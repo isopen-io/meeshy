@@ -3,9 +3,9 @@ import { kernelContentDigest, kernelObjectOf } from '@meeshy/shared/types/kernel
 
 import { partCount } from './kernel-crypto';
 import { manifestOf, partDigestsOf, type KernelIncoming } from './kernel-incoming';
-import { isSameLink, linkOf, type KernelLinkTarget } from './kernel-kept';
+import { isSameLink, linkOf } from './kernel-kept';
 import type { KernelEntry } from './kernel-library';
-import { encodeManifest, type KernelManifest } from './kernel-manifest';
+import { encodeManifest, KernelManifestTooLarge, type KernelManifest } from './kernel-manifest';
 
 /**
  * EST-CE DÉJÀ GARDÉ ? (#26489) — cherché dans les lignes déchiffrées d'un dossier, Kernel ouvert avec le code : la
@@ -87,19 +87,20 @@ function keptWords(json: string): string | null {
   return canonical({ ...without(manifest, ['addedAt', 'pad', 'object']), kept: { ...manifest.kept, body: without(manifest.kept.body, ['keptAt']) } });
 }
 
-/** Une story, un réel et une publication de même identifiant sont le même objet. */
-function linkLookup(link: KernelLinkTarget, manifest: KernelManifest, contentDigest: string, reread: Reread): KernelLookup {
+type KeptSearch = { readonly manifest: KernelManifest; readonly contentDigest: string; readonly isSameObject: (line: Line) => boolean };
+
+/** Un élément gardé se reconnaît à ce qu'il désigne : une story, un réel et une publication de même identifiant, ou un message modifié depuis, sont le même objet. */
+function keptLookup({ manifest, contentDigest, isSameObject }: KeptSearch, reread: Reread): KernelLookup {
   const words = keptWords(encodeManifest(manifest));
   const saysTheSame = (line: Line): boolean => objectIn(line) !== null && keptWords(line.json) === words;
   return lookup({
     size: manifest.plainSize,
     glance(line) {
-      const { kept, row } = line.entry;
-      if (kept === undefined || !isSameLink(link, linkOf(kept))) return 'other';
-      if (!row.isDeposit) return 'same';
+      if (!isSameObject(line)) return 'other';
+      if (!line.entry.row.isDeposit) return 'same';
       return saysTheSame(line) ? 'unproven' : 'other';
     },
-    // Son contenu n'est qu'un bourrage, qu'une autre app peut écrire autrement : il suffit qu'il s'ouvre.
+    // Le contenu d'un lien n'est qu'un bourrage, celui d'un message change avec lui : il suffit qu'il s'ouvre.
     startsSame: () => true,
     isCopy: (_, digest) => digest === contentDigest,
     reread,
@@ -124,7 +125,7 @@ function mediaLookup({ object, plainSize, mimeType }: KernelManifest & { readonl
 }
 
 export type KernelIdentified = {
-  /** Un média y porte la marque de son contenu ; ce qui ne peut pas la porter se range sans, comme avant. */
+  /** Un média y porte la marque de son contenu, un message la sienne ; ce qui ne peut pas la porter se range sans, comme avant. */
   readonly manifest: KernelManifest;
   /** `null` : il ne s'est pas lu. */
   readonly contentDigest: string | null;
@@ -132,17 +133,41 @@ export type KernelIdentified = {
   readonly lookup: (reread: Reread) => KernelLookup | null;
 };
 
+/** Trop lourd avec elle, le manifeste se passe de sa marque : le message se garde quand même. */
+function markedWith(manifest: KernelManifest, object: string): KernelManifest {
+  const marked = { ...manifest, object };
+  try {
+    encodeManifest(marked);
+    return marked;
+  } catch (error) {
+    if (error instanceof KernelManifestTooLarge) return manifest;
+    throw error;
+  }
+}
+
 /** `check` lève quand il ne faut plus rien lire. */
 export async function identified(incoming: KernelIncoming, addedAtMs: number, check: () => void): Promise<KernelIdentified> {
-  const { category: folder, link, source } = incoming;
+  const { category: folder, link, message, source } = incoming;
   const manifest = manifestOf(incoming, addedAtMs);
   const digests = await partDigestsOf(source, check).catch(() => null);
   check();
   if (digests === null) return { manifest, contentDigest: null, lookup: () => null };
   const contentDigest = await kernelContentDigest(digests);
-  if (link !== undefined) return { manifest, contentDigest, lookup: (reread) => linkLookup(link, manifest, contentDigest, reread) };
+  if (link !== undefined) {
+    const isSameObject = ({ entry: { kept } }: Line): boolean => kept !== undefined && isSameLink(link, linkOf(kept));
+    return { manifest, contentDigest, lookup: (reread) => keptLookup({ manifest, contentDigest, isSameObject }, reread) };
+  }
   const object = kernelObjectOf({ folder, json: encodeManifest(manifest), partCount: partCount(source.size), contentDigest })?.object;
   if (object === undefined) return { manifest, contentDigest, lookup: () => null };
+  if (message !== undefined) {
+    const { messageId } = message.body.ref;
+    // L'identifiant d'abord : la loi relit tout le manifeste, une ligne n'y passe que si elle dit être ce message.
+    const isSameObject = (line: Line): boolean => {
+      const { kept } = line.entry;
+      return kept?.state === 'ok' && kept.kind === 'message' && kept.body.ref.messageId === messageId && objectIn(line) === object;
+    };
+    return { manifest: markedWith(manifest, object), contentDigest, lookup: (reread) => keptLookup({ manifest, contentDigest, isSameObject }, reread) };
+  }
   const marked = { ...manifest, object };
   const start = await kernelContentDigest(digests.slice(0, 1));
   return { manifest: marked, contentDigest, lookup: (reread) => mediaLookup(marked, start, reread) };

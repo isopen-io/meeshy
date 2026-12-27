@@ -57,8 +57,8 @@ public class HeldUploadGuard(
      */
     public suspend fun forgetKept() {
         val rows = outbox.observeAll().first()
-        val kept = rows.filter { it.isUpload && MediaOnlineOnly.isReason(it.lastError) }
-        val waiting = behind(kept, rows).filter { it.stateEnum == OutboxState.EXHAUSTED && MediaOnlineOnly.isReason(it.lastError) }
+        val kept = rows.filter { it.isUpload && KernelPieceRetry.keepsBytes(it.lastError) }
+        val waiting = behind(kept, rows).filter { it.stateEnum == OutboxState.EXHAUSTED && KernelPieceRetry.keepsBytes(it.lastError) }
         (kept + waiting).forEach { fail(it.cmid, MediaLoss.REASON) }
     }
 
@@ -72,7 +72,7 @@ public class HeldUploadGuard(
     }
 
     private suspend fun cut(rows: List<OutboxEntity>) {
-        val uploads = rows.filter { it.isUpload }.filter { MediaOnlineOnly.isReason(it.lastError) || (it.canLeave && held.holds(it)) }
+        val uploads = rows.filter { it.isUpload }.filter { KernelPieceRetry.keepsBytes(it.lastError) || (it.canLeave && held.holds(it)) }
         (uploads + behind(uploads, rows)).filter { it.canLeave }.forEach { row ->
             if (outbox.stateOf(row.cmid) !in GONE) fail(row.cmid, MediaOnlineOnly.REASON)
         }

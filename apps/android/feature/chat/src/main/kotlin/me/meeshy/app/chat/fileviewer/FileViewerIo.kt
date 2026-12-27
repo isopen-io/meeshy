@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,16 @@ internal object FileViewerIo {
             input.use { source -> output.use { sink -> source.copyTo(sink) } }
             true
         }.getOrDefault(false)
+    }
+
+    /** Retire le document que le sélecteur vient de créer s'il est resté vide ; un fichier déjà rempli reste à son propriétaire. */
+    suspend fun deleteIfEmpty(context: Context, document: Uri) {
+        withContext(FileViewerDispatchers.io) {
+            runCatching {
+                val size = context.contentResolver.openFileDescriptor(document, "r")?.use { it.statSize }
+                if (size == 0L) DocumentsContract.deleteDocument(context.contentResolver, document)
+            }
+        }
     }
 }
 

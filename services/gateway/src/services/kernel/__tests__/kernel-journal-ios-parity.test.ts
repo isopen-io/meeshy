@@ -3,35 +3,26 @@
  * un type ajouté ici sans son nom là-bas se lirait « Autre événement ».
  */
 import { describe, it, expect } from '@jest/globals';
-import { readFileSync, readdirSync } from 'fs';
+import { readFileSync } from 'fs';
 import { join } from 'path';
-import { KERNEL_EVENT_TYPES } from '../kernel-journal';
+import { writtenKernelEvents } from './kernel-written-events';
 
-const KERNEL_SERVICES = join(__dirname, '..');
 const REPO_ROOT = join(__dirname, '../../../../../..');
+const LIST = 'apps/ios/Meeshy/Features/Kernel/KernelJournal.swift';
+const LIST_TEST = 'apps/ios/MeeshyTests/Unit/Kernel/KernelJournalTests.swift';
 
-const literals = (source: string, pattern: RegExp): string[] => [...source.matchAll(pattern)].map((match) => match[1]);
-
-/** La liste déclarée, et les types posés directement dans la base. */
-const written = [
-  ...new Set([
-    ...KERNEL_EVENT_TYPES,
-    ...readdirSync(KERNEL_SERVICES)
-      .filter((name) => name.endsWith('.ts'))
-      .flatMap((name) => literals(readFileSync(join(KERNEL_SERVICES, name), 'utf8'), /eventType: '(KERNEL_[A-Z_]+)'/g)),
-  ]),
-];
-
-const kindsIn = (path: string): string[] => literals(readFileSync(join(REPO_ROOT, path), 'utf8'), /"(KERNEL_[A-Z_]+)"/g);
+const kindsIn = (path: string): string[] => [...readFileSync(join(REPO_ROOT, path), 'utf8').matchAll(/"(KERNEL_[A-Z_]+)"/g)].map((match) => match[1]);
 
 describe('le journal du Kernel sur iPhone', () => {
+  const written = writtenKernelEvents();
+
   it('nomme chaque type que la passerelle écrit', () => {
     expect(written).toContain('KERNEL_UNLOCKED');
-    expect(written.filter((type) => !kindsIn('apps/ios/Meeshy/Features/Kernel/KernelJournal.swift').includes(type))).toEqual([]);
+    expect(written.filter((type) => !kindsIn(LIST).includes(type))).toEqual([]);
   });
 
   it('garde dans son propre test la même liste', () => {
-    const tested = kindsIn('apps/ios/MeeshyTests/Unit/Kernel/KernelJournalTests.swift');
+    const tested = kindsIn(LIST_TEST);
     expect(written.filter((type) => !tested.includes(type))).toEqual([]);
   });
 });

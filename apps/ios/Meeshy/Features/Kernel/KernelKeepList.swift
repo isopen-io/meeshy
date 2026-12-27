@@ -23,7 +23,8 @@ struct KernelKeepLine: Identifiable {
         subtitle = item.provenance?.line()
         folder = KernelCategoryLabel.title(item.category)
         folderSymbol = KernelCategoryLabel.icon(item.category)
-        spoken = "\([item.name, subtitle].compactMap { $0 }.joined(separator: ", ")), \(KernelKeepCopy.filedIn(item.category))"
+        let named = [item.name, subtitle].compactMap { $0 }.joined(separator: ", ")
+        spoken = named + (item.isPieceOnly ? ". \(KernelKeptCopy.pieceOnly) " : ", ") + KernelKeepCopy.filedIn(item.category)
         hasPreview = true
     }
 
@@ -122,9 +123,10 @@ struct KernelKeepListLayout {
 /// décidée avant de se montrer : les touches ne bougent pas.
 struct KernelKeepList: View {
     let lines: [KernelKeepLine]
-    /// Ce qu'il faut savoir avant de garder, à lire en entier : le code qui ouvrira les fichiers d'un message, ou le fait
-    /// qu'une publication ne laisse que son lien.
+    /// Ce qu'il faut savoir avant de garder, à lire en entier : le code qui ouvrira les fichiers d'un message, le fait
+    /// qu'une publication ne laisse que son lien, ou qu'une pièce part sans son message.
     let note: String?
+    var noteKind = MeeshyNoteKind.security
     let available: CGSize
     /// Ce que le pavé prend hors de ses touches ; `nil` tant qu'aucun n'est à l'écran.
     let chrome: CGFloat?
@@ -170,7 +172,7 @@ struct KernelKeepList: View {
         VStack(spacing: 0) {
             ForEach(lines) { line($0).frame(height: row) }
             if let note {
-                MeeshyNote(note, form: .band, kind: .security)
+                MeeshyNote(note, form: .band, kind: noteKind)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, MeeshySpacing.xs)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noteHeight = $0 }

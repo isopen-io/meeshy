@@ -92,6 +92,14 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertTrue(line.spoken.contains("Awa"))
     }
 
+    /// #26551 — la pièce d'un message, gardée sans lui, le dit ; un autre média n'en dit rien.
+    func test_line_ofAPieceKeptWithoutItsMessage_saysSo() throws {
+        var piece = try XCTUnwrap(try Self.items(1).first)
+        XCTAssertFalse(KernelKeepLine(piece).spoken.contains(KernelKeptCopy.pieceOnly))
+        piece.isPieceOnly = true
+        XCTAssertEqual(KernelKeepLine(piece).spoken, "\(piece.name). \(KernelKeptCopy.pieceOnly) \(KernelKeepCopy.filedIn(piece.category))")
+    }
+
     func test_provenance_travelsFromTheHostToTheSheet() async throws {
         struct Local: MediaSaveSourceResolving {
             let file: URL
@@ -289,6 +297,29 @@ final class KernelKeepListTests: XCTestCase {
             XCTAssertTrue(screen.says(KernelKeptCopy.opensWithKernelCode), look.suffix)
             photograph(screen, "code-propre", look)
             screen.dismount()
+        }
+    }
+
+    /// #26551 — avant le code, la feuille écrit sous la pièce qu'elle part sans son message.
+    func test_sheet_aPieceKeptWithoutItsMessage_saysItBeforeTheCode() async throws {
+        for look in Look.all {
+            for isPieceOnly in [true, false] {
+                var item = try XCTUnwrap(try Self.items(1).first)
+                item.isPieceOnly = isPieceOnly
+                let name = "pièce\(look.suffix) \(isPieceOnly)"
+                let screen = mount(sheet(KernelKeepBatch(items: [item], owner: nil), model: try await closed()), look: look)
+                try await settle()
+                try check(screen, name, look: look)
+                let phrase = screen.frame(labeled: KernelKeptCopy.pieceOnly)
+                XCTAssertEqual(phrase != nil, isPieceOnly, name)
+                if let phrase {
+                    let row = try XCTUnwrap(screen.frame(labeled: KernelKeepLine(item).spoken), name)
+                    XCTAssertGreaterThanOrEqual(phrase.minY, row.maxY - 1, name)
+                    XCTAssertGreaterThanOrEqual(try XCTUnwrap(screen.frame(of: "kernel.keep.list"), name).maxY, phrase.minY + 20, name)
+                    photograph(screen, "piece-seule", look)
+                }
+                screen.dismount()
+            }
         }
     }
 

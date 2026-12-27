@@ -27,6 +27,18 @@
           "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.status.muted",
+          "androidName": "call_stage_muted",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.status.speaker",
+          "androidName": "call_stage_speaker",
+          "status": "adopted"
+        },
+        {
           "androidName": "call_stage_network_lost",
           "status": "android-only"
         },

@@ -315,11 +315,13 @@
     <string name="call_signal_fair">إشارة متوسطة</string>
     <string name="call_signal_lost">إشارة ضعيفة جدًا</string>
     <string name="call_signal_poor">إشارة ضعيفة</string>
+    <string name="call_stage_muted">الميكروفون مكتوم</string>
     <string name="call_stage_peer_muted">تم كتم جهة الاتصال</string>
     <string name="call_stage_peer_network">شبكة ضعيفة (جهة الاتصال)</string>
     <string name="call_stage_remote_live">فيديو مباشر</string>
     <string name="call_stage_remote_off">الكاميرا معطّلة</string>
     <string name="call_stage_signaling">انقطع الاتصال بالخادم</string>
+    <string name="call_stage_speaker">مكبر الصوت</string>
     <string name="call_stage_tile_large">صورة مصغّرة كبيرة</string>
     <string name="call_stage_tile_medium">صورة مصغّرة متوسطة</string>
     <string name="call_stage_tile_small">صورة مصغّرة صغيرة</string>

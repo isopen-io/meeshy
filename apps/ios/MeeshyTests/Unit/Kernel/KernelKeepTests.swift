@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import GRDB
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -329,6 +330,49 @@ final class KernelKeepTests: XCTestCase {
         await coordinator.keepInKernel(MediaSaveRequest(kind: .video, origin: .composed, remoteURLString: "https://x/r.mov"), source: .publication)
         XCTAssertNil(coordinator.kernelIncoming)
         XCTAssertEqual(coordinator.lastOutcome, .failed(KernelKeepCopy.tooLarge))
+    }
+
+    /// #26551 — la pièce d'un message, choisie seule ou faute de pouvoir garder le message entier, part en le disant. Un
+    /// autre média n'en dit rien.
+    func test_keepInKernel_aPieceOfAMessage_isKnownToGoWithoutIt() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("keep-\(UUID().uuidString).jpg")
+        try Data([0xFF, 0xD8, 0xFF]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let resolver = StubKeepResolver()
+        resolver.result = .success(file)
+        let sent = message([photo()]), conversation = try thread()
+        let request = try XCTUnwrap(MessageExitTransport.saveRequest(for: sent))
+        let older = KernelKeptVaultTests.availability()
+        let ways: [(String, Bool, @MainActor (MediaSaveCoordinator) async -> Void)] = [
+            ("la pièce choisie", true, { MessageExitTransport.keepInKernel(sent, piece: "p1", through: $0) }),
+            ("le message, sur un serveur qui ne le garde pas entier", true, {
+                MessageExitTransport.keepInKernel(sent, in: conversation, through: $0, availability: older)
+            }),
+            ("le plein écran", true, { await KernelKeepContext(isRegistered: true, source: .conversation).keep(request, through: $0) }),
+            ("des médias de l'espace Meeshy", false, { await $0.keepInKernel([request], source: .conversation) }),
+            ("un fichier du téléphone", false, { await $0.keepInKernel(localFiles: [KernelLocalFile(url: file, name: "plage.jpg", mimeType: "image/jpeg")]) }),
+        ]
+        for (way, goesAlone, goIn) in ways {
+            let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
+
+            await goIn(coordinator)
+            for _ in 0..<60 where coordinator.kernelBatch == nil { try await Task.sleep(for: .milliseconds(50)) }
+
+            XCTAssertEqual(coordinator.kernelBatch?.items.map(\.isPieceOnly), [goesAlone], way)
+        }
+    }
+
+    private func thread() throws -> ConversationViewModel {
+        let pool = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: pool)
+        return ConversationViewModel(
+            conversationId: "c1", authManager: MockAuthManager(), messageService: MockMessageService(),
+            conversationService: MockConversationService(), reactionService: MockReactionService(), reportService: MockReportService(),
+            messageSocket: MockMessageSocket(),
+            dependencies: ConversationDependencies(
+                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: EndToEndRegimeMemory(defaults: nil))
+            )
+        )
     }
 
     func test_keepInKernel_unreachableFile_saysTheFailure() async {
