@@ -613,6 +613,7 @@ internal fun ChatComposer(
                 mentionsOpen = false,
                 mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
                 noticeShowing = protectionNotice.notice != null,
+                translationOffer = rememberTranslationOffer(fieldValue.text, bandAvailable && composerOpen && !isEditing && !minimized),
                 textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
             )
             val slowed = composerOpen && !isEditing && slowMode.isActive && !slowMode.canSend

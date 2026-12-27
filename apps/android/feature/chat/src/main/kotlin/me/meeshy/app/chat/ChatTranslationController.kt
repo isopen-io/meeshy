@@ -12,11 +12,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.lang.LanguageCodeNormalizer
 import me.meeshy.sdk.lang.PrismRank
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.model.conversationoptions.ConversationTranslationChoice
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.isAudio
@@ -89,7 +91,26 @@ internal class ChatTranslationController(
         messageOf(id)?.let { language isSame it.originalLanguage || language isIn it.translatedLanguages } == true
     }
 
+    /** L'offre n'a pas encore été relue : elle passe pour déjà montrée, et ne paraît pas pour rien. */
+    private var wasOffered = true
+
+    /** Cette visite du fil, qui propose de tout traduire après une deuxième suite traduite d'un geste (#26427). */
+    val visit = ChatTranslationVisit(scope, object : ChatTranslationVisit.Port {
+        override fun settings() = TranslationDisplaySettings.settings(conversationId)
+        override fun wasShown() = wasOffered
+        override fun remember() {
+            wasOffered = true
+            val services = services ?: return
+            val accountId = sessionRepository.currentUser.value?.id ?: return
+            quietly { services.offerMemory.remember(conversationId, accountId) }
+        }
+        override suspend fun write(choice: ConversationTranslationChoice) = services?.writeDisplay(conversationId, choice) ?: true
+    })
+
     fun start() {
+        scope.launch { TranslationDisplaySettings.state.collect { visit.settingsChanged() } }
+        scope.launch { followSends() }
+        quietly { readOfferMemory() }
         scope.launch { sheetLaws().collect { law -> state.update { it.copy(translationSheet = law) } } }
         scope.launch { messages.collect { adoptAwaited(it) } }
         scope.launch { followDeviceTargets() }
@@ -127,6 +148,35 @@ internal class ChatTranslationController(
         noteReading(message, language)
         choices.update { it + (messageId to chosen) }
         if (language != null) requestWhatIsMissing(message, language)
+        if (language != null) noteTranslated(message, language)
+    }
+
+    /** Un geste vient de montrer ou de demander cette version : la visite compte la suite de ce message. */
+    private fun noteTranslated(message: ApiMessage, language: String) {
+        val access = access()
+        val isThere = language isIn message.translatedLanguages
+        if (!access.isAccount || language isSame message.originalLanguage || !(isThere || access.mayTranslate(message, language))) return
+        visit.translated(
+            suite = ChatGroupBearers.suiteOf(state.value.messages, message.id).ifEmpty { listOf(message.id) },
+            engine = ChatTranslationSheet.conversationEngine(
+                message, messages.value.map { it.message }, access, offer().interfaceLanguage, isOnline = !state.value.isOffline,
+            ),
+        )
+    }
+
+    private suspend fun readOfferMemory() {
+        val memory = services?.offerMemory ?: return
+        val accountId = sessionRepository.currentUser.value?.id ?: return
+        wasOffered = memory.wasShown(conversationId, accountId)
+    }
+
+    /** Tout ce qui part (texte, vocal, média, sticker) retire l'offre : un message en cours d'envoi que ce fil n'avait pas. */
+    private suspend fun followSends() {
+        val seen = HashSet<String>()
+        messages.collect { loaded ->
+            val sending = loaded.filter { it.sendState == LocalSendState.SENDING }.map { it.message.id }
+            if (seen.addAll(sending)) visit.tell(ChatTranslationVisit.Gesture.SENT)
+        }
     }
 
     /**
@@ -216,6 +266,13 @@ internal class ChatTranslationController(
 
     fun closeSheet() = state.update { it.copy(translationSheetMessageId = null) }
 
+    /** L'interrupteur en tête de la feuille (#26428) : la loi dit ce qui s'écrit. */
+    fun changeSetting(setting: TranslationSheetLaw.Setting) {
+        val services = services ?: return
+        if (setting !is TranslationSheetLaw.Setting.Conversation) return
+        scope.launch { services.writeDisplay(conversationId, ConversationTranslationChoice.of(setting.writes)) }
+    }
+
     private suspend fun followPillSheets(services: ChatTranslationServices) {
         combine(services.requests.sheetContentId, messages) { id, _ -> id?.takeIf { messageOf(it) != null } }
             .distinctUntilChanged()
@@ -252,6 +309,11 @@ internal class ChatTranslationController(
                 },
                 engine = ChatTranslationSheet.engine(message, reading.access, offer.interfaceLanguage, isOnline),
                 transcript = ChatTranslationSheet.transcript(message, serverReads),
+                setting = TranslationSheetLaw.SettingContext.Conversation(
+                    conversationDisplay = offer.settings.conversation,
+                    accountDisplay = offer.settings.account,
+                    hasAccount = reading.access.isAccount,
+                ),
             ),
         )
     }

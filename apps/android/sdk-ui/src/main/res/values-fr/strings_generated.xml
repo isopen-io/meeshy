@@ -351,6 +351,8 @@
     <string name="kit_translation_pill_reported">Merci, c’est signalé. Votre texte n’est pas envoyé.</string>
     <string name="kit_translation_pill_see">Voir</string>
     <string name="kit_translation_sheet_configure_voice">Configurer ma voix</string>
+    <string name="kit_translation_sheet_setting_account">Traduire automatiquement en %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">Toujours traduire cette conversation</string>
     <string name="lentille_mode_menu_selected">sélectionné</string>
     <string name="listening_category_browsing">Navigue</string>
     <string name="listening_category_music">Écoute de la musique</string>

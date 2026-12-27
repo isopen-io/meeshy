@@ -360,6 +360,8 @@
     <string name="kit_translation_pill_reported">شكرًا، تم الإبلاغ. لا يُرسَل نصك.</string>
     <string name="kit_translation_pill_see">عرض</string>
     <string name="kit_translation_sheet_configure_voice">إعداد صوتي</string>
+    <string name="kit_translation_sheet_setting_account">الترجمة تلقائيًا إلى %1$s</string>
+    <string name="kit_translation_sheet_setting_conversation">ترجمة هذه المحادثة دائمًا</string>
     <string name="lentille_mode_menu_selected">محدد</string>
     <string name="listening_category_browsing">يتصفح</string>
     <string name="listening_category_music">يستمع إلى الموسيقى</string>
