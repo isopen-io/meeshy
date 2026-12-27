@@ -6,9 +6,10 @@ import type { GameBlockV2 } from './game-v2';
 
 import { mintBadgeImpact, type MintBadgeImpact } from '@/lib/view/game-mint';
 
+import { unwrap } from './client';
 import type { DataSource } from './config';
 import { readGameBlock } from './game';
-import { servedGameRevision } from './game-state-order';
+import { ENGAGEMENT_PROGRESS_QUERY_KEY, servedGameRevision } from './game-state-order';
 import type { ApiResult, HttpTransport } from './http';
 
 /**
@@ -37,7 +38,7 @@ import type { ApiResult, HttpTransport } from './http';
  */
 export const ENGAGEMENT_PROGRESS_PATH = meEndpoints.engagement;
 
-export { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
+export { ENGAGEMENT_PROGRESS_QUERY_KEY };
 
 export async function fetchEngagementProgress(
   transport: HttpTransport,
@@ -111,6 +112,22 @@ export async function loadEngagementProgress(params: {
     game === null ? null : mintBadgeImpact(result.data.counters, game.mint.price),
   );
   return { ok: true, data: revision === undefined ? view : { ...view, gameRevision: revision } };
+}
+
+/**
+ * **LA PROGRESSION EN MARGE D'UN ÉCRAN** (#26652) — la barre du joueur, les alertes photo et la bannière de ma fiche.
+ * `game:updated` et l'authentification du temps réel la font déjà relire ; cinq minutes couvrent ce qui bouge avec
+ * l'HORLOGE (élan, série) et une socket muette. Les écrans Progression gardent la fraîcheur courte de l'application.
+ */
+const ENGAGEMENT_AMBIENT_STALE_TIME = 5 * 60_000;
+
+export function ambientEngagementQueryOptions(deps: { readonly source: DataSource; readonly transport: HttpTransport }) {
+  return {
+    queryKey: ENGAGEMENT_PROGRESS_QUERY_KEY,
+    staleTime: ENGAGEMENT_AMBIENT_STALE_TIME,
+    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) =>
+      unwrap(await loadEngagementProgress({ ...deps, ...(signal === undefined ? {} : { signal }) })),
+  };
 }
 
 /**

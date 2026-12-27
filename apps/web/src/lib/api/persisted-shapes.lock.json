@@ -1010,6 +1010,57 @@
     }
    ]
   },
+  "src/lib/api/activation.ts#Activation": {
+   "object": {
+    "deadline": {
+     "optional": false,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       }
+      ]
+     }
+    },
+    "missing": {
+     "optional": false,
+     "type": {
+      "array": {
+       "union": [
+        {
+         "primitive": "\"email\""
+        },
+        {
+         "primitive": "\"phone\""
+        }
+       ]
+      }
+     }
+    },
+    "phase": {
+     "optional": false,
+     "type": {
+      "union": [
+       {
+        "primitive": "\"blocked\""
+       },
+       {
+        "primitive": "\"done\""
+       },
+       {
+        "primitive": "\"invite\""
+       },
+       {
+        "primitive": "\"quiet\""
+       }
+      ]
+     }
+    }
+   }
+  },
   "src/lib/api/calls.ts#CallHistoryPage": {
    "object": {
     "nextCursor": {
@@ -3324,6 +3375,19 @@
   },
   "src/lib/api/profile.ts#MyProfile": {
    "object": {
+    "activation": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "named": "src/lib/api/activation.ts#Activation"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "avatar": {
      "optional": false,
      "type": {
