@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import casesFile from '../fixtures/conversation-preview-cases.json';
 import {
   composeConversationPreview,
+  isTranslatedPreview,
   renderConversationPreviewText,
   type ConversationPreviewInput,
 } from '../utils/conversation-preview';
@@ -19,6 +20,8 @@ type PreviewCase = {
   readonly input: ConversationPreviewInput;
   readonly expected?: unknown;
   readonly text: string;
+  /** La ligne porte la marque de traduction (#26432) ; absent : non. */
+  readonly translated?: boolean;
 };
 
 const cases = casesFile.cases as unknown as readonly PreviewCase[];
@@ -36,6 +39,10 @@ describe('composeConversationPreview — le fichier de cas commun (web + iOS)', 
   it.each(cases.map((entry) => [entry.id, entry] as const))('%s — valeur structurée', (_id, entry) => {
     expect(entry.expected).toBeDefined();
     expect(composeConversationPreview(entry.input)).toEqual(entry.expected);
+  });
+
+  it.each(cases.map((entry) => [entry.id, entry] as const))('%s — marque de traduction', (_id, entry) => {
+    expect(isTranslatedPreview(composeConversationPreview(entry.input))).toBe(entry.translated ?? false);
   });
 
   it('chaque identifiant de cas est unique', () => {

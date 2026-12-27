@@ -15,13 +15,15 @@ import XCTest
 final class MediaSaveCoordinatorTryOptionalLoggingSourceGuardTests: XCTestCase {
 
     private func source() throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+        let services = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // .../Unit/Services
             .deletingLastPathComponent()   // .../Unit
             .deletingLastPathComponent()   // .../MeeshyTests
             .deletingLastPathComponent()   // .../apps/ios
-            .appendingPathComponent("Meeshy/Features/Main/Services/MediaSaveCoordinator.swift")
-        return try String(contentsOf: url, encoding: .utf8)
+            .appendingPathComponent("Meeshy/Features/Main/Services")
+        return try ["MediaSaveCoordinator.swift", "MediaSaveSeams.swift", "AttachmentMediaSaveResolver.swift"]
+            .map { try String(contentsOf: services.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
     }
 
     func test_discardStagingDirectory_neverUsesTryOptional() throws {

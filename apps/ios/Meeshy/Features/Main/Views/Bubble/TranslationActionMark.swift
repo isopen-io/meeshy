@@ -19,17 +19,20 @@ struct TranslationMarkReading: Equatable {
     /// `nil` : la marque dit elle-même « Voir l'original ».
     let verb: String?
 
-    init?(_ action: TranslationAction, locale: Locale) {
+    /// - Parameter listens: ce que le geste donne s'écoute : la marque dit « Écouter » au lieu de « Voir » (#26429).
+    init?(_ action: TranslationAction, listens: Bool = false, locale: Locale) {
         switch action {
         case .none:
             return nil
         case .showOriginal:
-            (status, isShowingOriginal, tap, verb) = (.ready, false, .show(nil), nil)
+            (status, isShowingOriginal, tap) = (.ready, false, .show(nil))
+            verb = listens ? MeeshyTranslationMarkWords.listenOriginal(locale: locale) : nil
         case .translate(let language, let state, let stage, let progress):
             isShowingOriginal = true
             switch state {
             case .ready, .request:
-                (status, tap, verb) = (.ready, .show(language), MeeshyTranslationMarkWords.see(in: language, locale: locale))
+                (status, tap) = (.ready, .show(language))
+                verb = listens ? MeeshyTranslationMarkWords.listen(in: language, locale: locale) : MeeshyTranslationMarkWords.see(in: language, locale: locale)
             case .pending:
                 (status, tap, verb) = (.pending(progress: progress), .nothing, Self.running(stage, locale: locale))
             case .waiting:
@@ -40,6 +43,12 @@ struct TranslationMarkReading: Equatable {
                 (status, tap, verb) = (.unavailable, .explore, MeeshyTranslationMarkWords.unavailable(in: language, locale: locale))
             }
         }
+    }
+
+    /// Le verbe tel qu'il se dit : celui de l'état, sinon celui de la bascule du kit.
+    @MainActor
+    func spokenVerb(locale: Locale) -> String {
+        verb ?? MeeshyTranslationMarkWords.toggle(mode: isShowingOriginal ? .original : .translated, locale: locale)
     }
 
     private static func running(_ stage: TranslationRequest.Stage.Kind?, locale: Locale) -> String {
@@ -56,6 +65,8 @@ struct TranslationMarkReading: Equatable {
 /// la feuille dans tous les états, au seuil du fil (#26431).
 struct TranslationActionMark: View {
     let action: TranslationAction
+    /// Ce que le geste donne s'écoute (#26429).
+    var listens: Bool = false
     var tint: Color? = nil
     /// L'encre des états sur une couleur ou un média ; `nil` : celle du texte, et celle d'un échec (#26426).
     var statusInk: Color? = nil
@@ -64,6 +75,10 @@ struct TranslationActionMark: View {
     var onExplore: (() -> Void)? = nil
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Aux tailles d'accessibilité, un verbe plus long que les deux lignes du kit se resserre au lieu de se couper (#26430).
+    static func minimumScale(at typeSize: DynamicTypeSize) -> CGFloat { typeSize.isAccessibilitySize ? 0.5 : 1 }
 
     /// Le temps que le doigt tient la marque avant que la feuille s'ouvre : le seuil du fil, lu à sa source. C'est
     /// l'instant où la marque réclame la pression ; la feuille s'ouvre donc avec elle, avant le menu du message.
@@ -76,12 +91,15 @@ struct TranslationActionMark: View {
 
     @ViewBuilder
     private var mark: some View {
-        if let reading = TranslationMarkReading(action, locale: locale) {
+        if let reading = TranslationMarkReading(action, listens: listens, locale: locale) {
             MeeshyTranslationMark(
                 sourceLanguageName: nil, isShowingOriginal: reading.isShowingOriginal, onToggle: { act(on: reading.tap) },
                 density: .action, status: reading.status, statusInk: statusInk, tint: tint,
                 onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration, verb: reading.verb
             )
+            // Un toucher sans effet ne se présente pas comme un bouton (#26430) ; tenir reste une action nommée.
+            .accessibilityRemoveTraits(reading.tap == .nothing ? .isButton : [])
+            .minimumScaleFactor(Self.minimumScale(at: typeSize))
         }
     }
 

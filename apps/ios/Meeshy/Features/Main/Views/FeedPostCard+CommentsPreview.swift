@@ -119,7 +119,7 @@ extension FeedPostCard {
                             .font(.footnote.weight(.semibold))
                             .foregroundColor(theme.accentText(comment.authorColor))
 
-                        if let origLang = comment.originalLanguage, comment.translatedContent != nil {
+                        if let origLang = CommentVeilRules.translatedFrom(comment) {
                             MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
 
                             let userLangs = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
@@ -138,7 +138,7 @@ extension FeedPostCard {
                         // Content (Prisme Linguistique) — masqué pour un commentaire
                         // média-seul (displayContent vide) : évite une ligne fantôme.
                         if !comment.displayContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(comment.displayContent)
+                            Text(comment.displayContent).modifier(SpokenLanguage(SpokenVersion(comment: comment).language))
                                 .font(.footnote)
                                 .foregroundStyle(theme.textPrimary)
                                 .lineLimit(2)

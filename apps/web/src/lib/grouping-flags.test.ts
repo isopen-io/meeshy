@@ -43,7 +43,7 @@ const translated = (id: string, overrides: Partial<Message> = {}): Message =>
 
 const sticker = (id: string): Message => msg(id, { content: '', translations: [] });
 
-const placed = (messages: readonly Message[]) => place(messages, { locale: 'fr', now: NOW, offersTranslation: (message) => message.content !== '' });
+const placed = (messages: readonly Message[]) => place(messages, { locale: 'fr', now: NOW, translationOf: (message) => (message.content !== '' ? { action: 'show-original' } : { action: 'none' }) });
 const carriers = (rows: readonly PlacedMessage[]) => rows.filter(carriesGroupFlags).map((row) => row.message.id);
 
 describe('L’action de traduction d’une suite (#24663)', () => {

@@ -39,13 +39,7 @@ extension ConversationViewModel {
 
     /// - Parameter language: `nil` rend l'original.
     func showLanguage(_ language: String?, for messageId: String) {
-        guard let message = messageIndex(for: messageId).map({ messages[$0] }) else { return }
-        let chosen = language ?? message.originalLanguage
-        translationDesk.noteReading(of: message, to: chosen)
-        setBubbleActiveDisplayLanguage(chosen, for: message.id)
-        guard !MeeshyUser.isSameLanguage(chosen, message.originalLanguage), DeviceTranslationEligibility.isUnprotected(message) else { return }
-        translationDesk.requestWhatIsMissing(of: message, in: chosen)
-        translationDesk.noteTranslated(message, to: chosen)
+        translationDesk.show(language, for: messageId)
     }
 
     func showLanguage(_ language: String?, inGroup messageIds: [String]) {
@@ -66,8 +60,13 @@ extension ConversationViewModel {
     /// Ce que deviennent les demandes des messages de ce fil : seules les rangées touchées se redessinent.
     func followTranslationRequests() {
         translationRequests.underWay(inConversation: conversationId, online: networkMonitor.onlineUpdates)
-            .sink { [weak self] underWay in self?.translationsUnderWay = underWay }
+            .sink { [weak self] underWay in self?.adoptTranslations(underWay: underWay) }
             .store(in: &cancellables)
+    }
+
+    func adoptTranslations(underWay: [String: TranslationUnderWay]) {
+        translationsUnderWay = underWay
+        translationDesk.tellOutcomes()
     }
 }
 
@@ -88,6 +87,7 @@ extension ConversationViewModel: TranslationContentHost {
 
     /// Le socket porte d'ordinaire la traduction ; quand il l'a manquée (app fermée, réseau coupé), le fil la relit.
     func translationArrived(_ entry: TranslationRequestLedger.Entry) async {
+        defer { translationDesk.tellOutcomes() }
         guard case .message(conversationId, let messageId) = entry.place, entry.request.engine == .meeshy,
               let index = messageIndex(for: messageId),
               !translatedLanguages(of: messages[index]).contains(where: { MeeshyUser.isSameLanguage($0, entry.request.targetLanguage) }) else { return }
