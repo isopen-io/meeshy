@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { plainTextOf } from '@meeshy/shared/utils/text-plain';
 
 import {
+  isTranslatedPreview,
   renderConversationPreviewText,
   type ConversationPreview,
   type PreviewEffect,
@@ -12,6 +13,8 @@ import {
 
 import { useCallPresence } from '@/lib/calls/call-presence';
 import { RAINBOW_SPECTRUM } from '@/lib/effects-playback';
+import { translate } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { BLUR_RADIUS_PX } from '@/lib/reading-mode/protection';
 import { entranceAnimation, shouldPlayEntrance } from '@/lib/view/preview-entrance';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -191,6 +194,7 @@ export function LensPreviewLine({
   readonly entranceKey?: string | null;
 }) {
   const effect = preview.effect;
+  const translated = isTranslatedPreview(preview);
   const entranceRef = useEntrance(effect, entranceKey ?? null);
   const textStyle = effect?.finish ? FINISH_TEXT[effect.finish](accent) : undefined;
   const segments = preview.segments.map((segment, index) => (
@@ -213,6 +217,7 @@ export function LensPreviewLine({
 
   return (
     <>
+      {translated ? <span data-line2-translated className="sr-only">{`${translate(currentInterfaceLanguage(), 'translation.action.translated')}, `}</span> : null}
       <span data-line2-label className="sr-only">
         {flat}
       </span>
@@ -230,6 +235,8 @@ export function LensPreviewLine({
             {authorOnly}
           </span>
         )}
+        {/* #26432 — le glyphe seul de K51, sans geste : la ligne ouvre la conversation. */}
+        {translated ? <Glyph name="translate" size={12} className={ICON_STYLE} /> : null}
         {preview.direction === undefined ? null : (
           <GlyphSvg glyph={DIRECTION_GLYPH[preview.direction]} size={11} className={ICON_STYLE} />
         )}

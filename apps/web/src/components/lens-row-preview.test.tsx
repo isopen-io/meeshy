@@ -30,7 +30,7 @@ import { LensRow } from './lens-row';
  *  - le texte VISIBLE dit la même chose, l'icône étant dessinée par un glyphe.
  */
 
-type PreviewCase = { readonly id: string; readonly input: ConversationPreviewInput; readonly text: string };
+type PreviewCase = { readonly id: string; readonly input: ConversationPreviewInput; readonly text: string; readonly translated?: boolean };
 const CASES = (casesFile as unknown as { readonly cases: readonly PreviewCase[] }).cases;
 
 const FLAGS: ConversationFlags = { isPinned: false, isMuted: false, isArchived: false };
@@ -155,6 +155,7 @@ describe('LensRow rend le composeur partagé — chaque cas du fichier commun (#
 
       expect(spokenTextOf(line)).toBe(entry.text);
       expect(visibleTextOf(line)).toBe(withoutIcon.replace(/\s+/g, ' ').trim());
+      expect(line.querySelector('[data-line2-translated]') !== null).toBe(entry.translated ?? false);
     });
   }
 });
@@ -164,6 +165,17 @@ describe('LensRow — ce que la ligne n’affiche pas (#7547)', () => {
     const line = renderCase(CASES.find((c) => c.id === 'voice')!);
     expect(line.querySelector('[data-line2-visible]')?.getAttribute('aria-hidden')).toBe('true');
     expect(line.querySelector('[data-line2-label]')?.className).toContain('sr-only');
+  });
+
+  test('un aperçu traduit porte le glyphe seul ; « Traduit » ne s’entend qu’au lecteur d’écran, sans bouton (#26432)', () => {
+    const glyphs = (id: string) => renderCase(CASES.find((c) => c.id === id)!).querySelectorAll('[data-line2-visible] svg').length;
+    const line = renderCase(CASES.find((c) => c.id === 'prism-rank-2')!);
+    expect(line.querySelector('[data-line2-translated]')?.textContent).toBe('Traduit, ');
+    expect(line.querySelector('[data-line2-visible]')?.textContent).not.toContain('Traduit');
+    expect(line.querySelector('button')).toBeNull();
+    expect(glyphs('prism-rank-2')).toBe(1);
+    expect(glyphs('photo-with-translated-caption')).toBe(glyphs('photo-with-caption') + 1);
+    expect(glyphs('ephemeral-translated-has-no-mark')).toBe(glyphs('ephemeral-live'));
   });
 
   test('un message protégé ne rend aucune trace de son contenu', () => {
