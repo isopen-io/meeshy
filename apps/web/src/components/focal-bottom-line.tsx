@@ -1,4 +1,6 @@
 import type { Message } from '@/lib/api/types';
+import type { FlatRowMode } from '@/lib/reading-mode/decision';
+import { flagLineBlockStartOf } from '@/lib/reading-mode/metrics';
 import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
@@ -31,13 +33,22 @@ import { VanishingInPlace } from './vanishing-in-place';
  * DÉFAUT 1 (#5648, correction de revue) — une rangée ÉLUE SANS ligne basse
  * (continuation, ou message sans traduction ni réaction) réserve la MÊME
  * hauteur qu'une ligne basse réelle, avec les MÊMES classes que sa cible
- * tactile (`pt-1` + `size-[22px]`) : sans elle, `.focus-strip`/`.focus-stamp`
+ * tactile (le même air au-dessus + `size-[22px]`) : sans elle, `.focus-strip`/`.focus-stamp`
  * débordaient de 9 px SUR la dernière ligne de texte qu'ils élisent (témoins
  * `RIVER_CONTINUATION_WITNESS_ID` / `RIVER_NO_TRANSLATION_WITNESS_ID`). Elle
  * ne se monte QUE sur la rangée ÉLUE (divergence ASSUMÉE avec iOS, qui porte
  * le même débord, `FocalRow.swift:202-211`) : sur une rangée ORDINAIRE, elle
  * ferait réapparaître la « ligne blanche inutile » que la directive porteur
  * du 2026-09-04 est venue supprimer.
+ *
+ * L'AIR AU-DESSUS DE LA LIGNE LIT LA DENSITÉ (#25144, décision porteur du
+ * 2026-12-20 : « Script = lecture dense, Focal = lecture aérée ») —
+ * `flagLineBlockStartOf(mode)`, l'écart entre deux blocs de la rangée PLUS ce
+ * que la ligne lui rend (`flagLineTuck` : son dessin est plus petit que sa cible
+ * tactile) : 4 px en Script, comme avant la décision, 6 px en Focal. Les TROIS
+ * formes ci-dessous (ligne réelle, réserve de l'élue, ligne qui s'efface) le
+ * portent d'une MÊME valeur : la réserve de l'élue doit égaler la ligne réelle
+ * au pixel, sans quoi l'élection ferait sauter la rangée.
  *
  * `data-loupe-follow` (#8536) — les deux formes SUIVENT le contenu grossi de
  * l'élue : quand la loupe le fait grandir, elles descendent avec la bande
@@ -49,8 +60,17 @@ import { VanishingInPlace } from './vanishing-in-place';
  * nulle, la rangée suivante vient s'y poser), ni se lire, ni se toucher ; elle
  * quitte le fil à la fin de son fondu. `appearing` : les drapeaux du nouveau
  * porteur paraissent sur place, à la fin du mouvement.
+ *
+ * L'ANCIEN PORTEUR QUI A DES RÉACTIONS (#26609) — sa ligne reste montée, elle
+ * porte ses capsules : les drapeaux s'y effacent comme ailleurs, mais leur
+ * fantôme TIENT SA PLACE dans la ligne le temps du fondu (`inFlow`), au lieu de
+ * la rendre d'un coup. Les capsules gardent leur place et leur nœud — ni
+ * remontage, ni saut de ligne — pendant que les drapeaux s'effacent ; la ligne se
+ * referme sur elles quand le fantôme part, à la fin du fondu, là où il n'y a plus
+ * rien à lire. Jumelle iOS : `FocalRow.flagAndReactionsRow`.
  */
 export function FocalBottomLine({
+  mode,
   mounts,
   elected,
   message,
@@ -63,6 +83,8 @@ export function FocalBottomLine({
   reactorsFor,
   flagMotion,
 }: {
+  /** La densité de la rangée (#25144) : elle décide l'air au-dessus de la ligne. */
+  readonly mode: FlatRowMode;
   readonly mounts: boolean;
   readonly elected: boolean;
   readonly message: Message;
@@ -79,9 +101,10 @@ export function FocalBottomLine({
   readonly flagMotion?: FlagMotionKind;
 }) {
   const fresh = useFreshReactions(message.id, reactions);
+  const paddingBlockStart = flagLineBlockStartOf(mode);
   if (!mounts && elected) {
     return (
-      <div data-loupe-follow className="flex items-center gap-1 pt-1" aria-hidden>
+      <div data-loupe-follow className="flex items-center gap-1" style={{ paddingBlockStart }} aria-hidden>
         <span data-focus-reserve className="size-[22px]" />
       </div>
     );
@@ -89,7 +112,7 @@ export function FocalBottomLine({
   if (!mounts) {
     return flagMotion === 'vanishing' && translation !== null ? (
       <VanishingInPlace marker="data-flags-vanishing">
-        <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--color-meta)' }}>
+        <div className="flex items-center gap-1" style={{ paddingBlockStart, color: 'var(--color-meta)' }}>
           <MessageTranslationMark translation={translation} message={message} members={members} />
         </div>
       </VanishingInPlace>
@@ -99,13 +122,19 @@ export function FocalBottomLine({
     <div
       data-row-bottom-line
       data-loupe-follow
-      className="flex items-center gap-1 pt-1"
-      style={{ color: 'var(--color-meta)', visibility: elected ? 'hidden' : 'visible' }}
+      className="flex items-center gap-1"
+      style={{ paddingBlockStart, color: 'var(--color-meta)', visibility: elected ? 'hidden' : 'visible' }}
     >
       {translation !== null && isCarrier ? (
         <span className={flagMotion === 'appearing' ? 'thread-flags-appearing flex' : 'flex'} {...(flagMotion === 'appearing' ? { 'data-flags-appearing': '' } : {})}>
           <MessageTranslationMark translation={translation} message={message} members={members} />
         </span>
+      ) : flagMotion === 'vanishing' && translation !== null ? (
+        <VanishingInPlace marker="data-flags-vanishing" inFlow>
+          <span className="flex">
+            <MessageTranslationMark translation={translation} message={message} members={members} />
+          </span>
+        </VanishingInPlace>
       ) : null}
       {reactions.map(([glyph, count]) => {
         const mine = myReactions?.includes(glyph) ?? false;
