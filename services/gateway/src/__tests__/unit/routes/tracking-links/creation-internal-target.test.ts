@@ -312,4 +312,56 @@ describe('POST /tracking-links — une cible Meeshy choisie (#19418)', () => {
     expect(response.statusCode).toBe(400);
     expect(store.rows).toHaveLength(0);
   });
+
+  it('`countsUniqueVisitors: false` est persisté et servi sous les deux noms (#19503)', async () => {
+    const response = await create(app, AISSA, {
+      targetType: 'PROFILE',
+      targetId: AISSA,
+      countsUniqueVisitors: false,
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().data.trackingLink).toMatchObject({
+      countUnique: false,
+      countsUniqueVisitors: false,
+    });
+    expect(store.rows[0].countUnique).toBe(false);
+  });
+
+  it('les deux noms concordants sont acceptés et servis sous les deux noms (#19503)', async () => {
+    const response = await create(app, AISSA, {
+      targetType: 'PROFILE',
+      targetId: AISSA,
+      countUnique: false,
+      countsUniqueVisitors: false,
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().data.trackingLink).toMatchObject({
+      countUnique: false,
+      countsUniqueVisitors: false,
+    });
+  });
+
+  it('les deux noms discordants sont refusés en 400, sans rien frapper (#19503)', async () => {
+    const response = await create(app, AISSA, {
+      targetType: 'PROFILE',
+      targetId: AISSA,
+      countUnique: true,
+      countsUniqueVisitors: false,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(store.rows).toHaveLength(0);
+  });
+
+  it('sans alias ni nom canonique, le comptage unique reste servi vrai sous les deux noms (#19503)', async () => {
+    const response = await create(app, AISSA, { targetType: 'PROFILE', targetId: AISSA });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().data.trackingLink).toMatchObject({
+      countUnique: true,
+      countsUniqueVisitors: true,
+    });
+  });
 });
