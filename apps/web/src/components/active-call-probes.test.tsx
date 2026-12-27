@@ -38,6 +38,7 @@ beforeAll(() => {
   /* TanStack a été chargé avant le document : sans cela il se croit côté serveur et n'arme aucun sondage. */
   environmentManager.setIsServer(() => false);
   resetReturnAuthoritiesForTests();
+  appQueryClient.clear();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
@@ -165,6 +166,14 @@ describe('l’appel en cours, socket connecté (#26649)', () => {
     const app = await openedThread({ live: true });
     await app.elapse(LIVE_NET_MS);
     expect(app.since()).toEqual({ mine: 0, thread: 0 });
+  });
+
+  test('une copie plus vieille que le filet se relit dès l’ouverture, sans attendre un battement', async () => {
+    appQueryClient.setQueryData(ACTIVE_CALL_QUERY_KEY, null, { updatedAt: T0 - LIVE_NET_MS - 1 });
+    expect((await openedThread({ live: true })).opening.mine).toBe(1);
+    appQueryClient.setQueryData(ACTIVE_CALL_QUERY_KEY, null, { updatedAt: T0 - 60_000 });
+    running.splice(0).forEach((stop) => stop());
+    expect((await openedThread({ live: true })).opening.mine).toBe(0);
   });
 
   test('un filet long rattrape ce qu’aucun évènement n’aurait dit : une lecture passé cinq minutes', async () => {

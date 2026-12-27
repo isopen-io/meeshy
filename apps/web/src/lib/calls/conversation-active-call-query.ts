@@ -26,7 +26,7 @@ export function conversationActiveCallQuery(conversationId: string) {
 /** Une fiche lue depuis moins longtemps que cela vaut une sonde, même sans temps réel. */
 const FRESH_FICHE_MS = 15_000;
 
-export type KnownActiveCall = { readonly call: ConversationActiveCall | null; readonly at: number };
+export type KnownActiveCall = { readonly data: ConversationActiveCall | null; readonly at: number };
 
 /**
  * CE QUE LA FICHE OU LA LIGNE DISENT DÉJÀ DE L'APPEL (#26649) — la clé
@@ -42,5 +42,5 @@ export function knownActiveCall(queryClient: QueryClient, conversationId: string
     (copy) => copy !== undefined && 'activeCall' in copy,
   ) as { readonly activeCall: ServedActiveCall | null } | undefined;
   if (source === undefined) return undefined;
-  return { call: source.activeCall === null ? null : activeCallOf(source.activeCall), at };
+  return { data: source.activeCall === null ? null : activeCallOf(source.activeCall), at };
 }

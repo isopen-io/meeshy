@@ -1,14 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph, GlyphSvg } from './glyph';
 import { CALLS_GLYPHS } from './glyphs-calls';
-import { conversationActiveCallQueryKey, joinableCall } from '@/lib/api/call-sessions';
+import { joinableCall } from '@/lib/api/call-sessions';
 import { apiConfig } from '@/lib/api/config';
 import { appQueryClient } from '@/lib/api/query-client';
-import { realtimeHolds } from '@/lib/api/return-rereads';
 import { sessionStore } from '@/lib/api/session';
 import { callActions } from '@/lib/calls/call-actions';
 import { rememberCallIdentity } from '@/lib/calls/call-notice';
@@ -92,30 +90,16 @@ export function ThreadCallButton({
      `allowAnonymous: false`) : un bouton qui échouerait à coup sûr ne s'affiche pas. */
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiConfig.source === 'fixtures';
 
-  const served = useQuery(
-    {
-      ...conversationActiveCallQuery(conversationId),
-      enabled: signedIn && !live,
-      staleTime: THREAD_ACTIVE_CALL_POLL_MS,
-      initialData: () => knownActiveCall(appQueryClient, conversationId)?.call,
-      refetchOnMount: (query) => query.state.isInvalidated || !realtimeHolds(appQueryClient),
-    },
-    appQueryClient,
-  );
-  useCoveredPoll({
+  /* La fiche relue en dit plus long que la copie qui a ouvert le fil : `knownMark` la fait reprendre la main. */
+  const served = useCoveredPoll({
+    ...conversationActiveCallQuery(conversationId),
     queryClient: appQueryClient,
-    queryKey: conversationActiveCallQueryKey(conversationId),
     periodMs: THREAD_ACTIVE_CALL_POLL_MS,
+    staleTime: THREAD_ACTIVE_CALL_POLL_MS,
     enabled: signedIn && !live,
-    watched: served.data != null,
+    known: () => knownActiveCall(appQueryClient, conversationId),
+    knownMark: liveCallHint?.id ?? null,
   });
-  /* La fiche relue en dit plus long que la copie qui a ouvert le fil. */
-  const hintedCallId = liveCallHint?.id ?? null;
-  useEffect(() => {
-    const queryKey = conversationActiveCallQueryKey(conversationId);
-    const known = knownActiveCall(appQueryClient, conversationId);
-    if (known !== undefined && known.at > (appQueryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0)) appQueryClient.setQueryData(queryKey, known.call);
-  }, [conversationId, hintedCallId]);
   const joinable = joinableCall(served.data, liveCallHint, { failed: served.isError });
 
   useEffect(() => {

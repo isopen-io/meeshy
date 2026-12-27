@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -68,18 +67,14 @@ export default function CallResumeBanner() {
   const previousCallId = useRef(localCallId);
   const endedCallIds = useRef<readonly string[]>([]);
 
-  const active = useQuery(
-    {
-      queryKey: ACTIVE_CALL_QUERY_KEY,
-      queryFn: async ({ signal }) => unwrap(await loadActiveCall(apiDeps, signal)),
-      enabled: signedIn && !inCall,
-      staleTime: 0,
-      retry: false,
-    },
-    appQueryClient,
-  );
-
-  useCoveredPoll({ queryClient: appQueryClient, queryKey: ACTIVE_CALL_QUERY_KEY, periodMs: ACTIVE_CALL_POLL_MS, enabled: signedIn && !inCall, watched: active.data != null });
+  const active = useCoveredPoll({
+    queryClient: appQueryClient,
+    queryKey: ACTIVE_CALL_QUERY_KEY,
+    queryFn: async ({ signal }) => unwrap(await loadActiveCall(apiDeps, signal)),
+    periodMs: ACTIVE_CALL_POLL_MS,
+    staleTime: 0,
+    enabled: signedIn && !inCall,
+  });
 
   useEffect(() => {
     const was = previous.current;
