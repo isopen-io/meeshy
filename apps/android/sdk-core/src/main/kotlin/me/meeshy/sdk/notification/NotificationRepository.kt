@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
@@ -144,31 +145,46 @@ class NotificationRepository @Inject constructor(
         emitAll(liveStream(policy, onSyncError))
     }
 
+    /** Ce que le flux porte jusqu'à son lecteur, dans l'ordre où c'est arrivé : un état du cache, ou l'échec de sa relecture. */
+    private sealed interface StreamStep {
+        data class Reading(val result: CacheResult<List<ApiNotification>>) : StreamStep
+        data class SyncFailed(val error: Throwable) : StreamStep
+    }
+
+    /**
+     * L'échec d'une relecture suit le MÊME chemin que l'état qu'il commente. Dit à côté du flux, il arrivait avant lui
+     * quand la panne est immédiate : l'écran effaçait l'erreur en lisant l'état vide, et gardait son squelette.
+     */
     private fun liveStream(
         policy: CachePolicy,
         onSyncError: (Throwable) -> Unit,
     ): Flow<CacheResult<List<ApiNotification>>> =
         combine(_notificationsCache, _notificationsSyncedAt) { data, syncedAt -> data to syncedAt }
             .distinctUntilChanged()
-            .transformLatest { (data, syncedAt) ->
-                if (data == null) {
-                    emit(CacheResult.Empty)
-                    revalidateNotifications(onSyncError)
-                    return@transformLatest
-                }
-                val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
-                when {
-                    age <= policy.freshForMillis -> emit(CacheResult.Fresh(data, age))
-                    age <= policy.keepForMillis -> {
-                        emit(CacheResult.Stale(data, age))
-                        revalidateNotifications(onSyncError)
-                    }
-                    else -> {
-                        emit(CacheResult.Syncing(data))
-                        revalidateNotifications(onSyncError)
-                    }
+            .transformLatest<_, StreamStep> { (data, syncedAt) ->
+                val result = readingOf(data, syncedAt, policy)
+                emit(StreamStep.Reading(result))
+                if (result is CacheResult.Fresh) return@transformLatest
+                var failure: Throwable? = null
+                revalidateNotifications { failure = it }
+                failure?.let { emit(StreamStep.SyncFailed(it)) }
+            }
+            .transform { step ->
+                when (step) {
+                    is StreamStep.Reading -> emit(step.result)
+                    is StreamStep.SyncFailed -> onSyncError(step.error)
                 }
             }
+
+    private fun readingOf(data: List<ApiNotification>?, syncedAt: Long?, policy: CachePolicy): CacheResult<List<ApiNotification>> {
+        if (data == null) return CacheResult.Empty
+        val age = syncedAt?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
+        return when {
+            age <= policy.freshForMillis -> CacheResult.Fresh(data, age)
+            age <= policy.keepForMillis -> CacheResult.Stale(data, age)
+            else -> CacheResult.Syncing(data)
+        }
+    }
 
     /**
      * Forces a revalidation regardless of freshness — the pull-to-refresh and « Réessayer » entry point. Rend l'échec de
