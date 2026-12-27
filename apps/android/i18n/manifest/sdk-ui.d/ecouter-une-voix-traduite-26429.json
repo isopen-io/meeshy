@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.listen_in",
+          "androidName": "kit_translation_mark_listen_in",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.listen_original",
+          "androidName": "kit_translation_mark_listen_original",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "audio.voice.cloned",
+          "androidName": "audio_voice_cloned",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "audio.voice.cloned_of",
+          "androidName": "audio_voice_cloned_of",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "audio.voice.synthetic",
+          "androidName": "audio_voice_synthetic",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

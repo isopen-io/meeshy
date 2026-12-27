@@ -12,6 +12,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -47,6 +49,7 @@ import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationEngine
 import me.meeshy.sdk.translation.TranslationEngineDecision
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationPrivacyNote
 import me.meeshy.sdk.translation.TranslationQualityReporter
@@ -58,6 +61,7 @@ import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.sdk.translation.TranslationUnderWay
 import me.meeshy.sdk.translation.device.DeviceTranslationAvailability
 import me.meeshy.sdk.translation.device.DeviceTranslationEngine
+import me.meeshy.ui.component.bubble.BubbleContent
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -305,6 +309,36 @@ class ChatTranslationControllerTest {
         )
 
         assertThat(r.choices()).containsExactly("m1", "en", "m2", "en")
+    }
+
+    private fun bubble(id: String, action: TranslationAction, displayed: String? = null) = BubbleContent(
+        messageId = id, text = "Hello", isOutgoing = false, isTranslated = false, originalText = null, senderName = "Bob",
+        showSenderName = false, isEdited = false, isDeleted = false, createdAtIso = "2026-12-27T10:00:00Z",
+        translation = action, originalLanguage = "en", displayedLanguage = displayed,
+    )
+
+    @Test
+    fun `#26430 the gesture of a run is heard once, when the whole run is shown`() = runTest {
+        val r = rig(loaded = listOf(hello(), hello("m2")))
+        r.controller.start()
+        val heard = mutableListOf<TranslationNews>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { r.controller.news.collect { heard += it } }
+        val request = TranslationAction.Translate("fr", TranslationAction.State.REQUEST)
+        val pending = TranslationAction.Translate("fr", TranslationAction.State.PENDING)
+        fun paint(first: TranslationAction, second: TranslationAction) {
+            val painted = listOf("m1" to first, "m2" to second).map { (id, action) -> bubble(id, action, "fr".takeIf { action == TranslationAction.ShowOriginal }) }
+            r.flow.update { it.copy(messages = painted) }
+            advanceUntilIdle()
+        }
+        paint(request, request)
+        r.controller.noteShown(listOf("m1", "m2"))
+
+        r.controller.showGroup(listOf(TranslationSuite.Member("m1", request), TranslationSuite.Member("m2", request)), "fr")
+        paint(pending, pending)
+        paint(TranslationAction.ShowOriginal, pending)
+        paint(TranslationAction.ShowOriginal, TranslationAction.ShowOriginal)
+
+        assertThat(heard).containsExactly(TranslationNews.Status(pending), TranslationNews.Shown("fr")).inOrder()
     }
 
     private fun Rig.entry(at: String = "2027-01-15T08:00:00Z") = TranslationRequestLedger().begin(

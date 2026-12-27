@@ -20,6 +20,7 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.component.kit.MeeshyTranslationSheetActions
 import me.meeshy.ui.component.kit.MeeshyTranslationSheetHost
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.TranslationNewsAnnouncer
 import me.meeshy.ui.component.viewer.ViewerDialog
 import me.meeshy.ui.component.viewer.viewerDialogProperties
 
@@ -36,6 +37,9 @@ class SocialTranslationRow internal constructor(
     private val companions: List<TranslatableContent>,
 ) {
     val text: String get() = view.text
+
+    /** La langue du texte montré, celle dans laquelle il se lit à voix haute (#26430). */
+    val textLanguage: String? get() = view.language ?: content.originalLanguage
 
     /** Une marque paraît sous ce contenu. */
     val hasAction: Boolean get() = view.action != TranslationAction.None
@@ -81,6 +85,7 @@ fun SocialTranslationMark(row: SocialTranslationRow, modifier: Modifier = Modifi
  */
 @Composable
 fun SocialTranslationSheet(translations: SocialTranslations = LocalSocialTranslations.current) {
+    TranslationNewsAnnouncer(translations.news)
     val sheet by translations.sheet.collectAsStateWithLifecycle()
     val subject = sheet ?: return
     val laws = remember(translations, subject.content) { translations.sheetLaws(subject.content) }

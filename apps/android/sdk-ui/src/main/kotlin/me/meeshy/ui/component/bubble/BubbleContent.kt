@@ -46,10 +46,14 @@ public data class BubbleContent(
     val originalText: String?,
     /** « Voir en français », « Voir l'original », ou rien (#26314) : le seul geste de traduction d'un message. */
     val translation: TranslationAction = TranslationAction.None,
+    /** Ce que ce geste donne s'écoute (#26429) : la voix traduite d'un vocal existe, ou se demande. */
+    val listensToTranslation: Boolean = false,
     /** La langue dans laquelle ce message a été écrit ou parlé. */
     val originalLanguage: String? = null,
     /** La langue de la version affichée quand ce n'est pas l'original. */
     val displayedLanguage: String? = null,
+    /** La langue du TEXTE affiché, celle dans laquelle il se lit à voix haute (#26430). */
+    val textLanguage: String? = null,
     val senderName: String?,
     /**
      * Vrai sur la bulle qui porte l'IDENTITÉ de l'auteur dans son pied (avatar, nom, @pseudo) :

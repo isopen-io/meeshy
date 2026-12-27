@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.component.kit.TranslationActionMark
+import me.meeshy.ui.component.kit.translationTakesOwnLine
 import me.meeshy.ui.theme.MeeshyMessageStateColors
 import me.meeshy.ui.component.protection.FlameEyeGlyph
 import androidx.compose.ui.draw.alpha
@@ -79,7 +81,12 @@ internal fun BubbleFooterRow(
 ) {
     val metaColor = if (content.isOutgoing) onColor.copy(alpha = 0.7f) else MeeshyTheme.tokens.textMuted
     val identityName = content.senderName?.takeIf { content.showSenderName && !content.isOutgoing }
-    if (identityName != null) {
+    if (onShowLanguage != null && content.translation != TranslationAction.None && translationTakesOwnLine()) {
+        Column(modifier) {
+            BubbleFooterMark(content, onColor, metaColor, onShowLanguage, onTranslate)
+            BubbleFooterRow(content, onColor, onSenderTap = onSenderTap, onShowReadStatus = onShowReadStatus)
+        }
+    } else if (identityName != null) {
         BubbleIdentityFooter(
             content = content,
             name = identityName,
@@ -210,15 +217,21 @@ private fun BubbleMetaLeading(
             )
         }
         if (onShowLanguage != null) {
-            TranslationActionMark(
-                action = content.translation,
-                onToggle = onShowLanguage,
-                tint = metaColor,
-                statusInk = onColor.takeIf { content.isOutgoing },
-                onExplore = onTranslate,
-            )
+            BubbleFooterMark(content, onColor, metaColor, onShowLanguage, onTranslate)
         }
     }
+}
+
+@Composable
+private fun BubbleFooterMark(content: BubbleContent, onColor: Color, metaColor: Color, onShowLanguage: (String?) -> Unit, onTranslate: (() -> Unit)?) {
+    TranslationActionMark(
+        action = content.translation,
+        onToggle = onShowLanguage,
+        tint = metaColor,
+        statusInk = onColor.takeIf { content.isOutgoing },
+        onExplore = onTranslate,
+        listens = content.listensToTranslation,
+    )
 }
 
 /**

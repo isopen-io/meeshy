@@ -7,6 +7,7 @@
     <string name="a11y_media_download_action">تنزيل</string>
     <string name="a11y_media_download_cancel">إلغاء التنزيل</string>
     <string name="a11y_message_actions_forward">إعادة توجيه</string>
+    <string name="a11y_translation_shown_in">مترجم باللغة %1$s</string>
     <string name="agent_message_generated">أُنشئ بالذكاء الاصطناعي</string>
     <string name="audio_consent_notice_action">إعداد صوتي</string>
     <string name="audio_editor_a11y_playhead">موضع التشغيل</string>
@@ -68,6 +69,9 @@
     <string name="audio_trim_play">تشغيل التحديد</string>
     <string name="audio_trim_stop">إيقاف</string>
     <string name="audio_trim_strip">شريط القص</string>
+    <string name="audio_voice_cloned">صوت مستنسخ، باللغة %1$s</string>
+    <string name="audio_voice_cloned_of">صوت مستنسخ لـ %1$s، باللغة %2$s</string>
+    <string name="audio_voice_synthetic">صوت اصطناعي، باللغة %1$s</string>
     <string name="auth_password_strength_excellent">ممتازة</string>
     <string name="auth_password_strength_good">جيدة</string>
     <string name="auth_password_strength_medium">متوسطة</string>
@@ -345,6 +349,8 @@
     <string name="kit_progress_ring_countdown_minutes">متبقٍ %1$d دقيقة</string>
     <string name="kit_progress_ring_countdown_over">انتهى</string>
     <string name="kit_translation_mark_explore">استكشاف اللغات</string>
+    <string name="kit_translation_mark_listen_in">الاستماع باللغة %1$s</string>
+    <string name="kit_translation_mark_listen_original">الاستماع إلى الأصل</string>
     <string name="kit_translation_mark_pending">جارٍ الترجمة…</string>
     <string name="kit_translation_mark_retry">إعادة المحاولة</string>
     <string name="kit_translation_mark_see_in">عرض باللغة %1$s</string>

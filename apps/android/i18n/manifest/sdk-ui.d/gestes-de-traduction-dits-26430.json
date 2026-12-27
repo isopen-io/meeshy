@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "a11y.translation.shown_in",
+          "androidName": "a11y_translation_shown_in",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

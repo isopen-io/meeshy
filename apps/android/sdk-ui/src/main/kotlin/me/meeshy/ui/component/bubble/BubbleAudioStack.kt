@@ -71,6 +71,7 @@ public fun BubbleAudioStack(
                         chrome = chrome,
                         autoRevealTranscription = autoRevealTranscription,
                         receivedAtEpochMs = receivedAtEpochMs,
+                        authorName = content.senderName,
                     )
                     PieceUploadOverlay(
                         attachmentId = audio.attachmentId,

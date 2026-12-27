@@ -36,6 +36,7 @@ import me.meeshy.app.feed.SocialTranslationRow
 import me.meeshy.feature.reels.R
 import me.meeshy.sdk.model.format.CompactCountFormat
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.ui.accessibility.ProvideSpokenLanguage
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.fullscreen.LocalFullscreenChromeInteractive
@@ -69,13 +70,15 @@ internal fun ReelInfo(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         ReelAuthorRow(reel = reel, isOwn = isOwn, onOpenAuthor = onOpenAuthor)
         if (!reel.caption.isNullOrBlank()) {
-            ReelCaptionText(
-                text = reel.caption,
-                expanded = expanded,
-                onToggle = { expanded = !expanded },
-                trackedLinks = reel.trackedLinks,
-                contentCard = CaptionContentCardScope(ownerPostId = reel.id, linkSource = reel.captionOriginal),
-            )
+            ProvideSpokenLanguage(translation?.textLanguage) {
+                ReelCaptionText(
+                    text = reel.caption,
+                    expanded = expanded,
+                    onToggle = { expanded = !expanded },
+                    trackedLinks = reel.trackedLinks,
+                    contentCard = CaptionContentCardScope(ownerPostId = reel.id, linkSource = reel.captionOriginal),
+                )
+            }
         }
         ReelMetaRow(createdAtIso = reel.createdAtIso, translation = translation)
     }

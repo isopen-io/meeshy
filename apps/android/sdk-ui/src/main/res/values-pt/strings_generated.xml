@@ -7,6 +7,7 @@
     <string name="a11y_media_download_action">Baixar</string>
     <string name="a11y_media_download_cancel">Cancelar download</string>
     <string name="a11y_message_actions_forward">Encaminhar</string>
+    <string name="a11y_translation_shown_in">Traduzido para %1$s</string>
     <string name="agent_message_generated">Gerado por IA</string>
     <string name="audio_consent_notice_action">Configurar minha voz</string>
     <string name="audio_editor_a11y_playhead">Posição de reprodução</string>
@@ -68,6 +69,9 @@
     <string name="audio_trim_play">Reproduzir a seleção</string>
     <string name="audio_trim_stop">Parar</string>
     <string name="audio_trim_strip">Faixa de corte</string>
+    <string name="audio_voice_cloned">Voz clonada, em %1$s</string>
+    <string name="audio_voice_cloned_of">Voz clonada de %1$s, em %2$s</string>
+    <string name="audio_voice_synthetic">Voz sintética, em %1$s</string>
     <string name="auth_password_strength_excellent">Excelente</string>
     <string name="auth_password_strength_good">Boa</string>
     <string name="auth_password_strength_medium">Média</string>
@@ -336,6 +340,8 @@
     <string name="kit_progress_ring_countdown_minutes">restam %1$d min</string>
     <string name="kit_progress_ring_countdown_over">encerrado</string>
     <string name="kit_translation_mark_explore">Explorar idiomas</string>
+    <string name="kit_translation_mark_listen_in">Ouvir em %1$s</string>
+    <string name="kit_translation_mark_listen_original">Ouvir o original</string>
     <string name="kit_translation_mark_pending">Traduzindo…</string>
     <string name="kit_translation_mark_retry">Tentar de novo</string>
     <string name="kit_translation_mark_see_in">Ver em %1$s</string>

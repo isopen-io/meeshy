@@ -55,6 +55,7 @@ import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.util.resolveMediaUrl
+import me.meeshy.ui.accessibility.spokenText
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.comments.CommentReactionBar
@@ -143,7 +144,7 @@ internal fun StoryCommentRow(
                     },
                 )
             } else {
-                StoryCommentBody(comment.readText(row), comment.effectFlags)
+                StoryCommentBody(comment.readText(row), row?.textLanguage, comment.effectFlags)
             }
             StoryCommentPieces(comment, row)
             row?.let { SocialTranslationMark(it, tint = MeeshyMediaChromeColors.OnMedia, statusInk = MeeshyMediaChromeColors.OnMedia) }
@@ -180,7 +181,7 @@ private fun StoryCommentHeader(comment: StoryComment, authorColor: Color) {
  * sinon la base de 13,5 sp suit le palier de taille de l'auteur, à DEMI-ÉCART ([MessageTextScale.commentFactorOf]).
  */
 @Composable
-private fun StoryCommentBody(text: String, effectFlags: Int?) {
+private fun StoryCommentBody(text: String, language: String?, effectFlags: Int?) {
     if (text.isBlank()) return
     val emojiSize = remember(text) { StoryCommentText.emojiFontSizeSp(text) }
     if (emojiSize != null) {
@@ -188,7 +189,7 @@ private fun StoryCommentBody(text: String, effectFlags: Int?) {
         return
     }
     Text(
-        text = text,
+        text = spokenText(text, language),
         style = TextStyle(
             color = MeeshyMediaChromeColors.OnMedia,
             fontSize = StoryCommentText.fontSizeSp(effectFlags).sp,

@@ -26,6 +26,7 @@ import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.sdk.translation.TranslationContentHost
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationEngineDecision
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.translation.TranslationReading
 import me.meeshy.sdk.translation.TranslationPlace
@@ -33,6 +34,7 @@ import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSpeech
 import me.meeshy.sdk.translation.TranslationUnderWay
 
 /** Une version qui vient d'arriver du serveur pour un texte social. */
@@ -111,10 +113,19 @@ class SocialTranslations(
         TranslationDisplaySettings.state, TranslationDisplaySettings.interfaceLanguage, reader,
     ) { _, _, _, _ -> }
 
+    private val speech = TranslationSpeech()
+
+    /** Ce que donnent les gestes sur les contenus sociaux, à dire une fois à voix haute (#26430). */
+    val news: Flow<TranslationNews> = speech.news
+
+    private fun speechStateOf(targetIds: Set<String>): TranslationSpeech.State? =
+        shown.value.values.firstOrNull { it.content.target.id in targetIds }?.let { view(it.content) }?.let { TranslationSpeech.State(it.action, it.language) }
+
     fun start() {
         scope.launch { isOnline.collect { online.value = it } }
         requests?.attach(this)
         scope.launch { arrivals.collect(::keep) }
+        scope.launch { changes.collect { speech.follow(isOnScreen = { speechStateOf(it) != null }, state = ::speechStateOf) } }
         requests?.let { center -> scope.launch { followPillSheets(center) } }
     }
 
@@ -180,6 +191,7 @@ class SocialTranslations(
     /** [language] `null` : l'original. Une version qui manque se demande à Meeshy, pour le texte et pour [companions]. */
     fun show(content: TranslatableContent, language: String?, companions: List<TranslatableContent> = emptyList()) {
         noteReading(content, language)
+        speech.ask(language, setOf(content.target.id), speechStateOf(setOf(content.target.id)))
         known.update { it.copy(choices = it.choices + (content.place.contentId to Choice(language))) }
         if (language == null) return
         (listOf(content) + companions).distinctBy { it.target }.forEach { text ->

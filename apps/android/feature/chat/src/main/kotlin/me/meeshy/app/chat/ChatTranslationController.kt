@@ -29,12 +29,14 @@ import me.meeshy.sdk.socket.collectArrived
 import me.meeshy.sdk.translation.TranslationContentHost
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
+import me.meeshy.sdk.translation.TranslationNews
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationReading
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
+import me.meeshy.sdk.translation.TranslationSpeech
 import me.meeshy.sdk.translation.TranslationSuite
 import me.meeshy.ui.component.bubble.translatedLanguages
 import java.util.Locale
@@ -107,7 +109,17 @@ internal class ChatTranslationController(
         override suspend fun write(choice: ConversationTranslationChoice) = services?.writeDisplay(conversationId, choice) ?: true
     })
 
+    private val speech = TranslationSpeech()
+
+    /** Ce que donnent les gestes de ce fil, à dire une fois à voix haute (#26430). */
+    val news: Flow<TranslationNews> = speech.news
+
     fun start() {
+        scope.launch {
+            state.flow.map { it.messages }.distinctUntilChanged().collect { bubbles ->
+                speech.follow(isOnScreen = { ids -> ids.any(shown.value::contains) }) { ids -> ChatGroupBearers.speechStateOf(bubbles, ids) }
+            }
+        }
         scope.launch { TranslationDisplaySettings.state.collect { visit.settingsChanged() } }
         scope.launch { followSends() }
         quietly { readOfferMemory() }
@@ -143,6 +155,15 @@ internal class ChatTranslationController(
 
     /** [language] `null` : l'original. Une langue qui manque se demande. */
     fun show(messageId: String, language: String?) {
+        speakOf(setOf(messageId), language)
+        present(messageId, language)
+    }
+
+    /** Une suite est UN contenu : son geste ne se dit qu'une fois. */
+    private fun speakOf(messageIds: Set<String>, language: String?) =
+        speech.ask(language, messageIds, ChatGroupBearers.speechStateOf(state.value.messages, messageIds))
+
+    private fun present(messageId: String, language: String?) {
         val message = messageOf(messageId) ?: return
         val chosen = language ?: message.originalLanguage ?: return
         noteReading(message, language)
@@ -184,9 +205,11 @@ internal class ChatTranslationController(
      * (`TranslationSuite.follows`). « Voir l'original » retire aussi le choix de qui n'a pas abouti ; un message que la
      * personne sait lire, ou voilé, ne bouge pas.
      */
-    fun showGroup(members: List<TranslationSuite.Member>, language: String?) = members
-        .filter { TranslationSuite.follows(it.action, isChosen = it.id in choices.value, tapped = language) }
-        .forEach { show(it.id, language) }
+    fun showGroup(members: List<TranslationSuite.Member>, language: String?) {
+        val followers = members.filter { TranslationSuite.follows(it.action, isChosen = it.id in choices.value, tapped = language) }.map { it.id }
+        speakOf(followers.toSet(), language)
+        followers.forEach { present(it, language) }
+    }
 
     private fun requestWhatIsMissing(message: ApiMessage, language: String) {
         val requests = services?.requests ?: return
