@@ -129,7 +129,7 @@ internal fun ChatListHost(
     val scope = rememberCoroutineScope()
     // One screen-scoped store (see ChatScreen) dedupes fetches across bubbles and the card workshop.
     // Each bubble projects a pure outcome from this collected cache.
-    val linkPreviewStore = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
+    val linkPreviewStore = LocalLinkPreviews.current ?: rememberLinkPreviewStore(scope)
     val audioPlayer = LocalChatVoicePlayback.current
     androidx.compose.runtime.SideEffect {
         audioPlayer?.bind(ChatVoiceThread(state.conversationId, state.conversationTitle.orEmpty(), host.header.avatarUrl, accentColor.voiceHex(), state.messages))

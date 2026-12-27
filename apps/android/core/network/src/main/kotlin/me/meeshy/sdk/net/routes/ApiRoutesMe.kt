@@ -13,6 +13,9 @@ package me.meeshy.sdk.net.routes
 
 public object ApiRoutesMe {
     public const val ACCOUNT_DELETION: String = "me/account/deletion"
+    public const val AGENT: String = "me/agent"
+    public const val AGENT_FORGET: String = "me/agent/forget"
+    public const val AGENT_SETTINGS: String = "me/agent/settings"
     public const val BIRTH_DATE: String = "me/birth-date"
     public const val CALL_AVAILABILITY: String = "me/call-availability"
     public const val CATEGORIES: String = "me/categories"
@@ -35,6 +38,7 @@ public object ApiRoutesMe {
     public const val DEVICE_MOTION: String = "me/device/motion"
     public const val DEVICE_MOTION_SETTINGS: String = "me/device/motion/settings"
     public const val DEVICE_REACHABILITY_SETTINGS: String = "me/device/reachability/settings"
+    public const val DEVICE_SETTINGS: String = "me/device/settings"
     public const val DEVICE_SLEEP: String = "me/device/sleep"
     public const val DEVICE_SLEEP_SETTINGS: String = "me/device/sleep/settings"
     public const val DEVICE_TIME_ZONE: String = "me/device/time-zone"

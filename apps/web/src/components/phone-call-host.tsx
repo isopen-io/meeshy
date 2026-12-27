@@ -9,13 +9,14 @@ import { loadPhoneCallSnapshot } from '@/lib/api/phone-call';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { loadPhoneCallCatalog } from '@/lib/i18n-phone-call-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { bindPhoneCallLive } from '@/lib/phone-call/phone-call-live';
 import { announcePhoneCallOnPill } from '@/lib/phone-call/phone-call-pill';
 import { phoneCallAnnouncementText } from '@/lib/phone-call/phone-call-view';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 /**
@@ -29,7 +30,8 @@ import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly PhoneCallState[]>> => loadPhoneCallSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly PhoneCallState[]>> => loadPhoneCallSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('phone-calls');
 
 export function announcePhoneCall({
   client,
@@ -59,7 +61,7 @@ export function announcePhoneCall({
 export function PhoneCallHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
 }: {

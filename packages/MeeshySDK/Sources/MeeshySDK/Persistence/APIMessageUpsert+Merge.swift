@@ -158,7 +158,7 @@ extension APIMessageUpsert {
         guards: MergeGuards
     ) -> MessageRecord {
         var next = record
-        next.attachmentsJson = columns.attachmentsJson ?? next.attachmentsJson
+        next.attachmentsJson = attachmentsJson(columns.attachmentsJson, keepingTracksOf: next.attachmentsJson, id: api.id)
         if !guards.pendingReaction && !guards.signalsAreLocal {
             next.reactionsJson = columns.reactionsJson
             next.reactionCount = columns.reactionCount

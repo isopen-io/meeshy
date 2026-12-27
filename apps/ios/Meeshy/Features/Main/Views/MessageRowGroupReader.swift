@@ -1,9 +1,9 @@
 import Foundation
 import MeeshySDK
 
-/// Ce que le fil sait d'un groupe de rangées en Script et en Focal, lu sur la fenêtre AFFICHÉE (même source
-/// que `isFirstInGroup`) : les ids du groupe qu'un choix de langue touche (#24663) et le bloc que coiffe la
-/// ligne de l'auteur (#24913). Les règles pures sont dans `MessageGroupRules`.
+/// Ce que le fil sait d'un groupe de rangées, lu sur la fenêtre AFFICHÉE (même source que `isFirstInGroup`) : les
+/// ids du groupe qu'un choix de langue touche, en bulles comme en rangées plates (#24663, #26424), et le bloc que
+/// coiffe la ligne de l'auteur en Script et en Focal (#24913). Les règles pures sont dans `MessageGroupRules`.
 @MainActor
 struct MessageRowGroupReader {
     let prep: MessageListSnapshotPrep?
@@ -18,6 +18,12 @@ struct MessageRowGroupReader {
         let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)
         guard let lastIndex = window.index else { return [messageId] }
         return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
+    }
+
+    /// Le toucher de la marque d'une suite, posé sur son porteur (bulle ou rangée plate) : chaque membre prend la
+    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424).
+    func showLanguage(_ language: String?, inGroupEndingAt messageId: String) {
+        viewModel?.showLanguage(language, inGroup: messageIds(inGroupEndingAt: messageId))
     }
 
     /// Le nombre de messages du bloc qui commence à cette rangée, elle comprise.

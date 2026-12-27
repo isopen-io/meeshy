@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -72,6 +73,26 @@ final class TranslationRequestCenterTests: XCTestCase {
         XCTAssertEqual(relaunched.ledger.unsent, [])
     }
 
+    func test_sync_withNothingUnderWay_readsNothing() async {
+        let service = MockTranslationRequestsService()
+        let sut = TranslationRequestCenter.isolated(service: service)
+
+        await sut.sync()
+
+        XCTAssertEqual(service.listings, 0)
+    }
+
+    func test_sync_whileARequestWaits_asksTheServerWhereItIs() async throws {
+        let service = MockTranslationRequestsService()
+        let sut = TranslationRequestCenter.isolated(service: service)
+        sut.ask(target, language: "fr", place: place)
+        try await eventually("la demande part") { sut.ledger.unsent.isEmpty }
+
+        await sut.sync()
+
+        XCTAssertEqual(service.listings, 1)
+    }
+
     func test_ask_refusedByTheServer_saysTheFailure() async throws {
         let service = MockTranslationRequestsService()
         service.answer = .failure(MeeshyError.server(statusCode: 422, message: ""))
@@ -83,6 +104,41 @@ final class TranslationRequestCenterTests: XCTestCase {
 
         XCTAssertEqual(sut.ledger.entries[key]?.request.failure, .unsupportedPair)
         XCTAssertEqual(announcer.said.map(\.state), [.failed])
+    }
+
+    /// #26658 : un 429 ne dit rien de la demande, et rien d'autre que le temps ne la fera repartir.
+    func test_ask_throttled_staysUnderWay_thenLeavesAgainOnItsOwn() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(MeeshyError.server(statusCode: 429, message: ""))
+        let announcer = RecordingTranslationAnnouncer()
+        let sut = TranslationRequestCenter.isolated(service: service, announcer: announcer, sleep: { delay in
+            service.answer = .success(.pending)
+            return delay == .seconds(60)
+        })
+
+        sut.ask(target, language: "fr", place: place)
+        try await eventually("la demande repart après la minute") { sut.ledger.unsent.isEmpty }
+
+        XCTAssertEqual(service.asked.count, 2)
+        XCTAssertEqual(sut.ledger.entries[key]?.request.state, .pending)
+        XCTAssertEqual(announcer.said, [], "aucun échec n'est annoncé")
+    }
+
+    func test_ask_throttled_severalAtOnce_waitTogether() async throws {
+        let service = MockTranslationRequestsService()
+        service.answer = .failure(MeeshyError.server(statusCode: 429, message: ""))
+        let waits = Locked(0)
+        let sut = TranslationRequestCenter.isolated(service: service, sleep: { _ in
+            waits.mutate { $0 += 1 }
+            return false
+        })
+
+        for language in ["fr", "en", "es"] { sut.ask(target, language: language, place: place) }
+        try await eventually("les trois demandes sont freinées") { service.asked.count == 3 }
+        try await eventually("l'attente commence") { waits.read { $0 } > 0 }
+
+        XCTAssertEqual(waits.read { $0 }, 1)
+        XCTAssertEqual(sut.ledger.unsent.count, 3)
     }
 
     func test_receive_ready_isAnnouncedOnce() {
@@ -216,5 +272,47 @@ final class TranslationRequestCenterTests: XCTestCase {
 
         XCTAssertNil(storage.data(forKey: TranslationRequestCenter.storageKey))
         XCTAssertTrue(sut.ledger.entries.isEmpty)
+    }
+
+    /// #26426 — le fil reçoit, par message, les demandes entières et le réseau : l'un comme l'autre redessine la rangée.
+    func test_underWay_carriesTheRequestsOfTheConversation_andTheNetwork() {
+        let sut = TranslationRequestCenter.isolated()
+        let online = CurrentValueSubject<Bool, Never>(true)
+        var last: [String: TranslationUnderWay] = [:]
+        let following = sut.underWay(inConversation: "c1", online: online.eraseToAnyPublisher()).sink { last = $0 }
+        defer { following.cancel() }
+
+        sut.ask(target, language: "fr", place: place)
+        sut.ask(.init(kind: .message, id: "m9"), language: "fr", place: .message(conversationId: "c9", messageId: "m9"))
+        XCTAssertEqual(Set(last.keys), ["m1"])
+        XCTAssertEqual(last["m1"]?.requests.map(\.isUnsent), [true])
+        XCTAssertEqual(last["m1"]?.isOnline, true)
+
+        online.send(false)
+        XCTAssertEqual(last["m1"]?.isOnline, false)
+
+        sut.receive(.fixture(target, state: .failed, failure: .timeout))
+        XCTAssertEqual(last["m1"]?.requests.map(\.request.failure), [.timeout], "un échec reste dit")
+    }
+
+    /// #26426 — le modèle du fil est observé par tout l'écran : une bascule du réseau ne lui dit rien quand aucune demande
+    /// n'attend de partir.
+    func test_underWay_withNothingLeftToSend_ignoresTheNetwork() {
+        let sut = TranslationRequestCenter.isolated()
+        let online = CurrentValueSubject<Bool, Never>(true)
+        var received = 0
+        let following = sut.underWay(inConversation: "c1", online: online.eraseToAnyPublisher()).sink { _ in received += 1 }
+        defer { following.cancel() }
+
+        online.send(false)
+        online.send(true)
+        XCTAssertEqual(received, 1, "un fil sans demande")
+
+        sut.ask(target, language: "fr", place: place)
+        sut.receive(.fixture(target, state: .running))
+        let before = received
+        online.send(false)
+        online.send(true)
+        XCTAssertEqual(received, before, "la demande est chez Meeshy : le réseau n'y change rien")
     }
 }

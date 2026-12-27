@@ -18,7 +18,8 @@ private final class FakeRegistrar: SocketEventRegistering {
 
 /// La table `[SocketInboundRoute]` est LE contrat entrant des deux sockets : ce que la passerelle émet, ce que le client
 /// écoute, vers quel canal il le livre. Les relevés figés ci-dessous sont les noms que `origin/dev` inscrivait avant la
-/// table (relevé des `.on("…")` des sources, commentaires exclus) : aucun événement perdu, aucun ajouté.
+/// table (relevé des `.on("…")` des sources, commentaires exclus) : aucun événement perdu, aucun ajouté. `heartbeat:ack`
+/// en est sorti avec le battement applicatif qu'il accusait (#26648).
 final class SocketInboundRouteTableTests: XCTestCase {
 
     private static let messageEventsOfDev: Set<String> = [
@@ -26,7 +27,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "attachment-status:updated", "attachment:deleted", "attachment:reaction-added", "attachment:reaction-removed",
         "audio:transcription-failed", "audio:transcription-ready", "audio:translation-failed",
         "audio:translation-ready", "audio:translations-completed", "audio:translations-progressive",
-        "auth:session-revoked", "auth:token-expired", "battery:ask-answered", "battery:asked", "battery:changed", "battery:cleared", "battery:pull-requested",
+        "auth:session-revoked", "auth:token-expired", "authenticated", "battery:ask-answered", "battery:asked", "battery:changed", "battery:cleared", "battery:pull-requested",
         "blood-distance:cleared", "blood-distance:updated",
         "bring:ring", "bring:stopped", "call-availability:cleared", "call-availability:updated", "call:already-answered", "call:conversation-changed", "call:ended", "call:error",
         "call:force-leave", "call:frame-selected", "call:ice-servers-refreshed", "call:initiated",
@@ -42,7 +43,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "conversation:participant-unbanned", "conversation:restored", "conversation:stats",
         "conversation:unread-updated", "conversation:updated", "e2ee:envelope", "e2ee:live-location-point", "engagement:conversation-updated",
         "engagement:post-updated", "fall:cleared", "fall:detected", "friend-request:cancelled", "friend-request:rejected", "game:missions-updated", "game:updated", "group-challenge:progressed",
-        "heartbeat:ack", "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
+        "inactivity:alert", "inactivity:cleared", "local-time:cleared", "local-time:updated", "location:ask-answered", "location:asked", "location:live-started", "location:live-stopped", "location:live-updated",
         "kernel:state",
         "location:share-changed", "location:share-ended", "location:share-forgotten", "location:share-own-changed",
         "mention:created", "message:attachment-updated", "message:cited-post-withdrawn", "message:consumed",

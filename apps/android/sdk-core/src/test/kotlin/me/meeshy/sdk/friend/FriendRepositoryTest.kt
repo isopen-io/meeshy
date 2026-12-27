@@ -6,6 +6,10 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.JsonObject
@@ -39,6 +43,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class FriendRepositoryTest {
 
@@ -408,9 +413,9 @@ class FriendRepositoryTest {
 
     // --- Le graphe d'amitie : acceptes des deux sens + attentes -----------
 
-    private fun stubPending(direction: String, answer: ApiResponse<List<FriendRequest>>) {
+    private fun stubPending(answer: ApiResponse<List<FriendRequest>>) {
         coEvery {
-            api.friendRequests(direction = direction, status = "pending", cursor = null, limit = 100)
+            api.friendRequests(direction = "any", status = "pending", cursor = null, limit = 100)
         } returns answer
     }
 
@@ -427,8 +432,16 @@ class FriendRepositoryTest {
                 nextCursor = null,
             ),
         )
-        stubPending("received", page(listOf(FriendRequest(id = "p-in", status = "pending", senderId = "carol", receiverId = "me")), false, null))
-        stubPending("sent", page(listOf(FriendRequest(id = "p-out", status = "pending", senderId = "me", receiverId = "dave")), false, null))
+        stubPending(
+            page(
+                listOf(
+                    FriendRequest(id = "p-in", status = "pending", senderId = "carol", receiverId = "me"),
+                    FriendRequest(id = "p-out", status = "pending", senderId = "me", receiverId = "dave"),
+                ),
+                false,
+                null,
+            ),
+        )
 
         val graph = (repo().friendshipGraph(currentUserId = "me") as NetworkResult.Success).data
         val cache = FriendshipCache().apply { hydrate(sent = graph.sent, received = graph.received) }
@@ -439,16 +452,44 @@ class FriendRepositoryTest {
     }
 
     @Test
+    fun `the friendship graph costs two readings that travel together`() = runTest {
+        val accepted = CompletableDeferred<Unit>()
+        val asked = mutableListOf<String>()
+        coEvery { api.friendRequests(any(), any(), any(), any(), any()) } coAnswers {
+            val status = secondArg<String?>()
+            asked += "${firstArg<String?>()}/$status"
+            if (status == "accepted") accepted.await()
+            page(emptyList(), hasMore = false, nextCursor = null)
+        }
+
+        val graph = async { repo().friendshipGraph(currentUserId = "me") }
+        runCurrent()
+
+        assertThat(asked).containsExactly("any/accepted", "any/pending")
+        accepted.complete(Unit)
+        assertThat(graph.await()).isInstanceOf(NetworkResult.Success::class.java)
+    }
+
+    @Test
     fun `a failing pending read fails the whole friendship graph`() = runTest {
         stubAccepted(null, page(rows("a", 2), hasMore = false, nextCursor = null))
-        stubPending("received", page(emptyList(), false, null))
         coEvery {
-            api.friendRequests(direction = "sent", status = "pending", cursor = null, limit = 100)
+            api.friendRequests(direction = "any", status = "pending", cursor = null, limit = 100)
         } throws IOException("offline")
 
         val result = repo().friendshipGraph(currentUserId = "me")
 
         assertThat(result).isInstanceOf(NetworkResult.Failure::class.java)
+    }
+
+    @Test
+    fun `the requests with one person are asked for that person alone, whatever the gateway answers (#26653)`() = runTest {
+        val asked = FriendRequest(id = "p1", status = "pending", senderId = "me", receiverId = "dave")
+        coEvery {
+            api.friendRequests(direction = "any", status = "pending", cursor = null, limit = 100, peerId = "dave")
+        } returns page(listOf(FriendRequest(id = "p0", status = "pending", senderId = "carol", receiverId = "me"), asked), false, null)
+
+        assertThat(repo().pendingWith("dave")).isEqualTo(NetworkResult.Success(listOf(asked)))
     }
 
     @Test

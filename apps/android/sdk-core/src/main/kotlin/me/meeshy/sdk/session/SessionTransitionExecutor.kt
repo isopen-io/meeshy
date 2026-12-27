@@ -5,7 +5,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -16,6 +19,7 @@ import me.meeshy.sdk.model.auth.SessionOpeningStep
 import me.meeshy.sdk.model.auth.SessionTransitionContext
 import me.meeshy.sdk.model.auth.SessionTransitionPlan
 import me.meeshy.sdk.model.auth.SessionTransitionStep
+import me.meeshy.sdk.model.auth.isAwaited
 import timber.log.Timber
 
 /** Ce que chaque etape du plan fait reellement ; vit dans :app, qui possede les surfaces systeme. */
@@ -37,6 +41,9 @@ fun interface SessionClosing {
  * Applique, pour chaque transition d'etat d'authentification, UN plan ([SessionTransitionPlan]) UNE fois :
  * deconnexion, expiration ou changement de compte passent tous ici. Une etape qui echoue est journalisee (type
  * d'erreur seulement, jamais de donnee personnelle) et n'empeche pas les suivantes. Rejouer l'etat courant ne fait rien.
+ *
+ * Une etape que le plan n'attend pas ([isAwaited]) part a son rang et se termine en marge ; la transition suivante
+ * l'abandonne avant sa premiere etape, pour qu'aucune reponse tardive n'ecrive dans une session fermee (#26648).
  */
 @Singleton
 class SessionTransitionExecutor internal constructor(
@@ -49,6 +56,7 @@ class SessionTransitionExecutor internal constructor(
 
     private val lock = Mutex()
     private var authenticated = false
+    private var unawaited: Job? = null
     private val queue = Channel<Boolean>(Channel.UNLIMITED)
 
     init {
@@ -79,8 +87,16 @@ class SessionTransitionExecutor internal constructor(
         val was = authenticated
         if (was == target) return@withLock
         authenticated = target
+        unawaited?.cancelAndJoin()
+        val aside = SupervisorJob(scope.coroutineContext[Job]).also { unawaited = it }
         val plan = SessionTransitionPlan.forTransition(was, target, safeContext())
-        plan.forEach { step -> runIsolated(step) }
+        plan.forEach { step ->
+            if (step is SessionTransitionStep.Opening && !step.step.isAwaited) {
+                scope.launch(aside, CoroutineStart.UNDISPATCHED) { runIsolated(step) }
+            } else {
+                runIsolated(step)
+            }
+        }
     }
 
     private suspend fun safeContext(): SessionTransitionContext = try {

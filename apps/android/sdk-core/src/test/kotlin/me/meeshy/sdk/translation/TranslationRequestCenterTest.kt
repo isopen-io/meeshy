@@ -39,7 +39,12 @@ class TranslationRequestCenterTest {
             return answer(target, language)
         }
 
-        override suspend fun mine(): List<TranslationRequest>? = kept
+        var listed = 0
+
+        override suspend fun mine(): List<TranslationRequest>? {
+            listed++
+            return kept
+        }
     }
 
     private class Host(val visible: Set<String> = emptySet(), val closed: Set<String> = emptySet()) : TranslationContentHost {
@@ -95,6 +100,32 @@ class TranslationRequestCenterTest {
         assertThat(service.asked).hasSize(2)
         assertThat(relaunched.ledger.value.entries.getValue(key).place).isEqualTo(place)
         assertThat(relaunched.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `coming back with nothing under way asks the server nothing`() = runTest {
+        val sut = center()
+
+        sut.onForeground()
+        now += TranslationRequestCenter.SYNC_INTERVAL_MILLIS
+        sut.resume()
+
+        assertThat(service.listed).isEqualTo(0)
+    }
+
+    @Test
+    fun `coming back while Meeshy still translates reads where the request stands`() = runTest {
+        val sut = center()
+        sut.ask(target, "fr", place)
+        service.kept = listOf(served(target, State.READY))
+
+        sut.resume()
+
+        assertThat(service.listed).isEqualTo(1)
+        assertThat(sut.ledger.value.entries.getValue(key).request.state).isEqualTo(State.READY)
+        now += TranslationRequestCenter.SYNC_INTERVAL_MILLIS
+        sut.resume()
+        assertThat(service.listed).isEqualTo(1)
     }
 
     @Test

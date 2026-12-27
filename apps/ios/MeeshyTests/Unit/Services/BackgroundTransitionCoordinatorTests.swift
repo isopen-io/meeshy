@@ -84,7 +84,7 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
     /// ni pause — le son qui « continue » une fois l'app quittée.
     func test_enterBackground_joinedReEntry_stillPreparesTheMedia() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
-        let start = try XCTUnwrap(src.range(of: "guard ledger.enterBackground() == .start else {"))
+        let start = try XCTUnwrap(src.range(of: "guard startsTransition() else {"))
         let end = try XCTUnwrap(src.range(of: "defer { ledger.finishTransition() }"))
         let joined = String(src[start.upperBound..<end.lowerBound])
         XCTAssertTrue(joined.contains("await joinRunningTransition()"),
@@ -133,6 +133,16 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
         let resume = String(src[start.upperBound..<end.lowerBound])
         XCTAssertFalse(resume.contains("await withBudget(\""), "chaque step de reprise passe par resumeStep")
         XCTAssertTrue(resume.contains("await resumeStep(epoch, \"sockets.resume\")"))
+    }
+
+    /// #26647 — la reconnexion rattrape la liste : un delta attendu ici relirait la même fenêtre, et retiendrait les
+    /// envois en attente derrière lui.
+    func test_resumeFromBackground_leavesTheListToTheReconnection() throws {
+        let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
+        let follow = try XCTUnwrap(src.range(of: "listCatchUp.followReconnection()"))
+        let rebuild = try XCTUnwrap(src.range(of: "MessageSocketManager.shared.resumeFromBackground()"))
+        XCTAssertLessThan(follow.lowerBound, rebuild.lowerBound, "le filet s'abonne avant que la reconnexion ne parte")
+        XCTAssertFalse(src.contains("syncSinceLastCheckpoint"))
     }
 
     func test_enterBackground_suspendsThroughTheLedger_notAGenerationEquality() throws {

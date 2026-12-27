@@ -21,7 +21,7 @@ import type { OutboxState } from '@/lib/send/outbox-store';
 import { deletedAccountOf, deletedAccountOfRevocation, ownDeletedAccount } from './account-deleted';
 import { attachmentStatusDetailsQueryKey } from './attachments';
 import { guestAccessEndOfSocketError, type GuestAccessEnd } from './guest-access-end';
-import { CONVERSATION_CATEGORIES_QUERY_KEY, CONVERSATIONS_QUERY_KEY, requestFullConversationRead } from './conversations';
+import { CONVERSATION_CATEGORIES_QUERY_KEY, CONVERSATIONS_QUERY_KEY, relistConversations } from './conversations';
 import { messagesQueryKey } from './messages';
 import { applyAttachmentDeleted, decodeAttachmentDeletedEvent } from './realtime-attachment-deleted';
 import { applyAttachmentReactionUpdate, isAttachmentReactionUpdate } from './realtime-attachment-reactions';
@@ -46,6 +46,7 @@ import { applyMessageReactionUpdate, isMessageReactionUpdate } from './realtime-
 import { FEED_QUERY_KEY } from './feed';
 import { STATUS_MOODS_QUERY_KEY, STORY_TRAY_QUERY_KEY } from './stories';
 import { FRIENDS_QUERY_PREFIX } from './friends-keys';
+import { ACTIVE_CALL_QUERY_KEY, CONVERSATION_ACTIVE_CALLS_ROOT } from './call-keys';
 import { CALL_HISTORY_QUERY_PREFIX, MY_PREFERENCES_QUERY_KEYS, MY_PROFILE_QUERY_KEY } from './me-keys';
 import { GROUP_CHALLENGE_QUERY_ROOT } from './game-group-challenge';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
@@ -66,6 +67,7 @@ import { bindPublicationRoomTransport } from './publication-rooms';
 import { createNotificationLiveHandlers } from './notifications-live';
 import { resyncAfterSeqGap } from './notifications-realtime';
 import { createSyncSeqTracker } from './sync-seq';
+import { bindLiveCoverage, type LiveReturn } from './live-coverage';
 import {
   applyConversationUnreadUpdated,
   applyConversationUpdated,
@@ -94,7 +96,7 @@ import {
   isMessageExpiredEvent,
   noteEphemeralDelivery,
 } from './realtime-ephemeral';
-import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp, relaunchConversationList } from './realtime-thread-catch-up';
+import { catchUpFirstAuthentication, catchUpThreadMessage, createUnknownRowCatchUp } from './realtime-thread-catch-up';
 import { participantRightsUpdatedListener } from './realtime-participant-rights';
 import { viewerRoleUpdatedListener } from './realtime-viewer-role';
 import { bindSocialRealtime } from './realtime-social';
@@ -316,6 +318,9 @@ const CATCH_UP_FAMILIES: readonly CatchUpFamily[] = [
      Sa racine est `['calls']`, pas `['me']` — il est seulement DÉCLARÉ dans
      `me-keys.ts`, ce qu'un témoin de portée avait pris pour l'inverse. */
   { queryKey: CALL_HISTORY_QUERY_PREFIX, exact: false },
+  /* L'APPEL EN COURS (#26649) — poussé par `conversation:updated`, plus sondé. */
+  { queryKey: ACTIVE_CALL_QUERY_KEY, exact: true },
+  { queryKey: CONVERSATION_ACTIVE_CALLS_ROOT, exact: false },
 ];
 
 function isTypingEvent(payload: unknown): payload is TypingEvent {
@@ -417,6 +422,8 @@ export type RealtimeDeps = {
 
 export type RealtimeConnection = {
   readonly socket: SocketClient;
+  /** Ce qu'un retour au premier plan dit au rattrapage (#26647). */
+  readonly returns: LiveReturn;
   /** `typing:start`/`typing:stop` — émis vers le SEUL canal que la
    * passerelle accueille (§ 3.3 de la spécification). No-op côté réception :
    * la passerelle ne renvoie jamais ceci à son propre émetteur. */
@@ -444,7 +451,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const clearTimeoutFn = deps.clearTimeoutFn ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const windowTarget = deps.windowTarget ?? defaultWindow();
   /* Une conversation hors de la liste en cache la fait relire (#10573). */
-  const unknownRows = createUnknownRowCatchUp({ queryClient: deps.queryClient, scheduleTimeout, clearTimeoutFn });
+  const unknownRows = createUnknownRowCatchUp({ queryClient: deps.queryClient, scheduleTimeout, clearTimeoutFn, now });
 
   const socket = deps.socketFactory({
     base: deps.base,
@@ -558,7 +565,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   const onUnreadUpdated = (payload: unknown): void => {
     if (!isConversationUnreadUpdated(payload)) return;
     applyConversationUnreadUpdated(deps.queryClient, deps.conversationStore, payload);
-    unknownRows.note(payload.conversationId);
+    unknownRows.noteUnread(payload);
   };
 
   /** `conversation:updated` (revue-correction #5793, défaut 1) — la
@@ -727,8 +734,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
     const restored = viewerMembershipRestoredOf(payload, deps.viewerId());
     if (restored !== null) {
       applyViewerMembershipRestored(deps.queryClient, restored);
-      requestFullConversationRead(deps.queryClient);
-      relaunchConversationList(deps.queryClient);
+      relistConversations(deps.queryClient, { exact: true });
     }
     applyMembershipCount(payload, 'unbanned');
   };
@@ -752,8 +758,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   /** `conversation:restored` (#18914) — restaurée pour moi : la liste se relit EN ENTIER, `updatedAt` n'ayant pas bougé. */
   const onConversationRestoredForMe = (payload: unknown): void => {
     if (viewerConversationOf(payload, deps.viewerId()) === null) return;
-    requestFullConversationRead(deps.queryClient);
-    relaunchConversationList(deps.queryClient);
+    relistConversations(deps.queryClient, { exact: true });
   };
 
   /** `message:restored-for-me` (#18914) — le fil de chaque conversation nommée se relit. Règle : `realtime-message-hidden.ts`. */
@@ -937,7 +942,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * pages du fil ouvert, qu'une conversation NEUVE ne change pas.
    */
   const onConversationNew = (): void => {
-    void deps.queryClient.invalidateQueries({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+    relistConversations(deps.queryClient, { exact: true });
   };
 
   const onTokenExpired = (_payload: AuthTokenExpiredEventData): void => (deps.onTokenExpired ?? deps.onClearSession)();
@@ -1002,6 +1007,8 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
   let authenticatedOnce = false;
   const onAuthenticated = (): void => {
     publicationRooms.rejoin();
+    unknownRows.authenticated();
+    notificationLive.onAuthenticated();
     if (!authenticatedOnce) {
       authenticatedOnce = true;
       catchUpFirstAuthentication(deps.queryClient, CATCH_UP_FAMILIES);
@@ -1103,14 +1110,17 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
    * d'un backoff qui pouvait culminer à 16 s pendant que le réseau vient de
    * revenir. */
   const onOnline = (): void => {
+    coverage.returning();
     if (!socket.connected && !guestAccessEnded) socket.connect();
   };
   windowTarget?.addEventListener('online', onOnline);
+  const coverage = bindLiveCoverage({ socket, queryClient: deps.queryClient, families: CATCH_UP_FAMILIES, now, scheduleTimeout, clearTimeoutFn });
 
   socket.connect();
 
   return {
     socket,
+    returns: coverage,
     emitTyping: (conversationId, isTyping) => {
       const body: TypingActionData = { conversationId };
       socket.emit(isTyping ? CLIENT_EVENTS.TYPING_START : CLIENT_EVENTS.TYPING_STOP, body);
@@ -1119,6 +1129,7 @@ export function createRealtimeConnection(session: RealtimeSessionInfo, deps: Rea
       publicationRooms.detach();
       unbindSocial();
       unknownRows.dispose();
+      coverage.dispose();
       for (const handle of typingTimers.values()) clearTimeoutFn(handle);
       typingTimers.clear();
       windowTarget?.removeEventListener('online', onOnline);

@@ -96,11 +96,10 @@ fun ChatScreen(
     val callEntry by viewModel.callEntry.collectAsStateWithLifecycle()
     val mayInviteFriends by viewModel.mayInviteFriends.collectAsStateWithLifecycle()
 
-    // Re-probe the server for a still-active call each time the screen resumes
-    // (returning from the call itself, an app relaunch mid-call) so the
-    // « Rejoindre » pill reflects the server truth. Parité iOS ConversationView.
+    // « Rejoindre » au retour sur le fil (de l'appel lui-même, de l'arrière-plan) : la ligne répond, la sonde ne part que
+    // si elle ne le peut pas (#26649).
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshActiveCall()
+        viewModel.onScreenResumed()
         onPauseOrDispose { }
     }
 
@@ -225,7 +224,7 @@ fun ChatScreen(
     )
     // Async OpenGraph link previews: the store dies with the screen — nothing leaks to the next user.
     val linkPreviewScope = rememberCoroutineScope()
-    val linkPreviews = remember { LinkPreviewStore(linkPreviewScope) }
+    val linkPreviews = rememberLinkPreviewStore(linkPreviewScope)
     CompositionLocalProvider(
         LocalLinkPreviews provides linkPreviews,
         LocalBubbleContactCardAccounts provides contactCards,

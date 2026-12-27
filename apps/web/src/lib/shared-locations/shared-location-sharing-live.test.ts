@@ -195,6 +195,59 @@ describe('plusieurs appareils, un partage (#18389)', () => {
   });
 });
 
+describe('un compte qui ne montre sa position à personne (#26659)', () => {
+  const memory = () => {
+    const map = new Map<string, string>();
+    return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k) };
+  };
+  const settle = async () => {
+    for (let i = 0; i < 30; i += 1) await Promise.resolve();
+  };
+  const readsOnConnect = async ({ kept, reachable }: { readonly kept: Readonly<Record<string, string>>; readonly reachable: boolean }) => {
+    const storage = memory();
+    Object.entries(kept).forEach(([key, value]) => storage.setItem(key, value));
+    const session = createSessionStore({ storage: memory() });
+    session.getState().establish({ user: { id: AMI, username: AMI, displayName: null, avatar: null } as never, token: 't', sessionToken: 's', expiresIn: 3600 });
+    let reads = 0;
+    let watcher: LiveSocketWatcher | null = null;
+    createSharedLocationSharingHolder({
+      session,
+      watch: (w) => ((watcher = w), () => undefined),
+      storage,
+      fixes: { isGranted: async () => false, currentFix: async () => ({ kind: 'denied' }), follow: () => () => undefined },
+      schedule: () => () => undefined,
+      served: async () => ((reads += 1), { recipients: [], expiresAt: null }) as never,
+      reachable: async () => reachable,
+    })();
+    const { socket, fire } = fakeSocket({ reply: async () => ({ success: true }) });
+    (watcher as LiveSocketWatcher | null)?.(socket);
+    await settle();
+    return { reads: () => reads, reconnect: async () => (fire('connect', undefined), settle()), changedElsewhere: async () => (fire('location:share-own-changed', {}), settle()) };
+  };
+  const rosterKey = `meeshy.shared-location.roster.u_${AMI}`;
+  const later = Date.now() + 3_600_000;
+
+  test('sans personne à qui la montrer, aucune connexion ne relit mon partage', async () => {
+    const { reads, reconnect } = await readsOnConnect({ kept: {}, reachable: false });
+    await reconnect();
+    expect(reads()).toBe(0);
+  });
+
+  test('un partage gardé, un retrait en attente ou un Ami suffisent à le relire', async () => {
+    const shared = { [rosterKey]: JSON.stringify({ ['b'.repeat(24)]: { precision: 'city', until: later } }) };
+    const withdrawing = { [`${rosterKey}.withdrawals`]: JSON.stringify({ ['b'.repeat(24)]: later }) };
+    expect((await readsOnConnect({ kept: shared, reachable: false })).reads()).toBe(1);
+    expect((await readsOnConnect({ kept: withdrawing, reachable: false })).reads()).toBe(1);
+    expect((await readsOnConnect({ kept: {}, reachable: true })).reads()).toBe(1);
+  });
+
+  test('un partage démarré sur un autre appareil est relu, porte fermée ou non', async () => {
+    const { reads, changedElsewhere } = await readsOnConnect({ kept: {}, reachable: false });
+    await changedElsewhere();
+    expect(reads()).toBe(1);
+  });
+});
+
 describe('plusieurs onglets du même compte (#18431)', () => {
   const memory = () => {
     const map = new Map<string, string>();

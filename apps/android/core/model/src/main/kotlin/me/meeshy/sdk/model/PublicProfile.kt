@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import me.meeshy.sdk.model.profile.ProfileStanding
 
 /**
  * Ce qu'un appel de profil demande EN PLUS du profil (#4161). Demander une expansion, c'est
@@ -27,6 +28,9 @@ enum class ProfileExpansion(val wire: String) {
 
     /** La relation du LECTEUR au sujet. */
     RELATION("relation"),
+
+    /** Le cercle commun, tel que la loi le juge pour le LECTEUR (#26653). */
+    CIRCLE("circle"),
     ;
 
     companion object {
@@ -53,6 +57,7 @@ data class PublicProfile(
     val stats: UserStats? = null,
     val relation: String? = null,
     val isSelf: Boolean = false,
+    val standing: ProfileStanding = ProfileStanding(),
 ) {
     enum class RelationKind(val wire: String) {
         NONE("none"),
@@ -81,6 +86,7 @@ internal object PublicProfileSerializer : KSerializer<PublicProfile> {
                 ?.let { runCatching { json.decodeFromJsonElement(UserStats.serializer(), it) }.getOrNull() },
             relation = obj["relation"].stringOrNull(),
             isSelf = (obj["isSelf"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            standing = ProfileStanding.of(obj),
         )
     }
 

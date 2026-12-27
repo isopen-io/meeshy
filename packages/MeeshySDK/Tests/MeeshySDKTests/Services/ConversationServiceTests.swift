@@ -8,7 +8,10 @@ final class ConversationServiceTests: XCTestCase {
     override func setUp() {
         super.setUp()
         mock = MockAPIClient()
-        service = ConversationService(api: mock)
+        service = ConversationService(
+            api: mock,
+            capabilities: GatewayCapabilityMemory(defaults: UserDefaults(suiteName: "ConversationServiceTests.\(UUID().uuidString)")!)
+        )
     }
 
     override func tearDown() {
@@ -98,6 +101,67 @@ final class ConversationServiceTests: XCTestCase {
                        "seule la relecture typée change la forme des refus ; les autres appelants gardent la leur")
     }
 
+    // MARK: - facts (#26658)
+
+    private let address = "/conversations/abc456"
+
+    private func asked() -> [String?] { mock.requests.map { $0.queryItems?.first { $0.name == "fields" }?.value } }
+
+    func test_facts_readsOneFieldWithoutTheWholeRecord() async throws {
+        mock.stubWire(address, json: #"{"success":true,"data":{"id":"abc456","isActive":false}}"#)
+
+        let facts = try await service.facts(.isActive, of: "abc456")
+
+        XCTAssertEqual(facts.isActive, false)
+        XCTAssertEqual(asked(), ["isActive"], "un seul champ, en une seule lecture")
+        XCTAssertEqual(mock.requests.map(\.rejectionPolicy), [.structured], "un 404 servi reste distinct de celui d'un intermédiaire")
+    }
+
+    func test_facts_nullRegime_isAnAnswer() async throws {
+        mock.stubWire(address, json: #"{"success":true,"data":{"id":"abc456","encryptionMode":null}}"#)
+
+        let facts = try await service.facts(.encryptionMode, of: "abc456")
+
+        XCTAssertNil(facts.encryptionMode)
+        XCTAssertEqual(asked(), ["encryptionMode"])
+    }
+
+    func test_facts_fieldUnknownToTheGateway_readsTheWholeRecord() async throws {
+        mock.errorForRequest = { request in
+            request.queryItems == nil ? nil : MeeshyError.rejected(APIRejection(statusCode: 400, code: "UNKNOWN_FIELD", message: ""))
+        }
+        mock.stub(address, result: APIResponse(success: true, data: makeConversation(id: "abc456"), error: nil))
+
+        let facts = try await service.facts(.isActive, of: "abc456")
+
+        XCTAssertEqual(facts.isActive, true)
+        XCTAssertEqual(asked(), ["isActive", nil])
+    }
+
+    /// Un régime que la réponse ne porte pas ne vaut pas « en clair ».
+    func test_facts_fieldMissingFromTheAnswer_readsTheWholeRecord() async throws {
+        let whole = #"{"id":"abc456","type":"direct","createdAt":"2026-12-27T00:00:00.000Z","encryptionMode":"e2ee"}"#
+        mock.stubWireSequence(address, jsons: [#"{"success":true,"data":{"id":"abc456"}}"#, #"{"success":true,"data":\#(whole)}"#])
+
+        let facts = try await service.facts(.encryptionMode, of: "abc456")
+
+        XCTAssertEqual(facts.encryptionMode, "e2ee")
+        XCTAssertEqual(asked(), ["encryptionMode", nil])
+    }
+
+    func test_facts_goneConversation_saysItWithoutASecondRead() async {
+        mock.stubError(address, error: MeeshyError.rejected(APIRejection(statusCode: 404, code: "CONVERSATION_NOT_FOUND", message: "")))
+
+        do {
+            _ = try await service.facts(.isActive, of: "abc456")
+            XCTFail("un refus définitif se dit")
+        } catch {
+            guard case MeeshyError.rejected(let refusal) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(refusal.statusCode, 404)
+        }
+        XCTAssertEqual(asked(), ["isActive"])
+    }
+
     // MARK: - create
 
     func testCreateReturnsNewConversation() async throws {
@@ -165,20 +229,18 @@ final class ConversationServiceTests: XCTestCase {
         } catch {}
     }
 
-    // MARK: - markRead
+    // MARK: - markRead / markAsReceived
 
-    func testMarkReadCallsCorrectEndpoint() async throws {
-        // Fire-and-forget : la réponse est ignorée, décodée en
-        // `SimpleAPIResponse` (body-agnostic). Le `data` du gateway varie
-        // selon l'endpoint — un type strict cassait le décodage.
-        let response = SimpleAPIResponse(success: true, message: nil, error: nil)
-        mock.stub("/conversations/conv1/mark-read", result: response)
+    /// La porte unique des accusés (#26650) ; ses replis se prouvent dans `ConversationReceiptWriterTests`.
+    func testReceipts_goThroughTheReceiptsDoor_nameTheirKind() async throws {
+        mock.stub("/conversations/conv1/receipts", result: SimpleAPIResponse(success: true, message: nil, error: nil))
 
         try await service.markRead(conversationId: "conv1")
+        try await service.markAsReceived(conversationId: "conv1")
 
-        XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/mark-read")
-        XCTAssertEqual(mock.lastRequest?.method, "POST")
+        XCTAssertEqual(mock.requests.map(\.endpoint), Array(repeating: "/conversations/conv1/receipts", count: 2))
+        XCTAssertEqual(mock.requests.map(\.method), ["POST", "POST"])
+        XCTAssertEqual(mock.requests.compactMap { $0.bodyJSON?["type"] as? String }, ["read", "received"])
     }
 
     // MARK: - markUnread
@@ -194,23 +256,18 @@ final class ConversationServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 
-    // MARK: - markAsReceived
-
     /// Regression guard for the production `DecodingError: Type mismatch for
-    /// type Int at path data.message`. The gateway `/mark-as-received`
-    /// endpoint historically returned `data: { message: "<String>" }`;
-    /// decoding that body as `APIResponse<[String: Int]>` threw on the
-    /// String. `markAsReceived` (like `markRead`/`markUnread`) must decode a
-    /// body-agnostic `SimpleAPIResponse` so it succeeds whatever shape the
-    /// gateway gives `data`.
+    /// type Int at path data.message` : le corps ne se decode jamais dans un
+    /// type strict, quelle que soit la forme de `data`.
     func testMarkAsReceivedCallsCorrectEndpoint() async throws {
-        let response = SimpleAPIResponse(success: true, message: "Messages marqués comme reçus", error: nil)
-        mock.stub("/conversations/conv1/mark-as-received", result: response)
+        mock.stubWire(
+            "/conversations/conv1/receipts",
+            json: #"{"success":true,"data":{"message":"Messages marqués comme reçus"}}"#)
 
         try await service.markAsReceived(conversationId: "conv1")
 
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/mark-as-received")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/conversations/conv1/receipts")
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 

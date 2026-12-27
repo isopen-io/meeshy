@@ -163,7 +163,8 @@ class KernelSetupScreenTest {
 
         compose.waitUntil(timeoutMillis = 5_000) { vault.state.value.phase is KernelPhase.Locked }
         assertThat(gateway.hasVault).isTrue()
-        assertThat(vault.setup.flow.value.code).isNull()
+        // Le coffre se verrouille, puis la même tâche oublie le code : on attend cette fin, pas l'instant d'avant.
+        compose.waitUntil(timeoutMillis = 5_000) { vault.setup.flow.value.code == null }
         shown = true
         waitFor("Enter your Kernel code")
     }

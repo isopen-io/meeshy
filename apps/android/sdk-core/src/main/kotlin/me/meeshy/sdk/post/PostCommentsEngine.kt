@@ -9,7 +9,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import me.meeshy.sdk.model.ApiPostComment
+import me.meeshy.sdk.model.CommentPageEnd
 import me.meeshy.sdk.model.CommentRepliesState
+import me.meeshy.sdk.model.CommentThreadBookmark
 import me.meeshy.sdk.model.CommentThreadState
 import me.meeshy.sdk.model.comment.CommentEditRequest
 import me.meeshy.sdk.model.comment.CommentEditing
@@ -40,9 +42,14 @@ public class PostCommentsEngine(
     }
 
     /** Garde le fil pour le compte courant ; les lignes optimistes et le surplus au-delà de 500 sont écartés. */
-    public suspend fun keep(postId: String, comments: List<ApiPostComment>) {
-        cache.keep(postId, comments, ticket())
+    public suspend fun keep(postId: String, comments: List<ApiPostComment>, bookmark: CommentThreadBookmark? = null) {
+        val account = ticket()
+        cache.keep(postId, comments, account)
+        if (bookmark != null) cache.keepBookmark(postId, bookmark, account)
     }
+
+    /** La fin du fil gardé [rows], telle que la passerelle l'a servie ; `null` quand le disque ne la connaît pas. */
+    public suspend fun endOf(postId: String, rows: List<ApiPostComment>): CommentPageEnd? = cache.bookmark(postId)?.endOf(rows)
 
     public companion object {
         /**

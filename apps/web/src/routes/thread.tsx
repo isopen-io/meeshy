@@ -87,6 +87,7 @@ import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
 import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-after-read-consumption';
 import { useViewOnceQueue } from '@/lib/view/use-view-once-queue';
+import { servedEngagementOf } from '@/lib/api/conversation-engagement';
 import { useEngagementRevalidation } from '@/lib/view/use-conversation-engagement';
 import { selfSenderOf, viewerParticipationOf } from '@/lib/view/self-sender';
 import { hasNothingToSummarize } from '@/lib/summary/window';
@@ -598,7 +599,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
   });
   const noteAfterReadSeen = afterRead.noteSeenUpTo;
   /* « N (M) 🔥 » (#8906) — l'état serveur relu à l'ouverture du fil. */
-  useEngagementRevalidation({ conversationId, registered: !viewer.isAnonymous });
+  useEngagementRevalidation({ conversationId: conversation?.id, registered: !viewer.isAnonymous, served: conversation !== undefined && servedEngagementOf(conversation) !== undefined });
   const onMarkCaughtUp = useCallback((markedConversationId: string, caughtUpToMessageId: string) => {
     noteAfterReadSeen(caughtUpToMessageId);
     void markCaughtUp({

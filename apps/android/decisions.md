@@ -1206,7 +1206,7 @@ iOS : `KnownPeopleCache`, `IdentityRefResolver`, `ConversationIdentityHydrator`.
 - **Rien de réduit n'atteint Room** : la page se complète AVANT écriture (`ConversationIdentities.hydrate`). Une personne non
   résolue (route d'identités en échec, `429 IDENTITY_LOOKUP_BUDGET_EXCEEDED`, `503 IDENTITY_LOOKUP_BUDGET_UNAVAILABLE`, absente)
   fait relire la MÊME page sans l'étiquette, servie entière (#23296). Ces deux refus ne sont jamais rejoués par
-  `RetryInterceptor` (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
+  la couche de rejeu (`RetryDecision.NEVER_REPLAYED_IDENTITY_BUDGET_CODES`).
 - **Résolution** : `IdentityRefResolver`, lots de 100, une requête en vol par identifiant partagée entre appelants concurrents,
   cache intact sur échec.
 - **Drapeau** : `IdentityRefAnnouncement` (`SharedPreferences` `meeshy_flags`, clé `identity_ref`), actif par défaut comme
@@ -1611,5 +1611,9 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 
 ## Une décision, un fichier (#7711)
 
+- [Ce que plusieurs écrans demandent ensemble se lit une fois (2026-12-27, #26644, #26646, #26652, #26653, #26654, #26655, #26656, #26659, #26661)](decisions/2026-12-27-ce-que-plusieurs-ecrans-demandent-ensemble-se-lit-une-fois-26644.md)
+- [Ouvrir l'app et une conversation ne redemande que ce qui a bougé (2026-12-27, #26647, #26648, #26649, #26651, #26657, #26660)](decisions/2026-12-27-ouvrir-l-app-et-une-conversation-ne-redemande-que-ce-qui-a-bouge-26651.md)
+- [L'écran de l'agent Meeshy tient la dernière intention, et finit ses gestes même fermé (2026-12-26, #24284, #24282)](decisions/2026-12-26-l-ecran-de-l-agent-meeshy-tient-la-derniere-intention-et-finit-ses-gestes-24284.md)
 - [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)
 - [La rangée plate d'Android applique #25144 : une loi de suite, un rythme par densité, un liseré, des grilles aux ratios (2026-12-26, #26600)](decisions/2026-12-26-la-rangee-plate-d-android-suit-25144-une-loi-de-suite-un-rythme-par-densite-un-lisere-des-grilles-aux-ratios-26600.md)
+- [Les fiches de la carte posent leurs boutons par le kit : K32 dense en rangée, ⋯ en disque K02 (2026-12-26, #26590)](decisions/2026-12-26-les-fiches-de-la-carte-posent-leurs-boutons-par-le-kit-26590.md)

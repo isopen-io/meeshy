@@ -170,29 +170,27 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
         // transport remplacé passe par la loi de retraite, sans quoi les quatre
         // accusés de réaction sociale en vol restent suspendus pour toujours.
         transportRetirement.retire(manager)
-        manager = SocketManager(socketURL: url, config: [
-            .log(false),
-            .handleQueue(.main),
-            // CALL-FIX — WebSocket transport (voir MessageSocketManager).
-            .extraHeaders(["Authorization": "Bearer \(token)"]),
-            .reconnects(true),
-            .reconnectWait(1),
-            .reconnectWaitMax(16),
-            .reconnectAttempts(-1),
-            .sessionDelegate(CertificatePinningDelegate()),
-            // BW-IOS-01 — `permessage-deflate` (voir `MessageSocketManager.connect()`).
-            .compress,
-        ])
+        manager = SocketTransportFactory.make(
+            url: url, headers: ["Authorization": "Bearer \(token)"], mode: opening.nextMode())
 
         socket = manager?.defaultSocket
         setupEventHandlers()
         socket?.connect(withPayload: ClientInfoProvider.socketAuthPayload())
+        opening.watchHandshake { [weak self] in self?.rebuildAfterUnansweredWebSocket() }
         return .armed
     }
 
     /// Les transports démontés sont gardés vivants par `SocketTransportRetirement`
     /// le temps que leurs accusés en attente tombent.
     private let transportRetirement = SocketTransportRetirement()
+    private let opening = SocketTransportOpening()
+
+    /// Jumeau de `MessageSocketManager.rebuildAfterUnansweredWebSocket`.
+    private func rebuildAfterUnansweredWebSocket() {
+        guard !isConnected, socket != nil else { return }
+        suspendTransport()
+        if establishTransport() == .notArmed { scheduleReconnectWithBackoff() }
+    }
 
     /// Transport-only teardown (R1 — sibling of MessageSocketManager.suspendTransport).
     /// Drops the socket so a stale `isConnected == true` cannot fool
@@ -202,6 +200,7 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
     private func suspendTransport() {
         reconnectTask?.cancel()
         reconnectTask = nil
+        opening.settle()
         socket?.disconnect()
         transportRetirement.retire(manager)
         socket = nil
@@ -546,6 +545,10 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
             self?.handleReconnectAttempt()
         }
 
+        socket.on(clientEvent: .websocketUpgrade) { [weak self] _, _ in
+            self?.opening.webSocketOpened()
+        }
+
         socket.on(clientEvent: .error) { [weak self] data, _ in
             // NEVER force a logout from a socket error. Loose string
             // matching on error payloads produced false positives that kicked
@@ -568,6 +571,7 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
     }
 
     func handleTransportConnected() {
+        opening.settle()
         // R1/R2 — records the connection and fires `didReconnect` when this
         // follows a previous connection (resume / network-back / re-auth).
         handleConnectionEstablished()
@@ -575,13 +579,8 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
             self.isConnected = true
             self.connectionState = .connected
         }
-        // BW-IOS-07 — AUCUN battement applicatif ici, delibere. Le pong
-        // ENGINE (25 s) rafraichit deja la presence de cette socket, plus
-        // souvent que les 30 s retirees ; le `heartbeat` NU qui vivait ici
-        // n'avait ni `clientTime` (donc aucun RTT calculable) ni ecouteur
-        // d'ack — doublon exact du battement web supprime au cycle 78. Le
-        // seul battement applicatif iOS est celui de
-        // `MessageSocketManager`, qui porte `clientTime`.
+        // BW-IOS-07 — AUCUN battement applicatif ici, delibere : le pong ENGINE (25 s) rafraichit deja
+        // la presence de cette socket. `MessageSocketManager` n'en porte plus non plus (#26648).
         subscribeFeed()
         // Re-join des post rooms après (re)connexion : le gateway a oublié nos
         // rooms à la coupure. Sans ça, le post/reel/story ouvert cessait de
@@ -597,6 +596,7 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
     }
 
     func handleTransportDisconnected(retries: Bool) {
+        opening.settle()
         Task { @MainActor in
             self.isConnected = false
             if self.hadPreviousConnection {
@@ -614,6 +614,7 @@ public final class SocialSocketManager: ObservableObject, SocialSocketProviding,
     }
 
     func handleTransportLost() {
+        opening.watchHandshake { [weak self] in self?.rebuildAfterUnansweredWebSocket() }
         Task { @MainActor in
             self.isConnected = false
             self.connectionState = .reconnecting(attempt: 0)

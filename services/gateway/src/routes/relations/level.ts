@@ -5,11 +5,13 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { sendBadRequest, sendInternalError, sendSuccess, sendUnauthorized } from '../../utils/response.js';
 import { createCustomRateLimiter } from '../../utils/rate-limiter.js';
 import { callerRateKey } from '../../utils/client-rate-key';
-import { loadRelationLinkDetail } from '../../services/relations/relationLinks';
+import { loadRelationAccessLevel, loadRelationLinkDetail } from '../../services/relations/relationLinks';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { logError } from '../../utils/logger.js';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
+import { oncePerServer } from '../../utils/aggregate-blocks';
 import type { AuthenticatedRequest } from '../users/types';
+import type { PersonSettingsBlock } from './blocks';
 
 /** Le lecteur INSCRIT, ou `null` : un invité de lien n'a pas de compte, donc pas de lien. */
 const lecteurInscrit = (request: FastifyRequest): string | null => {
@@ -50,6 +52,22 @@ export const relationLevelJsonSchema = {
   },
 } as const;
 
+/** `accessLevel` seul, tel que `GET /relations/:userId/settings?include=` l'ajoute (#26646) : la même loi, le même compteur. */
+export const relationAccessLevelBlock = oncePerServer((fastify): PersonSettingsBlock => ({
+  schema: relationLevelJsonSchema.properties.data.properties.accessLevel,
+  limiter: createCustomRateLimiter(
+    {
+      max: 120,
+      windowMs: 60 * 1000,
+      keyPrefix: 'rel:level:u',
+      message: 'Trop de lectures de lien. Veuillez patienter une minute.',
+      keyGenerator: callerRateKey,
+    },
+    fastify.redis ?? undefined
+  ),
+  read: ({ prisma, ownerId, otherId }) => loadRelationAccessLevel(prisma, { viewerId: ownerId, otherId }),
+}));
+
 /**
  * `GET /relations/:userId` — mon lien avec une personne (#13998, élargi par #14910) :
  * le niveau EFFECTIF, la vue de `GET /relations` (`grantedByMe`, `since`,
@@ -88,16 +106,7 @@ export const relationLevelJsonSchema = {
  * L'identifiant est donc ramené en minuscules, et c'est lui qui est servi.
  */
 export async function relationsLevelRoutes(fastify: FastifyInstance) {
-  const parAppelant = createCustomRateLimiter(
-    {
-      max: 120,
-      windowMs: 60 * 1000,
-      keyPrefix: 'rel:level:u',
-      message: 'Trop de lectures de lien. Veuillez patienter une minute.',
-      keyGenerator: callerRateKey,
-    },
-    fastify.redis ?? undefined
-  );
+  const parAppelant = relationAccessLevelBlock(fastify).limiter;
 
   fastify.get<{ Params: { userId: string } }>('/:userId', {
     onRequest: [fastify.authenticate],

@@ -78,7 +78,7 @@ export type ObsoletePurgePrisma = Pick<
   PrismaClient,
   | 'conversation' | 'message' | 'messageAttachment' | 'attachmentFileAtRest' | 'trackingLink' | 'trackingLinkClick'
   | 'attachmentReaction' | 'attachmentStatusEntry' | 'reaction' | 'mention' | 'messageStatusEntry'
-  | 'userMessageDeletion' | 'messageStar' | 'sharedTranslation' | 'messageEnvelope' | 'notification'
+  | 'userMessageDeletion' | 'messageStar' | 'sharedTranslation' | 'messageEnvelope' | 'notification' | 'poll'
   | 'conversationReadCursor' | 'callSession' | 'conversationPreference' | 'userConversationPreferences'
   | 'conversationPublicKey' | 'conversationShare' | 'agentConfig' | 'agentUserRole' | 'agentConversationSummary'
   | 'agentAnalysisSnapshot' | 'conversationMessageStats' | 'agentAnalytic' | 'agentScanLog' | 'agentTopicUsageLog'
@@ -135,24 +135,33 @@ async function purgeMessagePage(
   await prisma.message.deleteMany({ where: { conversationId, id: { in: ids } } });
 }
 
-/** Rend `true` si la conversation est entièrement purgée, `false` si ses messages dépassent la passe. */
-async function purgeConversation(
+const nextMessages = async (prisma: ObsoletePurgePrisma, conversationId: string, take: number): Promise<string[]> => {
+  const messages = await prisma.message.findMany({ where: { conversationId }, select: { id: true }, orderBy: { id: 'asc' }, take });
+  return messages.map((message) => message.id);
+};
+
+/**
+ * Rend `true` si la conversation est entièrement purgée, `false` si ses messages dépassent la passe.
+ * Un message écrit PENDANT la purge part avec les autres : la marque ne se retire qu'une fois le fil relu vide.
+ */
+export async function purgeConversation(
   prisma: ObsoletePurgePrisma,
   remover: ObsoleteAttachmentRemover,
   conversationId: string,
 ): Promise<boolean> {
   for (let page = 0; page < MAX_MESSAGE_PAGES; page += 1) {
-    const messages = await prisma.message.findMany({
-      where: { conversationId },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: MESSAGE_PAGE,
-    });
-    if (messages.length === 0) {
-      await purgeConversationScoped(prisma, conversationId);
-      return true;
+    const messages = await nextMessages(prisma, conversationId, MESSAGE_PAGE);
+    if (messages.length > 0) {
+      await purgeMessagePage(prisma, remover, conversationId, messages);
+      continue;
     }
-    await purgeMessagePage(prisma, remover, conversationId, messages.map((message) => message.id));
+    await purgeConversationScoped(prisma, conversationId);
+    if ((await nextMessages(prisma, conversationId, 1)).length > 0) continue;
+    await prisma.conversation.update({
+      where: { id: conversationId },
+      data: { purgeAfter: null, title: null, description: null, avatar: null, banner: null, serverEncryptionKeyId: null },
+    });
+    return true;
   }
   return false;
 }
@@ -201,10 +210,6 @@ async function purgeConversationScoped(prisma: ObsoletePurgePrisma, conversation
     await delegate.deleteMany({ where: { conversationId } });
   }
   await purgeServerEncryptionKeys(prisma, conversationId);
-  await prisma.conversation.update({
-    where: { id: conversationId },
-    data: { purgeAfter: null, title: null, description: null, avatar: null, banner: null, serverEncryptionKeyId: null },
-  });
 }
 
 type PurgeCandidate = {

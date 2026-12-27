@@ -114,4 +114,23 @@ class MediaMappingTest {
         assertThat(audio.durationMs).isEqualTo(30_000L)
         assertThat(audio.thumbnailUrl).isNull()
     }
+
+    @Test
+    fun byRank_withoutFailure_givesEachFileItsOwnPiece() {
+        val response = MediaUploadResponse(listOf(wire(id = "a"), wire(id = "b")))
+
+        assertThat(response.byRank(2).map { it?.id }).containsExactly("a", "b").inOrder()
+    }
+
+    @Test
+    fun byRank_withAFailedPiece_leavesItsRankEmpty() {
+        val response = MediaUploadResponse(listOf(wire(id = "a"), wire(id = "c")), failed = listOf(MediaUploadResponse.FailedPiece(1, "PROCESSING_FAILED")))
+
+        assertThat(response.byRank(3).map { it?.id }).containsExactly("a", null, "c").inOrder()
+    }
+
+    @Test
+    fun byRank_whenTheAnswerDoesNotSayWhichPieceIsMissing_givesNone() {
+        assertThat(MediaUploadResponse(listOf(wire(id = "a"))).byRank(2)).containsExactly(null, null)
+    }
 }

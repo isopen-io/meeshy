@@ -22,7 +22,7 @@ struct KernelOpeningsTests {
         OpeningStubProtocol.answer = (200, Data(Self.grant.utf8))
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
-        let api = APIClient(urlSession: session)
+        let api = APIClient(urlSession: session, replayPause: { _ in })
         api.authToken = "jeton"
         let suite = "kernel-openings-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

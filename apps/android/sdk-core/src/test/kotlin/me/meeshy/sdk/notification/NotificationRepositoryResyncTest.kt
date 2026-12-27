@@ -6,6 +6,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiNotification
@@ -48,6 +49,21 @@ class NotificationRepositoryResyncTest {
         assertThat(failure).isNotNull()
         assertThat(repo.cachedItems(NotificationScope.All).orEmpty().map { it.id }).containsExactly("a")
         assertThat(repo.unreadCountStream.value).isEqualTo(9)
+    }
+
+    @Test
+    fun `une panne immediate se dit apres l'etat vide qu'elle suit, jamais avant`() = runTest {
+        val api: NotificationApi = mockk(relaxed = true)
+        coEvery { api.list(any(), any(), any(), any()) } throws java.io.IOException("hors ligne")
+        coEvery { api.unreadCount() } throws java.io.IOException("hors ligne")
+        val told = mutableListOf<String>()
+
+        backgroundScope.launch {
+            NotificationRepository(api).notificationsStream(onSyncError = { told += "panne" }).collect { told += it::class.simpleName.orEmpty() }
+        }
+        runCurrent()
+
+        assertThat(told).containsExactly("Empty", "panne").inOrder()
     }
 
     private fun readRow(id: String) = ApiNotification(id = id, state = NotificationState(isRead = true, createdAt = "2026-10-22T00:00:00.000Z"))

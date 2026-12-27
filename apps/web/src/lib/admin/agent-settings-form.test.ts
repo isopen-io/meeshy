@@ -149,7 +149,7 @@ const GATEWAY_CONFIG_KEYS = [
   'freshTopicCategoryHints',
 ];
 const GATEWAY_GLOBAL_KEYS = [
-  'systemPrompt', 'enabled', 'defaultProvider', 'defaultModel', 'fallbackProvider', 'fallbackModel', 'globalDailyBudgetUsd',
+  'systemPrompt', 'enabled', 'assistantEnabled', 'defaultProvider', 'defaultModel', 'fallbackProvider', 'fallbackModel', 'globalDailyBudgetUsd',
   'maxConcurrentCalls', 'eligibleConversationTypes', 'messageFreshnessHours', 'maxConversationsPerCycle', 'weekdayMaxConversations',
   'weekendMaxConversations', 'globalScanEnabled', 'globalScanMinInterval', 'globalScanMaxInterval',
 ];
@@ -167,7 +167,7 @@ describe('TOUS les réglages éditables sont couverts', () => {
     expect(AGENT_CONFIG_FIELDS).toHaveLength(45);
   });
 
-  test('global : les seize clés du schéma', () => {
+  test('global : les dix-sept clés du schéma', () => {
     expect(AGENT_GLOBAL_FIELDS.map((spec) => spec.key).sort()).toEqual([...GATEWAY_GLOBAL_KEYS].sort());
   });
 

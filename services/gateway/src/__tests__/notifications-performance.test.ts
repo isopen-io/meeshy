@@ -12,6 +12,8 @@
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { NotificationService } from '../services/notifications/NotificationService';
+import { NOTIFICATION_FANOUT_CONCURRENCY } from '../services/notifications/notificationFanOutBudget';
+import { holdWrites } from './helpers/held-writes';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 
 
@@ -150,9 +152,10 @@ describe('Notifications - Tests de Performance', () => {
       prisma.notification.createMany.mockResolvedValue({ count: 50 });
       prisma.user.findUnique.mockResolvedValue({ username: 'sender', displayName: 'Sender', avatar: null });
       prisma.conversation.findUnique.mockResolvedValue({ id: 'conv123', title: 'Large Group', type: 'group', avatar: null, participants: [] });
-      prisma.notification.create.mockImplementation((args: any) =>
-        Promise.resolve({ id: `notif-${args.data.userId}`, ...args.data, isRead: false, createdAt: new Date() })
-      );
+      const writes = holdWrites((args: { data: { userId: string } }) => ({
+        id: `notif-${args.data.userId}`, ...args.data, isRead: false, createdAt: new Date()
+      }));
+      prisma.notification.create.mockImplementation(writes.write);
       prisma.notification.findMany.mockResolvedValue(
         mentionedUserIds.map((userId, index) => ({
           id: `notif${index}`,
@@ -174,17 +177,15 @@ describe('Notifications - Tests de Performance', () => {
         }))
       );
 
-      const start = Date.now();
-
-      const count = await service.createMentionNotificationsBatch(
+      const batch = service.createMentionNotificationsBatch(
         mentionedUserIds,
         commonData,
         mentionedUserIds
       );
+      const together = await writes.startedTogether(NOTIFICATION_FANOUT_CONCURRENCY);
+      writes.release();
 
-      const duration = Date.now() - start;
-
-      expect(count).toBe(50);
+      expect(await batch).toBe(50);
 
       // MESURE, pas aspiration. Ce témoin affirmait `createMany` appelé UNE fois
       // (« une seule query ») ; la production n'a jamais fait ça —
@@ -196,9 +197,8 @@ describe('Notifications - Tests de Performance', () => {
       expect(prisma.notification.createMany).not.toHaveBeenCalled();
       expect(prisma.notification.create).toHaveBeenCalledTimes(50);
 
-      // Doit être très rapide (batch operation)
-      expect(duration).toBeLessThan(200);
-      console.log(`✅ 50 mention notifications en batch: ${duration}ms (${(duration / count).toFixed(2)}ms/notif)`);
+      // Très rapide = le lot part par paquets pleins, jamais un destinataire à la fois.
+      expect(together).toBe(NOTIFICATION_FANOUT_CONCURRENCY);
     });
   });
 

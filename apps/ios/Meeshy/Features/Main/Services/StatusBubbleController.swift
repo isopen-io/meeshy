@@ -2,7 +2,6 @@ import SwiftUI
 import Combine
 import MeeshySDK
 import MeeshyUI
-import os
 
 // MARK: - Status Bubble Controller
 
@@ -15,14 +14,14 @@ final class StatusBubbleController: ObservableObject {
     nonisolated deinit {}
     static let shared = StatusBubbleController()
 
-    private let postService: PostServiceProviding
+    private let audience: any AudienceEventsRecording
     private let currentUserId: @MainActor () -> String?
 
     init(
-        postService: PostServiceProviding = PostService.shared,
+        audience: any AudienceEventsRecording = AudienceEventsQueue.shared,
         currentUserId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
-        self.postService = postService
+        self.audience = audience
         self.currentUserId = currentUserId
     }
 
@@ -62,17 +61,7 @@ final class StatusBubbleController: ObservableObject {
         // c'est le site UNIQUE de la vue d'une humeur, quel que soit l'hôte.
         guard entry.userId != currentUserId() else { return }
         let statusId = entry.id
-        Task { [postService] in
-            do {
-                _ = try await postService.recordSocialEvents(
-                    [.view(postId: statusId, durationMs: nil, surface: .moodAvatar)],
-                    credential: .account
-                )
-            } catch {
-                // Compteur de vue perdu — sans impact sur l'affichage.
-                Logger.statusBubble.error("Status view not registered: \(error.localizedDescription, privacy: .public)")
-            }
-        }
+        audience.record([.view(postId: statusId, durationMs: nil, surface: .moodAvatar)])
         EngagementTracker.shared.begin(postId: statusId, contentType: .status, surface: .statusBubble)
     }
 
@@ -316,10 +305,4 @@ extension View {
     func withStatusBubble() -> some View {
         modifier(StatusBubbleOverlayModifier())
     }
-}
-
-// MARK: - Logger Extension
-
-private extension Logger {
-    nonisolated static let statusBubble = MeeshyLog.logger(.statusBubble)
 }

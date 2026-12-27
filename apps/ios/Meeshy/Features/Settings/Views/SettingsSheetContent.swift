@@ -25,6 +25,7 @@ struct SettingsSheetContent: View {
         case .security: SecurityView().environmentObject(authManager)
         case .blockedUsers: BlockedUsersView()
         case .notifications: NotificationSettingsView()
+        case .agent: AgentSettingsView()
         case .voiceProfileManage(let opensWizardWhenEmpty):
             VoiceProfileManageView(accentColor: MeeshyColors.trackingAccentHex, opensWizardWhenEmpty: opensWizardWhenEmpty)
         case .voiceProfileWizard: VoiceProfileWizardView(accentColor: MeeshyColors.trackingAccentHex)

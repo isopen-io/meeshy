@@ -30,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -181,6 +182,7 @@ private fun CommentsColumn(state: PostCommentsUiState, viewModel: PostCommentsVi
                     thread = state.replyThreads[comment.id],
                     mentionDisplayNames = state.mentionDisplayNames,
                     onToggleReplies = viewModel::toggleReplies,
+                    onLoadMoreReplies = viewModel::loadMoreReplies,
                     onToggleLike = viewModel::toggleLike,
                     onReply = viewModel::beginReply,
                     onDelete = viewModel::deleteComment,
@@ -393,6 +395,7 @@ private fun ReplyThread(
     thread: ReplyThreadUiState?,
     mentionDisplayNames: Map<String, String>,
     onToggleReplies: (String) -> Unit,
+    onLoadMoreReplies: (String) -> Unit,
     onToggleLike: (String) -> Unit,
     onReply: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -485,7 +488,23 @@ private fun ReplyThread(
                     )
                 }
             }
+            if (thread.canLoadMore) {
+                MoreRepliesRow(thread.hiddenReplyCount, enabled = !thread.isLoading) { onLoadMoreReplies(comment.id) }
+            }
         }
+    }
+}
+
+/** « Voir N réponses de plus » au bas d'un fil déplié : la page suivante (#26661). */
+@Composable
+private fun MoreRepliesRow(count: Int, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(
+            text = pluralStringResource(R.plurals.post_comments_load_more_replies, count, count),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (MeeshyTheme.isDark) MeeshyPalette.Indigo400 else MeeshyPalette.Indigo500,
+        )
     }
 }
 

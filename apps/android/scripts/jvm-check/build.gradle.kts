@@ -37,11 +37,8 @@ sourceSets {
         kotlin.srcDir(tasks.named("generateCallFrameCatalogue").flatMap { it.property("outputDir") as org.gradle.api.file.DirectoryProperty })
     }
     test {
-        // `AutomaticTranslationRule` (#26314) : le témoin partagé que `core/model/build.gradle.kts` ajoute à ses tests.
-        kotlin.srcDirs(
-            listOf(module.resolve("src/test/kotlin"), rootDir.resolve("../../test-support/translation/kotlin").canonicalFile) +
-                cryptoSources.map { it.resolve("src/test/kotlin") },
-        )
+        kotlin.srcDirs(listOf(module.resolve("src/test/kotlin")) + cryptoSources.map { it.resolve("src/test/kotlin") })
+        kotlin.srcDir(rootDir.resolve("../../test-support/translation/kotlin"))
         kotlin.exclude(androidBoundCryptoTest)
         if (!modelOnly) resources.srcDir(crypto.resolve("src/test/resources"))
         resources.srcDir(module.resolve("src/test/resources"))

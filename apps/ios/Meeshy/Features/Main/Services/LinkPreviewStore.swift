@@ -4,7 +4,7 @@ import MeeshySDK
 import os
 
 /// In-memory + disk cache of `LinkMetadata` keyed by canonical URL.
-/// Lives in the app target (not the SDK) because it binds `LinkPreviewFetcher`
+/// Lives in the app target (not the SDK) because it binds `LinkPreviewSources`
 /// to the persistence layer with a concrete TTL strategy — the SDK stays
 /// dependency-minimal and the app decides retention.
 ///
@@ -19,15 +19,23 @@ final class LinkPreviewStore: ObservableObject {
     nonisolated deinit {}
     static let shared = LinkPreviewStore()
 
-    private let fetcher: LinkPreviewFetcher = .shared
+    private let sources: LinkPreviewSources
+    private let file: URL
     private let maxAge: TimeInterval = 7 * 24 * 3600
     /// Negative cache: URLs we've tried and failed (404 / non-HTML / empty OG)
     /// are remembered briefly so we don't hammer the same host over and over.
     private let negativeCacheDuration: TimeInterval = 30 * 60
+    /// Un silence de Meeshy ne dit pas s'il est définitif (page muette, place prise, délai) : il ne vaut que le temps
+    /// où la passerelle s'en souvient elle-même.
+    private let silenceDuration: TimeInterval = 2 * 60
 
     @Published private(set) var cache: [String: LinkMetadata] = [:]
-    private var negativeCache: [String: Date] = [:]
-    private var pendingKeys: Set<String> = []
+    /// Jusqu'à quand une adresse sans aperçu ne se redemande pas.
+    private var restingUntil: [String: Date] = [:]
+    /// Une même adresse vue à plusieurs endroits ne se lit qu'une fois.
+    private var inFlight: [String: Task<LinkMetadata?, Never>] = [:]
+    /// Faux dès qu'une passerelle plus ancienne, ou un compte invité, a refusé : l'appareil lit alors lui-même.
+    private var meeshyReads = true
     private var cancellables = Set<AnyCancellable>()
 
     private let encoder: JSONEncoder = {
@@ -39,9 +47,11 @@ final class LinkPreviewStore: ObservableObject {
         return d
     }()
 
-    init() {
+    init(sources: LinkPreviewSources = LinkPreviewSources(), file: URL = LinkPreviewStore.cacheFileURL()) {
+        self.sources = sources
+        self.file = file
         Self.removeLegacyBackedUpCache(inDocuments: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0])
-        self.cache = Self.loadFromDisk(decoder: decoder, maxAge: maxAge)
+        self.cache = Self.loadFromDisk(file, decoder: decoder, maxAge: maxAge)
         wireAuthLogoutHook()
     }
 
@@ -69,29 +79,79 @@ final class LinkPreviewStore: ObservableObject {
     /// Awaitable resolution driving `LinkPreviewCard`'s LOCAL `@State` so the
     /// card does NOT observe the global `@Published cache` — otherwise EVERY
     /// link card in the conversation re-evaluates its body each time ANY URL's
-    /// metadata lands (the "recompute every time" the user reported; the
-    /// network fetch itself is already cached + deduped here). Returns the
-    /// cached metadata immediately, a known-failed `nil` without re-hitting the
-    /// network (30-min negative window), else fetches ONCE (the SDK fetcher
-    /// dedupes concurrent in-flight requests for the same URL) and records the
-    /// success on disk or the failure in the negative cache.
-    func resolvedMetadata(for urlString: String) async -> LinkMetadata? {
-        if let cached = cache[urlString] { return cached }
-        if let failedAt = negativeCache[urlString],
-           Date().timeIntervalSince(failedAt) < negativeCacheDuration {
+    /// metadata lands (the "recompute every time" the user reported). Returns the
+    /// cached metadata immediately, a known-failed `nil` while the address rests,
+    /// else reads ONCE and records the preview on disk or the rest period.
+    ///
+    /// - Parameter reading: qui lit la page. Sans réponse de l'appelant, l'appareil — jamais Meeshy (#26656).
+    func resolvedMetadata(for urlString: String, reading: LinkPreviewReading = .onDevice) async -> LinkMetadata? {
+        let known = cache[urlString]
+        if let known, !sources.images.isMissing(from: known) { return known }
+        let words = known?.withoutImage
+        guard sources.allowsReading(), !isResting(urlString) else { return words }
+        if let ongoing = inFlight[urlString] { return await ongoing.value ?? words }
+        let task = Task { await read(urlString, reading: reading) }
+        inFlight[urlString] = task
+        let metadata = await task.value
+        if inFlight[urlString] == task { inFlight[urlString] = nil }
+        return metadata ?? words
+    }
+
+    private func read(_ urlString: String, reading: LinkPreviewReading) async -> LinkMetadata? {
+        guard reading == .throughMeeshy, meeshyReads else { return await readPage(urlString) }
+        let answer = await sources.meeshy.preview(of: urlString)
+        guard !Task.isCancelled else { return nil }
+        switch answer {
+        case .read(let served):
+            return await keep(served, for: urlString)
+        case .silent, .failed:
+            rest(urlString, for: silenceDuration)
+            return nil
+        case .notOffered:
+            meeshyReads = false
+            return await readPage(urlString)
+        }
+    }
+
+    private func readPage(_ urlString: String) async -> LinkMetadata? {
+        let metadata = await sources.page(urlString)
+        guard !Task.isCancelled else { return nil }
+        guard let metadata else {
+            rest(urlString, for: negativeCacheDuration)
             return nil
         }
-        let metadata = await fetcher.metadata(for: urlString)
-        if let metadata {
-            cache = Self.bounded(cache.merging([urlString: metadata]) { _, new in new }, limit: Self.maxEntries)
-            persist()
-        } else {
-            let now = Date()
-            // Les échecs expirés partent à chaque nouvel échec : sans ce ménage, l'ensemble ne faisait que grossir.
-            negativeCache = negativeCache.filter { now.timeIntervalSince($0.value) < negativeCacheDuration }
-            negativeCache[urlString] = now
-        }
+        record(metadata, for: urlString)
         return metadata
+    }
+
+    private func keep(_ served: ServedLinkPreview, for urlString: String) async -> LinkMetadata? {
+        var address: String?
+        if let picture = served.image?.bytes { address = await sources.images.keep(picture, for: urlString) }
+        guard !Task.isCancelled else { return nil }
+        let metadata = LinkMetadata(id: urlString, title: served.title, description: served.description,
+                                    imageURL: address, siteName: served.siteName ?? URL(string: urlString)?.host)
+        guard metadata.hasAnyVisibleField else {
+            rest(urlString, for: silenceDuration)
+            return nil
+        }
+        record(metadata, for: urlString)
+        return metadata
+    }
+
+    private func record(_ metadata: LinkMetadata, for urlString: String) {
+        cache = Self.bounded(cache.merging([urlString: metadata]) { _, new in new }, limit: Self.maxEntries)
+        persist()
+    }
+
+    private func isResting(_ urlString: String) -> Bool {
+        restingUntil[urlString].map { $0 > sources.now() } ?? false
+    }
+
+    /// Les échecs expirés partent à chaque nouvel échec : sans ce ménage, l'ensemble ne faisait que grossir.
+    private func rest(_ urlString: String, for duration: TimeInterval) {
+        let now = sources.now()
+        restingUntil = restingUntil.filter { $0.value > now }
+        restingUntil[urlString] = now.addingTimeInterval(duration)
     }
 
     /// Plafond des aperçus gardés : chaque lien distinct s'ajoutait, et chaque ajout ré-encodait tout le fichier.
@@ -105,10 +165,12 @@ final class LinkPreviewStore: ObservableObject {
     }
 
     func clearAll() {
+        inFlight.values.forEach { $0.cancel() }
+        inFlight.removeAll()
         cache.removeAll()
-        negativeCache.removeAll()
-        pendingKeys.removeAll()
-        FileManager.default.removeItemLogging(at: Self.cacheFileURL(), context: "link preview cache reset", logger: Logger.linkPreview)
+        restingUntil.removeAll()
+        meeshyReads = true
+        FileManager.default.removeItemLogging(at: file, context: "link preview cache reset", logger: Logger.linkPreview)
     }
 
     // MARK: - Persistence
@@ -116,10 +178,10 @@ final class LinkPreviewStore: ObservableObject {
     private func persist() {
         let snapshot = cache
         let encoder = self.encoder
+        let file = self.file
         Task.detached(priority: .utility) {
             guard let data = encoder.encodeOrLog(snapshot, field: "link previews", logger: Logger.linkPreview) else { return }
             do {
-                let file = Self.cacheFileURL()
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: file, options: .atomic)
             } catch {
@@ -153,8 +215,7 @@ final class LinkPreviewStore: ObservableObject {
         FileManager.default.removeItemLogging(at: legacy, context: "link preview cache left in Documents", logger: Logger.linkPreview)
     }
 
-    private static func loadFromDisk(decoder: JSONDecoder, maxAge: TimeInterval) -> [String: LinkMetadata] {
-        let url = cacheFileURL()
+    private static func loadFromDisk(_ url: URL, decoder: JSONDecoder, maxAge: TimeInterval) -> [String: LinkMetadata] {
         // Le `fileExists` ci-dessus filtre le cas « pas encore de cache » :
         // un échec de lecture ici est une vraie I/O.
         guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
@@ -170,6 +231,12 @@ final class LinkPreviewStore: ObservableObject {
         }
         let cutoff = Date().addingTimeInterval(-maxAge)
         return bounded(decoded.filter { _, metadata in metadata.fetchedAt >= cutoff }, limit: maxEntries)
+    }
+}
+
+private extension LinkMetadata {
+    var withoutImage: LinkMetadata {
+        LinkMetadata(id: id, title: title, description: description, imageURL: nil, siteName: siteName, fetchedAt: fetchedAt)
     }
 }
 

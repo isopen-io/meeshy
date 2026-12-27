@@ -96,6 +96,8 @@ public protocol ConversationServiceProviding: Sendable {
     /// passerelle (`TypedRefusals`) : un 404 SERVI se distingue de celui d'un
     /// intermédiaire (#14693). Les autres appelants gardent `getById`.
     func getByIdTypedRefusals(_ conversationId: String) async throws -> APIConversation
+    /// Un seul champ de la fiche, aux refus typés, sans charger les participants (#26658).
+    func facts(_ field: ConversationFacts.Field, of conversationId: String) async throws -> ConversationFacts
     func create(type: String, title: String?, participantIds: [String]) async throws -> CreateConversationResponse
     func delete(conversationId: String) async throws
     /// `DELETE /conversations/:id/obsolete` (#14643) — rend la conversation
@@ -140,11 +142,14 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
     /// `GET /conversations` peut servir des personnes réduites (`identity-ref`, #23276) : chaque lecture de la
     /// route les complète ici, avant qu'un appelant ne les convertisse ou ne les écrive en cache.
     private let identities: ConversationIdentityHydrating
+    private let receipts: ConversationReceiptWriter
 
     init(api: APIClientProviding = APIClient.shared,
-         identities: ConversationIdentityHydrating = ConversationIdentityHydrator.shared) {
+         identities: ConversationIdentityHydrating = ConversationIdentityHydrator.shared,
+         capabilities: GatewayCapabilityMemory = .shared) {
         self.api = api
         self.identities = identities
+        self.receipts = ConversationReceiptWriter(api: api, capabilities: capabilities)
     }
 
     public func list(offset: Int = 0, limit: Int = 30) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
@@ -219,6 +224,18 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
         return response.data
     }
 
+    /// Une passerelle qui ne connaît pas ce champ le refuse en 400, une autre l'omettrait : la fiche complète répond alors.
+    public func facts(_ field: ConversationFacts.Field, of conversationId: String) async throws -> ConversationFacts {
+        do {
+            let response: APIResponse<ConversationFacts> = try await api.request(
+                TypedRefusals(ConversationsEndpoint.byId(id: conversationId)),
+                queryItems: [URLQueryItem(name: "fields", value: field.rawValue)]
+            )
+            if response.data.served.contains(field) { return response.data }
+        } catch MeeshyError.rejected(let refusal) where refusal.statusCode == 400 {}
+        return ConversationFacts(try await getByIdTypedRefusals(conversationId))
+    }
+
     /// `GET /conversations/:id/engagement` — « N (M) 🔥 » du lecteur dans
     /// cette conversation (#8906). Zéros tant qu'il n'y a rien gagné.
     public func engagement(conversationId: String) async throws -> ConversationEngagementSnapshot {
@@ -258,23 +275,15 @@ public final class ConversationService: ConversationServiceProviding, Sendable {
         return response.data
     }
 
-    // Endpoints fire-and-forget : la reponse est ignoree (`let _`). Les trois
-    // handlers gateway ne renvoient PAS la meme forme de `data` — `/mark-read`
-    // et `/mark-unread` renvoient `{ markedCount }` / `{ unreadCount }` (Int),
-    // mais `/mark-as-received` renvoyait `{ message: String }`. Decoder un
-    // `APIResponse<[String: Int]>` strict cassait sur cette String avec
-    // `DecodingError: Type mismatch for type Int at path data.message` a
-    // chaque ouverture de conversation. `SimpleAPIResponse` n'a pas de champ
-    // `data` : il tolere n'importe quelle forme de corps, quel que soit
-    // l'endpoint et quelle que soit l'evolution future du gateway.
     public func markRead(conversationId: String) async throws {
-        let _: SimpleAPIResponse = try await api.request(ConversationsEndpoint.byIdMarkRead(id: conversationId), method: "POST")
+        try await receipts.write(.read, conversationId: conversationId)
     }
 
     public func markAsReceived(conversationId: String) async throws {
-        let _: SimpleAPIResponse = try await api.request(ConversationsEndpoint.byConversationIdMarkAsReceived(conversationId: conversationId), method: "POST")
+        try await receipts.write(.received, conversationId: conversationId)
     }
 
+    /// La reponse est ignoree : `SimpleAPIResponse` ne lit pas `data`, dont la forme varie d'un endpoint a l'autre.
     public func markUnread(conversationId: String) async throws {
         let _: SimpleAPIResponse = try await api.request(ConversationsEndpoint.byIdMarkUnread(id: conversationId), method: "POST")
     }
@@ -580,6 +589,11 @@ public extension ConversationServiceProviding {
     /// appelant prudent lit comme transitoire.
     func getByIdTypedRefusals(_ conversationId: String) async throws -> APIConversation {
         try await getById(conversationId)
+    }
+
+    /// Un service qui ne sait lire que la fiche en tire le champ.
+    func facts(_ field: ConversationFacts.Field, of conversationId: String) async throws -> ConversationFacts {
+        ConversationFacts(try await getByIdTypedRefusals(conversationId))
     }
 }
 

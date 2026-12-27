@@ -184,6 +184,21 @@ struct SocialEventsDwellTests {
         #expect(stamped.stamp.eventId != StampedSocialEvent.stamping(.dwell(session()), at: Date()).stamp.eventId)
         #expect(try JSONDecoder().decode(SocialEvent.self, from: JSONEncoder().encode(SocialEvent.dwellStart(session()))) == .dwellStart(session()))
     }
+
+    /// #26654 — un premier contact ne rejoint un lot commun que si la
+    /// passerelle a DIT le connaître ; le silence d'une plus ancienne vaut non.
+    @Test func receipt_acceptsAFirstContact_onlyWhenTheGatewayAnnouncedIt() throws {
+        let announced = try JSONDecoder().decode(
+            SocialEventsReceipt.self,
+            from: Data(#"{"recorded":2,"rejected":0,"accepts":["view","dwell","dwell-start"],"sampling":{}}"#.utf8))
+        let silent = try JSONDecoder().decode(SocialEventsReceipt.self, from: Data(#"{"recorded":2,"rejected":0}"#.utf8))
+
+        #expect(announced.acceptsFirstContact)
+        #expect(!silent.acceptsFirstContact)
+        #expect(silent == SocialEventsReceipt(recorded: 2, rejected: 0))
+        #expect(SocialEvent.dwellStart(session()).isFirstContact)
+        #expect(!SocialEvent.dwell(session()).isFirstContact)
+    }
 }
 
 @Suite("ReachImpressionCollector — les affichages d'une surface du SDK")

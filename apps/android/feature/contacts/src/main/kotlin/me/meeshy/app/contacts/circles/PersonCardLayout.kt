@@ -6,7 +6,16 @@ import me.meeshy.sdk.model.relation.SharedLocationPrecision
 import me.meeshy.sdk.model.relation.UnifiedMapDistance
 import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 
-/** Une tuile posée par l'hôte (Talkie se tient, Bring se confirme) : la carte n'en connaît que la place. */
+/**
+ * La taille des actions d'une fiche de la carte : l'action libellée du kit à sa taille DENSE (K32, #26590, iso
+ * `UnifiedMapSizing.action`) — disque de 36 dp, mot en 11 sp dessous, cible de 48 × 56 dp.
+ */
+public val MAP_CARD_ACTION_SIZE: MeeshyLabeledActionSize = MeeshyLabeledActionSize.S36
+
+/**
+ * Une tuile posée par l'hôte (Talkie se tient, Bring se confirme) : la carte n'en connaît que la place, et lui passe la taille
+ * de sa grille ([MAP_CARD_ACTION_SIZE] sur la fiche de la carte).
+ */
 public typealias PersonCardTile = @Composable (MeeshyLabeledActionSize) -> Unit
 
 /** Le fond que l'hôte pose derrière TOUTE la fiche (le spectre de ma voix pendant le Talkie, #24075) : la carte n'en connaît que la place. */

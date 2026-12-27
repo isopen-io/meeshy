@@ -14,6 +14,7 @@ import {
   type FeedPagination,
   type FeedPost,
 } from './feed-pages';
+import { rereadsPostsHead } from './head-reread';
 import type { ApiResult, HttpTransport } from './http';
 
 /**
@@ -74,6 +75,7 @@ export function communityPostsInfiniteOptions(deps: CommunityPostsDeps & { reado
   return {
     queryKey: communityPostsQueryKey(deps.communityId),
     structuralSharing: holdViewerPoints,
+    persister: rereadsPostsHead((signal) => loadCommunityPosts({ ...deps, ...(signal === undefined ? {} : { signal }) })),
     staleTime: COMMUNITY_POSTS_STALE_TIME,
     initialPageParam: undefined as FeedPageParam,
     queryFn: ({ pageParam, signal }: { readonly pageParam: FeedPageParam; readonly signal: AbortSignal }) =>

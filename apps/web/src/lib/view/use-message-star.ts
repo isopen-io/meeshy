@@ -46,7 +46,7 @@ export function useMessageStar(params: {
   readonly announce: (text: string) => void;
 }): (message: Message | undefined) => MessageStarEntry | null {
   const { enabled, announce } = params;
-  const membership = useQuery({ ...starredMembershipQueryOptions(apiDeps), enabled });
+  const membership = useQuery({ ...starredMembershipQueryOptions(apiDeps, appQueryClient), enabled });
 
   return useCallback(
     (message: Message | undefined): MessageStarEntry | null => {

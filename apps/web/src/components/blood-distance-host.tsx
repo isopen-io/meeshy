@@ -9,8 +9,9 @@ import type { ApiResult } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { bindBloodDistanceLive } from '@/lib/blood-distance/distance-live';
+import { relationStates } from '@/lib/relations/relation-states';
 
 /**
  * **LA DISTANCE DE MES SANGS, REÇUE SUR CET ONGLET** (#18752, PRX-01) — même forme que l'hôte du mode de déplacement
@@ -21,11 +22,12 @@ import { bindBloodDistanceLive } from '@/lib/blood-distance/distance-live';
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly BloodDistanceState[]>> => loadBloodDistanceSnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly BloodDistanceState[]>> => loadBloodDistanceSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('distances');
 
 export function BloodDistanceHost({
   client = appQueryClient,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
 }: {
   readonly client?: QueryClient;
