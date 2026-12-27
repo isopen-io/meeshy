@@ -4,11 +4,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import type { TranslationFailureCode, TranslationRequest } from '@meeshy/shared/types/translation-request';
+import { translationEntryKey, type TranslationPlace } from '@meeshy/shared/utils/translation-request-ledger';
 
 import type { Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import type { MessageTranslationHost } from '@/lib/view/message-translation';
-import { translationEntryKey, translationRequestStore, type TranslationPlace } from '@/lib/translation/request-store';
+import { translationRequestStore } from '@/lib/translation/request-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { translationHostOf, WithTranslation, type TranslationGesture } from '@/test-support/message-translation';

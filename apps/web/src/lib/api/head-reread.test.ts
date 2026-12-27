@@ -1,8 +1,8 @@
 import { InfiniteQueryObserver, QueryClient, type InfiniteData } from '@tanstack/react-query';
 import { afterEach, describe, expect, test } from 'bun:test';
+import type { TranslationEntry } from '@meeshy/shared/utils/translation-request-ledger';
 
 import { refreshTranslatedPublication } from '../translation/refresh-publication';
-import type { TranslationEntry } from '../translation/request-store';
 import { invalidateCardPost } from './card-caches';
 import { feedInfiniteOptions, FEED_QUERY_KEY, refreshFeed } from './feed';
 import type { FeedPage, FeedPageParam, FeedPost } from './feed-pages';

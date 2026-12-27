@@ -46,16 +46,17 @@ struct MessageTranslationDesk {
 
     // MARK: - Choisir pour une suite
 
-    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui attend encore.
+    /// Le geste d'une suite : chacun prend la version que SA propre action propose ; `nil` rend l'original, et retire le choix de qui n'a pas abouti.
     func show(_ language: String?, inGroup messageIds: [String]) {
         for messageId in messageIds {
             guard let index = thread.messageIndex(for: messageId) else { continue }
             let message = thread.messages[index]
-            switch (thread.translationAction(for: message), language) {
-            case (.translate(let proposed, _, _, _), .some(let asked)) where MeeshyUser.isSameLanguage(proposed, asked): thread.showLanguage(asked, for: messageId)
-            case (.showOriginal, nil): thread.showLanguage(nil, for: messageId)
-            case (.translate, nil) where thread.bubbleLanguageSelections[message.id] != nil: thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
-            default: continue
+            let action = thread.translationAction(for: message)
+            guard TranslationSuite.follows(action, isChosen: thread.bubbleLanguageSelections[message.id] != nil, tapped: language) else { continue }
+            if language == nil, action != .showOriginal {
+                thread.setBubbleActiveDisplayLanguage(message.originalLanguage, for: message.id)
+            } else {
+                thread.showLanguage(language, for: messageId)
             }
         }
     }
@@ -94,11 +95,9 @@ struct MessageTranslationDesk {
 
     // MARK: - Ce qui se lit
 
-    /// Les demandes de ce message, dans sa version courante, pour la marque comme pour la feuille. Le registre ne range
-    /// pas la version du texte : une demande d'avant la dernière modification ne dit plus rien de ce qu'on lit (#26426).
+    /// Les demandes de ce message, dans sa version courante, pour la marque comme pour la feuille (#26426).
     func requests(of message: Message) -> [TranslationRequestLedger.Entry] {
-        (thread.translationsUnderWay[message.id]?.requests ?? [])
-            .filter { entry in message.editedAt.map { entry.request.requestedAt >= $0 } ?? true }
+        (thread.translationsUnderWay[message.id]?.requests ?? []).filter { $0.speaksOfText(editedAt: message.editedAt) }
     }
 
     /// La langue de la traduction affichée ; `nil` pour l'original.

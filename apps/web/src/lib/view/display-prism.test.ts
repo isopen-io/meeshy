@@ -2,11 +2,13 @@ import { describe, expect, test } from 'bun:test';
 
 import { prismFor, served } from '@/lib/api/prism';
 
-import { displayPrism, type DisplayPrismInput } from './display-prism';
+import type { TranslationDisplayGateInput } from '@meeshy/shared/utils/translation-display-gate';
+
+import { displayPrism } from './display-prism';
 
 const reader = { interfaceLanguage: 'fr', readerLanguages: ['fr', 'en'] } as const;
 const message = { originalLanguage: 'es', translations: { en: 'Hello', fr: 'Bonjour' }, original: 'Hola' } as const;
-const shown = (input: Partial<DisplayPrismInput>, kind?: 'post') =>
+const shown = (input: Partial<TranslationDisplayGateInput>, kind?: 'post') =>
   served({ ...message, preferredLanguages: displayPrism({ ...reader, ...input }), ...(kind === undefined ? {} : { kind }) }).text;
 
 describe('la porte d’affichage (#26314)', () => {

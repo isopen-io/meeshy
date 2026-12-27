@@ -36,7 +36,7 @@ Android héberge la marque et la feuille (messages, fil, réels, stories, commen
 | Le verbe et la voix d'un vocal traduit | « Voir », voix non nommée | idem | idem | 7 |
 | La langue dite au lecteur d'écran | absente | attribut `lang` | absente | 8 |
 | Le signe d'un aperçu traduit dans la liste | absent | à relire | à relire | 9 |
-| Quatre pièces clientes sans vecteur commun | copie | source | copie | 10 |
+| Pièces clientes sans vecteur commun | copie | source | copie | 10 |
 | La langue de l'interface préparée d'avance | — | — | — | 11 |
 
 ## Les lois
@@ -61,8 +61,9 @@ Raison : c'est là que l'œil arrive après avoir essayé de lire, et c'est déj
 Une suite est le groupe de messages consécutifs d'une même personne que la liste regroupe déjà.
 
 - La marque ne paraît que sous le **dernier message traduisible** de la suite (le porteur) : `MessageGroupFlagCarrier.carries` sur iOS, `carriesGroupFlags` sur le web, `ChatGroupBearers` sur Android.
-- Elle montre l'action du porteur. Un toucher applique la langue à **chaque membre** : chacun prend la version que sa propre action propose, et demande la sienne si elle manque. Un message que le lecteur sait déjà lire ne bouge pas. Le même toucher ramène la suite à l'original.
+- Elle montre l'action du porteur, sauf quand une demande de la suite a quelque chose à dire (ci-dessous). Un toucher applique la langue à **chaque membre** : chacun prend la version que sa propre action propose, et demande la sienne si elle manque. Un message que le lecteur sait déjà lire ne bouge pas. Le même toucher ramène la suite à l'original.
 - Un message protégé ou voilé ne porte pas la marque et ne suit pas le geste.
+- **Dans la loi** : `translationSuiteMark()` (`packages/shared/utils/translation-suite.ts`) reçoit les membres dans l'ordre, avec l'action de chacun, demandes comprises, et rend le porteur, l'action montrée et le membre dont elle parle ; `followsTranslationSuiteTap()` dit qui suit le toucher. **Ce que devient une demande passe avant l'action du porteur, quel que soit le membre qui l'a faite** : ce qui court, avec l'étape et la progression de ce membre ; puis ce qui attend le réseau ; puis l'échec à retenter (« Réessayer »). À état égal, le membre le plus proche du pied. Quand la marque parle d'un autre membre, le toucher comme l'appui long ne visent que lui : après « Réessayer », la même marque montre que sa demande est repartie. Un échec définitif d'un autre membre ne remplace pas l'action du porteur : il retirerait pour toujours le retour à l'original. Vecteurs : `translation-suite.vectors.json`.
 - Un seul message reste traduisible : « Traduire » du menu du message, et la feuille, agissent sur lui seul.
 
 ### Loi 4 · La marque dit ce qui se passe
@@ -85,6 +86,7 @@ Une suite est le groupe de messages consécutifs d'une même personne que la lis
   Entre plusieurs demandes vers la même langue, l'ordre est : ce qui court, ce qui attend le réseau, l'échec à retenter, l'indisponible. Ce qu'une personne a demandé se dit même quand plus aucun moteur n'a le droit de demander. Vecteurs : `translation-display.vectors.json`. Les miroirs Swift et Kotlin passent les mêmes vecteurs, dans le même lot.
 - **Plus de demi-effacement.** Un contrôle à demi effacé se lit « indisponible », et le verbe atténué d'un post tombe à 2,0 à 2,2:1 de contraste pour 4,5:1 attendus.
 - **Un échec montré sous les yeux est tenu pour annoncé.** Ni alerte ni bandeau quand le contenu est à l'écran ; le bandeau reste pour une demande qu'on a quittée.
+- **Le texte et la marque lisent le même choix.** Une langue choisie qui n'est ni là ni en route ne vaut plus rien (`standingTranslationChoice`) : le texte revient au réglage en même temps que la marque, qui ne propose jamais ce qu'on lit déjà.
 - La loi est côté client : aucun format de fil ne change, un ancien client continue de fonctionner.
 
 ### Loi 5 · Au deuxième geste, l'offre de traduire la conversation
@@ -131,16 +133,17 @@ Quand l'aperçu affiché dans la liste des conversations est une traduction, il 
 
 ### Loi 10 · Une pièce partagée par les clients est une loi, avec ses vecteurs
 
-Quatre pièces n'existent qu'en copies écrites à la main, la source étant dans `apps/web` :
+Cinq pièces ont leur source dans `packages/shared/utils/` et leurs vecteurs, du même nom, dans `packages/shared/fixtures/reading-modes/` (#26433) :
 
-| Pièce | Web (source) | Swift | Kotlin |
+| Pièce | Source | Swift | Kotlin |
 |---|---|---|---|
-| La porte d'affichage | `apps/web/src/lib/view/display-prism.ts` | `ReaderPrism+Displayed.swift` | `TranslationDisplaySettings.kt` |
-| L'offre sous un contenu | `apps/web/src/lib/view/message-translation.ts` | `TranslationOffer.swift` | `TranslationOffer.kt` |
-| Le registre des demandes | `apps/web/src/lib/translation/request-store.ts` | `TranslationRequestLedger.swift` | `TranslationRequestLedger.kt` |
-| Le contenu traduisible | `apps/web/src/lib/feed/content-translation.ts` | `TranslatableContent.swift` | `TranslatableContent.kt` |
+| La porte d'affichage | `translation-display-gate.ts` | `ReaderPrism+Displayed.swift` | `ReaderPrismDisplayed.kt` |
+| L'offre sous un contenu | `translation-offer.ts` | `TranslationOffer.swift` | `TranslationOffer.kt` |
+| Le registre des demandes | `translation-request-ledger.ts` | `TranslationRequestLedger.swift` | `TranslationRequestLedger.kt` |
+| Le contenu traduisible | `translatable-content.ts` | `TranslatableContent.swift` | `TranslatableContent.kt` |
+| La marque d'une suite | `translation-suite.ts` | `TranslationSuite.swift` | `TranslationSuite.kt` |
 
-Chacune reçoit une source unique dans `packages/shared/utils/` et ses vecteurs dans `packages/shared/fixtures/reading-modes/` ; le web consomme `@meeshy/shared`, les miroirs passent les vecteurs. Aucun comportement ne change.
+Le web consomme `@meeshy/shared`, les miroirs passent les vecteurs. Seule la règle est partagée : le stockage, le réseau et l'état d'écran restent au client.
 
 **Règle d'ordre** : une proposition qui touche une loi (4, 5, 6) s'écrit d'abord dans `packages/shared` avec ses vecteurs et ses trois miroirs, dans un seul lot ; les kits et les hôtes viennent ensuite, un lot par client.
 

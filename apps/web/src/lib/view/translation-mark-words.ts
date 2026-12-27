@@ -1,4 +1,5 @@
 import type { TranslationAction } from '@meeshy/shared/utils/translation-display';
+import type { ShownTranslationAction } from '@meeshy/shared/utils/translation-suite';
 
 import type { MeeshyTranslationMarkStatus } from '@/components/kit/meeshy-translation-mark-recipe';
 import { translate } from '@/lib/i18n-catalog';
@@ -6,7 +7,6 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 
 import { spokenLanguageName } from './language-name';
 
-export type ShownTranslationAction = Exclude<TranslationAction, { readonly action: 'none' }>;
 type Translating = Extract<TranslationAction, { readonly action: 'translate' }>;
 
 /** Ce qui court se nomme par son étape quand elle a un mot à elle : la transcription, puis la voix d'un vocal. */
