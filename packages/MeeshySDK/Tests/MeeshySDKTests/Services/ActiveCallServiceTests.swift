@@ -239,4 +239,66 @@ final class ActiveCallServiceTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - #26649 — sur le fil, par le VRAI client
+
+    /// Le double ne voit ni l'adresse qui part, ni le refus que `APIClient` lève : l'ancien repli
+    /// n'attrapait qu'une erreur que seuls les doubles levaient. Ici la passerelle est un `URLProtocol`.
+    private func makeSUTOnTheWire(status: Int, body: String) -> ActiveCallService {
+        ActiveCallWireStub.answer = (status, Data(body.utf8))
+        ActiveCallWireStub.asked = []
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ActiveCallWireStub.self]
+        return ActiveCallService(api: APIClient(urlSession: URLSession(configuration: configuration)))
+    }
+
+    func test_ownActiveCall_onTheWire_asksForAbsenceInTheAddress_andReadsNoCall() async throws {
+        let sut = makeSUTOnTheWire(status: 200, body: Wire.noCall)
+
+        let result = try await sut.ownActiveCall()
+
+        XCTAssertNil(result)
+        XCTAssertEqual(ActiveCallWireStub.asked.count, 1)
+        XCTAssertEqual(ActiveCallWireStub.asked.first?.hasSuffix("/api/v1/calls/active?absence=ok"), true)
+    }
+
+    func test_ownActiveCall_onTheWire_whenAnOlderGatewayAnswers404_returnsNil() async throws {
+        let sut = makeSUTOnTheWire(status: 404, body: Wire.olderGatewayNoCall)
+
+        let result = try await sut.ownActiveCall()
+
+        XCTAssertNil(result)
+        XCTAssertEqual(ActiveCallWireStub.asked.count, 1, "le 404 est la réponse : rien n'est redemandé")
+    }
+
+    func test_ownActiveCall_onTheWire_whenTheGatewayFails_propagatesTheError() async throws {
+        let sut = makeSUTOnTheWire(status: 500, body: Wire.outage)
+
+        do {
+            _ = try await sut.ownActiveCall()
+            XCTFail("une panne doit remonter")
+        } catch {
+            guard case MeeshyError.server(statusCode: 500, message: _) = error else {
+                return XCTFail("attendu : la panne servie, reçu \(error)")
+            }
+        }
+    }
+}
+
+/// La passerelle vue du fil : elle note l'adresse demandée et sert la réponse confiée.
+private final class ActiveCallWireStub: URLProtocol {
+    nonisolated(unsafe) static var answer: (status: Int, body: Data) = (500, Data())
+    nonisolated(unsafe) static var asked: [String] = []
+
+    override nonisolated class func canInit(with request: URLRequest) -> Bool { true }
+    override nonisolated class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override nonisolated func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: Self.answer.status, httpVersion: "HTTP/1.1", headerFields: nil) else { return }
+        Self.asked.append(url.absoluteString)
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.answer.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override nonisolated func stopLoading() {}
 }
