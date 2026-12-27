@@ -44,7 +44,7 @@ const DETAIL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<string, PlainCall
   [TAKEN_OVER, 'call.ended.takenOver'],
 ]);
 
-const detailKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (DETAIL_KEYS.get(detail) ?? null));
+export const detailKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (DETAIL_KEYS.get(detail) ?? null));
 
 type StatusInput = Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>;
 

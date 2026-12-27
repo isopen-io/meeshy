@@ -1,7 +1,7 @@
 import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 
-import { canRetry, END_REASON_KEY, type PlainCallKey } from './call-view';
-import { type ActiveCall, formatCallClock, TAKEN_OVER } from './call-store';
+import { canRetry, detailKeyOf, END_REASON_KEY, type PlainCallKey } from './call-view';
+import { type ActiveCall, formatCallClock } from './call-store';
 
 /**
  * **LA FIN D'UN APPEL RÉDUIT** (#24394, jumelle de #24389 et de `CallReducedEnding`, `CallReducedForm.swift`) —
@@ -38,7 +38,7 @@ export type EndingFarewell = { readonly titleKey: PlainCallKey; readonly duratio
 /** Le motif de la carte de fin ; un échec, dont le détail ne tient pas dans une vignette, s'y dit « terminé » (`CallReducedEnding.title`). */
 export function endingFarewell(call: Pick<ActiveCall, 'phase' | 'endedDurationSec'>): EndingFarewell | null {
   if (call.phase.kind !== 'ended') return null;
-  const titleKey = call.phase.detail === TAKEN_OVER ? 'call.ended.takenOver' : END_REASON_KEY[call.phase.reason === 'failed' ? 'remote' : call.phase.reason];
+  const titleKey = call.phase.reason === 'failed' ? END_REASON_KEY.remote : (detailKeyOf(call.phase.detail) ?? END_REASON_KEY[call.phase.reason]);
   const duration = call.endedDurationSec !== null && call.endedDurationSec > 0 ? formatCallClock(call.endedDurationSec) : null;
   return { titleKey, duration };
 }

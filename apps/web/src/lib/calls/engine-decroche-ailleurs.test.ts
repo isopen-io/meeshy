@@ -226,6 +226,21 @@ describe('already-answered marqué « repris » d’un appel établi', () => {
     expect(departures(h.emitted)).toHaveLength(0);
   });
 
+  test('un appel long, tiré au sort pour l’avis, n’en demande pas : il n’est pas fini, il continue ailleurs', async () => {
+    const microphone = track('audio');
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: JOINED }, acquireMedia: async () => stream([microphone]), random: 0 });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, RINGING);
+    await h.engine.accept();
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, JOINED_PEER);
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    h.advance(30_000);
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, TAKEN);
+
+    expect(endedPanel(h.call())).toEqual(CONTINUES);
+    expect(h.store.getState().feedback).toBeNull();
+  });
+
   test('reconnexion : cède aussi', async () => {
     const { h, microphone } = await connectedHere();
     h.linkState(h.links[0] as FakeLink, 'reconnecting');
