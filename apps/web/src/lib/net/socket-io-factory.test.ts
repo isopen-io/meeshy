@@ -71,7 +71,13 @@ async function fakeEngineServer() {
   };
   const server = createServer((request, response) => {
     const reply = (body: string, status = 200): void => void response.writeHead(status, { 'content-type': 'text/plain' }).end(body);
-    const sid = new URL(request.url ?? '/', 'http://127.0.0.1').searchParams.get('sid');
+    const query = new URL(request.url ?? '/', 'http://127.0.0.1').searchParams;
+    const sid = query.get('sid');
+    /* Ce serveur ne parle que le long-polling : il refuse le WebSocket essayé d'abord (#26648). */
+    if (query.get('transport') === 'websocket') {
+      reply('', 400);
+      return;
+    }
     if (sid === null) {
       counter.handshakes += 1;
       const id = `s${counter.handshakes}`;
