@@ -387,6 +387,13 @@ function servedMetaOf(meta: unknown, headers: Headers): { readonly meta?: Readon
   return served === undefined ? {} : { meta: served };
 }
 
+/** Le délai demandé, en secondes : le corps le dit, sinon l'en-tête, que la passerelle pose en secondes et expose (#26642). */
+function retryAfterOf(envelope: Readonly<Record<string, unknown>>, headers: Headers): { readonly retryAfter?: number } {
+  if (typeof envelope.retryAfter === 'number') return { retryAfter: envelope.retryAfter };
+  const header = headers.get('Retry-After') ?? '';
+  return /^\d+$/.test(header) ? { retryAfter: Number(header) } : {};
+}
+
 /**
  * Le champ visé par un refus — sous DEUX formes, mesurées en direct sur le
  * staging réel (#5555, recette) :
@@ -620,7 +627,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       error,
       ...(code !== undefined ? { code } : {}),
       ...(field !== undefined ? { field } : {}),
-      ...(typeof envelope.retryAfter === 'number' ? { retryAfter: envelope.retryAfter } : {}),
+      ...retryAfterOf(envelope, response.headers),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
       ...(typeof envelope.resetAt === 'string' && envelope.resetAt !== '' ? { resetAt: envelope.resetAt } : {}),
       ...(typeof envelope.lockedUntil === 'string' && envelope.lockedUntil !== '' ? { lockedUntil: envelope.lockedUntil } : {}),
