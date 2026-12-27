@@ -19,6 +19,8 @@ enum KernelKeepRun {
 
 nonisolated extension [KernelIncoming] {
     var shares: Set<String> { Set(compactMap(\.sharedPiece?.shareId)) }
+    /// L'une de ces pièces, à n'importe quel rang, est peut-être déjà gardée.
+    var areInDoubt: Bool { contains(where: \.mayBeKept) }
 }
 
 /// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire, ou un message entier (#26055).

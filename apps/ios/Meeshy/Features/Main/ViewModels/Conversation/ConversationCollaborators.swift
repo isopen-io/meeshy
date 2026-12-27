@@ -20,6 +20,8 @@ struct ConversationCollaborators {
     /// La progression de téléversement de chaque bulle, par `clientMessageId` : celle de toute
     /// l'application, la bulle la retrouve quand la conversation se rouvre (#14702, #16275).
     let uploadProgress = MessageUploadProgressStore.shared
+    /// Les pièces en échec que « Réessayer » renvoie, tenues par ce fil et perdues avec lui (#26581).
+    let unsentPieces = UnsentPieces()
 
     init(
         persistence: MessagePersistenceActor,

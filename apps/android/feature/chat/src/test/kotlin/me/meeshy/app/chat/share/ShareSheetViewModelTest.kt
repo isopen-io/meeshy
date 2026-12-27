@@ -29,6 +29,7 @@ import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.isProtected
 import me.meeshy.sdk.media.MediaUploadQueue
+import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -544,6 +545,68 @@ class ShareSheetViewModelTest {
         coVerify(exactly = 1) { h.messages.sendOptimistic(conversationId = "new-direct", content = "regarde", originalLanguage = any(), sender = me, messageType = "image", attachmentUploadCmids = any(), attachments = any()) }
         assertThat(existedAtEnqueue).containsExactly(true, true)
         assertThat(copy.exists()).isFalse()
+    }
+
+    // ── #24442 — les copies d'un hôte qui les garde ──
+
+    private class KeepingHost : ShareCopies {
+        val lent = mutableListOf<MediaUploadItem>()
+        override fun lend(item: MediaUploadItem) {
+            lent += item
+        }
+
+        override fun giveBack(item: MediaUploadItem) {
+            lent -= item
+        }
+    }
+
+    private fun ShareSheetViewModel.inStore(store: ViewModelStore): ShareSheetViewModel = ViewModelProvider(store, object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = this@inStore as T
+    })[ShareSheetViewModel::class.java]
+
+    @Test
+    fun a_sheet_closed_without_sending_gives_the_copies_back_to_the_host_that_keeps_them() = runTest(dispatcher) {
+        val store = ViewModelStore()
+        val vm = harness().vm.inStore(store)
+        val host = KeepingHost()
+        val copies = listOf("a.jpg", "b.jpg").map { MediaUploadItem.onDisk(intakeCopy(), it, "image/jpeg") }
+        val files = copies.map { (it.source as MediaUploadSource.OnDisk).file }
+        vm.bindIncoming(null, copies, owner = host)
+        advanceUntilIdle()
+        assertThat(host.lent).containsExactlyElementsIn(copies)
+
+        vm.closeIncoming(host)
+        assertThat(host.lent).isEmpty()
+        assertThat(vm.state.value.subject).isNull()
+
+        vm.bindIncoming(null, copies.take(1), owner = host)
+        vm.closeIncoming(host)
+        store.clear()
+        advanceUntilIdle()
+        assertThat(files.map { it.exists() }).containsExactly(true, true)
+    }
+
+    @Test
+    fun a_send_keeps_the_copies_it_reads_until_its_end_and_ignores_what_the_sheet_shows_next() = runTest(dispatcher) {
+        val h = harness(outOfThread = OutOfThreadSendGate { delay(2_000); OutOfThreadAdmission.SEND })
+        val host = KeepingHost()
+        val chosen = listOf(file("a.jpg", "image/jpeg"), file("b.jpg", "image/jpeg"))
+        val next = file("c.jpg", "image/jpeg")
+        val queued = mutableListOf<String>()
+        coEvery { h.mediaQueue.enqueue(any(), any(), any()) } coAnswers { firstArg<MediaUploadItem>().fileName.also { queued += it } }
+        h.vm.bindIncoming(null, chosen, owner = host)
+        advanceUntilIdle()
+        h.vm.toggle(h.model().sections.recents[0])
+        h.vm.send()
+        h.vm.closeIncoming(host)
+        h.vm.bindIncoming(null, listOf(next), owner = host)
+        assertThat(host.lent).containsExactlyElementsIn(chosen + next)
+
+        advanceUntilIdle()
+
+        assertThat(queued).containsExactly("a.jpg", "b.jpg").inOrder()
+        assertThat(host.lent).containsExactly(next)
     }
 
     // ── #13820 — le mode de la destination est relu avant toute mise en file ──

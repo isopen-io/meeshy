@@ -178,6 +178,17 @@ class ChatKernelKeepTest {
         assertThat(overlay(piece("a1")).kernelKeepRequest("a1")?.piece).isEqualTo("a1")
     }
 
+    /** #26551 — chaque porte d'un message déclare d'où vient sa pièce : la feuille dit alors qu'elle part sans lui. */
+    @Test
+    fun `every surface of a message says its piece comes from a conversation`() {
+        val message = ApiMessage(id = "m1", conversationId = "c1", senderId = "u", content = "", attachments = listOf(piece("a1")))
+        val asked = listOf(bubble(images = listOf(photo)), bubble(files = listOf(contract)), bubble(audios = listOf(voice)))
+            .map { it.onlyKernelKeepRequest(conversationIsEndToEnd = false) } + bubble(files = listOf(contract)).shownDocument() +
+            message.fullscreenKernelKeepRequest("a1", "https://cdn.meeshy.me/a1.jpg", conversationIsEndToEnd = false) + overlay(piece("a1")).kernelKeepRequest("a1")
+
+        assertThat(asked.map { it?.source }.toSet()).containsExactly(KernelKeepSource.CONVERSATION)
+    }
+
     @Test
     fun `a sound is kept by its original voice, never by the translated track the bubble plays`() {
         val sound = checkNotNull(bubble(audios = listOf(voice)).onlyKernelKeepRequest(conversationIsEndToEnd = false))

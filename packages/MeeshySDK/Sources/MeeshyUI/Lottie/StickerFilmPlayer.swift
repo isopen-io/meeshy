@@ -19,6 +19,8 @@ import MeeshySDK
 ///   (`StickerFilmPlayback.restFrame`), sans bouger : c'est ce que montre un
 ///   sticker qui n'a pas d'autre dessin que son film quand rien ne doit
 ///   s'animer.
+/// - Hors écran, aucun lecteur n'est monté ; en arrière-plan, le film s'arrête
+///   où il en est et reprend de là au retour (#23136).
 /// - Transparent aux touchers : un sticker animé ne change pas la bulle qui le
 ///   porte — appui long, double tap, glisser-répondre partent comme sur une
 ///   image.
@@ -32,6 +34,7 @@ public struct StickerFilmPlayer: View {
     let isPlaying: Bool
 
     @State private var entered = false
+    @State private var isOffScreen = false
 
     public init(film: LottieFilmSource, loopFrom: Int = 0, isPlaying: Bool = true) {
         self.film = film
@@ -48,11 +51,10 @@ public struct StickerFilmPlayer: View {
         )
     }
 
+    /// Les bornes sont toujours dites : Lottie reprend à l'image où il s'est arrêté si elle est dedans, et la boucle
+    /// reste entière. Partir de « l'image courante » la raccourcirait à chaque reprise.
     static func mode(_ playback: StickerFilmPlayback) -> LottiePlaybackMode {
-        guard !playback.wholeFilm else {
-            return .playing(.fromProgress(nil, toProgress: 1, loopMode: .loop))
-        }
-        return .playing(.fromFrame(
+        .playing(.fromFrame(
             playback.fromFrame,
             toFrame: playback.toFrame,
             loopMode: playback.loops ? .loop : .playOnce
@@ -71,8 +73,18 @@ public struct StickerFilmPlayer: View {
     }
 
     public var body: some View {
+        ZStack {
+            if isOffScreen { Color.clear } else { player }
+        }
+        .onAppear { isOffScreen = false }
+        .onDisappear { isOffScreen = true }
+        .allowsHitTesting(false)
+    }
+
+    private var player: some View {
         LottieView(animation: film.animation)
             .configuration(LottieConfiguration(renderingEngine: .automatic))
+            .backgroundBehavior(.pauseAndRestore)
             .playbackMode(playbackMode)
             .animationDidFinish { finished in
                 guard finished, !entered else { return }
@@ -80,6 +92,5 @@ public struct StickerFilmPlayer: View {
             }
             .resizable()
             .clipped()
-            .allowsHitTesting(false)
     }
 }

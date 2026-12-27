@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        {"catalog": "app", "iosKey": "meeshySpace.screen.title", "androidName": "profile_meeshy_space", "status": "adopted"}
+      ]
+    }
+  }
+}

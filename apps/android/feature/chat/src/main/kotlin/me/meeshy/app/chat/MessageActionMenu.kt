@@ -143,10 +143,14 @@ data class MessageActionContext(
      * A message is "actionable" — eligible for reply / forward / star / edit / delete —
      * only once it exists and is neither a still-in-flight nor a failed send. A deleted
      * tombstone, an optimistic pending bubble, or a failed send expose only the inert
-     * affordances (copy on a still-present body, pin toggle).
+     * affordances (copy on a still-present body, pin toggle) and, for the failed send, its own removal ([offersRemovalForMe]).
      */
     val isActionable: Boolean
         get() = !isDeleted && !isPending && !isFailed
+
+    /** `deleteForMe` of the shared law: a failed send may leave too (#26580), only one on its way or already deleted may not. */
+    val offersRemovalForMe: Boolean
+        get() = !isDeleted && !isPending
 
     /** `canReply` of the shared law: a live, server-known message the reader may answer in writing. */
     val offersReply: Boolean
@@ -207,7 +211,7 @@ object MessageActionMenu {
         if (ctx.isOutgoing && ctx.isActionable && ctx.canDeleteForEveryone && ctx.offersPlainErasure) {
             add(MessageAction.DeleteForEveryone)
         }
-        if (ctx.isActionable) {
+        if (ctx.offersRemovalForMe) {
             add(MessageAction.DeleteForMe)
         }
         // Information entries come after every action, in iOS's order: transcription, reactions, views…

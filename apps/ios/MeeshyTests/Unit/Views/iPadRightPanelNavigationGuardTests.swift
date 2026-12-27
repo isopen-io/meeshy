@@ -468,6 +468,14 @@ final class TemporaryMediaSweeperTests: XCTestCase {
         XCTAssertEqual(swept, ["composer_photo_A.jpg", "recent_C.mov"])
     }
 
+    /// #26581 — les copies et les retouches qu'une version antérieure a laissées dans `tmp`.
+    func test_theCopiesOfAnEarlierVersion_areSweptOnceExpired() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let names = [ImportedCopyName.copyName(of: "contrat.pdf", through: .conversationFile), "edited_A.jpg", "optimistic-thumb-B.jpg"]
+        XCTAssertEqual(TemporaryMediaSweeper.expired(names.map { (name: $0, modified: now.addingTimeInterval(-8 * 24 * 3600)) }, now: now), names)
+        XCTAssertEqual(TemporaryMediaSweeper.expired(names.map { (name: $0, modified: now.addingTimeInterval(-3600)) }, now: now), [])
+    }
+
     func test_aStagedPhotoLibraryImport_isSweptOnceExpired() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let source = FileManager.default.temporaryDirectory.appendingPathComponent("sweep-source-\(UUID().uuidString).mov")

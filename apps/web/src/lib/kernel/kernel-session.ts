@@ -45,7 +45,8 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
   let current: KernelVault | null = null;
   /** Les gardes qui ne partagent pas le coffre de l'onglet : chacune a le sien, et sa file. */
   const apart = new Set<{ readonly vault: KernelVault; readonly adding: KernelAddingQueue }>();
-  const leftover = createKernelLeftover();
+  const isAway = (): boolean => deps.document.visibilityState === 'hidden';
+  const leftover = createKernelLeftover(isAway);
   const listeners = new Set<(account: string | null) => void>();
 
   const followAccount = (): void => {
@@ -71,6 +72,13 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     }, deps.identity, leftover.landed);
   const adding = queueOf(() => current);
   deps.watchIdentity(followAccount);
+  /** Dès qu'un message attend un nouvel essai, quitter l'onglet l'oublie (#26055). */
+  const stopWaiting = leftover.store.subscribe((items) => {
+    if (items.every(({ message }) => message === undefined)) return;
+    stopWaiting();
+    deps.document.addEventListener('visibilitychange', () => (isAway() ? leftover.forgetMessages() : undefined));
+    deps.window.addEventListener('pagehide', leftover.forgetMessages);
+  });
 
   const vaultNow = (): KernelVault => {
     followAccount();
@@ -88,7 +96,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     await shown.library.loadReadable();
   };
   const hold = (vault: KernelVault, queue: KernelAddingQueue, release: () => void): KernelKeepHold => {
-    const visibility = (): void => (deps.document.visibilityState === 'hidden' ? vault.hidden() : vault.shown());
+    const visibility = (): void => (isAway() ? vault.hidden() : vault.shown());
     const pageHidden = (): void => vault.hidden();
     const stopState = deps.watchState(vault.stateChanged);
     const stopAdding = vault.store.subscribe(({ readable }, before) => {
@@ -143,10 +151,12 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
       screens += 1;
       const vault = vaultNow();
       vault.reads(true);
+      const stopWatching = vault.store.subscribe(({ phase }, before) => (before.phase.kind === 'open' && phase.kind !== 'open' ? leftover.forgetMessages() : undefined));
       return hold(vault, adding, () => {
         screens -= 1;
         if (screens === 0) vault.reads(false);
         void vault.leave();
+        stopWatching();
       });
     },
     keep() {
