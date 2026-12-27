@@ -9,11 +9,12 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { ackSos, loadOwnSos, loadSosSnapshot, type SosDeps } from '@/lib/api/sos';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { loadSosCatalog, translateSos, useSosCatalog } from '@/lib/i18n-sos-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useMinuteClock } from '@/lib/phone-call/use-phone-call';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { SOS_STATES_QUERY_KEY, ackSosOptimistically, bindSosLive, servedSosEntries, sosStatesOf, type SosEntry, type SosPillKind, type SosStates } from '@/lib/sos/sos-live';
 import { bindOwnSosLive } from '@/lib/sos/sos-own-live';
 import { announceSosOnPill } from '@/lib/sos/sos-pill';
@@ -205,14 +206,17 @@ function SosBanner({ client, deps, language }: { readonly client: QueryClient; r
   );
 }
 
-const snapshotOf = (): Promise<ApiResult<readonly SosState[]>> => loadSosSnapshot(apiDeps);
-const ownSnapshotOf = (): Promise<ApiResult<SosOwnState | null>> => loadOwnSos(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly SosState[]>> => loadSosSnapshot(relationStates.deps);
+const watchStates = relationStates.watch('sos');
+/** Mon SOS n'a de destinataires qu'à partir de Proche : sans eux, il n'y a rien à relire (#26659). */
+const ownSnapshotOf = async (): Promise<ApiResult<SosOwnState | null>> =>
+  (await relationStates.reaches('sos')) ? loadOwnSos(apiDeps) : { ok: true, data: null };
 
 export function SosHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
   deps = apiDeps,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   ownSnapshot = ownSnapshotOf,
   language = currentInterfaceLanguage,

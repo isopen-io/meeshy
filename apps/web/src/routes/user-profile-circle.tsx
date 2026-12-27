@@ -7,7 +7,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { performSendRequest, type FriendActionOutcome } from '@/lib/api/friend-actions';
 import { flattenFriendRequests, friendRequestsQueryOptions, type PersonSummary } from '@/lib/api/friend-requests';
 import { appQueryClient } from '@/lib/api/query-client';
-import { relationLinksQueryOptions, relationRaiseGateQueryOptions, type RelationDeps, type RelationLink } from '@/lib/api/relations';
+import { RELATION_PROGRESS_STALE_TIME, relationLinksQueryOptions, relationRaiseGateQueryOptions, type RelationDeps, type RelationLink } from '@/lib/api/relations';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles, type CirclesCatalogKey } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -252,7 +252,7 @@ export function ProfileCircleRow({
   readonly deps?: RelationDeps;
 }) {
   const ready = useCirclesCatalog(language);
-  const links = useQuery(relationLinksQueryOptions(deps), appQueryClient);
+  const links = useQuery({ ...relationLinksQueryOptions(deps), staleTime: RELATION_PROGRESS_STALE_TIME }, appQueryClient);
   const gate = useQuery(relationRaiseGateQueryOptions(deps, person.id), appQueryClient);
   const sent = useInfiniteQuery(friendRequestsQueryOptions(deps, 'sent'), appQueryClient);
   const [confirming, setConfirming] = useState<Demotion | null>(null);

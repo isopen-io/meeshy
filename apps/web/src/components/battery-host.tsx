@@ -12,7 +12,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
-import { watchRealtime, type WatchRealtime } from '@/lib/api/watch-realtime';
+import type { WatchRealtime } from '@/lib/api/watch-realtime';
 import { batteryAskOfIntent, listenBatteryAskIntentsInBrowser, type BatteryAskIntent } from '@/lib/battery/battery-ask-intent';
 import { batteryAskOfNotification, batteryAskStore, bindBatteryAskLive, closeBatteryAsk, openBatteryAsk, type BatteryAskStoreApi } from '@/lib/battery/battery-ask-live';
 import { batteryStateOf, bindBatteryLive } from '@/lib/battery/battery-live';
@@ -23,6 +23,7 @@ import type { SocketClient } from '@/lib/net/socket';
 import { handBatteryAnnouncer, handBatteryAskOpener } from '@/lib/notifications/in-app-banner';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { knownPersonByIdInConversations } from '@/lib/profile/known-people-cache';
+import { relationStates } from '@/lib/relations/relation-states';
 import { pillAnnouncementStore, type PillAnnouncementStoreApi } from '@/lib/view/sync-pill-announcements';
 
 import { BatteryAskDialog, type BatteryAskProblem } from './battery-ask-dialog';
@@ -43,7 +44,8 @@ import { BatteryAskDialog, type BatteryAskProblem } from './battery-ask-dialog';
 
 const viewerIdOf = (): string | null => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? null;
 
-const snapshotOf = (): Promise<ApiResult<readonly BatteryReaderState[]>> => loadBatterySnapshot(apiDeps);
+const snapshotOf = (): Promise<ApiResult<readonly BatteryReaderState[]>> => loadBatterySnapshot(relationStates.deps);
+const watchStates = relationStates.watch('battery');
 
 export function announceBattery({
   client,
@@ -177,7 +179,7 @@ function BatteryAskLayer({
 export function BatteryHost({
   client = appQueryClient,
   store = pillAnnouncementStore,
-  watch = watchRealtime,
+  watch = watchStates,
   snapshot = snapshotOf,
   language = currentInterfaceLanguage,
   asks = batteryAskStore,
