@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.unwell.UnwellPersonSettingsWire
 import me.meeshy.sdk.model.unwell.UnwellShareOutcome
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.relation.LeveledSettings
 import org.junit.Test
 
 /** L'accord, le geste et le réglage par personne de « je ne me sens pas bien » (#18749). */
@@ -62,9 +63,8 @@ class UnwellSettingsRepositoryTest {
             withdraw = { body -> sent.withdrawals += body; withdraw() },
             declare = { body -> sent.declarations += body; declare() },
             clear = { sent.clears++; clear() },
-            person = { NetworkResult.Success(UnwellPersonSettingsWire("u2", shared)) },
+            person = { LeveledSettings(RelationLevel.of(level), UnwellPersonSettingsWire("u2", shared)) },
             setPerson = { id, body -> sent.shares += id to body; setPerson(id, body) },
-            level = { level },
             viewerId = { "me" },
             cache = cache,
             nowMillis = { 1_000L },
